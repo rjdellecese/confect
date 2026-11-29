@@ -23,11 +23,7 @@ type DefinedProperty<K extends PropertyKey, V> = K extends PropertyKey
  *
  * @internal
  */
-export function defineProperty<
-  T extends object,
-  const K extends PropertyKey,
-  V,
->(
+export function defineProperty<T extends object, K extends PropertyKey, V>(
   target: T,
   key: K,
   compute: () => V,
