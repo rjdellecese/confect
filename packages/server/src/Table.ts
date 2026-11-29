@@ -66,7 +66,7 @@ export {
 // Specs and generated refs reach `Fields`/`Doc` through `@confect/core`,
 // so this helper is only called from `_generated/convexSchema.ts`.
 
-type NativeTableDefinition = TableDefinition<
+type GenericTableDefinition = TableDefinition<
   GenericValidator,
   GenericTableIndexes,
   GenericTableSearchIndexes,
@@ -75,7 +75,7 @@ type NativeTableDefinition = TableDefinition<
 
 const tableDefinitionCache = new WeakMap<
   Table_.AnyWithProps,
-  NativeTableDefinition
+  GenericTableDefinition
 >();
 
 /**
@@ -98,7 +98,7 @@ export const tableDefinition = <Table extends Table_.AnyWithProps>(
     return cached;
   }
 
-  let definition: NativeTableDefinition = table.Fields.pipe(
+  let definition: GenericTableDefinition = table.Fields.pipe(
     compileTableSchema,
     defineTable,
   );
