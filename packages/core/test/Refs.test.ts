@@ -228,6 +228,7 @@ describe("make", () => {
 
     const actualRef = refs.public.notes.list;
     expect(actualRef).toStrictEqual({
+      [Ref.TypeId]: Ref.TypeId,
       _tag: "Convex",
       convexFunctionName: "notes:list",
     });

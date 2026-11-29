@@ -1188,7 +1188,7 @@ describe("action storage transaction isolation", () => {
             ),
           }),
       };
-      const t = makeTest(store(new Blob(["host"])));
+      const t = yield* makeTest(store(new Blob(["host"])));
       const parentRun = FunctionRegistryItem.make({
         functionSpec: parentActionSpec,
         groupMiddlewareAttachments: [],

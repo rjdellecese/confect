@@ -10,7 +10,6 @@ import type {
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as IdScope from "@confect/core/IdScope";
-import * as Context from "effect/Context";
 import * as Option from "effect/Option";
 import { vi } from "vitest";
 

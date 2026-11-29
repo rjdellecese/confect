@@ -28,6 +28,7 @@ import type * as FileSystem from "effect/FileSystem";
 import type * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
+import type * as Schema from "effect/Schema";
 import type * as Command from "effect/cli/Command";
 
 type FileServices = FileSystem.FileSystem | Path.Path;
