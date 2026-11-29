@@ -175,7 +175,7 @@ const makeExtendAst = (
  */
 export const extendWithSystemFields = <
   TableName extends string,
-  TableSchema extends Schema.Codec<unknown>,
+  TableSchema extends Schema.Codec<any, any>,
 >(
   tableName: TableName,
   schema: TableSchema,

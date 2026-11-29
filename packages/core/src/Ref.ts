@@ -134,8 +134,8 @@ export type ConfectRef<
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
-  ReturnsSchema_ extends Schema.Codec<unknown>,
-  ErrorSchema_ extends Schema.Codec<unknown> = never,
+  ReturnsSchema_ extends Schema.Codec<any, any>,
+  ErrorSchema_ extends Schema.Codec<any, any> = never,
   MiddlewareError_ = never,
 > = ConfectRefWithTypes<
   RuntimeAndFunctionType_,
@@ -273,12 +273,12 @@ export type AnyConfect = Extract<Any, { readonly _tag: "Confect" }>;
 /**
  * @internal
  */
-export type AnyInternal = ErasedRef<Any["~RuntimeAndFunctionType"], "internal">;
+export type AnyInternal = ErasedRef<any, "internal">;
 
 /**
  * @internal
  */
-export type AnyPublic = ErasedRef<Any["~RuntimeAndFunctionType"], "public">;
+export type AnyPublic = ErasedRef<any, "public">;
 
 /**
  * @internal
@@ -297,7 +297,7 @@ type PaginatedQueryWithVisibility<
     paginationOpts: typeof PaginationOptions.PaginationOptions.Type;
   },
   PaginationResult<unknown>,
-  unknown
+  any
 >;
 
 /**

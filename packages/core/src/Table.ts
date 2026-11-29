@@ -87,7 +87,7 @@ export const isUnnamedTable = (u: unknown): u is UnnamedAny =>
  */
 export interface Table<
   Name_ extends string,
-  TableSchema_ extends Schema.Codec<unknown>,
+  TableSchema_ extends Schema.Codec<any, any>,
   TableValidator_ extends GenericValidator =
     TableSchemaToTableValidator<TableSchema_>,
   Indexes_ extends GenericTableIndexes = NoIndexes,
@@ -180,7 +180,7 @@ export type AnyWithProps = Table<
  * @category Models
  */
 export interface UnnamedTable<
-  TableSchema_ extends Schema.Codec<unknown>,
+  TableSchema_ extends Schema.Codec<any, any>,
   TableValidator_ extends GenericValidator =
     TableSchemaToTableValidator<TableSchema_>,
   Indexes_ extends GenericTableIndexes = NoIndexes,
@@ -429,14 +429,14 @@ export type TablesRecord<Tables extends AnyWithProps> = {
 // property and avoid all function-call overhead.
 
 interface UnnamedState<
-  TableSchema_ extends Schema.Codec<unknown>,
+  TableSchema_ extends Schema.Codec<any, any>,
 > extends IndexDefinitions {
   readonly lazyFields: () => TableSchema_;
 }
 
 const makeBound = <
   Name_ extends string,
-  TableSchema_ extends Schema.Codec<unknown>,
+  TableSchema_ extends Schema.Codec<any, any>,
   TableValidator_ extends GenericValidator,
   Indexes_ extends GenericTableIndexes,
   SearchIndexes_ extends GenericTableSearchIndexes,
@@ -478,7 +478,7 @@ const makeBound = <
 };
 
 const makeUnnamed = <
-  TableSchema_ extends Schema.Codec<unknown>,
+  TableSchema_ extends Schema.Codec<any, any>,
   TableValidator_ extends GenericValidator,
   Indexes_ extends GenericTableIndexes,
   SearchIndexes_ extends GenericTableSearchIndexes,
@@ -596,7 +596,7 @@ const makeUnnamed = <
  * @returns An unnamed definition to default-export from
  *   `confect/tables/<name>.ts`. Codegen binds the filename as its table name.
  */
-export const make = <const TableSchema_ extends Schema.Codec<unknown>>(
+export const make = <const TableSchema_ extends Schema.Codec<any, any>>(
   lazyFields: () => TableSchema_,
 ): UnnamedTable<TableSchema_, TableSchemaToTableValidator<TableSchema_>> => {
   type TableValidator_ = TableSchemaToTableValidator<TableSchema_>;

@@ -216,7 +216,7 @@ export type IndexFieldTypesForEq<
   ConvexDataModel extends GenericDataModel,
   Table extends TableNamesInDataModel<ConvexDataModel>,
   T extends Array<string>,
-> = T extends readonly [...infer Rest, unknown]
+> = T extends readonly [...infer Rest, any]
   ? Rest extends ReadonlyArray<string>
     ? {
         [K in keyof Rest]: FieldTypeFromFieldPath<

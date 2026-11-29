@@ -51,9 +51,9 @@ export interface ConfectFunctionRegistryItem {
   readonly name: string;
   readonly functionVisibility: FunctionVisibility;
   readonly functionType: FunctionType;
-  readonly args: Schema.Codec<unknown, DefaultFunctionArgs>;
-  readonly returns: Schema.Codec<unknown>;
-  readonly error?: Schema.Codec<unknown>;
+  readonly args: Schema.Codec<any, DefaultFunctionArgs>;
+  readonly returns: Schema.Codec<any, any>;
+  readonly error?: Schema.Codec<any, any>;
   readonly middlewareAttachments: ReadonlyArray<MiddlewareAttachment.MiddlewareAttachment>;
   readonly handler: Handler.AnyConfectProvenance;
 }

@@ -105,8 +105,8 @@ export type Routes<
   | Path.Path
   | HttpRouter.Request<"Requires", Services<DatabaseSchema_>>
   | HttpRouter.Request<"GlobalRequires", Services<DatabaseSchema_>>
-  | HttpRouter.Request<"Error", unknown>
-  | HttpRouter.Request<"GlobalError", unknown>
+  | HttpRouter.Request<"Error", any>
+  | HttpRouter.Request<"GlobalError", any>
 >;
 
 /**

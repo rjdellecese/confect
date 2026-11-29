@@ -186,9 +186,9 @@ export interface MiddlewareSpec<
   Key_ extends string,
   Provides_,
   Requires_,
-  ErrorSchema_ extends Schema.Codec<unknown>,
+  ErrorSchema_ extends Schema.Codec<any, any>,
   FunctionTypes_ extends FunctionType,
-  OptionsSchema_ extends Schema.Schema<unknown> = never,
+  OptionsSchema_ extends Schema.Schema<any> = never,
 > {
   /**
    * The subclass identity used in type parameters; do not instantiate
@@ -289,10 +289,10 @@ export interface AnyMiddlewareSpec {
   readonly [TypeId]: TypeId;
   readonly key: string;
   readonly functionTypes: SupportedFunctionTypes;
-  readonly error?: Schema.Codec<unknown>;
-  readonly options?: Schema.Schema<unknown>;
-  readonly "~Provides": unknown;
-  readonly "~Requires": unknown;
+  readonly error?: Schema.Codec<any, any>;
+  readonly options?: Schema.Schema<any>;
+  readonly "~Provides": any;
+  readonly "~Requires": any;
   readonly "~Error": Schema.Codec<unknown>;
   readonly "~FunctionTypes": FunctionType;
   readonly "~Options": Schema.Schema<unknown>;
@@ -428,16 +428,13 @@ export type FunctionTypes<MiddlewareSpec_ extends AnyMiddlewareSpec> =
 export const MiddlewareSpec =
   <
     Self,
-    Config extends { provides?: unknown; requires?: unknown } = Record<
-      never,
-      never
-    >,
+    Config extends { provides?: any; requires?: any } = Record<never, never>,
   >() =>
   <
     const Key_ extends string,
     const FunctionTypesConfig_ extends SupportedFunctionTypes,
-    ErrorSchema_ extends Schema.Codec<unknown> = never,
-    OptionsSchema_ extends Schema.Schema<unknown> = never,
+    ErrorSchema_ extends Schema.Codec<any, any> = never,
+    OptionsSchema_ extends Schema.Schema<any> = never,
   >(
     key: Key_,
     options: {
@@ -544,8 +541,8 @@ type ValidationResult<Errors> = [Errors] extends [never] ? unknown : Errors;
 export type ValidateFunction<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
   MiddlewareSpec_ extends AnyMiddlewareSpec,
-> = FunctionSpec_ extends unknown
-  ? MiddlewareSpec_ extends unknown
+> = FunctionSpec_ extends any
+  ? MiddlewareSpec_ extends any
     ? FunctionSpec_ extends {
         readonly functionProvenance: { readonly _tag: "Convex" };
       }
@@ -635,7 +632,7 @@ export type ValidateImplRequires<
   Functions_ extends FunctionSpec.AnyWithProps,
   GroupMiddlewareSpecs_ extends AnyMiddlewareSpec,
 > = ValidationResult<
-  Functions_ extends unknown
+  Functions_ extends any
     ? [
         Exclude<
           Requires<FunctionSpec.MiddlewareSpecs<Functions_>>,

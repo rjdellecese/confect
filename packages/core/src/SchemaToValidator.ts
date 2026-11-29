@@ -12,7 +12,6 @@ import type {
   VLiteral,
   VNull,
   VObject,
-  VOptional,
   VRecord,
   VString,
   VUnion,
@@ -81,7 +80,7 @@ export const compileReturnsSchema = <ConfectValue, ConvexValue>(
  * @internal
  */
 export type TableSchemaToTableValidator<
-  TableSchema extends Schema.Codec<unknown>,
+  TableSchema extends Schema.Codec<any, any>,
 > =
   ValueToValidator<TableSchema["Encoded"]> extends infer Vd extends
     | VObject<any, any, any, any>
@@ -92,7 +91,7 @@ export type TableSchemaToTableValidator<
 /**
  * @internal
  */
-export const compileTableSchema = <TableSchema extends Schema.Codec<unknown>>(
+export const compileTableSchema = <TableSchema extends Schema.Codec<any, any>>(
   schema: TableSchema,
 ): TableSchemaToTableValidator<TableSchema> => {
   const ast = Schema.toEncoded(schema).ast;
@@ -169,7 +168,7 @@ type ConvertValueToValidator<
 > = [Vl] extends [never]
   ? never
   : IsAny<Vl> extends true
-    ? VAny<Vl, Optionality>
+    ? VAny<any, Optionality>
     : [Vl] extends [null]
       ? VNull<OptionalValue<null, Optionality>, Optionality>
       : [Vl] extends [boolean]
@@ -191,9 +190,7 @@ type ConvertValueToValidator<
                 : [Vl] extends [ArrayBuffer]
                   ? VBytes<OptionalValue<ArrayBuffer, Optionality>, Optionality>
                   : IsRecursive<Vl> extends true
-                    ? Optionality extends "optional"
-                      ? VOptional<VAny>
-                      : VAny
+                    ? VAny<any, Optionality>
                     : Vl extends ReadonlyArray<infer El>
                       ? VArray<
                           OptionalValue<MutableValue<Array<El>>, Optionality>,
@@ -215,11 +212,8 @@ type StringValueToValidator<
 
 type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
   IsRecord<MutableValue<Vl>> extends true
-    ? ValueToValidator<Vl[keyof Vl]> extends infer VdValue extends Validator<
-        any,
-        "required",
-        any
-      >
+    ? ValueToValidator<Vl[keyof Vl]> extends infer VdValue extends
+        RecordValueValidator
       ? VRecord<
           OptionalValue<MutableValue<Vl>, Optionality>,
           VString,
@@ -238,10 +232,12 @@ type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
         >
       : never;
 
+type RecordValueValidator = Validator<any, "required", any>;
+
 type ObjectFieldsToValidators<Vl> = {
   -readonly [K in keyof Vl]-?: IsAny<Vl[K]> extends true
     ? IsOptional<Vl, K> extends true
-      ? VAny<Vl[K], "optional">
+      ? VAny<any, "optional">
       : VAny
     : undefined extends Vl[K]
       ? OptionalValueToValidator<Vl[K]>
@@ -262,9 +258,7 @@ export type UndefinedOrValueToValidator<Vl extends ReadonlyValue | undefined> =
 
 type UnionValueToValidator<Vl, Optionality extends "required" | "optional"> =
   IsRecursive<Vl> extends true
-    ? Optionality extends "optional"
-      ? VOptional<VAny>
-      : VAny
+    ? VAny<any, Optionality>
     : VUnion<
         OptionalValue<MutableValue<Vl>, Optionality>,
         ValueTupleToValidatorTuple<UnionToTuple<Vl>>,

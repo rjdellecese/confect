@@ -46,9 +46,9 @@ import * as VectorSearch from "./VectorSearch";
  * @internal
  */
 export type Any =
-  | RegisteredQuery<FunctionVisibility, DefaultFunctionArgs, unknown>
-  | RegisteredMutation<FunctionVisibility, DefaultFunctionArgs, unknown>
-  | RegisteredAction<FunctionVisibility, DefaultFunctionArgs, unknown>;
+  | RegisteredQuery<FunctionVisibility, DefaultFunctionArgs, any>
+  | RegisteredMutation<FunctionVisibility, DefaultFunctionArgs, any>
+  | RegisteredAction<FunctionVisibility, DefaultFunctionArgs, any>;
 
 type ConfectRegisteredFunction<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,

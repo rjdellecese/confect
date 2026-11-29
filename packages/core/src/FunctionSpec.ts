@@ -318,7 +318,7 @@ export type ReturnsSchema<FunctionSpec_ extends AnyWithProps> =
   FunctionSpec_ extends {
     readonly functionProvenance: {
       readonly _tag: "Confect";
-      readonly returns: infer ReturnsSchema_ extends Schema.Codec<unknown>;
+      readonly returns: infer ReturnsSchema_ extends Schema.Codec<any, any>;
     };
   }
     ? ReturnsSchema_
@@ -334,7 +334,7 @@ export type ErrorSchema<FunctionSpec_ extends AnyWithProps> =
       readonly error?: infer ErrorSchema_;
     };
   }
-    ? Extract<ErrorSchema_, Schema.Codec<unknown>>
+    ? Extract<ErrorSchema_, Schema.Codec<any, any>>
     : never;
 
 /**
@@ -346,7 +346,7 @@ export type Args<FunctionSpec_ extends AnyWithProps> = FunctionSpec_ extends {
   ? ArgsSchema<FunctionSpec_>["Type"]
   : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
         infer Args_,
-        unknown
+        any
       >
     ? Args_
     : never;
@@ -376,7 +376,7 @@ export type EncodedArgs<FunctionSpec_ extends AnyWithProps> =
     ? ArgsSchema<FunctionSpec_>["Encoded"]
     : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
           infer Args_,
-          unknown
+          any
         >
       ? Args_
       : never;
@@ -577,8 +577,8 @@ const emptyArgs = (): EmptyArgsFields => ({});
 interface Options {
   readonly name: string;
   readonly args?: () => FunctionProvenance.ArgsFields;
-  readonly returns: () => Schema.Codec<unknown>;
-  readonly error?: () => Schema.Codec<unknown>;
+  readonly returns: () => Schema.Codec<any, any>;
+  readonly error?: () => Schema.Codec<any, any>;
 }
 
 const make = <
@@ -591,8 +591,8 @@ const make = <
   function makeSpec<
     const Name_ extends string,
     const ArgsFields_ extends FunctionProvenance.ArgsFields,
-    Returns_ extends Schema.Codec<unknown>,
-    Error_ extends Schema.Codec<unknown> = never,
+    Returns_ extends Schema.Codec<any, any>,
+    Error_ extends Schema.Codec<any, any> = never,
   >(options: {
     name: Name_;
     args: () => ArgsFields_;
@@ -606,8 +606,8 @@ const make = <
   >;
   function makeSpec<
     const Name_ extends string,
-    Returns_ extends Schema.Codec<unknown>,
-    Error_ extends Schema.Codec<unknown> = never,
+    Returns_ extends Schema.Codec<any, any>,
+    Error_ extends Schema.Codec<any, any> = never,
   >(options: {
     name: Name_;
     args?: never;
@@ -653,8 +653,8 @@ type ForbidPaginationOpts<
 interface PaginatedOptions {
   readonly name: string;
   readonly args?: () => FunctionProvenance.ArgsFields;
-  readonly item: () => Schema.Codec<unknown>;
-  readonly error?: () => Schema.Codec<unknown>;
+  readonly item: () => Schema.Codec<any, any>;
+  readonly error?: () => Schema.Codec<any, any>;
 }
 
 const makePaginated = <
@@ -667,8 +667,8 @@ const makePaginated = <
   function makeSpec<
     const Name_ extends string,
     const UserArgsFields_ extends FunctionProvenance.ArgsFields,
-    Item_ extends Schema.Codec<unknown>,
-    Error_ extends Schema.Codec<unknown> = never,
+    Item_ extends Schema.Codec<any, any>,
+    Error_ extends Schema.Codec<any, any> = never,
   >(options: {
     name: Name_;
     args: () => UserArgsFields_ & ForbidPaginationOpts<UserArgsFields_>;
@@ -682,8 +682,8 @@ const makePaginated = <
   >;
   function makeSpec<
     const Name_ extends string,
-    Item_ extends Schema.Codec<unknown>,
-    Error_ extends Schema.Codec<unknown> = never,
+    Item_ extends Schema.Codec<any, any>,
+    Error_ extends Schema.Codec<any, any> = never,
   >(options: {
     name: Name_;
     args?: never;
@@ -1002,30 +1002,30 @@ type MatchingRegisteredFunction<
   FunctionVisibility_ extends FunctionVisibility,
 > =
   RuntimeAndFunctionType.GetFunctionType<RuntimeAndFunctionType_> extends "query"
-    ? RegisteredQuery<FunctionVisibility_, never, unknown>
+    ? RegisteredQuery<FunctionVisibility_, never, any>
     : RuntimeAndFunctionType.GetFunctionType<RuntimeAndFunctionType_> extends "mutation"
-      ? RegisteredMutation<FunctionVisibility_, never, unknown>
+      ? RegisteredMutation<FunctionVisibility_, never, any>
       : RuntimeAndFunctionType.GetFunctionType<RuntimeAndFunctionType_> extends "action"
-        ? RegisteredAction<FunctionVisibility_, never, unknown>
+        ? RegisteredAction<FunctionVisibility_, never, any>
         : never;
 
 type ExtractArgs<F> =
   F extends RegisteredQuery<
     FunctionVisibility,
     infer A extends DefaultFunctionArgs,
-    unknown
+    any
   >
     ? A
     : F extends RegisteredMutation<
           FunctionVisibility,
           infer A extends DefaultFunctionArgs,
-          unknown
+          any
         >
       ? A
       : F extends RegisteredAction<
             FunctionVisibility,
             infer A extends DefaultFunctionArgs,
-            unknown
+            any
           >
         ? A
         : never;

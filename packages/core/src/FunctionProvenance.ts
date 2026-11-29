@@ -13,7 +13,7 @@ import * as PaginationResult from "./PaginationResult";
  * @internal
  */
 export type ArgsFields = {
-  readonly [key: PropertyKey]: Schema.ConstraintCodec<unknown>;
+  readonly [key: PropertyKey]: Schema.ConstraintCodec<any, any>;
 };
 
 /**
@@ -75,7 +75,7 @@ export interface Standard {
  */
 export interface Paginated<
   UserArgsFields_ extends ArgsFields = ArgsFields,
-  Item extends Schema.Codec<unknown> = Schema.Codec<unknown>,
+  Item extends Schema.Codec<any, any> = Schema.Codec<unknown>,
 > {
   readonly _tag: "Paginated";
   /**
@@ -97,8 +97,8 @@ export interface Paginated<
  */
 export interface Confect<
   ArgsFields_ extends ArgsFields,
-  Returns extends Schema.Codec<unknown>,
-  Error extends Schema.Codec<unknown> = never,
+  Returns extends Schema.Codec<any, any>,
+  Error extends Schema.Codec<any, any> = never,
   Kind extends ConfectKind = ConfectKind,
 > {
   readonly _tag: "Confect";
@@ -173,8 +173,8 @@ const withArgsFields = <Fields extends ArgsFields, Kind extends ConfectKind>(
  */
 export const Confect = <
   const ArgsFields_ extends ArgsFields,
-  Returns extends Schema.Codec<unknown>,
-  Error extends Schema.Codec<unknown> = never,
+  Returns extends Schema.Codec<any, any>,
+  Error extends Schema.Codec<any, any> = never,
 >(
   args: () => ArgsFields_,
   returns: () => Returns,
@@ -218,9 +218,9 @@ export type PaginatedArgs<UserArgsFields extends ArgsFields> = Schema.Struct<
  *
  * @internal
  */
-export type PaginatedReturns<Item extends Schema.Codec<unknown>> =
+export type PaginatedReturns<Item extends Schema.Codec<any, any>> =
   PaginationResult.PaginationResult<Item> extends infer ComposedReturns extends
-    Schema.Codec<unknown>
+    Schema.Codec<any, any>
     ? ComposedReturns
     : never;
 
@@ -229,8 +229,8 @@ export type PaginatedReturns<Item extends Schema.Codec<unknown>> =
  */
 export interface ConfectPaginated<
   UserArgsFields extends ArgsFields,
-  Item extends Schema.Codec<unknown>,
-  Error extends Schema.Codec<unknown> = never,
+  Item extends Schema.Codec<any, any>,
+  Error extends Schema.Codec<any, any> = never,
 > extends Confect<
   PaginatedArgsFields<UserArgsFields>,
   PaginatedReturns<Item>,
@@ -259,8 +259,8 @@ export interface AnyConfectPaginated extends AnyConfect {
  */
 export const ConfectPaginated = <
   const UserArgsFields_ extends ArgsFields,
-  Item extends Schema.Codec<unknown>,
-  Error extends Schema.Codec<unknown> = never,
+  Item extends Schema.Codec<any, any>,
+  Error extends Schema.Codec<any, any> = never,
 >(
   userArgs: () => UserArgsFields_,
   item: () => Item,

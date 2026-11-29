@@ -14,7 +14,7 @@ export type All<
   Depth extends Array<1> = [],
 > = Depth["length"] extends 15
   ? string
-  : Group extends unknown
+  : Group extends any
     ? [GroupSpec.Groups<Group>] extends [never]
       ? GroupSpec.Name<Group>
       : GroupSpec.Name<Group> | AllHelper<Group, GroupSpec.Groups<Group>, Depth>
