@@ -10,8 +10,10 @@ export default mergeConfig(
     test: {
       root: import.meta.dirname,
       include: ["test/*.test.ts", "test/integration/*.test.ts"],
-      maxWorkers: Math.min(2, availableParallelism()),
-      sequence: { groupOrder: 1 },
+      ...(availableParallelism() > 2 && {
+        maxWorkers: 2,
+        sequence: { groupOrder: 1 },
+      }),
     },
   }),
 );

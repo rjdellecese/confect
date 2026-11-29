@@ -46,15 +46,13 @@ export const start = Effect.fnUntraced(function* (
     "probe.ts",
     `import { channel } from "node:diagnostics_channel"; export const mark = (message: string) => channel(import.meta.url).publish(message);`,
   );
-  yield* project
-    .provide(run)
-    .pipe(
-      Effect.provideService(Console.Console, {
-        ...console,
-        log: record,
-        error: record,
-      }),
-      Effect.forkScoped,
-    );
+  yield* project.provide(run).pipe(
+    Effect.provideService(Console.Console, {
+      ...console,
+      log: record,
+      error: record,
+    }),
+    Effect.forkScoped,
+  );
   return captured;
 });

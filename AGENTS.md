@@ -84,7 +84,7 @@ Build, lint, and format run through Vite+ (`vp`), which orders packages by their
 - `pnpm build` - Build all @confect packages (cached, dependency-ordered)
 - `pnpm dev` - Watch-rebuild all packages (tsdown watchers + `tsrs -b --watch` for declarations)
 - `pnpm dev:example`/`pnpm dev:docs` - Run the example app/docs site
-- `pnpm test` - Run all package test suites via Vitest (`vitest run`)
+- `pnpm test` - Run the Bun script tests and the default Vitest projects, including CLI integration and type tests
 - `pnpm typecheck` - Typecheck the package graph and test suites via `tsrs -b` (project references, incremental)
 - `pnpm check:examples` - After `pnpm build`, typecheck fenced public API examples with `@effect/docgen` and `tsrs`. Imports from `confect/_generated/*` resolve to the example app. Snippets are not executed and docgen's Markdown is discarded.
 - `pnpm typecheck:inexact` - Refresh normal package declarations, then typecheck every package's sources and tests with `exactOptionalPropertyTypes: false`
@@ -106,10 +106,12 @@ Tests import the public package specifiers (e.g. `@confect/core/Ref`); `vitest.s
 - **Organize assertions by ownership.** A unit test may construct inputs with other modules; place it in the suite for the module whose contract it verifies.
 - **Keep integration coverage separate.** Tests whose purpose is to verify how modules work together or interact across runtime boundaries belong in integration suites. Extend the relevant existing suite and reuse its harness and fixtures rather than adding a parallel setup in the unit-test directory.
 - **Make new integration conventions explicit.** If integration coverage needs a new layout, document its location and configure test discovery explicitly.
+- Use plain tests for pure values and types. Use `it.effect` for Effect workflows, provide scoped services through layers, and check typed failures with `Effect.flip`. Keep spies for observable behavior such as call order, receiver identity, or resource cleanup.
+- Test each behavior at the cheapest boundary that can expose its failure. Exercise the real process, filesystem, or backend when its behavior is part of the contract. Prefer a readiness signal over sleeping for an estimated duration.
 
 ### Running tests
 
-Run `pnpm test` to run all suites at once, or target a single package with `vitest run --project @confect/<pkg>` (e.g. `vitest run --project @confect/core`). Run tests with `vitest run`, not `vp test`—the Vite+ test runner mishandles type-only test files. Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, and `pnpm test:js:local-backend`. The two local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. Regenerate their shared fixture project with `pnpm codegen:local-backend`.
+Run `pnpm test` for the default suite, or target a single package with `vitest run --project @confect/<pkg>` (e.g. `vitest run --project @confect/core`). Run tests with `vitest run`, not `vp test`—the Vite+ test runner mishandles type-only test files. Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, and `pnpm test:js:local-backend`. The two local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. Regenerate their shared fixture project with `pnpm codegen:local-backend`.
 
 ## Versioning and Publishing
 

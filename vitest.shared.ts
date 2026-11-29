@@ -65,6 +65,8 @@ export default defineConfig({
     alias: packageAliases,
   },
   test: {
+    maxWorkers: "100%",
+    pool: "vmForks",
     exclude: [...configDefaults.exclude, "**/*.spec.ts"],
     typecheck: {
       checker: "tsrs",
