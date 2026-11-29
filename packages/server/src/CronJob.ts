@@ -1,4 +1,3 @@
-import { fromPrototype } from "./internal/fromPrototype";
 import type { Ref } from "@confect/core";
 import type { Cron, Duration } from "effect";
 import * as Predicate from "effect/Predicate";
@@ -61,9 +60,11 @@ export interface CronJob {
 export const isCronJob = (u: unknown): u is CronJob =>
   Predicate.hasProperty(u, TypeId);
 
-const Proto = {
-  [TypeId]: TypeId,
-} satisfies Pick<CronJob, TypeId>;
+class Proto {
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
+}
 
 /**
  * Creates a description of a recurring mutation or action without registering
@@ -92,7 +93,7 @@ export const make = <R extends Ref.AnyMutation | Ref.AnyAction>(
   ref: R,
   ...args: Ref.OptionalArgs<R>
 ): CronJob =>
-  Object.assign(fromPrototype(Proto), {
+  Object.assign(new Proto(), {
     identifier,
     schedule,
     ref,

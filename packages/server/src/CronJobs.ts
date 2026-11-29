@@ -1,4 +1,3 @@
-import { fromPrototype } from "./internal/fromPrototype";
 import { Ref } from "@confect/core";
 import type { CronJob as ConvexCronJob } from "convex/server";
 import { cronJobs as makeConvexCrons } from "convex/server";
@@ -80,10 +79,12 @@ export interface CronJobs {
 export const isCronJobs = (u: unknown): u is CronJobs =>
   Predicate.hasProperty(u, TypeId);
 
-const Proto = {
-  [TypeId]: TypeId,
+class Proto {
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
 
-  add(this: CronJobs, cronJob: CronJob.CronJob) {
+  add(this: CronJobs, cronJob: CronJob.CronJob): CronJobs {
     const newConvexCrons = Object.assign(makeConvexCrons(), {
       crons: { ...this.convexCronJobs.crons },
     });
@@ -152,14 +153,14 @@ const Proto = {
       Record.set(this.cronJobs, cronJob.identifier, cronJob),
       newConvexCrons,
     );
-  },
-} satisfies Pick<CronJobs, TypeId | "add">;
+  }
+}
 
 const makeProto = (
   cronJobs: Record<string, CronJob.CronJob>,
   convexCronJobs: Crons,
 ): CronJobs =>
-  Object.assign(fromPrototype(Proto), {
+  Object.assign(new Proto(), {
     cronJobs,
     convexCronJobs,
   });

@@ -1,4 +1,3 @@
-import { fromPrototype } from "./internal/fromPrototype";
 import type * as MiddlewareAttachment from "@confect/core/MiddlewareAttachment";
 import type * as FunctionSpec from "@confect/core/FunctionSpec";
 import * as Lazy from "@confect/core/Lazy";
@@ -27,9 +26,11 @@ export type TypeId = typeof TypeId;
 export const isFunctionRegistryItem = (value: unknown): value is AnyWithProps =>
   Predicate.hasProperty(value, TypeId);
 
-const FunctionRegistryItemProto = {
-  [TypeId]: TypeId,
-} satisfies Pick<AnyWithProps, TypeId>;
+class FunctionRegistryItemProto {
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
+}
 
 /**
  * A function registered by `FunctionImpl.make`, one of two shapes keyed by the
@@ -80,14 +81,14 @@ export const make = ({
 }): AnyWithProps =>
   Match.value(functionSpec.functionProvenance).pipe(
     Match.tag("Convex", (): AnyWithProps =>
-      Object.assign(fromPrototype(FunctionRegistryItemProto), {
+      Object.assign(new FunctionRegistryItemProto(), {
         _tag: "Convex" as const,
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- FunctionImpl.make pairs the native handler with its Convex spec; narrowing provenance cannot narrow the separately stored handler.
         handler: handler as Handler.AnyConvexProvenance,
       }),
     ),
     Match.tag("Confect", (provenance): AnyWithProps => {
-      const item = Object.assign(fromPrototype(FunctionRegistryItemProto), {
+      const item = Object.assign(new FunctionRegistryItemProto(), {
         _tag: "Confect" as const,
         name: functionSpec.name,
         functionVisibility: functionSpec.functionVisibility,
