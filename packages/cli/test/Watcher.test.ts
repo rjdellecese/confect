@@ -52,7 +52,12 @@ const makeWatchProject = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped();
+  const root = yield* fs
+    .makeTempDirectoryScoped({
+      directory: import.meta.dirname,
+      prefix: "watch-",
+    })
+    .pipe(Effect.flatMap(fs.realPath));
   const confect = path.join(root, "confect");
   const convex = path.join(root, "convex");
   const write = (file: string, contents: string) =>
