@@ -427,21 +427,13 @@ export const renderCodegenError = (error: CodegenError): string => {
         formatPath(specPath),
         `, group ${groupPath}: `,
         Match.value(reason).pipe(
-          Match.when(
-            "InvalidOption",
-            () => "experimental_reuseContext must be a boolean.",
-          ),
-          Match.when(
-            "NodeRuntime",
-            () =>
+          Match.literalsExhaustive({
+            InvalidOption: () => "experimental_reuseContext must be a boolean.",
+            NodeRuntime: () =>
               "experimental_reuseContext is only supported for Convex-runtime groups.",
-          ),
-          Match.when(
-            "ReservedFunctionName",
-            () =>
+            ReservedFunctionName: () =>
               "Rename the function experimental_reuseContext before enabling context reuse; its name conflicts with Convex's module flag.",
-          ),
-          Match.exhaustive,
+          }),
         ),
       ),
     ),

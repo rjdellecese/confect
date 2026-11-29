@@ -298,15 +298,12 @@ export class UnsafePageBoundaryError extends Schema.TaggedError<
 }) {
   override get message(): string {
     return Match.value(this.reason).pipe(
-      Match.when(
-        "NoProgress",
-        () => "The read budget stopped the page before any key was scanned",
-      ),
-      Match.when(
-        "NoInteriorSplit",
-        () => "The read budget stopped the page without an interior split key",
-      ),
-      Match.exhaustive,
+      Match.literalsExhaustive({
+        NoProgress: () =>
+          "The read budget stopped the page before any key was scanned",
+        NoInteriorSplit: () =>
+          "The read budget stopped the page without an interior split key",
+      }),
     );
   }
 }

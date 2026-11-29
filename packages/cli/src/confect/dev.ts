@@ -43,10 +43,11 @@ import {
 
 const changeChar = (change: "Added" | "Removed" | "Modified") =>
   Match.value(change).pipe(
-    Match.when("Added", () => ({ char: "+", color: Ansi.green })),
-    Match.when("Removed", () => ({ char: "-", color: Ansi.red })),
-    Match.when("Modified", () => ({ char: "~", color: Ansi.magenta })),
-    Match.exhaustive,
+    Match.literalsExhaustive({
+      Added: () => ({ char: "+", color: Ansi.green }),
+      Removed: () => ({ char: "-", color: Ansi.red }),
+      Modified: () => ({ char: "~", color: Ansi.magenta }),
+    }),
   );
 
 const logFileChangeIndented = Effect.fnUntraced(function* (

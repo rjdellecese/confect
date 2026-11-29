@@ -56,13 +56,10 @@ const failingAction = FunctionImpl.make(
   "failingAction",
   ({ kind }) =>
     Match.value(kind).pipe(
-      Match.when("notFound", () =>
-        Effect.fail(NotFound.make({ id: "missing" })),
-      ),
-      Match.when("forbidden", () =>
-        Effect.fail(Forbidden.make({ reason: "no access" })),
-      ),
-      Match.exhaustive,
+      Match.literalsExhaustive({
+        notFound: () => Effect.fail(NotFound.make({ id: "missing" })),
+        forbidden: () => Effect.fail(Forbidden.make({ reason: "no access" })),
+      }),
     ),
 );
 

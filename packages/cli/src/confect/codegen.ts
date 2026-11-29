@@ -839,10 +839,11 @@ const logGenerated = (effect: typeof generateHttp) =>
         onNone: () => Effect.void,
         onSome: ({ change, convexFilePath }) =>
           Match.value(change).pipe(
-            Match.when("Added", () => logFileAdded(convexFilePath)),
-            Match.when("Modified", () => logFileModified(convexFilePath)),
-            Match.when("Unchanged", () => Effect.void),
-            Match.exhaustive,
+            Match.literalsExhaustive({
+              Added: () => logFileAdded(convexFilePath),
+              Modified: () => logFileModified(convexFilePath),
+              Unchanged: () => Effect.void,
+            }),
           ),
       }),
     ),

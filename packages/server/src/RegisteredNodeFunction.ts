@@ -64,9 +64,10 @@ export const make = (
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware> = [],
 ): RegisteredFunction.Any => {
   const genericFunction = Match.value(item.functionVisibility).pipe(
-    Match.when("public", () => actionGeneric),
-    Match.when("internal", () => internalActionGeneric),
-    Match.exhaustive,
+    Match.literalsExhaustive({
+      public: () => actionGeneric,
+      internal: () => internalActionGeneric,
+    }),
   );
 
   return genericFunction(

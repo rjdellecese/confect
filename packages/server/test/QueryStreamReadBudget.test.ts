@@ -53,11 +53,12 @@ describe("QueryStreamReadBudget", () => {
     (field) =>
       Effect.gen(function* () {
         const input = Match.value(field).pipe(
-          Match.when("maximumRowsRead", () => ({ maximumRowsRead: undefined })),
-          Match.when("maximumBytesRead", () => ({
-            maximumBytesRead: undefined,
-          })),
-          Match.exhaustive,
+          Match.literalsExhaustive({
+            maximumRowsRead: () => ({ maximumRowsRead: undefined }),
+            maximumBytesRead: () => ({
+              maximumBytesRead: undefined,
+            }),
+          }),
         );
         const error = yield* Schema.decodeUnknownEffect(
           QueryStreamReadBudget.Limits,
@@ -74,15 +75,16 @@ describe("QueryStreamReadBudget", () => {
         const doc = { _id: "n1", _creationTime: 1, text: "hello" };
         const value2 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
           Match.value(firstLimit).pipe(
-            Match.when("rows", () => ({
-              maximumRowsRead: 1,
-              maximumBytesRead: 10_000,
-            })),
-            Match.when("bytes", () => ({
-              maximumRowsRead: 10,
-              maximumBytesRead: 1,
-            })),
-            Match.exhaustive,
+            Match.literalsExhaustive({
+              rows: () => ({
+                maximumRowsRead: 1,
+                maximumBytesRead: 10_000,
+              }),
+              bytes: () => ({
+                maximumRowsRead: 10,
+                maximumBytesRead: 1,
+              }),
+            }),
           ),
         );
         const budget = yield* QueryStreamReadBudget.make(value2);
@@ -172,11 +174,12 @@ describe("QueryStreamReadBudget", () => {
         const doc = { _id: "n1", _creationTime: 1, text: "hello" };
         const value3 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
           Match.value(kind).pipe(
-            Match.when("rows", () => ({ maximumRowsRead: 2 })),
-            Match.when("bytes", () => ({
-              maximumBytesRead: 2 * getDocumentSize(doc),
-            })),
-            Match.exhaustive,
+            Match.literalsExhaustive({
+              rows: () => ({ maximumRowsRead: 2 }),
+              bytes: () => ({
+                maximumBytesRead: 2 * getDocumentSize(doc),
+              }),
+            }),
           ),
         );
         const budget = yield* QueryStreamReadBudget.make(value3);
@@ -227,9 +230,10 @@ describe("QueryStreamReadBudget", () => {
         let finalized = 0;
         const value4 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
           Match.value(kind).pipe(
-            Match.when("rows", () => ({ maximumRowsRead: 0 })),
-            Match.when("bytes", () => ({ maximumBytesRead: 0 })),
-            Match.exhaustive,
+            Match.literalsExhaustive({
+              rows: () => ({ maximumRowsRead: 0 }),
+              bytes: () => ({ maximumBytesRead: 0 }),
+            }),
           ),
         );
         const budget = yield* QueryStreamReadBudget.make(value4);
@@ -283,9 +287,10 @@ describe("QueryStreamReadBudget", () => {
         );
         const value5 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
           Match.value(kind).pipe(
-            Match.when("rows", () => ({ maximumRowsRead: 1 })),
-            Match.when("bytes", () => ({ maximumBytesRead: 1 })),
-            Match.exhaustive,
+            Match.literalsExhaustive({
+              rows: () => ({ maximumRowsRead: 1 }),
+              bytes: () => ({ maximumBytesRead: 1 }),
+            }),
           ),
         );
         const budget = yield* QueryStreamReadBudget.make(value5);

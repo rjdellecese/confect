@@ -373,14 +373,15 @@ layer(BundlerLayer)("check", (it) => {
         });
         const entry = file("entry.ts");
         const checked = Match.value(mode).pipe(
-          Match.when("individual", () => Bundler.check(entry)),
-          Match.when("shared", () =>
-            Bundler.withBatch([entry], Bundler.check(entry)),
-          ),
-          Match.when("fallback", () =>
-            Bundler.withBatch([entry, file("broken.ts")], Bundler.check(entry)),
-          ),
-          Match.exhaustive,
+          Match.literalsExhaustive({
+            individual: () => Bundler.check(entry),
+            shared: () => Bundler.withBatch([entry], Bundler.check(entry)),
+            fallback: () =>
+              Bundler.withBatch(
+                [entry, file("broken.ts")],
+                Bundler.check(entry),
+              ),
+          }),
         );
         yield* checked;
         const actual2 = yield* fs.readDirectory(directory);
