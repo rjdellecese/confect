@@ -28,7 +28,7 @@ describe("GroupPath.getGroupSpec", () => {
   test.each([
     { segments: ["missing"] },
     { segments: ["posts", "missing"] },
-    { segments: ["posts", "missing", "archived"] },
+    { segments: ["posts", "missing", "drafts"] },
     { segments: ["posts", "published", "missing"] },
   ] as const)("returns none for $segments", ({ segments }) => {
     expect(GroupPath.getGroupSpec(spec, GroupPath.make(segments))).toEqual(

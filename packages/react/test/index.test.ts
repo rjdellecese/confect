@@ -684,24 +684,34 @@ describe("usePaginatedQuery", () => {
     expect(result.current.results).toEqual([{ value: 1 }, { value: 2 }]);
   });
 
-  test("Failure keeps the pages loaded before the failure", () => {
-    useConvexPaginatedQueryInternalMock.mockReturnValue(
-      user({
-        status: "Error",
-        results: [{ value: "1" }, { value: "2" }],
-        error: new ConvexError({ _tag: "PaginationFailed", reason: "oops" }),
-      }),
-    );
+  test.each([
+    { page: "first", results: [], expected: [] },
+    {
+      page: "later",
+      results: [{ value: "1" }, { value: "2" }],
+      expected: [{ value: 1 }, { value: 2 }],
+    },
+  ])(
+    "decodes a declared error on the $page page and keeps loaded items",
+    ({ results, expected }) => {
+      useConvexPaginatedQueryInternalMock.mockReturnValue(
+        user({
+          status: "Error",
+          results,
+          error: new ConvexError({ _tag: "PaginationFailed", reason: "oops" }),
+        }),
+      );
 
-    const { result } = renderHook(() =>
-      usePaginatedQuery(paginatedQueryWithError, {}, { initialNumItems: 10 }),
-    );
+      const { result } = renderHook(() =>
+        usePaginatedQuery(paginatedQueryWithError, {}, { initialNumItems: 10 }),
+      );
 
-    assert(PaginatedQueryResult.isFailure(result.current));
-    expect(result.current.results).toEqual([{ value: 1 }, { value: 2 }]);
-    expect(result.current.error).toBeInstanceOf(PaginationFailed);
-    expect(result.current.error.reason).toBe("oops");
-  });
+      assert(PaginatedQueryResult.isFailure(result.current));
+      expect(result.current.results).toEqual(expected);
+      expect(result.current.error).toBeInstanceOf(PaginationFailed);
+      expect(result.current.error.reason).toBe("oops");
+    },
+  );
 
   test("throws a ConvexError from a ref without an error schema", () => {
     const convexError = new ConvexError({ code: "ERR" });

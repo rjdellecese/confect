@@ -16,8 +16,9 @@ layer(TestClient.layer, { buildPerTest: true })("Client", (it) => {
     "allocates consecutive pagination ids independently per client",
     () =>
       Effect.gen(function* () {
-        const first = yield* Client.Client;
-        const second = yield* Client.make(first);
+        const transport = yield* TestClient.TestClient;
+        const first = yield* Client.make(transport);
+        const second = yield* Client.make(transport);
         const ids = yield* Effect.all(
           [
             first.resolvePaginationId(Option.none()),

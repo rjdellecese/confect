@@ -50,5 +50,5 @@ test.each([
   ["nope", "unknown diagram: nope"],
 ] as const)("rejects an incomplete page containing only %s", (name, reason) => {
   const error = renderDiagrams(block(name)).pipe(Effect.flip, Effect.runSync);
-  expect(error.reason).toContain(reason);
+  expect(error.message).toContain(reason);
 });

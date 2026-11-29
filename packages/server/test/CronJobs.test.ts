@@ -404,6 +404,8 @@ describe("CronJobs.add", () => {
     const result = CronJobs.make().add(cronJob).add(ping);
 
     expect(result.cronJobs).toEqual({ "clear sessions": cronJob, ping });
+    expect(CronJob.isCronJob(result.cronJobs["clear sessions"])).toBe(true);
+    expect(CronJob.isCronJob(result.cronJobs.ping)).toBe(true);
     expect(result.convexCronJobs.crons).toEqual({
       "clear sessions": {
         name: "sessions:clearStale",

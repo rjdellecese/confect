@@ -93,8 +93,8 @@ describe("forEachBranchLeaves", () => {
       const visited: string[][] = [];
       const error = yield* Effect.flip(
         forEachBranchLeaves(
-          { first: { a: "a" }, second: { b: "b" } },
-          Predicate.isString,
+          { first: { a: 1 }, second: { b: 2 } },
+          Predicate.isNumber,
           ({ path }) =>
             Effect.gen(function* () {
               visited.push(path);

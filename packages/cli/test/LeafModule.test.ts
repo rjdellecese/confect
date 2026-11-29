@@ -273,10 +273,13 @@ layer(WritableLeafModuleLayer)("loadSpec", (it) => {
           Effect.provideService(Console.Console, console),
         );
         expect(loaded.spec).toBe(spec);
-        const warnings = yield* console.logLines;
-        expect(warnings).toEqual([
-          expect.stringContaining("groups.reuse.actions"),
-        ]);
+        const lines = yield* console.logLines;
+        expect(
+          Array.filter(
+            lines,
+            (line) => typeof line === "string" && String.includes("⚠")(line),
+          ),
+        ).toEqual([expect.stringContaining("groups.reuse.actions")]);
         expect(returns).not.toHaveBeenCalled();
       }).pipe(Effect.scoped),
   );

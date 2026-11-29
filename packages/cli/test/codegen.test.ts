@@ -106,17 +106,25 @@ layer(Project.layer)(
       { timeout: 30000 },
     );
 
-    it.effect(
-      "rejects a reserved group before replacing the Convex schema",
-      () =>
+    it.effect.each(["schema", "nested/."])(
+      "rejects invalid on-disk group %s before replacing the Convex schema",
+      (group) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
-          yield* project.write("confect/schema.spec.ts", Project.spec);
+          const spec = `${group}.spec.ts`;
+          yield* fs.makeDirectory(
+            path.dirname(path.join(project.root, "confect", spec)),
+            { recursive: true },
+          );
           yield* project.write(
-            "confect/schema.impl.ts",
-            Project.implFor("schema"),
+            `confect/${spec}`,
+            'import { GroupSpec } from "@confect/core"; export default GroupSpec.make();',
+          );
+          yield* project.write(
+            `confect/${group}.impl.ts`,
+            "export default {};",
           );
           const previousSchema = "export default {};\n";
           yield* project.write("convex/schema.ts", previousSchema);
@@ -127,7 +135,7 @@ layer(Project.layer)(
           expect(result.failure).toMatchObject({
             _tag: "SnapshotError",
             reason: "NoncanonicalPath",
-            relativePath: "schema.spec.ts",
+            relativePath: spec,
           });
           const contents2 = yield* fs.readFileString(
             path.join(project.root, "convex/schema.ts"),

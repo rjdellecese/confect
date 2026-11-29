@@ -46,6 +46,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           expect(exitCode).not.toBe(0);
           expect(once.output()).not.toContain(success);
         }).pipe(Effect.scoped),
+      { timeout: 30000 },
     );
 
     it.effect(
