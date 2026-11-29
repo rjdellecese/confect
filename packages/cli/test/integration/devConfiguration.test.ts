@@ -58,9 +58,12 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           ).toHaveLength(1);
           const generated = yield* project.generatedFiles;
           watching.clear();
-          yield* project.write(
-            "confect/notes.spec.ts",
-            `${spec}\nconsole.log("DECLARATION_EDITED");\n`,
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          yield* fs.writeFileString(
+            path.join(project.root, "confect/notes.spec.ts"),
+            '\nconsole.log("DECLARATION_EDITED");\n',
+            { flag: "a" },
           );
           yield* watching.waitFor("DECLARATION_EDITED");
           yield* watching.waitFor(success);

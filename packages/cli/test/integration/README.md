@@ -17,7 +17,7 @@ Each consumer has its own package, TypeScript configuration, and writable `node_
 
 `../codegen.test.ts` separately verifies fresh-output parity with workspace-linked dependencies, including the distinction between external installed libraries and bundled workspace libraries. Packed-consumer checks remain responsible for validating complete npm/pnpm installations. Tests clean up consumers and child processes through Effect scopes. Output gates coordinate edits and assertions. The bounded quiet-window check intentionally uses real time to detect watcher self-trigger loops.
 
-CLI test-file concurrency is capped at two workers, or one on a single-CPU machine. On larger machines the CLI runs in its own execution group, so its limit doesn't constrain the other packages. Compiler suites also launch native builders and evaluation processes; an unrestricted worker pool can create contention and timeout failures. Keep runtime tests, typechecking, and coverage enabled when qualifying changes to this limit.
+On two-core machines the default suite uses three Vitest workers so other files can run while CLI tests wait for filesystem events or child processes. Single-core machines use one worker. On larger machines the CLI runs in its own execution group capped at two workers, so its native builders and evaluators don't oversubscribe CI or limit the other packages. Keep runtime tests, typechecking, and coverage enabled when checking the CLI limit.
 
 ## CI scheduling and reports
 

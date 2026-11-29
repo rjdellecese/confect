@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -65,7 +66,7 @@ export default defineConfig({
     alias: packageAliases,
   },
   test: {
-    maxWorkers: "100%",
+    maxWorkers: availableParallelism() === 2 ? 3 : "100%",
     pool: "vmForks",
     exclude: [...configDefaults.exclude, "**/*.spec.ts"],
     typecheck: {
