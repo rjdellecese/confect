@@ -21,15 +21,11 @@ CLI test-file concurrency is capped at two workers, or one on a single-CPU machi
 
 ## CI scheduling and reports
 
-CI runs the complete CLI suite in four shards on both Linux and Windows, with at most two workers per shard. Run one shard locally after `pnpm build`:
+CI runs the full CLI suite once on Linux and once on Windows, with typechecking and coverage enabled. To run the same check locally after `pnpm build`:
 
 ```sh
-pnpm --filter @confect/cli test --shard=1/4
+pnpm --filter @confect/cli test
 ```
-
-Vitest's built-in sequencer assigns discovered test files to shards. There is no custom scheduler or timing table to maintain. The split integration suites let Vitest distribute the formerly serial dev-process tests across runners.
-
-Each shard runs tests with typechecking and coverage collection enabled, reports results in its job log, and fails directly when tests fail. CI does not upload CLI report artifacts or combine shard reports; inspect the individual shard checks and logs for failures and timings.
 
 The other package unit suites run together per operating system, including React. Their CI command enables the root config's shared coverage settings explicitly. Local `pnpm test` keeps its existing coverage-off default to avoid accumulating coverage for the entire repository in one process; package test commands still collect coverage, and root runs can opt in with `pnpm exec vitest run --coverage`. Dedicated mock-backend and local-backend jobs remain separate. Build verification uses one complete package build per operating system instead of rebuilding every package in each package-specific job.
 
