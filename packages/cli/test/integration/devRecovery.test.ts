@@ -2,7 +2,11 @@ import { codegenHandler } from "@confect/cli/confect/codegen";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
 import { assert, expect, layer } from "@effect/vitest";
+import * as Console from "effect/Console";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Project from "./Project";
@@ -13,6 +17,40 @@ const success = "Generated files are up-to-date";
 layer(Project.layer, { excludeTestServices: true, concurrent: true })(
   "confect dev",
   (it) => {
+    it.effect.each(["waiting for output", "closing the scope"] as const)(
+      "surfaces a dev-loop crash after readiness when %s",
+      (observation) =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          const crash = yield* Deferred.make<void>();
+          const running = yield* Deferred.make<Fiber.Fiber<unknown, unknown>>();
+          const defect = "simulated dev-loop crash";
+          const exit = yield* Effect.gen(function* () {
+            const watching = yield* InProcessDev.start({
+              ...project,
+              provide: () =>
+                Effect.gen(function* () {
+                  const fiber = yield* Effect.fiber;
+                  yield* Deferred.succeed(running, fiber);
+                  yield* Console.log(success);
+                  yield* Deferred.await(crash);
+                  return yield* Effect.die(defect);
+                }),
+            });
+            yield* watching.waitFor(success);
+            yield* Deferred.succeed(crash, undefined);
+            if (observation === "waiting for output") {
+              yield* watching.waitFor("next rebuild");
+            } else {
+              const fiber = yield* Deferred.await(running);
+              yield* Fiber.await(fiber);
+              expect(watching.output()).toBe(`${success}\n`);
+            }
+          }).pipe(Effect.scoped, Effect.exit);
+          expect(exit).toEqual(Exit.die(defect));
+        }),
+    );
+
     it.effect.each(["http.ts", "crons.ts", "auth.ts"])(
       "recovers an invalid %s without executing it",
       (file) =>
