@@ -1,3 +1,4 @@
+import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -17,6 +18,18 @@ export type MiddlewareAttachment<
         : MiddlewareSpec.Options<MiddlewareSpec_>;
     }
   : never;
+
+/**
+ * @internal
+ */
+export function specs<MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec>(
+  attachments: ReadonlyArray<MiddlewareAttachment<MiddlewareSpec_>>,
+): ReadonlyArray<MiddlewareSpec_>;
+export function specs(
+  attachments: ReadonlyArray<MiddlewareAttachment>,
+): ReadonlyArray<MiddlewareSpec.AnyMiddlewareSpec> {
+  return Array.map(attachments, ({ spec }) => spec);
+}
 
 /**
  * @internal

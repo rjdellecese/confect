@@ -1,5 +1,5 @@
 import * as Array from "effect/Array";
-import type * as MiddlewareAttachment from "./MiddlewareAttachment";
+import * as MiddlewareAttachment from "./MiddlewareAttachment";
 import type {
   DefaultFunctionArgs,
   FunctionType,
@@ -457,18 +457,58 @@ export type WithoutName<
   Name_ extends Name<FunctionSpec_>,
 > = Exclude<FunctionSpec_, { readonly name: Name_ }>;
 
-const Proto = {
-  [TypeId]: TypeId,
+class BuilderProto<
+  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  FunctionVisibility_ extends FunctionVisibility,
+  Name_ extends string,
+  FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
+  MiddlewareSpecs_ extends MiddlewareSpec.AnyMiddlewareSpec = never,
+> implements Builder<
+  RuntimeAndFunctionType_,
+  FunctionVisibility_,
+  Name_,
+  FunctionProvenance_,
+  MiddlewareSpecs_
+> {
+  constructor(
+    readonly runtimeAndFunctionType: RuntimeAndFunctionType_,
+    readonly functionVisibility: FunctionVisibility_,
+    readonly name: Name_,
+    readonly functionProvenance: FunctionProvenance_,
+    readonly middlewareAttachments: ReadonlyArray<
+      MiddlewareAttachment.MiddlewareAttachment<MiddlewareSpecs_>
+    >,
+  ) {}
 
-  get middlewareSpecs() {
-    return Array.map(this.middlewareAttachments, ({ spec }) => spec);
-  },
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
 
+  get middlewareSpecs(): ReadonlyArray<MiddlewareSpecs_> {
+    return MiddlewareAttachment.specs(this.middlewareAttachments);
+  }
+
+  middleware<MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec>(
+    middlewareSpec: MiddlewareSpec_ &
+      MiddlewareSpec.ValidateFunctionAttach<
+        MiddlewareSpec_,
+        RuntimeAndFunctionType_,
+        FunctionProvenance_,
+        MiddlewareSpecs_
+      >,
+    ...options: MiddlewareAttachment.Args<NoInfer<MiddlewareSpec_>>
+  ): Builder<
+    RuntimeAndFunctionType_,
+    FunctionVisibility_,
+    Name_,
+    FunctionProvenance_,
+    MiddlewareSpecs_ | MiddlewareSpec_
+  >;
   middleware(
     this: AnyWithProps,
     middlewareSpec: MiddlewareSpec.AnyMiddlewareSpec,
     ...options: ReadonlyArray<unknown>
-  ) {
+  ): AnyWithProps {
     if (this.functionProvenance._tag === "Convex") {
       throw new Error(
         `Plain Convex function "${this.name}" cannot have middleware`,
@@ -492,28 +532,18 @@ const Proto = {
       );
     }
 
-    return makeBuilder({
-      runtimeAndFunctionType: this.runtimeAndFunctionType,
-      functionVisibility: this.functionVisibility,
-      name: this.name,
-      functionProvenance: this.functionProvenance,
-      middlewareAttachments: [
+    return new BuilderProto(
+      this.runtimeAndFunctionType,
+      this.functionVisibility,
+      this.name,
+      this.functionProvenance,
+      [
         ...this.middlewareAttachments,
         { spec: middlewareSpec, options: options[0] },
       ],
-    });
-  },
-} satisfies ThisType<AnyWithProps> &
-  Pick<
-    Builder<
-      RuntimeAndFunctionType.RuntimeAndFunctionType,
-      FunctionVisibility,
-      string,
-      FunctionProvenance.FunctionProvenance,
-      MiddlewareSpec.AnyMiddlewareSpec
-    >,
-    typeof TypeId | "middleware" | "middlewareSpecs"
-  >;
+    );
+  }
+}
 
 const makeBuilder = <
   Runtime extends RuntimeAndFunctionType.RuntimeAndFunctionType,
@@ -531,8 +561,13 @@ const makeBuilder = <
     | "middlewareAttachments"
   >,
 ): Builder<Runtime, Visibility, Name_, Provenance, Middleware> =>
-  // oxlint-disable-next-line typescript/no-unsafe-return -- Object.create erases the shared prototype supplying the builder's middleware method, getter, and TypeId; the own fields retain their spec types.
-  Object.assign(Object.create(Proto), fields);
+  new BuilderProto(
+    fields.runtimeAndFunctionType,
+    fields.functionVisibility,
+    fields.name,
+    fields.functionProvenance,
+    fields.middlewareAttachments,
+  );
 
 // oxlint-disable-next-line typescript/no-empty-object-type -- This is the inferred type of the empty fields literal; using ReturnType<typeof emptyArgs> in ref projections raised the small unfiltered probe from 307 to 442 instantiations.
 type EmptyArgsFields = {};
