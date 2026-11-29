@@ -1,5 +1,5 @@
 import * as RecordEffect from "effect/Record";
-import { isDeepStrictEqual } from "node:util";
+import * as Context from "effect/Context";
 import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { assertEquals } from "@effect/vitest/utils";
 import { FunctionSpec, GenericId, Ref } from "@confect/core";
@@ -116,8 +116,8 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
           );
           const identityJwks = yield* identified.jwks();
           const repeatedJwks = yield* testConfect.jwks();
-          expect(isDeepStrictEqual(identityJwks, baseJwks)).toBe(true);
-          expect(isDeepStrictEqual(repeatedJwks, baseJwks)).toBe(true);
+          expect(identityJwks).toStrictEqual(baseJwks);
+          expect(repeatedJwks).toStrictEqual(baseJwks);
           for (const jwks of [baseJwks, identityJwks]) {
             const { payload, protectedHeader } = yield* Effect.promise(() =>
               jwtVerify(token, createLocalJWKSet(jwks), {
@@ -962,17 +962,13 @@ describe("action storage transaction isolation", () => {
           replace: RegisteredConvexFunction.make(tableNames, replace),
         }),
     };
-    return Effect.runSync(
-      TestConfect.TestConfect.pipe(
-        Effect.provide(
-          TestConfect_.layer<typeof confectSchema>(
-            tableNames,
-            convexSchema,
-            modules,
-          ),
-        ),
+    return Layer.build(
+      TestConfect_.layer<typeof confectSchema>(
+        tableNames,
+        convexSchema,
+        modules,
       ),
-    );
+    ).pipe(Effect.map(Context.get(TestConfect.TestConfect)));
   };
   class PausedBlob extends Blob {
     readonly reading = Promise.withResolvers<void>();
@@ -1030,7 +1026,7 @@ describe("action storage transaction isolation", () => {
         const mutating = Promise.withResolvers<void>();
         const commit = Promise.withResolvers<void>();
         const blob = new PausedBlob(["action"]);
-        const t = makeTest(
+        const t = yield* makeTest(
           Effect.gen(function* () {
             started.resolve();
             yield* Effect.promise(() => allowStore.promise);
@@ -1114,7 +1110,7 @@ describe("action storage transaction isolation", () => {
       const secondBlob = new PausedBlob(["second"]);
       const requested = Promise.withResolvers<void>();
       let calls = 0;
-      const t = makeTest(
+      const t = yield* makeTest(
         Effect.suspend(() =>
           calls++ === 0
             ? store(firstBlob)
@@ -1159,7 +1155,7 @@ describe("action storage transaction isolation", () => {
       const rollback = Promise.withResolvers<void>();
       const requested = Promise.withResolvers<void>();
       const id = Promise.withResolvers<Id<"_storage">>();
-      const t = makeTest(
+      const t = yield* makeTest(
         Effect.gen(function* () {
           const storage = yield* Storage.Storage;
           const existing = yield* Effect.promise(() => id.promise);
@@ -1219,7 +1215,7 @@ describe("action storage transaction isolation", () => {
 
   it.effect("nested mutation storage rolls back with its parent", () =>
     Effect.gen(function* () {
-      const t = makeTest(store(new Blob(["existing"])));
+      const t = yield* makeTest(store(new Blob(["existing"])));
       const existing = yield* t.action(actionRef);
       const created: Id<"_storage">[] = [];
       yield* Effect.promise(() =>
@@ -1265,8 +1261,8 @@ describe("action storage transaction isolation", () => {
     "storage uses its own test instance, not the caller's transaction",
     () =>
       Effect.gen(function* () {
-        const inner = makeTest(store(new Blob(["inner"])));
-        const outer = makeTest(store(new Blob(["outer"])));
+        const inner = yield* makeTest(store(new Blob(["inner"])));
+        const outer = yield* makeTest(store(new Blob(["outer"])));
         const id = yield* outer.run(inner.action(actionRef), Id("_storage"));
         yield* inner.run(
           Effect.gen(function* () {
@@ -1287,8 +1283,8 @@ describe("action storage transaction isolation", () => {
     "storage reenters a live ancestor transaction and rolls back with it",
     () =>
       Effect.gen(function* () {
-        const outer = makeTest(store(new Blob(["ancestor"])));
-        const inner = makeTest(store(new Blob(["inner"])));
+        const outer = yield* makeTest(store(new Blob(["ancestor"])));
+        const inner = yield* makeTest(store(new Blob(["inner"])));
         const created: Id<"_storage">[] = [];
         yield* Effect.promise(() =>
           expect(
@@ -1337,14 +1333,14 @@ describe("action storage transaction isolation", () => {
         const mutating = Promise.withResolvers<void>();
         const commit = Promise.withResolvers<void>();
         const blob = new PausedBlob(["isolated"]);
-        const t = makeTest(
+        const t = yield* makeTest(
           Effect.gen(function* () {
             started.resolve();
             yield* Effect.promise(() => allowStore.promise);
             return yield* request(store(blob), requested);
           }),
         );
-        const outer = makeTest(store(new Blob(["outer"])));
+        const outer = yield* makeTest(store(new Blob(["outer"])));
         let action: Promise<Id<"_storage">> | undefined;
         let mutation: Promise<unknown> | undefined;
         yield* Effect.gen(function* () {

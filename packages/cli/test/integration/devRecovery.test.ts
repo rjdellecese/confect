@@ -1,43 +1,88 @@
+import { codegenHandler } from "@confect/cli/confect/codegen";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, layer } from "@effect/vitest";
+import { assert, expect, layer } from "@effect/vitest";
+import * as Console from "effect/Console";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Ref from "effect/Ref";
 import * as Project from "./Project";
+import * as InProcessDev from "./InProcessDev";
 
 const success = "Generated files are up-to-date";
 
-layer(NodeServices.layer, { excludeTestServices: true })(
-  "built confect dev",
+layer(Project.layer, { excludeTestServices: true, concurrent: true })(
+  "confect dev",
   (it) => {
+    it.effect.each(["waiting for output", "closing the scope"] as const)(
+      "surfaces a dev-loop crash after readiness when %s",
+      (observation) =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          const crash = yield* Deferred.make<void>();
+          const running = yield* Deferred.make<Fiber.Fiber<unknown, unknown>>();
+          const defect = "simulated dev-loop crash";
+          const exit = yield* Effect.gen(function* () {
+            const watching = yield* InProcessDev.start({
+              ...project,
+              provide: () =>
+                Effect.gen(function* () {
+                  const fiber = yield* Effect.fiber;
+                  yield* Deferred.succeed(running, fiber);
+                  yield* Console.log(success);
+                  yield* Deferred.await(crash);
+                  return yield* Effect.die(defect);
+                }),
+            });
+            yield* watching.waitFor(success);
+            yield* Deferred.succeed(crash, undefined);
+            if (observation === "waiting for output") {
+              yield* watching.waitFor("next rebuild");
+            } else {
+              const fiber = yield* Deferred.await(running);
+              yield* Fiber.await(fiber);
+              expect(watching.output()).toBe(`${success}\n`);
+            }
+          }).pipe(Effect.scoped, Effect.exit);
+          expect(exit).toEqual(Exit.die(defect));
+        }),
+    );
+
     it.effect.each(["http.ts", "crons.ts", "auth.ts"])(
-      "rejects invalid %s during codegen and recovers in dev without executing it",
+      "recovers an invalid %s without executing it",
       (file) =>
         Effect.gen(function* () {
           const project = yield* Project.make;
           yield* project.write(`confect/${file}`, "export default ;");
-          yield* Effect.gen(function* () {
-            const once = yield* project.start("codegen");
-            yield* once.waitFor('Unexpected ";"');
-            const actual = yield* once.handle.exitCode;
-            expect(actual).not.toBe(0);
-            const current = yield* Ref.get(once.output);
-            expect(current).not.toContain(success);
-          }).pipe(Effect.scoped);
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor('Unexpected ";"');
-          const current2 = yield* Ref.get(watching.output);
+          const current2 = watching.output();
           expect(current2).not.toContain(success);
           yield* project.write(
             `confect/${file}`,
             'import "./_generated/registeredFunctions/notes"; import "../convex/notes"; throw new Error("Optional runtime must not execute"); export default {};',
           );
           yield* watching.waitFor(success);
-          const current3 = yield* Ref.get(watching.output);
+          const current3 = watching.output();
           expect(current3).not.toContain("Optional runtime must not execute");
+        }).pipe(Effect.scoped),
+      { timeout: 30000 },
+    );
+
+    it.effect(
+      "exits unsuccessfully without reporting readiness for an invalid optional module",
+      () =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          yield* project.write("confect/http.ts", "export default ;");
+          const once = yield* project.start("codegen");
+          yield* once.waitFor('Unexpected ";"');
+          const exitCode = yield* once.handle.exitCode;
+          expect(exitCode).not.toBe(0);
+          expect(once.output()).not.toContain(success);
         }).pipe(Effect.scoped),
       { timeout: 30000 },
     );
@@ -54,13 +99,13 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           yield* watching.waitFor(success);
           yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
           yield* watching.waitFor("does not implement every function");
-          const before = yield* Ref.get(watching.output);
+          const before = watching.output();
           yield* project.write(
             "confect/other.impl.ts",
             `${otherImpl}\n// unrelated edit\n`,
           );
           yield* watching.waitFor("does not implement every function");
-          const current4 = yield* Ref.get(watching.output);
+          const current4 = watching.output();
           expect(pipe(current4, Str.slice(before.length))).not.toContain(
             success,
           );
@@ -107,20 +152,21 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           }
           const missingFile = `confect/${directory}notes.${missing}.ts`;
           yield* fs.remove(path.join(project.root, missingFile));
-          yield* Effect.gen(function* () {
-            const once = yield* project.start("codegen");
-            yield* once.waitFor(`has no sibling ${missing}`);
-            const actual2 = yield* once.handle.exitCode;
-            expect(actual2).not.toBe(0);
-            const current5 = yield* Ref.get(once.output);
-            expect(current5).not.toContain(success);
-          }).pipe(Effect.scoped);
+          const result = yield* project
+            .provide(codegenHandler)
+            .pipe(Effect.result);
+          assert(result._tag === "Failure");
+          expect(result.failure._tag).toBe(
+            missing === "impl"
+              ? "MissingImplFileError"
+              : "MissingSpecFileError",
+          );
           yield* fs.remove(path.join(project.root, "confect/_generated"), {
             recursive: true,
           });
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(`has no sibling ${missing}`);
-          const current6 = yield* Ref.get(watching.output);
+          const current6 = watching.output();
           expect(current6).not.toContain(success);
           yield* project.write(missingFile, missing === "spec" ? spec : impl);
           yield* watching.waitFor(success);
@@ -141,10 +187,10 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             "confect/tables/notes.ts",
             "export default {};\n",
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor("must default-export a Table");
           yield* watching.waitFor("must default-export a Table");
-          const current7 = yield* Ref.get(watching.output);
+          const current7 = watching.output();
           expect(current7).not.toContain(success);
           yield* project.write("confect/tables/notes.ts", Project.table);
           yield* watching.waitFor(success);
@@ -169,11 +215,11 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             "confect/auth.ts",
             "export default { providers: [] };\n",
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor("Found a legacy");
           yield* watching.waitFor("Dependencies may have changed");
-          yield* Effect.sleep("2 seconds");
-          const current8 = yield* Ref.get(watching.output);
+          yield* watching.waitFor("Found a legacy");
+          const current8 = watching.output();
           expect(current8).not.toContain(success);
           yield* fs.remove(path.join(project.root, "confect/schema.ts"));
           yield* watching.waitFor(success);
@@ -194,7 +240,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             "confect/notes.spec.ts",
             'export { default } from "../group";\n',
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor("must default-export a GroupSpec");
           if (when === "after watcher startup") {
             yield* watching.waitFor("must default-export a GroupSpec");
@@ -204,7 +250,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             'import { GroupSpec } from "@confect/core";\nexport default GroupSpec.make();\n',
           );
           yield* watching.waitFor("has no sibling impl");
-          const current9 = yield* Ref.get(watching.output);
+          const current9 = watching.output();
           expect(current9).not.toContain(success);
           yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
           yield* watching.waitFor(success);
@@ -220,7 +266,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const path = yield* Path.Path;
           const project = yield* Project.make;
           yield* fs.remove(path.join(project.root, "confect/notes.impl.ts"));
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor("has no sibling impl");
           yield* watching.waitFor("has no sibling impl");
           yield* project.write(
@@ -236,10 +282,10 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             path.join(project.root, "confect/_generated/tables/labels.ts"),
           );
           expect(actual4).toBe(true);
-          yield* Ref.set(watching.output, "");
+          watching.clear();
           yield* project.write("labelTable.ts", "export default {};\n");
           yield* watching.waitFor("must default-export a Table");
-          const current10 = yield* Ref.get(watching.output);
+          const current10 = watching.output();
           expect(current10).not.toContain(success);
           yield* fs.remove(path.join(project.root, "confect/tables/labels.ts"));
           yield* watching.waitFor("has no sibling impl");
@@ -249,9 +295,9 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             path.join(project.root, "confect/_generated/tables/labels.ts"),
           );
           expect(actual5).toBe(false);
-          const settled = yield* Ref.get(watching.output);
+          const settled = watching.output();
           yield* Effect.sleep("2 seconds");
-          const current11 = yield* Ref.get(watching.output);
+          const current11 = watching.output();
           expect(current11).toBe(settled);
         }).pipe(Effect.scoped),
       { timeout: 30000 },

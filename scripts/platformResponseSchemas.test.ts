@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, it } from "@effect/vitest";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { deployment } from "../packages/platform/src/internal/DeploymentResponses.js";
@@ -23,7 +23,7 @@ const s3 = {
   },
 };
 
-test("allOf retains fields from both objects and additionalProperties excludes declared keys", () => {
+it("allOf retains fields from both objects and additionalProperties excludes declared keys", () => {
   const decoded = Schema.decodeResult(logStream)({
     ...s3,
     secretAccessKey: "write-only",
@@ -31,7 +31,7 @@ test("allOf retains fields from both objects and additionalProperties excludes d
   expect(decoded).toEqual(Result.succeed(s3));
 });
 
-test.each([
+it.each([
   { status: { type: "failed" } },
   { logStreamType: "webhook" },
   { period: null },
@@ -64,12 +64,12 @@ const page = {
   values: [entry],
 };
 
-test("keeps open document fields and exact int64 timestamps", () => {
+it("keeps open document fields and exact int64 timestamps", () => {
   const decoded = Schema.decodeResult(sync)(page);
   expect(decoded).toEqual(Result.succeed(page));
 });
 
-test.each([
+it.each([
   { status: { type: "stale" } },
   { status: { type: "future", snapshotTs: 123 } },
   { values: [{ ...entry, ts: 1.5 }] },
