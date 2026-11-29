@@ -17,15 +17,6 @@ export type ArgsFields = {
 };
 
 /**
- * The codec view exposed by erased function specs. Concrete specs retain their
- * exact codecs.
- *
- * @internal
- */
-// oxlint-disable-next-line typescript/no-explicit-any -- FunctionSpec.AnyConfect intentionally projects any for decoded args, results and failures.
-export type ErasedCodec = Schema.Codec<any, any>;
-
-/**
  * A struct-shaped Confect args schema that keeps its exact field map while
  * erasing the rest of `Schema.Struct`'s large implementation type. Decoded and
  * encoded args are derived directly from `ArgsFields_`; keeping the runtime
@@ -36,7 +27,7 @@ export type ErasedCodec = Schema.Codec<any, any>;
  */
 export interface ArgsSchema<
   ArgsFields_ extends ArgsFields,
-> extends ErasedCodec {
+> extends Schema.Codec<any, any> {
   readonly Encoded: DefaultFunctionArgs;
   readonly fields: ArgsFields_;
 }
@@ -54,8 +45,8 @@ export type AnyArgsSchema = ArgsSchema<ArgsFields>;
 export type FunctionProvenance = Data.TaggedEnum<{
   Confect: {
     args: AnyArgsSchema;
-    returns: ErasedCodec;
-    error?: ErasedCodec;
+    returns: Schema.Codec<any, any>;
+    error?: Schema.Codec<any, any>;
     kind: ConfectKind;
   };
   Convex: Omit<AnyConvex, "_tag">;
@@ -124,8 +115,8 @@ export interface Confect<
 export interface AnyConfect {
   readonly _tag: "Confect";
   readonly args: AnyArgsSchema;
-  readonly returns: ErasedCodec;
-  readonly error?: ErasedCodec;
+  readonly returns: Schema.Codec<any, any>;
+  readonly error?: Schema.Codec<any, any>;
   readonly kind: ConfectKind;
 }
 
@@ -141,7 +132,6 @@ export interface Convex<Args extends DefaultFunctionArgs, Returns> {
 /**
  * @internal
  */
-// oxlint-disable-next-line typescript/no-explicit-any -- An erased native spec no longer names its registered function, but still accepts its inferred return type.
 export interface AnyConvex extends Convex<DefaultFunctionArgs, any> {}
 
 /**

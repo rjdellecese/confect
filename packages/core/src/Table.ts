@@ -150,9 +150,7 @@ export interface Any {
  * @internal
  */
 export type AnyWithProps = Table<
-  // oxlint-disable-next-line typescript/no-explicit-any -- The public erased table accepts any filename literal, including callers deriving a model's indexed name from this slot.
   any,
-  // oxlint-disable-next-line typescript/no-explicit-any -- Erased table consumers decode and encode heterogeneous documents; unknown breaks Document.encode and DatabaseWriter.patch.
   Schema.Codec<any, any>,
   GenericValidator,
   GenericTableIndexes,

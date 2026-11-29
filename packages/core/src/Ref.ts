@@ -256,13 +256,11 @@ export interface ConvexRef<
 export type ErasedRef<
   Kind extends RuntimeAndFunctionType.RuntimeAndFunctionType,
   Visibility extends FunctionVisibility,
-  // oxlint-disable-next-line typescript/no-explicit-any -- Ref.Args, Ref.Returns and Ref.Error intentionally project any from an erased ref.
 > = Ref<Kind, Visibility, any, any, any>;
 
 /**
  * @internal
  */
-// oxlint-disable-next-line typescript/no-explicit-any -- Generic ref consumers accept every runtime and visibility, including kind-specific callbacks.
 export type Any = ErasedRef<any, any>;
 
 /**

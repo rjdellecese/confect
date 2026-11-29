@@ -181,7 +181,6 @@ export const applyMiddleware = <A, E, R>(
   // oxlint-disable-next-line typescript/no-unsafe-return -- MiddlewareImpl's opaque success contract preserves the handler's A across the chain; a heterogeneous array no longer carries that witness.
   Array.reduceRight<
     ResolvedMiddleware.ResolvedMiddleware,
-    // oxlint-disable-next-line typescript/no-explicit-any -- SuccessValue hides A from each user wrapper. This accumulator must carry the original A into and back out of those opaque wrappers.
     Effect.Effect<any, unknown, R>
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Each wrapper can add its spec's own error; the heterogeneous chain has no narrower error type until the combined error codec validates it.
   >(resolvedMiddlewares, effect, (wrapped, middleware) => {
@@ -248,7 +247,6 @@ export const combineErrorSchemas = (
  */
 export const runHandlerPromise =
   (
-    // oxlint-disable-next-line typescript/no-explicit-any -- Function specs permit arbitrary error codecs, including readonly encoded arrays that Convex serializes but its mutable Value type cannot describe.
     errorSchema: Schema.Codec<unknown, any> | undefined,
     runOptions?: {
       readonly scheduler?: Scheduler_.Scheduler | undefined;

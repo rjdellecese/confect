@@ -464,7 +464,7 @@ export const layer = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
     () =>
       new TestConfectImpl<DatabaseSchema_>(
         tableNames,
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-explicit-any, typescript/no-unsafe-argument -- The generated deployment schema retains table names, not field or index types. The public layer pairs it with its Confect schema to restore the mutation context's data model.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-argument -- The generated deployment schema retains table names, not field or index types. The public layer pairs it with its Confect schema to restore the mutation context's data model.
         convexTest(convexSchemaDefinition, modules) as any,
       ),
   );

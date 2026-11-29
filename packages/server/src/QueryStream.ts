@@ -557,7 +557,7 @@ Object.defineProperties(queryStreamPrototype, {
  *
  * @internal
  */
-export type Any = QueryStream<any, any, any, any, any>; // oxlint-disable-line typescript/no-explicit-any -- The exported guard exposes the full stream at every instantiation, including invariant key-label tuples.
+export type Any = QueryStream<any, any, any, any, any>;
 
 /**
  * Checks whether a value is a query stream without reading any documents. An
@@ -642,7 +642,6 @@ export interface ReflectionReader {
   query(tableName: string): {
     withIndex(
       indexName: string,
-      // oxlint-disable-next-line typescript/no-explicit-any -- Reflection readers can supply their own builder and consume its result; neither is required to be a nominal Convex IndexRange.
       indexRange?: (q: any) => any,
     ): {
       order(

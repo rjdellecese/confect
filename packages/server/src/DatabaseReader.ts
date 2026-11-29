@@ -154,7 +154,6 @@ export const make = <Model extends GenericDataModel>(
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The reader's public result distributes over matching table handles and exposes only indexes shared by a union; the native builder cannot express that conditional return.
   ({
     table: (table) => {
-      // oxlint-disable-next-line typescript/no-explicit-any -- The handle selects the matching application or system reader. Convex models are invariant in index ranges; treating either as GenericDataModel would admit invalid indexes.
       const reader: BaseDatabaseReader<any> = Record.has<string, unknown>(
         Table.systemTables,
         table.tableName,

@@ -84,12 +84,10 @@ export type TableSchemaToTableValidator<
   TableSchema extends Schema.Codec<unknown>,
 > =
   ValueToValidator<TableSchema["Encoded"]> extends infer Vd extends
-    TableValidator
+    | VObject<any, any, any, any>
+    | VUnion<any, any, any, any>
     ? Vd
     : never;
-
-// oxlint-disable-next-line typescript/no-explicit-any -- Extracting the object and union members of GenericValidator instead raised the server's large table validator benchmark from 13,474 to 13,643 instantiations.
-type TableValidator = VObject<any, any, any, any> | VUnion<any, any, any, any>;
 
 /**
  * @internal
@@ -217,8 +215,11 @@ type StringValueToValidator<
 
 type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
   IsRecord<MutableValue<Vl>> extends true
-    ? ValueToValidator<Vl[keyof Vl]> extends infer VdValue extends
-        RecordValueValidator
+    ? ValueToValidator<Vl[keyof Vl]> extends infer VdValue extends Validator<
+        any,
+        "required",
+        any
+      >
       ? VRecord<
           OptionalValue<MutableValue<Vl>, Optionality>,
           VString,
@@ -228,7 +229,6 @@ type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
       : never
     : ObjectFieldsToValidators<Vl> extends infer VdFields extends Record<
           string,
-          // oxlint-disable-next-line typescript/no-explicit-any -- Expanding PropertyValidators here raised the server's nested optional-object validator benchmark from 1,093 to 9,622 instantiations.
           any
         >
       ? VObject<
@@ -237,9 +237,6 @@ type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
           Optionality
         >
       : never;
-
-// oxlint-disable-next-line typescript/no-explicit-any -- Narrowing to Validator<unknown, "required", string> raised the server's Record<string, any> validator benchmark from 629 to 730 instantiations.
-type RecordValueValidator = Validator<any, "required", any>;
 
 type ObjectFieldsToValidators<Vl> = {
   -readonly [K in keyof Vl]-?: IsAny<Vl[K]> extends true

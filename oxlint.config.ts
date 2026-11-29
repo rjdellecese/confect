@@ -43,6 +43,7 @@ export default {
   ],
   rules: {
     "import/no-namespace": "off",
+    "typescript/no-explicit-any": "off",
     "typescript/await-thenable": "error",
     "confect/no-schema-codec-wrappers": "error",
     "confect/require-query-stream-experimental": "error",
@@ -258,12 +259,6 @@ export default {
       },
     },
     {
-      files: ["**/*.bench.ts"],
-      rules: {
-        "typescript/no-explicit-any": "off",
-      },
-    },
-    {
       files: ["**/*.{ts,tsx,mts,cts}"],
       rules: {
         "constructor-super": "error",
@@ -329,7 +324,6 @@ export default {
     {
       files: ["**/*.spec.ts"],
       rules: {
-        "typescript/no-explicit-any": "error",
         "typescript/no-non-null-assertion": "error",
         "typescript/no-unsafe-argument": "error",
         "typescript/no-unsafe-assignment": "error",

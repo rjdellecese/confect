@@ -162,10 +162,8 @@ export type MiddlewareOptions<Options_ = never> = {
  */
 export interface AnyMiddlewareImpl {
   (
-    // oxlint-disable-next-line typescript/no-explicit-any -- The registry accepts wrappers with different downstream errors and required services, checked for each MiddlewareImpl at registration.
     effect: Effect.Effect<SuccessValue, any, any>,
     context: MiddlewareOptions | MiddlewareOptions<unknown>,
-    // oxlint-disable-next-line typescript/no-explicit-any -- This erased wrapper may add or provide services and fail with the spec’s declared error; only the enclosing function knows those channels.
   ): Effect.Effect<SuccessValue, any, any>;
 }
 
