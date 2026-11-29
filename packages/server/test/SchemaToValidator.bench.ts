@@ -8,7 +8,7 @@ import type {
 } from "@confect/core/SchemaToValidator";
 
 // Force module-level instantiations so they are excluded from individual benchmarks.
-// oxlint-disable-next-line typescript/no-explicit-any, typescript/no-unsafe-type-assertion -- Prime the any specialization outside the measured callbacks.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Prime the any specialization outside the measured callbacks.
 void ({} as ValueToValidator<any>);
 
 /* oxlint-disable typescript/no-unsafe-type-assertion -- These operands measure compiler instantiations, not runtime validator construction. Replacing the string probe with an optional parameter measures 84 instantiations instead of 99. */
@@ -37,7 +37,6 @@ bench("ValueToValidator<null>", () => ({}) as ValueToValidator<null>).types([
 bench("ValueToValidator<ArrayBuffer>", () =>
   ({}) as ValueToValidator<ArrayBuffer>).types([85, "instantiations"]);
 
-// oxlint-disable-next-line typescript/no-explicit-any -- The any specialization is the type under measurement.
 bench("ValueToValidator<any>", () => ({}) as ValueToValidator<any>).types([
   0,
   "instantiations",
@@ -87,7 +86,6 @@ bench("ValueToValidator<string[][]>", () =>
 ]);
 
 bench("ValueToValidator<any[]>", () =>
-  // oxlint-disable-next-line typescript/no-explicit-any -- The any specialization is the type under measurement.
   ({}) as ValueToValidator<Array<any>>).types([247, "instantiations"]);
 
 // --- Objects (small/medium/large) ---
@@ -267,11 +265,11 @@ bench("TableSchemaToTableValidator (large struct)", () =>
 ]);
 
 bench("ValueToValidator<Record<string, any>>", () =>
-  // oxlint-disable-next-line quality/no-unsafe-dictionary-type, typescript/no-explicit-any, typescript/no-unsafe-type-assertion -- Measure the validator for an open record of any, not a narrowed dictionary.
+  // oxlint-disable-next-line quality/no-unsafe-dictionary-type, typescript/no-unsafe-type-assertion -- Measure the validator for an open record of any, not a narrowed dictionary.
   ({}) as ValueToValidator<Record<string, any>>).types([629, "instantiations"]);
 
 bench("ValueToValidator (optional record)", () =>
-  // oxlint-disable-next-line quality/no-unsafe-dictionary-type, typescript/no-explicit-any, typescript/no-unsafe-type-assertion -- Measure the validator for an open record of any, not a narrowed dictionary.
+  // oxlint-disable-next-line quality/no-unsafe-dictionary-type, typescript/no-unsafe-type-assertion -- Measure the validator for an open record of any, not a narrowed dictionary.
   ({}) as ValueToValidator<{ metadata?: Record<string, any> }>).types([
   1234,
   "instantiations",

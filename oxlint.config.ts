@@ -258,6 +258,12 @@ export default {
       },
     },
     {
+      files: ["**/*.bench.ts"],
+      rules: {
+        "typescript/no-explicit-any": "off",
+      },
+    },
+    {
       files: ["**/*.{ts,tsx,mts,cts}"],
       rules: {
         "constructor-super": "error",
