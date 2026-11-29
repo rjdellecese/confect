@@ -93,7 +93,7 @@ artifacts before publication. That is separate from the PR and daily checks:
 release acceptance should run both managers and both lanes for every claimed
 profile against those exact artifacts.
 
-The fast regression tests live in `consumerCompatibility.test.ts` and
-`checkConsumers.test.ts`; `bun test ./scripts` discovers them. They cover the
+Run `pnpm exec vitest run --project scripts` for the fast regression tests in
+`consumerCompatibility.test.ts` and `checkConsumers.test.ts`. They cover the
 recorded Foldkit conflict, transitive-minimum drift, warning-only installers,
 unpublished cohort rewriting, nested resolution, and configuration isolation.

@@ -84,7 +84,7 @@ Build, lint, and format run through Vite+ (`vp`), which orders packages by their
 - `pnpm build` - Build all @confect packages (cached, dependency-ordered)
 - `pnpm dev` - Watch-rebuild all packages (tsdown watchers + `tsrs -b --watch` for declarations)
 - `pnpm dev:example`/`pnpm dev:docs` - Run the example app/docs site
-- `pnpm test` - Run the Bun script tests and the default Vitest projects, including CLI integration and type tests
+- `pnpm test` - Run the default Vitest projects, including repository scripts, CLI integration, and type tests
 - `pnpm typecheck` - Typecheck the package graph and test suites via `tsrs -b` (project references, incremental)
 - `pnpm check:examples` - After `pnpm build`, typecheck fenced public API examples with `@effect/docgen` and `tsrs`. Imports from `confect/_generated/*` resolve to the example app. Snippets are not executed and docgen's Markdown is discarded.
 - `pnpm typecheck:inexact` - Refresh normal package declarations, then typecheck every package's sources and tests with `exactOptionalPropertyTypes: false`
@@ -96,7 +96,7 @@ Build, lint, and format run through Vite+ (`vp`), which orders packages by their
 
 ## Testing
 
-Tests use Vitest with a root-level `vitest.config.ts` (which discovers `packages/*/vitest.config.ts` plus the oxlint-rules test config) and shared config in `vitest.shared.ts`. Coverage settings are shared with the root through `vitest.coverage.ts`; root runs keep coverage opt-in (`--coverage`), while package runs and CI test lanes collect it. Discover only explicit Vitest configs so packages without tests do not load their Vite+ build plugins into the test runner. The core, foldkit, js, react, server, and cli packages all have tests. The @confect/server package has integration tests using convex-test.
+The root `vitest.config.ts` discovers package test configs plus the `scripts` and `oxlint-rules` projects. Discover only explicit Vitest configs so packages without tests do not load their Vite+ build plugins into the test runner. Packages share test settings through `vitest.shared.ts` and coverage settings through `vitest.coverage.ts`; root runs keep coverage opt-in (`--coverage`). Run the script suites alone with `pnpm exec vitest run --project scripts`. Tests that need Bun APIs launch Bun as a subprocess.
 
 Tests import the public package specifiers (e.g. `@confect/core/Ref`); `vitest.shared.ts` aliases those to each package's `src/` so suites run against source rather than built `dist/`.
 
