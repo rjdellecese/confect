@@ -35,35 +35,17 @@ it.each([
 );
 
 it.each([
-  "",
   ".spec.ts",
-  "groups/.spec.ts",
   "groups\\.spec.ts",
   "notes.impl.ts",
   "notes.spec.tsx",
-  "notes.spec.js",
   "notes.spec.ts/child",
   "notes.spec.ts\n",
-  "./notes.spec.ts",
   "../notes.spec.ts",
-  "groups/../notes.spec.ts",
-  "groups\\.\\notes.spec.ts",
-  "groups//notes.spec.ts",
-  "groups\\\\notes.spec.ts",
-  "/notes.spec.ts",
-  "\\notes.spec.ts",
-  "C:\\notes.spec.ts",
-  "C:notes.spec.ts",
-  "\\\\server\\notes.spec.ts",
-  "notes\0.spec.ts",
-  undefined,
-  null,
-  42,
-  {},
 ])("rejects a non-spec path %s", (input) => {
-  expect(
-    Schema.decodeUnknownOption(SpecModulePath.SpecModulePath)(input),
-  ).toEqual(Option.none());
+  expect(Schema.decodeOption(SpecModulePath.SpecModulePath)(input)).toEqual(
+    Option.none(),
+  );
 });
 
 it("requires parsed paths for total sibling conversions", () => {

@@ -22,6 +22,30 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import { queryGeneric } from "convex/server";
 
+const compile = Effect.fnUntraced(function* (
+  directory: string,
+  ...args: string[]
+) {
+  const spawner = yield* ChildProcessSpawner;
+  const compiler = yield* spawner.spawn(
+    ChildProcess.make(process.execPath, [
+      fileURLToPath(
+        new URL(
+          "dist/effect-tsgo.cjs",
+          import.meta.resolve("@effect/tsgo/package.json"),
+        ),
+      ),
+      "tsrs",
+      "-p",
+      directory,
+      ...args,
+    ]),
+  );
+  const output = yield* compiler.all.pipe(Stream.decodeText(), Stream.mkString);
+  const status = yield* compiler.exitCode;
+  expect(status, output).toBe(0);
+});
+
 const leafAt = (pathSegments: [string, ...string[]]): LeafModule => {
   const relativePath = `${Array.join(pathSegments, "/")}.spec.ts`;
   return {
@@ -152,92 +176,98 @@ it.effect.each([
 );
 
 layer(NodeServices.layer)("registeredFunctionsForGroup", (test) => {
-  test.effect.each([
-    {
-      kind: "Confect",
-      spec: GroupSpec.make().addFunction(
-        FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }),
-      ),
-      source: `import { FunctionSpec, GroupSpec } from "@confect/core";
-import * as Schema from "effect/Schema";
-export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }));`,
-    },
-    {
-      kind: "native",
-      spec: GroupSpec.make().addFunction(
-        FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()(
-          "get",
-        ),
-      ),
-      source: `import { FunctionSpec, GroupSpec } from "@confect/core";
-import { queryGeneric } from "convex/server";
-export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()("get"));`,
-    },
-    {
-      kind: "Node",
-      spec: GroupSpec.makeNode(),
-      source: `import { GroupSpec } from "@confect/core";
-export default GroupSpec.makeNode();`,
-    },
-  ])(
-    "compiles $kind registries whose filenames match generated bindings",
-    ({ spec, source }) =>
+  test.effect(
+    "compiles registries whose filenames match generated bindings",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner;
-        const directory = yield* fs.makeTempDirectoryScoped({
+        const root = yield* fs.makeTempDirectoryScoped({
           directory: import.meta.dirname,
           prefix: "registry-alias-",
         });
-        yield* fs.writeFileString(
-          path.join(directory, "tableNames.ts"),
-          templates.tableNames([]),
-        );
-        yield* Effect.forEach(
-          [
-            "notes",
-            "forward",
-            "definitions",
-            "ConvexFunctionDefinitions",
-            "RegisteredConvexFunction",
-            "RegisteredFunctions",
-            "RegisteredNodeFunction",
-            "databaseSchema",
-            "tableNames",
-            "groupLayer",
-          ],
-          (name) =>
-            Effect.gen(function* () {
-              yield* fs.writeFileString(
-                path.join(directory, `${name}.spec.ts`),
-                source,
-              );
-              yield* fs.writeFileString(
-                path.join(directory, `${name}.impl.ts`),
-                `import type * as GroupImpl from "@confect/server/GroupImpl";
+        for (const { kind, spec, source } of [
+          {
+            kind: "Confect",
+            spec: GroupSpec.make().addFunction(
+              FunctionSpec.publicQuery({
+                name: "get",
+                returns: () => Schema.String,
+              }),
+            ),
+            source: `import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }));`,
+          },
+          {
+            kind: "native",
+            spec: GroupSpec.make().addFunction(
+              FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()(
+                "get",
+              ),
+            ),
+            source: `import { FunctionSpec, GroupSpec } from "@confect/core";
+import { queryGeneric } from "convex/server";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery<ReturnType<typeof queryGeneric>>()("get"));`,
+          },
+          {
+            kind: "Node",
+            spec: GroupSpec.makeNode(),
+            source: `import { GroupSpec } from "@confect/core";
+export default GroupSpec.makeNode();`,
+          },
+        ]) {
+          const directory = path.join(root, kind);
+          yield* fs.makeDirectory(directory);
+          yield* fs.writeFileString(
+            path.join(directory, "tableNames.ts"),
+            templates.tableNames([]),
+          );
+          yield* Effect.forEach(
+            [
+              "notes",
+              "forward",
+              "definitions",
+              "ConvexFunctionDefinitions",
+              "RegisteredConvexFunction",
+              "RegisteredFunctions",
+              "RegisteredNodeFunction",
+              "databaseSchema",
+              "tableNames",
+              "groupLayer",
+            ],
+            (name) =>
+              Effect.gen(function* () {
+                yield* fs.writeFileString(
+                  path.join(directory, `${name}.spec.ts`),
+                  source,
+                );
+                yield* fs.writeFileString(
+                  path.join(directory, `${name}.impl.ts`),
+                  `import type * as GroupImpl from "@confect/server/GroupImpl";
 import type * as Layer from "effect/Layer";
 declare const implementation: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>;
 export default implementation;`,
-              );
-              const contents = yield* templates.registeredFunctionsForGroup({
-                spec,
-                tableNamesImportPath: "./tableNames",
-                specImportPath: `./${name}.spec`,
-                implImportPath: `./${name}.impl`,
-              });
-              expect(contents).toContain(
-                `import groupLayer from "./${name}.impl";`,
-              );
-              yield* fs.writeFileString(
-                path.join(directory, `${name}.registry.ts`),
-                contents,
-              );
-            }),
-          { concurrency: 1 },
-        );
+                );
+                const contents = yield* templates.registeredFunctionsForGroup({
+                  spec,
+                  tableNamesImportPath: "./tableNames",
+                  specImportPath: `./${name}.spec`,
+                  implImportPath: `./${name}.impl`,
+                });
+                expect(contents).toContain(
+                  `import groupLayer from "./${name}.impl";`,
+                );
+                yield* fs.writeFileString(
+                  path.join(directory, `${name}.registry.ts`),
+                  contents,
+                );
+              }),
+            { concurrency: 1 },
+          );
+        }
         yield* fs.writeFileString(
-          path.join(directory, "tsconfig.json"),
+          path.join(root, "tsconfig.json"),
           `{
             "compilerOptions": {
               "strict": true,
@@ -251,28 +281,10 @@ export default implementation;`,
               "target": "ESNext",
               "verbatimModuleSyntax": true
             },
-            "include": ["*.ts"]
+            "include": ["*/*.ts"]
           }`,
         );
-        const compiler = yield* spawner.spawn(
-          ChildProcess.make(process.execPath, [
-            fileURLToPath(
-              new URL(
-                "dist/effect-tsgo.cjs",
-                import.meta.resolve("@effect/tsgo/package.json"),
-              ),
-            ),
-            "tsrs",
-            "-p",
-            directory,
-          ]),
-        );
-        const output = yield* compiler.all.pipe(
-          Stream.decodeText(),
-          Stream.mkString,
-        );
-        const actual = yield* compiler.exitCode;
-        expect(actual, output).toBe(0);
+        yield* compile(root);
       }).pipe(Effect.scoped),
     { timeout: 30000 },
   );
@@ -376,7 +388,6 @@ layer(NodeServices.layer)("id", (test) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner;
         const directory = yield* fs.makeTempDirectoryScoped({
           directory: import.meta.dirname,
           prefix: "id-",
@@ -448,25 +459,7 @@ export const plainString: Id<"_storage"> = "not-an-id";
             "include": ["*.ts"]
           }`,
         );
-        const compiler = yield* spawner.spawn(
-          ChildProcess.make(process.execPath, [
-            fileURLToPath(
-              new URL(
-                "dist/effect-tsgo.cjs",
-                import.meta.resolve("@effect/tsgo/package.json"),
-              ),
-            ),
-            "tsrs",
-            "-p",
-            directory,
-          ]),
-        );
-        const output = yield* compiler.all.pipe(
-          Stream.decodeText(),
-          Stream.mkString,
-        );
-        const actual2 = yield* compiler.exitCode;
-        expect(actual2, output).toBe(0);
+        yield* compile(directory);
       }).pipe(Effect.scoped),
     { timeout: 30000 },
   );
@@ -521,13 +514,12 @@ layer(NodeServices.layer)("assembledSpec", (test) => {
     return ref;
   };
 
-  test.effect.each([true, false])(
-    "typechecks and emits precise declarations at scale with exactOptionalPropertyTypes=%s",
-    (exactOptionalPropertyTypes) =>
+  test.effect(
+    "emits precise declarations at scale with both optional property modes",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner;
         const directory = yield* fs.makeTempDirectoryScoped({
           directory: import.meta.dirname,
           prefix: "spec-",
@@ -593,12 +585,12 @@ export default GroupSpec.${isNode ? "makeNode" : "make"}().addFunction(
             }),
           { concurrency: 1 },
         );
-        const actual3 = yield* templates.assembledSpec({
+        const specSource = yield* templates.assembledSpec({
           nodes: assemblyNodesFromLeaves(leaves),
         });
         yield* fs.writeFileString(
           path.join(directory, "_generated", "spec.ts"),
-          actual3,
+          specSource,
         );
         const consumer = `import { Refs, Spec } from "@confect/core";
 import { expectTypeOf } from "vitest";
@@ -646,13 +638,14 @@ const privateNode = refs.public.jobs;
 // @ts-expect-error
 const wrongArgs: typeof deep["~Args"] = { id: 1 };
 `;
-        yield* fs.writeFileString(
-          path.join(directory, "consumer.ts"),
-          consumer,
-        );
-        yield* fs.writeFileString(
-          path.join(directory, "tsconfig.json"),
-          `{
+        for (const exactOptionalPropertyTypes of [true, false]) {
+          yield* fs.writeFileString(
+            path.join(directory, "consumer.ts"),
+            consumer,
+          );
+          yield* fs.writeFileString(
+            path.join(directory, "tsconfig.json"),
+            `{
             "compilerOptions": {
               "strict": true,
               "declaration": true,
@@ -667,76 +660,43 @@ const wrongArgs: typeof deep["~Args"] = { id: 1 };
             },
             "include": ["**/*.ts"]
           }`,
-        );
-        const compiler = yield* spawner.spawn(
-          ChildProcess.make(process.execPath, [
-            fileURLToPath(
-              new URL(
-                "dist/effect-tsgo.cjs",
-                import.meta.resolve("@effect/tsgo/package.json"),
+          );
+          yield* compile(directory);
+          const declaration = yield* fs.readFileString(
+            path.join(directory, "declarations", "_generated", "spec.d.ts"),
+          );
+          expect(declaration).toContain("declare const spec:");
+          expect(declaration).toContain(
+            `GroupSpec_.NamedAt<typeof ${lastRoot}Spec, "${lastRoot}">`,
+          );
+          expect(declaration).toContain(
+            `typeof nested_${lastChild}_level3_level4_${lastDeep}Spec`,
+          );
+          expect(
+            Option.getOrNull(pipe(declaration, Str.match(/typeof /g))),
+          ).toHaveLength(leaves.length);
+          expect(declaration).not.toContain("effect/Schema");
+          expect(Str.split(declaration, "\n").length).toBeLessThan(
+            leaves.length * 2 + 10,
+          );
+          expect(declaration.length).toBeLessThan(leaves.length * 240);
+          yield* fs.writeFileString(
+            path.join(directory, "consumer.ts"),
+            pipe(
+              consumer,
+              Str.replace(
+                '"./_generated/spec"',
+                '"./declarations/_generated/spec"',
               ),
             ),
-            "tsrs",
-            "-p",
-            directory,
-          ]),
-        );
-        const output = yield* compiler.all.pipe(
-          Stream.decodeText(),
-          Stream.mkString,
-        );
-        const actual4 = yield* compiler.exitCode;
-        expect(actual4, output).toBe(0);
-        const declaration = yield* fs.readFileString(
-          path.join(directory, "declarations", "_generated", "spec.d.ts"),
-        );
-        expect(declaration).toContain("declare const spec:");
-        expect(declaration).toContain(
-          `GroupSpec_.NamedAt<typeof ${lastRoot}Spec, "${lastRoot}">`,
-        );
-        expect(declaration).toContain(
-          `typeof nested_${lastChild}_level3_level4_${lastDeep}Spec`,
-        );
-        expect(
-          Option.getOrNull(pipe(declaration, Str.match(/typeof /g))),
-        ).toHaveLength(leaves.length);
-        expect(declaration).not.toContain("effect/Schema");
-        expect(Str.split(declaration, "\n").length).toBeLessThan(
-          leaves.length * 2 + 10,
-        );
-        expect(declaration.length).toBeLessThan(leaves.length * 240);
-        yield* fs.writeFileString(
-          path.join(directory, "consumer.ts"),
-          pipe(
-            consumer,
-            Str.replace(
-              '"./_generated/spec"',
-              '"./declarations/_generated/spec"',
-            ),
-          ),
-        );
-        const declarationConsumer = yield* spawner.spawn(
-          ChildProcess.make(process.execPath, [
-            fileURLToPath(
-              new URL(
-                "dist/effect-tsgo.cjs",
-                import.meta.resolve("@effect/tsgo/package.json"),
-              ),
-            ),
-            "tsrs",
-            "-p",
+          );
+          yield* compile(
             directory,
             "--noEmit",
             "--emitDeclarationOnly",
             "false",
-          ]),
-        );
-        const declarationOutput = yield* declarationConsumer.all.pipe(
-          Stream.decodeText(),
-          Stream.mkString,
-        );
-        const actual5 = yield* declarationConsumer.exitCode;
-        expect(actual5, declarationOutput).toBe(0);
+          );
+        }
         const runtimeEntry = path.join(directory, "runtime.ts");
         yield* fs.writeFileString(
           runtimeEntry,

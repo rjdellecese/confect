@@ -1,6 +1,6 @@
-# CLI process integration tests
+# CLI integration tests
 
-The dev tests launch `bin/confect.mjs` in disposable consumer directories with no generated files. They use the built CLI and workspace package distributions, not Vitest's source aliases. Run `pnpm build` before `pnpm exec vitest run --project @confect/cli test/integration` (CI's shared setup also builds first).
+Run `pnpm build` before `pnpm exec vitest run --project @confect/cli test/integration`. The tests use disposable consumers with real files and installed workspace package distributions.
 
 The dev scenarios are split into independent suites so Vitest can schedule them across the CLI's workers:
 
@@ -9,13 +9,15 @@ The dev scenarios are split into independent suites so Vitest can schedule them 
 - `devRecovery.test.ts` covers invalid or missing inputs and watcher reconciliation during recovery.
 - `devOutputs.test.ts` covers generated-output invalidation, ownership, and removal.
 
-Each suite retains the `built confect dev` title and uses the shared `Project.ts` harness. The existing `test/integration/*.test.ts` discovery glob includes all four files. Run just these suites after `pnpm build` with `pnpm exec vitest run --project @confect/cli test/integration/dev`; the path filter selects all four filenames.
+`devConfiguration.test.ts` launches the built `bin/confect.mjs` against clean and previously generated consumers, and gates an incremental edit on its evaluation inside the worker. `devRecovery.test.ts` checks the binary's nonzero exit and diagnostic for invalid input. `importIsolation.test.ts` runs the binary before bundling and importing the generated Convex modules.
 
-Each consumer has its own package, TypeScript configuration, and writable `node_modules` directory. The fixture copies the built `@confect/core` and `@confect/server` manifests and distributions into that directory, linking each copy's dependency directory to its workspace installation. Their physical paths remain inside `node_modules`, so the compiler treats them as installed dependencies instead of rebundling the workspace libraries for every scenario. No package installation or network access is needed per test.
+The watcher behavior tests use `InProcessDev.ts` to run the dev command, filesystem watcher, and esbuild against the same consumer layout. Only the worker transport is replaced: the fixture calls the same generation, declaration-update, and validation functions as the worker. Each consumer has its own output queue and evaluation probes, so independent tests can overlap their waits for filesystem events. `../Evaluation.test.ts` covers real worker IPC, interruption, and disposal.
+
+Each consumer has its own package, TypeScript configuration, and writable `node_modules` directory. `Project.layer` installs the built `@confect/core` and `@confect/server` once per suite, and `Project.make` links its `@confect` directory into each consumer. Only these read-only package files are shared. Their physical paths remain inside `node_modules`, so the compiler treats them as installed dependencies.
 
 `../codegen.test.ts` separately verifies fresh-output parity with workspace-linked dependencies, including the distinction between external installed libraries and bundled workspace libraries. Packed-consumer checks remain responsible for validating complete npm/pnpm installations. Tests clean up consumers and child processes through Effect scopes. Output gates coordinate edits and assertions. The bounded quiet-window check intentionally uses real time to detect watcher self-trigger loops.
 
-CLI test-file concurrency is capped at two workers, or one on a single-CPU machine. In the root test command, the CLI runs in its own execution group after the other projects, so its worker limit does not conflict with theirs. Compiler suites also launch native builders and evaluation processes; an unrestricted worker pool can create contention and timeout failures. Keep runtime tests, typechecking, and coverage enabled when qualifying changes to this limit.
+CLI test-file concurrency is capped at two workers, or one on a single-CPU machine. On larger machines the CLI runs in its own execution group, so its limit doesn't constrain the other packages. Compiler suites also launch native builders and evaluation processes; an unrestricted worker pool can create contention and timeout failures. Keep runtime tests, typechecking, and coverage enabled when qualifying changes to this limit.
 
 ## CI scheduling and reports
 
@@ -43,7 +45,7 @@ The impl-only edit cases count module evaluations instead of asserting a machine
 
 The readiness cases also cover edits received during validation. After full codegen writes generated files, the watcher joins any in-flight build and then performs a fresh rebuild before reporting success. This prevents a subsequent edit from being absorbed into an older dependency snapshot; queued user changes must remain pending rather than being discarded as generated-file echoes.
 
-Startup takes the first watcher snapshot before initial codegen. The source-level startup tests edit a dependency at the first build's `onStart` boundary and check the generated exports at the first readiness message, covering dependencies both inside and outside `confect/`. Process tests also remove auth, HTTP, and cron sources while an impl is invalid, then verify that recovery removes their generated outputs without deleting manually managed optional files.
+Startup takes the first watcher snapshot before initial codegen. The source-level startup tests edit a dependency at the first build's `onStart` boundary and check the generated exports at the first readiness message, covering dependencies both inside and outside `confect/`. Watcher tests also remove auth, HTTP, and cron sources while an impl is invalid, then verify that recovery removes their generated outputs without deleting manually managed optional files.
 
 Companion tests in `../dev.test.ts` count real esbuild contexts after all fixture modules appear in the watched graphs. Both one-group and eight-group fixtures have a budget of four contexts, allowing a small fixed set of shared graphs rather than one graph per entry point. `../codegen.test.ts` checks that a codegen pass does not request a second standalone bundle of an already validated spec.
 
