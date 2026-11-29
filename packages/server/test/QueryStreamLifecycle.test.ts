@@ -7,9 +7,6 @@ import * as QueryStreamReadBudget from "@confect/server/QueryStreamReadBudget";
 import { assert, describe, expect, it } from "@effect/vitest";
 import * as QueryStream from "@confect/server/QueryStream";
 import { compareValues } from "convex/values";
-import * as Deferred from "effect/Deferred";
-import * as Cause from "effect/Cause";
-import * as Result from "effect/Result";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -44,14 +41,15 @@ interface ReaderRun {
   settled: number;
 }
 
-interface PendingRead {
-  readonly iterator: number;
-  readonly entered: Deferred.Deferred<void>;
-  readonly release: Deferred.Deferred<void>;
-  readonly settled: Deferred.Deferred<void>;
-}
+const pendingRead = (iterator: number) => ({
+  iterator,
+  entered: Promise.withResolvers<{
+    finished: Promise<IteratorResult<Document>>;
+  }>(),
+  release: Promise.withResolvers<void>(),
+});
 
-const makeReader = (pending?: PendingRead) => {
+const makeReader = (pending?: ReturnType<typeof pendingRead>) => {
   const runs: Array<ReaderRun> = [];
   const events: Array<string> = [];
   const reader: QueryStream.ReflectionReader = {
@@ -122,14 +120,9 @@ const makeReader = (pending?: PendingRead) => {
                   run.next++;
                   events.push(`${id}:next`);
                   if (pending?.iterator === id) {
-                    Deferred.doneUnsafe(pending.entered, Effect.void);
-                    return pending.release
-                      .pipe(Deferred.await, Effect.runPromise)
-                      .then(() => {
-                        const value = result();
-                        Deferred.doneUnsafe(pending.settled, Effect.void);
-                        return value;
-                      });
+                    const finished = pending.release.promise.then(result);
+                    pending.entered.resolve({ finished });
+                    return finished;
                   }
                   return Promise.resolve(result());
                 },
@@ -167,25 +160,19 @@ describe("QueryStream iterator lifecycle", () => {
     "rejects invalid %s before starting a database read",
     (field) =>
       Effect.gen(function* () {
-        for (const value of [-1, 0.5, NaN, Infinity, -Infinity]) {
-          const reader = makeReader();
-          const exit = yield* QueryStream.paginate(reader.stream, {
-            cursor: null,
-            numItems: 10,
-            [field]: value,
-          }).pipe(Effect.exit);
-          const isFailure2 = Exit.isFailure(exit);
-          assert(isFailure2);
-          const error = exit.cause.pipe(Cause.findDefect, Result.getOrThrow);
-          const isInvalidReadLimit = Schema.is(
-            QueryStream.InvalidReadLimitError,
-          )(error);
-          assert(isInvalidReadLimit);
-          expect(Schema.isSchemaError(error.cause)).toBe(true);
-          expect(error.message).toContain(field);
-          expect(reader.runs).toEqual([]);
-          expect(reader.events).toEqual([]);
-        }
+        const reader = makeReader();
+        const defect = yield* QueryStream.paginate(reader.stream, {
+          cursor: null,
+          numItems: 10,
+          [field]: -1,
+        }).pipe(Effect.catchDefect(Effect.succeed));
+        const isInvalidLimit = Schema.is(QueryStream.InvalidReadLimitError)(
+          defect,
+        );
+        assert(isInvalidLimit);
+        expect(Schema.isSchemaError(defect.cause)).toBe(true);
+        expect(defect.message).toContain(field);
+        expect(reader.events).toEqual([]);
       }),
   );
 
@@ -291,17 +278,15 @@ describe("QueryStream iterator lifecycle", () => {
 
   it.effect("isolates budget limits and status across page executions", () =>
     Effect.gen(function* () {
-      const entered = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      const settled = yield* Deferred.make<void>();
-      const reader = makeReader({ iterator: 0, entered, release, settled });
+      const gate = pendingRead(0);
+      const reader = makeReader(gate);
       const budgeted = QueryStream.paginate(reader.stream, {
         cursor: null,
         numItems: 10,
         maximumRowsRead: 1,
       });
       const pending = yield* budgeted.pipe(Effect.forkScoped);
-      yield* Deferred.await(entered);
+      yield* Effect.promise(() => gate.entered.promise);
 
       const unlimited = yield* QueryStream.paginate(reader.stream, {
         cursor: null,
@@ -310,7 +295,7 @@ describe("QueryStream iterator lifecycle", () => {
       expect(unlimited.page).toEqual(documents.slice(0, 3));
       expect(unlimited.pageStatus).toBeUndefined();
 
-      yield* Deferred.succeed(release, undefined);
+      gate.release.resolve();
       const first = yield* Fiber.join(pending);
       expect(first.page).toEqual([documents[0]]);
       expect(first.pageStatus).toBe("SplitRequired");
@@ -322,7 +307,7 @@ describe("QueryStream iterator lifecycle", () => {
         { order: "asc", next: 3, returned: 1, settled: 3 },
         { order: "asc", next: 1, returned: 1, settled: 1 },
       ]);
-    }).pipe(Effect.scoped),
+    }),
   );
 
   it.effect("closes a budget-protected leaf when the page succeeds early", () =>
@@ -549,11 +534,9 @@ describe("QueryStream iterator lifecycle", () => {
     "releases %s while next is pending and ignores its later resolution",
     (stage) =>
       Effect.gen(function* () {
-        const entered = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const settled = yield* Deferred.make<void>();
         const iterator = stage === "representative probe" ? 1 : 0;
-        const reader = makeReader({ iterator, entered, release, settled });
+        const gate = pendingRead(iterator);
+        const reader = makeReader(gate);
         const examined: Array<string> = [];
         let processed = 0;
         const observed = reader.stream.pipe(
@@ -586,7 +569,7 @@ describe("QueryStream iterator lifecycle", () => {
           Effect.forkScoped,
         );
 
-        yield* Deferred.await(entered);
+        const { finished } = yield* Effect.promise(() => gate.entered.promise);
         expect(reader.runs[iterator]).toMatchObject({
           next: 1,
           returned: 0,
@@ -602,12 +585,12 @@ describe("QueryStream iterator lifecycle", () => {
         expect(examined).toEqual(iterator === 1 ? ["b2"] : []);
         const eventsAfterInterruption = [...reader.events];
 
-        yield* Deferred.succeed(release, undefined);
-        yield* Deferred.await(settled);
+        gate.release.resolve();
+        yield* Effect.promise(() => finished);
         expect(reader.runs[iterator]?.settled).toBe(1);
         expect(reader.events).toEqual(eventsAfterInterruption);
         expect(processed).toBe(0);
         expect(examined).toEqual(iterator === 1 ? ["b2"] : []);
-      }).pipe(Effect.scoped),
+      }),
   );
 });

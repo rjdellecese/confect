@@ -1,12 +1,13 @@
 import { FunctionSpec, Ref } from "@confect/core";
 import { it } from "@effect/vitest";
-import { renderHook } from "@testing-library/react";
+import { cleanup, renderHook } from "@testing-library/react";
 import { ConvexError } from "convex/values";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
+  afterEach,
   assert,
   beforeEach,
   describe,
@@ -39,20 +40,23 @@ import {
   useQuery,
 } from "@confect/react";
 
-const useConvexQueryMock = vi.fn();
-const useConvexMutationMock = vi.fn();
-const useConvexActionMock = vi.fn();
-const useConvexPaginatedQueryInternalMock = vi.fn();
+const {
+  useQuery: useConvexQueryMock,
+  useMutation: useConvexMutationMock,
+  useAction: useConvexActionMock,
+  usePaginatedQueryInternal: useConvexPaginatedQueryInternalMock,
+} = vi.hoisted(() => ({
+  useQuery: vi.fn(),
+  useMutation: vi.fn(),
+  useAction: vi.fn(),
+  usePaginatedQueryInternal: vi.fn(),
+}));
 
 vi.mock("convex/react", () => ({
-  useQuery: (...args: unknown[]) => useConvexQueryMock(...args),
-  useMutation: (...args: unknown[]) => useConvexMutationMock(...args),
-  useAction: (...args: unknown[]) => useConvexActionMock(...args),
-  usePaginatedQuery: () => {
-    throw new Error("unexpected call to the public usePaginatedQuery");
-  },
-  usePaginatedQueryInternal: (...args: unknown[]) =>
-    useConvexPaginatedQueryInternalMock(...args),
+  useQuery: useConvexQueryMock,
+  useMutation: useConvexMutationMock,
+  useAction: useConvexActionMock,
+  usePaginatedQueryInternal: useConvexPaginatedQueryInternalMock,
 }));
 
 class NotFound extends Schema.TaggedError<
@@ -124,39 +128,9 @@ beforeEach(() => {
   useConvexPaginatedQueryInternalMock.mockReset();
 });
 
+afterEach(cleanup);
+
 describe("useQuery", () => {
-  test("returns Loading when convex returns undefined", () => {
-    useConvexQueryMock.mockReturnValue(undefined);
-
-    const { result } = renderHook(() => useQuery(queryNoError, {}));
-
-    assert(QueryResult.isLoading(result.current));
-    expect(result.current.skipped).toBe(false);
-  });
-
-  test("returns Success with decoded value", () => {
-    useConvexQueryMock.mockReturnValue([{ text: "hello" }]);
-
-    const { result } = renderHook(() => useQuery(queryNoError, {}));
-
-    assert(QueryResult.isSuccess(result.current));
-    expect(result.current.value).toEqual([{ text: "hello" }]);
-  });
-
-  test("Failure carries decoded typed error for a matching ConvexError", () => {
-    useConvexQueryMock.mockImplementation(() => {
-      throw new ConvexError({ _tag: "NotFound", id: "abc" });
-    });
-
-    const { result } = renderHook(() =>
-      useQuery(queryWithError, { id: "abc" }),
-    );
-
-    assert(QueryResult.isFailure(result.current));
-    expect(result.current.error).toBeInstanceOf(NotFound);
-    expect(result.current.error.id).toBe("abc");
-  });
-
   test("rethrows a non-ConvexError as a defect", () => {
     const transportError = new Error("network down");
     useConvexQueryMock.mockImplementation(() => {
@@ -179,19 +153,6 @@ describe("useQuery", () => {
     );
   });
 
-  test("`skip` on a query with no args returns Loading with skipped true", () => {
-    useConvexQueryMock.mockReturnValue(undefined);
-
-    const { result } = renderHook(() => useQuery(queryNoError, "skip"));
-
-    assert(QueryResult.isLoading(result.current));
-    expect(result.current.skipped).toBe(true);
-    expect(useConvexQueryMock).toHaveBeenLastCalledWith(
-      expect.anything(),
-      "skip",
-    );
-  });
-
   test("`skip` on a query with required args returns Loading with skipped true", () => {
     useConvexQueryMock.mockReturnValue(undefined);
 
@@ -205,41 +166,21 @@ describe("useQuery", () => {
     );
   });
 
-  test("preserves QueryResult identity across rerenders for an unchanged convex result", () => {
-    const encodedResult = [{ text: "hello" }];
-    useConvexQueryMock.mockReturnValue(encodedResult);
-
+  test("reuses a decoded success until the convex result identity changes", () => {
+    useConvexQueryMock.mockReturnValue([{ text: "hello" }]);
     const { result, rerender } = renderHook(() => useQuery(queryNoError, {}));
     const first = result.current;
+    assert(QueryResult.isSuccess(first));
+    expect(first.value).toEqual([{ text: "hello" }]);
 
     rerender();
-
     expect(result.current).toBe(first);
-  });
-
-  test("produces a new QueryResult when the convex result identity changes", () => {
-    useConvexQueryMock.mockReturnValue([{ text: "hello" }]);
-
-    const { result, rerender } = renderHook(() => useQuery(queryNoError, {}));
-    const first = result.current;
 
     useConvexQueryMock.mockReturnValue([{ text: "hello" }]);
     rerender();
-
     expect(result.current).not.toBe(first);
     assert(QueryResult.isSuccess(result.current));
-    expect(result.current.value).toEqual([{ text: "hello" }]);
-  });
-
-  test("preserves Loading identity across rerenders while convex returns undefined", () => {
-    useConvexQueryMock.mockReturnValue(undefined);
-
-    const { result, rerender } = renderHook(() => useQuery(queryNoError, {}));
-    const first = result.current;
-
-    rerender();
-
-    expect(result.current).toBe(first);
+    expect(result.current.value).toEqual(first.value);
   });
 
   test("preserves Failure identity across rerenders for an unchanged ConvexError", () => {
@@ -253,6 +194,8 @@ describe("useQuery", () => {
     );
     const first = result.current;
     assert(QueryResult.isFailure(first));
+    expect(first.error).toBeInstanceOf(NotFound);
+    expect(first.error.id).toBe("abc");
 
     rerender();
 
@@ -270,11 +213,18 @@ describe("useQuery", () => {
     assert(QueryResult.isLoading(first));
     expect(first.skipped).toBe(false);
 
+    rerender({ args: {} });
+    expect(result.current).toBe(first);
+
     rerender({ args: "skip" });
 
     expect(result.current).not.toBe(first);
     assert(QueryResult.isLoading(result.current));
     expect(result.current.skipped).toBe(true);
+    expect(useConvexQueryMock).toHaveBeenLastCalledWith(
+      Ref.getFunctionReference(queryNoError),
+      "skip",
+    );
   });
 });
 
@@ -422,89 +372,54 @@ describe("useMutation", () => {
     >();
   });
 
-  it.effect("resolves directly to decoded result without an error schema", () =>
-    Effect.gen(function* () {
-      const inner = vi.fn().mockResolvedValue("note-1");
-      useConvexMutationMock.mockReturnValue(inner);
+  test("resolves directly to the decoded result without an error schema", () => {
+    useConvexMutationMock.mockReturnValue(vi.fn().mockResolvedValue("note-1"));
 
-      const { result } = renderHook(() => useMutation(mutationNoError));
-      yield* Effect.promise(() =>
-        expect(result.current({ text: "hi" })).resolves.toBe("note-1"),
-      );
-    }),
-  );
+    const { result } = renderHook(() => useMutation(mutationNoError));
+    return expect(result.current({ text: "hi" })).resolves.toBe("note-1");
+  });
 
-  it.effect(
-    "resolves to Result.Success with decoded result when error schema succeeds",
-    () =>
-      Effect.gen(function* () {
-        const inner = vi.fn().mockResolvedValue(null);
-        useConvexMutationMock.mockReturnValue(inner);
+  test("resolves to Result.Success when the ref declares an error schema", () => {
+    useConvexMutationMock.mockReturnValue(vi.fn().mockResolvedValue(null));
 
-        const { result } = renderHook(() => useMutation(mutationWithError));
-        const result_ = yield* Effect.promise(() =>
-          result.current({ id: "abc" }),
-        );
+    const { result } = renderHook(() => useMutation(mutationWithError));
+    return expect(result.current({ id: "abc" })).resolves.toStrictEqual(
+      Result.succeed(null),
+    );
+  });
 
-        const result_IsSuccess = Result.isSuccess(result_);
+  test("resolves to Result.Failure with the decoded declared error", () => {
+    useConvexMutationMock.mockReturnValue(
+      vi
+        .fn()
+        .mockRejectedValue(new ConvexError({ _tag: "NotFound", id: "abc" })),
+    );
 
-        assert(result_IsSuccess);
-        expect(result_.success).toBeNull();
-      }),
-  );
+    const { result } = renderHook(() => useMutation(mutationWithError));
+    return expect(result.current({ id: "abc" })).resolves.toStrictEqual(
+      Result.fail(NotFound.make({ id: "abc" })),
+    );
+  });
 
-  it.effect(
-    "resolves to Result.Failure with the decoded typed error for a matching ConvexError",
-    () =>
-      Effect.gen(function* () {
-        const inner = vi
-          .fn()
-          .mockRejectedValue(new ConvexError({ _tag: "NotFound", id: "abc" }));
-        useConvexMutationMock.mockReturnValue(inner);
+  test("rejects with the original transport error", () => {
+    const transportError = new Error("network down");
+    useConvexMutationMock.mockReturnValue(
+      vi.fn().mockRejectedValue(transportError),
+    );
 
-        const { result } = renderHook(() => useMutation(mutationWithError));
-        const result_ = yield* Effect.promise(() =>
-          result.current({ id: "abc" }),
-        );
+    const { result } = renderHook(() => useMutation(mutationNoError));
+    return expect(result.current({ text: "hi" })).rejects.toBe(transportError);
+  });
 
-        const result_IsFailure = Result.isFailure(result_);
+  test("rejects with the original ConvexError for a ref without an error schema", () => {
+    const convexError = new ConvexError({ _tag: "Anything", id: "abc" });
+    useConvexMutationMock.mockReturnValue(
+      vi.fn().mockRejectedValue(convexError),
+    );
 
-        assert(result_IsFailure);
-        const isNotFound = Schema.is(NotFound)(result_.failure);
-        assert(isNotFound);
-        expect(result_.failure.id).toBe("abc");
-      }),
-  );
-
-  it.effect("rejects with the original error for a non-ConvexError", () =>
-    Effect.gen(function* () {
-      const transportError = new Error("network down");
-      const inner = vi.fn().mockRejectedValue(transportError);
-      useConvexMutationMock.mockReturnValue(inner);
-
-      const { result } = renderHook(() => useMutation(mutationNoError));
-
-      yield* Effect.promise(() =>
-        expect(result.current({ text: "hi" })).rejects.toBe(transportError),
-      );
-    }),
-  );
-
-  it.effect(
-    "rejects with the original ConvexError for a ref without an error schema",
-    () =>
-      Effect.gen(function* () {
-        const convexError = new ConvexError({ _tag: "Anything", id: "abc" });
-        const inner = vi.fn().mockRejectedValue(convexError);
-        useConvexMutationMock.mockReturnValue(inner);
-
-        const { result } = renderHook(() => useMutation(mutationNoError));
-
-        yield* Effect.promise(() =>
-          expect(result.current({ text: "hi" })).rejects.toBe(convexError),
-        );
-      }),
-  );
+    const { result } = renderHook(() => useMutation(mutationNoError));
+    return expect(result.current({ text: "hi" })).rejects.toBe(convexError);
+  });
 
   test("preserves callback identity across rerenders", () => {
     const inner = vi.fn().mockResolvedValue("note-1");
@@ -529,73 +444,44 @@ describe("useAction", () => {
     >();
   });
 
-  it.effect("resolves directly to decoded result without an error schema", () =>
-    Effect.gen(function* () {
-      const inner = vi.fn().mockResolvedValue("pong");
-      useConvexActionMock.mockReturnValue(inner);
+  test("resolves directly to the decoded result without an error schema", () => {
+    useConvexActionMock.mockReturnValue(vi.fn().mockResolvedValue("pong"));
 
-      const { result } = renderHook(() => useAction(actionNoError));
-      yield* Effect.promise(() =>
-        expect(result.current({})).resolves.toBe("pong"),
-      );
-    }),
-  );
+    const { result } = renderHook(() => useAction(actionNoError));
+    return expect(result.current({})).resolves.toBe("pong");
+  });
 
-  it.effect(
-    "resolves to Result.Success with decoded result when error schema succeeds",
-    () =>
-      Effect.gen(function* () {
-        const inner = vi.fn().mockResolvedValue(null);
-        useConvexActionMock.mockReturnValue(inner);
+  test("resolves to Result.Success when the ref declares an error schema", () => {
+    useConvexActionMock.mockReturnValue(vi.fn().mockResolvedValue(null));
 
-        const { result } = renderHook(() => useAction(actionWithError));
-        const result_ = yield* Effect.promise(() =>
-          result.current({ id: "abc" }),
-        );
+    const { result } = renderHook(() => useAction(actionWithError));
+    return expect(result.current({ id: "abc" })).resolves.toStrictEqual(
+      Result.succeed(null),
+    );
+  });
 
-        const result_IsSuccess = Result.isSuccess(result_);
+  test("resolves to Result.Failure with the decoded declared error", () => {
+    useConvexActionMock.mockReturnValue(
+      vi
+        .fn()
+        .mockRejectedValue(new ConvexError({ _tag: "NotFound", id: "abc" })),
+    );
 
-        assert(result_IsSuccess);
-        expect(result_.success).toBeNull();
-      }),
-  );
+    const { result } = renderHook(() => useAction(actionWithError));
+    return expect(result.current({ id: "abc" })).resolves.toStrictEqual(
+      Result.fail(NotFound.make({ id: "abc" })),
+    );
+  });
 
-  it.effect(
-    "resolves to Result.Failure with the decoded typed error for a matching ConvexError",
-    () =>
-      Effect.gen(function* () {
-        const inner = vi
-          .fn()
-          .mockRejectedValue(new ConvexError({ _tag: "NotFound", id: "abc" }));
-        useConvexActionMock.mockReturnValue(inner);
+  test("rejects with the original transport error", () => {
+    const transportError = new Error("network down");
+    useConvexActionMock.mockReturnValue(
+      vi.fn().mockRejectedValue(transportError),
+    );
 
-        const { result } = renderHook(() => useAction(actionWithError));
-        const result_ = yield* Effect.promise(() =>
-          result.current({ id: "abc" }),
-        );
-
-        const result_IsFailure = Result.isFailure(result_);
-
-        assert(result_IsFailure);
-        const isNotFound = Schema.is(NotFound)(result_.failure);
-        assert(isNotFound);
-        expect(result_.failure.id).toBe("abc");
-      }),
-  );
-
-  it.effect("rejects with the original error for a non-ConvexError", () =>
-    Effect.gen(function* () {
-      const transportError = new Error("network down");
-      const inner = vi.fn().mockRejectedValue(transportError);
-      useConvexActionMock.mockReturnValue(inner);
-
-      const { result } = renderHook(() => useAction(actionNoError));
-
-      yield* Effect.promise(() =>
-        expect(result.current({})).rejects.toBe(transportError),
-      );
-    }),
-  );
+    const { result } = renderHook(() => useAction(actionNoError));
+    return expect(result.current({})).rejects.toBe(transportError);
+  });
 
   test("preserves callback identity across rerenders", () => {
     const inner = vi.fn().mockResolvedValue("pong");
@@ -798,23 +684,6 @@ describe("usePaginatedQuery", () => {
     expect(result.current.results).toEqual([{ value: 1 }, { value: 2 }]);
   });
 
-  test("returns Failure with the decoded typed error for a matching ConvexError", () => {
-    useConvexPaginatedQueryInternalMock.mockReturnValue(
-      user({
-        status: "Error",
-        error: new ConvexError({ _tag: "PaginationFailed", reason: "oops" }),
-      }),
-    );
-
-    const { result } = renderHook(() =>
-      usePaginatedQuery(paginatedQueryWithError, {}, { initialNumItems: 10 }),
-    );
-
-    assert(PaginatedQueryResult.isFailure(result.current));
-    expect(result.current.error).toBeInstanceOf(PaginationFailed);
-    expect(result.current.error.reason).toBe("oops");
-  });
-
   test("Failure keeps the pages loaded before the failure", () => {
     useConvexPaginatedQueryInternalMock.mockReturnValue(
       user({
@@ -830,6 +699,8 @@ describe("usePaginatedQuery", () => {
 
     assert(PaginatedQueryResult.isFailure(result.current));
     expect(result.current.results).toEqual([{ value: 1 }, { value: 2 }]);
+    expect(result.current.error).toBeInstanceOf(PaginationFailed);
+    expect(result.current.error.reason).toBe("oops");
   });
 
   test("throws a ConvexError from a ref without an error schema", () => {

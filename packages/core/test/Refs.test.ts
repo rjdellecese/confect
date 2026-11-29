@@ -15,9 +15,13 @@ import * as Spec from "@confect/core/Spec";
 describe("make", () => {
   it("turns a spec into refs", () => {
     const FnReturns = Schema.Array(Schema.String);
+    let returnsBuilt = 0;
     const list = FunctionSpec.publicQuery({
       name: "list",
-      returns: () => FnReturns,
+      returns: () => {
+        returnsBuilt++;
+        return FnReturns;
+      },
     });
 
     const notes = GroupSpec.make().addFunction(list);
@@ -27,13 +31,16 @@ describe("make", () => {
     const refs = Refs.make(spec);
 
     const actualRef = refs.public.notes.list;
-    const expectedRef = Ref.make("notes", list);
-
-    expect(Ref.getConvexFunctionName(actualRef)).toStrictEqual(
-      Ref.getConvexFunctionName(expectedRef),
-    );
-    expect(actualRef).toStrictEqual(expectedRef);
-    expectTypeOf(actualRef).toEqualTypeOf(expectedRef);
+    expect(Ref.getConvexFunctionName(actualRef)).toBe("notes:list");
+    expect(actualRef._tag).toBe("Confect");
+    expect(actualRef.kind).toBe(list.functionProvenance.kind);
+    expect(actualRef.middlewareAttachments).toEqual([]);
+    expect("error" in actualRef).toBe(false);
+    expect(returnsBuilt).toBe(0);
+    expect(actualRef.args).toBe(list.functionProvenance.args);
+    expect(actualRef.returns).toBe(FnReturns);
+    expect(returnsBuilt).toBe(1);
+    expectTypeOf(actualRef).toEqualTypeOf<Ref.FromFunctionSpec<typeof list>>();
   });
 
   it("derives nested and top-level refs without a separate Node namespace", () => {
@@ -57,14 +64,15 @@ describe("make", () => {
       email: GroupSpec.makeNode().addFunction(send),
     });
     const refs = Refs.make(spec);
-    const expectedRef = Ref.make("groups/notes", list);
-
     expect(Record.keys(refs.public).sort(String.Order)).toEqual([
       "databaseReader",
       "email",
       "groups",
     ]);
-    expect(refs.public).toHaveProperty("groups.notes.list", expectedRef);
+    expect(refs.public).toHaveProperty(
+      "groups.notes.list.returns",
+      list.functionProvenance.returns,
+    );
     expect(refs.public).toHaveProperty(
       "groups.notes.list.convexFunctionName",
       "groups/notes:list",
@@ -98,7 +106,7 @@ describe("make", () => {
       "databaseReader" | "groups" | "email"
     >();
     expectTypeOf<PublicRefs["groups"]["notes"]["list"]>().toEqualTypeOf<
-      typeof expectedRef
+      Ref.FromFunctionSpec<typeof list>
     >();
     expectTypeOf<PublicRefs["email"]["send"]>().toExtend<Ref.AnyAction>();
   });
@@ -115,12 +123,14 @@ describe("make", () => {
       list,
     });
     const spec = Spec.fromGroups({ notes });
-    expect(() => Refs.make(spec)).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Group and function at same level have same name ('notes:list')]`,
+    expect(() => Refs.make(spec)).toThrow(
+      new Error(
+        "Group and function at same level have same name ('notes:list')",
+      ),
     );
   });
 
-  it("filters internal refs to only internal functions", () => {
+  it("exposes only matching function types through each visibility view", () => {
     const FnReturns = Schema.String;
 
     const notes = GroupSpec.make()
@@ -152,6 +162,16 @@ describe("make", () => {
 
     // @ts-expect-error - publicList should be filtered out
     void refs.internal.notes.publicList;
+    expectTypeOf(refs.public.notes.publicList).toEqualTypeOf<
+      Ref.ConfectRef<
+        RuntimeAndFunctionType.ConvexQuery,
+        "public",
+        {},
+        typeof FnReturns
+      >
+    >();
+    // @ts-expect-error - internalList should be filtered out
+    void refs.public.notes.internalList;
   });
 
   it("filters out groups with no matching functions", () => {
@@ -191,40 +211,6 @@ describe("make", () => {
     void refs.internal.publicOnly;
   });
 
-  it("filters public refs to only public functions", () => {
-    const FnReturns = Schema.String;
-
-    const notes = GroupSpec.make()
-      .addFunction(
-        FunctionSpec.publicQuery({
-          name: "publicList",
-          returns: () => FnReturns,
-        }),
-      )
-      .addFunction(
-        FunctionSpec.internalQuery({
-          name: "internalList",
-          returns: () => FnReturns,
-        }),
-      );
-    const spec = {
-      [Spec.TypeId]: { notes: GroupSpec.withName("notes", notes) },
-    } satisfies Spec.AnyWithProps;
-    const refs = Refs.make(spec);
-
-    expectTypeOf(refs.public.notes.publicList).toEqualTypeOf<
-      Ref.ConfectRef<
-        RuntimeAndFunctionType.ConvexQuery,
-        "public",
-        {},
-        typeof FnReturns
-      >
-    >();
-
-    // @ts-expect-error - internalList should be filtered out
-    void refs.public.notes.internalList;
-  });
-
   it("turns a plain Convex spec into refs", () => {
     type ListQueryArgs = { tag: string };
     type ListQueryReturns = string[];
@@ -241,14 +227,13 @@ describe("make", () => {
     const refs = Refs.make(spec);
 
     const actualRef = refs.public.notes.list;
-    const expectedRef = Ref.make("notes", listSpec);
-
-    expect(Ref.getConvexFunctionName(actualRef)).toStrictEqual(
-      Ref.getConvexFunctionName(expectedRef),
-    );
-    expect(actualRef).toStrictEqual(expectedRef);
-    expectTypeOf(actualRef).toEqualTypeOf(expectedRef);
-
+    expect(actualRef).toStrictEqual({
+      _tag: "Convex",
+      convexFunctionName: "notes:list",
+    });
+    expectTypeOf(actualRef).toEqualTypeOf<
+      Ref.FromFunctionSpec<typeof listSpec>
+    >();
     expectTypeOf(actualRef).toEqualTypeOf<
       Ref.ConvexRef<
         RuntimeAndFunctionType.ConvexQuery,

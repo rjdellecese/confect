@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { RequestMetadata as BarrelRequestMetadata } from "@confect/server";
 import * as RequestMetadata from "@confect/server/RequestMetadata";
@@ -48,23 +49,19 @@ describe("RequestMetadata", () => {
 
       return Effect.gen(function* () {
         const services = yield* Layer.build(layer);
-        return yield* Effect.gen(function* () {
-          const metadata = yield* RequestMetadata.RequestMetadata;
-          const get = metadata.get();
+        const metadata = Context.get(services, RequestMetadata.RequestMetadata);
+        const get = metadata.get();
 
-          expectTypeOf(get).toEqualTypeOf<
-            Effect.Effect<NativeRequestMetadata>
-          >();
-          expect(getRequestMetadata).not.toHaveBeenCalled();
-          const getResult = yield* get;
-          expect(getResult).toBe(first);
-          const getResult2 = yield* get;
-          expect(getResult2).toBe(second);
-          expect(getRequestMetadata).toHaveBeenCalledTimes(2);
-          expect(getRequestMetadata.mock.contexts[0]).toBe(meta);
-          expect(getRequestMetadata.mock.contexts[1]).toBe(meta);
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        expectTypeOf(get).toEqualTypeOf<Effect.Effect<NativeRequestMetadata>>();
+        expect(getRequestMetadata).not.toHaveBeenCalled();
+        const getResult = yield* get;
+        expect(getResult).toBe(first);
+        const getResult2 = yield* get;
+        expect(getResult2).toBe(second);
+        expect(getRequestMetadata).toHaveBeenCalledTimes(2);
+        expect(getRequestMetadata.mock.contexts[0]).toBe(meta);
+        expect(getRequestMetadata.mock.contexts[1]).toBe(meta);
+      });
     },
   );
 
@@ -76,13 +73,11 @@ describe("RequestMetadata", () => {
 
     return Effect.gen(function* () {
       const services = yield* Layer.build(RequestMetadata.layer(meta));
-      return yield* Effect.gen(function* () {
-        const metadata = yield* RequestMetadata.RequestMetadata;
-        const pipeResult = yield* metadata
-          .get()
-          .pipe(Effect.catchDefect(Effect.succeed));
-        expect(pipeResult).toBe(failure);
-      }).pipe(Effect.provideContext(services));
-    }).pipe(Effect.scoped);
+      const metadata = Context.get(services, RequestMetadata.RequestMetadata);
+      const pipeResult = yield* metadata
+        .get()
+        .pipe(Effect.catchDefect(Effect.succeed));
+      expect(pipeResult).toBe(failure);
+    });
   });
 });

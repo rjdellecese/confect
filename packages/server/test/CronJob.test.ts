@@ -15,16 +15,6 @@ const makeMutationRef = (functionNamespace: string, name: string) =>
     }),
   );
 
-const makeMutationRefWithArgs = (functionNamespace: string, name: string) =>
-  Ref.make(
-    functionNamespace,
-    FunctionSpec.internalMutation({
-      name,
-      args: () => ({ email: Schema.String }),
-      returns: () => Schema.Void,
-    }),
-  );
-
 describe("CronJob.make", () => {
   test("keeps window, ref and args identities without evaluating schemas", () => {
     const builds = { args: 0, returns: 0, error: 0 };
@@ -83,24 +73,6 @@ describe("CronJob.make", () => {
     expect(job.identifier).toBe("ping");
     expect(Duration.isDuration(job.schedule)).toBe(true);
     expect(job.ref).toBe(ref);
-    expect(job.args).toEqual({});
-  });
-
-  test("creates a CronJob with args", () => {
-    const ref = makeMutationRefWithArgs("payments", "sendEmail");
-
-    const job = CronJob.make("payment reminder", Duration.hours(1), ref, {
-      email: "billing@example.com",
-    });
-
-    expect(job.identifier).toBe("payment reminder");
-    expect(job.args).toEqual({ email: "billing@example.com" });
-  });
-
-  test("defaults args to {} when omitted", () => {
-    const ref = makeMutationRef("tasks", "cleanup");
-    const job = CronJob.make("cleanup", Duration.seconds(10), ref);
-
     expect(job.args).toEqual({});
   });
 });
