@@ -12,6 +12,20 @@ import * as InProcessDev from "./InProcessDev";
 
 const success = "Generated files are up-to-date";
 
+const validationGate = `
+import { existsSync, watch, unlinkSync } from "node:fs";
+const block = new URL("../block", import.meta.url);
+if (existsSync(block)) {
+  await new Promise<void>((resolve) => {
+    const watcher = watch(new URL("../", import.meta.url), (_event, file) => {
+      if (file === "release") { watcher.close(); resolve(); }
+    });
+    console.log("VALIDATION_BLOCKED");
+  });
+  unlinkSync(block);
+}
+`;
+
 layer(Project.layer, { excludeTestServices: true, concurrent: true })(
   "confect dev",
   (it) => {
@@ -157,36 +171,26 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
-          const gate = `
-import { mark } from "../probe";
-import { existsSync, watch, unlinkSync } from "node:fs";
-const block = new URL("../block", import.meta.url);
-if (existsSync(block)) {
-  await new Promise<void>((resolve) => {
-    const watcher = watch(new URL("../", import.meta.url), (_event, file) => {
-      if (file === "release") { watcher.close(); resolve(); }
-    });
-    mark("DECLARATION_BLOCKED");
-  });
-  unlinkSync(block);
-}
-`;
-          yield* project.write("confect/notes.impl.ts", Project.impl + gate);
-          const watching = yield* InProcessDev.start(project);
+          yield* project.write(
+            "confect/notes.impl.ts",
+            Project.impl + validationGate,
+          );
+          const watching = yield* project.start("dev");
           yield* watching.waitFor(success);
           yield* project.write("block", "");
           yield* project.write(
             "confect/notes.spec.ts",
             `${Project.spec}\n// first declaration edit\n`,
           );
-          yield* watching.waitFor("DECLARATION_BLOCKED");
+          yield* watching.waitFor("VALIDATION_BLOCKED");
           yield* project.write(
             "confect/notes.spec.ts",
             pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"')),
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            pipe(Project.impl, Str.replace('"list"', '"latest"')) + gate,
+            pipe(Project.impl, Str.replace('"list"', '"latest"')) +
+              validationGate,
           );
           yield* project.write("release", "");
           yield* watching.waitFor(success);
@@ -208,21 +212,8 @@ if (existsSync(block)) {
       () =>
         Effect.gen(function* () {
           const project = yield* Project.make;
-          const gatedImpl = `${Project.impl}
-import { mark } from "../probe";
-import { existsSync, watch, unlinkSync } from "node:fs";
-const block = new URL("../block", import.meta.url);
-if (existsSync(block)) {
-  await new Promise<void>((resolve) => {
-    const watcher = watch(new URL("../", import.meta.url), (_event, file) => {
-      if (file === "release") { watcher.close(); resolve(); }
-    });
-    mark("VALIDATION_BLOCKED");
-  });
-  unlinkSync(block);
-}
-`;
-          const otherImpl = `${Project.implFor("other")}\nimport { mark } from "../probe";\nmark("SECOND:1");\n`;
+          const gatedImpl = Project.impl + validationGate;
+          const otherImpl = `${Project.implFor("other")}\nconsole.log("SECOND:1");\n`;
           yield* project.write("confect/notes.impl.ts", gatedImpl);
           yield* project.write("confect/other.spec.ts", Project.spec);
           yield* project.write("confect/other.impl.ts", otherImpl);
@@ -230,7 +221,7 @@ if (existsSync(block)) {
             "confect/tables/notes.ts",
             "export default {};\n",
           );
-          const watching = yield* InProcessDev.start(project);
+          const watching = yield* project.start("dev");
           yield* watching.waitFor("must default-export a Table");
           yield* watching.waitFor("must default-export a Table");
           yield* project.write("confect/tables/notes.ts", Project.table);

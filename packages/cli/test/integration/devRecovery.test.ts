@@ -95,7 +95,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* project.write("confect/other.spec.ts", Project.spec);
           const otherImpl = Project.implFor("other");
           yield* project.write("confect/other.impl.ts", otherImpl);
-          const watching = yield* InProcessDev.start(project);
+          const watching = yield* project.start("dev");
           yield* watching.waitFor(success);
           yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
           yield* watching.waitFor("does not implement every function");

@@ -9,7 +9,7 @@ The dev scenarios are split into independent suites so Vitest can schedule them 
 - `devRecovery.test.ts` covers invalid or missing inputs and watcher reconciliation during recovery.
 - `devOutputs.test.ts` covers generated-output invalidation, ownership, and removal.
 
-`devConfiguration.test.ts` launches the built `bin/confect.mjs` against clean and previously generated consumers, and gates an incremental edit on its evaluation inside the worker. `devRecovery.test.ts` checks the binary's nonzero exit and diagnostic for invalid input. `importIsolation.test.ts` runs the binary before bundling and importing the generated Convex modules.
+`devConfiguration.test.ts` launches the built `bin/confect.mjs` against clean and previously generated consumers, and gates an incremental edit on its evaluation inside the worker. `devRecovery.test.ts` checks both a nonzero codegen exit and a running dev process that reports an invalid implementation and recovers after repair. The two blocked-validation cases in `devIncremental.test.ts` also use the built CLI: if a test stops before releasing its filesystem gate, teardown terminates the evaluator that owns the watcher. `importIsolation.test.ts` runs the binary before bundling and importing the generated Convex modules.
 
 The watcher behavior tests use `InProcessDev.ts` to run the dev command, filesystem watcher, and esbuild against the same consumer layout. Only the worker transport is replaced: the fixture calls the same generation, declaration-update, and validation functions as the worker. Each consumer has its own output queue and evaluation probes, so independent tests can overlap their waits for filesystem events. `../Evaluation.test.ts` covers real worker IPC, interruption, and disposal.
 
