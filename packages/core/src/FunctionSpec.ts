@@ -169,74 +169,74 @@ export interface Any {
 /**
  * @internal
  */
-export type AnyWithProps = FunctionSpec<
+export interface AnyWithProps extends FunctionSpec<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
   FunctionProvenance.FunctionProvenance,
   MiddlewareSpec.AnyMiddlewareSpec
->;
+> {}
 
 /**
  * @internal
  */
-export type AnyConfect = FunctionSpec<
+export interface AnyConfect extends FunctionSpec<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
   FunctionProvenance.AnyConfect,
   MiddlewareSpec.AnyMiddlewareSpec
->;
+> {}
 
 /**
  * @internal
  */
-export type AnyConvex = FunctionSpec<
+export interface AnyConvex extends FunctionSpec<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
   FunctionProvenance.AnyConvex,
   MiddlewareSpec.AnyMiddlewareSpec
->;
+> {}
 
 /**
  * @internal
  */
-export type AnyWithPropsWithRuntime<
+export interface AnyWithPropsWithRuntime<
   Runtime extends RuntimeAndFunctionType.Runtime,
-> = FunctionSpec<
+> extends FunctionSpec<
   RuntimeAndFunctionType.WithRuntime<Runtime>,
   FunctionVisibility,
   string,
   FunctionProvenance.FunctionProvenance,
   MiddlewareSpec.AnyMiddlewareSpec
->;
+> {}
 
 /**
  * @internal
  */
-export type AnyWithPropsWithFunctionType<
+export interface AnyWithPropsWithFunctionType<
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
-> = FunctionSpec<
+> extends FunctionSpec<
   RuntimeAndFunctionType_,
   FunctionVisibility,
   string,
   FunctionProvenance.FunctionProvenance,
   MiddlewareSpec.AnyMiddlewareSpec
->;
+> {}
 
 /**
  * @internal
  */
-export type AnyWithPropsWithFunctionProvenance<
+export interface AnyWithPropsWithFunctionProvenance<
   FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
-> = FunctionSpec<
+> extends FunctionSpec<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
   FunctionProvenance_,
   MiddlewareSpec.AnyMiddlewareSpec
->;
+> {}
 
 /**
  * @internal

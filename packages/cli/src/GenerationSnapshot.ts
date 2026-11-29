@@ -74,7 +74,7 @@ export class Snapshot {
   }
 }
 
-export type GenerationSnapshot = Snapshot;
+export interface GenerationSnapshot extends Snapshot {}
 
 const Entries = Schema.Array(Schema.Tuple([Schema.String, GroupTree]));
 const CanonicalSpecPath = SpecModulePath.SpecModulePath.check(

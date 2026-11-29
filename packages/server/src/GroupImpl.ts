@@ -68,7 +68,7 @@ export interface GroupImpl<
 /**
  * @internal
  */
-export type Any = GroupImpl<FinalizationStatus>;
+export interface Any extends GroupImpl<FinalizationStatus> {}
 
 /**
  * @internal
@@ -79,11 +79,11 @@ export const isGroupImpl = (u: unknown): u is Any =>
 /**
  * @internal
  */
-export type AnyFinalized = GroupImpl<"Finalized">;
+export interface AnyFinalized extends GroupImpl<"Finalized"> {}
 /**
  * @internal
  */
-export type AnyUnfinalized = GroupImpl<"Unfinalized">;
+export interface AnyUnfinalized extends GroupImpl<"Unfinalized"> {}
 
 /**
  * @internal

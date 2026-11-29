@@ -54,9 +54,9 @@ export interface DatabaseSchema<
 /**
  * @internal
  */
-export type AnyWithProps = DatabaseSchema<
+export interface AnyWithProps extends DatabaseSchema<
   Readonly<Record<string, Table.AnyWithProps>>
->;
+> {}
 
 /**
  * @internal

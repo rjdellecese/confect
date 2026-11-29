@@ -142,7 +142,7 @@ export interface Convex<Args extends DefaultFunctionArgs, Returns> {
  * @internal
  */
 // oxlint-disable-next-line typescript/no-explicit-any -- An erased native spec no longer names its registered function, but still accepts its inferred return type.
-export type AnyConvex = Convex<DefaultFunctionArgs, any>;
+export interface AnyConvex extends Convex<DefaultFunctionArgs, any> {}
 
 /**
  * @internal
@@ -237,16 +237,16 @@ export type PaginatedReturns<Item extends Schema.Codec<unknown>> =
 /**
  * @internal
  */
-export type ConfectPaginated<
+export interface ConfectPaginated<
   UserArgsFields extends ArgsFields,
   Item extends Schema.Codec<unknown>,
   Error extends Schema.Codec<unknown> = never,
-> = Confect<
+> extends Confect<
   PaginatedArgsFields<UserArgsFields>,
   PaginatedReturns<Item>,
   Error,
   Paginated<UserArgsFields, Item>
->;
+> {}
 
 /**
  * @internal

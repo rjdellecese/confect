@@ -54,7 +54,7 @@ Follow the [local JSDoc skill](.agents/skills/jsdocs/SKILL.md) for public API do
 
 The workspace uses the Rust TypeScript compiler, `tsrs`. The root `prepare` script patches its installed binary with `@effect/tsgo`'s build, so workspace scripts, Vitest's `checker: "tsrs"`, and the native type-benchmark harness all use the Effect-enabled compiler. Run `pnpm prepare` if you install with lifecycle scripts disabled. Tests and isolated consumer checks can also launch it directly through `effect-tsgo tsrs`. Zed launches that proxy with `--lsp --stdio`; open the repository root and make the pinned Bun available on its PATH. Bun avoids the proxy's Node `execve` path leaving LSP stdin nonblocking. Compiler Effect diagnostics stay disabled to avoid duplicates; Oxlint owns them through the `effecttsgo` plugin in `oxlint.config.ts`.
 
-Vite+ and standalone Oxlint share `oxlint.config.ts`, which extends Cloudflare's preset and Effect's recommended rules. Confect allows namespace imports for its module-oriented APIs and checks `*.spec.ts` as application code, not as tests.
+Vite+ and standalone Oxlint share `oxlint.config.ts`, which extends Cloudflare's preset and Effect's recommended rules. Confect allows namespace imports for its module-oriented APIs and checks `*.spec.ts` as application code, not as tests. It also allows an empty interface that extends a single type, which Confect uses to name erased instantiations such as `GroupSpec.AnyWithProps`.
 
 Fix lint findings rather than recording a suppression baseline. Keep rules enabled. If a finding cannot be fixed without breaking a public contract, regressing measured performance, or changing the type a benchmark measures, limit the exception to that site and document the reason there.
 

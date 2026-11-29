@@ -189,13 +189,13 @@ export interface Any {
 /**
  * @internal
  */
-export type AnyWithProps = GroupSpec<
+export interface AnyWithProps extends GroupSpec<
   RuntimeAndFunctionType.Runtime,
   string,
   FunctionSpec.AnyWithProps,
   AnyWithProps,
   MiddlewareSpec.AnyMiddlewareSpec
->;
+> {}
 
 /**
  * @internal

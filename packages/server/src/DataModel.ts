@@ -30,9 +30,9 @@ export interface Any {
 /**
  * @internal
  */
-export type AnyWithProps = DataModel<
+export interface AnyWithProps extends DataModel<
   Readonly<Record<string, Table.AnyWithProps>>
->;
+> {}
 
 /**
  * Types the generated native context and vector search tags. Import `QueryCtx`,

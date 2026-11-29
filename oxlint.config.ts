@@ -83,6 +83,10 @@ export default {
     "no-underscore-dangle": "off",
     "unicorn/no-array-sort": "off",
     "typescript/consistent-return": "off",
+    "typescript/no-empty-object-type": [
+      "error",
+      { allowInterfaces: "with-single-extends" },
+    ],
     "typescript/no-unnecessary-type-arguments": "off",
     "typescript/no-unnecessary-type-parameters": "off",
     "typescript/no-generated-empty-object-type": "off",
