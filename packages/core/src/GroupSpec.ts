@@ -276,7 +276,7 @@ export type AddGroups<
       >
     : never;
 
-class GroupSpecProto<
+class Proto<
   Runtime extends RuntimeAndFunctionType.Runtime,
   Name_ extends string,
   Functions_ extends FunctionSpec.AnyWithPropsWithRuntime<Runtime> = never,
@@ -433,7 +433,7 @@ const makeProto = ({
   | "groups"
   | "middlewareAttachments"
 >): AnyWithProps =>
-  new GroupSpecProto<
+  new Proto<
     RuntimeAndFunctionType.Runtime,
     string,
     FunctionSpec.AnyWithProps,
@@ -487,7 +487,7 @@ const makeProto = ({
 export const make = (
   options: { readonly experimental_reuseContext?: boolean | undefined } = {},
 ): GroupSpec<"Convex", ""> =>
-  new GroupSpecProto(
+  new Proto(
     "Convex",
     options.experimental_reuseContext ?? false,
     "",
@@ -509,7 +509,7 @@ export const make = (
  * @see {@link make} for a Convex-runtime group.
  */
 export const makeNode = (): GroupSpec<"Node", ""> =>
-  new GroupSpecProto("Node", false, "", Record.empty(), Record.empty(), []);
+  new Proto("Node", false, "", Record.empty(), Record.empty(), []);
 
 /**
  * Codegen assigns this group's name from its file path. Default-export a group

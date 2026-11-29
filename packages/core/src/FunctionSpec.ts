@@ -457,7 +457,7 @@ export type WithoutName<
   Name_ extends Name<FunctionSpec_>,
 > = Exclude<FunctionSpec_, { readonly name: Name_ }>;
 
-class BuilderProto<
+class Proto<
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
   Name_ extends string,
@@ -532,7 +532,7 @@ class BuilderProto<
       );
     }
 
-    return new BuilderProto(
+    return new Proto(
       this.runtimeAndFunctionType,
       this.functionVisibility,
       this.name,
@@ -561,7 +561,7 @@ const makeBuilder = <
     | "middlewareAttachments"
   >,
 ): Builder<Runtime, Visibility, Name_, Provenance, Middleware> =>
-  new BuilderProto(
+  new Proto(
     fields.runtimeAndFunctionType,
     fields.functionVisibility,
     fields.name,
