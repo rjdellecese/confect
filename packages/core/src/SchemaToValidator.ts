@@ -83,12 +83,13 @@ export const compileReturnsSchema = <ConfectValue, ConvexValue>(
 export type TableSchemaToTableValidator<
   TableSchema extends Schema.Codec<unknown>,
 > =
-  ValueToValidator<TableSchema["Encoded"]> extends infer Vd extends Extract<
-    GenericValidator,
-    { readonly kind: "object" | "union" }
-  >
+  ValueToValidator<TableSchema["Encoded"]> extends infer Vd extends
+    TableValidator
     ? Vd
     : never;
+
+// oxlint-disable-next-line typescript/no-explicit-any -- Extracting the object and union members of GenericValidator instead raised the server's large table validator benchmark from 13,474 to 13,643 instantiations.
+type TableValidator = VObject<any, any, any, any> | VUnion<any, any, any, any>;
 
 /**
  * @internal
@@ -216,11 +217,8 @@ type StringValueToValidator<
 
 type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
   IsRecord<MutableValue<Vl>> extends true
-    ? ValueToValidator<Vl[keyof Vl]> extends infer VdValue extends Validator<
-        unknown,
-        "required",
-        string
-      >
+    ? ValueToValidator<Vl[keyof Vl]> extends infer VdValue extends
+        RecordValueValidator
       ? VRecord<
           OptionalValue<MutableValue<Vl>, Optionality>,
           VString,
@@ -239,6 +237,9 @@ type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
           Optionality
         >
       : never;
+
+// oxlint-disable-next-line typescript/no-explicit-any -- Narrowing to Validator<unknown, "required", string> raised the server's Record<string, any> validator benchmark from 629 to 730 instantiations.
+type RecordValueValidator = Validator<any, "required", any>;
 
 type ObjectFieldsToValidators<Vl> = {
   -readonly [K in keyof Vl]-?: IsAny<Vl[K]> extends true
