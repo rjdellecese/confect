@@ -870,7 +870,7 @@ export const make = <Query extends Ref.AnyConfectPublicPaginatedQuery>(
     Match.value(params).pipe(
       Match.withReturnType<MachineActive<Query>>(),
       Match.when(
-        (p: typeof params): p is [UserArgs<Query>, Options] => p.length === 2,
+        (p: typeof params) => p.length === 2,
         ([args, options]) => initialState(state.generation + 1, args, options),
       ),
       Match.orElse(([options]) =>

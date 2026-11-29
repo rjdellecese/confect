@@ -921,16 +921,14 @@ export const decodePaginationPageSync = <Ref_ extends AnyPublicPaginatedQuery>(
   ref: Ref_,
   encodedPage: unknown,
 ): Returns<Ref_>["page"] =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The paginated ref's page codec is built from its item schema; native refs keep the page returned by Convex.
-  Match.value<AnyPublicPaginatedQuery>(ref).pipe(
-    Match.tag("Confect", (confectRef) =>
+  Match.typeTags<AnyPublicPaginatedQuery, Returns<Ref_>["page"]>()({
+    Confect: (confectRef) =>
       Result.getOrThrow(
         Schema.decodeUnknownResult(paginatedKind(confectRef).page)(encodedPage),
       ),
-    ),
-    Match.tag("Convex", () => encodedPage),
-    Match.exhaustive,
-  ) as Returns<Ref_>["page"];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Native refs keep the page returned by Convex; they carry no runtime codec.
+    Convex: () => encodedPage as Returns<Ref_>["page"],
+  })(ref);
 
 /**
  * Encode args via the ref's args schema, invoke `call`, decode returns via the

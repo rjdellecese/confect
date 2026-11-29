@@ -547,28 +547,25 @@ export const match: {
     self: Variants<Item, E>,
     options: MatchOptions<Item, E, V, W, X, Y, Z>,
   ): MatchReturns<E, V, W, X, Y, Z> =>
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- match excludes Z when E is never: only a Failure can invoke onFailure, and its error must be an E.
-    Match.value(self).pipe(
-      Match.tag("LoadingFirstPage", (loadingFirstPage_) =>
+    Match.typeTags<Variants<Item, E>, MatchReturns<E, V, W, X, Y, Z>>()({
+      LoadingFirstPage: (loadingFirstPage_) =>
         options.onLoadingFirstPage(loadingFirstPage_.skipped),
-      ),
-      Match.tag("LoadingMore", (loadingMore_) =>
+      LoadingMore: (loadingMore_) =>
         options.onLoadingMore(loadingMore_.results),
-      ),
-      Match.tag("CanLoadMore", (canLoadMore_) =>
+      CanLoadMore: (canLoadMore_) =>
         options.onCanLoadMore(canLoadMore_.results, canLoadMore_.loadMore),
-      ),
-      Match.tag("Exhausted", (exhausted_) =>
-        options.onExhausted(exhausted_.results),
-      ),
-      Match.tag("Failure", (failure_) => {
+      Exhausted: (exhausted_) => options.onExhausted(exhausted_.results),
+      Failure: (failure_) => {
         if (Predicate.hasProperty(options, "onFailure")) {
-          return options.onFailure(failure_.error, failure_.results);
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- match excludes Z when E is never: only a Failure can invoke onFailure, and its error must be an E.
+          return options.onFailure(
+            failure_.error,
+            failure_.results,
+          ) as MatchReturns<E, V, W, X, Y, Z>;
         }
         throw new Error(
           "`onFailure` is required when error schema is provided",
         );
-      }),
-      Match.exhaustive,
-    ) as MatchReturns<E, V, W, X, Y, Z>,
+      },
+    })(self),
 );

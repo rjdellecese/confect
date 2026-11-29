@@ -326,18 +326,17 @@ export const match: {
     self: QueryResult<A, E>,
     options: MatchOptions<A, E, X, Y, Z>,
   ): MatchReturns<E, X, Y, Z> =>
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- match excludes Z when E is never: only a Failure can invoke onFailure, and its error must be an E.
-    Match.value(self).pipe(
-      Match.tag("Loading", (loading) => options.onLoading(loading.skipped)),
-      Match.tag("Success", (success) => options.onSuccess(success.value)),
-      Match.tag("Failure", (failure) => {
+    Match.typeTags<QueryResult<A, E>, MatchReturns<E, X, Y, Z>>()({
+      Loading: (loading) => options.onLoading(loading.skipped),
+      Success: (success) => options.onSuccess(success.value),
+      Failure: (failure) => {
         if (Predicate.hasProperty(options, "onFailure")) {
-          return options.onFailure(failure.error);
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- match excludes Z when E is never: only a Failure can invoke onFailure, and its error must be an E.
+          return options.onFailure(failure.error) as MatchReturns<E, X, Y, Z>;
         }
         throw new Error(
           "`onFailure` is required when error schema is provided",
         );
-      }),
-      Match.exhaustive,
-    ) as MatchReturns<E, X, Y, Z>,
+      },
+    })(self),
 );
