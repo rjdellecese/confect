@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { FunctionSpec, Ref } from "@confect/core";
 import { assert, describe, expect, expectTypeOf, test } from "@effect/vitest";
 import {

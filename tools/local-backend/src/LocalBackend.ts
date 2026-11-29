@@ -50,15 +50,14 @@ export const maxCacheAge = Duration.seconds(
 
 /**
  * Spawn `convex dev` from the shared `fixtures/` project with reduced UDF
- * timeouts. The CLI keeps the local backend alive for the lifetime of the scope
- * and is signalled on scope close; the `ConvexHttpClient` is shared by every
- * test case.
+ * timeouts. Vitest owns the process for one test invocation and signals it on
+ * teardown. Test files connect independently to the same deployment.
  *
  * `.convex/` and `.env.local` are intentionally preserved between runs so the
  * CLI takes the "existing deployment" path and skips boilerplate codegen that
  * would otherwise overwrite committed fixture files.
  */
-const make = Effect.gen(function* () {
+const start = Effect.gen(function* () {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner;
   const parentScope = yield* Effect.scope;
@@ -104,7 +103,7 @@ const make = Effect.gen(function* () {
       );
 
       if (readySeen) {
-        return { client: new ConvexHttpClient(URL) };
+        return;
       }
 
       const exitCode = yield* handle.exitCode;
@@ -145,6 +144,10 @@ const make = Effect.gen(function* () {
 /**
  * @internal
  */
-export const layer = Layer.effect(LocalBackend, make).pipe(
+export const serverLayer = Layer.effectDiscard(start).pipe(
   Layer.provide(NodeServices.layer),
 );
+
+export const layer = Layer.sync(LocalBackend, () => ({
+  client: new ConvexHttpClient(URL),
+}));

@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import * as Array from "effect/Array";
 import * as DatabaseSchema from "@confect/server/DatabaseSchema";
@@ -65,38 +66,39 @@ describe("DocumentIds", () => {
 
       return Effect.gen(function* () {
         const services = yield* Layer.build(layer);
-        return yield* Effect.gen(function* () {
-          const ids = yield* DocumentIds.DocumentIds<typeof databaseSchema>();
-          const parsed = ids.parse("notes", "notes:id");
-          const identified = ids.identify("_storage:id");
-          expect(native.normalizeId).not.toHaveBeenCalled();
-          expect(native.system.normalizeId).not.toHaveBeenCalled();
-          const parsedResult = yield* parsed;
-          expect(parsedResult).toEqual(Option.some("notes:id"));
-          const parsedResult2 = yield* parsed;
-          expect(parsedResult2).toEqual(Option.some("notes:id"));
-          expect(native.normalizeId).toHaveBeenCalledTimes(2);
-          expect(scan).not.toHaveBeenCalled();
-          const identifiedResult = yield* identified;
-          expect(scan).toHaveBeenCalledOnce();
-          expect(identifiedResult).toEqual(
-            Option.some({ table: "_storage", id: "_storage:id" }),
-          );
-          expect(
-            Array.every(
-              vi.mocked(native.normalizeId).mock.contexts,
-              (ctx) => ctx === native,
-            ),
-          ).toBe(true);
-          expect(
-            Array.every(
-              vi.mocked(native.system.normalizeId).mock.contexts,
-              (ctx) => ctx === native.system,
-            ),
-          ).toBe(true);
-          expect(fields).not.toHaveBeenCalled();
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        const ids = Context.get(
+          services,
+          DocumentIds.DocumentIds<typeof databaseSchema>(),
+        );
+        const parsed = ids.parse("notes", "notes:id");
+        const identified = ids.identify("_storage:id");
+        expect(native.normalizeId).not.toHaveBeenCalled();
+        expect(native.system.normalizeId).not.toHaveBeenCalled();
+        const parsedResult = yield* parsed;
+        expect(parsedResult).toEqual(Option.some("notes:id"));
+        const parsedResult2 = yield* parsed;
+        expect(parsedResult2).toEqual(Option.some("notes:id"));
+        expect(native.normalizeId).toHaveBeenCalledTimes(2);
+        expect(scan).not.toHaveBeenCalled();
+        const identifiedResult = yield* identified;
+        expect(scan).toHaveBeenCalledOnce();
+        expect(identifiedResult).toEqual(
+          Option.some({ table: "_storage", id: "_storage:id" }),
+        );
+        expect(
+          Array.every(
+            vi.mocked(native.normalizeId).mock.contexts,
+            (ctx) => ctx === native,
+          ),
+        ).toBe(true);
+        expect(
+          Array.every(
+            vi.mocked(native.system.normalizeId).mock.contexts,
+            (ctx) => ctx === native.system,
+          ),
+        ).toBe(true);
+        expect(fields).not.toHaveBeenCalled();
+      });
     },
   );
 
@@ -227,42 +229,39 @@ describe("DocumentIds", () => {
         const services = yield* Layer.build(
           DocumentIds.layer(tableNames, makeNative()),
         );
-        return yield* Effect.gen(function* () {
-          const ids = yield* DocumentIds.DocumentIds<typeof schema>();
-          expectTypeOf(ids.parse("notes", "input")).toEqualTypeOf<
-            Effect.Effect<Option.Option<GenericId<"notes">>>
-          >();
-          expectTypeOf(ids.parse("_storage", "input")).toEqualTypeOf<
-            Effect.Effect<Option.Option<GenericId<"_storage">>>
-          >();
-          expectTypeOf<"unknown">().not.toExtend<
-            Parameters<typeof ids.parse>[0]
-          >();
-          expectTypeOf<keyof typeof ids>().toEqualTypeOf<
-            "parse" | "identify"
-          >();
-          const identified = yield* ids.identify("users:id");
-          expectTypeOf(identified).toEqualTypeOf<
-            Option.Option<
-              | { readonly table: "notes"; readonly id: GenericId<"notes"> }
-              | { readonly table: "users"; readonly id: GenericId<"users"> }
-              | {
-                  readonly table: "_storage";
-                  readonly id: GenericId<"_storage">;
-                }
-              | {
-                  readonly table: "_scheduled_functions";
-                  readonly id: GenericId<"_scheduled_functions">;
-                }
-            >
-          >();
-          expect(Option.isSome(identified)).toBe(true);
-          if (Option.isSome(identified) && identified.value.table === "users") {
-            expectTypeOf(identified.value.id).toEqualTypeOf<
-              GenericId<"users">
-            >();
-          }
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped),
+        const ids = Context.get(
+          services,
+          DocumentIds.DocumentIds<typeof schema>(),
+        );
+        expectTypeOf(ids.parse("notes", "input")).toEqualTypeOf<
+          Effect.Effect<Option.Option<GenericId<"notes">>>
+        >();
+        expectTypeOf(ids.parse("_storage", "input")).toEqualTypeOf<
+          Effect.Effect<Option.Option<GenericId<"_storage">>>
+        >();
+        expectTypeOf<"unknown">().not.toExtend<
+          Parameters<typeof ids.parse>[0]
+        >();
+        expectTypeOf<keyof typeof ids>().toEqualTypeOf<"parse" | "identify">();
+        const identified = yield* ids.identify("users:id");
+        expectTypeOf(identified).toEqualTypeOf<
+          Option.Option<
+            | { readonly table: "notes"; readonly id: GenericId<"notes"> }
+            | { readonly table: "users"; readonly id: GenericId<"users"> }
+            | {
+                readonly table: "_storage";
+                readonly id: GenericId<"_storage">;
+              }
+            | {
+                readonly table: "_scheduled_functions";
+                readonly id: GenericId<"_scheduled_functions">;
+              }
+          >
+        >();
+        expect(Option.isSome(identified)).toBe(true);
+        if (Option.isSome(identified) && identified.value.table === "users") {
+          expectTypeOf(identified.value.id).toEqualTypeOf<GenericId<"users">>();
+        }
+      }),
   );
 });

@@ -20,7 +20,11 @@ describe("validateConfectFunctionIdentifier", () => {
     (identifier) => {
       expect(() =>
         Identifier.validateConfectFunctionIdentifier(identifier),
-      ).toThrow(/Valid identifiers/);
+      ).toThrow(
+        new Error(
+          `Expected a valid Confect function identifier, but received: "${identifier}". Valid identifiers must start with a letter, underscore, or dollar sign, and can only contain letters, numbers, underscores, or dollar signs.`,
+        ),
+      );
     },
   );
 
@@ -29,7 +33,11 @@ describe("validateConfectFunctionIdentifier", () => {
     (identifier) => {
       expect(() =>
         Identifier.validateConfectFunctionIdentifier(identifier),
-      ).toThrow(/reserved JavaScript identifier/);
+      ).toThrow(
+        new Error(
+          `Expected a valid Confect function identifier, but received: "${identifier}". "${identifier}" is a reserved JavaScript identifier.`,
+        ),
+      );
     },
   );
 
@@ -38,7 +46,11 @@ describe("validateConfectFunctionIdentifier", () => {
     (identifier) => {
       expect(() =>
         Identifier.validateConfectFunctionIdentifier(identifier),
-      ).toThrow(/reserved Convex file name/);
+      ).toThrow(
+        new Error(
+          `Expected a valid Confect function identifier, but received: "${identifier}". "${identifier}" is a reserved Convex file name.`,
+        ),
+      );
     },
   );
 });

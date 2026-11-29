@@ -1,3 +1,16 @@
+import * as Effect from "effect/Effect";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import { serverLayer } from "./LocalBackend";
 import { setupForFixture } from "./setupForFixture";
 
-export const setup = setupForFixture(import.meta.dirname, "../fixtures");
+const generate = setupForFixture(import.meta.dirname, "../fixtures");
+
+export const setup = () =>
+  Effect.gen(function* () {
+    yield* Effect.promise(generate);
+    const runtime = ManagedRuntime.make(serverLayer);
+    yield* runtime.contextEffect.pipe(
+      Effect.onError(() => runtime.disposeEffect),
+    );
+    return () => runtime.dispose();
+  }).pipe(Effect.runPromise);

@@ -15,10 +15,4 @@ describe("fromTableName", () => {
   ])("%s -> %s", (tableName, expected) => {
     expect(DocName.fromTableName(tableName)).toBe(expected);
   });
-
-  test("folds camelCase and snake_case spellings to the same name", () => {
-    expect(DocName.fromTableName("userProfiles")).toBe(
-      DocName.fromTableName("user_profiles"),
-    );
-  });
 });

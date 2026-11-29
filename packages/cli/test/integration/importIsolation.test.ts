@@ -1,4 +1,3 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -6,7 +5,6 @@ import * as FileSystem from "effect/FileSystem";
 import { pipe } from "effect/Function";
 import * as Path from "effect/Path";
 import * as Record from "effect/Record";
-import * as Ref from "effect/Ref";
 import * as Str from "effect/String";
 import * as esbuild from "esbuild";
 import { pathToFileURL } from "node:url";
@@ -42,7 +40,7 @@ const buildEntry = Effect.fnUntraced(function* (root: string, entry: string) {
   return { inputs, runtime };
 });
 
-layer(NodeServices.layer, { excludeTestServices: true })(
+layer(Project.layer, { excludeTestServices: true })(
   "generated Convex bundles",
   (it) => {
     it.effect(
@@ -171,7 +169,7 @@ export default GroupImpl.make(auditedSpec).pipe(
           );
           const generation = yield* project.start("codegen");
           const exitCode = yield* generation.handle.exitCode;
-          const log = yield* Ref.get(generation.output);
+          const log = generation.output();
           expect(Number(exitCode), log).toBe(0);
 
           for (const [entry, names, functions] of [
