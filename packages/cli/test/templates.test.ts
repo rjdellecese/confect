@@ -553,37 +553,43 @@ layer(NodeServices.layer)("assembledSpec", (test) => {
           path.join(directory, "schemaReads.ts"),
           "export const schemaReads = { args: 0, returns: 0, error: 0 };\n",
         );
+        yield* fs.writeFileString(
+          path.join(directory, "groups.ts"),
+          `import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+import { schemaReads } from "./schemaReads";
+
+const args = () => { schemaReads.args++; return { id: Schema.String }; };
+const returns = () => { schemaReads.returns++; return Schema.String; };
+const error = () => { schemaReads.error++; return Schema.String; };
+export const queryGroup = () => GroupSpec.make().addFunction(
+  FunctionSpec.publicQuery({ name: "get", args, returns }),
+);
+export const nodeGroup = () => GroupSpec.makeNode().addFunction(
+  FunctionSpec.internalNodeAction({ name: "get", args, returns, error }),
+);
+`,
+        );
         yield* Effect.forEach(
           leaves,
           (leaf) =>
             Effect.gen(function* () {
               const target = path.join(directory, leaf.relativePath);
-              const isNode = leaf.groupPathDot === "jobs";
-              const schemaReadsImport =
+              const factory =
+                leaf.groupPathDot === "jobs" ? "nodeGroup" : "queryGroup";
+              const groupsImport =
                 leaf.pathSegments.length === 1
-                  ? "./schemaReads"
-                  : `${pipe("../", Str.repeat(leaf.pathSegments.length - 1))}schemaReads`;
+                  ? "./groups"
+                  : `${pipe("../", Str.repeat(leaf.pathSegments.length - 1))}groups`;
               yield* fs.makeDirectory(path.dirname(target), {
                 recursive: true,
               });
               yield* fs.writeFileString(
                 target,
-                `import { FunctionSpec, GroupSpec } from "@confect/core";
-import * as Schema from "effect/Schema";
-import { schemaReads } from "${schemaReadsImport}";
-
-export default GroupSpec.${isNode ? "makeNode" : "make"}().addFunction(
-  FunctionSpec.${isNode ? "internalNodeAction" : "publicQuery"}({
-    name: "get",
-    args: () => { schemaReads.args++; return { id: Schema.String }; },
-    returns: () => { schemaReads.returns++; return Schema.String; },
-    ${isNode ? "error: () => { schemaReads.error++; return Schema.String; }," : ""}
-  }),
-);
-`,
+                `import { ${factory} } from "${groupsImport}";\nexport default ${factory}();\n`,
               );
             }),
-          { concurrency: 1 },
+          { concurrency: 8 },
         );
         const specSource = yield* templates.assembledSpec({
           nodes: assemblyNodesFromLeaves(leaves),
@@ -658,7 +664,7 @@ const wrongArgs: typeof deep["~Args"] = { id: 1 };
               "target": "ESNext",
               "verbatimModuleSyntax": true
             },
-            "include": ["**/*.ts"]
+            "files": ["consumer.ts"]
           }`,
           );
           yield* compile(directory);

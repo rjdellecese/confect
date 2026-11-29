@@ -57,7 +57,7 @@
     "release": "pnpm build && changeset publish",
     "skills": "bun run scripts/manageSkills.ts",
     "skills:sync-ignore": "bun run scripts/syncSkillIgnore.ts",
-    "test": "bun test ./scripts && vitest run",
+    "test": "bun test --parallel=2 ./scripts && vitest run",
     "test:js:local-backend": "pnpm --filter @confect/js test:local-backend",
     "test:server:local-backend": "pnpm --filter @confect/server test:local-backend",
     "test:server:mock-backend": "pnpm --filter @confect/server test:mock-backend",
