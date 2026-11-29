@@ -416,38 +416,35 @@ export const usePaginatedQuery = <Query extends Ref.AnyPublicPaginatedQuery>(
       // `status` is a bare string union rather than a tagged one, so the arms
       // match on literals.
       Match.value(status).pipe(
-        Match.when("Error", () => {
-          if (Ref.isConvexError(error)) {
-            const decoded = Ref.decodeErrorOption(ref, error.data);
-            if (Option.isSome(decoded)) {
-              return PaginatedQueryResult.failure({
-                error: decoded.value,
-                results: decodedResults,
-              });
+        Match.literalsExhaustive({
+          Error: () => {
+            if (Ref.isConvexError(error)) {
+              const decoded = Ref.decodeErrorOption(ref, error.data);
+              if (Option.isSome(decoded)) {
+                return PaginatedQueryResult.failure({
+                  error: decoded.value,
+                  results: decodedResults,
+                });
+              }
             }
-          }
-          // Unknown errors still throw. All hooks have run by this point, so
-          // an aborted render here is hook-order-safe.
-          throw error;
+            // Unknown errors still throw. All hooks have run by this point, so
+            // an aborted render here is hook-order-safe.
+            throw error;
+          },
+          LoadingFirstPage: () =>
+            PaginatedQueryResult.loadingFirstPage({ skipped }),
+          LoadingMore: () =>
+            PaginatedQueryResult.loadingMore({ results: decodedResults }),
+          // `CanLoadMore` is the only status whose `loadMore` does anything—the Convex hook returns an intentional no-op for all the others, so
+          // they carry no callback at all.
+          CanLoadMore: () =>
+            PaginatedQueryResult.canLoadMore({
+              results: decodedResults,
+              loadMore,
+            }),
+          Exhausted: () =>
+            PaginatedQueryResult.exhausted({ results: decodedResults }),
         }),
-        Match.when("LoadingFirstPage", () =>
-          PaginatedQueryResult.loadingFirstPage({ skipped }),
-        ),
-        Match.when("LoadingMore", () =>
-          PaginatedQueryResult.loadingMore({ results: decodedResults }),
-        ),
-        // `CanLoadMore` is the only status whose `loadMore` does anything—the Convex hook returns an intentional no-op for all the others, so
-        // they carry no callback at all.
-        Match.when("CanLoadMore", () =>
-          PaginatedQueryResult.canLoadMore({
-            results: decodedResults,
-            loadMore,
-          }),
-        ),
-        Match.when("Exhausted", () =>
-          PaginatedQueryResult.exhausted({ results: decodedResults }),
-        ),
-        Match.exhaustive,
       ),
     // The memo produces `Variants`, the conditional return type's superset—when `E` is `never` the `Failure` arm is unreachable at runtime, which
     // is exactly what the conditional encodes.
