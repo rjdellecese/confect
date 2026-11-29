@@ -368,24 +368,22 @@ describe.each(["asc", "desc"] as const)(
               ),
             ),
           );
+          const cursor = start
+            ? yield* encodeCursor(source.keyLayout)([values[1]])
+            : null;
+          const endCursor = end
+            ? yield* encodeCursor(source.keyLayout)([values[3]])
+            : undefined;
           const result = yield* QueryStream.paginate(source, {
-            cursor: start
-              ? yield* encodeCursor(source.keyLayout)([values[1]])
-              : null,
-            ...(end
-              ? {
-                  endCursor: yield* encodeCursor(source.keyLayout)([values[3]]),
-                }
-              : {}),
+            cursor,
+            ...(endCursor === undefined ? {} : { endCursor }),
             numItems: 10,
           });
 
           expect(result.page).toEqual(values.slice(start ? 2 : 0, end ? 4 : 5));
           expect(result.isDone).toBe(!end);
           expect(result.continueCursor).toBe(
-            end
-              ? yield* encodeCursor(source.keyLayout)([values[3]])
-              : QueryStreamCursor.END_CURSOR,
+            endCursor ?? QueryStreamCursor.END_CURSOR,
           );
         }),
     );
@@ -412,6 +410,11 @@ describe.each(["asc", "desc"] as const)(
             ),
           );
 
+          const validCursor = yield* encodeCursor(source.keyLayout)([
+            "apple",
+            0,
+            "before",
+          ]);
           for (const cursor of [
             '["apple",1,"id"]',
             yield* encodeCursor(
@@ -437,11 +440,7 @@ describe.each(["asc", "desc"] as const)(
           ]) {
             for (const numItems of [0, 1]) {
               const result = yield* QueryStream.paginate(source, {
-                cursor: yield* encodeCursor(source.keyLayout)([
-                  "apple",
-                  0,
-                  "before",
-                ]),
+                cursor: validCursor,
                 numItems,
                 [bound]: cursor,
               }).pipe(Effect.catchDefect(Effect.succeed));

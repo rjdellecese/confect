@@ -1,4 +1,4 @@
-import { pipe } from "effect/Function";
+// @vitest-environment node
 import * as Equal from "effect/Equal";
 import * as Hash from "effect/Hash";
 import { describe, expect, expectTypeOf, test } from "@effect/vitest";
@@ -108,8 +108,7 @@ describe("Hash", () => {
 
 describe("pipe", () => {
   test("threads through pipe", () => {
-    const r = pipe(
-      QueryResult.succeed(2),
+    const r = QueryResult.succeed(2).pipe(
       QueryResult.match({
         onLoading: () => 0,
         onSuccess: (n) => n * 3,

@@ -1,10 +1,10 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, it, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
-import * as Result from "effect/Result";
-import * as BunServices from "@effect/platform-bun/BunServices";
-import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { shouldSyncSkillIgnore } from "./manageSkills";
 import {
@@ -16,85 +16,77 @@ import {
 
 const Json = Schema.fromJsonString(Schema.Unknown);
 
-const runTest = <A, E>(
-  effect: Effect.Effect<A, E, BunServices.BunServices>,
-): Promise<A> =>
-  effect.pipe(Effect.provide(BunServices.layer), Effect.runPromise);
+it.effect("derives sorted installed directories from the lock", () =>
+  Effect.gen(function* () {
+    const lock = Schema.encodeResult(Json)({
+      version: 1,
+      skills: {
+        zed: {},
+        "Convex Best Practices": {},
+        effect: {},
+      },
+    }).pipe(Result.getOrThrow);
 
-test("derives sorted installed directories from the lock", () =>
-  runTest(
-    Effect.gen(function* () {
-      const lock = Schema.encodeResult(Json)({
+    const directories = yield* vendoredSkillDirectories(lock);
+    expect(directories).toEqual(["convex-best-practices", "effect", "zed"]);
+    expect(installedDirectoryName("../Unsafe Skill")).toBe("unsafe-skill");
+  }),
+);
+
+it.effect("rejects malformed, unsupported, and colliding lock entries", () =>
+  Effect.gen(function* () {
+    const malformed = yield* vendoredSkillDirectories("{").pipe(Effect.flip);
+    expect(malformed.message).toMatch(/Could not parse skills-lock\.json/u);
+
+    const unsupported = yield* vendoredSkillDirectories(
+      '{"version":2,"skills":{}}',
+    ).pipe(Effect.flip);
+    expect(unsupported.message).toMatch(
+      /Unsupported skills-lock\.json version/u,
+    );
+
+    const collision = yield* vendoredSkillDirectories(
+      Schema.encodeResult(Json)({
         version: 1,
-        skills: {
-          zed: {},
-          "Convex Best Practices": {},
-          effect: {},
-        },
-      }).pipe(Result.getOrThrow);
+        skills: { "same skill": {}, "same-skill": {} },
+      }).pipe(Result.getOrThrow),
+    ).pipe(Effect.flip);
+    expect(collision.message).toMatch(/same installed directory/u);
+  }),
+);
 
-      const directories = yield* vendoredSkillDirectories(lock);
-      expect(directories).toEqual(["convex-best-practices", "effect", "zed"]);
-      expect(installedDirectoryName("../Unsafe Skill")).toBe("unsafe-skill");
-    }),
-  ));
+it.effect("replaces only the managed ignore block", () =>
+  Effect.gen(function* () {
+    const current = Array.join(
+      [
+        "dist/",
+        "# skills-lock:start",
+        ".agents/skills/old/",
+        "# skills-lock:end",
+        "coverage/",
+        "",
+      ],
+      "\n",
+    );
+    const block = Array.join(
+      [
+        "# skills-lock:start",
+        "# Generated",
+        ".agents/skills/effect/",
+        "# skills-lock:end",
+      ],
+      "\n",
+    );
 
-test("rejects malformed, unsupported, and colliding lock entries", () =>
-  runTest(
-    Effect.gen(function* () {
-      const malformed = yield* vendoredSkillDirectories("{").pipe(Effect.flip);
-      expect(malformed.message).toMatch(/Could not parse skills-lock\.json/u);
+    const updatedIgnore = yield* updateManagedBlock(current, block);
+    expect(updatedIgnore).toBe(
+      Array.join(["dist/", block, "coverage/", ""], "\n"),
+    );
+  }),
+);
 
-      const unsupported = yield* vendoredSkillDirectories(
-        '{"version":2,"skills":{}}',
-      ).pipe(Effect.flip);
-      expect(unsupported.message).toMatch(
-        /Unsupported skills-lock\.json version/u,
-      );
-
-      const collision = yield* vendoredSkillDirectories(
-        Schema.encodeResult(Json)({
-          version: 1,
-          skills: { "same skill": {}, "same-skill": {} },
-        }).pipe(Result.getOrThrow),
-      ).pipe(Effect.flip);
-      expect(collision.message).toMatch(/same installed directory/u);
-    }),
-  ));
-
-test("replaces only the managed ignore block", () =>
-  runTest(
-    Effect.gen(function* () {
-      const current = Array.join(
-        [
-          "dist/",
-          "# skills-lock:start",
-          ".agents/skills/old/",
-          "# skills-lock:end",
-          "coverage/",
-          "",
-        ],
-        "\n",
-      );
-      const block = Array.join(
-        [
-          "# skills-lock:start",
-          "# Generated",
-          ".agents/skills/effect/",
-          "# skills-lock:end",
-        ],
-        "\n",
-      );
-
-      const updatedIgnore = yield* updateManagedBlock(current, block);
-      expect(updatedIgnore).toBe(
-        Array.join(["dist/", block, "coverage/", ""], "\n"),
-      );
-    }),
-  ));
-
-test("writes generated output and detects later drift", () =>
-  runTest(
+layer(NodeServices.layer)("syncSkillIgnore", (test) => {
+  test.effect("writes generated output and detects later drift", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -129,10 +121,11 @@ test("writes generated output and detects later drift", () =>
         Effect.flip,
       );
       expect(drift.message).toMatch(/pnpm skills:sync-ignore/u);
-    }).pipe(Effect.scoped),
-  ));
+    }),
+  );
+});
 
-test("recognizes every mutating skills command alias", () => {
+it("recognizes every mutating skills command alias", () => {
   for (const command of [
     "add",
     "a",
@@ -146,8 +139,8 @@ test("recognizes every mutating skills command alias", () => {
     "experimental_install",
     "experimental_sync",
   ]) {
-    expect(shouldSyncSkillIgnore(command)).toBeTrue();
+    expect(shouldSyncSkillIgnore(command)).toBe(true);
   }
-  expect(shouldSyncSkillIgnore("list")).toBeFalse();
-  expect(shouldSyncSkillIgnore(undefined)).toBeFalse();
+  expect(shouldSyncSkillIgnore("list")).toBe(false);
+  expect(shouldSyncSkillIgnore(undefined)).toBe(false);
 });

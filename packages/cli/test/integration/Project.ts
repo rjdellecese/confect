@@ -1,3 +1,6 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
 import * as Array from "effect/Array";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
@@ -49,6 +52,31 @@ import notesSpec from "./notes.spec";
 export default GroupImpl.make(notesSpec).pipe(GroupImpl.finalize);
 `;
 
+export const makeOutput = Effect.gen(function* () {
+  const lines = yield* Queue.unbounded<string>();
+  let output = "";
+  const record = (line: string) => {
+    output += `${line}\n`;
+    Queue.offerUnsafe(lines, line);
+  };
+  const waitFor = (text: string) =>
+    Queue.take(lines).pipe(
+      Effect.repeat({ while: (line) => !pipe(line, Str.includes(text)) }),
+      Effect.timeoutOption("15 seconds"),
+      Effect.map((result) => {
+        expect(result._tag, `Waiting for ${text}:\n${output}`).toBe("Some");
+      }),
+    );
+  return {
+    record,
+    waitFor,
+    output: () => output,
+    clear: () => {
+      output = "";
+    },
+  };
+});
+
 /**
  * @internal
  */
@@ -94,6 +122,24 @@ export const installPackages = Effect.fnUntraced(function* (root: string) {
   }
 });
 
+class InstalledPackages extends Context.Service<InstalledPackages, string>()(
+  "@confect/cli/test/integration/Project/InstalledPackages",
+) {}
+
+export const layer = Layer.effect(
+  InstalledPackages,
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const installation = yield* fs.makeTempDirectoryScoped({
+      directory: import.meta.dirname,
+      prefix: "installation-",
+    });
+    yield* installPackages(installation);
+    return path.join(installation, "node_modules", "@confect");
+  }),
+).pipe(Layer.provideMerge(NodeServices.layer));
+
 /**
  * @internal
  */
@@ -104,7 +150,10 @@ export const make = Effect.gen(function* () {
     directory: import.meta.dirname,
     prefix: "consumer-",
   });
-  yield* installPackages(root);
+  const installed = yield* InstalledPackages;
+  const local = path.join(root, "node_modules");
+  yield* fs.makeDirectory(local);
+  yield* fs.symlink(installed, path.join(local, "@confect"));
   const write = (file: string, contents: string) =>
     fs.writeFileString(path.join(root, file), contents);
   yield* fs.makeDirectory(path.join(root, "confect", "tables"), {
@@ -136,32 +185,15 @@ export const make = Effect.gen(function* () {
         { cwd: root, extendEnv: true, env: { NO_COLOR: "1" } },
       ),
     );
-    const output = yield* Ref.make("");
-    const lines = yield* Queue.unbounded<string>();
+    const output = yield* makeOutput;
     yield* Stream.merge(
       handle.stdout.pipe(Stream.decodeText(), Stream.splitLines),
       handle.stderr.pipe(Stream.decodeText(), Stream.splitLines),
     ).pipe(
-      Stream.runForEach((line) =>
-        Ref.update(output, (previous) => `${previous}${line}\n`).pipe(
-          Effect.andThen(Queue.offer(lines, line)),
-        ),
-      ),
+      Stream.runForEach((line) => Effect.sync(() => output.record(line))),
       Effect.forkScoped,
     );
-    const waitFor = (text: string) =>
-      Queue.take(lines).pipe(
-        Effect.repeat({ while: (line) => !pipe(line, Str.includes(text)) }),
-        Effect.timeoutOption("15 seconds"),
-        Effect.flatMap((result) =>
-          Ref.get(output).pipe(
-            Effect.map((log) => {
-              expect(result._tag, `Waiting for ${text}:\n${log}`).toBe("Some");
-            }),
-          ),
-        ),
-      );
-    return { handle, output, waitFor };
+    return { handle, ...output };
   });
   const generatedFiles = Effect.gen(function* () {
     const files = yield* Effect.forEach(

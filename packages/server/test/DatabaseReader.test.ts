@@ -48,8 +48,10 @@ it.effect("reads through the selected handle's codec and native receiver", () =>
     expect(app.score).toBe(42);
     const storage = yield* reader.table(Table._storage).get(storageId);
     expect(storage).toEqual(stored);
-    expect(native.get.mock.contexts).toEqual([native]);
-    expect(native.system.get.mock.contexts).toEqual([native.system]);
+    expect(native.get).toHaveBeenCalledExactlyOnceWith(noteId);
+    expect(native.get.mock.contexts[0]).toBe(native);
+    expect(native.system.get).toHaveBeenCalledExactlyOnceWith(storageId);
+    expect(native.system.get.mock.contexts[0]).toBe(native.system);
   }),
 );
 

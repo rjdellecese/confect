@@ -52,9 +52,10 @@ const invokeAs = Effect.fn("metadata.invokeAs")(function* <
   return yield* Ref.decodeReturns(ref, result);
 });
 
-const contextMetadataLayer = Layer.merge(
+const contextMetadataLayer = Layer.mergeAll(
   LocalBackend.layer,
   NodeServices.layer,
+  FetchHttpClient.layer,
 );
 
 layer(contextMetadataLayer, { timeout: "120 seconds" })(
@@ -201,22 +202,18 @@ layer(contextMetadataLayer, { timeout: "120 seconds" })(
 
     it.effect("provides metadata in HTTP handlers", () =>
       Effect.gen(function* () {
-        const services = yield* Layer.build(FetchHttpClient.layer);
-        return yield* Effect.gen(function* () {
-          yield* LocalBackend.LocalBackend;
-          const response = yield* HttpClient.get(
-            "http://127.0.0.1:3211/context-metadata",
-          );
+        const response = yield* HttpClient.get(
+          "http://127.0.0.1:3211/context-metadata",
+        );
 
-          expect(response.status).toBe(200);
-          const jsonResult = yield* response.json;
-          expect(jsonResult).toEqual({
-            functionName: expect.any(String),
-            deploymentName: expect.any(String),
-            requestId: expect.any(String),
-          });
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped),
+        expect(response.status).toBe(200);
+        const jsonResult = yield* response.json;
+        expect(jsonResult).toEqual({
+          functionName: expect.any(String),
+          deploymentName: expect.any(String),
+          requestId: expect.any(String),
+        });
+      }),
     );
   },
 );

@@ -9,7 +9,8 @@ describe("isSpec", () => {
   it("checks whether a value is a spec", () => {
     const spec: unknown = Spec.fromGroups({});
 
-    expect(Spec.isSpec(spec)).toStrictEqual(true);
+    expect(Spec.isSpec(spec)).toBe(true);
+    expect(Spec.isSpec(GroupSpec.make())).toBe(false);
   });
 });
 

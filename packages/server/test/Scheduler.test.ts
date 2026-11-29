@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import * as Scheduler from "@confect/server/Scheduler";
 import type { GenericId as ScopedId } from "@confect/core/GenericId";
@@ -52,22 +53,20 @@ describe("Scheduler", () => {
 
     return Effect.gen(function* () {
       const services = yield* Layer.build(Scheduler.layer(convexScheduler));
-      return yield* Effect.gen(function* () {
-        const scheduler = yield* Scheduler.Scheduler;
-        const cancellation = scheduler.cancel(scheduledFunctionId);
+      const scheduler = Context.get(services, Scheduler.Scheduler);
+      const cancellation = scheduler.cancel(scheduledFunctionId);
 
-        expectTypeOf(scheduler.cancel)
-          .parameter(0)
-          .toEqualTypeOf<GenericId<"_scheduled_functions">>();
-        expectTypeOf(cancellation).toEqualTypeOf<Effect.Effect<void>>();
-        expect(cancel).not.toHaveBeenCalled();
+      expectTypeOf(scheduler.cancel)
+        .parameter(0)
+        .toEqualTypeOf<GenericId<"_scheduled_functions">>();
+      expectTypeOf(cancellation).toEqualTypeOf<Effect.Effect<void>>();
+      expect(cancel).not.toHaveBeenCalled();
 
-        const cancellationResult = yield* cancellation;
-        expect(cancellationResult).toBeUndefined();
-        expect(cancel).toHaveBeenCalledExactlyOnceWith(scheduledFunctionId);
-        expect(cancel.mock.contexts[0]).toBe(convexScheduler);
-      }).pipe(Effect.provideContext(services));
-    }).pipe(Effect.scoped);
+      const cancellationResult = yield* cancellation;
+      expect(cancellationResult).toBeUndefined();
+      expect(cancel).toHaveBeenCalledExactlyOnceWith(scheduledFunctionId);
+      expect(cancel.mock.contexts[0]).toBe(convexScheduler);
+    });
   });
 
   it.effect("cancel preserves unexpected Convex failures as defects", () => {
@@ -80,12 +79,10 @@ describe("Scheduler", () => {
 
     return Effect.gen(function* () {
       const services = yield* Layer.build(Scheduler.layer(convexScheduler));
-      return yield* Effect.gen(function* () {
-        const scheduler = yield* Scheduler.Scheduler;
-        const exit = yield* Effect.exit(scheduler.cancel(scheduledFunctionId));
+      const scheduler = Context.get(services, Scheduler.Scheduler);
+      const exit = yield* Effect.exit(scheduler.cancel(scheduledFunctionId));
 
-        expect(exit).toEqual(Exit.die(failure));
-      }).pipe(Effect.provideContext(services));
-    }).pipe(Effect.scoped);
+      expect(exit).toEqual(Exit.die(failure));
+    });
   });
 });

@@ -1,18 +1,16 @@
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Ref from "effect/Ref";
 import * as Project from "./Project";
 
 const success = "Generated files are up-to-date";
 
-layer(NodeServices.layer, { excludeTestServices: true })(
-  "built confect dev",
+layer(Project.layer, { excludeTestServices: true, concurrent: true })(
+  "confect dev startup",
   (it) => {
     it.effect(
       "preserves component targets across edits and rejects application authentication",
@@ -117,19 +115,23 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           );
           const watching = yield* project.start("dev");
           yield* watching.waitFor(success);
-          const startup = yield* Ref.get(watching.output);
+          const startup = watching.output();
           expect(
             Option.getOrNull(pipe(startup, Str.match(/^FULL_GENERATION$/gm))),
             startup,
           ).toHaveLength(1);
           const generated = yield* project.generatedFiles;
-          yield* Ref.set(watching.output, "");
-          yield* project.write(
-            "confect/notes.spec.ts",
-            `${spec}\n// declaration-only comment\n`,
+          watching.clear();
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          yield* fs.writeFileString(
+            path.join(project.root, "confect/notes.spec.ts"),
+            '\nconsole.log("DECLARATION_EDITED");\n',
+            { flag: "a" },
           );
+          yield* watching.waitFor("DECLARATION_EDITED");
           yield* watching.waitFor(success);
-          const current = yield* Ref.get(watching.output);
+          const current = watching.output();
           expect(current).not.toContain("FULL_GENERATION");
           const actual = yield* project.generatedFiles;
           expect(actual).toEqual(generated);
@@ -137,37 +139,32 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       { timeout: 30000 },
     );
 
-    it.effect(
-      "bootstraps table-dependent specs and impls without generated output",
-      () =>
+    it.effect.each(["clean", "generated"])(
+      "boots the built CLI from a %s consumer without a watcher loop",
+      (initial) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
-          const actual2 = yield* fs.exists(
-            path.join(project.root, "confect/_generated"),
-          );
-          expect(actual2).toBe(false);
-          yield* Effect.gen(function* () {
-            const process = yield* project.start("dev");
-            yield* process.waitFor(success);
-            const actual3 = yield* fs.exists(
-              path.join(project.root, "convex/notes.ts"),
+          if (initial === "generated") {
+            const codegen = yield* project.start("codegen");
+            yield* codegen.waitFor(success);
+            const exitCode = yield* codegen.handle.exitCode;
+            expect(exitCode).toBe(0);
+          } else {
+            const bindings = yield* fs.exists(
+              path.join(project.root, "confect/_generated"),
             );
-            expect(actual3).toBe(true);
-            yield* Effect.sleep("2 seconds");
-            const current2 = yield* Ref.get(process.output);
-            expect(Str.split(current2, success)).toHaveLength(2);
-          }).pipe(Effect.scoped);
-          const repeated = yield* project.start("codegen");
-          yield* repeated.waitFor(success);
-          const actual4 = yield* repeated.handle.exitCode;
-          expect(actual4).toBe(0);
-          const restarted = yield* project.start("dev");
-          yield* restarted.waitFor(success);
+            expect(bindings).toBe(false);
+          }
+          const watching = yield* project.start("dev");
+          yield* watching.waitFor(success);
+          const generated = yield* fs.exists(
+            path.join(project.root, "convex/notes.ts"),
+          );
+          expect(generated).toBe(true);
           yield* Effect.sleep("2 seconds");
-          const current3 = yield* Ref.get(restarted.output);
-          expect(Str.split(current3, success)).toHaveLength(2);
+          expect(Str.split(watching.output(), success)).toHaveLength(2);
         }).pipe(Effect.scoped),
       { timeout: 30000 },
     );

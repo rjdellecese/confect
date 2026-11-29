@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import { MutationAuth as BarrelMutationAuth } from "@confect/server";
 import * as MutationAuth from "@confect/server/MutationAuth";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
@@ -93,41 +94,39 @@ describe("MutationAuth", () => {
       expect(signJwt).not.toHaveBeenCalled();
       return Effect.gen(function* () {
         const services = yield* Layer.build(layer);
-        return yield* Effect.gen(function* () {
-          const auth = yield* MutationAuth.MutationAuth;
-          const signed = auth.signJwt(options);
-          expectTypeOf(signed).toEqualTypeOf<Effect.Effect<string>>();
-          expect(signJwt).not.toHaveBeenCalled();
-          const first = yield* signed;
-          const second = yield* signed;
-          const otherOptions = {
-            claims: { aud: "service-c" },
-            expiresInSeconds: 1,
-          };
-          const third = yield* auth.signJwt(otherOptions);
-          expect(first).toBe("first");
-          expect(second).toBe("second");
-          expect(third).toBe("third");
-          expect(signJwt.mock.calls).toEqual([
-            [options],
-            [options],
-            [otherOptions],
-          ]);
-          expect(signJwt.mock.calls[0]?.[0]).toBe(options);
-          expect(signJwt.mock.calls[1]?.[0].claims).toBe(options.claims);
-          expect(signJwt.mock.calls[2]?.[0]).toBe(otherOptions);
-          expect(signJwt.mock.contexts).toEqual([native, native, native]);
-          expect(options).toEqual({
-            claims: {
-              aud: ["service-a", "service-b"],
-              sub: "user",
-              role: "reader",
-              jti: "correlation",
-            },
-            expiresInSeconds: 60,
-          });
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        const auth = Context.get(services, MutationAuth.MutationAuth);
+        const signed = auth.signJwt(options);
+        expectTypeOf(signed).toEqualTypeOf<Effect.Effect<string>>();
+        expect(signJwt).not.toHaveBeenCalled();
+        const first = yield* signed;
+        const second = yield* signed;
+        const otherOptions = {
+          claims: { aud: "service-c" },
+          expiresInSeconds: 1,
+        };
+        const third = yield* auth.signJwt(otherOptions);
+        expect(first).toBe("first");
+        expect(second).toBe("second");
+        expect(third).toBe("third");
+        expect(signJwt.mock.calls).toEqual([
+          [options],
+          [options],
+          [otherOptions],
+        ]);
+        expect(signJwt.mock.calls[0]?.[0]).toBe(options);
+        expect(signJwt.mock.calls[1]?.[0].claims).toBe(options.claims);
+        expect(signJwt.mock.calls[2]?.[0]).toBe(otherOptions);
+        expect(signJwt.mock.contexts).toEqual([native, native, native]);
+        expect(options).toEqual({
+          claims: {
+            aud: ["service-a", "service-b"],
+            sub: "user",
+            role: "reader",
+            jti: "correlation",
+          },
+          expiresInSeconds: 60,
+        });
+      });
     },
   );
 
@@ -143,20 +142,16 @@ describe("MutationAuth", () => {
         });
       return Effect.gen(function* () {
         const services = yield* Layer.build(MutationAuth.layer({ signJwt }));
-        return yield* Effect.gen(function* () {
-          const auth = yield* MutationAuth.MutationAuth;
-          const signed = auth.signJwt({
-            claims: { aud: "service" },
-            expiresInSeconds: 60,
-          });
-          const rejected = yield* signed.pipe(
-            Effect.catchDefect(Effect.succeed),
-          );
-          const thrown = yield* signed.pipe(Effect.catchDefect(Effect.succeed));
-          expect(rejected).toBe(failure);
-          expect(thrown).toBe(failure);
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        const auth = Context.get(services, MutationAuth.MutationAuth);
+        const signed = auth.signJwt({
+          claims: { aud: "service" },
+          expiresInSeconds: 60,
+        });
+        const rejected = yield* signed.pipe(Effect.catchDefect(Effect.succeed));
+        const thrown = yield* signed.pipe(Effect.catchDefect(Effect.succeed));
+        expect(rejected).toBe(failure);
+        expect(thrown).toBe(failure);
+      });
     },
   );
 });

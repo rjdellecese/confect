@@ -1,12 +1,24 @@
 import {
-  compileSchema,
+  compileArgsSchema,
+  compileReturnsSchema,
   compileTableSchema,
+  compileSchema,
+  EmptyTupleIsNotSupportedError,
+  EmptyUnionIsNotSupportedError,
+  IndexSignaturesAreNotSupportedError,
+  MixedIndexAndPropertySignaturesAreNotSupportedError,
+  OptionalTupleElementsAreNotSupportedError,
+  TopLevelMustBeObjectError,
+  TopLevelMustBeObjectOrUnionError,
+  UnsupportedSchemaTypeError,
   compileAst,
   UnsupportedPropertySignatureKeyTypeError,
   type UndefinedOrValueToValidator,
   type ValueToValidator,
 } from "@confect/core/SchemaToValidator";
-import * as GenericId from "@confect/core/GenericId";
+import { paginationOptsValidator } from "convex/server";
+import * as PaginationOptions from "@confect/core/PaginationOptions";
+import { GenericId } from "@confect/core/GenericId";
 import type { TypeError } from "@confect/core/Types";
 import * as IdScope from "@confect/core/IdScope";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
@@ -45,7 +57,7 @@ describe("UnsupportedPropertySignatureKeyTypeError", () => {
 
 describe("ValueToValidator", () => {
   it("preserves scoped ID brands in required and optional fields", () => {
-    type Id = GenericId.GenericId<"items", IdScope.Component<"counter">>;
+    type Id = GenericId<"items", IdScope.Component<"counter">>;
     type Converted = ValueToValidator<{ id: Id; optional?: Id }>;
     expectTypeOf<Converted["fields"]["id"]["type"]>().toEqualTypeOf<Id>();
     expectTypeOf<Converted["fields"]["optional"]["type"]>().toEqualTypeOf<
@@ -54,6 +66,293 @@ describe("ValueToValidator", () => {
     expectTypeOf<
       Converted["fields"]["optional"]["isOptional"]
     >().toEqualTypeOf<"optional">();
+  });
+
+  it("maps scalar types to required Convex validators", () => {
+    expectTypeOf<ValueToValidator<any>>().toEqualTypeOf(v.any());
+    expectTypeOf<ValueToValidator<never>>().toBeNever();
+    expectTypeOf<ValueToValidator<GenericId<"users">>>().toEqualTypeOf(
+      v.id("users"),
+    );
+    expectTypeOf<ValueToValidator<null>>().toEqualTypeOf(v.null());
+    expectTypeOf<ValueToValidator<boolean>>().toEqualTypeOf(v.boolean());
+    expectTypeOf<ValueToValidator<number>>().toEqualTypeOf(v.float64());
+    expectTypeOf<ValueToValidator<bigint>>().toEqualTypeOf(v.int64());
+    expectTypeOf<ValueToValidator<string>>().toEqualTypeOf(v.string());
+    expectTypeOf<ValueToValidator<ArrayBuffer>>().toEqualTypeOf(v.bytes());
+  });
+
+  it("preserves literal values", () => {
+    expectTypeOf<ValueToValidator<"foo">>().toEqualTypeOf(v.literal("foo"));
+    expectTypeOf<ValueToValidator<1>>().toEqualTypeOf(v.literal(1));
+    expectTypeOf<ValueToValidator<true>>().toEqualTypeOf(v.literal(true));
+    expectTypeOf<ValueToValidator<1n>>().toEqualTypeOf(v.literal(1n));
+  });
+
+  it("folds both boolean literals even beside another union member", () => {
+    const booleanFirst = v.union(v.boolean(), v.string());
+    const stringFirst = v.union(v.string(), v.boolean());
+    expectTypeOf<ValueToValidator<true | false>>().toEqualTypeOf(v.boolean());
+    expectTypeOf<ValueToValidator<true | false | string>>().toExtend<
+      typeof booleanFirst | typeof stringFirst
+    >();
+  });
+
+  describe("array", () => {
+    it("string[]", () => {
+      const expected = v.array(v.string());
+      expectTypeOf<ValueToValidator<string[]>>().toEqualTypeOf<
+        typeof expected
+      >();
+    });
+
+    it("number[]", () => {
+      const expected = v.array(v.float64());
+      expectTypeOf<ValueToValidator<number[]>>().toEqualTypeOf<
+        typeof expected
+      >();
+    });
+
+    it("'foo'[]", () => {
+      const expected = v.array(v.literal("foo"));
+      expectTypeOf<ValueToValidator<"foo"[]>>().toEqualTypeOf<
+        typeof expected
+      >();
+    });
+
+    it("string[][]", () => {
+      const expected = v.array(v.array(v.string()));
+      expectTypeOf<ValueToValidator<string[][]>>().toEqualTypeOf<
+        typeof expected
+      >();
+    });
+
+    it("any[]", () => {
+      const expected = v.array(v.any());
+      expectTypeOf<ValueToValidator<any[]>>().toEqualTypeOf<typeof expected>();
+    });
+
+    it("type NestedArray = (string | NestedArray)[]", () => {
+      const expected = v.any();
+
+      type NestedArray = (string | NestedArray)[];
+      type CompiledValidator = ValueToValidator<NestedArray>;
+
+      expectTypeOf<CompiledValidator>().toExtend<typeof expected>();
+    });
+
+    it("type NonEmptyArray = readonly [string, ...string[]]", () => {
+      const expected = v.array(v.string());
+
+      type NonEmptyArray = readonly [string, ...string[]];
+      type CompiledValidator = ValueToValidator<NonEmptyArray>;
+
+      expectTypeOf<CompiledValidator>().toExtend<typeof expected>();
+    });
+  });
+
+  describe("object", () => {
+    it("{}", () => {
+      const expected = v.object({});
+      expectTypeOf<ValueToValidator<{}>>().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ foo: string }", () => {
+      const expected = v.object({ foo: v.string() });
+      expectTypeOf<ValueToValidator<{ foo: string }>>().toEqualTypeOf<
+        typeof expected
+      >();
+    });
+
+    it("{ foo: { bar: number } }", () => {
+      const expected = v.object({
+        foo: v.object({ bar: v.float64() }),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          foo: { bar: number };
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ badge: string; rows?: { badge: string }[] | undefined }", () => {
+      const expected = v.object({
+        badge: v.string(),
+        rows: v.optional(v.array(v.object({ badge: v.string() }))),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          badge: string;
+          rows?: { badge: string }[] | undefined;
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ foo: { bar?: number | undefined } }", () => {
+      const expected = v.object({
+        foo: v.object({ bar: v.optional(v.float64()) }),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          foo: { bar?: number | undefined };
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ foo?: { bar: number } | undefined }", () => {
+      const expected = v.object({
+        foo: v.optional(v.object({ bar: v.float64() })),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          foo?: { bar: number } | undefined;
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ foo?: string | undefined }", () => {
+      const expected = v.object({
+        foo: v.optional(v.string()),
+      });
+      expectTypeOf<
+        ValueToValidator<{ foo?: string | undefined }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ foo?: { bar?: number | undefined } | undefined }", () => {
+      const expected = v.object({
+        foo: v.optional(v.object({ bar: v.optional(v.float64()) })),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          foo?: { bar?: number | undefined } | undefined;
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ foo: { bar: any[] } }", () => {
+      const expected = v.object({
+        foo: v.object({ bar: v.array(v.any()) }),
+      });
+      expectTypeOf<ValueToValidator<{ foo: { bar: any[] } }>>().toEqualTypeOf<
+        typeof expected
+      >();
+    });
+  });
+
+  describe("union", () => {
+    it("string | number | boolean[]", () => {
+      const expected = v.union(v.string(), v.float64(), v.array(v.boolean()));
+      expectTypeOf<
+        ValueToValidator<string | number | boolean[]>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ foo: string } | { bar: number }", () => {
+      const expected = v.union(
+        v.object({ foo: v.string() }),
+        v.object({ bar: v.float64() }),
+      );
+      expectTypeOf<
+        ValueToValidator<{ foo: string } | { bar: number }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    // The two literal-union cases below assert `members` as an unordered set
+    // rather than comparing the whole validator with `toEqualTypeOf`: the
+    // `VUnion` member *tuple* order comes from `UnionToTuple`, which follows
+    // TypeScript's internal interning of the union and is not stable.
+    it("'admin' | 'user'", () => {
+      type Role = "admin" | "user";
+
+      type CompiledValidator = ValueToValidator<Role>;
+
+      expectTypeOf<CompiledValidator["kind"]>().toEqualTypeOf<"union">();
+      expectTypeOf<CompiledValidator["type"]>().toEqualTypeOf<Role>();
+      expectTypeOf<
+        CompiledValidator["members"][number]["kind"]
+      >().toEqualTypeOf<"literal">();
+      expectTypeOf<
+        CompiledValidator["members"][number]["value"]
+      >().toEqualTypeOf<Role>();
+    });
+
+    it("{ foo: 'admin' | 'user' }", () => {
+      type Role = "admin" | "user";
+
+      type CompiledValidator = ValueToValidator<{ foo: Role }>;
+      type FooValidator = CompiledValidator["fields"]["foo"];
+
+      expectTypeOf<CompiledValidator["kind"]>().toEqualTypeOf<"object">();
+      expectTypeOf<CompiledValidator["type"]>().toEqualTypeOf<{ foo: Role }>();
+      expectTypeOf<FooValidator["kind"]>().toEqualTypeOf<"union">();
+      expectTypeOf<
+        FooValidator["members"][number]["value"]
+      >().toEqualTypeOf<Role>();
+    });
+  });
+
+  describe("optional", () => {
+    it("{ userId?: GenericId<'users'> | undefined }", () => {
+      const expected = v.object({
+        userId: v.optional(v.id("users")),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          userId?: GenericId<"users"> | undefined;
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ userId?: GenericId<'users'> }", () => {
+      const expected = v.object({
+        userId: v.optional(v.id("users")),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          userId?: GenericId<"users">;
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ name: string; bytes?: ArrayBuffer | undefined }", () => {
+      const expected = v.object({
+        name: v.string(),
+        bytes: v.optional(v.bytes()),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          name: string;
+          bytes?: ArrayBuffer | undefined;
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+
+    it("{ name: string; userId?: GenericId<'users'> | undefined }", () => {
+      const expected = v.object({
+        name: v.string(),
+        userId: v.optional(v.id("users")),
+      });
+      expectTypeOf<
+        ValueToValidator<{
+          name: string;
+          userId?: GenericId<"users"> | undefined;
+        }>
+      >().toEqualTypeOf<typeof expected>();
+    });
+  });
+
+  it("collapses required and optional recursion through objects, arrays, tuples, and unions", () => {
+    type Required = { child: Required };
+    type Optional = { child?: Optional };
+    type Elements = Elements[];
+    type Tuple = [string, Tuple];
+    type Union = { children: Union[] } | null;
+    expectTypeOf<ValueToValidator<Required>>().toEqualTypeOf<VAny>();
+    expectTypeOf<ValueToValidator<Optional>>().toEqualTypeOf<VAny>();
+    expectTypeOf<ValueToValidator<Elements>>().toEqualTypeOf<VAny>();
+    expectTypeOf<ValueToValidator<Tuple>>().toEqualTypeOf<VAny>();
+    expectTypeOf<ValueToValidator<Union>>().toEqualTypeOf<VAny>();
   });
 
   it("preserves wide literal unions in required, optional, and nested validators", () => {
@@ -348,12 +647,607 @@ describe("UndefinedOrValueToValidator", () => {
   });
 });
 
+describe(compileAst, () => {
+  it.effect.each([
+    {
+      name: "literal union",
+      schema: Schema.Literals(["LiteralString", 1]),
+      validator: v.union(v.literal("LiteralString"), v.literal(1)),
+    },
+    {
+      name: "exact optional field",
+      schema: Schema.Struct({ foo: Schema.optionalKey(Schema.String) }),
+      validator: v.object({ foo: v.optional(v.string()) }),
+    },
+    {
+      name: "singleton union",
+      schema: Schema.Union([Schema.String]),
+      validator: v.string(),
+    },
+    {
+      name: "heterogeneous union",
+      schema: Schema.Union([
+        Schema.String,
+        Schema.Finite,
+        Schema.Boolean,
+        Schema.Struct({}),
+      ]),
+      validator: v.union(v.string(), v.float64(), v.boolean(), v.object({})),
+    },
+    {
+      name: "single-element tuple",
+      schema: Schema.Tuple([Schema.String]),
+      validator: v.array(v.string()),
+    },
+    {
+      name: "two-element tuple",
+      schema: Schema.Tuple([Schema.String, Schema.Finite]),
+      validator: v.array(v.union(v.string(), v.float64())),
+    },
+    {
+      name: "three-element tuple",
+      schema: Schema.Tuple([Schema.String, Schema.Finite, Schema.Boolean]),
+      validator: v.array(v.union(v.string(), v.float64(), v.boolean())),
+    },
+  ])("compiles a $name", ({ schema, validator }) =>
+    Effect.gen(function* () {
+      const compiled = yield* compileAst(Schema.toEncoded(schema).ast);
+      expect(compiled).toStrictEqual(validator);
+    }),
+  );
+
+  const symbolKey = Symbol("key");
+
+  it.effect.each([
+    {
+      name: "numeric key",
+      schema: Schema.Struct({ 100: Schema.String }),
+      error: UnsupportedPropertySignatureKeyTypeError.make({
+        propertyKey: 100,
+      }),
+    },
+    {
+      name: "symbol key",
+      schema: Schema.Struct({ [symbolKey]: Schema.Finite }),
+      error: UnsupportedPropertySignatureKeyTypeError.make({
+        propertyKey: symbolKey,
+      }),
+    },
+    {
+      name: "union with undefined",
+      schema: Schema.Union([Schema.String, Schema.Undefined]),
+      error: UnsupportedSchemaTypeError.make({ schemaType: "Undefined" }),
+    },
+    {
+      name: "required field union with undefined",
+      schema: Schema.Struct({
+        foo: Schema.Union([Schema.String, Schema.Undefined]),
+      }),
+      error: UnsupportedSchemaTypeError.make({ schemaType: "Undefined" }),
+    },
+    {
+      name: "empty tuple",
+      schema: Schema.Tuple([]),
+      error: EmptyTupleIsNotSupportedError.make(),
+    },
+    {
+      name: "empty union",
+      schema: Schema.Union([]),
+      error: EmptyUnionIsNotSupportedError.make(),
+    },
+    {
+      name: "optional field with only undefined",
+      schema: Schema.Struct({ foo: Schema.optional(Schema.Undefined) }),
+      error: EmptyUnionIsNotSupportedError.make(),
+    },
+    {
+      name: "tuple with optional element",
+      schema: Schema.Tuple([Schema.optionalKey(Schema.String)]),
+      error: OptionalTupleElementsAreNotSupportedError.make(),
+    },
+    {
+      name: "unsupported keyword",
+      schema: Schema.Undefined,
+      error: UnsupportedSchemaTypeError.make({ schemaType: "Undefined" }),
+    },
+    {
+      name: "unsupported declaration",
+      schema: Schema.instanceOf(URL),
+      error: UnsupportedSchemaTypeError.make({ schemaType: "Declaration" }),
+    },
+    {
+      name: "record mixed with a named field",
+      schema: Schema.StructWithRest(Schema.Struct({ title: Schema.String }), [
+        Schema.Record(Schema.String, Schema.String),
+      ]),
+      error: MixedIndexAndPropertySignaturesAreNotSupportedError.make(),
+    },
+  ])("rejects a $name", ({ schema, error }) =>
+    Effect.gen(function* () {
+      const failure = yield* Effect.flip(
+        compileAst(Schema.toEncoded(schema).ast),
+      );
+      expect(failure).toStrictEqual(error);
+    }),
+  );
+});
+
+describe(compileSchema, () => {
+  it("any", () => {
+    const expectedValidator = v.any();
+
+    const schema = Schema.Any;
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("literal", () => {
+    const expectedValidator = v.literal("LiteralString");
+
+    const schema = Schema.Literal("LiteralString");
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("boolean", () => {
+    const expectedValidator = v.boolean();
+
+    const schema = Schema.Boolean;
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("string", () => {
+    const expectedValidator = v.string();
+
+    const schema = Schema.String;
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("branded string", () => {
+    const expectedValidator = v.string();
+
+    const schema = Schema.String.pipe(Schema.brand("BrandedString"));
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("number", () => {
+    const expectedValidator = v.float64();
+
+    // oxlint-disable-next-line effecttsgo/schema-number -- Exercise the raw Number AST as well as checked numeric schemas.
+    const compiledValidator = compileSchema(Schema.Number);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("array buffer", () => {
+    const expectedValidator = v.bytes();
+
+    const schema = Schema.instanceOf(ArrayBuffer);
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("empty object", () => {
+    const expectedValidator = v.object({});
+
+    const schema = Schema.Struct({});
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("simple object", () => {
+    const expectedValidator = v.object({ foo: v.string(), bar: v.float64() });
+
+    const schema = Schema.Struct({ foo: Schema.String, bar: Schema.Finite });
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("object with optional field", () => {
+    const expectedValidator = v.object({ foo: v.optional(v.string()) });
+
+    const schema = Schema.Struct({
+      foo: Schema.optional(Schema.String),
+    });
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("nested objects", () => {
+    const expectedValidator = v.object({
+      foo: v.object({ bar: v.object({ baz: v.string() }) }),
+    });
+
+    const schema = Schema.Struct({
+      foo: Schema.Struct({ bar: Schema.Struct({ baz: Schema.String }) }),
+    });
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("array", () => {
+    const expectedValidator = v.array(v.string());
+
+    const schema = Schema.Array(Schema.String);
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("array of union", () => {
+    const expectedValidator = v.array(v.union(v.string(), v.float64()));
+
+    const schema = Schema.Array(Schema.Union([Schema.String, Schema.Finite]));
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  it("non-empty array", () => {
+    const expectedValidator = v.array(v.string());
+
+    const schema = Schema.NonEmptyArray(Schema.String);
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+  });
+
+  describe("refinements", () => {
+    it("int", () => {
+      const expectedValidator = v.number();
+
+      const compiledValidator = compileSchema(Schema.Int);
+
+      expect(compiledValidator).toStrictEqual(expectedValidator);
+      expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    });
+
+    it("filter", () => {
+      const expectedValidator = v.string();
+
+      const compiledValidator = compileSchema(
+        Schema.String.check(Schema.makeFilter((s: string) => s.length > 1)),
+      );
+
+      expect(compiledValidator).toStrictEqual(expectedValidator);
+      expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    });
+
+    describe("record", () => {
+      it("simple record", () => {
+        const expectedValidator = v.record(v.string(), v.number());
+
+        const compiledValidator = compileSchema(
+          Schema.Record(Schema.String, Schema.Finite),
+        );
+
+        expect(compiledValidator).toStrictEqual(expectedValidator);
+        expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+      });
+
+      it("record of any", () => {
+        const expectedValidator = v.record(v.string(), v.any());
+
+        const compiledValidator = compileSchema(
+          Schema.Record(Schema.String, Schema.Any),
+        );
+
+        expect(compiledValidator).toStrictEqual(expectedValidator);
+        expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+      });
+    });
+  });
+
+  describe("optional GenericId", () => {
+    it("object with optional GenericId field (not exact)", () => {
+      const expectedValidator = v.object({
+        userId: v.optional(v.id("users")),
+      });
+
+      const schema = Schema.Struct({
+        userId: Schema.optional(GenericId("users")),
+      });
+      const compiledValidator = compileSchema(schema);
+
+      expect(compiledValidator).toStrictEqual(expectedValidator);
+      expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    });
+
+    it("object with optional GenericId field (exact)", () => {
+      const expectedValidator = v.object({
+        userId: v.optional(v.id("users")),
+      });
+
+      const schema = Schema.Struct({
+        userId: Schema.optionalKey(GenericId("users")),
+      });
+      const compiledValidator = compileSchema(schema);
+
+      expect(compiledValidator).toStrictEqual(expectedValidator);
+      expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    });
+  });
+});
+
+describe("recursive schemas", () => {
+  it("object with optional recursive field", () => {
+    const expectedValidator = v.any();
+
+    type Foo = {
+      foo?: Foo | undefined;
+    };
+    const Foo = Schema.Struct({
+      foo: Schema.suspend((): Schema.Codec<Foo> => Foo).pipe(Schema.optional),
+    });
+    const compiledValidator = compileSchema(Foo);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toExtend<typeof expectedValidator>();
+  });
+
+  it("object with required recursive field", () => {
+    const expectedValidator = v.any();
+
+    type Foo = {
+      foo: Foo;
+    };
+    const Foo = Schema.Struct({
+      foo: Schema.suspend((): Schema.Codec<Foo> => Foo),
+    });
+    const compiledValidator = compileSchema(Foo);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toExtend<typeof expectedValidator>();
+  });
+
+  it("array with recursive element", () => {
+    const expectedValidator = v.any();
+
+    type Foo = readonly Foo[];
+    const Foo = Schema.Array(Schema.suspend((): Schema.Codec<Foo> => Foo));
+    const compiledValidator = compileSchema(Foo);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toExtend<typeof expectedValidator>();
+  });
+
+  it("tuple with recursive element", () => {
+    const expectedValidator = v.any();
+
+    type Foo = readonly [Foo, string];
+    const Foo = Schema.Tuple([
+      Schema.suspend((): Schema.Codec<Foo> => Foo),
+      Schema.String,
+    ]);
+    const compiledValidator = compileSchema(Foo);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toExtend<typeof expectedValidator>();
+
+    type Tail = readonly [string, Tail];
+    const tail: Schema.Codec<Tail> = Schema.Tuple([
+      Schema.String,
+      Schema.suspend((): Schema.Codec<Tail> => tail),
+    ]);
+    expect(compileSchema(tail)).toStrictEqual(expectedValidator);
+  });
+
+  it("union with recursive element", () => {
+    const expectedValidator = v.any();
+
+    type Foo = {
+      foos: readonly Foo[];
+    } | null;
+    const Foo = Schema.Union([
+      Schema.Struct({
+        foos: Schema.Array(Schema.suspend((): Schema.Codec<Foo> => Foo)),
+      }),
+      Schema.Null,
+    ]);
+    const compiledValidator = compileSchema(Foo);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toExtend<typeof expectedValidator>();
+  });
+});
+
+describe(compileTableSchema, () => {
+  it("succeeds if provided Schema is a Struct", () => {
+    const compiledValidator = compileTableSchema(
+      Schema.Struct({
+        foo: Schema.String,
+        bar: Schema.optional(Schema.Struct({ bar: Schema.Finite })),
+      }),
+    );
+
+    const expectedValidator = v.object({
+      foo: v.string(),
+      bar: v.optional(v.object({ bar: v.float64() })),
+    });
+
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+  });
+
+  it("succeeds if provided Schema has a name field and optional ID", () => {
+    const compiledValidator = compileTableSchema(
+      Schema.Struct({
+        name: Schema.String,
+        userId: Schema.optional(GenericId("users")),
+      }),
+    );
+
+    const expectedValidator = v.object({
+      name: v.string(),
+      userId: v.optional(v.id("users")),
+    });
+
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+  });
+
+  it("succeeds if provided Schema has a name field and optional bytes", () => {
+    const compiledValidator = compileTableSchema(
+      Schema.Struct({
+        name: Schema.String,
+        bytes: Schema.optional(Schema.instanceOf(ArrayBuffer)),
+      }),
+    );
+
+    const expectedValidator = v.object({
+      name: v.string(),
+      bytes: v.optional(v.bytes()),
+    });
+
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+  });
+
+  it("compiles exact optional ID fields", () => {
+    const compiledValidator = compileTableSchema(
+      Schema.Struct({
+        text: Schema.String,
+        userId: Schema.optionalKey(GenericId("users")),
+      }),
+    );
+
+    const expectedValidator = v.object({
+      text: v.string(),
+      userId: v.optional(v.id("users")),
+    });
+
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+  });
+
+  it("succeeds if provided Schema is a Union", () => {
+    const compiledValidator = compileTableSchema(
+      Schema.Union([Schema.String, Schema.Finite]),
+    );
+
+    const expectedValidator = v.union(v.string(), v.number());
+
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+  });
+
+  it("fails if provided Schema is neither a Struct nor a Union", () => {
+    const stringSchema = Schema.String;
+
+    expect(() => compileTableSchema(stringSchema)).toThrow(
+      TopLevelMustBeObjectOrUnionError.make(),
+    );
+  });
+
+  it("fails if provided Schema requires context", () => {
+    expectTypeOf<Schema.Codec<any, any> & Schema.Struct<any>>().toExtend<
+      Parameters<typeof compileTableSchema>[0]
+    >();
+
+    expectTypeOf<
+      Schema.Codec<any, any, "Dep"> & Schema.Struct<any>
+    >().not.toExtend<Parameters<typeof compileTableSchema>[0]>();
+  });
+
+  it("fails if provided Schema contains index signatures", () => {
+    const structWithIndexSignatures = Schema.StructWithRest(
+      Schema.Struct({ foo: Schema.String }),
+      [Schema.Record(Schema.String, Schema.String)],
+    );
+
+    expect(() => compileTableSchema(structWithIndexSignatures)).toThrow(
+      IndexSignaturesAreNotSupportedError.make(),
+    );
+  });
+});
+
+it("compiles the encoded side of a transformed return schema", () => {
+  expect(compileReturnsSchema(Schema.FiniteFromString)).toStrictEqual(
+    v.string(),
+  );
+});
+
+describe(compileArgsSchema, () => {
+  it("extracts the wrapping schema and returns the object", () => {
+    const compiledArgsValidator = compileArgsSchema(
+      Schema.Struct({
+        foo: Schema.String,
+        bar: Schema.optional(Schema.Finite),
+      }),
+    );
+    const expectedArgsValidator = {
+      foo: v.string(),
+      bar: v.optional(v.number()),
+    };
+
+    expect(compiledArgsValidator).toStrictEqual(expectedArgsValidator);
+  });
+
+  it("PaginationOptions compiles to Convex's paginationOptsValidator", () => {
+    // Paginated queries must accept the protocol fields Convex's client
+    // sends (`id`, `endCursor`, ...), so the args schema must produce the
+    // exact validator Convex prescribes for `paginationOpts`.
+    const compiledArgsValidator = compileArgsSchema(
+      Schema.Struct({
+        paginationOpts: PaginationOptions.PaginationOptions,
+      }),
+    );
+
+    expect(compiledArgsValidator).toStrictEqual({
+      paginationOpts: paginationOptsValidator,
+    });
+  });
+
+  it("rejects index signatures on args", () => {
+    const schema = Schema.StructWithRest(
+      Schema.Struct({ foo: Schema.String }),
+      [Schema.Record(Schema.String, Schema.String)],
+    );
+    expect(() => compileArgsSchema(schema)).toThrow(
+      IndexSignaturesAreNotSupportedError.make(),
+    );
+  });
+
+  it("rejects a non-struct args schema", () => {
+    expect(() => compileArgsSchema(Schema.String)).toThrow(
+      TopLevelMustBeObjectError.make(),
+    );
+  });
+});
+
 describe("ID schemas", () => {
   it("reports the physical table name and string validators emitted in each scope", () => {
     const scope = IdScope.component("counter");
-    const local = GenericId.GenericId("items", scope);
-    const foreign = GenericId.GenericId("items", IdScope.component("other"));
-    const appId = GenericId.GenericId("items");
+    const local = GenericId("items", scope);
+    const foreign = GenericId("items", IdScope.component("other"));
+    const appId = GenericId("items");
     const string = v.string();
     const id = v.id("items");
     const inHost = compileSchema(local);
@@ -396,7 +1290,7 @@ describe("ID schemas", () => {
 
   it("compiles an ID to a table-specific validator", () => {
     const expected = v.id("users");
-    const compiled = compileSchema(GenericId.GenericId("users"));
+    const compiled = compileSchema(GenericId("users"));
 
     expect(compiled).toEqual(expected);
     expectTypeOf(compiled).toEqualTypeOf<typeof expected>();
@@ -405,7 +1299,7 @@ describe("ID schemas", () => {
   it("compiles an ID-keyed record field with checks and annotations", () => {
     const schema = Schema.Struct({
       counts: Schema.Record(
-        GenericId.GenericId("shipmentLineItems")
+        GenericId("shipmentLineItems")
           .check(Schema.isMinLength(1))
           .annotate({ title: "Line item ID" }),
         Schema.Finite,
@@ -421,49 +1315,44 @@ describe("ID schemas", () => {
 });
 
 describe("compiler preprocessing", () => {
-  it.effect("captures union members before executing the compiler effect", () =>
-    Effect.gen(function* () {
-      const ast = Schema.Union([Schema.String, Schema.Boolean]).ast;
-      const effect = compileAst(ast);
-      Object.defineProperty(ast, "types", { value: [Schema.Null.ast] });
-      const result1 = yield* effect;
-      expect(result1).toEqual(v.union(v.string(), v.boolean()));
-      const result2 = yield* effect;
-      expect(result2).toEqual(v.union(v.string(), v.boolean()));
-      const result3 = yield* compileAst(ast);
-      expect(result3).toEqual(v.null());
-    }),
-  );
-
-  it.effect(
-    "captures tuple elements before executing the compiler effect",
-    () =>
+  it.effect.each([
+    {
+      name: "union members",
+      makeAst: () => Schema.Union([Schema.String, Schema.Boolean]).ast,
+      key: "types",
+      replacement: Schema.Null.ast,
+      expected: v.union(v.string(), v.boolean()),
+      recompiled: v.null(),
+    },
+    {
+      name: "tuple elements",
+      makeAst: () => Schema.Tuple([Schema.String]).ast,
+      key: "elements",
+      replacement: Schema.Boolean.ast,
+      expected: v.array(v.string()),
+      recompiled: v.array(v.boolean()),
+    },
+    {
+      name: "array rest elements",
+      makeAst: () => Schema.Array(Schema.String).ast,
+      key: "rest",
+      replacement: Schema.Boolean.ast,
+      expected: v.array(v.string()),
+      recompiled: v.array(v.boolean()),
+    },
+  ])(
+    "captures $name before executing the compiler effect",
+    ({ makeAst, key, replacement, expected, recompiled }) =>
       Effect.gen(function* () {
-        const ast = Schema.Tuple([Schema.String]).ast;
+        const ast = makeAst();
         const effect = compileAst(ast);
-        Object.defineProperty(ast, "elements", { value: [Schema.Boolean.ast] });
-        const result4 = yield* effect;
-        expect(result4).toEqual(v.array(v.string()));
-        const result5 = yield* effect;
-        expect(result5).toEqual(v.array(v.string()));
-        const result6 = yield* compileAst(ast);
-        expect(result6).toEqual(v.array(v.boolean()));
-      }),
-  );
-
-  it.effect(
-    "captures array rest elements before executing the compiler effect",
-    () =>
-      Effect.gen(function* () {
-        const ast = Schema.Array(Schema.String).ast;
-        const effect = compileAst(ast);
-        Object.defineProperty(ast, "rest", { value: [Schema.Boolean.ast] });
-        const result7 = yield* effect;
-        expect(result7).toEqual(v.array(v.string()));
-        const result8 = yield* effect;
-        expect(result8).toEqual(v.array(v.string()));
-        const result9 = yield* compileAst(ast);
-        expect(result9).toEqual(v.array(v.boolean()));
+        Object.defineProperty(ast, key, { value: [replacement] });
+        const first = yield* effect;
+        const second = yield* effect;
+        const fresh = yield* compileAst(ast);
+        expect(first).toEqual(expected);
+        expect(second).toEqual(expected);
+        expect(fresh).toEqual(recompiled);
       }),
   );
 });

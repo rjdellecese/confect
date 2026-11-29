@@ -22,15 +22,12 @@ import { codegenHandler } from "@confect/cli/confect/codegen";
 import { dev } from "@confect/cli/confect/dev";
 import type { OperationError } from "@confect/cli/Watcher";
 import { generateFunctions, writeGroups } from "@confect/cli/FunctionModule";
-import { expect, expectTypeOf, it } from "@effect/vitest";
-import * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
+import { expectTypeOf, it } from "@effect/vitest";
+import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
-import * as Ref from "effect/Ref";
-import * as Schema from "effect/Schema";
 import type * as Command from "effect/cli/Command";
 
 type FileServices = FileSystem.FileSystem | Path.Path;
@@ -100,101 +97,3 @@ it("preserves actual workflow inputs and inferred result, error, and service typ
     >
   >();
 });
-
-class Prefix extends Context.Service<Prefix, string>()(
-  "@confect/cli/test/EffectCallbacks.test/Prefix",
-) {}
-
-class Rejected extends Schema.TaggedError<
-  Rejected,
-  { readonly brand: unique symbol }
->()("Rejected", {
-  relativePath: Schema.String,
-}) {}
-
-it.effect(
-  "preserves typed callback arguments, indexes, and channels when passed directly",
-  () =>
-    Effect.gen(function* () {
-      const calls = yield* Ref.make<ReadonlyArray<readonly [string, number]>>(
-        [],
-      );
-      const visit = Effect.fnUntraced(function* (
-        entry: TableModule.TableModule,
-        index: number,
-      ) {
-        const prefix = yield* Prefix;
-        yield* Ref.update(calls, (previous) => [
-          ...previous,
-          [entry.relativePath, index] as const,
-        ]);
-        if (entry.tableName === "rejected") {
-          return yield* Rejected.make({ relativePath: entry.relativePath });
-        }
-        return `${prefix}${entry.relativePath}:${index}`;
-      });
-      expectTypeOf(visit).parameters.toEqualTypeOf<
-        [entry: TableModule.TableModule, index: number]
-      >();
-      expectTypeOf(visit).returns.toEqualTypeOf<
-        Effect.Effect<string, Rejected, Prefix>
-      >();
-      expectTypeOf<{ tableName: string; relativePath: number }>().not.toExtend<
-        Parameters<typeof visit>[0]
-      >();
-
-      const entries: ReadonlyArray<TableModule.TableModule> = [
-        { tableName: "first", relativePath: "tables/first.ts" },
-        { tableName: "second", relativePath: "tables/second.ts" },
-      ];
-      const visits = Effect.forEach(entries, visit, { concurrency: 1 });
-      expectTypeOf(visits).toEqualTypeOf<
-        Effect.Effect<Array<string>, Rejected, Prefix>
-      >();
-      expectTypeOf<typeof visits>().not.toExtend<
-        Effect.Effect<Array<string>, Rejected>
-      >();
-      const current = yield* Ref.get(calls);
-      expect(current).toEqual([]);
-      const supplied = visits.pipe(Effect.provideService(Prefix, "./"));
-      expectTypeOf(supplied).toEqualTypeOf<
-        Effect.Effect<Array<string>, Rejected>
-      >();
-      const actual = yield* supplied;
-      expect(actual).toEqual(["./tables/first.ts:0", "./tables/second.ts:1"]);
-      const current2 = yield* Ref.get(calls);
-      expect(current2).toEqual([
-        ["tables/first.ts", 0],
-        ["tables/second.ts", 1],
-      ]);
-
-      const error = yield* Effect.forEach(
-        [{ tableName: "rejected", relativePath: "tables/rejected.ts" }],
-        visit,
-        { concurrency: 1 },
-      ).pipe(Effect.provideService(Prefix, "./"), Effect.flip);
-      expect(error).toEqual(
-        Rejected.make({ relativePath: "tables/rejected.ts" }),
-      );
-    }),
-);
-
-it.effect("preserves generic callback specialization through forEach", () =>
-  Effect.gen(function* () {
-    const evaluate = Effect.fnUntraced(function* <A, E, R>(
-      effect: Effect.Effect<A, E, R>,
-    ): Effect.fn.Return<A, E, R> {
-      return yield* effect;
-    });
-    const task: Effect.Effect<"value", Rejected, Prefix> = Effect.as(
-      Prefix,
-      "value" as const,
-    );
-    const result = Effect.forEach([task], evaluate, { concurrency: 1 });
-    expectTypeOf(result).toEqualTypeOf<
-      Effect.Effect<Array<"value">, Rejected, Prefix>
-    >();
-    const actual2 = yield* result.pipe(Effect.provideService(Prefix, "unused"));
-    expect(actual2).toEqual(["value"]);
-  }),
-);

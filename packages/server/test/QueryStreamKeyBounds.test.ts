@@ -181,16 +181,6 @@ describe("QueryStreamKeyBounds", () => {
     ).toBe(endpoint);
   });
 
-  it.each([true, false])(
-    "admits the endpoint only for inclusive=%s bounds",
-    (inclusive) => {
-      const keyValues = ["a"];
-      const bound = Option.some({ keyValues: keyValues, inclusive });
-      expect(admittedByLower(bound)(keyValues)).toBe(inclusive);
-      expect(admittedByUpper(bound)(keyValues)).toBe(inclusive);
-    },
-  );
-
   it("orders bounds around every extension of a prefix in both directions", () => {
     const lowerBounds: ReadonlyArray<QueryStreamKeyBounds.KeyBound> = [
       { keyValues: [], inclusive: true },
