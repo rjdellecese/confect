@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, layer, test } from "@effect/vitest";
 import type * as CompilerOptions from "confect-test-types/CompilerOptions";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -75,51 +76,35 @@ const saveNoteConfig = {
 
 layer(TestClient.layer, { buildPerTest: true })("Command", (it) => {
   describe("definition factories", () => {
-    it("carry the Command name and the CommandDefinitionTypeId brand", () => {
-      const SaveNote = Command.mutation(
-        "SaveNote",
-        insertMutationRef,
-        saveNoteConfig,
-      );
+    it.effect(
+      "builds a branded Command and defers the mutation until execution",
+      () =>
+        Effect.gen(function* () {
+          const testClient = yield* TestClient.TestClient;
+          const SaveNote = Command.mutation(
+            "SaveNote",
+            insertMutationRef,
+            saveNoteConfig,
+          );
+          expect(SaveNote.name).toBe("SaveNote");
+          expect(FoldkitCommand.CommandDefinitionTypeId in SaveNote).toBe(true);
 
-      expect(SaveNote.name).toBe("SaveNote");
-      expect(FoldkitCommand.CommandDefinitionTypeId in SaveNote).toBe(true);
-    });
+          const command = SaveNote({ text: "hello" });
+          expect(command.name).toBe("SaveNote");
+          const before = yield* testClient.calls;
+          expect(before).toEqual([]);
 
-    it.effect("constructing a Command performs no client call", () =>
-      Effect.gen(function* () {
-        const testClient = yield* TestClient.TestClient;
-        const SaveNote = Command.mutation(
-          "SaveNote",
-          insertMutationRef,
-          saveNoteConfig,
-        );
-
-        const command = SaveNote({ text: "hello" });
-
-        expect(command.name).toBe("SaveNote");
-        const observed1 = yield* testClient.calls;
-        expect(observed1).toEqual([]);
-      }),
-    );
-
-    it.effect("mutation success produces the onSuccess Message", () =>
-      Effect.gen(function* () {
-        const testClient = yield* TestClient.TestClient;
-        const SaveNote = Command.mutation(
-          "SaveNote",
-          insertMutationRef,
-          saveNoteConfig,
-        );
-
-        const message = yield* SaveNote({ text: "hello" }).effect;
-
-        expect(message).toEqual(SucceededSaveNote({ note: {} }));
-        const observed2 = yield* testClient.calls;
-        expect(observed2).toEqual([
-          { method: "mutation", name: "notes:insert", args: { text: "hello" } },
-        ]);
-      }),
+          const message = yield* command.effect;
+          expect(message).toEqual(SucceededSaveNote({ note: {} }));
+          const calls = yield* testClient.calls;
+          expect(calls).toEqual([
+            {
+              method: "mutation",
+              name: "notes:insert",
+              args: { text: "hello" },
+            },
+          ]);
+        }),
     );
 
     it.effect("no-args query is callable without args", () =>
@@ -134,8 +119,8 @@ layer(TestClient.layer, { buildPerTest: true })("Command", (it) => {
         const message = yield* FetchNotes().effect;
 
         expect(message._tag).toBe("SucceededSaveNote");
-        const observed3 = yield* testClient.calls;
-        expect(observed3).toEqual([
+        const calls = yield* testClient.calls;
+        expect(calls).toEqual([
           { method: "query", name: "notes:list", args: {} },
         ]);
       }),
@@ -153,8 +138,8 @@ layer(TestClient.layer, { buildPerTest: true })("Command", (it) => {
         const message = yield* SendEmail({ to: "user@example.com" }).effect;
 
         expect(message._tag).toBe("SucceededSaveNote");
-        const observed4 = yield* testClient.calls;
-        expect(observed4).toEqual([
+        const calls = yield* testClient.calls;
+        expect(calls).toEqual([
           {
             method: "action",
             name: "email:send",
@@ -344,7 +329,8 @@ layer(TestClient.layer, { buildPerTest: true })("Command", (it) => {
 
         const outcome = yield* SaveDraft.Interrupt((o) => o).effect;
         expect(outcome._tag).toBe("Interrupted");
-        yield* Fiber.await(fiber);
+        const exit = yield* Fiber.await(fiber);
+        expect(Exit.hasInterrupts(exit)).toBe(true);
 
         const secondOutcome = yield* SaveDraft.Interrupt((o) => o).effect;
         expect(secondOutcome._tag).toBe("NotFound");

@@ -24,62 +24,47 @@ const encodeCursor =
 
 describe("QueryStreamCursor schema", () => {
   it("defines the cursor envelope and its JSON codec", () => {
-    const cursor = Schema.decodeResult(QueryStreamCursor.QueryStreamCursor)({
+    const envelope = {
       runtimeLabels: ["text", "_creationTime", "_id"],
       keyValues: ["apple", 1, "id"],
-    }).pipe(Result.getOrThrow);
-    const encoded = Schema.encodeResult(QueryStreamCursor.QueryStreamCursor)(
-      cursor,
+    };
+    const cursor = Schema.decodeResult(QueryStreamCursor.QueryStreamCursor)(
+      envelope,
     ).pipe(Result.getOrThrow);
-    expect(encoded).toEqual({
-      runtimeLabels: ["text", "_creationTime", "_id"],
-      keyValues: ["apple", 1, "id"],
-    });
+    expect(cursor).toEqual(envelope);
     expect(
-      Schema.decodeResult(QueryStreamCursor.QueryStreamCursor)(encoded).pipe(
+      Schema.encodeResult(QueryStreamCursor.QueryStreamCursor)(cursor).pipe(
         Result.getOrThrow,
       ),
-    ).toEqual(cursor);
+    ).toEqual(envelope);
     expectTypeOf<
       typeof QueryStreamCursor.QueryStreamCursor.Encoded
     >().toEqualTypeOf<{
       readonly runtimeLabels: ReadonlyArray<string>;
       readonly keyValues: ReadonlyArray<Schema.Json>;
     }>();
-    const serialized = Schema.encodeResult(
-      Schema.fromJsonString(QueryStreamCursor.QueryStreamCursor),
-    )(cursor).pipe(Result.getOrThrow);
+    const json = Schema.fromJsonString(QueryStreamCursor.QueryStreamCursor);
     const serializedCursor =
       '{"runtimeLabels":["text","_creationTime","_id"],"keyValues":["apple",1,"id"]}';
-    expect(serialized).toBe(serializedCursor);
+    expect(Schema.encodeResult(json)(cursor).pipe(Result.getOrThrow)).toBe(
+      serializedCursor,
+    );
     expect(
-      Schema.decodeResult(
-        Schema.fromJsonString(QueryStreamCursor.QueryStreamCursor),
-      )(serializedCursor).pipe(Result.getOrThrow),
+      Schema.decodeResult(json)(serializedCursor).pipe(Result.getOrThrow),
     ).toEqual(cursor);
-
-    expect(cursor).toEqual({
-      runtimeLabels: ["text", "_creationTime", "_id"],
-      keyValues: ["apple", 1, "id"],
-    });
     expectTypeOf(cursor).toEqualTypeOf<QueryStreamCursor.QueryStreamCursor>();
     expectTypeOf<QueryStreamCursor.QueryStreamCursor>().toEqualTypeOf<{
       readonly runtimeLabels: ReadonlyArray<string>;
       readonly keyValues: QueryStreamKeyValues.QueryStreamKeyValues;
     }>();
     expect(
-      Schema.decodeResult(
-        Schema.fromJsonString(QueryStreamCursor.QueryStreamCursor),
-      )(serialized).pipe(Result.getOrThrow),
-    ).toEqual(cursor);
-    expect(serialized).toBe(
       encodeCursor(
         Result.getOrThrowWith(
           QueryStreamKeyLayout.fromIndex(["text", "_creationTime"]),
           identity,
         ),
       )(["apple", 1, "id"]),
-    );
+    ).toBe(serializedCursor);
   });
 
   it.effect("checks runtime label and value counts during construction", () =>

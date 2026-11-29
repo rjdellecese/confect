@@ -332,9 +332,10 @@ it.effect(
         logStreamType: "s3Export",
         selection: stream.selection,
       });
-      const body: unknown = yield* Effect.promise(() =>
-        fetch.mock.calls[1][0].json(),
+      const bodyText = yield* Effect.promise(() =>
+        fetch.mock.calls[1][0].text(),
       );
+      const body = yield* Schema.decodeEffect(Json)(bodyText);
       expect(body).toStrictEqual({
         logStreamType: "s3Export",
         selection: wireSelection,
@@ -641,9 +642,10 @@ it.effect(
       expect(fetch).toHaveBeenCalledTimes(3);
       expect(new URL(fetch.mock.calls[0][0].url).search).toBe("");
       expect(new URL(fetch.mock.calls[1][0].url).search).toBe("?cursor=page-2");
-      const syncBody: unknown = yield* Effect.promise(() =>
-        fetch.mock.calls[2][0].json(),
+      const syncText = yield* Effect.promise(() =>
+        fetch.mock.calls[2][0].text(),
       );
+      const syncBody = yield* Schema.decodeEffect(Json)(syncText);
       expect(syncBody).toStrictEqual({
         cursor: "persistent-cursor",
         selection: wireSelection,
@@ -798,7 +800,8 @@ it.effect(
       ] as const) {
         yield* client.updateLogStream("s3", input);
         const [request] = fetch.mock.calls[fetch.mock.calls.length - 1];
-        const sent: unknown = yield* Effect.promise(() => request.json());
+        const sentText = yield* Effect.promise(() => request.text());
+        const sent = yield* Schema.decodeEffect(Json)(sentText);
         expect(sent).toStrictEqual(input);
       }
     }),

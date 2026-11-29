@@ -318,7 +318,7 @@ describe("Handler", () => {
       const _myQuery = query({
         args: vQueryArgs,
         returns: vQueryReturns,
-        handler: () => Effect.runPromise(Effect.succeed(["hello"])),
+        handler: () => Promise.resolve(["hello"]),
       });
 
       const _spec =
@@ -346,7 +346,7 @@ describe("Handler", () => {
       const _myMutation = mutation({
         args: vMutationArgs,
         returns: vMutationReturns,
-        handler: () => Effect.runPromise(Effect.succeed(null)),
+        handler: () => Promise.resolve(null),
       });
 
       const _spec =
@@ -375,7 +375,7 @@ describe("Handler", () => {
       const _myAction = internalAction({
         args: vActionArgs,
         returns: vActionReturns,
-        handler: () => Effect.runPromise(Effect.succeed({ status: 200 })),
+        handler: () => Promise.resolve({ status: 200 }),
       });
 
       const _spec =
