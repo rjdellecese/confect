@@ -60,7 +60,7 @@ export interface CronJob {
 export const isCronJob = (u: unknown): u is CronJob =>
   Predicate.hasProperty(u, TypeId);
 
-class Proto {
+class CronJobProto {
   get [TypeId](): TypeId {
     return TypeId;
   }
@@ -93,7 +93,7 @@ export const make = <R extends Ref.AnyMutation | Ref.AnyAction>(
   ref: R,
   ...args: Ref.OptionalArgs<R>
 ): CronJob =>
-  Object.assign(new Proto(), {
+  Object.assign(new CronJobProto(), {
     identifier,
     schedule,
     ref,

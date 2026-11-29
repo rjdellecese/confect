@@ -79,7 +79,7 @@ export interface CronJobs {
 export const isCronJobs = (u: unknown): u is CronJobs =>
   Predicate.hasProperty(u, TypeId);
 
-class Proto {
+class CronJobsProto {
   get [TypeId](): TypeId {
     return TypeId;
   }
@@ -160,7 +160,7 @@ const makeProto = (
   cronJobs: Record<string, CronJob.CronJob>,
   convexCronJobs: Crons,
 ): CronJobs =>
-  Object.assign(new Proto(), {
+  Object.assign(new CronJobsProto(), {
     cronJobs,
     convexCronJobs,
   });
