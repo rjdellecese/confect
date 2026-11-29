@@ -1,4 +1,4 @@
-import * as BunServices from "@effect/platform-bun/BunServices";
+import { runTest } from "./testing";
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -32,7 +32,7 @@ test("isolates configuration, credentials, and workspace executable aliases", ()
 });
 
 test("runs an external node_modules package manager without restoring inherited bins or config", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -87,11 +87,11 @@ test("runs an external node_modules package manager without restoring inherited 
         repository,
       ).pipe(Effect.flip);
       expect(rejected._tag).toBe("ConsumerGateFailure");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   ));
 
 test("walks actual package resolution paths, including a nested peer mismatch", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -112,13 +112,13 @@ test("walks actual package resolution paths, including a nested peer mismatch", 
           "node_modules/host/node_modules/companion",
           '{"name":"companion","version":"1.0.0","peerDependencies":{"effect":"^4.0.3"}}',
         ],
-      ]) {
-        yield* fs.makeDirectory(path.join(directory, location!), {
+      ] as const) {
+        yield* fs.makeDirectory(path.join(directory, location), {
           recursive: true,
         });
         yield* fs.writeFileString(
-          path.join(directory, location!, "package.json"),
-          manifest!,
+          path.join(directory, location, "package.json"),
+          manifest,
         );
       }
       const graph = yield* inspectGraph(directory);
@@ -134,5 +134,5 @@ test("walks actual package resolution paths, including a nested peer mismatch", 
           actual: "4.0.1",
         },
       ]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   ));

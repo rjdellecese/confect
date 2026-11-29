@@ -1,4 +1,4 @@
-import * as BunServices from "@effect/platform-bun/BunServices";
+import { runTest } from "./testing";
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -6,7 +6,7 @@ import * as Path from "effect/Path";
 import { clean } from "./clean";
 
 test("removes files and nested directories and tolerates missing targets", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -31,5 +31,5 @@ test("removes files and nested directories and tolerates missing targets", () =>
       const keptText = yield* fs.readFileString(kept);
       expect(keptText).toBe("kept");
       yield* clean([]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   ));

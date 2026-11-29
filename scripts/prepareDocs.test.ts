@@ -1,35 +1,19 @@
 import * as Str from "effect/String";
 import * as Array from "effect/Array";
-import { afterEach, expect, test } from "bun:test";
-import * as BunServices from "@effect/platform-bun/BunServices";
+import { expect, test } from "bun:test";
+import { runTest } from "./testing";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import docsConfig from "../apps/docs/docs.json";
 
-const fs = Effect.runSync(
-  FileSystem.FileSystem.pipe(Effect.provide(BunServices.layer)),
-);
-const { join, resolve } = Effect.runSync(
-  Path.Path.pipe(Effect.provide(BunServices.layer)),
-);
-
-const script = resolve(import.meta.dir, "prepareDocs.sh");
-const directories: string[] = [];
-
-afterEach(() =>
-  Effect.runPromise(
-    Effect.forEach(
-      directories.splice(0),
-      (directory) => fs.remove(directory, { recursive: true, force: true }),
-      { concurrency: 1 },
-    ),
-  ),
-);
-
 const fixture = Effect.gen(function* () {
-  const directory = yield* fs.makeTempDirectory({ prefix: "confect-docs-" });
-  directories.push(directory);
+  const fs = yield* FileSystem.FileSystem;
+  const { join, resolve } = yield* Path.Path;
+  const script = resolve(import.meta.dir, "prepareDocs.sh");
+  const directory = yield* fs.makeTempDirectoryScoped({
+    prefix: "confect-docs-",
+  });
   const source = join(directory, "source");
   const destination = join(directory, "release");
   yield* fs.makeDirectory(source);
@@ -68,8 +52,10 @@ const fixture = Effect.gen(function* () {
 });
 
 test("stages an exact docs snapshot and removes stale deployment workflows without changing history", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { join } = yield* Path.Path;
       const { destination, git, prepare } = yield* fixture;
       const before = git("rev-parse", "release");
       expect(prepare().exitCode).toBe(0);
@@ -89,7 +75,7 @@ test("stages an exact docs snapshot and removes stale deployment workflows witho
   ));
 
 test("requires a full commit SHA reachable from main before changing the destination", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
       const { destination, git, prepare } = yield* fixture;
       for (const ref of ["main", "--output=unexpected", Str.repeat(40)("f")]) {
@@ -105,8 +91,10 @@ test("requires a full commit SHA reachable from main before changing the destina
   ));
 
 test("rejects the source checkout, non-root destinations, and dirty release checkouts", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { join } = yield* Path.Path;
       const { source, destination, prepare, sha, git } = yield* fixture;
       expect(prepare(sha, source).exitCode).not.toBe(0);
       expect(prepare(sha, join(destination, "apps/docs")).exitCode).not.toBe(0);
@@ -123,8 +111,10 @@ test("rejects the source checkout, non-root destinations, and dirty release chec
   ));
 
 test("redirects legacy versioned navigation pages only to existing current pages", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { resolve } = yield* Path.Path;
       const pages = Array.flatMap(docsConfig.navigation.groups, (group) =>
         Array.flatMap(group.pages, (page) =>
           typeof page === "string" ? [page] : page.pages,
@@ -149,7 +139,7 @@ test("redirects legacy versioned navigation pages only to existing current pages
   ));
 
 test("rejects prereleases, retired v9, and stable versions without a published ancestor tag", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
       const { destination, git, write, prepare, sha } = yield* fixture;
       for (const version of ["10.0.0-next.1", "9.0.0", "10.1.0"]) {
@@ -167,8 +157,10 @@ test("rejects prereleases, retired v9, and stable versions without a published a
   ));
 
 test("rejects missing docs and symlinks before removing any destination files", () =>
-  Effect.runPromise(
+  runTest(
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { join } = yield* Path.Path;
       const { source, destination, git, prepare } = yield* fixture;
       git("rm", "apps/docs/docs.json");
       git("commit", "-m", "Remove fixture config");

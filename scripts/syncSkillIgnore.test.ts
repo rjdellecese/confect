@@ -1,6 +1,6 @@
 import * as Array from "effect/Array";
 import * as Result from "effect/Result";
-import * as BunServices from "@effect/platform-bun/BunServices";
+import { runTest } from "./testing";
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -15,11 +15,6 @@ import {
 } from "./syncSkillIgnore";
 
 const Json = Schema.fromJsonString(Schema.Unknown);
-
-const runTest = <A, E>(
-  effect: Effect.Effect<A, E, BunServices.BunServices>,
-): Promise<A> =>
-  effect.pipe(Effect.provide(BunServices.layer), Effect.runPromise);
 
 test("derives sorted installed directories from the lock", () =>
   runTest(
@@ -129,7 +124,7 @@ test("writes generated output and detects later drift", () =>
         Effect.flip,
       );
       expect(drift.message).toMatch(/pnpm skills:sync-ignore/u);
-    }).pipe(Effect.scoped),
+    }),
   ));
 
 test("recognizes every mutating skills command alias", () => {

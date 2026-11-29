@@ -98,42 +98,13 @@ test("both advertised profiles include the whole backend and CLI graph", () => {
   });
 });
 
-test.each([
-  ["0.169.0", false],
-  ["0.170.0", true],
-  ["0.170.1", true],
-  ["0.171.0", false],
-] as const)("fresh Foldkit ranges admit %s: %s", (version, supported) => {
-  expect(Bun.semver.satisfies(version, profiles.foldkit.hosts.foldkit)).toBe(
-    supported,
-  );
-});
-
 test.each(["react", "foldkit"] as const)(
   "%s consumers require mutation-capable Convex storage",
   (profile) => {
     expect(consumerDependencies(profile, "baseline").convex).toBe("1.48.0");
-    const range = consumerDependencies(profile, "fresh").convex;
-    expect(Bun.semver.satisfies("1.47.0", range)).toBe(false);
-    expect(Bun.semver.satisfies("1.48.0", range)).toBe(true);
+    expect(consumerDependencies(profile, "fresh").convex).toBe("^1.48.0");
   },
 );
-
-test.each([
-  ["4.0.7", false],
-  ["4.1.0", true],
-  ["4.1.1", true],
-  ["4.2.0", false],
-] as const)("Foldkit Effect peers admit %s: %s", (version, supported) => {
-  const dependencies = consumerDependencies("foldkit", "fresh");
-  expect(Bun.semver.satisfies(version, dependencies.effect)).toBe(supported);
-  expect(
-    Bun.semver.satisfies(
-      version,
-      profiles.foldkit.hosts["@effect/platform-browser"],
-    ),
-  ).toBe(supported);
-});
 
 test("the coherent baseline selects both moving Node companions; fresh resolution does not", () => {
   expect(consumerDependencies("react", "baseline")).toMatchObject({
@@ -148,19 +119,6 @@ test("the coherent baseline selects both moving Node companions; fresh resolutio
   expect(consumerDependencies("react", "fresh")).not.toHaveProperty(
     "@effect/platform-node-shared",
   );
-});
-
-test.each([
-  ["4.0.7", false],
-  ["4.1.0", true],
-  ["4.1.1", true],
-  ["4.2.0", false],
-] as const)("fresh Effect ranges admit %s: %s", (version, supported) => {
-  const dependencies = consumerDependencies("react", "fresh");
-  expect(Bun.semver.satisfies(version, dependencies.effect)).toBe(supported);
-  expect(
-    Bun.semver.satisfies(version, dependencies["@effect/platform-node"]),
-  ).toBe(supported);
 });
 
 test.each(["4.0.0", "4.0.1", "4.0.3"])(

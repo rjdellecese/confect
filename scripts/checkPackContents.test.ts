@@ -1,5 +1,5 @@
 import * as Array from "effect/Array";
-import * as BunServices from "@effect/platform-bun/BunServices";
+import { runTest } from "./testing";
 import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -11,9 +11,6 @@ import {
   packProblems,
   publishedPackages,
 } from "./checkPackContents";
-
-const runTest = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>) =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)));
 
 test("allows built runtime files and rejects a vacuous pack", () => {
   expect(
@@ -91,7 +88,7 @@ test("discovers only published packages with readable valid manifests", () =>
       yield* fs.writeFileString(path.join(root, "not-a-directory"), "ignored");
       const packages = yield* publishedPackages(root);
       expect(packages).toEqual([path.join(root, "public")]);
-    }).pipe(Effect.scoped),
+    }),
   ));
 
 test(
@@ -139,7 +136,7 @@ test(
           Effect.flip,
         );
         expect(packError._tag).toBe("NpmPackError");
-      }).pipe(Effect.scoped),
+      }),
     ),
   20000,
 );
