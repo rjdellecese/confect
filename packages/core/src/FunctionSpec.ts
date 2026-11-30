@@ -43,7 +43,7 @@ export interface FunctionSpec<
     RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   Name_ extends string,
-  Provenance extends FunctionProvenance_.FunctionProvenance,
+  FunctionProvenance extends FunctionProvenance_.FunctionProvenance,
   MiddlewareSpecs_ extends MiddlewareSpec.AnyMiddlewareSpec = never,
 > {
   /**
@@ -76,7 +76,7 @@ export interface FunctionSpec<
    *
    * @category Models
    */
-  readonly functionProvenance: Provenance;
+  readonly functionProvenance: FunctionProvenance;
   /**
    * Function-level middleware declarations in attachment order.
    *
@@ -111,13 +111,13 @@ export interface Builder<
     RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   Name_ extends string,
-  Provenance extends FunctionProvenance_.FunctionProvenance,
+  FunctionProvenance extends FunctionProvenance_.FunctionProvenance,
   MiddlewareSpecs_ extends MiddlewareSpec.AnyMiddlewareSpec = never,
 > extends FunctionSpec<
   RuntimeAndFunctionType__,
   FunctionVisibility_,
   Name_,
-  Provenance,
+  FunctionProvenance,
   MiddlewareSpecs_
 > {
   /**
@@ -148,7 +148,7 @@ export interface Builder<
       MiddlewareSpec.ValidateFunctionAttach<
         MiddlewareSpec_,
         RuntimeAndFunctionType__,
-        Provenance,
+        FunctionProvenance,
         MiddlewareSpecs_
       >,
     ...options: MiddlewareAttachment.Args<NoInfer<MiddlewareSpec_>>
@@ -156,7 +156,7 @@ export interface Builder<
     RuntimeAndFunctionType__,
     FunctionVisibility_,
     Name_,
-    Provenance,
+    FunctionProvenance,
     MiddlewareSpecs_ | MiddlewareSpec_
   >;
 }
@@ -246,11 +246,13 @@ export type FunctionType<FunctionSpec_ extends AnyWithProps> =
 export type FunctionVisibility<FunctionSpec_ extends AnyWithProps> =
   FunctionSpec_["functionVisibility"];
 
+type FunctionProvenanceOf<FunctionSpec_ extends AnyWithProps> =
+  FunctionSpec_["functionProvenance"];
+
 /**
  * @internal
  */
-export type FunctionProvenance<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_["functionProvenance"];
+export type { FunctionProvenanceOf as FunctionProvenance };
 
 /**
  * @internal
@@ -340,7 +342,7 @@ export type Args<FunctionSpec_ extends AnyWithProps> = FunctionSpec_ extends {
   readonly functionProvenance: { readonly _tag: "Confect" };
 }
   ? ArgsSchema<FunctionSpec_>["Type"]
-  : FunctionProvenance<FunctionSpec_> extends FunctionProvenance_.Convex<
+  : FunctionProvenanceOf<FunctionSpec_> extends FunctionProvenance_.Convex<
         infer Args_,
         any
       >
@@ -355,7 +357,7 @@ export type Returns<FunctionSpec_ extends AnyWithProps> =
     readonly functionProvenance: { readonly _tag: "Confect" };
   }
     ? ReturnsSchema<FunctionSpec_>["Type"]
-    : FunctionProvenance<FunctionSpec_> extends FunctionProvenance_.Convex<
+    : FunctionProvenanceOf<FunctionSpec_> extends FunctionProvenance_.Convex<
           any,
           infer Returns_
         >
@@ -370,7 +372,7 @@ export type EncodedArgs<FunctionSpec_ extends AnyWithProps> =
     readonly functionProvenance: { readonly _tag: "Confect" };
   }
     ? ArgsSchema<FunctionSpec_>["Encoded"]
-    : FunctionProvenance<FunctionSpec_> extends FunctionProvenance_.Convex<
+    : FunctionProvenanceOf<FunctionSpec_> extends FunctionProvenance_.Convex<
           infer Args_,
           any
         >
@@ -385,7 +387,7 @@ export type EncodedReturns<FunctionSpec_ extends AnyWithProps> =
     readonly functionProvenance: { readonly _tag: "Confect" };
   }
     ? ReturnsSchema<FunctionSpec_>["Encoded"]
-    : FunctionProvenance<FunctionSpec_> extends FunctionProvenance_.Convex<
+    : FunctionProvenanceOf<FunctionSpec_> extends FunctionProvenance_.Convex<
           any,
           infer Returns_
         >
@@ -440,8 +442,8 @@ export type WithFunctionType<
  */
 export type WithFunctionProvenance<
   FunctionSpec_ extends AnyWithProps,
-  Provenance extends FunctionProvenance_.FunctionProvenance,
-> = Extract<FunctionSpec_, { readonly functionProvenance: Provenance }>;
+  FunctionProvenance extends FunctionProvenance_.FunctionProvenance,
+> = Extract<FunctionSpec_, { readonly functionProvenance: FunctionProvenance }>;
 
 /**
  * @internal

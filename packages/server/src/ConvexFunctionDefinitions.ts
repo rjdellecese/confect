@@ -30,8 +30,8 @@ export interface Definitions {
 
 type DefinitionTag<
   Function extends FunctionSpec.AnyWithProps,
-  Provenance = FunctionSpec.FunctionProvenance<Function>,
-> = Provenance extends { readonly _tag: "Convex" }
+  FunctionProvenance = FunctionSpec.FunctionProvenance<Function>,
+> = FunctionProvenance extends { readonly _tag: "Convex" }
   ? "Registered"
   : `${Capitalize<FunctionSpec.FunctionVisibility<Function>>}${Capitalize<FunctionSpec.FunctionType<Function>>}`;
 
