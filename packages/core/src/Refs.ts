@@ -71,9 +71,12 @@ type FunctionSpecMatchesPredicate<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
   Predicate extends Ref.Any,
 > =
-  Ref.ErasedRef<
+  Ref.Ref<
     FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>,
-    FunctionSpec.GetFunctionVisibility<FunctionSpec_>
+    FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+    any,
+    any,
+    any
   > extends Predicate
     ? true
     : false;

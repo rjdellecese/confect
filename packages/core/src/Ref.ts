@@ -248,20 +248,9 @@ export interface ConvexRef<
 }
 
 /**
- * Ref view that retains the kind and visibility while erasing the call
- * signature.
- *
  * @internal
  */
-export type ErasedRef<
-  Kind extends RuntimeAndFunctionType.RuntimeAndFunctionType,
-  Visibility extends FunctionVisibility,
-> = Ref<Kind, Visibility, any, any, any>;
-
-/**
- * @internal
- */
-export type Any = ErasedRef<any, any>;
+export type Any = Ref<any, any, any, any, any>;
 
 /**
  * Erased Confect-provenance ref used by provenance-specific APIs.
@@ -273,19 +262,22 @@ export type AnyConfect = Extract<Any, { readonly _tag: "Confect" }>;
 /**
  * @internal
  */
-export type AnyInternal = ErasedRef<any, "internal">;
+export type AnyInternal = Ref<any, "internal", any, any, any>;
 
 /**
  * @internal
  */
-export type AnyPublic = ErasedRef<any, "public">;
+export type AnyPublic = Ref<any, "public", any, any, any>;
 
 /**
  * @internal
  */
-export type AnyQuery = ErasedRef<
+export type AnyQuery = Ref<
   RuntimeAndFunctionType.AnyQuery,
-  FunctionVisibility
+  FunctionVisibility,
+  any,
+  any,
+  any
 >;
 
 type PaginatedQueryWithVisibility<
@@ -309,25 +301,34 @@ export type AnyPaginatedQuery =
 /**
  * @internal
  */
-export type AnyMutation = ErasedRef<
+export type AnyMutation = Ref<
   RuntimeAndFunctionType.AnyMutation,
-  FunctionVisibility
+  FunctionVisibility,
+  any,
+  any,
+  any
 >;
 
 /**
  * @internal
  */
-export type AnyAction = ErasedRef<
+export type AnyAction = Ref<
   RuntimeAndFunctionType.AnyAction,
-  FunctionVisibility
+  FunctionVisibility,
+  any,
+  any,
+  any
 >;
 
 /**
  * @internal
  */
-export type AnyPublicQuery = ErasedRef<
+export type AnyPublicQuery = Ref<
   RuntimeAndFunctionType.AnyQuery,
-  "public"
+  "public",
+  any,
+  any,
+  any
 >;
 
 /**
@@ -351,9 +352,12 @@ export type AnyConfectPublicPaginatedQuery = Extract<
 /**
  * @internal
  */
-export type AnyPublicMutation = ErasedRef<
+export type AnyPublicMutation = Ref<
   RuntimeAndFunctionType.AnyMutation,
-  "public"
+  "public",
+  any,
+  any,
+  any
 >;
 
 /**
@@ -364,9 +368,12 @@ export type AnyConfectPublicMutation = Extract<AnyPublicMutation, AnyConfect>;
 /**
  * @internal
  */
-export type AnyPublicAction = ErasedRef<
+export type AnyPublicAction = Ref<
   RuntimeAndFunctionType.AnyAction,
-  "public"
+  "public",
+  any,
+  any,
+  any
 >;
 
 /**
