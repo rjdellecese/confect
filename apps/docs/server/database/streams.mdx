@@ -70,6 +70,9 @@ The last column compares each operation with Effect's `Stream` operations.
 | [`narrow`](#narrow-to-a-key-range)                                        | Preserves keys and layout                              | `dropWhile` and `takeUntil` on the key, pushed into the index    |
 | [`flatMap`](#flat-map)                                                    | Concatenates outer and inner keys and layouts          | Sequential `Stream.flatMap`                                      |
 | [`flatMap` with `onEmpty`](#keep-outer-documents-without-inner-documents) | Concatenates outer and inner keys and layouts          | `Stream.orElseIfEmpty` on each inner stream                      |
+| [`keyed`](#keyed-streams)                                                 | One stream per key, all sharing one layout             | No equivalent                                                    |
+| [`mergeAt`](#keyed-streams)                                               | Uses the keyed stream's layout; preserves keys         | An ordered merge of one stream per key                           |
+| [`intersect`](#join-to-a-keyed-stream)                                    | Concatenates outer and inner keys and layouts          | Sequential `Stream.flatMap` emitting pairs                       |
 | [`renameKey`](#rename-ordering-labels)                                    | Visible labels replaced; key values kept               | No equivalent                                                    |
 | [`reverse`](#reverse)                                                     | Preserves keys and layout; flips direction             | Reads the index backwards rather than reversing collected values |
 | [`Stream.runCollect`, `runHead`](#consuming-a-stream)                     | Consumed                                               | Effect's own consumers                                           |
@@ -247,6 +250,28 @@ const notesByRoles = (roles: ReadonlyArray<"admin" | "user">) =>
     onNonEmpty: (some) => QueryStream.merge(Array.map(some, byRole)),
   });
 ```
+
+### Keyed streams
+
+`reader.table(handle).keyed(indexName, fieldPaths)` leaves an index's leading fields open instead of pinning them in a range callback. The result is a `QueryStream.Keyed`: one query stream for each key, where a key is the tuple of values for the open fields. Every one of those streams has the same key layout, so an operation that needs a layout before it has a key takes it from the keyed stream. Creating a keyed stream reads no documents.
+
+```ts
+const byRole = reader.table(notesTable).keyed("by_role", ["author.role"]);
+```
+
+Name the open fields in index order, starting from the index's first field. TypeScript rejects any other list, and infers the key tuple (here `readonly ["admin" | "user" | undefined]`) and the labels that remain (`["_creationTime"]`). As in a range callback, a key holds stored values. A keyed stream has no direction of its own; each operation reads it in the direction it needs.
+
+`QueryStream.mergeAt` reads the documents at any of a list of keys as one ordered stream. An empty list produces an empty stream with the keyed stream's layout, so `notesByRoles` from the previous section needs neither a template nor a special case:
+
+```ts
+const notesByRoles = (roles: ReadonlyArray<"admin" | "user">) =>
+  QueryStream.mergeAt(
+    byRole,
+    Array.map(roles, (role) => [role]),
+  );
+```
+
+A repeated key is read once. Pass `"desc"` as a third argument to read every key in descending order.
 
 ## Consuming a stream
 
@@ -631,6 +656,34 @@ joined
 ```
 
 The elements are the inner stream's documents or the placeholders, so give both a common shape as above. Outer documents filtered out before the join stay absent. Everything else, including the `innerKeyLayout` check and the direction rules, is unchanged.
+
+### Join to a keyed stream
+
+`QueryStream.intersect` joins each outer document to the documents at its key in a [keyed stream](#keyed-streams) and emits one `[outer, inner]` pair per match. It is the inner join from [Flat-map](#flat-map) without the layout template: the keyed stream already knows the inner layout.
+
+```ts
+const commentsByNote = reader.table(commentsTable).keyed("by_note", ["noteId"]);
+
+// Each admin note paired with each of its comments.
+reader
+  .table(notesTable)
+  .stream("by_role", (q) => q.eq("author.role", "admin"))
+  .pipe(QueryStream.intersect((note) => [note._id], commentsByNote));
+```
+
+The callback returns the key to look up for an outer document, and TypeScript checks it against the keyed stream's open fields. The keyed stream is read in the outer stream's direction. Keys, ordering, read budgets, and pagination are those of `flatMap`: the joined key is the outer key followed by the inner key, and an outer document without a match contributes no pair.
+
+To follow a document ID, key the referenced table by `by_id`. Pinning `_id` leaves no inner key, so the pairs keep the outer stream's order:
+
+```ts
+const notesById = reader.table(notesTable).keyed("by_id", ["_id"]);
+
+// Each comment paired with its note, newest comment first.
+reader
+  .table(commentsTable)
+  .stream("by_creation_time", "desc")
+  .pipe(QueryStream.intersect((comment) => [comment.noteId], notesById));
+```
 
 ### Rename ordering labels
 

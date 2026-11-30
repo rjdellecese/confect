@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import notesTable from "./fixtures/confect/_generated/tables/notes";
+import usersTable from "./fixtures/confect/_generated/tables/users";
 import {
   DatabaseReader,
   DatabaseWriter,
@@ -91,6 +92,10 @@ const paginateAll = <
     );
   return go(null, []);
 };
+
+const pairLabels = (
+  pairs: ReadonlyArray<readonly [{ text: string }, { tag?: string }]>,
+) => Array.map(pairs, ([note, match]) => [note.text, match.tag]);
 
 const insertNotes = Effect.fnUntraced(function* (texts: ReadonlyArray<string>) {
   const writer = yield* DatabaseWriter;
@@ -1256,6 +1261,244 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
       }),
   );
 
+  test.effect(
+    "intersect pairs each outer document with the documents at its key",
+    () =>
+      Effect.gen(function* () {
+        const c = yield* TestConfect.TestConfect;
+
+        yield* c.run(
+          Effect.gen(function* () {
+            const writer = yield* DatabaseWriter;
+            const reader = yield* DatabaseReader;
+
+            // Inner rows, keyed by text; outer rows reference them via `tag`.
+            // The "b" row is inserted first, so a resumed page that applied
+            // the boundary row's inner bound to every row would skip it.
+            for (const [text, tag] of [
+              ["b", "b1"],
+              ["a", "a1"],
+              ["a", "a2"],
+              ["x0", "none"],
+              ["x1", "a"],
+              ["x2", "b"],
+            ] as const) {
+              yield* writer.table(notesTable).insert({ text, tag });
+            }
+
+            const byText = reader.table(notesTable).keyed("by_text", ["text"]);
+            const outer = reader
+              .table(notesTable)
+              .stream("by_text", (q) => q.gte("text", "x"));
+            const joined = outer.pipe(
+              QueryStream.intersect((note) => [note.tag ?? ""], byText),
+            );
+            // "x0" has no match and contributes nothing visible.
+            const forwards = yield* Stream.runCollect(joined);
+            expect(pairLabels(forwards)).toEqual([
+              ["x1", "a1"],
+              ["x1", "a2"],
+              ["x2", "b1"],
+            ]);
+            const pages = yield* paginateAll(joined, 1);
+            expect(Array.map(pages, pairLabels)).toEqual([
+              [["x1", "a1"]],
+              [["x1", "a2"]],
+              [["x2", "b1"]],
+            ]);
+
+            // The keyed stream is read in the outer stream's direction,
+            // whichever way the join is built or turned around.
+            const descending = QueryStream.intersect(
+              reader
+                .table(notesTable)
+                .stream("by_text", (q) => q.gte("text", "x"), "desc"),
+              (note) => [note.tag ?? ""],
+              byText,
+            );
+            const backwards = [
+              ["x2", "b1"],
+              ["x1", "a2"],
+              ["x1", "a1"],
+            ];
+            const built = yield* Stream.runCollect(descending);
+            expect(pairLabels(built)).toEqual(backwards);
+            const turned = yield* joined.pipe(
+              QueryStream.reverse,
+              Stream.runCollect,
+            );
+            expect(pairLabels(turned)).toEqual(backwards);
+          }),
+        );
+      }),
+  );
+
+  test.effect("intersect follows a document ID through by_id", () =>
+    Effect.gen(function* () {
+      const c = yield* TestConfect.TestConfect;
+
+      yield* c.run(
+        Effect.gen(function* () {
+          const writer = yield* DatabaseWriter;
+          const reader = yield* DatabaseReader;
+
+          const ada = yield* writer
+            .table(usersTable)
+            .insert({ username: "ada" });
+          const grace = yield* writer
+            .table(usersTable)
+            .insert({ username: "grace" });
+          for (const [text, userId] of [
+            ["a", grace],
+            ["b", ada],
+            ["c", grace],
+          ] as const) {
+            yield* writer.table(notesTable).insert({ text, userId });
+          }
+
+          // Pinning `_id` leaves no inner key, so the pairs keep the outer
+          // stream's order and one page boundary per note.
+          const authored = reader
+            .table(notesTable)
+            .stream("by_text")
+            .pipe(
+              QueryStream.filter((note) => note.userId !== undefined),
+              QueryStream.intersect(
+                (note) => [note.userId ?? ada],
+                reader.table(usersTable).keyed("by_id", ["_id"]),
+              ),
+            );
+          const pages = yield* paginateAll(authored, 2);
+          expect(
+            Array.map(pages, (page) =>
+              Array.map(page, ([note, user]) => [note.text, user.username]),
+            ),
+          ).toEqual([
+            [
+              ["a", "grace"],
+              ["b", "ada"],
+            ],
+            [["c", "grace"]],
+          ]);
+        }),
+      );
+    }),
+  );
+
+  test.effect(
+    "mergeAt reads the documents at any of its keys as one ordered stream",
+    () =>
+      Effect.gen(function* () {
+        const c = yield* TestConfect.TestConfect;
+
+        yield* c.run(
+          Effect.gen(function* () {
+            const writer = yield* DatabaseWriter;
+            const reader = yield* DatabaseReader;
+
+            for (const [text, role] of [
+              ["one", "admin"],
+              ["two", "user"],
+              ["three", "user"],
+              ["four", "admin"],
+            ] as const) {
+              yield* writer
+                .table(notesTable)
+                .insert({ text, author: { name: text, role } });
+            }
+            yield* writer.table(notesTable).insert({ text: "anonymous" });
+
+            const byRole = reader
+              .table(notesTable)
+              .keyed("by_role", ["author.role"]);
+            const at = (roles: ReadonlyArray<"admin" | "user">) =>
+              QueryStream.mergeAt(
+                byRole,
+                Array.map(roles, (role) => [role]),
+              );
+
+            const either = yield* collectTexts(at(["admin", "user"]));
+            expect(either).toEqual(["one", "two", "three", "four"]);
+            const users = yield* collectTexts(at(["user"]));
+            expect(users).toEqual(["two", "three"]);
+            // A repeated key is read once.
+            const repeated = yield* collectTexts(at(["admin", "admin"]));
+            expect(repeated).toEqual(["one", "four"]);
+            const descending = yield* collectTexts(
+              QueryStream.mergeAt(byRole, [["user"], ["admin"]], "desc"),
+            );
+            expect(descending).toEqual(["four", "three", "two", "one"]);
+
+            // No keys is an empty stream that still merges and paginates.
+            const none = at([]);
+            const nothing = yield* collectTexts(none);
+            expect(nothing).toEqual([]);
+            const emptyPage = yield* QueryStream.paginate(none, {
+              cursor: null,
+              numItems: 2,
+            });
+            expect(emptyPage).toEqual({
+              page: [],
+              isDone: true,
+              continueCursor: QueryStreamCursor.END_CURSOR,
+            });
+            const merged = yield* collectTexts(
+              QueryStream.merge([none, at(["admin"])]),
+            );
+            expect(merged).toEqual(["one", "four"]);
+
+            const pages = yield* paginateAll(at(["admin", "user"]), 3);
+            expect(
+              Array.map(pages, (page) => Array.map(page, (doc) => doc.text)),
+            ).toEqual([["one", "two", "three"], ["four"]]);
+          }),
+        );
+      }),
+  );
+
+  test.effect("keyed rejects misplaced field paths and misshapen keys", () =>
+    Effect.gen(function* () {
+      const c = yield* TestConfect.TestConfect;
+
+      yield* c.run(
+        Effect.gen(function* () {
+          const reader = yield* DatabaseReader;
+          const notes = reader.table(notesTable);
+
+          expect(() =>
+            // @ts-expect-error—key fields start at the index's first field.
+            notes.keyed("by_text", ["_creationTime"]),
+          ).toThrow(
+            QueryStream.InvalidKeyFieldPathsError.make({
+              indexName: "by_text",
+              indexFieldPaths: ["text", "_creationTime"],
+              fieldPaths: ["_creationTime"],
+            }),
+          );
+          expect(() =>
+            // @ts-expect-error—the index has no field after its tiebreaker.
+            notes.keyed("by_text", ["text", "_creationTime", "_id"]),
+          ).toThrow(QueryStream.InvalidKeyFieldPathsError);
+
+          // A key must hold one value for each open field.
+          const byText = notes.keyed("by_text", ["text"]);
+          expect(() =>
+            // @ts-expect-error—the key is too narrow.
+            QueryStream.mergeAt(byText, [[]]),
+          ).toThrow(
+            QueryStream.InvalidKeyWidthError.make({ expected: 1, actual: 0 }),
+          );
+          expect(() =>
+            // @ts-expect-error—the key is too wide.
+            QueryStream.mergeAt(byText, [["one", "two"]]),
+          ).toThrow(
+            QueryStream.InvalidKeyWidthError.make({ expected: 1, actual: 2 }),
+          );
+        }),
+      );
+    }),
+  );
+
   test.effect("effectful transforms keep stream order at any concurrency", () =>
     Effect.gen(function* () {
       const c = yield* TestConfect.TestConfect;
@@ -2354,6 +2597,104 @@ describe("QueryStream types", () => {
       expectTypeOf<
         DirectionOf<typeof reversedDynamic>
       >().toEqualTypeOf<QueryStreamOrderDirection.QueryStreamOrderDirection>();
+    });
+  });
+
+  it("infers a keyed stream's key tuple and remaining labels", () => {
+    void Effect.gen(function* () {
+      const reader = yield* DatabaseReader;
+      const notes = reader.table(notesTable).stream("by_text", "desc");
+      type Note = Stream.Success<typeof notes>;
+      type KeyOf<K> =
+        K extends QueryStream.Keyed<infer Key, any, any, any, any>
+          ? Key
+          : never;
+      type KeyedLabelsOf<K> =
+        K extends QueryStream.Keyed<any, any, infer Labels, any, any>
+          ? Labels
+          : never;
+
+      const byText = reader.table(notesTable).keyed("by_text", ["text"]);
+      expectTypeOf<KeyOf<typeof byText>>().toEqualTypeOf<readonly [string]>();
+      expectTypeOf<KeyedLabelsOf<typeof byText>>().toEqualTypeOf<
+        QueryStreamKeyLabels.QueryStreamKeyLabels<readonly ["_creationTime"]>
+      >();
+      expectTypeOf(QueryStream.mergeAt(byText, [["x"]], "desc")).toEqualTypeOf<
+        QueryStream.QueryStream<
+          Note,
+          QueryStreamKeyLabels.QueryStreamKeyLabels<readonly ["_creationTime"]>,
+          "desc",
+          Document.DocumentDecodeError
+        >
+      >();
+
+      // Pinning every field leaves only the implicit ID to order by.
+      const byTextAndTime = reader
+        .table(notesTable)
+        .keyed("by_text", ["text", "_creationTime"]);
+      expectTypeOf<KeyOf<typeof byTextAndTime>>().toEqualTypeOf<
+        readonly [string, number]
+      >();
+      expectTypeOf<KeyedLabelsOf<typeof byTextAndTime>>().toEqualTypeOf<
+        QueryStreamKeyLabels.QueryStreamKeyLabels<readonly []>
+      >();
+
+      // A key holds stored values, so an optional field admits `undefined`.
+      const byRole = reader.table(notesTable).keyed("by_role", ["author.role"]);
+      expectTypeOf<KeyOf<typeof byRole>>().toEqualTypeOf<
+        readonly ["admin" | "user" | undefined]
+      >();
+
+      // @ts-expect-error—key fields start at the index's first field.
+      reader.table(notesTable).keyed("by_text", ["_creationTime"]);
+      // @ts-expect-error—a key names at least one field.
+      reader.table(notesTable).keyed("by_text", []);
+      // @ts-expect-error—the index must exist on the table.
+      reader.table(notesTable).keyed("by_missing", ["text"]);
+
+      // mergeAt takes its direction from the call, ascending by default.
+      const ascending = QueryStream.mergeAt(byRole, [["admin"], ["user"]]);
+      expectTypeOf<DirectionOf<typeof ascending>>().toEqualTypeOf<"asc">();
+      expectTypeOf<LabelsOf<typeof ascending>>().toEqualTypeOf<
+        QueryStreamKeyLabels.QueryStreamKeyLabels<readonly ["_creationTime"]>
+      >();
+      const descending = QueryStream.mergeAt(byRole, [], "desc");
+      expectTypeOf<DirectionOf<typeof descending>>().toEqualTypeOf<"desc">();
+      // @ts-expect-error—a key supplies a value of each open field's type.
+      void QueryStream.mergeAt(byRole, [["owner"]]);
+      // @ts-expect-error—a key is as wide as the open fields.
+      void QueryStream.mergeAt(byRole, [["admin", 1]]);
+
+      // intersect pairs both documents, concatenates the labels, and keeps
+      // the outer direction in either call form.
+      const users = reader.table(usersTable).keyed("by_id", ["_id"]);
+      const sameText = QueryStream.intersect(
+        notes,
+        (note) => [note.text],
+        byText,
+      );
+      expectTypeOf<Stream.Success<typeof sameText>>().toEqualTypeOf<
+        readonly [Note, Note]
+      >();
+      expectTypeOf<LabelsOf<typeof sameText>>().toEqualTypeOf<
+        QueryStreamKeyLabels.QueryStreamKeyLabels<
+          readonly ["text", "_creationTime", "_creationTime"]
+        >
+      >();
+      expectTypeOf<DirectionOf<typeof sameText>>().toEqualTypeOf<"desc">();
+      const allUsers = reader.table(usersTable).stream("by_creation_time");
+      type User = Stream.Success<typeof allUsers>;
+      const withSelf = allUsers.pipe(
+        QueryStream.intersect((user) => [user._id], users),
+      );
+      expectTypeOf<Stream.Success<typeof withSelf>>().toEqualTypeOf<
+        readonly [User, User]
+      >();
+      expectTypeOf<LabelsOf<typeof withSelf>>().toEqualTypeOf<
+        QueryStreamKeyLabels.QueryStreamKeyLabels<readonly ["_creationTime"]>
+      >();
+      // @ts-expect-error—the key must match the keyed stream's open fields.
+      void QueryStream.intersect(notes, (note) => [note._id], users);
     });
   });
 });
