@@ -97,6 +97,29 @@ const pairLabels = (
   pairs: ReadonlyArray<readonly [{ text: string }, { tag?: string }]>,
 ) => Array.map(pairs, ([note, match]) => [note.text, match.tag]);
 
+const optionalPairLabels = (
+  pairs: ReadonlyArray<
+    readonly [{ text: string }, Option.Option<{ tag?: string }>]
+  >,
+) =>
+  Array.map(pairs, ([note, match]) => [
+    note.text,
+    Option.getOrNull(Option.map(match, (inner) => inner.tag)),
+  ]);
+
+const sideNames = (
+  elements: ReadonlyArray<
+    QueryStream.OneOrBoth<
+      { author?: { name: string } },
+      { author?: { name: string } }
+    >
+  >,
+) =>
+  Array.map(elements, (element) => [
+    element._tag,
+    (element._tag === "Right" ? element.right : element.left).author?.name,
+  ]);
+
 const insertNotes = Effect.fnUntraced(function* (texts: ReadonlyArray<string>) {
   const writer = yield* DatabaseWriter;
 
@@ -1380,6 +1403,223 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             ],
             [["c", "grace"]],
           ]);
+        }),
+      );
+    }),
+  );
+
+  test.effect("diff keeps outer documents that have no match", () =>
+    Effect.gen(function* () {
+      const c = yield* TestConfect.TestConfect;
+
+      yield* c.run(
+        Effect.gen(function* () {
+          const writer = yield* DatabaseWriter;
+          const reader = yield* DatabaseReader;
+
+          for (const [text, tag] of [
+            ["b", "b1"],
+            ["a", "a1"],
+            ["a", "a2"],
+            ["x0", "none"],
+            ["x1", "a"],
+            ["x2", "b"],
+          ] as const) {
+            yield* writer.table(notesTable).insert({ text, tag });
+          }
+
+          const outer = reader
+            .table(notesTable)
+            .stream("by_text", (q) => q.gte("text", "x"));
+          const joined = outer.pipe(
+            QueryStream.diff(
+              (note) => [note.tag ?? ""],
+              reader.table(notesTable).keyed("by_text", ["text"]),
+            ),
+          );
+          // "x0" has no match: it appears once, unmatched, where its matches
+          // would have been, and pagination steps past it like any element.
+          const pages = yield* paginateAll(joined, 1);
+          expect(Array.map(pages, optionalPairLabels)).toEqual([
+            [["x0", null]],
+            [["x1", "a1"]],
+            [["x1", "a2"]],
+            [["x2", "b1"]],
+          ]);
+          const turned = yield* joined.pipe(
+            QueryStream.reverse,
+            Stream.runCollect,
+          );
+          expect(optionalPairLabels(turned)).toEqual([
+            ["x2", "b1"],
+            ["x1", "a2"],
+            ["x1", "a1"],
+            ["x0", null],
+          ]);
+
+          // An outer document filtered out upstream stays absent.
+          const withoutX0 = yield* Stream.runCollect(
+            QueryStream.diff(
+              QueryStream.filter(outer, (note) => note.text !== "x0"),
+              (note) => [note.tag ?? ""],
+              reader.table(notesTable).keyed("by_text", ["text"]),
+            ),
+          );
+          expect(optionalPairLabels(withoutX0)).toEqual([
+            ["x1", "a1"],
+            ["x1", "a2"],
+            ["x2", "b1"],
+          ]);
+        }),
+      );
+    }),
+  );
+
+  test.effect("exclude keeps outer documents whose key is absent", () =>
+    Effect.gen(function* () {
+      const c = yield* TestConfect.TestConfect;
+
+      yield* c.run(
+        Effect.gen(function* () {
+          const writer = yield* DatabaseWriter;
+          const reader = yield* DatabaseReader;
+
+          for (const [text, tag] of [
+            ["a", "a1"],
+            ["b", "b1"],
+            ["x0", "none"],
+            ["x1", "a"],
+            ["x2", "b"],
+            ["x3", "nothing"],
+          ] as const) {
+            yield* writer.table(notesTable).insert({ text, tag });
+          }
+
+          const unmatched = reader
+            .table(notesTable)
+            .stream("by_text", (q) => q.gte("text", "x"))
+            .pipe(
+              QueryStream.exclude(
+                (note) => [note.tag ?? ""],
+                reader.table(notesTable).keyed("by_text", ["text"]),
+              ),
+            );
+
+          const texts = yield* collectTexts(unmatched);
+          expect(texts).toEqual(["x0", "x3"]);
+          const turned = yield* unmatched.pipe(
+            QueryStream.reverse,
+            collectTexts,
+          );
+          expect(turned).toEqual(["x3", "x0"]);
+          const pages = yield* paginateAll(unmatched, 1);
+          expect(
+            Array.map(pages, (page) => Array.map(page, (doc) => doc.text)),
+          ).toEqual([["x0"], ["x3"]]);
+
+          // The budget runs out while looking up "x1". An unfinished lookup
+          // must not pass for a missing key, so the page ends before "x1"
+          // and the next one decides it.
+          const limited = yield* QueryStream.paginate(unmatched, {
+            cursor: null,
+            numItems: 3,
+            maximumRowsRead: 2,
+          });
+          expect(Array.map(limited.page, (doc) => doc.text)).toEqual(["x0"]);
+          assertEquals(limited.isDone, false);
+          const rest = yield* QueryStream.paginate(unmatched, {
+            cursor: limited.continueCursor,
+            numItems: 3,
+          });
+          expect(Array.map(rest.page, (doc) => doc.text)).toEqual(["x3"]);
+          assertEquals(rest.isDone, true);
+        }),
+      );
+    }),
+  );
+
+  test.effect("union emits each key once and says which stream held it", () =>
+    Effect.gen(function* () {
+      const c = yield* TestConfect.TestConfect;
+
+      yield* c.run(
+        Effect.gen(function* () {
+          const writer = yield* DatabaseWriter;
+          const reader = yield* DatabaseReader;
+
+          for (const [name, text, role] of [
+            ["one", "a", "admin"],
+            ["two", "a", "user"],
+            ["three", "b", "admin"],
+            ["four", "b", "user"],
+            ["five", "a", "admin"],
+          ] as const) {
+            yield* writer
+              .table(notesTable)
+              .insert({ text, author: { name, role } });
+          }
+
+          const textA = reader
+            .table(notesTable)
+            .stream("by_text", (q) => q.eq("text", "a"));
+          const admins = reader
+            .table(notesTable)
+            .stream("by_role", (q) => q.eq("author.role", "admin"));
+          // "one" and "five" are in both ranges and are emitted once each.
+          const either = QueryStream.union(textA, admins);
+          const collected = yield* Stream.runCollect(either);
+          expect(sideNames(collected)).toEqual([
+            ["Both", "one"],
+            ["Left", "two"],
+            ["Right", "three"],
+            ["Both", "five"],
+          ]);
+          expect(collected[0]).toEqual({
+            _tag: "Both",
+            left: collected[0]?._tag === "Both" ? collected[0].right : null,
+            right: collected[0]?._tag === "Both" ? collected[0].left : null,
+          });
+
+          // A page never ends between the two halves of a shared key.
+          const pages = yield* paginateAll(either, 1);
+          expect(Array.map(pages, sideNames)).toEqual([
+            [["Both", "one"]],
+            [["Left", "two"]],
+            [["Right", "three"]],
+            [["Both", "five"]],
+          ]);
+          const turned = yield* either.pipe(
+            QueryStream.reverse,
+            Stream.runCollect,
+          );
+          expect(sideNames(turned)).toEqual([
+            ["Both", "five"],
+            ["Right", "three"],
+            ["Left", "two"],
+            ["Both", "one"],
+          ]);
+
+          // A document filtered out of one side counts as absent from it.
+          const filtered = yield* Stream.runCollect(
+            textA.pipe(
+              QueryStream.filter((note) => note.author?.name !== "one"),
+              QueryStream.union(admins),
+            ),
+          );
+          expect(sideNames(filtered)).toEqual([
+            ["Right", "one"],
+            ["Left", "two"],
+            ["Right", "three"],
+            ["Both", "five"],
+          ]);
+
+          expect(() =>
+            QueryStream.union(
+              textA,
+              // @ts-expect-error—both sides run in the same direction.
+              QueryStream.reverse(admins),
+            ),
+          ).toThrow(QueryStream.IncompatibleStreamsError);
         }),
       );
     }),
@@ -2695,6 +2935,44 @@ describe("QueryStream types", () => {
       >();
       // @ts-expect-error—the key must match the keyed stream's open fields.
       void QueryStream.intersect(notes, (note) => [note._id], users);
+
+      // diff has intersect's shape with an optional match.
+      const withMatches = notes.pipe(
+        QueryStream.diff((note) => [note.text], byText),
+      );
+      expectTypeOf<Stream.Success<typeof withMatches>>().toEqualTypeOf<
+        readonly [Note, Option.Option<Note>]
+      >();
+      expectTypeOf<LabelsOf<typeof withMatches>>().toEqualTypeOf<
+        LabelsOf<typeof sameText>
+      >();
+      expectTypeOf<DirectionOf<typeof withMatches>>().toEqualTypeOf<"desc">();
+
+      // exclude keeps the outer stream's documents, labels, and direction.
+      // @ts-expect-error—the key must match the keyed stream's open fields.
+      void QueryStream.exclude(notes, (note) => [note._id], users);
+      const withoutUser = notes.pipe(
+        QueryStream.exclude((note) => [note.text], byText),
+      );
+      expectTypeOf(withoutUser).toEqualTypeOf(notes);
+
+      // union tags each side's documents and requires one layout.
+      const admins = reader
+        .table(notesTable)
+        .stream("by_role", (q) => q.eq("author.role", "admin"));
+      const either = allUsers.pipe(QueryStream.union(admins));
+      expectTypeOf<Stream.Success<typeof either>>().toEqualTypeOf<
+        QueryStream.OneOrBoth<User, Note>
+      >();
+      expectTypeOf<LabelsOf<typeof either>>().toEqualTypeOf<
+        QueryStreamKeyLabels.QueryStreamKeyLabels<readonly ["_creationTime"]>
+      >();
+      expectTypeOf<DirectionOf<typeof either>>().toEqualTypeOf<"asc">();
+      const everyText = reader.table(notesTable).stream("by_text");
+      // @ts-expect-error—the sides' key labels differ.
+      void QueryStream.union(admins, everyText);
+      // @ts-expect-error—the sides' directions differ.
+      void QueryStream.union(admins, notes);
     });
   });
 });

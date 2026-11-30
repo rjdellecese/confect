@@ -72,7 +72,10 @@ The last column compares each operation with Effect's `Stream` operations.
 | [`flatMap` with `onEmpty`](#keep-outer-documents-without-inner-documents) | Concatenates outer and inner keys and layouts          | `Stream.orElseIfEmpty` on each inner stream                      |
 | [`keyed`](#keyed-streams)                                                 | One stream per key, all sharing one layout             | No equivalent                                                    |
 | [`mergeAt`](#keyed-streams)                                               | Uses the keyed stream's layout; preserves keys         | An ordered merge of one stream per key                           |
+| [`union`](#union)                                                         | Requires matching layouts; one element per key         | No equivalent                                                    |
 | [`intersect`](#join-to-a-keyed-stream)                                    | Concatenates outer and inner keys and layouts          | Sequential `Stream.flatMap` emitting pairs                       |
+| [`diff`](#keep-or-find-unmatched-documents)                               | Concatenates outer and inner keys and layouts          | `intersect` that keeps unmatched outer documents                 |
+| [`exclude`](#keep-or-find-unmatched-documents)                            | Preserves the outer keys and layout                    | `Stream.filterEffect` on a lookup                                |
 | [`renameKey`](#rename-ordering-labels)                                    | Visible labels replaced; key values kept               | No equivalent                                                    |
 | [`reverse`](#reverse)                                                     | Preserves keys and layout; flips direction             | Reads the index backwards rather than reversing collected values |
 | [`Stream.runCollect`, `runHead`](#consuming-a-stream)                     | Consumed                                               | Effect's own consumers                                           |
@@ -364,7 +367,31 @@ merged
    [1]         [2]         [3]         [4]         [5]         [6]
 ```
 
-Inputs must have compatible document types and matching key layouts and directions. TypeScript rejects known mismatches; runtime mismatches throw when the streams are combined. For different document shapes or field names, [map and relabel](#rename-ordering-labels) first. Overlapping inputs are not deduplicated: a document matched by two inputs appears twice.
+Inputs must have compatible document types and matching key layouts and directions. TypeScript rejects known mismatches; runtime mismatches throw when the streams are combined. For different document shapes or field names, [map and relabel](#rename-ordering-labels) first. Overlapping inputs are not deduplicated: a document matched by two inputs appears twice. Use [`union`](#union) when two inputs can overlap.
+
+### Union
+
+`QueryStream.union` merges two streams and emits each key once, saying which stream held it. The elements are `QueryStream.OneOrBoth` values: `{ _tag: "Left", left }`, `{ _tag: "Right", right }`, or `{ _tag: "Both", left, right }` when both streams hold the key.
+
+```ts
+const apples = reader
+  .table(notesTable)
+  .stream("by_text", (q) => q.eq("text", "apple"));
+const admin = reader
+  .table(notesTable)
+  .stream("by_role", (q) => q.eq("author.role", "admin"));
+
+// Notes that are about apples or written by an admin, each one once.
+const either = QueryStream.union(apples, admin).pipe(
+  QueryStream.map((match) =>
+    match._tag === "Right" ? match.right : match.left,
+  ),
+);
+```
+
+Here `n1` is in both ranges and arrives as `Both`; `n3` is `Left`, and `n4` and `n5` are `Right`. Keys include implicit document IDs, so two streams hold the same key when they reach the same document. A `Both` element has that one key, so a page never ends between its two halves, as it can between the duplicates of a `merge`. A document filtered out of one stream counts as absent from it.
+
+Both streams must have the same key layout and direction, as in `merge`.
 
 ### Filter and map
 
@@ -684,6 +711,32 @@ reader
   .stream("by_creation_time", "desc")
   .pipe(QueryStream.intersect((comment) => [comment.noteId], notesById));
 ```
+
+### Keep or find unmatched documents
+
+`QueryStream.diff` is `intersect` that keeps every outer document. It emits `[outer, Option.some(inner)]` for each match and a single `[outer, Option.none()]` for an outer document with none:
+
+```ts
+// Each admin note with its comments; n5 arrives once, with no comment.
+reader
+  .table(notesTable)
+  .stream("by_role", (q) => q.eq("author.role", "admin"))
+  .pipe(QueryStream.diff((note) => [note._id], commentsByNote));
+```
+
+The unmatched pair takes the position that `flatMap`'s [`onEmpty` placeholder](#keep-outer-documents-without-inner-documents) takes: the outer key followed by nulls, first within its outer document.
+
+`QueryStream.exclude` keeps only the outer documents with no match. It is a filter on the outer stream, so the result keeps the outer stream's elements, keys, and layout:
+
+```ts
+// Admin notes nobody has commented on: n5.
+reader
+  .table(notesTable)
+  .stream("by_role", (q) => q.eq("author.role", "admin"))
+  .pipe(QueryStream.exclude((note) => [note._id], commentsByNote));
+```
+
+Each outer document costs at most one read of the keyed stream, and that read counts toward [read budgets](#read-budgets). An excluded document still counts as read, as with `filter`.
 
 ### Rename ordering labels
 
