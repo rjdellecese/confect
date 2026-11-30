@@ -157,8 +157,8 @@ interface ConfectRefWithTypes<
   FunctionVisibility_ extends FunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   Args_ extends DefaultFunctionArgs,
-  ReturnsSchema_ extends Schema.Codec<unknown>,
-  ErrorSchema_ extends Schema.Codec<unknown>,
+  ReturnsSchema_ extends Schema.Codec<any, any>,
+  ErrorSchema_ extends Schema.Codec<any, any>,
   MiddlewareError_ = never,
 > extends Base<
   RuntimeAndFunctionType_,
@@ -707,7 +707,7 @@ type RefWithReturns<A> = Ref<
   FunctionVisibility,
   DefaultFunctionArgs,
   A,
-  unknown
+  any
 >;
 
 /**
@@ -809,7 +809,7 @@ export const decodeErrorOrElse =
 
 const errorSchemaOf = <R extends Any>(
   ref: R,
-): Option.Option<Schema.Codec<Error<R>, unknown>> =>
+): Option.Option<Schema.Codec<Error<R>, any>> =>
   Match.value<Any>(ref).pipe(
     Match.tag("Confect", (confectRef) => {
       const schemas: Array<Schema.Codec<unknown>> = [
@@ -823,7 +823,7 @@ const errorSchemaOf = <R extends Any>(
       }
       const union = schemas.length === 1 ? schemas[0] : Schema.Union(schemas);
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Ref.make derives Error<R> from these same function and middleware declarations.
-      return Option.some(union as Schema.Codec<Error<R>, unknown>);
+      return Option.some(union as Schema.Codec<Error<R>, any>);
     }),
     Match.tag("Convex", () => Option.none()),
     Match.exhaustive,

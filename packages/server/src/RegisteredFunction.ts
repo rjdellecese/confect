@@ -177,11 +177,11 @@ export const applyMiddleware = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>,
   invocation: MiddlewareSpec.MiddlewareOptions["invocation"],
-): Effect.Effect<A, unknown, R> =>
+): Effect.Effect<A, any, R> =>
   // oxlint-disable-next-line typescript/no-unsafe-return -- MiddlewareImpl's opaque success contract preserves the handler's A across the chain; a heterogeneous array no longer carries that witness.
   Array.reduceRight<
     ResolvedMiddleware.ResolvedMiddleware,
-    Effect.Effect<any, unknown, R>
+    Effect.Effect<any, any, R>
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Each wrapper can add its spec's own error; the heterogeneous chain has no narrower error type until the combined error codec validates it.
   >(resolvedMiddlewares, effect, (wrapped, middleware) => {
     const context =
@@ -201,9 +201,9 @@ export const applyMiddleware = <A, E, R>(
  * @internal
  */
 export const combineErrorSchemas = (
-  error: Schema.Codec<unknown> | undefined,
+  error: Schema.Codec<any, any> | undefined,
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>,
-): Schema.Codec<unknown> | undefined => {
+): Schema.Codec<any, any> | undefined => {
   const schemas = [
     ...(error !== undefined ? [error] : []),
     ...MiddlewareSpec.errorSchemas(
@@ -247,7 +247,7 @@ export const combineErrorSchemas = (
  */
 export const runHandlerPromise =
   (
-    errorSchema: Schema.Codec<unknown, any> | undefined,
+    errorSchema: Schema.Codec<any, any> | undefined,
     runOptions?: {
       readonly scheduler?: Scheduler_.Scheduler | undefined;
     },

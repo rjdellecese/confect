@@ -299,10 +299,7 @@ class PaginatedQueryResultProto<Item, E>
    * function fields generally: two results that render identically are equal
    * even though their callbacks differ by identity.
    */
-  [Equal.symbol](
-    this: Variants<unknown, unknown>,
-    that: Variants<unknown, unknown>,
-  ): boolean {
+  [Equal.symbol](this: Variants<any, any>, that: Variants<any, any>): boolean {
     return Match.value(this).pipe(
       Match.tag(
         "LoadingFirstPage",
@@ -326,7 +323,7 @@ class PaginatedQueryResultProto<Item, E>
       Match.exhaustive,
     );
   }
-  [Hash.symbol](this: Variants<unknown, unknown>): number {
+  [Hash.symbol](this: Variants<any, any>): number {
     const tagHash = Hash.string(this._tag);
     return Match.value(this).pipe(
       Match.tag("LoadingFirstPage", (self) =>

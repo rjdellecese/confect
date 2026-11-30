@@ -104,7 +104,7 @@ const nodeActionFunction = <
   functionVisibility: FunctionVisibility;
   args: Schema.Codec<Args, ConvexArgs>;
   returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<unknown> | undefined;
+  error: Schema.Codec<any, any> | undefined;
   handler: (
     a: Args,
   ) => Effect.Effect<

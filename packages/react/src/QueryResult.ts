@@ -159,8 +159,8 @@ class QueryResultProto<A, E>
     return TypeId;
   }
   [Equal.symbol](
-    this: QueryResult<unknown, unknown>,
-    that: QueryResult<unknown, unknown>,
+    this: QueryResult<any, any>,
+    that: QueryResult<any, any>,
   ): boolean {
     return Match.value(this).pipe(
       Match.tag(
@@ -180,7 +180,7 @@ class QueryResultProto<A, E>
       Match.exhaustive,
     );
   }
-  [Hash.symbol](this: QueryResult<unknown, unknown>): number {
+  [Hash.symbol](this: QueryResult<any, any>): number {
     const tagHash = Hash.string(this._tag);
     return Match.value(this).pipe(
       Match.tag("Loading", (self) =>

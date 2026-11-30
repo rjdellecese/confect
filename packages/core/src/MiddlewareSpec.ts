@@ -293,9 +293,9 @@ export interface AnyMiddlewareSpec {
   readonly options?: Schema.Schema<any>;
   readonly "~Provides": any;
   readonly "~Requires": any;
-  readonly "~Error": Schema.Codec<unknown>;
+  readonly "~Error": Schema.Codec<any, any>;
   readonly "~FunctionTypes": FunctionType;
-  readonly "~Options": Schema.Schema<unknown>;
+  readonly "~Options": Schema.Schema<any>;
 }
 
 /**
@@ -508,7 +508,7 @@ type ValidateFunctionTypesConfig<Config extends SupportedFunctionTypes> =
  */
 export const errorSchemas = (
   middlewareSpecs: ReadonlyArray<AnyMiddlewareSpec>,
-): ReadonlyArray<Schema.Codec<unknown>> =>
+): ReadonlyArray<Schema.Codec<any, any>> =>
   Array.flatMap(middlewareSpecs, (middlewareSpec) =>
     "error" in middlewareSpec && middlewareSpec.error !== undefined
       ? [middlewareSpec.error]

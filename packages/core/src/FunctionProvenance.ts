@@ -142,7 +142,7 @@ export const FunctionProvenance = Data.taggedEnum<FunctionProvenance>();
 const Standard: Standard = { _tag: "Standard" };
 
 type ConfectHeader<Fields extends ArgsFields, Kind extends ConfectKind> = Pick<
-  Confect<Fields, Schema.Codec<unknown>, never, Kind>,
+  Confect<Fields, Schema.Codec<any, any>, never, Kind>,
   "_tag" | "kind" | "~ArgsFields"
 >;
 
