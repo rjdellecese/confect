@@ -639,12 +639,16 @@ export const getFunctionReference = <Ref_ extends Any>(
 ): FunctionReference<Ref_> => {
   const convexFunctionName = getConvexFunctionName(ref);
 
-  let reference = functionReferenceCache.get(convexFunctionName);
-  if (reference === undefined) {
-    reference = makeFunctionReference(convexFunctionName);
-    functionReferenceCache.set(convexFunctionName, reference);
+  const cached = functionReferenceCache.get(convexFunctionName);
+  if (cached !== undefined) {
+    return cached;
   }
-  return reference;
+
+  const functionReference: FunctionReference<Any> =
+    makeFunctionReference(convexFunctionName);
+  functionReferenceCache.set(convexFunctionName, functionReference);
+
+  return functionReference;
 };
 
 /**
