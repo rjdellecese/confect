@@ -30,7 +30,8 @@ import type * as RuntimeAndFunctionType_ from "./RuntimeAndFunctionType";
  * @category Models
  */
 export interface Base<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   Args_ extends DefaultFunctionArgs,
   Returns_,
@@ -41,7 +42,7 @@ export interface Base<
    *
    * @category Models
    */
-  readonly "~RuntimeAndFunctionType": Pair;
+  readonly "~RuntimeAndFunctionType": RuntimeAndFunctionType__;
   /**
    * The function visibility carried only at the type level.
    *
@@ -93,21 +94,28 @@ export interface Base<
  * @category Models
  */
 export type Ref<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   Args_ extends DefaultFunctionArgs,
   Returns_,
   Error_ = never,
 > =
   | ConfectRefWithTypes<
-      Pair,
+      RuntimeAndFunctionType__,
       FunctionVisibility_,
       FunctionProvenance.ArgsFields,
       Args_,
       Returns_,
       Error_
     >
-  | ConvexRef<Pair, FunctionVisibility_, Args_, Returns_, Error_>;
+  | ConvexRef<
+      RuntimeAndFunctionType__,
+      FunctionVisibility_,
+      Args_,
+      Returns_,
+      Error_
+    >;
 
 /**
  * A generated reference to a function declared with Effect codecs. Its argument
@@ -125,14 +133,15 @@ export type Ref<
  * @see {@link ConvexRef} for a registered Convex function without Confect codecs.
  */
 export type ConfectRef<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   ReturnsSchema_ extends Schema.Codec<any, any>,
   ErrorSchema_ extends Schema.Codec<any, any> = never,
   MiddlewareError_ = never,
 > = ConfectRefWithTypes<
-  Pair,
+  RuntimeAndFunctionType__,
   FunctionVisibility_,
   ArgsFields_,
   Schema.Struct.Type<ArgsFields_>,
@@ -147,13 +156,20 @@ export type ConfectRef<
  * same values from its fields and schemas.
  */
 interface ConfectRefWithTypes<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   Args_ extends DefaultFunctionArgs,
   Returns_,
   Error_,
-> extends Base<Pair, FunctionVisibility_, Args_, Returns_, Error_> {
+> extends Base<
+  RuntimeAndFunctionType__,
+  FunctionVisibility_,
+  Args_,
+  Returns_,
+  Error_
+> {
   /**
    * Identifies a ref whose args, returns, and typed failures use Effect codecs.
    *
@@ -214,12 +230,19 @@ interface ConfectRefWithTypes<
  * @see {@link ConfectRef} for a function declared with Effect codecs.
  */
 export interface ConvexRef<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   Args_ extends DefaultFunctionArgs,
   Returns_,
   Error_ = never,
-> extends Base<Pair, FunctionVisibility_, Args_, Returns_, Error_> {
+> extends Base<
+  RuntimeAndFunctionType__,
+  FunctionVisibility_,
+  Args_,
+  Returns_,
+  Error_
+> {
   /**
    * Identifies a plain Convex ref with no Effect codec conversion.
    *
@@ -367,10 +390,10 @@ export type AnyConfectPublicAction = Extract<AnyPublicAction, AnyConfect>;
  * @internal
  */
 export type RuntimeAndFunctionType<Ref_> = Ref_ extends {
-  readonly "~RuntimeAndFunctionType": infer Pair extends
+  readonly "~RuntimeAndFunctionType": infer RuntimeAndFunctionType__ extends
     RuntimeAndFunctionType_.RuntimeAndFunctionType;
 }
-  ? Pair
+  ? RuntimeAndFunctionType__
   : never;
 
 /**
@@ -501,7 +524,8 @@ export type FromFunctionSpec<
 
 type FromFunctionSpecHelper<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   Args_ extends DefaultFunctionArgs,
@@ -513,7 +537,7 @@ type FromFunctionSpecHelper<
     FunctionProvenance.AnyConvex
   >
     ? ConvexRef<
-        Pair,
+        RuntimeAndFunctionType__,
         FunctionVisibility_,
         Args_ extends DefaultFunctionArgs ? Args_ : never,
         Returns_,
@@ -524,14 +548,20 @@ type FromFunctionSpecHelper<
           FunctionProvenance.AnyConfect
         >
       ? ConfectRefWithTypes<
-          Pair,
+          RuntimeAndFunctionType__,
           FunctionVisibility_,
           ArgsFields_,
           Args_,
           Returns_,
           Error_
         >
-      : Ref<Pair, FunctionVisibility_, Args_, Returns_, Error_>;
+      : Ref<
+          RuntimeAndFunctionType__,
+          FunctionVisibility_,
+          Args_,
+          Returns_,
+          Error_
+        >;
 
 /**
  * Builds a leaf in the generated ref tree. Pass the corresponding `refs.public`

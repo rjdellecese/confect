@@ -39,7 +39,8 @@ export const isFunctionSpec = (u: unknown): u is AnyWithProps =>
  * @category Models
  */
 export interface FunctionSpec<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   Name_ extends string,
   Provenance extends FunctionProvenance_.FunctionProvenance,
@@ -56,7 +57,7 @@ export interface FunctionSpec<
    *
    * @category Models
    */
-  readonly runtimeAndFunctionType: Pair;
+  readonly runtimeAndFunctionType: RuntimeAndFunctionType__;
   /**
    * Whether clients may call this function or only server-side callers may.
    *
@@ -106,13 +107,14 @@ export interface FunctionSpec<
  * @category Models
  */
 export interface Builder<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
   Name_ extends string,
   Provenance extends FunctionProvenance_.FunctionProvenance,
   MiddlewareSpecs_ extends MiddlewareSpec.AnyMiddlewareSpec = never,
 > extends FunctionSpec<
-  Pair,
+  RuntimeAndFunctionType__,
   FunctionVisibility_,
   Name_,
   Provenance,
@@ -145,13 +147,13 @@ export interface Builder<
     middlewareSpec: MiddlewareSpec_ &
       MiddlewareSpec.ValidateFunctionAttach<
         MiddlewareSpec_,
-        Pair,
+        RuntimeAndFunctionType__,
         Provenance,
         MiddlewareSpecs_
       >,
     ...options: MiddlewareAttachment.Args<NoInfer<MiddlewareSpec_>>
   ): Builder<
-    Pair,
+    RuntimeAndFunctionType__,
     FunctionVisibility_,
     Name_,
     Provenance,
@@ -216,9 +218,10 @@ export interface AnyWithRuntime<
  * @internal
  */
 export interface AnyWithRuntimeAndFunctionType<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
 > extends FunctionSpec<
-  Pair,
+  RuntimeAndFunctionType__,
   ConvexFunctionVisibility,
   string,
   FunctionProvenance_.FunctionProvenance,
@@ -414,8 +417,12 @@ export type WithName<
  */
 export type WithRuntimeAndFunctionType<
   FunctionSpec_ extends AnyWithProps,
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
-> = Extract<FunctionSpec_, { readonly runtimeAndFunctionType: Pair }>;
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
+> = Extract<
+  FunctionSpec_,
+  { readonly runtimeAndFunctionType: RuntimeAndFunctionType__ }
+>;
 
 /**
  * @internal
@@ -500,10 +507,11 @@ interface Options {
 }
 
 const make = <
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
 >(
-  runtimeAndFunctionType: Pair,
+  runtimeAndFunctionType: RuntimeAndFunctionType__,
   functionVisibility: FunctionVisibility_,
 ) => {
   function makeSpec<
@@ -517,7 +525,7 @@ const make = <
     returns: () => Returns_;
     error?: () => Error_;
   }): Builder<
-    Pair,
+    RuntimeAndFunctionType__,
     FunctionVisibility_,
     Name_,
     FunctionProvenance_.Confect<ArgsFields_, Returns_, Error_>
@@ -532,7 +540,7 @@ const make = <
     returns: () => Returns_;
     error?: () => Error_;
   }): Builder<
-    Pair,
+    RuntimeAndFunctionType__,
     FunctionVisibility_,
     Name_,
     FunctionProvenance_.Confect<{}, Returns_, Error_>
@@ -575,10 +583,11 @@ interface PaginatedOptions {
 }
 
 const makePaginated = <
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
 >(
-  runtimeAndFunctionType: Pair,
+  runtimeAndFunctionType: RuntimeAndFunctionType__,
   functionVisibility: FunctionVisibility_,
 ) => {
   function makeSpec<
@@ -592,7 +601,7 @@ const makePaginated = <
     item: () => Item_;
     error?: () => Error_;
   }): Builder<
-    Pair,
+    RuntimeAndFunctionType__,
     FunctionVisibility_,
     Name_,
     FunctionProvenance_.ConfectPaginated<UserArgsFields_, Item_, Error_>
@@ -607,7 +616,7 @@ const makePaginated = <
     item: () => Item_;
     error?: () => Error_;
   }): Builder<
-    Pair,
+    RuntimeAndFunctionType__,
     FunctionVisibility_,
     Name_,
     FunctionProvenance_.ConfectPaginated<{}, Item_, Error_>
@@ -917,14 +926,15 @@ export const internalNodeAction = make(
 );
 
 type MatchingRegisteredFunction<
-  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
 > =
-  RuntimeAndFunctionType_.FunctionType<Pair> extends "query"
+  RuntimeAndFunctionType_.FunctionType<RuntimeAndFunctionType__> extends "query"
     ? RegisteredQuery<FunctionVisibility_, any, any>
-    : RuntimeAndFunctionType_.FunctionType<Pair> extends "mutation"
+    : RuntimeAndFunctionType_.FunctionType<RuntimeAndFunctionType__> extends "mutation"
       ? RegisteredMutation<FunctionVisibility_, any, any>
-      : RuntimeAndFunctionType_.FunctionType<Pair> extends "action"
+      : RuntimeAndFunctionType_.FunctionType<RuntimeAndFunctionType__> extends "action"
         ? RegisteredAction<FunctionVisibility_, any, any>
         : never;
 
@@ -956,17 +966,23 @@ type ExtractReturns<F> =
 
 const makeConvex =
   <
-    Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+    RuntimeAndFunctionType__ extends
+      RuntimeAndFunctionType_.RuntimeAndFunctionType,
     FunctionVisibility_ extends ConvexFunctionVisibility,
   >(
-    runtimeAndFunctionType: Pair,
+    runtimeAndFunctionType: RuntimeAndFunctionType__,
     functionVisibility: FunctionVisibility_,
   ) =>
-  <F extends MatchingRegisteredFunction<Pair, FunctionVisibility_>>() =>
+  <
+    F extends MatchingRegisteredFunction<
+      RuntimeAndFunctionType__,
+      FunctionVisibility_
+    >,
+  >() =>
   <const Name_ extends string>(
     name: Name_,
   ): Builder<
-    Pair,
+    RuntimeAndFunctionType__,
     FunctionVisibility_,
     Name_,
     FunctionProvenance_.Convex<ExtractArgs<F>, ExtractReturns<F>>
