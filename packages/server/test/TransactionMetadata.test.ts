@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { TransactionMetadata as BarrelTransactionMetadata } from "@confect/server";
 import * as TransactionMetadata from "@confect/server/TransactionMetadata";
@@ -54,25 +55,26 @@ describe("TransactionMetadata", () => {
 
       return Effect.gen(function* () {
         const services = yield* Layer.build(layer);
-        return yield* Effect.gen(function* () {
-          const transaction = yield* TransactionMetadata.TransactionMetadata;
-          const getMetrics = transaction.getMetrics();
+        const transaction = Context.get(
+          services,
+          TransactionMetadata.TransactionMetadata,
+        );
+        const getMetrics = transaction.getMetrics();
 
-          expectTypeOf(getMetrics).toEqualTypeOf<
-            Effect.Effect<TransactionMetrics>
-          >();
-          expect(getTransactionMetrics).not.toHaveBeenCalled();
-          const getMetricsResult = yield* getMetrics;
-          expect(getMetricsResult).toBe(before);
-          current = after;
-          const getMetricsResult2 = yield* getMetrics;
-          expect(getMetricsResult2).toBe(after);
-          expect(before.documentsRead).toEqual({ used: 0, remaining: 100 });
-          expect(getTransactionMetrics).toHaveBeenCalledTimes(2);
-          expect(getTransactionMetrics.mock.contexts[0]).toBe(meta);
-          expect(getTransactionMetrics.mock.contexts[1]).toBe(meta);
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        expectTypeOf(getMetrics).toEqualTypeOf<
+          Effect.Effect<TransactionMetrics>
+        >();
+        expect(getTransactionMetrics).not.toHaveBeenCalled();
+        const getMetricsResult = yield* getMetrics;
+        expect(getMetricsResult).toBe(before);
+        current = after;
+        const getMetricsResult2 = yield* getMetrics;
+        expect(getMetricsResult2).toBe(after);
+        expect(before.documentsRead).toEqual({ used: 0, remaining: 100 });
+        expect(getTransactionMetrics).toHaveBeenCalledTimes(2);
+        expect(getTransactionMetrics.mock.contexts[0]).toBe(meta);
+        expect(getTransactionMetrics.mock.contexts[1]).toBe(meta);
+      });
     },
   );
 
@@ -85,14 +87,15 @@ describe("TransactionMetadata", () => {
 
     return Effect.gen(function* () {
       const services = yield* Layer.build(TransactionMetadata.layer(meta));
-      return yield* Effect.gen(function* () {
-        const transaction = yield* TransactionMetadata.TransactionMetadata;
-        const pipeResult = yield* transaction
-          .getMetrics()
-          .pipe(Effect.catchDefect(Effect.succeed));
-        expect(pipeResult).toBe(failure);
-      }).pipe(Effect.provideContext(services));
-    }).pipe(Effect.scoped);
+      const transaction = Context.get(
+        services,
+        TransactionMetadata.TransactionMetadata,
+      );
+      const pipeResult = yield* transaction
+        .getMetrics()
+        .pipe(Effect.catchDefect(Effect.succeed));
+      expect(pipeResult).toBe(failure);
+    });
   });
 
   it.effect(
@@ -107,20 +110,21 @@ describe("TransactionMetadata", () => {
 
       return Effect.gen(function* () {
         const services = yield* Layer.build(layer);
-        return yield* Effect.gen(function* () {
-          const transaction = yield* TransactionMetadata.TransactionMetadata;
-          const snapshot = transaction.getSnapshotTs();
-          expectTypeOf(snapshot).toEqualTypeOf<Effect.Effect<bigint>>();
-          expect(getSnapshotTs).not.toHaveBeenCalled();
-          const firstSnapshot = yield* snapshot;
-          expect(firstSnapshot).toBe(first);
-          getSnapshotTs.mockReturnValueOnce(first + 1n);
-          const secondSnapshot = yield* snapshot;
-          expect(secondSnapshot).toBe(first + 1n);
-          expect(getSnapshotTs.mock.contexts).toEqual([meta, meta]);
-          expect(getTransactionMetrics).not.toHaveBeenCalled();
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        const transaction = Context.get(
+          services,
+          TransactionMetadata.TransactionMetadata,
+        );
+        const snapshot = transaction.getSnapshotTs();
+        expectTypeOf(snapshot).toEqualTypeOf<Effect.Effect<bigint>>();
+        expect(getSnapshotTs).not.toHaveBeenCalled();
+        const firstSnapshot = yield* snapshot;
+        expect(firstSnapshot).toBe(first);
+        getSnapshotTs.mockReturnValueOnce(first + 1n);
+        const secondSnapshot = yield* snapshot;
+        expect(secondSnapshot).toBe(first + 1n);
+        expect(getSnapshotTs.mock.contexts).toEqual([meta, meta]);
+        expect(getTransactionMetrics).not.toHaveBeenCalled();
+      });
     },
   );
 
@@ -136,13 +140,14 @@ describe("TransactionMetadata", () => {
           getTransactionMetrics: vi.fn<QueryMeta["getTransactionMetrics"]>(),
         }),
       );
-      return yield* Effect.gen(function* () {
-        const transaction = yield* TransactionMetadata.TransactionMetadata;
-        const snapshot = transaction.getSnapshotTs();
-        expect(getSnapshotTs).not.toHaveBeenCalled();
-        const defect = yield* snapshot.pipe(Effect.catchDefect(Effect.succeed));
-        expect(defect).toBe(failure);
-      }).pipe(Effect.provideContext(services));
-    }).pipe(Effect.scoped);
+      const transaction = Context.get(
+        services,
+        TransactionMetadata.TransactionMetadata,
+      );
+      const snapshot = transaction.getSnapshotTs();
+      expect(getSnapshotTs).not.toHaveBeenCalled();
+      const defect = yield* snapshot.pipe(Effect.catchDefect(Effect.succeed));
+      expect(defect).toBe(failure);
+    });
   });
 });

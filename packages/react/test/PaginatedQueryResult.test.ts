@@ -1,4 +1,4 @@
-import { pipe } from "effect/Function";
+// @vitest-environment node
 import * as Equal from "effect/Equal";
 import { describe, expect, expectTypeOf, test } from "@effect/vitest";
 
@@ -133,7 +133,7 @@ describe("pipe", () => {
   test("results are pipeable", () => {
     const r = PaginatedQueryResult.exhausted({ results: [1] });
 
-    expect(pipe(r, PaginatedQueryResult.isExhausted)).toBe(true);
+    expect(r.pipe(PaginatedQueryResult.isExhausted)).toBe(true);
   });
 });
 

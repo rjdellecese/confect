@@ -11,17 +11,6 @@ import { usePaginatedQuery } from "@confect/react";
 // parameter is defaulted), so the hook gates on the package version instead—which is what this file pins.
 vi.mock("convex", () => ({ version: "1.35.0" }));
 
-vi.mock("convex/react", () => ({
-  usePaginatedQueryInternal: () => ({
-    user: {
-      results: [],
-      status: "CanLoadMore",
-      isLoading: false,
-      loadMore: vi.fn<(numItems: number) => void>(),
-    },
-  }),
-}));
-
 const paginatedQuery = Ref.make(
   "notes",
   FunctionSpec.publicPaginatedQuery({

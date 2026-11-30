@@ -1,19 +1,33 @@
+import { codegenHandler } from "@confect/cli/confect/codegen";
 import * as Array from "effect/Array";
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import * as Ref from "effect/Ref";
 import * as Project from "./Project";
+import * as InProcessDev from "./InProcessDev";
 
 const success = "Generated files are up-to-date";
 
-layer(NodeServices.layer, { excludeTestServices: true })(
-  "built confect dev",
+const validationGate = `
+import { existsSync, watch, unlinkSync } from "node:fs";
+const block = new URL("../block", import.meta.url);
+if (existsSync(block)) {
+  await new Promise<void>((resolve) => {
+    const watcher = watch(new URL("../", import.meta.url), (_event, file) => {
+      if (file === "release") { watcher.close(); resolve(); }
+    });
+    console.log("VALIDATION_BLOCKED");
+  });
+  unlinkSync(block);
+}
+`;
+
+layer(Project.layer, { excludeTestServices: true, concurrent: true })(
+  "confect dev",
   (it) => {
     it.effect(
       "stabilizes a newly discovered external helper without another edit",
@@ -22,9 +36,9 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
-          yield* Ref.set(watching.output, "");
+          watching.clear();
           yield* fs.makeDirectory(path.join(project.root, "helpers/nested"), {
             recursive: true,
           });
@@ -34,17 +48,14 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            `${Project.impl}\nimport { value } from "../helpers/nested/value";\nconsole.log("DISCOVERY:" + value);\n`,
+            `${Project.impl}\nimport { value } from "../helpers/nested/value";\nimport { mark } from "../probe";\nmark("DISCOVERY:" + value);\n`,
           );
           yield* watching.waitFor("DISCOVERY:discovered");
           yield* watching.waitFor(success);
-          const current = yield* Ref.get(watching.output);
+          const current = watching.output();
           expect(current).not.toContain("Performing initial sync");
           const incremental = yield* project.generatedFiles;
-          const once = yield* project.start("codegen");
-          yield* once.waitFor(success);
-          const actual = yield* once.handle.exitCode;
-          expect(Number(actual)).toBe(0);
+          yield* project.provide(codegenHandler);
           const actual2 = yield* project.generatedFiles;
           expect(actual2).toEqual(incremental);
         }).pipe(Effect.scoped),
@@ -60,17 +71,17 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const project = yield* Project.make;
           yield* project.write(
             "convex/convex.config.ts",
-            'import { defineApp } from "convex/server"; console.log("FULL_GENERATION"); export default defineApp();\n',
+            'import { mark } from "../probe"; import { defineApp } from "convex/server"; mark("FULL_GENERATION"); export default defineApp();\n',
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
           const generated = yield* project.generatedFiles;
           for (const revision of [1, 2]) {
-            yield* Ref.set(watching.output, "");
+            watching.clear();
             const marker = `SPEC_REPLACED:${revision}`;
             yield* project.write(
               "confect/notes.spec.ts.tmp",
-              `${Project.spec}\nconsole.log("${marker}");\n`,
+              `${Project.spec}\nimport { mark } from "../probe";\nmark("${marker}");\n`,
             );
             yield* fs.rename(
               path.join(project.root, "confect/notes.spec.ts.tmp"),
@@ -78,7 +89,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             );
             yield* watching.waitFor(marker);
             yield* watching.waitFor(success);
-            const current2 = yield* Ref.get(watching.output);
+            const current2 = watching.output();
             expect(current2).not.toContain("FULL_GENERATION");
             const actual3 = yield* project.generatedFiles;
             expect(actual3).toEqual(generated);
@@ -94,47 +105,41 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const project = yield* Project.make;
           yield* project.write(
             "confect/notes.spec.ts",
-            `${Project.spec}\nconsole.log("SPEC:notes");\n`,
+            `${Project.spec}\nimport { mark } from "../probe";\nmark("SPEC:notes");\n`,
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            `${Project.impl}\nconsole.log("IMPL:notes");\n`,
+            `${Project.impl}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
           );
           yield* project.write(
             "confect/other.spec.ts",
-            `${Project.spec}\nconsole.log("SPEC:other");\n`,
+            `${Project.spec}\nimport { mark } from "../probe";\nmark("SPEC:other");\n`,
           );
           yield* project.write(
             "confect/other.impl.ts",
-            `${Project.implFor("other")}\nconsole.log("IMPL:other");\n`,
+            `${Project.implFor("other")}\nimport { mark } from "../probe";\nmark("IMPL:other");\n`,
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
-          yield* Ref.set(watching.output, "");
+          watching.clear();
           yield* project.write(
             "confect/notes.spec.ts",
-            `${pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"'))}\nconsole.log("SPEC:notes");\n`,
+            `${pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"'))}\nimport { mark } from "../probe";\nmark("SPEC:notes");\n`,
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            `${pipe(Project.impl, Str.replace('"list"', '"latest"'))}\nconsole.log("IMPL:notes");\n`,
+            `${pipe(Project.impl, Str.replace('"list"', '"latest"'))}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
           );
           yield* watching.waitFor("IMPL:notes");
           yield* watching.waitFor(success);
-          const updated = yield* Ref.get(watching.output);
+          const updated = watching.output();
           expect(
             Option.getOrNull(pipe(updated, Str.match(/SPEC:notes/g))),
           ).toHaveLength(1);
           expect(updated).not.toContain("SPEC:other");
           expect(updated).not.toContain("IMPL:other");
           const incremental = yield* project.generatedFiles;
-          const fresh = yield* project.start("codegen");
-          yield* fresh.waitFor(success);
-          const actual4 = yield* fresh.handle.exitCode;
-          expect(Number(actual4)).toBe(0);
-          const actual5 = yield* project.generatedFiles;
-          expect(actual5).toEqual(incremental);
-          yield* Ref.set(watching.output, "");
+          watching.clear();
           yield* project.write(
             "confect/tables/notes.ts",
             pipe(
@@ -147,11 +152,14 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           );
           yield* watching.waitFor("IMPL:other");
           yield* watching.waitFor(success);
-          const tableUpdate = yield* Ref.get(watching.output);
+          const tableUpdate = watching.output();
           expect(tableUpdate).toContain("IMPL:notes");
           expect(tableUpdate).toContain("IMPL:other");
           const actual6 = yield* project.generatedFiles;
           expect(actual6).toEqual(incremental);
+          yield* project.provide(codegenHandler);
+          const actual5 = yield* project.generatedFiles;
+          expect(actual5).toEqual(incremental);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -163,20 +171,10 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
-          const gate = `
-import { existsSync, watch, unlinkSync } from "node:fs";
-const block = new URL("../block", import.meta.url);
-if (existsSync(block)) {
-  await new Promise<void>((resolve) => {
-    const watcher = watch(new URL("../", import.meta.url), (_event, file) => {
-      if (file === "release") { watcher.close(); resolve(); }
-    });
-    process.stdout.write("DECLARATION_BLOCKED\\n");
-  });
-  unlinkSync(block);
-}
-`;
-          yield* project.write("confect/notes.impl.ts", Project.impl + gate);
+          yield* project.write(
+            "confect/notes.impl.ts",
+            Project.impl + validationGate,
+          );
           const watching = yield* project.start("dev");
           yield* watching.waitFor(success);
           yield* project.write("block", "");
@@ -184,14 +182,15 @@ if (existsSync(block)) {
             "confect/notes.spec.ts",
             `${Project.spec}\n// first declaration edit\n`,
           );
-          yield* watching.waitFor("DECLARATION_BLOCKED");
+          yield* watching.waitFor("VALIDATION_BLOCKED");
           yield* project.write(
             "confect/notes.spec.ts",
             pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"')),
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            pipe(Project.impl, Str.replace('"list"', '"latest"')) + gate,
+            pipe(Project.impl, Str.replace('"list"', '"latest"')) +
+              validationGate,
           );
           yield* project.write("release", "");
           yield* watching.waitFor(success);
@@ -201,10 +200,7 @@ if (existsSync(block)) {
           expect(output).toContain("export const latest");
           expect(output).not.toContain("export const list");
           const incremental = yield* project.generatedFiles;
-          const fresh = yield* project.start("codegen");
-          yield* fresh.waitFor(success);
-          const actual7 = yield* fresh.handle.exitCode;
-          expect(Number(actual7)).toBe(0);
+          yield* project.provide(codegenHandler);
           const actual8 = yield* project.generatedFiles;
           expect(actual8).toEqual(incremental);
         }).pipe(Effect.scoped),
@@ -216,20 +212,8 @@ if (existsSync(block)) {
       () =>
         Effect.gen(function* () {
           const project = yield* Project.make;
-          const gatedImpl = `${Project.impl}
-import { existsSync, watch, unlinkSync } from "node:fs";
-const block = new URL("../block", import.meta.url);
-if (existsSync(block)) {
-  await new Promise<void>((resolve) => {
-    const watcher = watch(new URL("../", import.meta.url), (_event, file) => {
-      if (file === "release") { watcher.close(); resolve(); }
-    });
-    process.stdout.write("VALIDATION_BLOCKED\\n");
-  });
-  unlinkSync(block);
-}
-`;
-          const otherImpl = `${Project.implFor("other")}\nprocess.stdout.write("SECOND:1\\n");\n`;
+          const gatedImpl = Project.impl + validationGate;
+          const otherImpl = `${Project.implFor("other")}\nconsole.log("SECOND:1");\n`;
           yield* project.write("confect/notes.impl.ts", gatedImpl);
           yield* project.write("confect/other.spec.ts", Project.spec);
           yield* project.write("confect/other.impl.ts", otherImpl);
@@ -277,7 +261,8 @@ if (existsSync(block)) {
                     ? "const version = 0;"
                     : 'import { version } from "../shared";',
                   Project.implFor(name),
-                  `process.stdout.write("EVALUATED:${name}:" + version + "\\n");`,
+                  'import { mark } from "../probe";',
+                  `mark("EVALUATED:${name}:" + version);`,
                 ],
                 "\n",
               ),
@@ -287,16 +272,16 @@ if (existsSync(block)) {
             "confect/tables/notes.ts",
             "export default {};\n",
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor("must default-export a Table");
           yield* watching.waitFor("must default-export a Table");
           yield* project.write("confect/tables/notes.ts", Project.table);
           yield* watching.waitFor(success);
-          const initial = yield* Ref.get(watching.output);
+          const initial = watching.output();
           yield* project.write("shared.ts", "export const version = 2;\n");
           yield* watching.waitFor("Dependencies may have changed");
           yield* watching.waitFor(success);
-          const current3 = yield* Ref.get(watching.output);
+          const current3 = watching.output();
           const reload = pipe(current3, Str.slice(initial.length));
           expect(reload).toContain("EVALUATED:notes:2");
           expect(reload).toContain("EVALUATED:other:2");
@@ -317,7 +302,7 @@ if (existsSync(block)) {
           const project = yield* Project.make;
           const changedMarker = "ISSUE_771_CHANGED_IMPL";
           const unrelatedMarker = "ISSUE_771_UNRELATED_IMPL";
-          const observedImpl = `${Project.impl}\nprocess.stdout.write("${changedMarker}\\n");\n`;
+          const observedImpl = `${Project.impl}\nimport { mark } from "../probe";\nmark("${changedMarker}");\n`;
           yield* project.write("confect/notes.impl.ts", observedImpl);
           yield* Effect.forEach(
             globalThis.Array.from(
@@ -330,7 +315,7 @@ if (existsSync(block)) {
                   project.write(`confect/${name}.spec.ts`, Project.spec),
                   project.write(
                     `confect/${name}.impl.ts`,
-                    `${Project.implFor(name)}\nprocess.stdout.write("${unrelatedMarker}\\n");\n`,
+                    `${Project.implFor(name)}\nimport { mark } from "../probe";\nmark("${unrelatedMarker}");\n`,
                   ),
                 ],
                 { concurrency: 1 },
@@ -341,12 +326,12 @@ if (existsSync(block)) {
             "confect/tables/notes.ts",
             "export default {};\n",
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor("must default-export a Table");
           yield* watching.waitFor("must default-export a Table");
           yield* project.write("confect/tables/notes.ts", Project.table);
           yield* watching.waitFor(success);
-          const initial = yield* Ref.get(watching.output);
+          const initial = watching.output();
           expect(Str.split(initial, unrelatedMarker)).toHaveLength(
             unrelatedGroups + 1,
           );
@@ -356,7 +341,7 @@ if (existsSync(block)) {
           );
           yield* watching.waitFor("Dependencies may have changed");
           yield* watching.waitFor(success);
-          const current4 = yield* Ref.get(watching.output);
+          const current4 = watching.output();
           const reload = pipe(current4, Str.slice(initial.length));
           expect(reload).toContain(changedMarker);
           expect(Str.split(reload, unrelatedMarker)).toHaveLength(1);

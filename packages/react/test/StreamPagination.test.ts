@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { assert, expect, expectTypeOf, test } from "@effect/vitest";
 import * as StreamPagination from "@confect/react/StreamPagination";
 

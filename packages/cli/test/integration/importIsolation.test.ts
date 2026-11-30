@@ -1,13 +1,11 @@
-import * as Predicate from "effect/Predicate";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { pipe } from "effect/Function";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
-import * as Ref from "effect/Ref";
 import * as Str from "effect/String";
 import * as esbuild from "esbuild";
 import { pathToFileURL } from "node:url";
@@ -37,14 +35,13 @@ const buildEntry = Effect.fnUntraced(function* (root: string, entry: string) {
     Array.filter(([, input]) => input.bytesInOutput > 0),
     Array.map(([name]) => name),
   ).sort();
-  const runtime: unknown = yield* Effect.promise(
+  const runtime = yield* Effect.promise(
     () => import(pathToFileURL(path.join(root, outfile)).href),
   );
-  assert(Predicate.isObject(runtime));
   return { inputs, runtime };
 });
 
-layer(NodeServices.layer, { excludeTestServices: true })(
+layer(Project.layer, { excludeTestServices: true })(
   "generated Convex bundles",
   (it) => {
     it.effect(
@@ -173,7 +170,7 @@ export default GroupImpl.make(auditedSpec).pipe(
           );
           const generation = yield* project.start("codegen");
           const exitCode = yield* generation.handle.exitCode;
-          const log = yield* Ref.get(generation.output);
+          const log = generation.output();
           assert.strictEqual(Number(exitCode), 0, log);
 
           for (const [entry, names, functions] of [
@@ -205,12 +202,10 @@ export default GroupImpl.make(auditedSpec).pipe(
             );
             assert.deepEqual(runtime.reads, [], entry);
             for (const name of functions) {
-              expect(runtime[name]).toHaveProperty("isQuery", true);
+              expect(runtime[name].isQuery).toBe(true);
             }
           }
           const deploy = yield* buildEntry(project.root, "convex/schema.ts");
-          assert(Predicate.isObject(deploy.runtime.default));
-          assert(Predicate.isObject(deploy.runtime.default.tables));
           expect(Record.keys(deploy.runtime.default.tables).sort()).toEqual([
             "notes",
             "unused",

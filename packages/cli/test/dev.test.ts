@@ -2,21 +2,17 @@ import { pipe } from "effect/Function";
 import * as Str from "effect/String";
 import * as Rec from "effect/Record";
 import * as Array from "effect/Array";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
 import { vi } from "vitest";
-import * as Command from "effect/cli/Command";
 import * as Deferred from "effect/Deferred";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
+import * as TestConsole from "effect/testing/TestConsole";
 import * as esbuild from "esbuild";
-import { dev } from "@confect/cli/confect/dev";
-import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
-import { ConvexDirectory } from "@confect/cli/ConvexDirectory";
-import { ProjectRoot } from "@confect/cli/ProjectRoot";
+import * as InProcessDev from "./integration/InProcessDev";
 import * as Project from "./integration/Project";
 
 vi.mock("esbuild", (importOriginal) =>
@@ -26,15 +22,43 @@ vi.mock("esbuild", (importOriginal) =>
   })),
 );
 
-vi.mock("effect/Console", (importOriginal) =>
-  importOriginal<typeof Console>().then((original) => ({
-    ...original,
-    log: vi.fn<typeof original.log>(original.log),
-    error: vi.fn<typeof original.error>(original.error),
-  })),
-);
+const captureOutput = Effect.gen(function* () {
+  const console = yield* TestConsole.make;
+  const ready = yield* Queue.unbounded<void>();
+  const errors = yield* Queue.unbounded<string>();
+  let readyCount = 0;
+  return {
+    console: {
+      ...console,
+      log: (...args: ReadonlyArray<unknown>) => {
+        if (
+          Array.some(
+            args,
+            (arg) =>
+              typeof arg === "string" &&
+              pipe(arg, Str.includes("Generated files are up-to-date")),
+          )
+        ) {
+          readyCount++;
+          Queue.offerUnsafe(ready, undefined);
+        }
+      },
+      error: (...args: ReadonlyArray<unknown>) => {
+        for (const arg of args) {
+          if (typeof arg === "string") {
+            Queue.offerUnsafe(errors, arg);
+          }
+        }
+      },
+    },
+    ready: Queue.take(ready),
+    readyCount: () => readyCount,
+    waitForError: (message: string) =>
+      Queue.take(errors).pipe(Effect.repeat({ until: Str.includes(message) })),
+  };
+});
 
-layer(NodeServices.layer, { excludeTestServices: true })(
+layer(Project.layer, { excludeTestServices: true })(
   "dev dependency watcher resources",
   (it) => {
     it.effect.each([
@@ -49,9 +73,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const path = yield* Path.Path;
           const helper = path.join(project.root, "confect/name.ts");
           const replacement = path.join(project.root, "name.next.ts");
-          const ready = yield* Queue.unbounded<void>();
-          const errors = yield* Queue.unbounded<string>();
-          let readyCount = 0;
+          const output = yield* captureOutput;
           let broken = false;
           if (kind === "unlocated") {
             const context = vi.mocked(esbuild.context);
@@ -85,47 +107,13 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             "confect/notes.spec.ts",
             `import { name } from "./name";\n${pipe(Project.spec, Str.replace('name: "list"', "name"))}`,
           );
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              vi
-                .spyOn(Console, "log")
-                .mockImplementation((...args) =>
-                  Array.some(
-                    args,
-                    (arg) =>
-                      typeof arg === "string" &&
-                      pipe(arg, Str.includes("Generated files are up-to-date")),
-                  )
-                    ? Effect.sync(() => readyCount++).pipe(
-                        Effect.andThen(Queue.offer(ready, undefined)),
-                        Effect.asVoid,
-                      )
-                    : Effect.void,
-                ),
-            ),
-            (spy) => Effect.sync(() => spy.mockRestore()),
-          );
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              vi.spyOn(Console, "error").mockImplementation((...args) =>
-                Effect.forEach(
-                  Array.filter(
-                    args,
-                    (arg): arg is string =>
-                      typeof arg === "string" &&
-                      pipe(arg, Str.includes("Build errors")),
-                  ),
-                  (text) => Queue.offer(errors, text),
-                  { concurrency: 1, discard: true },
-                ),
-              ),
-            ),
-            (spy) => Effect.sync(() => spy.mockRestore()),
-          );
           yield* project
-            .provide(Command.runWith(dev, { version: "test" })([]))
-            .pipe(Effect.forkScoped);
-          yield* Queue.take(ready);
+            .provide(InProcessDev.run)
+            .pipe(
+              Effect.provideService(Console.Console, output.console),
+              Effect.forkScoped,
+            );
+          yield* output.ready;
           broken = true;
           yield* fs.writeFileString(
             replacement,
@@ -134,14 +122,14 @@ layer(NodeServices.layer, { excludeTestServices: true })(
               : 'export const name = "pending";',
           );
           yield* fs.rename(replacement, helper);
-          const actual2 = yield* Queue.take(errors);
-          expect(actual2).toContain(message);
-          expect(readyCount).toBe(1);
+          const diagnostic = yield* output.waitForError("Build errors");
+          expect(diagnostic).toContain(message);
+          expect(output.readyCount()).toBe(1);
           broken = false;
           yield* fs.writeFileString(replacement, 'export const name = "list";');
           yield* fs.rename(replacement, helper);
-          yield* Queue.take(ready);
-          expect(readyCount).toBe(2);
+          yield* output.ready;
+          expect(output.readyCount()).toBe(2);
         }).pipe(Effect.scoped, Effect.timeout("20 seconds")),
       { timeout: 25_000 },
     );
@@ -150,118 +138,60 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "does not report readiness after a watcher %s failure and recovers on edit",
       (failureKind) =>
         Effect.gen(function* () {
-          const path = yield* Path.Path;
           const project = yield* Project.make;
-          const failure = yield* Deferred.make<void>();
-          const ready = yield* Deferred.make<void>();
+          const output = yield* captureOutput;
+          const message =
+            failureKind === "operation"
+              ? "watcher service unavailable"
+              : "esbuild completed without metafile";
           let broken = true;
-          let readyCount = 0;
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              vi.spyOn(Console, "log").mockImplementation((...args) =>
-                Effect.sync(() => {
-                  if (
-                    Array.some(
-                      args,
-                      (arg) =>
-                        typeof arg === "string" &&
-                        pipe(
-                          arg,
-                          Str.includes("Generated files are up-to-date"),
-                        ),
-                    )
-                  ) {
-                    readyCount++;
-                    Deferred.doneUnsafe(ready, Effect.void);
-                  }
-                }),
-              ),
-            ),
-            (spy) => Effect.sync(() => spy.mockRestore()),
-          );
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              vi.spyOn(Console, "error").mockImplementation((...args) =>
-                Effect.sync(() => {
-                  const message =
-                    failureKind === "operation"
-                      ? "watcher service unavailable"
-                      : "esbuild completed without metafile";
-                  if (
-                    Array.some(
-                      args,
-                      (arg) =>
-                        typeof arg === "string" &&
-                        pipe(arg, Str.includes(message)),
-                    )
-                  ) {
-                    Deferred.doneUnsafe(failure, Effect.void);
-                  }
-                }),
-              ),
-            ),
-            (spy) => Effect.sync(() => spy.mockRestore()),
-          );
           const context = vi.mocked(esbuild.context);
           const original = context.getMockImplementation();
           assert(original);
-          const actual3 = yield* Effect.context();
-          const runPromise = Effect.runPromiseWith(actual3);
           context.mockImplementation((options) =>
-            runPromise(
-              Effect.gen(function* () {
-                const actual = yield* Effect.promise(() =>
-                  original({
-                    ...options,
-                    plugins: [
-                      {
-                        name: "inject-watcher-failure",
-                        setup(build) {
-                          build.onEnd((built) => {
-                            if (broken && failureKind === "metadata") {
-                              built.metafile = undefined;
-                            }
-                          });
-                        },
-                      },
-                      ...(options.plugins ?? []),
-                    ],
-                  }),
-                );
-                return {
-                  ...actual,
-                  rebuild: () =>
-                    broken && failureKind === "operation"
-                      ? Promise.reject(new Error("watcher service unavailable"))
-                      : actual.rebuild(),
-                };
-              }),
-            ),
+            original({
+              ...options,
+              plugins: [
+                {
+                  name: "inject-watcher-failure",
+                  setup(build) {
+                    build.onEnd((built) => {
+                      if (broken && failureKind === "metadata") {
+                        built.metafile = undefined;
+                      }
+                    });
+                  },
+                },
+                ...(options.plugins ?? []),
+              ],
+            }).then((actual) => ({
+              ...actual,
+              rebuild: () =>
+                broken && failureKind === "operation"
+                  ? Promise.reject(new Error(message))
+                  : actual.rebuild(),
+            })),
           );
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => context.mockImplementation(original)),
           );
-          yield* Command.runWith(dev, { version: "test" })([]).pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(path.join(project.root, "confect")),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
-            Effect.forkScoped,
-          );
-          yield* Deferred.await(failure).pipe(Effect.timeout("15 seconds"));
-          expect(readyCount).toBe(0);
+          yield* project
+            .provide(InProcessDev.run)
+            .pipe(
+              Effect.provideService(Console.Console, output.console),
+              Effect.forkScoped,
+            );
+          yield* output
+            .waitForError(message)
+            .pipe(Effect.timeout("15 seconds"));
+          expect(output.readyCount()).toBe(0);
           broken = false;
           yield* project.write(
             "confect/notes.spec.ts",
             `${Project.spec}\n// recovered watcher\n`,
           );
-          yield* Deferred.await(ready).pipe(Effect.timeout("15 seconds"));
-          expect(readyCount).toBe(1);
+          yield* output.ready.pipe(Effect.timeout("15 seconds"));
+          expect(output.readyCount()).toBe(1);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -295,29 +225,7 @@ import { name } from "${importPath}";
 export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(notesSpec, name, () => Effect.succeed(null))), GroupImpl.finalize);
 `,
           );
-          const ready = yield* Deferred.make<void>();
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              vi.spyOn(Console, "log").mockImplementation((...args) =>
-                Effect.sync(() => {
-                  if (
-                    Array.some(
-                      args,
-                      (arg) =>
-                        typeof arg === "string" &&
-                        pipe(
-                          arg,
-                          Str.includes("Generated files are up-to-date"),
-                        ),
-                    )
-                  ) {
-                    Deferred.doneUnsafe(ready, Effect.void);
-                  }
-                }),
-              ),
-            ),
-            (spy) => Effect.sync(() => spy.mockRestore()),
-          );
+          const output = yield* captureOutput;
           const actual4 = yield* Effect.context();
           const runPromise = Effect.runPromiseWith(actual4);
           const context = vi.mocked(esbuild.context);
@@ -352,19 +260,13 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => context.mockImplementation(original)),
           );
-          yield* Command.runWith(dev, { version: "test" })([]).pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(path.join(project.root, "confect")),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
-            Effect.forkScoped,
-          );
-          yield* Deferred.await(ready).pipe(Effect.timeout("15 seconds"));
+          yield* project
+            .provide(InProcessDev.run)
+            .pipe(
+              Effect.provideService(Console.Console, output.console),
+              Effect.forkScoped,
+            );
+          yield* output.ready.pipe(Effect.timeout("15 seconds"));
           expect(edited).toBe(true);
           const generated = yield* fs.readFileString(
             path.join(project.root, "convex/notes.ts"),
@@ -449,18 +351,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => context.mockImplementation(original)),
           );
-          yield* Command.runWith(dev, { version: "test" })([]).pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(path.join(project.root, "confect")),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
-            Effect.forkScoped,
-          );
+          yield* project.provide(InProcessDev.run).pipe(Effect.forkScoped);
           yield* Deferred.await(ready).pipe(Effect.timeout("15 seconds"));
           expect(context.mock.calls.length).toBeLessThanOrEqual(4);
         }).pipe(Effect.scoped),

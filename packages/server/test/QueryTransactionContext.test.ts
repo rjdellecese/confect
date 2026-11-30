@@ -1,17 +1,18 @@
-import * as Layer from "effect/Layer";
+import type {
+  DefaultFunctionArgs,
+  GenericDataModel,
+  GenericQueryCtx,
+} from "convex/server";
 import { FunctionSpec, Ref } from "@confect/core";
 import { QueryTransactionContext as BarrelControls } from "@confect/server";
 import * as QueryTransactionContext from "@confect/server/QueryTransactionContext";
 import type { MutationTransactionContext } from "@confect/server/MutationTransactionContext";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import type {
-  GenericDataModel,
-  GenericQueryCtx,
-  DefaultFunctionArgs,
-  TransactionLimits,
-} from "convex/server";
+import type { TransactionLimits } from "convex/server";
 import { ConvexError } from "convex/values";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { vi } from "vitest";
 
@@ -50,93 +51,94 @@ describe("QueryTransactionContext", () => {
 
   it.effect(
     "invokes lazily with codecs, unchanged options, and the original context receiver",
-    () => {
-      const runQuery = vi.fn<NativeCall>().mockResolvedValue("2");
-      const ctx = { runQuery };
-      const layer = QueryTransactionContext.layer(ctx);
-      expect(runQuery).not.toHaveBeenCalled();
-      return Effect.gen(function* () {
+    () =>
+      Effect.gen(function* () {
+        const runQuery = vi.fn<NativeCall>().mockResolvedValue("2");
+        const ctx = { runQuery };
+        const layer = QueryTransactionContext.layer(ctx);
+        expect(runQuery).not.toHaveBeenCalled();
         const services = yield* Layer.build(layer);
-        return yield* Effect.gen(function* () {
-          const controls =
-            yield* QueryTransactionContext.QueryTransactionContext;
-          const args = { count: 1 };
-          const options = { transactionLimits: {} };
-          const operation = controls.runQuery(ref, args, options);
-          expectTypeOf(operation).toEqualTypeOf<
-            Effect.Effect<number, NotFound | Schema.SchemaError>
-          >();
-          expect(runQuery).not.toHaveBeenCalled();
-          const operationResult = yield* operation;
-          expect(operationResult).toBe(2);
-          const operationResult2 = yield* operation;
-          expect(operationResult2).toBe(2);
-          expect(runQuery).toHaveBeenCalledTimes(2);
-          expect(runQuery).toHaveBeenCalledWith(
-            Ref.getFunctionReference(ref),
-            { count: "1" },
-            options,
+        const controls = Context.get(
+          services,
+          QueryTransactionContext.QueryTransactionContext,
+        );
+        const args = { count: 1 };
+        const options = { transactionLimits: {} };
+        const operation = controls.runQuery(ref, args, options);
+        expectTypeOf(operation).toEqualTypeOf<
+          Effect.Effect<number, NotFound | Schema.SchemaError>
+        >();
+        expect(runQuery).not.toHaveBeenCalled();
+        const first = yield* operation;
+        expect(first).toBe(2);
+        const second = yield* operation;
+        expect(second).toBe(2);
+        expect(runQuery).toHaveBeenCalledTimes(2);
+        expect(runQuery).toHaveBeenCalledWith(
+          Ref.getFunctionReference(ref),
+          { count: "1" },
+          options,
+        );
+        for (const [i, call] of runQuery.mock.calls.entries()) {
+          expect(call[2]).toBe(options);
+          expect(runQuery.mock.contexts[i]).toBe(ctx);
+        }
+        expect(args).toEqual({ count: 1 });
+        expect(options).toEqual({ transactionLimits: {} });
+        const check = () => {
+          expectTypeOf(
+            // @ts-expect-error Query controls cannot request stale snapshots.
+            controls.runQuery(ref, args, { useStaleSnapshot: false }),
           );
-          expect(runQuery.mock.calls[0]?.[2]).toBe(options);
-          expect(runQuery.mock.calls[1]?.[2]).toBe(options);
-          expect(runQuery.mock.contexts).toEqual([ctx, ctx]);
-          expect(args).toEqual({ count: 1 });
-          expect(options).toEqual({ transactionLimits: {} });
-          const check = () => {
-            expectTypeOf(
-              // @ts-expect-error Query controls cannot request stale snapshots.
-              controls.runQuery(ref, args, { useStaleSnapshot: false }),
-            );
-            expectTypeOf(
-              // @ts-expect-error The direct control operation requires options.
-              controls.runQuery(ref, args),
-            );
-            expectTypeOf(
-              // @ts-expect-error Codec arguments must use decoded values.
-              controls.runQuery(ref, { count: "1" }, options),
-            );
-          };
-          expectTypeOf(check).toBeFunction();
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
-    },
+          expectTypeOf(
+            // @ts-expect-error The direct control operation requires options.
+            controls.runQuery(ref, args),
+          );
+          expectTypeOf(
+            // @ts-expect-error Codec arguments must use decoded values.
+            controls.runQuery(ref, { count: "1" }, options),
+          );
+        };
+        expectTypeOf(check).toBeFunction();
+      }),
   );
 
   it.effect(
     "preserves declared failures and schema errors without converting unknown defects",
-    () => {
-      const defect = new Error("offline");
-      const runQuery = vi
-        .fn<NativeCall>()
-        .mockRejectedValueOnce(new ConvexError({ _tag: "NotFound", id: "abc" }))
-        .mockResolvedValueOnce("invalid")
-        .mockRejectedValueOnce(defect);
-      return Effect.gen(function* () {
+    () =>
+      Effect.gen(function* () {
+        const defect = new Error("offline");
+        const runQuery = vi
+          .fn<NativeCall>()
+          .mockRejectedValueOnce(
+            new ConvexError({ _tag: "NotFound", id: "abc" }),
+          )
+          .mockResolvedValueOnce("invalid")
+          .mockRejectedValueOnce(defect);
         const services = yield* Layer.build(
           QueryTransactionContext.layer({ runQuery }),
         );
-        return yield* Effect.gen(function* () {
-          const controls =
-            yield* QueryTransactionContext.QueryTransactionContext;
-          const flipResult = yield* Effect.flip(
-            controls.runQuery(ref, { count: 1 }, {}),
-          );
-          expect(flipResult).toEqual(NotFound.make({ id: "abc" }));
-          const flipResult2 = yield* Effect.flip(
-            controls.runQuery(ref, { count: 1 }, {}),
-          );
-          expect(flipResult2).toBeInstanceOf(Schema.SchemaError);
-          const pipeResult = yield* controls
-            .runQuery(ref, { count: 1 }, {})
-            .pipe(Effect.catchDefect(Effect.succeed));
-          expect(pipeResult).toBe(defect);
-          const flipResult3 = yield* Effect.flip(
-            controls.runQuery(ref, { count: Number.NaN }, {}),
-          );
-          expect(flipResult3).toBeInstanceOf(Schema.SchemaError);
-          expect(runQuery).toHaveBeenCalledTimes(3);
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
-    },
+        const controls = Context.get(
+          services,
+          QueryTransactionContext.QueryTransactionContext,
+        );
+        const declared = yield* Effect.flip(
+          controls.runQuery(ref, { count: 1 }, {}),
+        );
+        expect(declared).toEqual(NotFound.make({ id: "abc" }));
+        const invalidResult = yield* Effect.flip(
+          controls.runQuery(ref, { count: 1 }, {}),
+        );
+        expect(invalidResult).toBeInstanceOf(Schema.SchemaError);
+        const unexpected = yield* controls
+          .runQuery(ref, { count: 1 }, {})
+          .pipe(Effect.catchDefect(Effect.succeed));
+        expect(unexpected).toBe(defect);
+        const invalidArgs = yield* Effect.flip(
+          controls.runQuery(ref, { count: Number.NaN }, {}),
+        );
+        expect(invalidArgs).toBeInstanceOf(Schema.SchemaError);
+        expect(runQuery).toHaveBeenCalledTimes(3);
+      }),
   );
 });

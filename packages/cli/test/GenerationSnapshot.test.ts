@@ -804,10 +804,13 @@ for (const { name, pathLayer, sep } of [
             const orphan = yield* loadLeaf(
               Array.join(["missing", "archived.spec.ts"], sep),
             );
-            const leaves = [parent, child, orphan];
+            const sibling = yield* loadLeaf(
+              Array.join(["notesAndMore", "list.spec.ts"], sep),
+            );
+            const leaves = [parent, child, orphan, sibling];
             const result = GenerationSnapshot.fromLoadedLeaves(leaves);
             assert(result._tag === "Success");
-            expect(HashMap.size(roundtrip(result.success).leaves)).toBe(3);
+            expect(HashMap.size(roundtrip(result.success).leaves)).toBe(4);
           }),
       );
     },

@@ -33,8 +33,16 @@ it.each([
   "C:notes.ts",
   String.raw`C:\notes.ts`,
   "notes\0.ts",
+  "../notes.ts",
+  String.raw`\\server\notes.ts`,
+  undefined,
+  null,
+  42,
+  {},
 ])("rejects malformed relative path %s", (input) => {
-  expect(Schema.decodeOption(RelativeModulePath)(input)).toEqual(Option.none());
+  expect(Schema.decodeUnknownOption(RelativeModulePath)(input)).toEqual(
+    Option.none(),
+  );
 });
 
 it("refines relative paths by suffix and nonempty filename stem", () => {

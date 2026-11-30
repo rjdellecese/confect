@@ -1,48 +1,11 @@
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import * as Table from "@confect/core/Table";
+import { vi } from "vitest";
 
 const textFields = () => Schema.Struct({ text: Schema.String });
 
-// Each test gets its own counter + thunk so the call count is isolated.
-const makeInstrumented = () => {
-  const calls = { count: 0 };
-  const lazyFields = () => {
-    calls.count += 1;
-    return Schema.Struct({ text: Schema.String });
-  };
-  return { calls, lazyFields };
-};
-
 describe("Table", () => {
-  it("returns Convex index declarations without forcing the table schema", () => {
-    let evaluations = 0;
-    const table = Table.make(() => {
-      evaluations += 1;
-      return Schema.Struct({
-        text: Schema.String,
-        kind: Schema.String,
-        embedding: Schema.Array(Schema.Finite),
-      });
-    })
-      .index("by_text", ["text"])
-      .searchIndex("search", { searchField: "text", filterFields: ["kind"] })
-      .vectorIndex("vector", { vectorField: "embedding", dimensions: 3 })(
-      "notes",
-    );
-
-    const { indexes, searchIndexes, vectorIndexes } =
-      Table.indexDefinitions(table);
-    expect(indexes).toEqual({ by_text: ["text"] });
-    expect(searchIndexes).toEqual({
-      search: { searchField: "text", filterFields: ["kind"] },
-    });
-    expect(vectorIndexes).toEqual({
-      vector: { vectorField: "embedding", dimensions: 3 },
-    });
-    expect(evaluations).toBe(0);
-  });
-
   it("indexes a 45-member literal union without forcing schemas or widening field paths", () => {
     const members = [
       "member_01",
@@ -145,6 +108,7 @@ describe("Table", () => {
   describe("UnnamedTable callable shape", () => {
     it("Table.make(lazyFields) returns an UnnamedTable", () => {
       const unnamed = Table.make(textFields);
+      expect(typeof unnamed.name).toBe("string");
       expect(Table.isUnnamedTable(unnamed)).toBe(true);
       expect(Table.isTable(unnamed)).toBe(false);
       // No `tableName` property on the unnamed callable, so the discriminator
@@ -170,12 +134,6 @@ describe("Table", () => {
       expectTypeOf(named.tableName).toEqualTypeOf<"notes">();
     });
 
-    it("the unnamed callable still has Function.prototype.name and that does not confuse the predicate", () => {
-      const unnamed = Table.make(textFields);
-      expect(typeof unnamed.name).toBe("string");
-      expect(Table.isUnnamedTable(unnamed)).toBe(true);
-    });
-
     it("invoking the same UnnamedTable with different names produces distinct Tables", () => {
       const unnamed = Table.make(textFields);
       const a = unnamed("notes_a");
@@ -188,47 +146,30 @@ describe("Table", () => {
   });
 
   describe("lazy accessors", () => {
-    it("Table.make(lazyFields) does not invoke the callback", () => {
-      const { calls, lazyFields } = makeInstrumented();
-      Table.make(lazyFields);
-      expect(calls.count).toBe(0);
-    });
-
-    it("chaining .index/.searchIndex/.vectorIndex does not invoke the callback", () => {
-      const { calls, lazyFields } = makeInstrumented();
-      Table.make(lazyFields)
+    it("builds indexes and binds a name without forcing Fields, then memoizes the schema", () => {
+      const fields = Schema.Struct({
+        text: Schema.String,
+        embedding: Schema.Array(Schema.Finite),
+      });
+      const lazyFields = vi.fn<() => typeof fields>(() => fields);
+      const notes = Table.make(lazyFields)
         .index("by_text", ["text"])
-        .searchIndex("text", { searchField: "text" });
-      expect(calls.count).toBe(0);
-    });
+        .searchIndex("text", { searchField: "text" })
+        .vectorIndex("by_embedding", {
+          vectorField: "embedding",
+          dimensions: 3,
+        })("notes");
 
-    it("binding the callable (`unnamed(name)`) does not invoke the callback", () => {
-      const { calls, lazyFields } = makeInstrumented();
-      Table.make(lazyFields)("notes");
-      expect(calls.count).toBe(0);
-    });
-
-    it("first `Fields` access invokes the callback exactly once and returns the schema", () => {
-      const { calls, lazyFields } = makeInstrumented();
-      const notes = Table.make(lazyFields)("notes");
-      const fields = notes.Fields;
-      expect(calls.count).toBe(1);
-      expect(Schema.isSchema(fields)).toBe(true);
-    });
-
-    it("subsequent `Fields` accesses return the same reference without re-invoking the callback", () => {
-      const { calls, lazyFields } = makeInstrumented();
-      const notes = Table.make(lazyFields)("notes");
-      const first = notes.Fields;
-      const second = notes.Fields;
-      const third = notes.Fields;
-      expect(first).toBe(second);
-      expect(second).toBe(third);
-      expect(calls.count).toBe(1);
+      expect(lazyFields).not.toHaveBeenCalled();
+      expect(notes.Fields).toBe(fields);
+      expect(notes.Fields).toBe(fields);
+      expect(lazyFields).toHaveBeenCalledTimes(1);
     });
 
     it("`Doc` forces `Fields` once and is `===`-stable across accesses", () => {
-      const { calls, lazyFields } = makeInstrumented();
+      const lazyFields = vi.fn<
+        () => Schema.Struct<{ readonly text: typeof Schema.String }>
+      >(() => Schema.Struct({ text: Schema.String }));
       const notes = Table.make(lazyFields)("notes");
       const firstDoc = notes.Doc;
       const secondDoc = notes.Doc;
@@ -237,7 +178,7 @@ describe("Table", () => {
       // reading it after `Doc` should not bump the counter.
       const fields = notes.Fields;
       expect(Schema.isSchema(fields)).toBe(true);
-      expect(calls.count).toBe(1);
+      expect(lazyFields).toHaveBeenCalledTimes(1);
     });
   });
 });

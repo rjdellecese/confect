@@ -4,101 +4,84 @@ import { getDocumentSize } from "convex/values";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import * as Match from "effect/Match";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 
+const document = { _id: "n1", _creationTime: 1, text: "hello" };
+const makeBudget = (limits: typeof QueryStreamReadBudget.Limits.Encoded) =>
+  Schema.decodeEffect(QueryStreamReadBudget.Limits)(limits).pipe(
+    Effect.flatMap(QueryStreamReadBudget.make),
+  );
+
 describe("QueryStreamReadBudget", () => {
-  it.effect.each(["maximumRowsRead", "maximumBytesRead"] as const)(
-    "rejects invalid %s when decoding limits",
-    (field) =>
-      Effect.gen(function* () {
-        for (const value of [-1, 0.5, Number.NaN, Infinity, -Infinity]) {
-          const error = yield* Schema.decodeEffect(
-            QueryStreamReadBudget.Limits,
-          )({
-            [field]: value,
-          }).pipe(Effect.flip);
-          expect(Schema.isSchemaError(error)).toBe(true);
-          expect(error.message).toContain(field);
-        }
-      }),
-  );
-
-  it.effect("decodes absent limits and zero", () =>
-    Effect.gen(function* () {
-      const unlimited = {
-        maximumRowsRead: Option.none(),
-        maximumBytesRead: Option.none(),
-      };
-      const decodeResult = yield* Schema.decodeEffect(
-        QueryStreamReadBudget.Limits,
-      )({});
-      expect(decodeResult).toEqual(unlimited);
-      const decodeResult2 = yield* Schema.decodeEffect(
-        QueryStreamReadBudget.Limits,
-      )({
-        maximumRowsRead: 0,
-        maximumBytesRead: 0,
-      });
-      expect(decodeResult2).toEqual({
-        maximumRowsRead: Option.some(0),
-        maximumBytesRead: Option.some(0),
-      });
-    }),
-  );
-
-  it.effect.each(["maximumRowsRead", "maximumBytesRead"] as const)(
-    "rejects explicitly undefined %s",
-    (field) =>
-      Effect.gen(function* () {
-        const input = Match.value(field).pipe(
-          Match.literalsExhaustive({
-            maximumRowsRead: () => ({ maximumRowsRead: undefined }),
-            maximumBytesRead: () => ({
-              maximumBytesRead: undefined,
-            }),
-          }),
-        );
-        const error = yield* Schema.decodeUnknownEffect(
-          QueryStreamReadBudget.Limits,
-        )(input).pipe(Effect.flip);
+  it.each(["maximumRowsRead", "maximumBytesRead"] as const)(
+    "rejects invalid or explicitly undefined %s",
+    (field) => {
+      for (const value of [
+        -1,
+        0.5,
+        Number.NaN,
+        Infinity,
+        -Infinity,
+        undefined,
+        "1",
+      ]) {
+        const input =
+          field === "maximumRowsRead"
+            ? { maximumRowsRead: value }
+            : { maximumBytesRead: value };
+        const error = Schema.decodeUnknownResult(QueryStreamReadBudget.Limits)(
+          input,
+        ).pipe(Result.flip, Result.getOrThrow);
         expect(Schema.isSchemaError(error)).toBe(true);
         expect(error.message).toContain(field);
-      }),
+      }
+    },
   );
+
+  it("distinguishes absent limits from zero", () => {
+    expect(
+      Result.getOrThrow(Schema.decodeResult(QueryStreamReadBudget.Limits)({})),
+    ).toEqual({
+      maximumRowsRead: Option.none(),
+      maximumBytesRead: Option.none(),
+    });
+    expect(
+      Result.getOrThrow(
+        Schema.decodeResult(QueryStreamReadBudget.Limits)({
+          maximumRowsRead: 0,
+          maximumBytesRead: 0,
+        }),
+      ),
+    ).toEqual({
+      maximumRowsRead: Option.some(0),
+      maximumBytesRead: Option.some(0),
+    });
+  });
 
   it.effect.each(["rows", "bytes"] as const)(
     "stops at either %s limit when both limits are present",
     (firstLimit) =>
       Effect.gen(function* () {
-        const doc = { _id: "n1", _creationTime: 1, text: "hello" };
-        const value2 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
-          Match.value(firstLimit).pipe(
-            Match.literalsExhaustive({
-              rows: () => ({
-                maximumRowsRead: 1,
-                maximumBytesRead: 10_000,
-              }),
-              bytes: () => ({
-                maximumRowsRead: 10,
-                maximumBytesRead: 1,
-              }),
-            }),
-          ),
+        const budget = yield* makeBudget(
+          firstLimit === "rows"
+            ? { maximumRowsRead: 1, maximumBytesRead: 10_000 }
+            : { maximumRowsRead: 10, maximumBytesRead: 1 },
         );
-        const budget = yield* QueryStreamReadBudget.make(value2);
         const result = yield* budget
-          .accountFor(Stream.fromIterable([doc, doc]).pipe(Stream.rechunk(1)))
+          .accountFor(
+            Stream.fromIterable([document, document]).pipe(Stream.rechunk(1)),
+          )
           .pipe(Stream.runCollect);
-        expect(result).toEqual([doc]);
-        const getReadCountsResult = yield* budget.getReadCounts;
-        expect(getReadCountsResult).toMatchObject({
+        expect(result).toEqual([document]);
+        const counts = yield* budget.getReadCounts;
+        expect(counts).toMatchObject({
           rowsRead: 1,
-          bytesRead: getDocumentSize(doc),
+          bytesRead: getDocumentSize(document),
         });
-        const isStoppedResult = yield* budget.isStopped;
-        expect(isStoppedResult).toBe(true);
+        const stopped = yield* budget.isStopped;
+        expect(stopped).toBe(true);
       }),
   );
 
@@ -106,10 +89,7 @@ describe("QueryStreamReadBudget", () => {
     "counts concurrent unlimited streams without serializing their reads",
     () =>
       Effect.gen(function* () {
-        const budget = yield* QueryStreamReadBudget.make({
-          maximumRowsRead: Option.none(),
-          maximumBytesRead: Option.none(),
-        });
+        const budget = yield* makeBudget({});
         const initialCounts = yield* budget.getReadCounts;
         const firstEntered = yield* Deferred.make<void>();
         const secondEntered = yield* Deferred.make<void>();
@@ -137,82 +117,56 @@ describe("QueryStreamReadBudget", () => {
         );
 
         expect(collected).toEqual([[first], [second]]);
-        const getReadCountsResult2 = yield* budget.getReadCounts;
-        expect(getReadCountsResult2).toEqual({
+        const counts = yield* budget.getReadCounts;
+        expect(counts).toEqual({
           rowsRead: 2,
           bytesRead: getDocumentSize(first) + getDocumentSize(second),
         });
         expect(initialCounts).toEqual({ rowsRead: 0, bytesRead: 0 });
-        const isExhaustedResult = yield* budget.isExhausted;
-        expect(isExhaustedResult).toBe(false);
-        const isStoppedResult2 = yield* budget.isStopped;
-        expect(isStoppedResult2).toBe(false);
+        const exhausted = yield* budget.isExhausted;
+        expect(exhausted).toBe(false);
+        const stopped = yield* budget.isStopped;
+        expect(stopped).toBe(false);
       }),
   );
 
-  it.effect(
-    "supports unrestricted reads with an explicit unlimited budget",
-    () =>
+  it.effect.each(["maximumRowsRead", "maximumBytesRead"] as const)(
+    "recognizes exhaustion exactly at %s",
+    (field) =>
       Effect.gen(function* () {
-        const budget = yield* QueryStreamReadBudget.make({
-          maximumRowsRead: Option.none(),
-          maximumBytesRead: Option.none(),
+        const budget = yield* makeBudget({
+          [field]:
+            field === "maximumRowsRead" ? 2 : 2 * getDocumentSize(document),
         });
-        const isStoppedResult3 = yield* budget.isStopped;
-        expect(isStoppedResult3).toBe(false);
-        const runCollectResult = yield* Stream.runCollect(
-          budget.accountFor(Stream.make({ value: 1 }, { value: 2 })),
-        );
-        expect(runCollectResult).toEqual([{ value: 1 }, { value: 2 }]);
-      }),
-  );
-
-  it.effect.each(["rows", "bytes"] as const)(
-    "recognizes %s exhaustion at the exact limit",
-    (kind) =>
-      Effect.gen(function* () {
-        const doc = { _id: "n1", _creationTime: 1, text: "hello" };
-        const value3 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
-          Match.value(kind).pipe(
-            Match.literalsExhaustive({
-              rows: () => ({ maximumRowsRead: 2 }),
-              bytes: () => ({
-                maximumBytesRead: 2 * getDocumentSize(doc),
-              }),
-            }),
-          ),
-        );
-        const budget = yield* QueryStreamReadBudget.make(value3);
-        const isExhaustedResult2 = yield* budget.isExhausted;
-        expect(isExhaustedResult2).toBe(false);
-        for (const exhausted of [false, true]) {
+        const initiallyExhausted = yield* budget.isExhausted;
+        expect(initiallyExhausted).toBe(false);
+        for (const expected of [false, true]) {
           yield* budget
-            .accountFor(Stream.make(doc))
+            .accountFor(Stream.make(document))
             .pipe(Stream.take(1), Stream.runDrain);
-          const isExhaustedResult3 = yield* budget.isExhausted;
-          expect(isExhaustedResult3).toBe(exhausted);
-          const isStoppedResult4 = yield* budget.isStopped;
-          expect(isStoppedResult4).toBe(false);
+          const exhausted = yield* budget.isExhausted;
+          expect(exhausted).toBe(expected);
+          const stopped = yield* budget.isStopped;
+          expect(stopped).toBe(false);
         }
       }),
   );
 
   it.effect("tracks rows and bytes without enforcing a limit", () =>
     Effect.gen(function* () {
-      const budget = yield* QueryStreamReadBudget.make({
-        maximumRowsRead: Option.none(),
-        maximumBytesRead: Option.none(),
-      });
-      const isUnlimitedResult = yield* budget.isUnlimited;
-      expect(isUnlimitedResult).toBe(true);
-      const pipeResult = yield* budget
+      const budget = yield* makeBudget({});
+      const initiallyStopped = yield* budget.isStopped;
+      expect(initiallyStopped).toBe(false);
+      const unlimited = yield* budget.isUnlimited;
+      expect(unlimited).toBe(true);
+      const collected = yield* budget
         .accountFor(Stream.make({ value: 1 }, { value: 2 }))
         .pipe(Stream.runCollect);
-      expect(pipeResult).toEqual([{ value: 1 }, { value: 2 }]);
-      const isExhaustedResult4 = yield* budget.isExhausted;
-      expect(isExhaustedResult4).toBe(false);
-      const isStoppedResult5 = yield* budget.isStopped;
-      expect(isStoppedResult5).toBe(false);
+      expect(collected).toEqual([{ value: 1 }, { value: 2 }]);
+      const exhausted = yield* budget.isExhausted;
+      expect(exhausted).toBe(false);
+      const stopped = yield* budget.isStopped;
+      expect(stopped).toBe(false);
       const counts = yield* budget.getReadCounts;
       expect(counts).toEqual({
         rowsRead: 2,
@@ -222,21 +176,13 @@ describe("QueryStreamReadBudget", () => {
     }),
   );
 
-  it.effect.each(["rows", "bytes"] as const)(
-    "stops zero %s budgets without pulling and finalizes the iterator",
-    (kind) =>
+  it.effect.each(["maximumRowsRead", "maximumBytesRead"] as const)(
+    "stops without pulling and finalizes the iterator when %s is zero",
+    (field) =>
       Effect.gen(function* () {
         let reads = 0;
         let finalized = 0;
-        const value4 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
-          Match.value(kind).pipe(
-            Match.literalsExhaustive({
-              rows: () => ({ maximumRowsRead: 0 }),
-              bytes: () => ({ maximumBytesRead: 0 }),
-            }),
-          ),
-        );
-        const budget = yield* QueryStreamReadBudget.make(value4);
+        const budget = yield* makeBudget({ [field]: 0 });
         const documents = Stream.fromAsyncIterable(
           {
             [Symbol.asyncIterator]: () => ({
@@ -252,31 +198,30 @@ describe("QueryStreamReadBudget", () => {
           },
           (error) => error,
         ).pipe(Stream.orDie);
-        const isExhaustedResult5 = yield* budget.isExhausted;
-        expect(isExhaustedResult5).toBe(true);
-        const pipeResult2 = yield* budget
+        const exhausted = yield* budget.isExhausted;
+        expect(exhausted).toBe(true);
+        const collected = yield* budget
           .accountFor(documents)
           .pipe(Stream.runCollect);
-        expect(pipeResult2).toEqual([]);
+        expect(collected).toEqual([]);
         expect(reads).toBe(0);
         expect(finalized).toBe(1);
-        const isStoppedResult6 = yield* budget.isStopped;
-        expect(isStoppedResult6).toBe(true);
+        const stopped = yield* budget.isStopped;
+        expect(stopped).toBe(true);
         const counts = yield* budget.getReadCounts;
         expect(counts.rowsRead).toBe(0);
         expect(counts.bytesRead).toBe(0);
       }),
   );
 
-  it.effect.each(["rows", "bytes"] as const)(
-    "stops before the next leaf read when %s are exhausted",
-    (kind) =>
+  it.effect.each(["maximumRowsRead", "maximumBytesRead"] as const)(
+    "stops before the next leaf read when %s is exhausted",
+    (field) =>
       Effect.gen(function* () {
-        const doc = { _id: "n1", _creationTime: 1, text: "hello" };
         let reads = 0;
         const documents = Stream.fromIterable([
-          doc,
-          { ...doc, _id: "n2" },
+          document,
+          { ...document, _id: "n2" },
         ]).pipe(
           Stream.rechunk(1),
           Stream.tap(() =>
@@ -285,33 +230,25 @@ describe("QueryStreamReadBudget", () => {
             }),
           ),
         );
-        const value5 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)(
-          Match.value(kind).pipe(
-            Match.literalsExhaustive({
-              rows: () => ({ maximumRowsRead: 1 }),
-              bytes: () => ({ maximumBytesRead: 1 }),
-            }),
-          ),
-        );
-        const budget = yield* QueryStreamReadBudget.make(value5);
+        const budget = yield* makeBudget({ [field]: 1 });
         const collected = yield* Stream.runCollect(
           budget.accountFor(documents),
         );
-        expect(collected).toEqual([doc]);
+        expect(collected).toEqual([document]);
         expect(reads).toBe(1);
         const counts = yield* budget.getReadCounts;
         expect(counts.rowsRead).toBe(1);
-        expect(counts.bytesRead).toBe(getDocumentSize(doc));
-        const isStoppedResult7 = yield* budget.isStopped;
-        expect(isStoppedResult7).toBe(true);
+        expect(counts.bytesRead).toBe(getDocumentSize(document));
+        const stopped = yield* budget.isStopped;
+        expect(stopped).toBe(true);
         for (let attempt = 0; attempt < 2; attempt++) {
-          const pipeResult3 = yield* budget
+          const repeated = yield* budget
             .accountFor(documents)
             .pipe(Stream.runCollect);
-          expect(pipeResult3).toEqual([]);
+          expect(repeated).toEqual([]);
           expect(reads).toBe(1);
-          const isStoppedResult8 = yield* budget.isStopped;
-          expect(isStoppedResult8).toBe(true);
+          const stillStopped = yield* budget.isStopped;
+          expect(stillStopped).toBe(true);
           const repeatedCounts = yield* budget.getReadCounts;
           expect(repeatedCounts).toEqual(counts);
         }
@@ -320,10 +257,7 @@ describe("QueryStreamReadBudget", () => {
 
   it.effect("serializes accounting across concurrent leaf streams", () =>
     Effect.gen(function* () {
-      const value6 = yield* Schema.decodeEffect(QueryStreamReadBudget.Limits)({
-        maximumRowsRead: 1,
-      });
-      const budget = yield* QueryStreamReadBudget.make(value6);
+      const budget = yield* makeBudget({ maximumRowsRead: 1 });
       const collected = yield* Effect.forEach(
         [1, 2],
         (value) =>
@@ -335,8 +269,8 @@ describe("QueryStreamReadBudget", () => {
         { concurrency: "unbounded" },
       );
       expect(collected.flat()).toHaveLength(1);
-      const isStoppedResult9 = yield* budget.isStopped;
-      expect(isStoppedResult9).toBe(true);
+      const stopped = yield* budget.isStopped;
+      expect(stopped).toBe(true);
       expect((yield* budget.getReadCounts).rowsRead).toBe(1);
     }),
   );

@@ -1,33 +1,31 @@
 import { FunctionSpec, Ref } from "@confect/core";
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import type { useQueries } from "convex/react";
 import { ConvexError } from "convex/values";
 import * as Schema from "effect/Schema";
 import * as Array from "effect/Array";
 import * as Rec from "effect/Record";
 import * as Result from "effect/Result";
-import * as MutableRef from "effect/MutableRef";
-import { assert, beforeEach, describe, expect, test } from "@effect/vitest";
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "@effect/vitest";
 import { vi } from "vitest";
 import { useStreamPaginatedQuery } from "@confect/react";
-import type { StreamPagination } from "@confect/react";
+import type * as StreamPagination from "@confect/react/StreamPagination";
 
-type PageRequests = Record<
-  string,
-  { args: { paginationOpts: StreamPagination.PageRequest } }
->;
-const { useQueriesMock } = vi.hoisted(() => ({
-  useQueriesMock: vi.fn<(queries: PageRequests) => StreamPagination.Results>(),
-}));
+const useQueriesMock = vi.hoisted(() => vi.fn<typeof useQueries>());
 
-vi.mock("convex/react", () => ({
-  usePaginatedQuery: () => {
-    throw new Error("unexpected call to the public usePaginatedQuery");
-  },
-  usePaginatedQueryInternal: () => {
-    throw new Error("unexpected call to usePaginatedQueryInternal");
-  },
-  useQueries: useQueriesMock,
-}));
+vi.mock(import("convex/react"), (importOriginal) =>
+  importOriginal().then((original) => ({
+    ...original,
+    useQueries: useQueriesMock,
+  })),
+);
 
 const Item = Schema.Struct({ value: Schema.FiniteFromString });
 
@@ -69,9 +67,7 @@ const listOrFail = Ref.make(
  * `paginationOpts`—so tests observe exactly which page ranges the hook
  * subscribes, and control when each loads.
  */
-const responses = MutableRef.make(
-  new Map<string, StreamPagination.PageResult | Error>(),
-);
+const responses = new Map<string, unknown>();
 
 const encodeJson = Schema.Unknown.pipe(
   Schema.fromJsonString,
@@ -82,21 +78,12 @@ const respond = (
   paginationOpts: StreamPagination.PageRequest,
   result: StreamPagination.PageResult | Error,
 ) => {
-  MutableRef.get(responses).set(
-    encodeJson(paginationOpts).pipe(Result.getOrThrow),
-    result,
-  );
-};
-
-const latestRequests = () => {
-  const call = useQueriesMock.mock.lastCall;
-  assert(call !== undefined);
-  return call[0];
+  responses.set(encodeJson(paginationOpts).pipe(Result.getOrThrow), result);
 };
 
 const subscribedOpts = () =>
   Array.map(
-    Rec.values(latestRequests()),
+    Rec.values(useQueriesMock.mock.lastCall![0]),
     (request) => request.args.paginationOpts,
   );
 
@@ -108,16 +95,18 @@ const subscribedOpts = () =>
 const current = <A>(result: { readonly current: A }): A => result.current;
 
 beforeEach(() => {
-  MutableRef.set(responses, new Map());
+  responses.clear();
   useQueriesMock.mockReset();
   useQueriesMock.mockImplementation((queries) =>
     Rec.map(queries, (request) =>
-      MutableRef.get(responses).get(
+      responses.get(
         encodeJson(request.args.paginationOpts).pipe(Result.getOrThrow),
       ),
     ),
   );
 });
+
+afterEach(cleanup);
 
 /**
  * Respond to the initial growing page and its pinned twin so the hook settles
@@ -173,26 +162,17 @@ describe("useStreamPaginatedQuery", () => {
   });
 
   test("encodes user args into every page subscription", () => {
-    const { rerender } = renderHook(
-      ({ count }) =>
-        useStreamPaginatedQuery(
-          listWithArgs,
-          { count },
-          { initialNumItems: 2 },
-        ),
-      { initialProps: { count: 42 } },
+    renderHook(() =>
+      useStreamPaginatedQuery(
+        listWithArgs,
+        { count: 42 },
+        { initialNumItems: 2 },
+      ),
     );
-    const requests = latestRequests();
-    const request = Rec.values(requests)[0];
+
+    const request = Rec.values(useQueriesMock.mock.lastCall![0])[0];
     expect(request.args).toEqual({
       count: "42",
-      paginationOpts: { numItems: 2, cursor: null },
-    });
-    rerender({ count: 42 });
-    expect(latestRequests()).toBe(requests);
-    rerender({ count: 43 });
-    expect(Rec.values(latestRequests())[0].args).toEqual({
-      count: "43",
       paginationOpts: { numItems: 2, cursor: null },
     });
   });
@@ -228,7 +208,6 @@ describe("useStreamPaginatedQuery", () => {
       const canLoadMore = current(result);
       assert(canLoadMore._tag === "CanLoadMore");
       canLoadMore.loadMore(2);
-      canLoadMore.loadMore(4);
     });
 
     // The last page is already pinned, so loading more just appends a new

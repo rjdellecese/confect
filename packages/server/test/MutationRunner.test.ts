@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import { FunctionSpec, Ref } from "@confect/core";
 import * as MutationRunner from "@confect/server/MutationRunner";
 import * as MutationTransactionContext from "@confect/server/MutationTransactionContext";
@@ -42,6 +43,42 @@ const emptyRef = Ref.make(
   }),
 );
 
+const checkOptions = (
+  runner: MutationRunner.MutationRunner,
+  options: { transactionLimits?: TransactionLimits },
+  maybe: { transactionLimits?: TransactionLimits } | undefined,
+) => {
+  expectTypeOf(runner.runMutation(ref, { count: 1 }, options)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runMutation(ref, { count: 1 }, maybe)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(
+    Ref.make("notes", FunctionSpec.publicQuery(definition)),
+  ).not.toExtend<Parameters<typeof runner.runMutation>[0]>();
+  expectTypeOf(
+    // @ts-expect-error Required arguments cannot be omitted.
+    runner.runMutation(ref),
+  );
+  expectTypeOf(
+    // @ts-expect-error Arguments use decoded rather than encoded values.
+    runner.runMutation(ref, { count: "1" }, options),
+  );
+  expectTypeOf(
+    // @ts-expect-error Stale snapshots are query options, not mutation options.
+    runner.runMutation(ref, { count: 1 }, { useStaleSnapshot: true }),
+  );
+};
+
 describe("MutationRunner", () => {
   it.effect(
     "encodes arguments and decodes results lazily on each execution",
@@ -49,25 +86,23 @@ describe("MutationRunner", () => {
       const native = vi.fn<NativeCall>().mockResolvedValue("2");
       return Effect.gen(function* () {
         const services = yield* Layer.build(MutationRunner.layer(native));
-        return yield* Effect.gen(function* () {
-          const runner = yield* MutationRunner.MutationRunner;
-          const args = { count: 1 };
-          const operation = runner.runMutation(ref, args);
-          expectTypeOf(operation).toEqualTypeOf<
-            Effect.Effect<number, NotFound | Schema.SchemaError>
-          >();
-          expect(native).not.toHaveBeenCalled();
-          const operationResult = yield* operation;
-          expect(operationResult).toBe(2);
-          const operationResult2 = yield* operation;
-          expect(operationResult2).toBe(2);
-          expect(native).toHaveBeenCalledTimes(2);
-          expect(native).toHaveBeenCalledWith(Ref.getFunctionReference(ref), {
-            count: "1",
-          });
-          expect(args).toEqual({ count: 1 });
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        const runner = Context.get(services, MutationRunner.MutationRunner);
+        const args = { count: 1 };
+        const operation = runner.runMutation(ref, args);
+        expectTypeOf(operation).toEqualTypeOf<
+          Effect.Effect<number, NotFound | Schema.SchemaError>
+        >();
+        expect(native).not.toHaveBeenCalled();
+        const operationResult = yield* operation;
+        expect(operationResult).toBe(2);
+        const operationResult2 = yield* operation;
+        expect(operationResult2).toBe(2);
+        expect(native).toHaveBeenCalledTimes(2);
+        expect(native).toHaveBeenCalledWith(Ref.getFunctionReference(ref), {
+          count: "1",
+        });
+        expect(args).toEqual({ count: 1 });
+      });
     },
   );
 
@@ -77,32 +112,30 @@ describe("MutationRunner", () => {
       const native = vi.fn<NativeCall>().mockResolvedValue("ok");
       return Effect.gen(function* () {
         const services = yield* Layer.build(MutationRunner.layer(native));
-        return yield* Effect.gen(function* () {
-          const runner = yield* MutationRunner.MutationRunner;
-          const omitted = runner.runMutation(emptyRef);
-          const explicit = runner.runMutation(emptyRef, undefined, undefined);
-          expectTypeOf(omitted).toEqualTypeOf<
-            Effect.Effect<string, Schema.SchemaError>
-          >();
-          expectTypeOf(explicit).toEqualTypeOf<
-            Effect.Effect<string, Schema.SchemaError>
-          >();
-          const omittedResult = yield* omitted;
-          expect(omittedResult).toBe("ok");
-          const explicitResult = yield* explicit;
-          expect(explicitResult).toBe("ok");
-          expect(native).toHaveBeenNthCalledWith(
-            1,
-            Ref.getFunctionReference(emptyRef),
-            {},
-          );
-          expect(native).toHaveBeenNthCalledWith(
-            2,
-            Ref.getFunctionReference(emptyRef),
-            {},
-          );
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        const runner = Context.get(services, MutationRunner.MutationRunner);
+        const omitted = runner.runMutation(emptyRef);
+        const explicit = runner.runMutation(emptyRef, undefined, undefined);
+        expectTypeOf(omitted).toEqualTypeOf<
+          Effect.Effect<string, Schema.SchemaError>
+        >();
+        expectTypeOf(explicit).toEqualTypeOf<
+          Effect.Effect<string, Schema.SchemaError>
+        >();
+        const omittedResult = yield* omitted;
+        expect(omittedResult).toBe("ok");
+        const explicitResult = yield* explicit;
+        expect(explicitResult).toBe("ok");
+        expect(native).toHaveBeenNthCalledWith(
+          1,
+          Ref.getFunctionReference(emptyRef),
+          {},
+        );
+        expect(native).toHaveBeenNthCalledWith(
+          2,
+          Ref.getFunctionReference(emptyRef),
+          {},
+        );
+      });
     },
   );
 
@@ -148,27 +181,25 @@ describe("MutationRunner", () => {
         .mockRejectedValueOnce(failure);
       return Effect.gen(function* () {
         const services = yield* Layer.build(MutationRunner.layer(native));
-        return yield* Effect.gen(function* () {
-          const runner = yield* MutationRunner.MutationRunner;
-          const flipResult = yield* Effect.flip(
-            runner.runMutation(ref, { count: 1 }),
-          );
-          expect(flipResult).toEqual(NotFound.make({ id: "abc" }));
-          const flipResult2 = yield* Effect.flip(
-            runner.runMutation(ref, { count: 1 }),
-          );
-          expect(flipResult2).toBeInstanceOf(Schema.SchemaError);
-          const pipeResult = yield* runner
-            .runMutation(ref, { count: 1 })
-            .pipe(Effect.catchDefect(Effect.succeed));
-          expect(pipeResult).toBe(failure);
-          const flipResult3 = yield* Effect.flip(
-            runner.runMutation(ref, { count: Number.NaN }),
-          );
-          expect(flipResult3).toBeInstanceOf(Schema.SchemaError);
-          expect(native).toHaveBeenCalledTimes(3);
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped);
+        const runner = Context.get(services, MutationRunner.MutationRunner);
+        const flipResult = yield* Effect.flip(
+          runner.runMutation(ref, { count: 1 }),
+        );
+        expect(flipResult).toEqual(NotFound.make({ id: "abc" }));
+        const flipResult2 = yield* Effect.flip(
+          runner.runMutation(ref, { count: 1 }),
+        );
+        expect(flipResult2).toBeInstanceOf(Schema.SchemaError);
+        const pipeResult = yield* runner
+          .runMutation(ref, { count: 1 })
+          .pipe(Effect.catchDefect(Effect.succeed));
+        expect(pipeResult).toBe(failure);
+        const flipResult3 = yield* Effect.flip(
+          runner.runMutation(ref, { count: Number.NaN }),
+        );
+        expect(flipResult3).toBeInstanceOf(Schema.SchemaError);
+        expect(native).toHaveBeenCalledTimes(3);
+      });
     },
   );
 
@@ -206,55 +237,7 @@ describe("MutationRunner", () => {
     },
   );
 
-  it.effect(
-    "requires mutation controls for options variables including optional ones",
-    () =>
-      Effect.gen(function* () {
-        const services = yield* Layer.build(
-          MutationRunner.layer(vi.fn<NativeCall>()),
-        );
-        return yield* Effect.gen(function* () {
-          const runner = yield* MutationRunner.MutationRunner;
-          const check = (
-            options: { transactionLimits?: TransactionLimits },
-            maybe: { transactionLimits?: TransactionLimits } | undefined,
-          ) => {
-            expectTypeOf(
-              runner.runMutation(ref, { count: 1 }, options),
-            ).toEqualTypeOf<
-              Effect.Effect<
-                number,
-                NotFound | Schema.SchemaError,
-                MutationTransactionContext.MutationTransactionContext
-              >
-            >();
-            expectTypeOf(
-              runner.runMutation(ref, { count: 1 }, maybe),
-            ).toEqualTypeOf<
-              Effect.Effect<
-                number,
-                NotFound | Schema.SchemaError,
-                MutationTransactionContext.MutationTransactionContext
-              >
-            >();
-            expectTypeOf(
-              Ref.make("notes", FunctionSpec.publicQuery(definition)),
-            ).not.toExtend<Parameters<typeof runner.runMutation>[0]>();
-            expectTypeOf(
-              // @ts-expect-error Required arguments cannot be omitted.
-              runner.runMutation(ref),
-            );
-            expectTypeOf(
-              // @ts-expect-error Arguments use decoded rather than encoded values.
-              runner.runMutation(ref, { count: "1" }, options),
-            );
-            expectTypeOf(
-              // @ts-expect-error Stale snapshots are query options, not mutation options.
-              runner.runMutation(ref, { count: 1 }, { useStaleSnapshot: true }),
-            );
-          };
-          expectTypeOf(check).toBeFunction();
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped),
-  );
+  it("requires mutation controls for options variables including optional ones", () => {
+    expectTypeOf(checkOptions).toBeFunction();
+  });
 });

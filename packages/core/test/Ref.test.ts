@@ -8,12 +8,12 @@ import type {
   RegisteredQuery,
 } from "convex/server";
 import { ConvexError } from "convex/values";
-import { it } from "@effect/vitest";
+import { getFunctionName } from "convex/server";
 import * as Effect from "effect/Effect";
 import * as MutableRef from "effect/MutableRef";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { describe, expect, expectTypeOf, test } from "@effect/vitest";
+import { describe, expect, expectTypeOf, it, test } from "@effect/vitest";
 import { vi } from "vitest";
 
 import * as FunctionSpec from "@confect/core/FunctionSpec";
@@ -116,15 +116,31 @@ describe("make", () => {
     const returns = vi.fn<() => typeof Schema.FiniteFromString>(
       () => Schema.FiniteFromString,
     );
-    const spec = FunctionSpec.publicQuery({ name: "count", args, returns });
+    const error = vi.fn<() => typeof Schema.String>(() => Schema.String);
+    const spec = FunctionSpec.publicQuery({
+      name: "count",
+      args,
+      returns,
+      error,
+    });
     const ref = Ref.make("queries", spec);
     const refWithAttachments = Ref.make("queries", spec, []);
 
     expectTypeOf(ref).toEqualTypeOf<Ref.FromFunctionSpec<typeof spec>>();
     expect(Ref.getConvexFunctionName(ref)).toBe("queries:count");
     expect(Ref.getConvexFunctionName(refWithAttachments)).toBe("queries:count");
+    expect(Ref.hasErrorSchema(ref)).toBe(true);
+    expect("error" in ref).toBe(true);
     expect(args).not.toHaveBeenCalled();
     expect(returns).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    expect(ref.args).toBe(spec.functionProvenance.args);
+    expect(ref.returns).toBe(spec.functionProvenance.returns);
+    expect(error).not.toHaveBeenCalled();
+    expect(ref.error).toBe(spec.functionProvenance.error);
+    expect(args).toHaveBeenCalledTimes(1);
+    expect(returns).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -441,7 +457,9 @@ describe("getFunctionReference", () => {
   );
 
   test("returns a reference for the ref's Convex function name", () => {
-    expect(Ref.getFunctionReference(ref)).toBe(Ref.getFunctionReference(ref));
+    const reference = Ref.getFunctionReference(ref);
+    expect(getFunctionName(reference)).toBe("notes:list");
+    expect(Ref.getFunctionReference(ref)).toBe(reference);
   });
 
   test("distinct function names produce distinct references", () => {
@@ -551,10 +569,14 @@ describe("decodeError", () => {
         _tag: "NotFound",
         id: "abc",
       });
-      expect(Option.isSome(result)).toBe(true);
       const decoded = Option.getOrThrow(result);
       expect(decoded).toBeInstanceOf(NotFound);
       expect(decoded.id).toBe("abc");
+
+      const failure = yield* Effect.flip(
+        Ref.decodeError(ref, { _tag: "NotFound" }),
+      );
+      expect(Schema.isSchemaError(failure)).toBe(true);
     }),
   );
 
@@ -669,16 +691,12 @@ describe("decodeErrorOrElse", () => {
   });
 
   test("calls the fallback with the original ConvexError when the ref has no error schema", () => {
-    const calls = MutableRef.make<ReadonlyArray<unknown>>([]);
-    const fallback = (error: unknown) => {
-      MutableRef.update(calls, (prev) => [...prev, error]);
-      return error;
-    };
+    const fallback = vi.fn<(error: unknown) => string>(() => "fallback");
     const handler = Ref.decodeErrorOrElse(refWithoutSchema, fallback);
     const convexError = new ConvexError({ _tag: "Anything", id: "abc" });
 
-    expect(handler(convexError)).toBe(convexError);
-    expect(MutableRef.get(calls)).toEqual([convexError]);
+    expect(handler(convexError)).toBe("fallback");
+    expect(fallback).toHaveBeenCalledExactlyOnceWith(convexError);
   });
 });
 
