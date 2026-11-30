@@ -2,7 +2,7 @@ import * as Array from "effect/Array";
 import type * as MiddlewareAttachment from "./MiddlewareAttachment";
 import type {
   DefaultFunctionArgs,
-  FunctionType,
+  FunctionType as ConvexFunctionType,
   FunctionVisibility,
   RegisteredAction,
   RegisteredMutation,
@@ -13,7 +13,7 @@ import * as Predicate from "effect/Predicate";
 import * as FunctionProvenance from "./FunctionProvenance";
 import { validateConfectFunctionIdentifier } from "./Identifier";
 import type * as MiddlewareSpec from "./MiddlewareSpec";
-import * as RuntimeAndFunctionType from "./RuntimeAndFunctionType";
+import * as RuntimeAndFunctionTypeModule from "./RuntimeAndFunctionType";
 
 /**
  * @internal
@@ -39,7 +39,8 @@ export const isFunctionSpec = (u: unknown): u is AnyWithProps =>
  * @category Models
  */
 export interface FunctionSpec<
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionType_ extends
+    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
   Name_ extends string,
   FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
@@ -106,7 +107,8 @@ export interface FunctionSpec<
  * @category Models
  */
 export interface Builder<
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionType_ extends
+    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
   Name_ extends string,
   FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
@@ -170,7 +172,7 @@ export interface Any {
  * @internal
  */
 export interface AnyWithProps extends FunctionSpec<
-  RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
   FunctionProvenance.FunctionProvenance,
@@ -181,7 +183,7 @@ export interface AnyWithProps extends FunctionSpec<
  * @internal
  */
 export interface AnyConfect extends FunctionSpec<
-  RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
   FunctionProvenance.AnyConfect,
@@ -192,7 +194,7 @@ export interface AnyConfect extends FunctionSpec<
  * @internal
  */
 export interface AnyConvex extends FunctionSpec<
-  RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
   FunctionProvenance.AnyConvex,
@@ -202,10 +204,10 @@ export interface AnyConvex extends FunctionSpec<
 /**
  * @internal
  */
-export interface AnyWithPropsWithRuntime<
-  Runtime extends RuntimeAndFunctionType.Runtime,
+export interface AnyWithRuntime<
+  Runtime extends RuntimeAndFunctionTypeModule.Runtime,
 > extends FunctionSpec<
-  RuntimeAndFunctionType.WithRuntime<Runtime>,
+  RuntimeAndFunctionTypeModule.WithRuntime<Runtime>,
   FunctionVisibility,
   string,
   FunctionProvenance.FunctionProvenance,
@@ -216,7 +218,8 @@ export interface AnyWithPropsWithRuntime<
  * @internal
  */
 export interface AnyWithRuntimeAndFunctionType<
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionType_ extends
+    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
 > extends FunctionSpec<
   RuntimeAndFunctionType_,
   FunctionVisibility,
@@ -228,32 +231,27 @@ export interface AnyWithRuntimeAndFunctionType<
 /**
  * @internal
  */
-export interface AnyWithPropsWithFunctionProvenance<
-  FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
-> extends FunctionSpec<
-  RuntimeAndFunctionType.RuntimeAndFunctionType,
-  FunctionVisibility,
-  string,
-  FunctionProvenance_,
-  MiddlewareSpec.AnyMiddlewareSpec
-> {}
-
-/**
- * @internal
- */
-export type GetRuntimeAndFunctionType<FunctionSpec_ extends AnyWithProps> =
+export type RuntimeAndFunctionType<FunctionSpec_ extends AnyWithProps> =
   FunctionSpec_["runtimeAndFunctionType"];
 
 /**
  * @internal
  */
-export type GetFunctionVisibility<FunctionSpec_ extends AnyWithProps> =
+export type FunctionType<FunctionSpec_ extends AnyWithProps> =
+  RuntimeAndFunctionTypeModule.FunctionType<
+    RuntimeAndFunctionType<FunctionSpec_>
+  >;
+
+/**
+ * @internal
+ */
+export type Visibility<FunctionSpec_ extends AnyWithProps> =
   FunctionSpec_["functionVisibility"];
 
 /**
  * @internal
  */
-export type GetFunctionProvenance<FunctionSpec_ extends AnyWithProps> =
+export type Provenance<FunctionSpec_ extends AnyWithProps> =
   FunctionSpec_["functionProvenance"];
 
 /**
@@ -344,7 +342,7 @@ export type Args<FunctionSpec_ extends AnyWithProps> = FunctionSpec_ extends {
   readonly functionProvenance: { readonly _tag: "Confect" };
 }
   ? ArgsSchema<FunctionSpec_>["Type"]
-  : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+  : Provenance<FunctionSpec_> extends FunctionProvenance.Convex<
         infer Args_,
         any
       >
@@ -359,7 +357,7 @@ export type Returns<FunctionSpec_ extends AnyWithProps> =
     readonly functionProvenance: { readonly _tag: "Confect" };
   }
     ? ReturnsSchema<FunctionSpec_>["Type"]
-    : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+    : Provenance<FunctionSpec_> extends FunctionProvenance.Convex<
           any,
           infer Returns_
         >
@@ -374,7 +372,7 @@ export type EncodedArgs<FunctionSpec_ extends AnyWithProps> =
     readonly functionProvenance: { readonly _tag: "Confect" };
   }
     ? ArgsSchema<FunctionSpec_>["Encoded"]
-    : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+    : Provenance<FunctionSpec_> extends FunctionProvenance.Convex<
           infer Args_,
           any
         >
@@ -389,7 +387,7 @@ export type EncodedReturns<FunctionSpec_ extends AnyWithProps> =
     readonly functionProvenance: { readonly _tag: "Confect" };
   }
     ? ReturnsSchema<FunctionSpec_>["Encoded"]
-    : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+    : Provenance<FunctionSpec_> extends FunctionProvenance.Convex<
           any,
           infer Returns_
         >
@@ -421,7 +419,8 @@ export type WithName<
  */
 export type WithRuntimeAndFunctionType<
   FunctionSpec_ extends AnyWithProps,
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionType_ extends
+    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
 > = Extract<
   FunctionSpec_,
   { readonly runtimeAndFunctionType: RuntimeAndFunctionType_ }
@@ -432,7 +431,7 @@ export type WithRuntimeAndFunctionType<
  */
 export type WithFunctionType<
   FunctionSpec_ extends AnyWithProps,
-  FunctionType_ extends FunctionType,
+  FunctionType_ extends ConvexFunctionType,
 > = Extract<
   FunctionSpec_,
   { readonly runtimeAndFunctionType: { readonly functionType: FunctionType_ } }
@@ -513,7 +512,8 @@ interface Options {
 }
 
 const make = <
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionType_ extends
+    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
 >(
   runtimeAndFunctionType: RuntimeAndFunctionType_,
@@ -588,7 +588,8 @@ interface PaginatedOptions {
 }
 
 const makePaginated = <
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionType_ extends
+    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
 >(
   runtimeAndFunctionType: RuntimeAndFunctionType_,
@@ -678,7 +679,10 @@ const makePaginated = <
  *
  * @throws If the name is invalid or reserved.
  */
-export const publicQuery = make(RuntimeAndFunctionType.ConvexQuery, "public");
+export const publicQuery = make(
+  RuntimeAndFunctionTypeModule.ConvexQuery,
+  "public",
+);
 /**
  * Declares a read-only query in the Convex runtime that only server-side
  * callers can invoke.
@@ -702,7 +706,7 @@ export const publicQuery = make(RuntimeAndFunctionType.ConvexQuery, "public");
  * @throws If the name is invalid or reserved.
  */
 export const internalQuery = make(
-  RuntimeAndFunctionType.ConvexQuery,
+  RuntimeAndFunctionTypeModule.ConvexQuery,
   "internal",
 );
 /**
@@ -736,7 +740,7 @@ export const internalQuery = make(
  * @see {@link publicQuery} for a query with an explicit result codec.
  */
 export const publicPaginatedQuery = makePaginated(
-  RuntimeAndFunctionType.ConvexQuery,
+  RuntimeAndFunctionTypeModule.ConvexQuery,
   "public",
 );
 /**
@@ -768,7 +772,7 @@ export const publicPaginatedQuery = makePaginated(
  *   redeclare `paginationOpts`.
  */
 export const internalPaginatedQuery = makePaginated(
-  RuntimeAndFunctionType.ConvexQuery,
+  RuntimeAndFunctionTypeModule.ConvexQuery,
   "internal",
 );
 /**
@@ -794,7 +798,7 @@ export const internalPaginatedQuery = makePaginated(
  * @throws If the name is invalid or reserved.
  */
 export const publicMutation = make(
-  RuntimeAndFunctionType.ConvexMutation,
+  RuntimeAndFunctionTypeModule.ConvexMutation,
   "public",
 );
 /**
@@ -820,7 +824,7 @@ export const publicMutation = make(
  * @throws If the name is invalid or reserved.
  */
 export const internalMutation = make(
-  RuntimeAndFunctionType.ConvexMutation,
+  RuntimeAndFunctionTypeModule.ConvexMutation,
   "internal",
 );
 /**
@@ -845,7 +849,10 @@ export const internalMutation = make(
  *
  * @throws If the name is invalid or reserved.
  */
-export const publicAction = make(RuntimeAndFunctionType.ConvexAction, "public");
+export const publicAction = make(
+  RuntimeAndFunctionTypeModule.ConvexAction,
+  "public",
+);
 /**
  * Declares a server-only action for work outside a database transaction in the
  * Convex runtime.
@@ -869,7 +876,7 @@ export const publicAction = make(RuntimeAndFunctionType.ConvexAction, "public");
  * @throws If the name is invalid or reserved.
  */
 export const internalAction = make(
-  RuntimeAndFunctionType.ConvexAction,
+  RuntimeAndFunctionTypeModule.ConvexAction,
   "internal",
 );
 
@@ -896,7 +903,7 @@ export const internalAction = make(
  * @throws If the name is invalid or reserved.
  */
 export const publicNodeAction = make(
-  RuntimeAndFunctionType.NodeAction,
+  RuntimeAndFunctionTypeModule.NodeAction,
   "public",
 );
 /**
@@ -922,19 +929,20 @@ export const publicNodeAction = make(
  * @throws If the name is invalid or reserved.
  */
 export const internalNodeAction = make(
-  RuntimeAndFunctionType.NodeAction,
+  RuntimeAndFunctionTypeModule.NodeAction,
   "internal",
 );
 
 type MatchingRegisteredFunction<
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RuntimeAndFunctionType_ extends
+    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
 > =
-  RuntimeAndFunctionType.GetFunctionType<RuntimeAndFunctionType_> extends "query"
+  RuntimeAndFunctionTypeModule.FunctionType<RuntimeAndFunctionType_> extends "query"
     ? RegisteredQuery<FunctionVisibility_, any, any>
-    : RuntimeAndFunctionType.GetFunctionType<RuntimeAndFunctionType_> extends "mutation"
+    : RuntimeAndFunctionTypeModule.FunctionType<RuntimeAndFunctionType_> extends "mutation"
       ? RegisteredMutation<FunctionVisibility_, any, any>
-      : RuntimeAndFunctionType.GetFunctionType<RuntimeAndFunctionType_> extends "action"
+      : RuntimeAndFunctionTypeModule.FunctionType<RuntimeAndFunctionType_> extends "action"
         ? RegisteredAction<FunctionVisibility_, any, any>
         : never;
 
@@ -967,7 +975,7 @@ type ExtractReturns<F> =
 const makeConvex =
   <
     RuntimeAndFunctionType_ extends
-      RuntimeAndFunctionType.RuntimeAndFunctionType,
+      RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
     FunctionVisibility_ extends FunctionVisibility,
   >(
     runtimeAndFunctionType: RuntimeAndFunctionType_,
@@ -1017,7 +1025,7 @@ const makeConvex =
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexPublicQuery = makeConvex(
-  RuntimeAndFunctionType.ConvexQuery,
+  RuntimeAndFunctionTypeModule.ConvexQuery,
   "public",
 );
 /**
@@ -1036,7 +1044,7 @@ export const convexPublicQuery = makeConvex(
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexInternalQuery = makeConvex(
-  RuntimeAndFunctionType.ConvexQuery,
+  RuntimeAndFunctionTypeModule.ConvexQuery,
   "internal",
 );
 /**
@@ -1055,7 +1063,7 @@ export const convexInternalQuery = makeConvex(
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexPublicMutation = makeConvex(
-  RuntimeAndFunctionType.ConvexMutation,
+  RuntimeAndFunctionTypeModule.ConvexMutation,
   "public",
 );
 /**
@@ -1074,7 +1082,7 @@ export const convexPublicMutation = makeConvex(
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexInternalMutation = makeConvex(
-  RuntimeAndFunctionType.ConvexMutation,
+  RuntimeAndFunctionTypeModule.ConvexMutation,
   "internal",
 );
 /**
@@ -1093,7 +1101,7 @@ export const convexInternalMutation = makeConvex(
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexPublicAction = makeConvex(
-  RuntimeAndFunctionType.ConvexAction,
+  RuntimeAndFunctionTypeModule.ConvexAction,
   "public",
 );
 /**
@@ -1112,7 +1120,7 @@ export const convexPublicAction = makeConvex(
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexInternalAction = makeConvex(
-  RuntimeAndFunctionType.ConvexAction,
+  RuntimeAndFunctionTypeModule.ConvexAction,
   "internal",
 );
 /**
@@ -1132,7 +1140,7 @@ export const convexInternalAction = makeConvex(
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexPublicNodeAction = makeConvex(
-  RuntimeAndFunctionType.NodeAction,
+  RuntimeAndFunctionTypeModule.NodeAction,
   "public",
 );
 /**
@@ -1152,6 +1160,6 @@ export const convexPublicNodeAction = makeConvex(
  * @throws If the supplied name is invalid or reserved.
  */
 export const convexInternalNodeAction = makeConvex(
-  RuntimeAndFunctionType.NodeAction,
+  RuntimeAndFunctionTypeModule.NodeAction,
   "internal",
 );

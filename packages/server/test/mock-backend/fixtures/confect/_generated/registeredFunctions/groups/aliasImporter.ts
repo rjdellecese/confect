@@ -16,4 +16,4 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  */
 export default {
 ["echo"]: RegisteredConvexFunction.register({ ...definitions["echo"], handler: forward(definitions["echo"].handler) }),
-} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../groups/aliasImporter.spec")["default"]>;
+} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/aliasImporter.spec")["default"]>;

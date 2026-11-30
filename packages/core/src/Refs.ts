@@ -72,8 +72,8 @@ type FunctionSpecMatchesPredicate<
   Predicate extends Ref.Any,
 > =
   Ref.Ref<
-    FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>,
-    FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+    FunctionSpec.RuntimeAndFunctionType<FunctionSpec_>,
+    FunctionSpec.Visibility<FunctionSpec_>,
     any,
     any,
     any

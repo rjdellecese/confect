@@ -24,6 +24,22 @@ import * as Ref from "@confect/core/Ref";
 import type * as RuntimeAndFunctionType from "@confect/core/RuntimeAndFunctionType";
 
 describe("make", () => {
+  it("preserves the spec's runtime, function type, and visibility", () => {
+    const send = Ref.make(
+      "jobs",
+      FunctionSpec.internalNodeAction({
+        name: "send",
+        returns: () => Schema.Void,
+      }),
+    );
+    expectTypeOf<
+      Ref.RuntimeAndFunctionType<typeof send>
+    >().toEqualTypeOf<RuntimeAndFunctionType.NodeAction>();
+    expectTypeOf<Ref.Runtime<typeof send>>().toEqualTypeOf<"Node">();
+    expectTypeOf<Ref.FunctionType<typeof send>>().toEqualTypeOf<"action">();
+    expectTypeOf<Ref.Visibility<typeof send>>().toEqualTypeOf<"internal">();
+  });
+
   test("preserves inline client inference for omitted query arguments", () => {
     const client = {
       query: <Query extends Ref.AnyPublicQuery>(
@@ -782,13 +798,13 @@ describe("paginated queries", () => {
 
     test("constructs visibility through the shared Ref parameter", () => {
       expectTypeOf<
-        Ref.GetFunctionVisibility<Ref.AnyPaginatedQuery>
+        Ref.Visibility<Ref.AnyPaginatedQuery>
       >().toEqualTypeOf<FunctionVisibility>();
       expectTypeOf<
-        Ref.GetFunctionVisibility<Ref.AnyPublicPaginatedQuery>
+        Ref.Visibility<Ref.AnyPublicPaginatedQuery>
       >().toEqualTypeOf<"public">();
       expectTypeOf<
-        Ref.GetFunctionVisibility<Ref.AnyConfectPublicPaginatedQuery>
+        Ref.Visibility<Ref.AnyConfectPublicPaginatedQuery>
       >().toEqualTypeOf<"public">();
       expectTypeOf<Ref.AnyPublicPaginatedQuery>().toExtend<Ref.AnyPublicQuery>();
       expectTypeOf<Ref.AnyPublicPaginatedQuery>().not.toExtend<Ref.AnyInternal>();

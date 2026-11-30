@@ -48,15 +48,12 @@ export type Handler<
       ? ConfectProvenanceHandler<DatabaseSchema_, FunctionSpec_, R>
       : never;
 
-type ConvexProvenanceHandler<
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionProvenance<FunctionProvenance.AnyConvex>,
-> = RegisteredFunction.ConvexRegisteredFunction<FunctionSpec_>;
+type ConvexProvenanceHandler<FunctionSpec_ extends FunctionSpec.AnyConvex> =
+  RegisteredFunction.ConvexRegisteredFunction<FunctionSpec_>;
 
 type ConfectProvenanceHandler<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionProvenance<FunctionProvenance.AnyConfect>,
+  FunctionSpec_ extends FunctionSpec.AnyConfect,
   R = never,
 > =
   FunctionSpec_ extends FunctionSpec.WithFunctionType<FunctionSpec_, "query">

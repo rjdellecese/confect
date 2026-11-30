@@ -20,4 +20,4 @@ export default {
 ["paginateNotes"]: RegisteredConvexFunction.register({ ...definitions["paginateNotes"], handler: forward(definitions["paginateNotes"].handler) }),
 ["paginateNotesWithFilter"]: RegisteredConvexFunction.register({ ...definitions["paginateNotesWithFilter"], handler: forward(definitions["paginateNotesWithFilter"].handler) }),
 ["paginateNotesOrFail"]: RegisteredConvexFunction.register({ ...definitions["paginateNotesOrFail"], handler: forward(definitions["paginateNotesOrFail"].handler) }),
-} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../databaseReader.spec")["default"]>;
+} as RegisteredFunctions.FromGroupSpec<typeof import("../../databaseReader.spec")["default"]>;

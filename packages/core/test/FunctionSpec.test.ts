@@ -22,6 +22,23 @@ describe("isFunctionSpec", () => {
   });
 });
 
+it("projects the execution, visibility, and provenance of a spec", () => {
+  const send = FunctionSpec.internalNodeAction({
+    name: "send",
+    returns: () => Schema.Void,
+  });
+  type Spec = typeof send;
+  expectTypeOf<FunctionSpec.Visibility<Spec>>().toEqualTypeOf<"internal">();
+  expectTypeOf<
+    FunctionSpec.Provenance<Spec>["_tag"]
+  >().toEqualTypeOf<"Confect">();
+  expectTypeOf<FunctionSpec.RuntimeAndFunctionType<Spec>>().toEqualTypeOf<{
+    readonly runtime: "Node";
+    readonly functionType: "action";
+  }>();
+  expectTypeOf<FunctionSpec.FunctionType<Spec>>().toEqualTypeOf<"action">();
+});
+
 it("excludes only the function with the specified name", () => {
   const get = FunctionSpec.publicQuery({
     name: "get",

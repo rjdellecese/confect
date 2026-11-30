@@ -1,5 +1,5 @@
 import * as Array from "effect/Array";
-import type { FunctionSpec, RuntimeAndFunctionType } from "@confect/core";
+import type { FunctionSpec } from "@confect/core";
 import type * as FunctionProvenance from "@confect/core/FunctionProvenance";
 import * as Lazy from "@confect/core/Lazy";
 import * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
@@ -55,27 +55,21 @@ type ConfectRegisteredFunction<
 > =
   FunctionSpec.EncodedArgs<FunctionSpec_> extends infer Args_ extends
     DefaultFunctionArgs
-    ? RuntimeAndFunctionType.GetFunctionType<
-        FunctionSpec_["runtimeAndFunctionType"]
-      > extends "query"
+    ? FunctionSpec.FunctionType<FunctionSpec_> extends "query"
       ? RegisteredQuery<
-          FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+          FunctionSpec.Visibility<FunctionSpec_>,
           Args_,
           Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
         >
-      : RuntimeAndFunctionType.GetFunctionType<
-            FunctionSpec_["runtimeAndFunctionType"]
-          > extends "mutation"
+      : FunctionSpec.FunctionType<FunctionSpec_> extends "mutation"
         ? RegisteredMutation<
-            FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+            FunctionSpec.Visibility<FunctionSpec_>,
             Args_,
             Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
           >
-        : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec_["runtimeAndFunctionType"]
-            > extends "action"
+        : FunctionSpec.FunctionType<FunctionSpec_> extends "action"
           ? RegisteredAction<
-              FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+              FunctionSpec.Visibility<FunctionSpec_>,
               Args_,
               Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
             >
@@ -88,31 +82,21 @@ type ConfectRegisteredFunction<
 export type ConvexRegisteredFunction<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
 > = FunctionSpec_ extends FunctionSpec.AnyWithProps
-  ? FunctionSpec.GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+  ? FunctionSpec.Provenance<FunctionSpec_> extends FunctionProvenance.Convex<
       infer Args_ extends DefaultFunctionArgs,
       infer Returns_
     >
-    ? RuntimeAndFunctionType.GetFunctionType<
-        FunctionSpec_["runtimeAndFunctionType"]
-      > extends "query"
-      ? RegisteredQuery<
-          FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
-          Args_,
-          Returns_
-        >
-      : RuntimeAndFunctionType.GetFunctionType<
-            FunctionSpec_["runtimeAndFunctionType"]
-          > extends "mutation"
+    ? FunctionSpec.FunctionType<FunctionSpec_> extends "query"
+      ? RegisteredQuery<FunctionSpec.Visibility<FunctionSpec_>, Args_, Returns_>
+      : FunctionSpec.FunctionType<FunctionSpec_> extends "mutation"
         ? RegisteredMutation<
-            FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+            FunctionSpec.Visibility<FunctionSpec_>,
             Args_,
             Returns_
           >
-        : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec_["runtimeAndFunctionType"]
-            > extends "action"
+        : FunctionSpec.FunctionType<FunctionSpec_> extends "action"
           ? RegisteredAction<
-              FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+              FunctionSpec.Visibility<FunctionSpec_>,
               Args_,
               Returns_
             >
