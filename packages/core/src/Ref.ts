@@ -4,7 +4,7 @@ import type * as MiddlewareAttachment from "./MiddlewareAttachment";
 import type {
   DefaultFunctionArgs,
   FunctionReference as ConvexFunctionReference,
-  FunctionVisibility,
+  FunctionVisibility as ConvexFunctionVisibility,
   PaginationResult,
 } from "convex/server";
 import { makeFunctionReference } from "convex/server";
@@ -20,7 +20,7 @@ import type * as PaginationOptions from "./PaginationOptions";
 import type { OmitKey } from "./Types";
 import * as Lazy from "./Lazy";
 import * as MiddlewareSpec from "./MiddlewareSpec";
-import type * as RuntimeAndFunctionTypeModule from "./RuntimeAndFunctionType";
+import type * as RuntimeAndFunctionType_ from "./RuntimeAndFunctionType";
 
 /**
  * The common contract of a generated function ref. Its generic parameters track
@@ -30,9 +30,8 @@ import type * as RuntimeAndFunctionTypeModule from "./RuntimeAndFunctionType";
  * @category Models
  */
 export interface Base<
-  RuntimeAndFunctionType_ extends
-    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
-  FunctionVisibility_ extends FunctionVisibility,
+  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
   Args_ extends DefaultFunctionArgs,
   Returns_,
   Error_ = never,
@@ -42,7 +41,7 @@ export interface Base<
    *
    * @category Models
    */
-  readonly "~RuntimeAndFunctionType": RuntimeAndFunctionType_;
+  readonly "~RuntimeAndFunctionType": Pair;
   /**
    * The function visibility carried only at the type level.
    *
@@ -94,28 +93,21 @@ export interface Base<
  * @category Models
  */
 export type Ref<
-  RuntimeAndFunctionType_ extends
-    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
-  FunctionVisibility_ extends FunctionVisibility,
+  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
   Args_ extends DefaultFunctionArgs,
   Returns_,
   Error_ = never,
 > =
   | ConfectRefWithTypes<
-      RuntimeAndFunctionType_,
+      Pair,
       FunctionVisibility_,
       FunctionProvenance.ArgsFields,
       Args_,
       Returns_,
       Error_
     >
-  | ConvexRef<
-      RuntimeAndFunctionType_,
-      FunctionVisibility_,
-      Args_,
-      Returns_,
-      Error_
-    >;
+  | ConvexRef<Pair, FunctionVisibility_, Args_, Returns_, Error_>;
 
 /**
  * A generated reference to a function declared with Effect codecs. Its argument
@@ -133,15 +125,14 @@ export type Ref<
  * @see {@link ConvexRef} for a registered Convex function without Confect codecs.
  */
 export type ConfectRef<
-  RuntimeAndFunctionType_ extends
-    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
-  FunctionVisibility_ extends FunctionVisibility,
+  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   ReturnsSchema_ extends Schema.Codec<any, any>,
   ErrorSchema_ extends Schema.Codec<any, any> = never,
   MiddlewareError_ = never,
 > = ConfectRefWithTypes<
-  RuntimeAndFunctionType_,
+  Pair,
   FunctionVisibility_,
   ArgsFields_,
   Schema.Struct.Type<ArgsFields_>,
@@ -156,20 +147,13 @@ export type ConfectRef<
  * same values from its fields and schemas.
  */
 interface ConfectRefWithTypes<
-  RuntimeAndFunctionType_ extends
-    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
-  FunctionVisibility_ extends FunctionVisibility,
+  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   Args_ extends DefaultFunctionArgs,
   Returns_,
   Error_,
-> extends Base<
-  RuntimeAndFunctionType_,
-  FunctionVisibility_,
-  Args_,
-  Returns_,
-  Error_
-> {
+> extends Base<Pair, FunctionVisibility_, Args_, Returns_, Error_> {
   /**
    * Identifies a ref whose args, returns, and typed failures use Effect codecs.
    *
@@ -230,19 +214,12 @@ interface ConfectRefWithTypes<
  * @see {@link ConfectRef} for a function declared with Effect codecs.
  */
 export interface ConvexRef<
-  RuntimeAndFunctionType_ extends
-    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
-  FunctionVisibility_ extends FunctionVisibility,
+  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
   Args_ extends DefaultFunctionArgs,
   Returns_,
   Error_ = never,
-> extends Base<
-  RuntimeAndFunctionType_,
-  FunctionVisibility_,
-  Args_,
-  Returns_,
-  Error_
-> {
+> extends Base<Pair, FunctionVisibility_, Args_, Returns_, Error_> {
   /**
    * Identifies a plain Convex ref with no Effect codec conversion.
    *
@@ -277,17 +254,17 @@ export type AnyPublic = Ref<any, "public", any, any, any>;
  * @internal
  */
 export type AnyQuery = Ref<
-  RuntimeAndFunctionTypeModule.AnyQuery,
-  FunctionVisibility,
+  RuntimeAndFunctionType_.AnyQuery,
+  ConvexFunctionVisibility,
   any,
   any,
   any
 >;
 
 type PaginatedQueryWithVisibility<
-  FunctionVisibility_ extends FunctionVisibility,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
 > = Ref<
-  RuntimeAndFunctionTypeModule.AnyQuery,
+  RuntimeAndFunctionType_.AnyQuery,
   FunctionVisibility_,
   {
     [key: string]: any;
@@ -301,14 +278,14 @@ type PaginatedQueryWithVisibility<
  * @internal
  */
 export type AnyPaginatedQuery =
-  PaginatedQueryWithVisibility<FunctionVisibility>;
+  PaginatedQueryWithVisibility<ConvexFunctionVisibility>;
 
 /**
  * @internal
  */
 export type AnyMutation = Ref<
-  RuntimeAndFunctionTypeModule.AnyMutation,
-  FunctionVisibility,
+  RuntimeAndFunctionType_.AnyMutation,
+  ConvexFunctionVisibility,
   any,
   any,
   any
@@ -318,8 +295,8 @@ export type AnyMutation = Ref<
  * @internal
  */
 export type AnyAction = Ref<
-  RuntimeAndFunctionTypeModule.AnyAction,
-  FunctionVisibility,
+  RuntimeAndFunctionType_.AnyAction,
+  ConvexFunctionVisibility,
   any,
   any,
   any
@@ -329,7 +306,7 @@ export type AnyAction = Ref<
  * @internal
  */
 export type AnyPublicQuery = Ref<
-  RuntimeAndFunctionTypeModule.AnyQuery,
+  RuntimeAndFunctionType_.AnyQuery,
   "public",
   any,
   any,
@@ -358,7 +335,7 @@ export type AnyConfectPublicPaginatedQuery = Extract<
  * @internal
  */
 export type AnyPublicMutation = Ref<
-  RuntimeAndFunctionTypeModule.AnyMutation,
+  RuntimeAndFunctionType_.AnyMutation,
   "public",
   any,
   any,
@@ -374,7 +351,7 @@ export type AnyConfectPublicMutation = Extract<AnyPublicMutation, AnyConfect>;
  * @internal
  */
 export type AnyPublicAction = Ref<
-  RuntimeAndFunctionTypeModule.AnyAction,
+  RuntimeAndFunctionType_.AnyAction,
   "public",
   any,
   any,
@@ -390,30 +367,30 @@ export type AnyConfectPublicAction = Extract<AnyPublicAction, AnyConfect>;
  * @internal
  */
 export type RuntimeAndFunctionType<Ref_> = Ref_ extends {
-  readonly "~RuntimeAndFunctionType": infer RuntimeAndFunctionType_ extends
-    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType;
+  readonly "~RuntimeAndFunctionType": infer Pair extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType;
 }
-  ? RuntimeAndFunctionType_
+  ? Pair
   : never;
 
 /**
  * @internal
  */
-export type Runtime<Ref_> = RuntimeAndFunctionTypeModule.Runtime<
+export type Runtime<Ref_> = RuntimeAndFunctionType_.Runtime<
   RuntimeAndFunctionType<Ref_>
 >;
 
 /**
  * @internal
  */
-export type FunctionType<Ref_> = RuntimeAndFunctionTypeModule.FunctionType<
+export type FunctionType<Ref_> = RuntimeAndFunctionType_.FunctionType<
   RuntimeAndFunctionType<Ref_>
 >;
 
 /**
  * @internal
  */
-export type Visibility<Ref_> = Ref_ extends {
+export type FunctionVisibility<Ref_> = Ref_ extends {
   readonly "~FunctionVisibility": infer FunctionVisibility_;
 }
   ? FunctionVisibility_
@@ -499,7 +476,7 @@ export type Error<Ref_> = Ref_ extends { readonly "~Error": infer Error_ }
  */
 export type FunctionReference<Ref_ extends Any> = ConvexFunctionReference<
   FunctionType<Ref_>,
-  Visibility<Ref_>
+  FunctionVisibility<Ref_>
 >;
 
 /**
@@ -515,7 +492,7 @@ export type FromFunctionSpec<
 > = FromFunctionSpecHelper<
   FunctionSpec_,
   FunctionSpec.RuntimeAndFunctionType<FunctionSpec_>,
-  FunctionSpec.Visibility<FunctionSpec_>,
+  FunctionSpec.FunctionVisibility<FunctionSpec_>,
   FunctionSpec.ArgsFields<FunctionSpec_>,
   FunctionSpec.Args<FunctionSpec_>,
   FunctionSpec.Returns<FunctionSpec_>,
@@ -524,9 +501,8 @@ export type FromFunctionSpec<
 
 type FromFunctionSpecHelper<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
-  RuntimeAndFunctionType_ extends
-    RuntimeAndFunctionTypeModule.RuntimeAndFunctionType,
-  FunctionVisibility_ extends FunctionVisibility,
+  Pair extends RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   Args_ extends DefaultFunctionArgs,
   Returns_,
@@ -537,7 +513,7 @@ type FromFunctionSpecHelper<
     FunctionProvenance.AnyConvex
   >
     ? ConvexRef<
-        RuntimeAndFunctionType_,
+        Pair,
         FunctionVisibility_,
         Args_ extends DefaultFunctionArgs ? Args_ : never,
         Returns_,
@@ -548,20 +524,14 @@ type FromFunctionSpecHelper<
           FunctionProvenance.AnyConfect
         >
       ? ConfectRefWithTypes<
-          RuntimeAndFunctionType_,
+          Pair,
           FunctionVisibility_,
           ArgsFields_,
           Args_,
           Returns_,
           Error_
         >
-      : Ref<
-          RuntimeAndFunctionType_,
-          FunctionVisibility_,
-          Args_,
-          Returns_,
-          Error_
-        >;
+      : Ref<Pair, FunctionVisibility_, Args_, Returns_, Error_>;
 
 /**
  * Builds a leaf in the generated ref tree. Pass the corresponding `refs.public`

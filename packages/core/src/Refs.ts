@@ -73,7 +73,7 @@ type FunctionSpecMatchesPredicate<
 > =
   Ref.Ref<
     FunctionSpec.RuntimeAndFunctionType<FunctionSpec_>,
-    FunctionSpec.Visibility<FunctionSpec_>,
+    FunctionSpec.FunctionVisibility<FunctionSpec_>,
     any,
     any,
     any

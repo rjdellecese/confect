@@ -476,7 +476,7 @@ layer(NodeServices.layer)("assembledSpec", (test) => {
     readonly functions: ReadonlyArray<{
       readonly name: string;
       readonly runtimeAndFunctionType: FunctionSpec.RuntimeAndFunctionType<FunctionSpec.AnyWithProps>;
-      readonly visibility: FunctionSpec.Visibility<FunctionSpec.AnyWithProps>;
+      readonly visibility: FunctionSpec.FunctionVisibility<FunctionSpec.AnyWithProps>;
     }>;
   }
 

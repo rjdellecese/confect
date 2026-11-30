@@ -57,19 +57,19 @@ type ConfectRegisteredFunction<
     DefaultFunctionArgs
     ? FunctionSpec.FunctionType<FunctionSpec_> extends "query"
       ? RegisteredQuery<
-          FunctionSpec.Visibility<FunctionSpec_>,
+          FunctionSpec.FunctionVisibility<FunctionSpec_>,
           Args_,
           Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
         >
       : FunctionSpec.FunctionType<FunctionSpec_> extends "mutation"
         ? RegisteredMutation<
-            FunctionSpec.Visibility<FunctionSpec_>,
+            FunctionSpec.FunctionVisibility<FunctionSpec_>,
             Args_,
             Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
           >
         : FunctionSpec.FunctionType<FunctionSpec_> extends "action"
           ? RegisteredAction<
-              FunctionSpec.Visibility<FunctionSpec_>,
+              FunctionSpec.FunctionVisibility<FunctionSpec_>,
               Args_,
               Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
             >
@@ -82,21 +82,25 @@ type ConfectRegisteredFunction<
 export type ConvexRegisteredFunction<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
 > = FunctionSpec_ extends FunctionSpec.AnyWithProps
-  ? FunctionSpec.Provenance<FunctionSpec_> extends FunctionProvenance.Convex<
+  ? FunctionSpec.FunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
       infer Args_ extends DefaultFunctionArgs,
       infer Returns_
     >
     ? FunctionSpec.FunctionType<FunctionSpec_> extends "query"
-      ? RegisteredQuery<FunctionSpec.Visibility<FunctionSpec_>, Args_, Returns_>
+      ? RegisteredQuery<
+          FunctionSpec.FunctionVisibility<FunctionSpec_>,
+          Args_,
+          Returns_
+        >
       : FunctionSpec.FunctionType<FunctionSpec_> extends "mutation"
         ? RegisteredMutation<
-            FunctionSpec.Visibility<FunctionSpec_>,
+            FunctionSpec.FunctionVisibility<FunctionSpec_>,
             Args_,
             Returns_
           >
         : FunctionSpec.FunctionType<FunctionSpec_> extends "action"
           ? RegisteredAction<
-              FunctionSpec.Visibility<FunctionSpec_>,
+              FunctionSpec.FunctionVisibility<FunctionSpec_>,
               Args_,
               Returns_
             >

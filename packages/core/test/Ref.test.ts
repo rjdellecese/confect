@@ -37,7 +37,9 @@ describe("make", () => {
     >().toEqualTypeOf<RuntimeAndFunctionType.NodeAction>();
     expectTypeOf<Ref.Runtime<typeof send>>().toEqualTypeOf<"Node">();
     expectTypeOf<Ref.FunctionType<typeof send>>().toEqualTypeOf<"action">();
-    expectTypeOf<Ref.Visibility<typeof send>>().toEqualTypeOf<"internal">();
+    expectTypeOf<
+      Ref.FunctionVisibility<typeof send>
+    >().toEqualTypeOf<"internal">();
   });
 
   test("preserves inline client inference for omitted query arguments", () => {
@@ -798,13 +800,13 @@ describe("paginated queries", () => {
 
     test("constructs visibility through the shared Ref parameter", () => {
       expectTypeOf<
-        Ref.Visibility<Ref.AnyPaginatedQuery>
+        Ref.FunctionVisibility<Ref.AnyPaginatedQuery>
       >().toEqualTypeOf<FunctionVisibility>();
       expectTypeOf<
-        Ref.Visibility<Ref.AnyPublicPaginatedQuery>
+        Ref.FunctionVisibility<Ref.AnyPublicPaginatedQuery>
       >().toEqualTypeOf<"public">();
       expectTypeOf<
-        Ref.Visibility<Ref.AnyConfectPublicPaginatedQuery>
+        Ref.FunctionVisibility<Ref.AnyConfectPublicPaginatedQuery>
       >().toEqualTypeOf<"public">();
       expectTypeOf<Ref.AnyPublicPaginatedQuery>().toExtend<Ref.AnyPublicQuery>();
       expectTypeOf<Ref.AnyPublicPaginatedQuery>().not.toExtend<Ref.AnyInternal>();

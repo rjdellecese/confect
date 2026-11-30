@@ -28,9 +28,11 @@ it("projects the execution, visibility, and provenance of a spec", () => {
     returns: () => Schema.Void,
   });
   type Spec = typeof send;
-  expectTypeOf<FunctionSpec.Visibility<Spec>>().toEqualTypeOf<"internal">();
   expectTypeOf<
-    FunctionSpec.Provenance<Spec>["_tag"]
+    FunctionSpec.FunctionVisibility<Spec>
+  >().toEqualTypeOf<"internal">();
+  expectTypeOf<
+    FunctionSpec.FunctionProvenance<Spec>["_tag"]
   >().toEqualTypeOf<"Confect">();
   expectTypeOf<FunctionSpec.RuntimeAndFunctionType<Spec>>().toEqualTypeOf<{
     readonly runtime: "Node";
