@@ -148,9 +148,7 @@ type ConfectHeader<Fields extends ArgsFields, Kind extends ConfectKind> = Pick<
 
 const withArgsFields = <Fields extends ArgsFields, Kind extends ConfectKind>(
   kind: Kind,
-) =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The spec carries its exact argument fields at the type level without building the schema to populate a runtime property.
-  ({ _tag: "Confect", kind }) as ConfectHeader<Fields, Kind>;
+) => ({ _tag: "Confect", kind }) as ConfectHeader<Fields, Kind>;
 
 /**
  * Build a `Confect` provenance from lazy args-fields and schema thunks. `args`,
@@ -305,5 +303,4 @@ export const ConfectPaginated = <
  * @internal
  */
 export const Convex = <Args extends DefaultFunctionArgs, Returns>() =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Native specs carry Args and Returns as phantom fields, without adding observable runtime properties.
   ({ _tag: "Convex" }) as Convex<Args, Returns>;

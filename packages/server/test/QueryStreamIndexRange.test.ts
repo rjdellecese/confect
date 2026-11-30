@@ -175,7 +175,6 @@ describe("QueryStreamIndexRange.apply", () => {
   }
 
   const recordingBuilder = () =>
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The Convex IndexRange returned by this builder carries a private marker; the recording fixture must expose the same public chaining contract.
     new RecordingBuilder() as RecordingBuilder &
       ConvexIndexRangeBuilder<GenericDocument, Array<string>>;
 

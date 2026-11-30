@@ -331,7 +331,6 @@ export const match: {
       Success: (success) => options.onSuccess(success.value),
       Failure: (failure) => {
         if (Predicate.hasProperty(options, "onFailure")) {
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- match excludes Z when E is never: only a Failure can invoke onFailure, and its error must be an E.
           return options.onFailure(failure.error) as MatchReturns<E, X, Y, Z>;
         }
         throw new Error(

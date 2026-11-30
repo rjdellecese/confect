@@ -464,9 +464,7 @@ export type OptionalArgs<Ref_ extends Any> = keyof Args<Ref_> extends never
  */
 export const argsOrEmpty = <Ref_ extends Any>(
   args: OptionalArgs<Ref_> | [...OptionalArgs<Ref_>, options?: unknown],
-): Args<Ref_> =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- OptionalArgs only permits omission for a ref with no argument keys.
-  (args[0] ?? {}) as Args<Ref_>;
+): Args<Ref_> => (args[0] ?? {}) as Args<Ref_>;
 
 /**
  * @internal
@@ -619,7 +617,6 @@ export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
     }),
     Match.exhaustive,
   );
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Generated refs carry the spec's exact call signature and visibility as phantom fields.
   return built as FromFunctionSpec<FunctionSpec_>;
 };
 
@@ -695,10 +692,7 @@ export const decodeReturns = <Ref_ extends Any>(
     Match.tag("Confect", (confectRef) =>
       Schema.decodeUnknownEffect(confectRef.returns)(returns),
     ),
-    Match.tag("Convex", () =>
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Plain Convex refs use the registered function's return type and deliberately have no decoder.
-      Effect.succeed(returns as Returns<Ref_>),
-    ),
+    Match.tag("Convex", () => Effect.succeed(returns as Returns<Ref_>)),
     Match.exhaustive,
   );
 
@@ -737,7 +731,6 @@ export const decodeArgsSync = <Ref_ extends Any>(
           Schema.Codec<Args<Ref_>, DefaultFunctionArgs>
         >(confectRef.args)(encodedArgs),
       ),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Plain Convex arguments pass through unchanged; the native ref supplies their type.
     Convex: () => encodedArgs as Args<Ref_>,
   })(ref);
 
@@ -769,7 +762,6 @@ export const decodeReturnsSync = <Ref_ extends Any>(
       Result.getOrThrow(
         Schema.decodeUnknownResult(confectRef.returns)(encodedReturns),
       ),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- As in decodeReturns, a native ref describes the response but carries no runtime codec.
     Convex: () => encodedReturns as Returns<Ref_>,
   })(ref);
 
@@ -822,7 +814,6 @@ const errorSchemaOf = <R extends Any>(
         return Option.none();
       }
       const union = schemas.length === 1 ? schemas[0] : Schema.Union(schemas);
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Ref.make derives Error<R> from these same function and middleware declarations.
       return Option.some(union as Schema.Codec<Error<R>, any>);
     }),
     Match.tag("Convex", () => Option.none()),
@@ -935,7 +926,6 @@ export const decodePaginationPageSync = <Ref_ extends AnyPublicPaginatedQuery>(
       Result.getOrThrow(
         Schema.decodeUnknownResult(paginatedKind(confectRef).page)(encodedPage),
       ),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Native refs keep the page returned by Convex; they carry no runtime codec.
     Convex: () => encodedPage as Returns<Ref_>["page"],
   })(ref);
 

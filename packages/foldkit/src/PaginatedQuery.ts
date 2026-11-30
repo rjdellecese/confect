@@ -777,7 +777,6 @@ export const make = <Query extends Ref.AnyConfectPublicPaginatedQuery>(
     ...("error" in ref && ref.error !== undefined ? [ref.error] : []),
     ...MiddlewareSpec.errorSchemas(ref.middlewareSpecs),
   ];
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The public Error<Query> includes FunctionError exactly when the ref or its middleware contributes an error codec below.
   const errorSchema = Schema.Union([
     PaginationError.InvalidCursor,
     Client.WebSocketClientError,
@@ -874,7 +873,6 @@ export const make = <Query extends Ref.AnyConfectPublicPaginatedQuery>(
         ([args, options]) => initialState(state.generation + 1, args, options),
       ),
       Match.orElse(([options]) =>
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Only refs with no user fields expose init(idle, options).
         initialState(state.generation + 1, {} as UserArgs<Query>, options),
       ),
     );
@@ -906,13 +904,11 @@ export const make = <Query extends Ref.AnyConfectPublicPaginatedQuery>(
               Match.when(true, () =>
                 initialState(
                   generation,
-                  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- For refs with user fields this argument is user args.
                   provided as UserArgs<Query>,
                   state.options,
                 ),
               ),
               Match.when(false, () =>
-                // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- For refs without user fields this argument is options.
                 initialState(generation, state.args, provided as Options),
               ),
               Match.exhaustive,

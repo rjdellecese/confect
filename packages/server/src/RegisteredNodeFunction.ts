@@ -38,7 +38,6 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
 ): RegisteredFunctions.RegisteredFunctionsForGroupSpec<Group> => {
   const { functionRegistryItems, middlewareRegistryItems } =
     GroupRegistry.make(groupLayer);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Generated Node exports keep each declared action's own signature; walking the finalized registry preserves its keys without retaining their literal types.
   return mapLeaves<FunctionRegistryItem.AnyWithProps, RegisteredFunction.Any>(
     functionRegistryItems,
     FunctionRegistryItem.isFunctionRegistryItem,

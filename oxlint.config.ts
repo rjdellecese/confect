@@ -84,6 +84,7 @@ export default {
     "no-underscore-dangle": "off",
     "unicorn/no-array-sort": "off",
     "typescript/consistent-return": "off",
+    "typescript/no-unsafe-type-assertion": "off",
     "typescript/no-empty-object-type": [
       "error",
       { allowInterfaces: "with-single-extends" },

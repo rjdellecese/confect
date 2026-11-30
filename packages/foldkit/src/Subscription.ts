@@ -26,7 +26,6 @@ export type Error<Query extends Ref.AnyConfectPublicQuery> =
 const paginatedError = <Query extends Ref.AnyConfectPublicPaginatedQuery>(
   error: Error<Query>,
 ): PaginatedQuery.Error<Query> =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The public settlement type excludes FunctionError for refs with no declared errors; only a decoded ref error reaches that variant.
   Match.value(error).pipe(
     Match.when(Schema.isSchemaError, (schemaError) => schemaError),
     Match.when(Match.instanceOf(Client.WebSocketClientError), (clientError) =>
@@ -226,8 +225,7 @@ export const reactiveQuery =
       modelToDependencies: (model) => ({
         args:
           modelToArgs === undefined
-            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ArgsConfig requires an extractor for every ref with argument fields, so the default is always an empty record.
-              Option.some({} as Ref.Args<Query>)
+            ? Option.some({} as Ref.Args<Query>)
             : modelToArgs(model),
       }),
       dependenciesToStream: ({ args }) =>

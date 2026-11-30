@@ -300,7 +300,6 @@ function makeDefinition<
   const fields: Fields = ref.args.fields;
   const execute = (args: FoldkitArgs | undefined) =>
     runWithArgs(
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Foldkit supplies undefined only for empty fields; Confect exposes that case as an optional argument tuple.
       ...((args === undefined ? [] : [args]) as Ref.OptionalArgs<Ref_>),
     );
 
@@ -326,7 +325,6 @@ function makeDefinition<
     ),
     Match.exhaustive,
   );
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Foldkit's definition uses the ref's fields; Confect additionally exposes the matching optional call signature for argument-free refs.
   return definition as Definition<Name, Ref_, SuccessMessage | ErrorMessage>;
 }
 

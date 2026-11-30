@@ -810,10 +810,8 @@ const makeLeaf = <
         Document.decode(reflection.table)(encoded),
         (doc) =>
           new Element({
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fromReflection exposes a caller-selected Doc; the retained table codec has decoded it but erases its output type.
             doc: Option.some(doc as Doc),
             keyValues: QueryStreamKeyValues.extract(
-              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The budget service yields unknown; this encoded row has already passed the table's document decoder.
               encoded as Record.ReadonlyRecord<string, unknown>,
               keyPaths,
             ),

@@ -108,7 +108,6 @@ export const compileTableSchema = <TableSchema extends Schema.Codec<any, any>>(
     Match.orElse(() => Effect.fail(TopLevelMustBeObjectOrUnionError.make())),
     Effect.runSync,
   );
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The validated AST determines the table's exact validator; the walker only exposes GenericValidator.
   return validator as TableSchemaToTableValidator<TableSchema>;
 };
 
@@ -289,7 +288,6 @@ type OptionalValueToValidator<Vl> = [Vl] extends [
 export const compileSchema = <T, E>(
   schema: Schema.Codec<T, E>,
 ): ValueToValidator<E> =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ValueToValidator retains the codec's exact encoded type, which the runtime AST walker erases.
   Effect.runSync(compileAst(schema.ast)) as ValueToValidator<E>;
 
 /**

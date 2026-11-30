@@ -47,6 +47,5 @@ export const tableName = <TableName extends string>(
   if (typeof name !== "string") {
     return Option.none();
   }
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- GenericId records the table literal in the annotation, while the unparameterized AST retains only its runtime string.
   return Option.some(name as TableName);
 };

@@ -531,7 +531,6 @@ export function withName<const Name_ extends string, Group extends Any>(
  */
 export function withName(name: string, group: Any): AnyWithProps {
   validateConfectFunctionIdentifier(name);
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- withName accepts the opaque group brand; the runtime fields come from make or makeNode even when the caller erased their types.
   const group_ = group as AnyWithProps;
 
   if (group_.name === name) {

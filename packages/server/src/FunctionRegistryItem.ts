@@ -83,7 +83,6 @@ export const make = ({
     Match.tag("Convex", (): AnyWithProps =>
       Object.assign(new FunctionRegistryItemProto(), {
         _tag: "Convex" as const,
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- FunctionImpl.make pairs the native handler with its Convex spec; narrowing provenance cannot narrow the separately stored handler.
         handler: handler as Handler.AnyConvexProvenance,
       }),
     ),
@@ -97,7 +96,6 @@ export const make = ({
           ...groupMiddlewareAttachments,
           ...functionSpec.middlewareAttachments,
         ],
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- FunctionImpl.make pairs this Effect handler with its Confect spec; narrowing provenance cannot narrow the separately stored handler.
         handler: handler as Handler.AnyConfectProvenance,
       });
 

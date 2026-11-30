@@ -27,7 +27,7 @@ interface IndexDefinitions {
  * @internal
  */
 export const indexDefinitions = (table: AnyWithProps): IndexDefinitions =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- makeBound stores IndexDefinitions unchanged; the public properties model Convex's implicit tiebreaker and filter-field unions instead.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- makeBound stores IndexDefinitions unchanged; the public properties model Convex's implicit tiebreaker and filter-field unions instead.
   table as unknown as IndexDefinitions;
 
 /**
@@ -466,7 +466,7 @@ const makeBound = <
     SystemFields.extendWithSystemFields(tableName, bound.Fields),
   );
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- The installed codecs are real; Convex's modeled indexes and ~TableValidator witness describe types, not additional runtime data.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- The installed codecs are real; Convex's modeled indexes and ~TableValidator witness describe types, not additional runtime data.
   return bound as unknown as Table<
     Name_,
     TableSchema_,
@@ -558,7 +558,7 @@ const makeUnnamed = <
       },
     });
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- Deployment metadata models Convex's implicit tiebreaker and filter-field unions, and ~TableValidator has no runtime value.
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- Deployment metadata models Convex's implicit tiebreaker and filter-field unions, and ~TableValidator has no runtime value.
   return Object.assign(bind, {
     [TypeId]: TypeId,
     indexes: state.indexes,

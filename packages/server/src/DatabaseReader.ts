@@ -151,7 +151,6 @@ export interface NativeReader<Model extends GenericDataModel> {
 export const make = <Model extends GenericDataModel>(
   convexDatabaseReader: GenericDatabaseReader<Model>,
 ): NativeReader<Model> =>
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The reader's public result distributes over matching table handles and exposes only indexes shared by a union; the native builder cannot express that conditional return.
   ({
     table: (table) => {
       const reader: BaseDatabaseReader<any> = Record.has<string, unknown>(
@@ -222,6 +221,5 @@ export const layer = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
 ) =>
   Layer.succeed(
     DatabaseReader<DatabaseSchema_>(),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The generated service uses this exact schema's model; rebuilding table types from the native reader loses the schema's named document identities.
     make(convexDatabaseReader) as DatabaseReaderService<DatabaseSchema_>,
   );

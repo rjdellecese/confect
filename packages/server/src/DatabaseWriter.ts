@@ -285,7 +285,6 @@ export const make = <Model extends GenericDataModel>(
     };
   };
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The generated writer distributes over table handles and derives document types from each one's codec; the native table implementation shares one runtime body.
   return {
     table,
   } as DatabaseWriterService<DatabaseSchema.FromConvexDataModel<Model>>;

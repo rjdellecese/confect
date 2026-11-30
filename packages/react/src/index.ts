@@ -188,10 +188,7 @@ export const useQuery = <Query extends Ref.AnyPublicQuery>(
   const skipped = args === "skip";
   const wire = skipped
     ? undefined
-    : toWireArgs(
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- UseQueryArgs permits omission only for an argument-free query; "skip" never reaches the encoder.
-        Ref.encodeArgsSync(ref, (args ?? {}) as Ref.Args<Query>),
-      );
+    : toWireArgs(Ref.encodeArgsSync(ref, (args ?? {}) as Ref.Args<Query>));
   const key =
     wire === undefined
       ? undefined
@@ -281,8 +278,7 @@ type UseConvexPaginatedQueryInternal = (
 // breaking React's hook-order invariant.
 const useConvexPaginatedQueryInternal =
   "usePaginatedQueryInternal" in ConvexReact
-    ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Convex 1.36+ exposes this non-throwing hook only at runtime. The version and function checks guard the public Failure contract.
-      (ConvexReact.usePaginatedQueryInternal as
+    ? (ConvexReact.usePaginatedQueryInternal as
         | UseConvexPaginatedQueryInternal
         | undefined)
     : undefined;
@@ -407,7 +403,6 @@ export const usePaginatedQuery = <Query extends Ref.AnyPublicPaginatedQuery>(
   const { status, loadMore } = convexResult;
   const error = status === "Error" ? convexResult.error : undefined;
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- The hook promises no Failure for an infallible ref. Only a successfully decoded declared error constructs that variant below.
   return useMemo(
     (): PaginatedQueryResult.Variants<
       PaginatedQueryItem<Query>,
@@ -683,7 +678,6 @@ export const useStreamPaginatedQuery = <
     [encodedItems, decodeItem],
   );
 
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Stream pagination shares the public conditional result: a Failure requires a successfully decoded declared error.
   return useMemo((): PaginatedQueryResult.Variants<
     PaginatedQueryItem<Query>,
     Ref.Error<Query>
@@ -936,7 +930,6 @@ const invoke = <Ref_ extends Ref.Any>(
       Effect.result,
     ),
   );
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- InvokeReturn promises a raw value for infallible refs and a Result for refs with a declared error; the runtime schema check selects that branch.
   return exitPromise.then((exit) => {
     if (Exit.isSuccess(exit)) {
       return Ref.hasErrorSchema(ref)

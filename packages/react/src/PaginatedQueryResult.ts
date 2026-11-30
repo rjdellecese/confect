@@ -554,7 +554,6 @@ export const match: {
       Exhausted: (exhausted_) => options.onExhausted(exhausted_.results),
       Failure: (failure_) => {
         if (Predicate.hasProperty(options, "onFailure")) {
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- match excludes Z when E is never: only a Failure can invoke onFailure, and its error must be an E.
           return options.onFailure(
             failure_.error,
             failure_.results,
