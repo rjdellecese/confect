@@ -154,7 +154,7 @@ export type ActionServices<
 export type ConfectProvenanceQuery<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.AnyQuery>,
+    FunctionSpec.AnyWithRuntimeAndFunctionType<RuntimeAndFunctionType.AnyQuery>,
   R = never,
 > = Base<FunctionSpec_, QueryServices<DatabaseSchema_> | R>;
 
@@ -164,7 +164,7 @@ export type ConfectProvenanceQuery<
 export type ConfectProvenanceMutation<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.AnyMutation>,
+    FunctionSpec.AnyWithRuntimeAndFunctionType<RuntimeAndFunctionType.AnyMutation>,
   R = never,
 > = Base<FunctionSpec_, MutationServices<DatabaseSchema_> | R>;
 
@@ -174,7 +174,7 @@ export type ConfectProvenanceMutation<
 export type ConvexRuntimeAction<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.AnyAction>,
+    FunctionSpec.AnyWithRuntimeAndFunctionType<RuntimeAndFunctionType.AnyAction>,
   R = never,
 > = Base<FunctionSpec_, ActionServices<DatabaseSchema_> | R>;
 
@@ -184,7 +184,7 @@ export type ConvexRuntimeAction<
 export type NodeRuntimeAction<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.NodeAction>,
+    FunctionSpec.AnyWithRuntimeAndFunctionType<RuntimeAndFunctionType.NodeAction>,
   R = never,
 > = Base<
   FunctionSpec_,

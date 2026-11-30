@@ -215,7 +215,7 @@ export interface AnyWithPropsWithRuntime<
 /**
  * @internal
  */
-export interface AnyWithPropsWithFunctionType<
+export interface AnyWithRuntimeAndFunctionType<
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
 > extends FunctionSpec<
   RuntimeAndFunctionType_,
@@ -452,7 +452,7 @@ export type WithFunctionProvenance<
 /**
  * @internal
  */
-export type WithoutName<
+export type ExcludeName<
   FunctionSpec_ extends AnyWithProps,
   Name_ extends Name<FunctionSpec_>,
 > = Exclude<FunctionSpec_, { readonly name: Name_ }>;

@@ -22,6 +22,20 @@ describe("isFunctionSpec", () => {
   });
 });
 
+it("excludes only the function with the specified name", () => {
+  const get = FunctionSpec.publicQuery({
+    name: "get",
+    returns: () => Schema.String,
+  });
+  const set = FunctionSpec.publicMutation({
+    name: "set",
+    returns: () => Schema.Null,
+  });
+  expectTypeOf<
+    FunctionSpec.ExcludeName<typeof get | typeof set, "get">
+  >().toEqualTypeOf<typeof set>();
+});
+
 describe("make", () => {
   it("defaults omitted args to an empty field map", () => {
     const spec = FunctionSpec.publicQuery({

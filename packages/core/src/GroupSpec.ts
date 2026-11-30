@@ -232,7 +232,7 @@ export type GroupNames<Group extends AnyWithProps> = [Groups<Group>] extends [
  */
 export type WithName<
   Group extends AnyWithProps,
-  Name_ extends Name<Group>,
+  Name_ extends string,
 > = Extract<Group, { readonly name: Name_ }>;
 
 /**
