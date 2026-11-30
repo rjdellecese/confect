@@ -166,6 +166,10 @@ export interface FunctionSpec<
 }
 
 /**
+ * The bound for a type parameter that accepts any function spec. It carries
+ * identity only; read a spec's fields through the type helpers in this module,
+ * such as {@link Name} and {@link Args}.
+ *
  * @internal
  */
 export interface Any {
@@ -173,6 +177,10 @@ export interface Any {
 }
 
 /**
+ * A function spec with its type parameters erased and its runtime fields
+ * readable. Implementations annotate values with it; type parameters are
+ * bounded by {@link Any} instead.
+ *
  * @internal
  */
 export interface AnyWithProps extends Props<
@@ -247,106 +255,143 @@ export interface AnyWithPropsWithFunctionProvenance<
 /**
  * @internal
  */
-export type GetRuntimeAndFunctionType<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_["runtimeAndFunctionType"];
+export type GetRuntimeAndFunctionType<FunctionSpec_ extends Any> =
+  FunctionSpec_ extends Props<
+    infer RuntimeAndFunctionType_,
+    infer _FunctionVisibility,
+    infer _Name,
+    infer _FunctionProvenance,
+    infer _MiddlewareSpecs
+  >
+    ? RuntimeAndFunctionType_
+    : never;
 
 /**
  * @internal
  */
-export type GetFunctionVisibility<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_["functionVisibility"];
+export type GetFunctionVisibility<FunctionSpec_ extends Any> =
+  FunctionSpec_ extends Props<
+    infer _RuntimeAndFunctionType,
+    infer FunctionVisibility_,
+    infer _Name,
+    infer _FunctionProvenance,
+    infer _MiddlewareSpecs
+  >
+    ? FunctionVisibility_
+    : never;
 
 /**
  * @internal
  */
-export type GetFunctionProvenance<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_["functionProvenance"];
+export type GetFunctionProvenance<FunctionSpec_ extends Any> =
+  FunctionSpec_ extends Props<
+    infer _RuntimeAndFunctionType,
+    infer _FunctionVisibility,
+    infer _Name,
+    infer FunctionProvenance_,
+    infer _MiddlewareSpecs
+  >
+    ? FunctionProvenance_
+    : never;
 
 /**
  * @internal
  */
-export type Name<FunctionSpec_ extends AnyWithProps> = FunctionSpec_["name"];
+export type Name<FunctionSpec_ extends Any> =
+  FunctionSpec_ extends Props<
+    infer _RuntimeAndFunctionType,
+    infer _FunctionVisibility,
+    infer Name_,
+    infer _FunctionProvenance,
+    infer _MiddlewareSpecs
+  >
+    ? Name_
+    : never;
 
 /**
  * @internal
  */
-export type MiddlewareSpecs<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_["middlewareSpecs"][number];
+export type MiddlewareSpecs<FunctionSpec_ extends Any> =
+  FunctionSpec_ extends Props<
+    infer _RuntimeAndFunctionType,
+    infer _FunctionVisibility,
+    infer _Name,
+    infer _FunctionProvenance,
+    infer MiddlewareSpecs_
+  >
+    ? MiddlewareSpecs_
+    : never;
 
 /**
  * The field map declared by a Confect-provenance spec.
  *
  * @internal
  */
-export type ArgsFields<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_ extends {
-    readonly functionProvenance: {
-      readonly _tag: "Confect";
-      readonly "~ArgsFields": infer ArgsFields_ extends
-        FunctionProvenance.ArgsFields;
-    };
-  }
-    ? ArgsFields_
-    : FunctionSpec_ extends {
-          readonly functionProvenance: { readonly _tag: "Confect" };
-        }
-      ? FunctionProvenance.ArgsFields
-      : never;
+export type ArgsFields<FunctionSpec_ extends Any> = FunctionSpec_ extends {
+  readonly functionProvenance: {
+    readonly _tag: "Confect";
+    readonly "~ArgsFields": infer ArgsFields_ extends
+      FunctionProvenance.ArgsFields;
+  };
+}
+  ? ArgsFields_
+  : FunctionSpec_ extends {
+        readonly functionProvenance: { readonly _tag: "Confect" };
+      }
+    ? FunctionProvenance.ArgsFields
+    : never;
 
 /**
  * The args schema assembled from a Confect-provenance spec's field map.
  *
  * @internal
  */
-export type ArgsSchema<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_ extends {
-    readonly functionProvenance: {
-      readonly _tag: "Confect";
-      readonly "~ArgsFields": infer ArgsFields_ extends
-        FunctionProvenance.ArgsFields;
-    };
-  }
-    ? Schema.Struct<ArgsFields_>
-    : FunctionSpec_ extends {
-          readonly functionProvenance: {
-            readonly _tag: "Confect";
-            readonly args: infer ArgsSchema_ extends
-              FunctionProvenance.AnyArgsSchema;
-          };
-        }
-      ? ArgsSchema_
-      : never;
-
-/**
- * @internal
- */
-export type ReturnsSchema<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_ extends {
-    readonly functionProvenance: {
-      readonly _tag: "Confect";
-      readonly returns: infer ReturnsSchema_ extends Schema.Codec<any, any>;
-    };
-  }
-    ? ReturnsSchema_
+export type ArgsSchema<FunctionSpec_ extends Any> = FunctionSpec_ extends {
+  readonly functionProvenance: {
+    readonly _tag: "Confect";
+    readonly "~ArgsFields": infer ArgsFields_ extends
+      FunctionProvenance.ArgsFields;
+  };
+}
+  ? Schema.Struct<ArgsFields_>
+  : FunctionSpec_ extends {
+        readonly functionProvenance: {
+          readonly _tag: "Confect";
+          readonly args: infer ArgsSchema_ extends
+            FunctionProvenance.AnyArgsSchema;
+        };
+      }
+    ? ArgsSchema_
     : never;
 
 /**
  * @internal
  */
-export type ErrorSchema<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_ extends {
-    readonly functionProvenance: {
-      readonly _tag: "Confect";
-      readonly error?: infer ErrorSchema_;
-    };
-  }
-    ? Extract<ErrorSchema_, Schema.Codec<any, any>>
-    : never;
+export type ReturnsSchema<FunctionSpec_ extends Any> = FunctionSpec_ extends {
+  readonly functionProvenance: {
+    readonly _tag: "Confect";
+    readonly returns: infer ReturnsSchema_ extends Schema.Codec<any, any>;
+  };
+}
+  ? ReturnsSchema_
+  : never;
 
 /**
  * @internal
  */
-export type Args<FunctionSpec_ extends AnyWithProps> = FunctionSpec_ extends {
+export type ErrorSchema<FunctionSpec_ extends Any> = FunctionSpec_ extends {
+  readonly functionProvenance: {
+    readonly _tag: "Confect";
+    readonly error?: infer ErrorSchema_;
+  };
+}
+  ? Extract<ErrorSchema_, Schema.Codec<any, any>>
+  : never;
+
+/**
+ * @internal
+ */
+export type Args<FunctionSpec_ extends Any> = FunctionSpec_ extends {
   readonly functionProvenance: { readonly _tag: "Confect" };
 }
   ? ArgsSchema<FunctionSpec_>["Type"]
@@ -360,73 +405,70 @@ export type Args<FunctionSpec_ extends AnyWithProps> = FunctionSpec_ extends {
 /**
  * @internal
  */
-export type Returns<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_ extends {
-    readonly functionProvenance: { readonly _tag: "Confect" };
-  }
-    ? ReturnsSchema<FunctionSpec_>["Type"]
-    : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
-          DefaultFunctionArgs,
-          infer Returns_
-        >
-      ? Awaited<Returns_>
-      : never;
+export type Returns<FunctionSpec_ extends Any> = FunctionSpec_ extends {
+  readonly functionProvenance: { readonly _tag: "Confect" };
+}
+  ? ReturnsSchema<FunctionSpec_>["Type"]
+  : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+        DefaultFunctionArgs,
+        infer Returns_
+      >
+    ? Awaited<Returns_>
+    : never;
 
 /**
  * @internal
  */
-export type EncodedArgs<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_ extends {
-    readonly functionProvenance: { readonly _tag: "Confect" };
-  }
-    ? ArgsSchema<FunctionSpec_>["Encoded"]
-    : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
-          infer Args_,
-          any
-        >
-      ? Args_
-      : never;
+export type EncodedArgs<FunctionSpec_ extends Any> = FunctionSpec_ extends {
+  readonly functionProvenance: { readonly _tag: "Confect" };
+}
+  ? ArgsSchema<FunctionSpec_>["Encoded"]
+  : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+        infer Args_,
+        any
+      >
+    ? Args_
+    : never;
 
 /**
  * @internal
  */
-export type EncodedReturns<FunctionSpec_ extends AnyWithProps> =
-  FunctionSpec_ extends {
-    readonly functionProvenance: { readonly _tag: "Confect" };
-  }
-    ? ReturnsSchema<FunctionSpec_>["Encoded"]
-    : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
-          DefaultFunctionArgs,
-          infer Returns_
-        >
-      ? Returns_
-      : never;
+export type EncodedReturns<FunctionSpec_ extends Any> = FunctionSpec_ extends {
+  readonly functionProvenance: { readonly _tag: "Confect" };
+}
+  ? ReturnsSchema<FunctionSpec_>["Encoded"]
+  : GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+        DefaultFunctionArgs,
+        infer Returns_
+      >
+    ? Returns_
+    : never;
 
 /**
  * @internal
  */
-export type Error<FunctionSpec_ extends AnyWithProps> =
+export type Error<FunctionSpec_ extends Any> =
   ErrorSchema<FunctionSpec_>["Type"];
 
 /**
  * @internal
  */
-export type EncodedError<FunctionSpec_ extends AnyWithProps> =
+export type EncodedError<FunctionSpec_ extends Any> =
   ErrorSchema<FunctionSpec_>["Encoded"];
 
 /**
  * @internal
  */
-export type WithName<
-  FunctionSpec_ extends AnyWithProps,
-  Name_ extends string,
-> = Extract<FunctionSpec_, { readonly name: Name_ }>;
+export type WithName<FunctionSpec_ extends Any, Name_ extends string> = Extract<
+  FunctionSpec_,
+  { readonly name: Name_ }
+>;
 
 /**
  * @internal
  */
 export type WithRuntimeAndFunctionType<
-  FunctionSpec_ extends AnyWithProps,
+  FunctionSpec_ extends Any,
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
 > = Extract<
   FunctionSpec_,
@@ -437,7 +479,7 @@ export type WithRuntimeAndFunctionType<
  * @internal
  */
 export type WithFunctionType<
-  FunctionSpec_ extends AnyWithProps,
+  FunctionSpec_ extends Any,
   FunctionType_ extends FunctionType,
 > = Extract<
   FunctionSpec_,
@@ -448,7 +490,7 @@ export type WithFunctionType<
  * @internal
  */
 export type WithFunctionProvenance<
-  FunctionSpec_ extends AnyWithProps,
+  FunctionSpec_ extends Any,
   FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
 > = Extract<
   FunctionSpec_,
@@ -459,7 +501,7 @@ export type WithFunctionProvenance<
  * @internal
  */
 export type WithoutName<
-  FunctionSpec_ extends AnyWithProps,
+  FunctionSpec_ extends Any,
   Name_ extends Name<FunctionSpec_>,
 > = Exclude<FunctionSpec_, { readonly name: Name_ }>;
 

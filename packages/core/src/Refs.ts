@@ -68,7 +68,7 @@ type OmitEmpty<T> = {
 };
 
 type FunctionSpecMatchesPredicate<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   Predicate extends Ref.Any,
 > =
   Ref.Ref<
@@ -82,7 +82,7 @@ type FunctionSpecMatchesPredicate<
     : false;
 
 type FilteredFunctions<
-  FunctionSpecs extends FunctionSpec.AnyWithProps,
+  FunctionSpecs extends FunctionSpec.Any,
   Predicate extends Ref.Any,
   MiddlewareError,
 > = {
@@ -90,13 +90,13 @@ type FilteredFunctions<
     Name in FunctionSpec.Name<FunctionSpecs> as FunctionSpec.WithName<
       FunctionSpecs,
       Name
-    > extends infer FunctionSpec_ extends FunctionSpec.AnyWithProps
+    > extends infer FunctionSpec_ extends FunctionSpec.Any
       ? FunctionSpecMatchesPredicate<FunctionSpec_, Predicate> extends true
         ? Name
         : never
       : never
   ]: FunctionSpec.WithName<FunctionSpecs, Name> extends infer F extends
-    FunctionSpec.AnyWithProps
+    FunctionSpec.Any
     ? Ref.FromFunctionSpec<
         F,
         F extends {

@@ -33,7 +33,7 @@ import type * as VectorSearch from "./VectorSearch";
  */
 export type Handler<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   R = never,
 > =
   FunctionSpec_ extends FunctionSpec.WithFunctionProvenance<
@@ -48,15 +48,12 @@ export type Handler<
       ? ConfectProvenanceHandler<DatabaseSchema_, FunctionSpec_, R>
       : never;
 
-type ConvexProvenanceHandler<
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionProvenance<FunctionProvenance.AnyConvex>,
-> = RegisteredFunction.ConvexRegisteredFunction<FunctionSpec_>;
+type ConvexProvenanceHandler<FunctionSpec_ extends FunctionSpec.Any> =
+  RegisteredFunction.ConvexRegisteredFunction<FunctionSpec_>;
 
 type ConfectProvenanceHandler<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionProvenance<FunctionProvenance.AnyConfect>,
+  FunctionSpec_ extends FunctionSpec.Any,
   R = never,
 > =
   FunctionSpec_ extends FunctionSpec.WithFunctionType<FunctionSpec_, "query">
@@ -153,8 +150,7 @@ export type ActionServices<
  */
 export type ConfectProvenanceQuery<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.AnyQuery>,
+  FunctionSpec_ extends FunctionSpec.Any,
   R = never,
 > = Base<FunctionSpec_, QueryServices<DatabaseSchema_> | R>;
 
@@ -163,8 +159,7 @@ export type ConfectProvenanceQuery<
  */
 export type ConfectProvenanceMutation<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.AnyMutation>,
+  FunctionSpec_ extends FunctionSpec.Any,
   R = never,
 > = Base<FunctionSpec_, MutationServices<DatabaseSchema_> | R>;
 
@@ -173,8 +168,7 @@ export type ConfectProvenanceMutation<
  */
 export type ConvexRuntimeAction<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.AnyAction>,
+  FunctionSpec_ extends FunctionSpec.Any,
   R = never,
 > = Base<FunctionSpec_, ActionServices<DatabaseSchema_> | R>;
 
@@ -183,15 +177,14 @@ export type ConvexRuntimeAction<
  */
 export type NodeRuntimeAction<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends
-    FunctionSpec.AnyWithPropsWithFunctionType<RuntimeAndFunctionType.NodeAction>,
+  FunctionSpec_ extends FunctionSpec.Any,
   R = never,
 > = Base<
   FunctionSpec_,
   ActionServices<DatabaseSchema_> | NodeServices.NodeServices | R
 >;
 
-type Base<FunctionSpec_ extends FunctionSpec.AnyWithProps, R> = (
+type Base<FunctionSpec_ extends FunctionSpec.Any, R> = (
   args: FunctionSpec.Args<FunctionSpec_>,
 ) => Effect.Effect<
   FunctionSpec.Returns<FunctionSpec_>,
@@ -219,7 +212,7 @@ export type AnyConvexProvenance = RegisteredFunction.Any;
  */
 export type WithName<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   FunctionName extends string,
   R = never,
 > = Handler<

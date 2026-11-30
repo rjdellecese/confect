@@ -526,8 +526,10 @@ export interface AttachmentError<Message extends string> {
   readonly "~@confect/core/MiddlewareSpec/AttachmentError": Message;
 }
 
-type FunctionTypeOf<FunctionSpec_ extends FunctionSpec.AnyWithProps> =
-  FunctionSpec_["runtimeAndFunctionType"]["functionType"];
+type FunctionTypeOf<FunctionSpec_ extends FunctionSpec.Any> =
+  RuntimeAndFunctionType.GetFunctionType<
+    FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+  >;
 
 type ValidationResult<Errors> = [Errors] extends [never] ? unknown : Errors;
 
@@ -539,7 +541,7 @@ type ValidationResult<Errors> = [Errors] extends [never] ? unknown : Errors;
  * @internal
  */
 export type ValidateFunction<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   MiddlewareSpec_ extends AnyMiddlewareSpec,
 > = FunctionSpec_ extends any
   ? MiddlewareSpec_ extends any
@@ -547,7 +549,7 @@ export type ValidateFunction<
         readonly functionProvenance: { readonly _tag: "Convex" };
       }
       ? FunctionTypeOf<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
-        ? AttachmentError<`Convex-provenance function "${FunctionSpec_["name"]}" cannot be covered by middleware "${Key<MiddlewareSpec_>}"—attach middleware only to groups whose matching-type functions are all Confect-provenance`>
+        ? AttachmentError<`Convex-provenance function "${FunctionSpec.Name<FunctionSpec_>}" cannot be covered by middleware "${Key<MiddlewareSpec_>}"—attach middleware only to groups whose matching-type functions are all Confect-provenance`>
         : never
       : [
             Extract<
@@ -557,8 +559,8 @@ export type ValidateFunction<
           ] extends [never]
         ? FunctionTypeOf<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
           ? never
-          : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" does not declare function type "${FunctionTypeOf<FunctionSpec_>}", the type of function "${FunctionSpec_["name"]}"`>
-        : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" is already attached to function "${FunctionSpec_["name"]}"`>
+          : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" does not declare function type "${FunctionTypeOf<FunctionSpec_>}", the type of function "${FunctionSpec.Name<FunctionSpec_>}"`>
+        : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" is already attached to function "${FunctionSpec.Name<FunctionSpec_>}"`>
     : never
   : never;
 
@@ -571,7 +573,7 @@ export type ValidateFunction<
  */
 export type ValidateAttach<
   MiddlewareSpec_ extends AnyMiddlewareSpec,
-  Functions_ extends FunctionSpec.AnyWithProps,
+  Functions_ extends FunctionSpec.Any,
   MiddlewareSpecs_ extends AnyMiddlewareSpec,
 > = [
   Extract<
@@ -590,7 +592,7 @@ export type ValidateAttach<
  * @internal
  */
 export type ValidateAddedFunction<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   MiddlewareSpecs_ extends AnyMiddlewareSpec,
 > = [MiddlewareSpecs_] extends [never]
   ? unknown
@@ -600,7 +602,7 @@ export type ValidateAddedFunction<
     >;
 
 type GroupOverlap<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   MiddlewareSpecs_ extends AnyMiddlewareSpec,
 > =
   FunctionSpec.MiddlewareSpecs<FunctionSpec_> extends infer FunctionMiddlewareSpec
@@ -612,7 +614,7 @@ type GroupOverlap<
           >,
         ] extends [never]
         ? never
-        : AttachmentError<`Middleware "${Key<FunctionMiddlewareSpec>}" is attached to both function "${FunctionSpec_["name"]}" and its group`>
+        : AttachmentError<`Middleware "${Key<FunctionMiddlewareSpec>}" is attached to both function "${FunctionSpec.Name<FunctionSpec_>}" and its group`>
       : never
     : never;
 
@@ -629,7 +631,7 @@ type GroupOverlap<
  * @internal
  */
 export type ValidateImplRequires<
-  Functions_ extends FunctionSpec.AnyWithProps,
+  Functions_ extends FunctionSpec.Any,
   GroupMiddlewareSpecs_ extends AnyMiddlewareSpec,
 > = ValidationResult<
   Functions_ extends any
@@ -642,7 +644,7 @@ export type ValidateImplRequires<
         >,
       ] extends [never]
       ? never
-      : AttachmentError<`Function "${Functions_["name"]}" has middleware requiring services that no middleware covering it provides`>
+      : AttachmentError<`Function "${FunctionSpec.Name<Functions_>}" has middleware requiring services that no middleware covering it provides`>
     : never
 >;
 

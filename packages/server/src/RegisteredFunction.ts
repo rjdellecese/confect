@@ -50,13 +50,11 @@ export type Any =
   | RegisteredMutation<FunctionVisibility, DefaultFunctionArgs, any>
   | RegisteredAction<FunctionVisibility, DefaultFunctionArgs, any>;
 
-type ConfectRegisteredFunction<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
-> =
+type ConfectRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
   FunctionSpec.EncodedArgs<FunctionSpec_> extends infer Args_ extends
     DefaultFunctionArgs
     ? RuntimeAndFunctionType.GetFunctionType<
-        FunctionSpec_["runtimeAndFunctionType"]
+        FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
       > extends "query"
       ? RegisteredQuery<
           FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -64,7 +62,7 @@ type ConfectRegisteredFunction<
           Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
         >
       : RuntimeAndFunctionType.GetFunctionType<
-            FunctionSpec_["runtimeAndFunctionType"]
+            FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
           > extends "mutation"
         ? RegisteredMutation<
             FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -72,7 +70,7 @@ type ConfectRegisteredFunction<
             Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
           >
         : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec_["runtimeAndFunctionType"]
+              FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
             > extends "action"
           ? RegisteredAction<
               FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -85,47 +83,44 @@ type ConfectRegisteredFunction<
 /**
  * @internal
  */
-export type ConvexRegisteredFunction<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
-> = FunctionSpec_ extends FunctionSpec.AnyWithProps
-  ? FunctionSpec.GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
-      infer Args_ extends DefaultFunctionArgs,
-      infer Returns_
-    >
-    ? RuntimeAndFunctionType.GetFunctionType<
-        FunctionSpec_["runtimeAndFunctionType"]
-      > extends "query"
-      ? RegisteredQuery<
-          FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
-          Args_,
-          Returns_
-        >
-      : RuntimeAndFunctionType.GetFunctionType<
-            FunctionSpec_["runtimeAndFunctionType"]
-          > extends "mutation"
-        ? RegisteredMutation<
+export type ConvexRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
+  FunctionSpec_ extends FunctionSpec.Any
+    ? FunctionSpec.GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+        infer Args_ extends DefaultFunctionArgs,
+        infer Returns_
+      >
+      ? RuntimeAndFunctionType.GetFunctionType<
+          FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+        > extends "query"
+        ? RegisteredQuery<
             FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
             Args_,
             Returns_
           >
         : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec_["runtimeAndFunctionType"]
-            > extends "action"
-          ? RegisteredAction<
+              FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+            > extends "mutation"
+          ? RegisteredMutation<
               FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
               Args_,
               Returns_
             >
-          : never
-    : never
-  : never;
+          : RuntimeAndFunctionType.GetFunctionType<
+                FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+              > extends "action"
+            ? RegisteredAction<
+                FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+                Args_,
+                Returns_
+              >
+            : never
+      : never
+    : never;
 
 /**
  * @internal
  */
-export type RegisteredFunction<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
-> =
+export type RegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
   FunctionSpec_ extends FunctionSpec.WithFunctionProvenance<
     FunctionSpec_,
     FunctionProvenance.AnyConvex

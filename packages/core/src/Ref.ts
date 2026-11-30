@@ -519,7 +519,7 @@ export type FunctionReference<Ref_ extends Any> = ConvexFunctionReference<
  * @internal
  */
 export type FromFunctionSpec<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   MiddlewareError = never,
 > = FromFunctionSpecHelper<
   FunctionSpec_,
@@ -531,7 +531,7 @@ export type FromFunctionSpec<
 >;
 
 type FromFunctionSpecHelper<
-  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.Any,
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
@@ -575,7 +575,7 @@ type FromFunctionSpecHelper<
  *
  * @internal
  */
-export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
+export function make<FunctionSpec_ extends FunctionSpec.Any>(
   /**
    * The namespace portion of a Convex function name, i.e. the part before the
    * colon. For example, for `myGroupDir/myGroupMod:myFunc` this would be
@@ -583,8 +583,13 @@ export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
    */
   convexFunctionNamespace: string,
   functionSpec: FunctionSpec_,
+  groupMiddlewareAttachments?: ReadonlyArray<MiddlewareAttachment.MiddlewareAttachment>,
+): FromFunctionSpec<FunctionSpec_>;
+export function make(
+  convexFunctionNamespace: string,
+  functionSpec: FunctionSpec.AnyWithProps,
   groupMiddlewareAttachments: ReadonlyArray<MiddlewareAttachment.MiddlewareAttachment> = [],
-): FromFunctionSpec<FunctionSpec_> => {
+): Any {
   const convexFunctionName = `${convexFunctionNamespace}:${functionSpec.name}`;
 
   const built = Match.value(functionSpec.functionProvenance).pipe(
@@ -620,8 +625,8 @@ export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
     Match.exhaustive,
   );
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Generated refs carry the spec's exact call signature and visibility as phantom fields.
-  return built as FromFunctionSpec<FunctionSpec_>;
-};
+  return built as Any;
+}
 
 /**
  * @internal

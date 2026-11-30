@@ -39,7 +39,7 @@ type RegisteredFunctionsOf<Group extends GroupSpec.AnyWithProps> = {
   ]: FunctionSpec.WithName<
     GroupSpec.Functions<Group>,
     FunctionName
-  > extends infer FunctionSpec_ extends FunctionSpec.AnyWithProps
+  > extends infer FunctionSpec_ extends FunctionSpec.Any
     ? RegisteredFunction.RegisteredFunction<FunctionSpec_>
     : never;
 };
