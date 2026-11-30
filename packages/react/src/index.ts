@@ -14,7 +14,8 @@ import type {
 } from "convex/react";
 import { getFunctionName } from "convex/server";
 import type { DefaultFunctionArgs, FunctionReference } from "convex/server";
-import { ConvexError } from "convex/values";
+import { ConvexError, convexToJson } from "convex/values";
+import type { Value } from "convex/values";
 import * as Cause from "effect/Cause";
 import * as Array from "effect/Array";
 import * as String from "effect/String";
@@ -31,7 +32,6 @@ import * as OptimisticLocalStore from "./OptimisticLocalStore";
 import * as PaginatedQueryResult from "./PaginatedQueryResult";
 import * as QueryResult from "./QueryResult";
 import * as StreamPagination from "./StreamPagination";
-import { toWireArgs } from "./internal/queryArgs";
 import type {
   PaginatedArgs as PaginatedQueryArgs,
   PaginatedItem as PaginatedQueryItem,
@@ -186,17 +186,20 @@ export const useQuery = <Query extends Ref.AnyPublicQuery>(
   const functionReference = Ref.getFunctionReference(ref);
   const args = rest[0];
   const skipped = args === "skip";
-  const wire = skipped
+  const encodedArgs = skipped
     ? undefined
-    : toWireArgs(Ref.encodeArgsSync(ref, (args ?? {}) as Ref.Args<Query>));
+    : (Ref.encodeArgsSync(ref, (args ?? {}) as Ref.Args<Query>) as Record<
+        string,
+        Value
+      >);
   const key =
-    wire === undefined
+    encodedArgs === undefined
       ? undefined
-      : encodeJson(wire.json).pipe(Result.getOrThrow);
+      : encodeJson(convexToJson(encodedArgs)).pipe(Result.getOrThrow);
   const makeRequest = (): RequestForQueries =>
-    wire === undefined
+    encodedArgs === undefined
       ? {}
-      : { query: { query: functionReference, args: wire.args } };
+      : { query: { query: functionReference, args: encodedArgs } };
   const [subscription, setSubscription] = useState(() => ({
     functionReference,
     key,
@@ -561,13 +564,14 @@ export const useStreamPaginatedQuery = <
   const functionReference = useMemo(() => Ref.getFunctionReference(ref), [ref]);
   const skipped = args === "skip";
 
-  const wire =
+  const encodedArgs =
     args === "skip"
       ? undefined
-      : toWireArgs(Ref.encodePaginatedQueryArgsSync(ref, args));
-  const encodedArgs = wire?.args;
+      : (Ref.encodePaginatedQueryArgsSync(ref, args) as Record<string, Value>);
   const encodedArgsKey =
-    wire === undefined ? "skip" : encodeJson(wire.json).pipe(Result.getOrThrow);
+    encodedArgs === undefined
+      ? "skip"
+      : encodeJson(convexToJson(encodedArgs)).pipe(Result.getOrThrow);
 
   // A change of query, args, skippedness, or page size restarts pagination
   // from scratch.

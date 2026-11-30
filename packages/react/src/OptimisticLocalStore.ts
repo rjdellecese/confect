@@ -8,7 +8,7 @@
  */
 import { Ref } from "@confect/core";
 import type { OptimisticLocalStore as ConvexOptimisticLocalStore } from "convex/browser";
-import { compareValues } from "convex/values";
+import { compareValues, convexToJson } from "convex/values";
 import type { Value } from "convex/values";
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
@@ -17,7 +17,6 @@ import * as Result from "effect/Result";
 import * as Record from "effect/Record";
 import type * as Order from "effect/Order";
 import { pipe } from "effect/Function";
-import { toWireArgs } from "./internal/queryArgs";
 import type {
   PaginatedArgs as PaginatedQueryArgs,
   PaginatedItem as PaginatedQueryItem,
@@ -219,8 +218,8 @@ const serializedUserArgs = <Query extends Ref.AnyPublicPaginatedQuery>(
   query: Query,
   args: Omit<Ref.Args<Query>, "paginationOpts"> | PaginatedQueryArgs<Query>,
 ): Result.Result<string, QueryArgsEncodingError> =>
-  Result.try(
-    () => toWireArgs(Ref.encodePaginatedQueryArgsSync(query, args)).json,
+  Result.try(() =>
+    convexToJson(Ref.encodePaginatedQueryArgsSync(query, args) as Value),
   ).pipe(
     Result.flatMap(Schema.encodeResult(Json)),
     Result.mapError((cause) =>
