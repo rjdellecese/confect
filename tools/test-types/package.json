@@ -5,8 +5,8 @@
   "devDependencies": {
     "@effect/vitest": "4.1.0",
     "effect": "4.1.0",
-    "tsrs": "7.1.0-beta.tsrs3",
-    "vitest": "5.1.0"
+    "tsrs": "7.1.0-beta.tsrs4",
+    "vitest": "5.1.1"
   },
   "exports": {
     "./CompilerOptions": "./src/CompilerOptions.ts"

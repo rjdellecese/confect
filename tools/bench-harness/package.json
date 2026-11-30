@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "devDependencies": {
     "@ark/attest": "0.58.1",
-    "tsrs": "7.1.0-beta.tsrs3",
+    "tsrs": "7.1.0-beta.tsrs4",
     "typescript": "7.1.0-beta"
   },
   "exports": {

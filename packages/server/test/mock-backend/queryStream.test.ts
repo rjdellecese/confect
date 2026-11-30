@@ -824,8 +824,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
                   end: start,
                 }),
               );
-              const collectTextsResult11 = yield* collectTexts(
-                QueryStream.reverse(narrowed),
+              const collectTextsResult11 = yield* narrowed.pipe(
+                QueryStream.reverse,
+                collectTexts,
               );
               expect(collectTextsResult11).toEqual(collectTextsResult12);
             }),
@@ -1334,8 +1335,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
           }
 
           const noteStream = reader.table(notesTable).stream("by_text");
-          const collectTextsResult20 = yield* collectTexts(
-            QueryStream.reverse(noteStream),
+          const collectTextsResult20 = yield* noteStream.pipe(
+            QueryStream.reverse,
+            collectTexts,
           );
           expect(collectTextsResult20).toEqual([
             "x2",
@@ -1346,8 +1348,10 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             "a",
           ]);
           // Reversing twice is the original direction.
-          const collectTextsResult21 = yield* collectTexts(
-            QueryStream.reverse(QueryStream.reverse(noteStream)),
+          const collectTextsResult21 = yield* noteStream.pipe(
+            QueryStream.reverse,
+            QueryStream.reverse,
+            collectTexts,
           );
           expect(collectTextsResult21).toEqual([
             "a",
@@ -1370,8 +1374,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             QueryStream.filter((note) => note.text !== "x1"),
             QueryStream.map((note) => note.text),
           );
-          const runCollectResult2 = yield* Stream.runCollect(
-            QueryStream.reverse(feed),
+          const runCollectResult2 = yield* feed.pipe(
+            QueryStream.reverse,
+            Stream.runCollect,
           );
           expect(runCollectResult2).toEqual(["x2", "x0", "b", "a", "a"]);
 
@@ -1401,8 +1406,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
 
           const firstPerText = noteStream.pipe(QueryStream.distinct(["text"]));
           const runCollectResult4 = yield* Stream.runCollect(firstPerText);
-          const runCollectResult3 = yield* Stream.runCollect(
-            QueryStream.reverse(firstPerText),
+          const runCollectResult3 = yield* firstPerText.pipe(
+            QueryStream.reverse,
+            Stream.runCollect,
           );
           expect(runCollectResult3).toEqual(Array.reverse(runCollectResult4));
         }),
@@ -2007,8 +2013,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             Option.some("apple"),
           );
 
-          const two = yield* Effect.result(
-            QueryStream.unique(byText("banana")),
+          const two = yield* byText("banana").pipe(
+            QueryStream.unique,
+            Effect.result,
           );
           assertEquals(
             Result.match(two, {
