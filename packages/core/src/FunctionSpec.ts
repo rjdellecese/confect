@@ -31,14 +31,13 @@ export const isFunctionSpec = (u: unknown): u is AnyWithProps =>
   Predicate.hasProperty(u, TypeId);
 
 /**
- * The client-safe declaration of a function's name, runtime, visibility,
- * schemas, and middleware. Create one with a function constructor, then add it
- * to a `GroupSpec`. The handler is supplied separately through
- * `@confect/server`; a spec does not execute the function.
+ * The data a {@link FunctionSpec} carries, without its methods. Erased
+ * constraints such as {@link AnyWithProps} extend it so they accept every
+ * function spec. Annotate values with {@link FunctionSpec} instead.
  *
- * @category Models
+ * @internal
  */
-export interface FunctionSpec<
+export interface Props<
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
   Name_ extends string,
@@ -94,24 +93,31 @@ export interface FunctionSpec<
 }
 
 /**
- * A function declaration that can be added to a group. For a function declared
- * with Effect codecs, {@link Builder.middleware | .middleware()} returns a new
- * builder without changing the original.
+ * The client-safe declaration of a function's name, runtime, visibility,
+ * schemas, and middleware. Create one with a function constructor, then add it
+ * to a `GroupSpec`. The handler is supplied separately through
+ * `@confect/server`; a spec does not execute the function.
+ *
+ * **Details**
+ *
+ * For a function declared with Effect codecs,
+ * {@link FunctionSpec.middleware | .middleware()} returns a new spec without
+ * changing the original.
  *
  * **Gotchas**
  *
- * Plain Convex adapters return the same builder shape, but their handlers
- * cannot use Confect middleware.
+ * Plain Convex adapters return the same shape, but their handlers cannot use
+ * Confect middleware.
  *
  * @category Models
  */
-export interface Builder<
+export interface FunctionSpec<
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility_ extends FunctionVisibility,
   Name_ extends string,
   FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
   MiddlewareSpecs_ extends MiddlewareSpec.AnyMiddlewareSpec = never,
-> extends FunctionSpec<
+> extends Props<
   RuntimeAndFunctionType_,
   FunctionVisibility_,
   Name_,
@@ -136,7 +142,7 @@ export interface Builder<
    * @param options - The required attachment value, or no argument for a policy
    *   without options.
    *
-   * @returns A new builder with the attachment; this builder is unchanged.
+   * @returns A new spec with the attachment; this spec is unchanged.
    *
    * @throws For a plain Convex function, an unsupported function kind, or a
    *   duplicate middleware key without an options schema.
@@ -150,7 +156,7 @@ export interface Builder<
         MiddlewareSpecs_
       >,
     ...options: MiddlewareAttachment.Args<NoInfer<MiddlewareSpec_>>
-  ): Builder<
+  ): FunctionSpec<
     RuntimeAndFunctionType_,
     FunctionVisibility_,
     Name_,
@@ -169,7 +175,7 @@ export interface Any {
 /**
  * @internal
  */
-export interface AnyWithProps extends FunctionSpec<
+export interface AnyWithProps extends Props<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
@@ -180,7 +186,7 @@ export interface AnyWithProps extends FunctionSpec<
 /**
  * @internal
  */
-export interface AnyConfect extends FunctionSpec<
+export interface AnyConfect extends Props<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
@@ -191,7 +197,7 @@ export interface AnyConfect extends FunctionSpec<
 /**
  * @internal
  */
-export interface AnyConvex extends FunctionSpec<
+export interface AnyConvex extends Props<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
@@ -204,7 +210,7 @@ export interface AnyConvex extends FunctionSpec<
  */
 export interface AnyWithPropsWithRuntime<
   Runtime extends RuntimeAndFunctionType.Runtime,
-> extends FunctionSpec<
+> extends Props<
   RuntimeAndFunctionType.WithRuntime<Runtime>,
   FunctionVisibility,
   string,
@@ -217,7 +223,7 @@ export interface AnyWithPropsWithRuntime<
  */
 export interface AnyWithPropsWithFunctionType<
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
-> extends FunctionSpec<
+> extends Props<
   RuntimeAndFunctionType_,
   FunctionVisibility,
   string,
@@ -230,7 +236,7 @@ export interface AnyWithPropsWithFunctionType<
  */
 export interface AnyWithPropsWithFunctionProvenance<
   FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
-> extends FunctionSpec<
+> extends Props<
   RuntimeAndFunctionType.RuntimeAndFunctionType,
   FunctionVisibility,
   string,
@@ -463,7 +469,7 @@ class FunctionSpecProto<
   Name_ extends string,
   FunctionProvenance_ extends FunctionProvenance.FunctionProvenance,
   MiddlewareSpecs_ extends MiddlewareSpec.AnyMiddlewareSpec = never,
-> implements Builder<
+> implements FunctionSpec<
   RuntimeAndFunctionType_,
   FunctionVisibility_,
   Name_,
@@ -497,7 +503,7 @@ class FunctionSpecProto<
         MiddlewareSpecs_
       >,
     ...options: MiddlewareAttachment.Args<NoInfer<MiddlewareSpec_>>
-  ): Builder<
+  ): FunctionSpec<
     RuntimeAndFunctionType_,
     FunctionVisibility_,
     Name_,
@@ -545,7 +551,7 @@ class FunctionSpecProto<
   }
 }
 
-const makeBuilder = <
+const makeProto = <
   Runtime extends RuntimeAndFunctionType.RuntimeAndFunctionType,
   Visibility extends FunctionVisibility,
   Name_ extends string,
@@ -553,14 +559,14 @@ const makeBuilder = <
   Middleware extends MiddlewareSpec.AnyMiddlewareSpec = never,
 >(
   fields: Pick<
-    FunctionSpec<Runtime, Visibility, Name_, Provenance, Middleware>,
+    Props<Runtime, Visibility, Name_, Provenance, Middleware>,
     | "runtimeAndFunctionType"
     | "functionVisibility"
     | "name"
     | "functionProvenance"
     | "middlewareAttachments"
   >,
-): Builder<Runtime, Visibility, Name_, Provenance, Middleware> =>
+): FunctionSpec<Runtime, Visibility, Name_, Provenance, Middleware> =>
   new FunctionSpecProto(
     fields.runtimeAndFunctionType,
     fields.functionVisibility,
@@ -598,7 +604,7 @@ const make = <
     args: () => ArgsFields_;
     returns: () => Returns_;
     error?: () => Error_;
-  }): Builder<
+  }): FunctionSpec<
     RuntimeAndFunctionType_,
     FunctionVisibility_,
     Name_,
@@ -613,7 +619,7 @@ const make = <
     args?: never;
     returns: () => Returns_;
     error?: () => Error_;
-  }): Builder<
+  }): FunctionSpec<
     RuntimeAndFunctionType_,
     FunctionVisibility_,
     Name_,
@@ -622,7 +628,7 @@ const make = <
   function makeSpec({ name, args, returns, error }: Options) {
     validateConfectFunctionIdentifier(name);
 
-    return makeBuilder({
+    return makeProto({
       runtimeAndFunctionType,
       functionVisibility,
       name,
@@ -674,7 +680,7 @@ const makePaginated = <
     args: () => UserArgsFields_ & ForbidPaginationOpts<UserArgsFields_>;
     item: () => Item_;
     error?: () => Error_;
-  }): Builder<
+  }): FunctionSpec<
     RuntimeAndFunctionType_,
     FunctionVisibility_,
     Name_,
@@ -689,7 +695,7 @@ const makePaginated = <
     args?: never;
     item: () => Item_;
     error?: () => Error_;
-  }): Builder<
+  }): FunctionSpec<
     RuntimeAndFunctionType_,
     FunctionVisibility_,
     Name_,
@@ -698,7 +704,7 @@ const makePaginated = <
   function makeSpec({ name, args, item, error }: PaginatedOptions) {
     validateConfectFunctionIdentifier(name);
 
-    return makeBuilder({
+    return makeProto({
       runtimeAndFunctionType,
       functionVisibility,
       name,
@@ -744,8 +750,9 @@ const makePaginated = <
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -767,8 +774,9 @@ export const publicQuery = make(RuntimeAndFunctionType.ConvexQuery, "public");
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -798,7 +806,7 @@ export const internalQuery = make(
  * @param options.error - An optional lazy codec for typed handler failures.
  *
  * @returns A query spec whose handler returns a page with cursors and
- *   completion status. Call {@link Builder.middleware | .middleware()} to
+ *   completion status. Call {@link FunctionSpec.middleware | .middleware()} to
  *   attach middleware before adding the spec to a group.
  *
  * @throws For an invalid or reserved name, or when composing args that
@@ -832,7 +840,7 @@ export const publicPaginatedQuery = makePaginated(
  * @param options.error - An optional lazy codec for typed handler failures.
  *
  * @returns A query spec whose handler returns a page with cursors and
- *   completion status. Call {@link Builder.middleware | .middleware()} to
+ *   completion status. Call {@link FunctionSpec.middleware | .middleware()} to
  *   attach middleware before adding the spec to a group.
  *
  * @throws For an invalid or reserved name, or when composing args that
@@ -859,8 +867,9 @@ export const internalPaginatedQuery = makePaginated(
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -885,8 +894,9 @@ export const publicMutation = make(
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -911,8 +921,9 @@ export const internalMutation = make(
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -934,8 +945,9 @@ export const publicAction = make(RuntimeAndFunctionType.ConvexAction, "public");
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -961,8 +973,9 @@ export const internalAction = make(
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -987,8 +1000,9 @@ export const publicNodeAction = make(
  *   result.
  * @param options.error - An optional lazy codec for typed handler failures.
  *
- * @returns A function spec. Call {@link Builder.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
+ * @returns A function spec. Call
+ *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
+ *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -1056,7 +1070,7 @@ const makeConvex =
   >() =>
   <const Name_ extends string>(
     name: Name_,
-  ): Builder<
+  ): FunctionSpec<
     RuntimeAndFunctionType_,
     FunctionVisibility_,
     Name_,
@@ -1064,7 +1078,7 @@ const makeConvex =
   > => {
     validateConfectFunctionIdentifier(name);
 
-    return makeBuilder({
+    return makeProto({
       runtimeAndFunctionType,
       functionVisibility,
       name,
@@ -1085,7 +1099,7 @@ const makeConvex =
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered query. Confect uses the handler unchanged, without Effect codec
  *   conversion or Confect middleware.
  *
@@ -1104,7 +1118,7 @@ export const convexPublicQuery = makeConvex(
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered query. Confect uses the handler unchanged, without Effect codec
  *   conversion or Confect middleware.
  *
@@ -1123,7 +1137,7 @@ export const convexInternalQuery = makeConvex(
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered mutation. Confect uses the handler unchanged, without Effect
  *   codec conversion or Confect middleware.
  *
@@ -1142,7 +1156,7 @@ export const convexPublicMutation = makeConvex(
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered mutation. Confect uses the handler unchanged, without Effect
  *   codec conversion or Confect middleware.
  *
@@ -1161,7 +1175,7 @@ export const convexInternalMutation = makeConvex(
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered action. Confect uses the handler unchanged, without Effect codec
  *   conversion or Confect middleware.
  *
@@ -1180,7 +1194,7 @@ export const convexPublicAction = makeConvex(
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered action. Confect uses the handler unchanged, without Effect codec
  *   conversion or Confect middleware.
  *
@@ -1200,7 +1214,7 @@ export const convexInternalAction = makeConvex(
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered Node.js action. Confect uses the handler unchanged, without
  *   Effect codec conversion or Confect middleware.
  *
@@ -1220,7 +1234,7 @@ export const convexPublicNodeAction = makeConvex(
  *
  * @category Constructors
  *
- * @returns A function that takes the local name and returns a builder for the
+ * @returns A function that takes the local name and returns a spec for the
  *   registered Node.js action. Confect uses the handler unchanged, without
  *   Effect codec conversion or Confect middleware.
  *
