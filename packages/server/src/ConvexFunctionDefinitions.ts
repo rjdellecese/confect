@@ -13,7 +13,6 @@ import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import type * as GroupSpec from "@confect/core/GroupSpec";
 import type * as FunctionSpec from "@confect/core/FunctionSpec";
-import type * as RuntimeAndFunctionType from "@confect/core/RuntimeAndFunctionType";
 import type * as GroupImpl from "./GroupImpl";
 import * as GroupRegistry from "./GroupRegistry";
 import * as FunctionRegistryItem from "./FunctionRegistryItem";
@@ -31,10 +30,10 @@ export interface Definitions {
 
 type DefinitionTag<
   Function extends FunctionSpec.Any,
-  Provenance = FunctionSpec.GetFunctionProvenance<Function>,
+  Provenance = Function["functionProvenance"],
 > = Provenance extends { readonly _tag: "Convex" }
   ? "Registered"
-  : `${Capitalize<FunctionSpec.GetFunctionVisibility<Function>>}${Capitalize<RuntimeAndFunctionType.GetFunctionType<FunctionSpec.GetRuntimeAndFunctionType<Function>>>}`;
+  : `${Capitalize<Function["functionVisibility"]>}${Capitalize<Function["runtimeAndFunctionType"]["functionType"]>}`;
 
 /**
  * @internal

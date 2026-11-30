@@ -54,7 +54,7 @@ type ConfectRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
   FunctionSpec.EncodedArgs<FunctionSpec_> extends infer Args_ extends
     DefaultFunctionArgs
     ? RuntimeAndFunctionType.GetFunctionType<
-        FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+        FunctionSpec_["runtimeAndFunctionType"]
       > extends "query"
       ? RegisteredQuery<
           FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -62,7 +62,7 @@ type ConfectRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
           Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
         >
       : RuntimeAndFunctionType.GetFunctionType<
-            FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+            FunctionSpec_["runtimeAndFunctionType"]
           > extends "mutation"
         ? RegisteredMutation<
             FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -70,7 +70,7 @@ type ConfectRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
             Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
           >
         : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+              FunctionSpec_["runtimeAndFunctionType"]
             > extends "action"
           ? RegisteredAction<
               FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -90,7 +90,7 @@ export type ConvexRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
         infer Returns_
       >
       ? RuntimeAndFunctionType.GetFunctionType<
-          FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+          FunctionSpec_["runtimeAndFunctionType"]
         > extends "query"
         ? RegisteredQuery<
             FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -98,7 +98,7 @@ export type ConvexRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
             Returns_
           >
         : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+              FunctionSpec_["runtimeAndFunctionType"]
             > extends "mutation"
           ? RegisteredMutation<
               FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
@@ -106,7 +106,7 @@ export type ConvexRegisteredFunction<FunctionSpec_ extends FunctionSpec.Any> =
               Returns_
             >
           : RuntimeAndFunctionType.GetFunctionType<
-                FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>
+                FunctionSpec_["runtimeAndFunctionType"]
               > extends "action"
             ? RegisteredAction<
                 FunctionSpec.GetFunctionVisibility<FunctionSpec_>,

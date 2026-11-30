@@ -166,18 +166,24 @@ export interface FunctionSpec<
 }
 
 /**
- * The bound for a type parameter that accepts any function spec. It carries
- * identity only; read a spec's fields through the type helpers in this module,
- * such as {@link Name} and {@link Args}.
+ * The bound for a type parameter that accepts any function spec. It carries the
+ * fields the type helpers in this module read, such as {@link Name} and
+ * {@link Args}, and omits the middleware attachments that only implementations
+ * read.
  *
  * @internal
  */
 export interface Any {
   readonly [TypeId]: TypeId;
+  readonly runtimeAndFunctionType: RuntimeAndFunctionType.RuntimeAndFunctionType;
+  readonly functionVisibility: FunctionVisibility;
+  readonly name: string;
+  readonly functionProvenance: FunctionProvenance.FunctionProvenance;
+  readonly middlewareSpecs: ReadonlyArray<MiddlewareSpec.AnyMiddlewareSpec>;
 }
 
 /**
- * A function spec with its type parameters erased and its runtime fields
+ * A function spec with its type parameters erased and every runtime field
  * readable. Implementations annotate values with it; type parameters are
  * bounded by {@link Any} instead.
  *
@@ -256,71 +262,30 @@ export interface AnyWithPropsWithFunctionProvenance<
  * @internal
  */
 export type GetRuntimeAndFunctionType<FunctionSpec_ extends Any> =
-  FunctionSpec_ extends Props<
-    infer RuntimeAndFunctionType_,
-    infer _FunctionVisibility,
-    infer _Name,
-    infer _FunctionProvenance,
-    infer _MiddlewareSpecs
-  >
-    ? RuntimeAndFunctionType_
-    : never;
+  FunctionSpec_["runtimeAndFunctionType"];
 
 /**
  * @internal
  */
 export type GetFunctionVisibility<FunctionSpec_ extends Any> =
-  FunctionSpec_ extends Props<
-    infer _RuntimeAndFunctionType,
-    infer FunctionVisibility_,
-    infer _Name,
-    infer _FunctionProvenance,
-    infer _MiddlewareSpecs
-  >
-    ? FunctionVisibility_
-    : never;
+  FunctionSpec_["functionVisibility"];
 
 /**
  * @internal
  */
 export type GetFunctionProvenance<FunctionSpec_ extends Any> =
-  FunctionSpec_ extends Props<
-    infer _RuntimeAndFunctionType,
-    infer _FunctionVisibility,
-    infer _Name,
-    infer FunctionProvenance_,
-    infer _MiddlewareSpecs
-  >
-    ? FunctionProvenance_
-    : never;
+  FunctionSpec_["functionProvenance"];
 
 /**
  * @internal
  */
-export type Name<FunctionSpec_ extends Any> =
-  FunctionSpec_ extends Props<
-    infer _RuntimeAndFunctionType,
-    infer _FunctionVisibility,
-    infer Name_,
-    infer _FunctionProvenance,
-    infer _MiddlewareSpecs
-  >
-    ? Name_
-    : never;
+export type Name<FunctionSpec_ extends Any> = FunctionSpec_["name"];
 
 /**
  * @internal
  */
 export type MiddlewareSpecs<FunctionSpec_ extends Any> =
-  FunctionSpec_ extends Props<
-    infer _RuntimeAndFunctionType,
-    infer _FunctionVisibility,
-    infer _Name,
-    infer _FunctionProvenance,
-    infer MiddlewareSpecs_
-  >
-    ? MiddlewareSpecs_
-    : never;
+  FunctionSpec_["middlewareSpecs"][number];
 
 /**
  * The field map declared by a Confect-provenance spec.
