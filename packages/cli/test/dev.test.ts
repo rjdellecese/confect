@@ -18,7 +18,7 @@ import * as Project from "./integration/Project";
 vi.mock("esbuild", (importOriginal) =>
   importOriginal<typeof esbuild>().then((original) => ({
     ...original,
-    context: vi.fn(original.context),
+    context: vi.fn<typeof original.context>(original.context),
   })),
 );
 
@@ -45,7 +45,9 @@ const captureOutput = Effect.gen(function* () {
       },
       error: (...args: ReadonlyArray<unknown>) => {
         for (const arg of args) {
-          if (typeof arg === "string") Queue.offerUnsafe(errors, arg);
+          if (typeof arg === "string") {
+            Queue.offerUnsafe(errors, arg);
+          }
         }
       },
     },
@@ -129,7 +131,7 @@ layer(Project.layer, { excludeTestServices: true })(
           yield* output.ready;
           expect(output.readyCount()).toBe(2);
         }).pipe(Effect.scoped, Effect.timeout("20 seconds")),
-      { timeout: 25000 },
+      { timeout: 25_000 },
     );
 
     it.effect.each(["operation", "metadata"] as const)(
@@ -154,8 +156,9 @@ layer(Project.layer, { excludeTestServices: true })(
                   name: "inject-watcher-failure",
                   setup(build) {
                     build.onEnd((built) => {
-                      if (broken && failureKind === "metadata")
+                      if (broken && failureKind === "metadata") {
                         built.metafile = undefined;
+                      }
                     });
                   },
                 },
@@ -190,7 +193,7 @@ layer(Project.layer, { excludeTestServices: true })(
           yield* output.ready.pipe(Effect.timeout("15 seconds"));
           expect(output.readyCount()).toBe(1);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect.each(["confect/name.ts", "name.ts"])(
@@ -238,7 +241,9 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
                   name: "edit-before-first-watch-snapshot",
                   setup(build) {
                     build.onStart(() => {
-                      if (edited) return;
+                      if (edited) {
+                        return;
+                      }
                       edited = true;
                       return runPromise(
                         project.write(
@@ -269,7 +274,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
           expect(generated).toContain("export const second =");
           expect(generated).not.toContain("export const first =");
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect.each([1, 8])(
@@ -334,8 +339,9 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
                           ),
                         );
                       }
-                      if (unseen.size === 0)
+                      if (unseen.size === 0) {
                         Deferred.doneUnsafe(ready, Effect.void);
+                      }
                     });
                   },
                 },
@@ -349,7 +355,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
           yield* Deferred.await(ready).pipe(Effect.timeout("15 seconds"));
           expect(context.mock.calls.length).toBeLessThanOrEqual(4);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
   },
 );

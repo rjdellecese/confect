@@ -204,8 +204,9 @@ layer(lintFixtures("no-schema-codec-wrappers", fixtures, ["fix"]))(
         const results = yield* LintResults;
         const [fixed] = results[name];
         expect(fixed.messages).toHaveLength(missing);
-        for (const message of fixed.messages)
+        for (const message of fixed.messages) {
           expect(message).toMatch(/Use Schema\.(decode|encode)/);
+        }
         expect(fixed.text).toBe(code);
       }),
     );

@@ -57,7 +57,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             ).toBe(1000);
           }
         }).pipe(Effect.scoped),
-      { timeout: process.platform === "win32" ? 60000 : 30000 },
+      { timeout: process.platform === "win32" ? 60_000 : 30_000 },
     );
 
     it.effect.each([
@@ -108,7 +108,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             Option.getOrThrow((yield* fs.stat(schema)).mtime).getTime(),
           ).toBe(1000);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -134,7 +134,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             expect(contents2).toBe(contents);
           }
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect.each([
@@ -177,7 +177,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const after = yield* fs.exists(generated);
           expect(after).toBe(false);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -214,7 +214,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           expect(actual6).toBe(false);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
   },
 );

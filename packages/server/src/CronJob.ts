@@ -50,6 +50,7 @@ export interface CronJob {
    *
    * @category Models
    */
+  // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- Jobs expose decoded arguments, which may contain arbitrary application types. Their own ref encodes them only when CronJobs.add registers the job.
   readonly args: Record<string, unknown>;
 }
 
@@ -59,22 +60,11 @@ export interface CronJob {
 export const isCronJob = (u: unknown): u is CronJob =>
   Predicate.hasProperty(u, TypeId);
 
-const Proto = {
-  [TypeId]: TypeId,
-};
-
-const makeProto = (
-  identifier: string,
-  schedule: Cron.Cron | Duration.Duration | CronWindow.CronWindow,
-  ref: Ref.AnyMutation | Ref.AnyAction,
-  args: Record<string, unknown>,
-): CronJob =>
-  Object.assign(Object.create(Proto), {
-    identifier,
-    schedule,
-    ref,
-    args,
-  });
+class CronJobProto {
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
+}
 
 /**
  * Creates a description of a recurring mutation or action without registering
@@ -102,4 +92,10 @@ export const make = <R extends Ref.AnyMutation | Ref.AnyAction>(
   schedule: Cron.Cron | Duration.Duration | CronWindow.CronWindow,
   ref: R,
   ...args: Ref.OptionalArgs<R>
-): CronJob => makeProto(identifier, schedule, ref, args[0] ?? {});
+): CronJob =>
+  Object.assign(new CronJobProto(), {
+    identifier,
+    schedule,
+    ref,
+    args: args[0] ?? {},
+  });

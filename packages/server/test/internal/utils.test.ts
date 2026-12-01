@@ -45,13 +45,14 @@ describe("setNestedProperty", () => {
   });
 });
 
+const unexpectedLeaf = () => Effect.die("Unexpected leaf");
+
 describe("forEachBranchLeaves", () => {
   it.effect(
     "groups matching leaves by path, including the root, and skips empty branches",
     () =>
       Effect.gen(function* () {
-        const branches: { path: string[]; values: Record<string, unknown> }[] =
-          [];
+        const branches: Array<unknown> = [];
         const result = yield* forEachBranchLeaves(
           {
             root: "root value",
@@ -78,19 +79,18 @@ describe("forEachBranchLeaves", () => {
 
   it.effect("does not visit trees without leaves", () =>
     Effect.gen(function* () {
-      const unexpected = () => Effect.die("Unexpected leaf");
-      yield* forEachBranchLeaves({}, Predicate.isString, unexpected);
+      yield* forEachBranchLeaves({}, Predicate.isString, unexpectedLeaf);
       yield* forEachBranchLeaves(
         { child: { nested: {} } },
         Predicate.isString,
-        unexpected,
+        unexpectedLeaf,
       );
     }),
   );
 
   it.effect("stops visiting branches after a callback fails", () =>
     Effect.gen(function* () {
-      const visited: string[][] = [];
+      const visited: Array<Array<string>> = [];
       const error = yield* Effect.flip(
         forEachBranchLeaves(
           { first: { a: 1 }, second: { b: 2 } },

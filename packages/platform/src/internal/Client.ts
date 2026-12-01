@@ -22,6 +22,8 @@ import type {
 } from "openapi-typescript-helpers";
 import * as PlatformError from "../PlatformError.js";
 
+export type Sdk<Paths extends object> = SdkClient<Paths>;
+
 type ReadonlyInput<T> = { readonly [K in keyof T]: ReadonlyInput<T[K]> };
 
 type Options<Operation> = ParamsOption<Operation> &
@@ -39,7 +41,10 @@ type Args<Operation> =
     : [options: Options<Operation>];
 
 type Data<Operation> = Operation extends object
-  ? Extract<FetchResponse<Operation, {}, MediaType>, { data: unknown }>["data"]
+  ? Extract<
+      FetchResponse<Operation, Record<never, never>, MediaType>,
+      { data: unknown }
+    >["data"]
   : never;
 
 type DecodeText<A> = (body: unknown) => Effect.Effect<A, Schema.SchemaError>;
@@ -75,17 +80,22 @@ type WireOptions = {
 const parseUrl = Option.liftThrowable((value: string) => new URL(value));
 
 export const normalizeBaseUrl = (value: string): string | undefined => {
-  if (!/^https?:\/\//i.test(value)) return undefined;
+  if (!/^https?:\/\//i.test(value)) {
+    return undefined;
+  }
   const parsed = parseUrl(value);
-  if (Option.isNone(parsed)) return undefined;
+  if (Option.isNone(parsed)) {
+    return undefined;
+  }
   const url = parsed.value;
   if (
     url.username !== "" ||
     url.password !== "" ||
     url.search !== "" ||
     url.hash !== ""
-  )
+  ) {
     return undefined;
+  }
   return url.origin + String.replace(/\/+$/, "")(url.pathname);
 };
 
@@ -101,6 +111,13 @@ export function make(
   fetch?: ClientOptions["fetch"],
   baseUrl?: string,
 ) {
+  const transport: Pick<ClientOptions, "baseUrl" | "fetch"> = {};
+  if (baseUrl !== undefined) {
+    transport.baseUrl = baseUrl;
+  }
+  if (fetch !== undefined) {
+    transport.fetch = fetch;
+  }
   const request = Effect.fnUntraced(
     function* (
       operation: string,
@@ -108,8 +125,9 @@ export function make(
       schemaPath: string,
       options?: WireOptions,
     ) {
-      if (createSdk === undefined)
+      if (createSdk === undefined) {
         return yield* PlatformError.InvalidRequest.make({ operation });
+      }
       const schema = responses[`${method} ${schemaPath}`];
       let failure: () => PlatformError.RequestFailure = () =>
         PlatformError.InvalidRequest.make({ operation });
@@ -141,8 +159,7 @@ export function make(
             },
             body: options?.body,
             parseAs: options?.decodeText === undefined ? "json" : "text",
-            ...(baseUrl === undefined ? {} : { baseUrl }),
-            ...(fetch === undefined ? {} : { fetch }),
+            ...transport,
             signal,
             redirect: "manual",
             middleware: [middleware],
@@ -166,17 +183,21 @@ export function make(
 }
 
 export const forCreateTeam = (error: PlatformError.RequestFailure) => {
-  if (error._tag !== "HttpError") return error;
-  if (error.status === 400)
+  if (error._tag !== "HttpError") {
+    return error;
+  }
+  if (error.status === 400) {
     return PlatformError.InvalidTeamConfiguration.make({
       operation: "createTeam",
       status: 400,
     });
-  if (error.status === 403)
+  }
+  if (error.status === 403) {
     return PlatformError.TeamCreationForbidden.make({
       operation: "createTeam",
       status: 403,
     });
+  }
   return error;
 };
 

@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, layer } from "@effect/vitest";
+import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -37,9 +37,9 @@ const fixture = Effect.gen(function* () {
       { concurrency: "unbounded" },
     );
   }, Effect.scoped);
-  const git = Effect.fnUntraced(function* (...args: string[]) {
+  const git = Effect.fnUntraced(function* (...args: Array<string>) {
     const { exitCode, stdout, stderr } = yield* run("git", args);
-    expect(exitCode, stderr).toBe(0);
+    assert.strictEqual(exitCode, 0, stderr);
     return Str.trim(stdout);
   });
   const write = Effect.fnUntraced(function* (path: string, contents: string) {
@@ -73,7 +73,7 @@ const fixture = Effect.gen(function* () {
     target = destination,
   ) {
     const { exitCode, stdout } = yield* prepare(ref, target);
-    expect(exitCode, stdout).not.toBe(0);
+    assert.notStrictEqual(exitCode, 0, stdout);
   });
   return { source, destination, git, write, sha, prepare, expectRejected };
 });
@@ -88,7 +88,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const { destination, git, prepare } = yield* fixture;
         const before = yield* git("rev-parse", "release");
         const first = yield* prepare();
-        expect(first.exitCode, first.stderr).toBe(0);
+        assert.strictEqual(first.exitCode, 0, first.stderr);
         const files = yield* git("-C", destination, "ls-files");
         expect(Str.split("\n")(files)).toEqual([
           "apps/docs/current.mdx",
@@ -102,7 +102,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         expect(after).toBe(before);
         yield* git("-C", destination, "commit", "-m", "Deploy fixture docs");
         const second = yield* prepare();
-        expect(second.exitCode, second.stderr).toBe(0);
+        assert.strictEqual(second.exitCode, 0, second.stderr);
         const status = yield* git("-C", destination, "status", "--porcelain");
         expect(status).toBe("");
       }),

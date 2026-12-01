@@ -69,7 +69,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const current3 = watching.output();
           expect(current3).not.toContain("Optional runtime must not execute");
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -84,7 +84,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           expect(exitCode).not.toBe(0);
           expect(once.output()).not.toContain(success);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -112,7 +112,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* project.write("confect/notes.impl.ts", Project.impl);
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect.each([
@@ -175,7 +175,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           expect(actual3).toBe(true);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -195,7 +195,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* project.write("confect/tables/notes.ts", Project.table);
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -224,7 +224,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* fs.remove(path.join(project.root, "confect/schema.ts"));
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect.each(["immediately", "after watcher startup"] as const)(
@@ -255,7 +255,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -300,7 +300,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const current11 = watching.output();
           expect(current11).toBe(settled);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
   },
 );

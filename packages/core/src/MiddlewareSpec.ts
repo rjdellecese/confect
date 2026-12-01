@@ -293,9 +293,9 @@ export interface AnyMiddlewareSpec {
   readonly options?: Schema.Schema<any>;
   readonly "~Provides": any;
   readonly "~Requires": any;
-  readonly "~Error": any;
+  readonly "~Error": Schema.Codec<any, any>;
   readonly "~FunctionTypes": FunctionType;
-  readonly "~Options": any;
+  readonly "~Options": Schema.Schema<any>;
 }
 
 /**
@@ -426,7 +426,10 @@ export type FunctionTypes<MiddlewareSpec_ extends AnyMiddlewareSpec> =
  * @throws If no function kind is enabled.
  */
 export const MiddlewareSpec =
-  <Self, Config extends { provides?: any; requires?: any } = {}>() =>
+  <
+    Self,
+    Config extends { provides?: any; requires?: any } = Record<never, never>,
+  >() =>
   <
     const Key_ extends string,
     const FunctionTypesConfig_ extends SupportedFunctionTypes,
@@ -456,22 +459,32 @@ export const MiddlewareSpec =
       );
     }
 
-    function MiddlewareSpecClass() {}
-    const class_ = MiddlewareSpecClass as any;
-    class_[TypeId] = TypeId;
-    class_.key = key;
-    class_.functionTypes = {
-      query,
-      mutation,
-      action,
-    } satisfies SupportedFunctionTypes;
+    class MiddlewareSpecClass {
+      static readonly [TypeId]: TypeId = TypeId;
+      static readonly key = key;
+      static readonly functionTypes = { query, mutation, action };
+      declare static readonly error?: ErrorSchema_;
+      declare static readonly options?: OptionsSchema_;
+      declare static readonly "~Provides": "provides" extends keyof Config
+        ? Config["provides"]
+        : never;
+      declare static readonly "~Requires": "requires" extends keyof Config
+        ? Config["requires"]
+        : never;
+      declare static readonly "~Error": ErrorSchema_;
+      declare static readonly "~FunctionTypes": FunctionTypesFromConfig<FunctionTypesConfig_>;
+      declare static readonly "~Self": Self;
+      declare static readonly "~Options": OptionsSchema_;
+      declare readonly [TypeId]: TypeId;
+      declare readonly key: Key_;
+    }
     if (options.error !== undefined) {
-      Lazy.defineProperty(class_, "error", options.error);
+      Lazy.defineProperty(MiddlewareSpecClass, "error", options.error);
     }
     if (options.options !== undefined) {
-      Lazy.defineProperty(class_, "options", options.options);
+      Lazy.defineProperty(MiddlewareSpecClass, "options", options.options);
     }
-    return class_;
+    return MiddlewareSpecClass;
   };
 
 type FunctionTypesFromConfig<Config extends SupportedFunctionTypes> = {

@@ -20,11 +20,8 @@ import {
 import * as Pagination from "./internal/Pagination.js";
 import * as Selections from "./internal/Selection.js";
 import * as SyncResponse from "./internal/SyncResponse.js";
-import {
-  InvalidRequest,
-  type InvalidPagination,
-  type RequestFailure,
-} from "./PlatformError.js";
+import { InvalidRequest } from "./PlatformError.js";
+import type { InvalidPagination, RequestFailure } from "./PlatformError.js";
 
 export interface Options {
   readonly fetch?: (request: Request) => Promise<Response>;
@@ -94,7 +91,7 @@ export type UpdateLogStreamInput = WithSecretFields<
 
 type Revealed<A> = A extends Redacted.Redacted<infer V> ? V : A;
 interface Reveal extends Struct.Lambda {
-  (value: unknown): unknown;
+  <A>(value: A): Revealed<A>;
   readonly "~lambda.out": Revealed<this["~lambda.in"]>;
 }
 const reveal = Struct.lambda<Reveal>((value) =>
@@ -161,8 +158,13 @@ function logStreamBody(
   operation: string,
 ) {
   if (input.logStreamType !== "s3Export") {
-    if ("selection" in input && input.selection != null)
+    if (
+      "selection" in input &&
+      input.selection !== null &&
+      input.selection !== undefined
+    ) {
       throw InvalidRequest.make({ operation });
+    }
     return Struct.map(input, reveal);
   }
   const { selection, ...rest } = input;
@@ -203,7 +205,7 @@ export interface Service {
     body: Api.UpdateCanonicalUrlRequest,
   ) => Operation<void>;
   readonly getCanonicalUrls: Operation<Api.GetCanonicalUrlsResponse>;
-  readonly listLogStreams: Operation<LogStream[]>;
+  readonly listLogStreams: Operation<Array<LogStream>>;
   readonly getLogStream: (id: string) => Operation<LogStream>;
   readonly createLogStream: (
     input: CreateLogStreamInput,
@@ -241,7 +243,14 @@ export const make = (
   const { request } = Client.make<Api.paths>(
     address === undefined
       ? undefined
-      : () => createDeploymentClient(address, Redacted.value(token)),
+      : () => {
+          // oxlint-disable-next-line typescript/no-unsafe-assignment -- The SDK's CommonJS declarations leave its client type unresolved; Client.make checks this binding against openapi-fetch's own Client type.
+          const sdk: Client.Sdk<Api.paths> = createDeploymentClient(
+            address,
+            Redacted.value(token),
+          );
+          return sdk;
+        },
     deployment,
     options?.fetch,
   );

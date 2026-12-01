@@ -13,29 +13,32 @@ import {
   UnsupportedSchemaTypeError,
   compileAst,
   UnsupportedPropertySignatureKeyTypeError,
-  type UndefinedOrValueToValidator,
-  type ValueToValidator,
+} from "@confect/core/SchemaToValidator";
+import type {
+  UndefinedOrValueToValidator,
+  ValueToValidator,
 } from "@confect/core/SchemaToValidator";
 import { paginationOptsValidator } from "convex/server";
 import * as PaginationOptions from "@confect/core/PaginationOptions";
 import { GenericId } from "@confect/core/GenericId";
 import type { TypeError } from "@confect/core/Types";
-import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import {
-  v,
-  type VAny,
-  type VArray,
-  type VObject,
-  type VOptional,
-} from "convex/values";
+import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
+import { v } from "convex/values";
+import type { VAny, VArray, VObject, VOptional } from "convex/values";
 import type { Brand } from "effect";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaAST from "effect/SchemaAST";
 import * as Result from "effect/Result";
 
 describe("UnsupportedPropertySignatureKeyTypeError", () => {
   it("preserves raw numeric and symbol keys through construction and schema decoding", () => {
-    for (const propertyKey of [NaN, Infinity, -Infinity, Symbol("key")]) {
+    for (const propertyKey of [
+      Number.NaN,
+      Infinity,
+      -Infinity,
+      Symbol("key"),
+    ]) {
       const error = UnsupportedPropertySignatureKeyTypeError.make({
         propertyKey,
       });
@@ -88,41 +91,43 @@ describe("ValueToValidator", () => {
   describe("array", () => {
     it("string[]", () => {
       const expected = v.array(v.string());
-      expectTypeOf<ValueToValidator<string[]>>().toEqualTypeOf<
+      expectTypeOf<ValueToValidator<Array<string>>>().toEqualTypeOf<
         typeof expected
       >();
     });
 
     it("number[]", () => {
       const expected = v.array(v.float64());
-      expectTypeOf<ValueToValidator<number[]>>().toEqualTypeOf<
+      expectTypeOf<ValueToValidator<Array<number>>>().toEqualTypeOf<
         typeof expected
       >();
     });
 
     it("'foo'[]", () => {
       const expected = v.array(v.literal("foo"));
-      expectTypeOf<ValueToValidator<"foo"[]>>().toEqualTypeOf<
+      expectTypeOf<ValueToValidator<Array<"foo">>>().toEqualTypeOf<
         typeof expected
       >();
     });
 
     it("string[][]", () => {
       const expected = v.array(v.array(v.string()));
-      expectTypeOf<ValueToValidator<string[][]>>().toEqualTypeOf<
+      expectTypeOf<ValueToValidator<Array<Array<string>>>>().toEqualTypeOf<
         typeof expected
       >();
     });
 
     it("any[]", () => {
       const expected = v.array(v.any());
-      expectTypeOf<ValueToValidator<any[]>>().toEqualTypeOf<typeof expected>();
+      expectTypeOf<ValueToValidator<Array<any>>>().toEqualTypeOf<
+        typeof expected
+      >();
     });
 
     it("type NestedArray = (string | NestedArray)[]", () => {
       const expected = v.any();
 
-      type NestedArray = (string | NestedArray)[];
+      type NestedArray = Array<string | NestedArray>;
       type CompiledValidator = ValueToValidator<NestedArray>;
 
       expectTypeOf<CompiledValidator>().toExtend<typeof expected>();
@@ -131,7 +136,7 @@ describe("ValueToValidator", () => {
     it("type NonEmptyArray = readonly [string, ...string[]]", () => {
       const expected = v.array(v.string());
 
-      type NonEmptyArray = readonly [string, ...string[]];
+      type NonEmptyArray = readonly [string, ...Array<string>];
       type CompiledValidator = ValueToValidator<NonEmptyArray>;
 
       expectTypeOf<CompiledValidator>().toExtend<typeof expected>();
@@ -141,7 +146,9 @@ describe("ValueToValidator", () => {
   describe("object", () => {
     it("{}", () => {
       const expected = v.object({});
-      expectTypeOf<ValueToValidator<{}>>().toEqualTypeOf<typeof expected>();
+      expectTypeOf<ValueToValidator<Record<never, never>>>().toEqualTypeOf<
+        typeof expected
+      >();
     });
 
     it("{ foo: string }", () => {
@@ -170,7 +177,7 @@ describe("ValueToValidator", () => {
       expectTypeOf<
         ValueToValidator<{
           badge: string;
-          rows?: { badge: string }[] | undefined;
+          rows?: Array<{ badge: string }> | undefined;
         }>
       >().toEqualTypeOf<typeof expected>();
     });
@@ -221,9 +228,9 @@ describe("ValueToValidator", () => {
       const expected = v.object({
         foo: v.object({ bar: v.array(v.any()) }),
       });
-      expectTypeOf<ValueToValidator<{ foo: { bar: any[] } }>>().toEqualTypeOf<
-        typeof expected
-      >();
+      expectTypeOf<
+        ValueToValidator<{ foo: { bar: Array<any> } }>
+      >().toEqualTypeOf<typeof expected>();
     });
   });
 
@@ -231,7 +238,7 @@ describe("ValueToValidator", () => {
     it("string | number | boolean[]", () => {
       const expected = v.union(v.string(), v.float64(), v.array(v.boolean()));
       expectTypeOf<
-        ValueToValidator<string | number | boolean[]>
+        ValueToValidator<string | number | Array<boolean>>
       >().toEqualTypeOf<typeof expected>();
     });
 
@@ -332,9 +339,9 @@ describe("ValueToValidator", () => {
   it("collapses required and optional recursion through objects, arrays, tuples, and unions", () => {
     type Required = { child: Required };
     type Optional = { child?: Optional };
-    type Elements = Elements[];
+    type Elements = Array<Elements>;
     type Tuple = [string, Tuple];
-    type Union = { children: Union[] } | null;
+    type Union = { children: Array<Union> } | null;
     expectTypeOf<ValueToValidator<Required>>().toEqualTypeOf<VAny>();
     expectTypeOf<ValueToValidator<Optional>>().toEqualTypeOf<VAny>();
     expectTypeOf<ValueToValidator<Elements>>().toEqualTypeOf<VAny>();
@@ -364,7 +371,7 @@ describe("ValueToValidator", () => {
     type Converted = ValueToValidator<{
       code: Wide;
       optional?: Wide;
-      nested: { codes: readonly Wide[] };
+      nested: { codes: ReadonlyArray<Wide> };
     }>;
     type Required = Converted["fields"]["code"];
     type Optional = Converted["fields"]["optional"];
@@ -406,13 +413,13 @@ describe("ValueToValidator", () => {
 
   it("preserves never element validators", () => {
     expectTypeOf<ValueToValidator<[]>>().toEqualTypeOf<
-      VArray<never[], never>
+      VArray<Array<never>, never>
     >();
     expectTypeOf<ValueToValidator<readonly []>>().toEqualTypeOf<
-      VArray<never[], never>
+      VArray<Array<never>, never>
     >();
-    expectTypeOf<ValueToValidator<never[]>>().toEqualTypeOf<
-      VArray<never[], never>
+    expectTypeOf<ValueToValidator<Array<never>>>().toEqualTypeOf<
+      VArray<Array<never>, never>
     >();
   });
 
@@ -436,14 +443,15 @@ describe("ValueToValidator", () => {
   });
 
   it("constructs required record values independently of object optionality", () => {
+    const record = v.record(v.string(), v.any());
     const expected = v.object({
-      records: v.array(v.record(v.string(), v.any())),
-      optional: v.optional(v.record(v.string(), v.any())),
+      records: v.array(record),
+      optional: v.optional(record),
     });
     expectTypeOf<
       ValueToValidator<{
-        readonly records: ReadonlyArray<Record<string, any>>;
-        readonly optional?: Record<string, any>;
+        readonly records: ReadonlyArray<typeof record.type>;
+        readonly optional?: typeof record.type;
       }>
     >().toEqualTypeOf<typeof expected>();
   });
@@ -451,7 +459,7 @@ describe("ValueToValidator", () => {
   it("keeps collection children required when their containing fields are optional", () => {
     type Converted = ValueToValidator<{
       rows?: ReadonlyArray<Record<string, { label?: string }>>;
-      metadata?: Record<string, readonly number[]>;
+      metadata?: Record<string, ReadonlyArray<number>>;
       choice?:
         | { kind: "text"; text: string }
         | { kind: "number"; value: number };
@@ -485,15 +493,16 @@ describe("ValueToValidator", () => {
     >().toEqualTypeOf<never>();
     expectTypeOf<
       ValueToValidator<ReadonlyArray<Record<string, number | undefined>>>
-    >().toEqualTypeOf<VArray<Record<string, number>[], never>>();
+    >().toEqualTypeOf<VArray<Array<Record<string, number>>, never>>();
   });
 
   it("keeps optional fields in record values", () => {
+    const metadata = v.record(v.string(), v.any());
     const expected = v.record(
       v.string(),
       v.object({
         labels: v.array(v.literal("label")),
-        metadata: v.optional(v.record(v.string(), v.any())),
+        metadata: v.optional(metadata),
       }),
     );
     expectTypeOf<
@@ -501,8 +510,8 @@ describe("ValueToValidator", () => {
         Record<
           string,
           {
-            readonly labels: readonly "label"[];
-            readonly metadata?: Record<string, any>;
+            readonly labels: ReadonlyArray<"label">;
+            readonly metadata?: typeof metadata.type;
           }
         >
       >
@@ -562,7 +571,7 @@ describe("ValueToValidator", () => {
     expectTypeOf<ValueToValidator<Branded>>().toEqualTypeOf<
       TypeError<"Provided value is not a valid Convex value", Branded>
     >();
-    type BrandedArray = Recursive[] & Brand.Brand<"array">;
+    type BrandedArray = Array<Recursive> & Brand.Brand<"array">;
     expectTypeOf<
       ValueToValidator<BrandedArray>["kind"]
     >().toEqualTypeOf<"array">();
@@ -577,7 +586,7 @@ describe("ValueToValidator", () => {
       ValueToValidator<{ value: string & { child: Recursive } }>
     >().toEqualTypeOf<VAny>();
     expectTypeOf<
-      ValueToValidator<readonly string[] & { child: Recursive }>
+      ValueToValidator<ReadonlyArray<string> & { child: Recursive }>
     >().toEqualTypeOf<VAny>();
   });
 
@@ -615,9 +624,10 @@ describe("UndefinedOrValueToValidator", () => {
   });
 
   it("matches native optional wrapping for arrays, objects, records, and unions", () => {
-    type ArrayValue = readonly string[];
+    type ArrayValue = ReadonlyArray<string>;
     type ObjectValue = { readonly name: string };
-    type RecordValue = Record<string, any>;
+    const record = v.record(v.string(), v.any());
+    const optionalRecord = v.optional(record);
     type UnionValue = string | number | null;
     expectTypeOf<
       UndefinedOrValueToValidator<ArrayValue | undefined>
@@ -626,15 +636,15 @@ describe("UndefinedOrValueToValidator", () => {
       UndefinedOrValueToValidator<ObjectValue | undefined>
     >().toEqualTypeOf<VOptional<ValueToValidator<ObjectValue>>>();
     expectTypeOf<
-      UndefinedOrValueToValidator<RecordValue | undefined>
-    >().toEqualTypeOf<VOptional<ValueToValidator<RecordValue>>>();
+      UndefinedOrValueToValidator<typeof record.type | undefined>
+    >().toEqualTypeOf<typeof optionalRecord>();
     expectTypeOf<
       UndefinedOrValueToValidator<UnionValue | undefined>
     >().toEqualTypeOf<VOptional<ValueToValidator<UnionValue>>>();
   });
 });
 
-describe(compileAst, () => {
+describe("compileAst", () => {
   it.effect.each([
     {
       name: "literal union",
@@ -759,7 +769,7 @@ describe(compileAst, () => {
   );
 });
 
-describe(compileSchema, () => {
+describe("compileSchema", () => {
   it("any", () => {
     const expectedValidator = v.any();
 
@@ -1017,7 +1027,7 @@ describe("recursive schemas", () => {
   it("array with recursive element", () => {
     const expectedValidator = v.any();
 
-    type Foo = readonly Foo[];
+    type Foo = ReadonlyArray<Foo>;
     const Foo = Schema.Array(Schema.suspend((): Schema.Codec<Foo> => Foo));
     const compiledValidator = compileSchema(Foo);
 
@@ -1050,7 +1060,7 @@ describe("recursive schemas", () => {
     const expectedValidator = v.any();
 
     type Foo = {
-      foos: readonly Foo[];
+      foos: ReadonlyArray<Foo>;
     } | null;
     const Foo = Schema.Union([
       Schema.Struct({
@@ -1065,7 +1075,7 @@ describe("recursive schemas", () => {
   });
 });
 
-describe(compileTableSchema, () => {
+describe("compileTableSchema", () => {
   it("succeeds if provided Schema is a Struct", () => {
     const compiledValidator = compileTableSchema(
       Schema.Struct({
@@ -1181,7 +1191,7 @@ it("compiles the encoded side of a transformed return schema", () => {
   );
 });
 
-describe(compileArgsSchema, () => {
+describe("compileArgsSchema", () => {
   it("extracts the wrapping schema and returns the object", () => {
     const compiledArgsValidator = compileArgsSchema(
       Schema.Struct({
@@ -1257,6 +1267,37 @@ describe("ID schemas", () => {
 });
 
 describe("compiler preprocessing", () => {
+  it.effect(
+    "preserves field order, own properties, and the first validator for a repeated field",
+    () =>
+      Effect.gen(function* () {
+        const validator = yield* compileAst(
+          new SchemaAST.Objects(
+            [
+              new SchemaAST.PropertySignature("repeated", Schema.String.ast),
+              new SchemaAST.PropertySignature("__proto__", Schema.Boolean.ast),
+              new SchemaAST.PropertySignature("repeated", Schema.Finite.ast),
+              new SchemaAST.PropertySignature("last", Schema.Null.ast),
+            ],
+            [],
+          ),
+        );
+
+        assert(validator.kind === "object");
+        const fields = validator.fields;
+        expect(Reflect.ownKeys(fields)).toEqual([
+          "last",
+          "repeated",
+          "__proto__",
+        ]);
+        expect(fields).toEqual({
+          last: v.null(),
+          repeated: v.string(),
+          ["__proto__"]: v.boolean(),
+        });
+      }),
+  );
+
   it.effect.each([
     {
       name: "union members",

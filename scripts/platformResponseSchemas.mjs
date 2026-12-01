@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { $ } from "bun";
+import process from "node:process";
+import { URL } from "node:url";
+import { TextDecoder, TextEncoder } from "node:util";
+import * as Bun from "bun";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Obj from "effect/Record";
@@ -101,7 +104,9 @@ function generate(api, document) {
           );
         }
       }
-      if (oneOf.length === 1) return emit(oneOf[0]);
+      if (oneOf.length === 1) {
+        return emit(oneOf[0]);
+      }
       return `Schema.Union([${Array.join(
         Array.map(oneOf, (part) => {
           if (
@@ -178,8 +183,9 @@ function generate(api, document) {
       case "array":
         return `Schema.Array(${emit(items)})`;
       case "object": {
-        if (propertyNames !== undefined)
+        if (propertyNames !== undefined) {
           assert.deepEqual(propertyNames, { type: "string" });
+        }
         if (properties === undefined) {
           return `Schema.Record(Schema.String, ${additionalProperties !== undefined ? emit(additionalProperties) : "Schema.Json"})`;
         }
@@ -242,8 +248,9 @@ function generate(api, document) {
       );
       assert.equal(success.length, 1);
       const { content } = success[0][1];
-      if (content !== undefined)
+      if (content !== undefined) {
         assert.deepEqual(Obj.keys(content), ["application/json"]);
+      }
       endpoints.push(
         `${Result.getOrThrow(Schema.encodeResult(json)(`${method} ${path}`))}: ${content !== undefined ? emit(content["application/json"].schema) : "Schema.Void"}`,
       );
@@ -320,12 +327,14 @@ await Effect.runPromise(
         );
         const sourceCode = new TextEncoder().encode(generate(api, document));
         const formatted = yield* Effect.promise(() =>
-          $`pnpm exec oxfmt --stdin-filepath ${file.name} < ${sourceCode}`.text(),
+          Bun.$`pnpm exec oxfmt --stdin-filepath ${file.name} < ${sourceCode}`.text(),
         );
         if (process.argv[2] === "--check") {
           const existing = yield* Effect.promise(() => file.text());
           assert.equal(existing, formatted, `Regenerate ${file.name}`);
-        } else yield* Effect.promise(() => Bun.write(file, formatted));
+        } else {
+          yield* Effect.promise(() => Bun.write(file, formatted));
+        }
       }),
     { concurrency: "unbounded" },
   ).pipe(Effect.provide(FetchHttpClient.layer)),

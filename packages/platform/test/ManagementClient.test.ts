@@ -12,12 +12,16 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { vi } from "vitest";
 
+type Fetch = NonNullable<ManagementClient.Options["fetch"]>;
+
+const JsonBody = Schema.fromJsonString(Schema.Json);
+
 const token = Redacted.make("test-management-token");
 
 it.effect("sends a typed team audit query with management credentials", () =>
   Effect.gen(function* () {
     const page = { items: [], pagination: { hasMore: false } };
-    const fetch = vi.fn((_request: Request) =>
+    const fetch = vi.fn<Fetch>((_request: Request) =>
       Promise.resolve(Response.json(page)),
     );
     const context = yield* Layer.build(
@@ -67,7 +71,7 @@ it.effect.each(["", "not-a-url", "https://example.test/v1?token=private"])(
   "never falls back to another host for an invalid explicit base URL: %s",
   (baseUrl) =>
     Effect.gen(function* () {
-      const fetch = vi.fn(() => Promise.resolve(new Response(null)));
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
       const client = ManagementClient.make(token, { baseUrl, fetch });
       const error = yield* Effect.flip(client.getTokenDetails);
       expect(error).toMatchObject({
@@ -82,7 +86,7 @@ it.effect("keeps a wiped access token in the request error channel", () =>
   Effect.gen(function* () {
     const credential = Redacted.make("test-forgotten-token");
     Redacted.wipeUnsafe(credential);
-    const fetch = vi.fn(() => Promise.resolve(new Response(null)));
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
     const client = ManagementClient.make(credential, { fetch });
     const error = yield* Effect.flip(client.getTokenDetails);
     expect(error).toMatchObject({
@@ -170,8 +174,8 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const stalled = Promise.withResolvers<void>().promise;
-      const pull = vi.fn(() => stalled);
-      const cancel = vi.fn(() => stalled);
+      const pull = vi.fn<() => Promise<void>>(() => stalled);
+      const cancel = vi.fn<() => Promise<void>>(() => stalled);
       const body = new ReadableStream<Uint8Array>(
         { pull, cancel },
         { highWaterMark: 0 },
@@ -190,7 +194,7 @@ it.effect(
   "does not send a request when its credential cannot form a header",
   () =>
     Effect.gen(function* () {
-      const fetch = vi.fn(() => Promise.resolve(Response.json({})));
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json({})));
       const client = ManagementClient.make(
         Redacted.make("invalid\n" + privateDetail),
         { fetch },
@@ -216,7 +220,7 @@ it.effect(
   "sends positional slug parameters and the typed project update body",
   () =>
     Effect.gen(function* () {
-      const fetch = vi.fn((_request: Request) =>
+      const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(Response.json(project)),
       );
       const client = ManagementClient.make(token, { fetch });
@@ -243,7 +247,7 @@ it.effect(
     Effect.gen(function* () {
       const second = { ...project, id: 6 };
       const query = { cursor: "initial", limit: 1, q: "a & b" };
-      const fetch = vi.fn((request: Request) => {
+      const fetch = vi.fn<Fetch>((request: Request) => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         return Promise.resolve(
           Response.json(
@@ -291,7 +295,7 @@ it.effect.each([
   {},
 ])("rejects a continuing page that lacks a fresh cursor", (metadata) =>
   Effect.gen(function* () {
-    const fetch = vi.fn(() =>
+    const fetch = vi.fn<Fetch>(() =>
       Promise.resolve(
         Response.json({
           items: [],
@@ -392,7 +396,7 @@ it.effect(
 
 it.effect("reveals revocation credentials only when the request executes", () =>
   Effect.gen(function* () {
-    const fetch = vi.fn(() => Promise.resolve(new Response(null)));
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
     const client = ManagementClient.make(token, { fetch });
     const id = Redacted.make(privateDetail);
     const deletion = client.deleteDeployKey("example", { id });
@@ -407,7 +411,7 @@ it.effect(
   "writes redacted and plain default variables without changing the inputs or deletion semantics",
   () =>
     Effect.gen(function* () {
-      const fetch = vi.fn((_request: Request) =>
+      const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(new Response(null)),
       );
       const client = ManagementClient.make(token, { fetch });
@@ -472,7 +476,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const pagination = { hasMore: false };
-      const fetch = vi.fn(() =>
+      const fetch = vi.fn<Fetch>(() =>
         Promise.resolve(
           Response.json({
             items: [
@@ -545,7 +549,7 @@ it.effect(
   "sends built-in and custom role assignments in their distinct wire forms",
   () =>
     Effect.gen(function* () {
-      const fetch = vi.fn((_request: Request) =>
+      const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(new Response(null)),
       );
       const client = ManagementClient.make(token, { fetch });
@@ -557,7 +561,10 @@ it.effect(
       yield* client.updateTeamMemberRole(1, { memberId: 7, role: "admin" });
       const bodies = yield* Effect.forEach(
         fetch.mock.calls,
-        ([request]) => Effect.promise((): Promise<unknown> => request.json()),
+        ([request]) =>
+          Effect.promise(() => request.text()).pipe(
+            Effect.flatMap(Schema.decodeEffect(JsonBody)),
+          ),
         { concurrency: 1 },
       );
       expect(bodies).toEqual([
@@ -610,6 +617,53 @@ it("rules out conflicting roles and non-defaultable deployment types", () => {
   }>().toExtend<Create>();
 });
 
+const checkManagementRequestTypes = (
+  client: ReturnType<typeof ManagementClient.make>,
+) => {
+  const tokenRequest = client.createTeamAccessToken(17);
+  expectTypeOf<Effect.Success<typeof tokenRequest>>().toEqualTypeOf<{
+    accessToken: Redacted.Redacted<string>;
+    tokenType: string;
+  }>();
+  expectTypeOf<Effect.Error<typeof tokenRequest>>().toEqualTypeOf<
+    PlatformError.RequestFailure | PlatformError.TeamAccessTokenForbidden
+  >();
+  expectTypeOf(client.createTeamAccessToken(17, null)).toEqualTypeOf<
+    typeof tokenRequest
+  >();
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.createTeam>>
+  >().toEqualTypeOf<
+    | PlatformError.RequestFailure
+    | PlatformError.InvalidTeamConfiguration
+    | PlatformError.TeamCreationForbidden
+  >();
+  // @ts-expect-error An audit query needs both its path and query parameters.
+  void client.listAuditLogEvents(17);
+  // @ts-expect-error The end of the time range is required.
+  void client.streamAuditLogEvents(17, { from: 1 });
+  // @ts-expect-error The audit operation expects a numeric team ID.
+  void client.listAuditLogEvents("17", { from: 1, to: 2 });
+  // @ts-expect-error Selecting a project for creation requires a body.
+  void client.createProject(17);
+  void client.createDeployKey("example", {
+    name: "ci",
+    // @ts-expect-error Unknown scopes may appear in metadata but aren't accepted in writes.
+    allowedActions: ["deployment:future-read-action"],
+  });
+  void client.createProject(17, {
+    projectName: "project",
+    // @ts-expect-error Provisioning accepts only deployment types known to the SDK.
+    deploymentType: "other",
+  });
+  expectTypeOf(client).not.toHaveProperty("getDeploymentInfo");
+  expectTypeOf(client).not.toHaveProperty("request");
+  void (
+    // @ts-expect-error This endpoint returns pagination metadata but accepts no cursor.
+    client.listDefaultEnvironmentVariables(7, { cursor: "start" })
+  );
+};
+
 it("requires each named operation's inputs and exposes only its own error types", () => {
   type CreateTeamResponses =
     ManagementApi.operations["create team"]["responses"];
@@ -621,55 +675,5 @@ it("requires each named operation's inputs and exposes only its own error types"
   expectTypeOf<Exclude<keyof CreateTokenResponses, 201>>().toEqualTypeOf<403>();
   expectTypeOf<CreateTeamResponses[400 | 403]["content"]>().toBeUndefined();
   expectTypeOf<CreateTokenResponses[403]["content"]>().toBeUndefined();
-  const check = (client: ReturnType<typeof ManagementClient.make>) => {
-    const tokenRequest = client.createTeamAccessToken(17);
-    expectTypeOf<Effect.Success<typeof tokenRequest>>().toEqualTypeOf<{
-      accessToken: Redacted.Redacted<string>;
-      tokenType: string;
-    }>();
-    expectTypeOf<Effect.Error<typeof tokenRequest>>().toEqualTypeOf<
-      PlatformError.RequestFailure | PlatformError.TeamAccessTokenForbidden
-    >();
-    expectTypeOf(client.createTeamAccessToken(17, null)).toEqualTypeOf<
-      typeof tokenRequest
-    >();
-    expectTypeOf<
-      Effect.Error<ReturnType<typeof client.createTeam>>
-    >().toEqualTypeOf<
-      | PlatformError.RequestFailure
-      | PlatformError.InvalidTeamConfiguration
-      | PlatformError.TeamCreationForbidden
-    >();
-    // @ts-expect-error An audit query needs both its path and query parameters.
-    expectTypeOf(client.listAuditLogEvents(17));
-    // @ts-expect-error The end of the time range is required.
-    expectTypeOf(client.streamAuditLogEvents(17, { from: 1 }));
-    // @ts-expect-error The audit operation expects a numeric team ID.
-    expectTypeOf(client.listAuditLogEvents("17", { from: 1, to: 2 }));
-    // @ts-expect-error Selecting a project for creation requires a body.
-    expectTypeOf(client.createProject(17));
-    expectTypeOf(
-      client.createDeployKey("example", {
-        name: "ci",
-        // @ts-expect-error Unknown scopes may appear in metadata but aren't accepted in writes.
-        allowedActions: ["deployment:future-read-action"],
-      }),
-    );
-    expectTypeOf(
-      client.createProject(17, {
-        projectName: "project",
-        // @ts-expect-error Provisioning accepts only deployment types known to the SDK.
-        deploymentType: "other",
-      }),
-    );
-    // @ts-expect-error Deployment endpoints do not belong to the management client.
-    expectTypeOf(client.getDeploymentInfo());
-    // @ts-expect-error The transport is not public.
-    expectTypeOf(client.request("post", "/token_details"));
-    expectTypeOf(
-      // @ts-expect-error This endpoint returns pagination metadata but accepts no cursor.
-      client.listDefaultEnvironmentVariables(7, { cursor: "start" }),
-    );
-  };
-  expectTypeOf(check).toBeFunction();
+  expectTypeOf(checkManagementRequestTypes).toBeFunction();
 });

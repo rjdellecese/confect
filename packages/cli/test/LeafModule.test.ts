@@ -41,9 +41,8 @@ import {
   validateImpl,
   validateImplFiles,
   loadSpec,
-  type LeafModule,
-  type LoadedLeafModule,
 } from "@confect/cli/LeafModule";
+import type { LeafModule, LoadedLeafModule } from "@confect/cli/LeafModule";
 
 const fixtureConfect = `${import.meta.dirname}/../../server/test/mock-backend/fixtures/confect`;
 
@@ -244,7 +243,7 @@ layer(WritableLeafModuleLayer)("loadSpec", (it) => {
     "warns only for opted-in action-only groups without evaluating schemas",
     () =>
       Effect.gen(function* () {
-        const returns = vi.fn(() => Schema.Null);
+        const returns = vi.fn<() => typeof Schema.Null>(() => Schema.Null);
         const action = FunctionSpec.publicAction({ name: "run", returns });
         const query = FunctionSpec.publicQuery({ name: "list", returns });
         const actions = GroupSpec.make({
@@ -287,8 +286,8 @@ layer(WritableLeafModuleLayer)("loadSpec", (it) => {
     "pairs the validated spec with its leaf without forcing schemas or mutating inputs",
     () =>
       Effect.gen(function* () {
-        const schema = vi.fn(() => Schema.Null);
-        const args = vi.fn(() => ({}));
+        const schema = vi.fn<() => typeof Schema.Null>(() => Schema.Null);
+        const args = vi.fn<() => Record<never, never>>(() => ({}));
         const spec = GroupSpec.makeNode().addFunction(
           FunctionSpec.publicNodeAction({
             name: "get",
@@ -588,7 +587,7 @@ layer(LeafModuleLayer)("discovery", (it) => {
           "notes.impl.ts",
           path.join("groups", "nested.impl.ts"),
         ]);
-        expectTypeOf(implFiles).toEqualTypeOf<ImplModulePath[]>();
+        expectTypeOf(implFiles).toEqualTypeOf<Array<ImplModulePath>>();
         expect(files).toHaveLength(5);
       }),
   );
@@ -899,8 +898,9 @@ const emptyLeafBundle = (
   entry: string,
   spec = GroupSpec.make(),
 ): Bundler.Bundled => {
-  if (pipe(entry, String.endsWith(".spec.ts")))
+  if (pipe(entry, String.endsWith(".spec.ts"))) {
     return { module: { default: spec }, metafile: { inputs: {}, outputs: {} } };
+  }
   const specPath =
     pipe(entry, String.slice(0, -".impl.ts".length)) + ".spec.ts";
   return {
@@ -988,7 +988,9 @@ layer(
             Effect.gen(function* () {
               active++;
               maximum = Math.max(maximum, active);
-              if (active === 4) yield* Deferred.succeed(started, undefined);
+              if (active === 4) {
+                yield* Deferred.succeed(started, undefined);
+              }
               yield* Deferred.await(release);
               yield* Effect.yieldNow;
               active--;

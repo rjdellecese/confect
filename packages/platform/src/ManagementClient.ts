@@ -1,4 +1,8 @@
-import { createManagementClient, provisionHost } from "@convex-dev/platform";
+import {
+  createManagementClient,
+  productionProvisionHost,
+  provisionHost,
+} from "@convex-dev/platform";
 import type * as Api from "@convex-dev/platform/managementApi";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
@@ -102,7 +106,7 @@ export interface Service {
   readonly listDeployments: (
     projectId: number,
     query?: Query<"list deployments">,
-  ) => ResponseEffect<Api.PlatformDeploymentResponse[]>;
+  ) => ResponseEffect<Array<Api.PlatformDeploymentResponse>>;
   readonly getProjectDeployment: (
     projectId: number,
     query?: Query<"get deployment in project by project id">,
@@ -160,7 +164,7 @@ export interface Service {
   ) => ResponseEffect<
     WithSecret<Api.PlatformCreateDeployKeyResponse, "deployKey">
   >;
-  readonly listDeployKeys: (name: string) => ResponseEffect<DeployKey[]>;
+  readonly listDeployKeys: (name: string) => ResponseEffect<Array<DeployKey>>;
   readonly deleteDeployKey: (
     name: string,
     body: SecretInput<Api.PlatformDeleteDeployKeyArgs, "id">,
@@ -176,7 +180,7 @@ export interface Service {
     query?: Query<"list preview deploy keys">,
   ) => ResponseEffect<
     Omit<Api.PlatformListPreviewDeployKeysResponse, "items"> & {
-      items: DeployKey[];
+      items: Array<DeployKey>;
     }
   >;
   readonly deletePreviewDeployKey: (
@@ -261,7 +265,7 @@ export interface Service {
     query?: Query<"list default environment variables">,
   ) => ResponseEffect<
     Omit<Api.PaginatedDefaultEnvironmentVariablesResponse, "items"> & {
-      items: WithSecret<Api.DefaultEnvironmentVariableResponse, "value">[];
+      items: Array<WithSecret<Api.DefaultEnvironmentVariableResponse, "value">>;
     }
   >;
   readonly updateDefaultEnvironmentVariables: (
@@ -323,11 +327,20 @@ export const make = (
   token: Redacted.Redacted<string>,
   options?: Options,
 ): Service => {
-  const baseUrl = Client.normalizeBaseUrl(options?.baseUrl ?? provisionHost);
+  const defaultBaseUrl =
+    typeof provisionHost === "string" ? provisionHost : productionProvisionHost;
+  const baseUrl = Client.normalizeBaseUrl(options?.baseUrl ?? defaultBaseUrl);
   const { request } = Client.make<Api.paths>(
     baseUrl === undefined
       ? undefined
-      : () => token.pipe(Redacted.value, createManagementClient),
+      : () => {
+          // oxlint-disable-next-line typescript/no-unsafe-assignment -- The SDK's CommonJS declarations leave its client type unresolved; Client.make checks this binding against openapi-fetch's own Client type.
+          const sdk: Client.Sdk<Api.paths> = token.pipe(
+            Redacted.value,
+            createManagementClient,
+          );
+          return sdk;
+        },
     management,
     options?.fetch,
     options?.baseUrl === undefined && baseUrl !== undefined
@@ -620,15 +633,13 @@ export const make = (
       request("createTeam", "post", "/teams/create_team", { body }).pipe(
         Effect.mapError(Client.forCreateTeam),
       ),
-    createTeamAccessToken: (teamId, body) =>
-      request(
+    createTeamAccessToken: (teamId, body) => {
+      const params = { path: { team_id: teamId } };
+      return request(
         "createTeamAccessToken",
         "post",
         "/teams/{team_id}/create_access_token",
-        {
-          params: { path: { team_id: teamId } },
-          ...(body === undefined ? {} : { body }),
-        },
+        body === undefined ? { params } : { params, body },
       ).pipe(
         Effect.mapBoth({
           onFailure: Client.forCreateTeamAccessToken,
@@ -637,7 +648,8 @@ export const make = (
             tokenType,
           }),
         }),
-      ),
+      );
+    },
     listAuditLogEvents,
     streamAuditLogEvents: (teamId, query) =>
       streamItems("listAuditLogEvents", query, (next) =>

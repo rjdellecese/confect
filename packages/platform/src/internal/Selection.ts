@@ -9,7 +9,9 @@ const reserved = { _other: Schema.optionalKey(Schema.Never) };
 
 const dictionary = Schema.declare(
   (input): input is Readonly<Record<string, unknown>> => {
-    if (typeof input !== "object" || input === null) return false;
+    if (typeof input !== "object" || input === null) {
+      return false;
+    }
     const proto: unknown = Object.getPrototypeOf(input);
     return proto === null || proto === Object.prototype;
   },
@@ -76,7 +78,9 @@ export const encode = (value: Selection) =>
   );
 
 const decodeTable = (value: Api.TableSelection) => {
-  if (value === "excluded") return value;
+  if (value === "excluded") {
+    return value;
+  }
   const { _other, ...columns } = value;
   return Record.isEmptyRecord(columns)
     ? { default: _other }
@@ -84,7 +88,9 @@ const decodeTable = (value: Api.TableSelection) => {
 };
 
 const decodeComponent = (value: Api.ComponentSelection) => {
-  if (value === "excluded") return value;
+  if (value === "excluded") {
+    return value;
+  }
   const { _other, ...tables } = value;
   return Record.isEmptyRecord(tables)
     ? { default: _other }
