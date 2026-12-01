@@ -28,6 +28,7 @@ export type ArgsFields = {
 export interface ArgsSchema<
   ArgsFields_ extends ArgsFields,
 > extends Schema.Codec<any, any> {
+  readonly Encoded: DefaultFunctionArgs;
   readonly fields: ArgsFields_;
 }
 
@@ -48,10 +49,7 @@ export type FunctionProvenance = Data.TaggedEnum<{
     error?: Schema.Codec<any, any>;
     kind: ConfectKind;
   };
-  Convex: {
-    "~args": DefaultFunctionArgs;
-    "~returns": any;
-  };
+  Convex: Omit<AnyConvex, "_tag">;
 }>;
 
 /**
@@ -77,7 +75,7 @@ export interface Standard {
  */
 export interface Paginated<
   UserArgsFields_ extends ArgsFields = ArgsFields,
-  Item extends Schema.Codec<any, any> = Schema.Codec<any, any>,
+  Item extends Schema.Codec<any, any> = Schema.Codec<unknown>,
 > {
   readonly _tag: "Paginated";
   /**
@@ -91,7 +89,7 @@ export interface Paginated<
   /**
    * Mutable array of items—the page decode target.
    */
-  readonly page: Schema.Codec<any, any>;
+  readonly page: Schema.Codec<Array<Item["Type"]>, Array<Item["Encoded"]>>;
 }
 
 /**
@@ -143,6 +141,15 @@ export const FunctionProvenance = Data.taggedEnum<FunctionProvenance>();
 
 const Standard: Standard = { _tag: "Standard" };
 
+type ConfectHeader<Fields extends ArgsFields, Kind extends ConfectKind> = Pick<
+  Confect<Fields, Schema.Codec<any, any>, never, Kind>,
+  "_tag" | "kind" | "~ArgsFields"
+>;
+
+const withArgsFields = <Fields extends ArgsFields, Kind extends ConfectKind>(
+  kind: Kind,
+) => ({ _tag: "Confect", kind }) as ConfectHeader<Fields, Kind>;
+
 /**
  * Build a `Confect` provenance from lazy args-fields and schema thunks. `args`,
  * `returns`, and `error` are exposed as sync lazy memoised getters (via
@@ -171,7 +178,7 @@ export const Confect = <
   returns: () => Returns,
   error?: () => Error,
 ): Confect<ArgsFields_, Returns, Error, Standard> => {
-  const provenance = { _tag: "Confect" as const, kind: Standard };
+  const provenance = withArgsFields<ArgsFields_, Standard>(Standard);
 
   Lazy.defineProperty(provenance, "args", () => Schema.Struct(args()));
   Lazy.defineProperty(provenance, "returns", returns);
@@ -179,7 +186,7 @@ export const Confect = <
     Lazy.defineProperty(provenance, "error", error);
   }
 
-  return provenance as Confect<ArgsFields_, Returns, Error, Standard>;
+  return provenance;
 };
 
 /**
@@ -258,19 +265,19 @@ export const ConfectPaginated = <
   error?: () => Error,
 ): ConfectPaginated<UserArgsFields_, Item, Error> => {
   const kind = { _tag: "Paginated" as const };
-  const paginatedKind = kind as Paginated<UserArgsFields_, Item>;
-
   Lazy.defineProperty(kind, "userArgs", () => Schema.Struct(userArgs()));
   Lazy.defineProperty(kind, "item", item);
   Lazy.defineProperty(kind, "page", () =>
-    paginatedKind.item.pipe(Schema.Array, Schema.mutable),
+    kind.item.pipe(Schema.Array, Schema.mutable),
   );
 
-  const provenance = { _tag: "Confect" as const, kind: paginatedKind };
-  const self = provenance as ConfectPaginated<UserArgsFields_, Item, Error>;
+  const provenance = withArgsFields<
+    PaginatedArgsFields<UserArgsFields_>,
+    typeof kind
+  >(kind);
 
   Lazy.defineProperty(provenance, "args", () => {
-    const fields = paginatedKind.userArgs.fields;
+    const fields = kind.userArgs.fields;
     if ("paginationOpts" in fields) {
       throw new globalThis.Error(
         "A paginated query's args schema must not declare `paginationOpts`—" +
@@ -283,22 +290,17 @@ export const ConfectPaginated = <
     });
   });
   Lazy.defineProperty(provenance, "returns", () =>
-    PaginationResult.PaginationResult(paginatedKind.item),
+    PaginationResult.PaginationResult(kind.item),
   );
   if (error !== undefined) {
     Lazy.defineProperty(provenance, "error", error);
   }
 
-  return self;
+  return provenance;
 };
 
 /**
  * @internal
  */
 export const Convex = <Args extends DefaultFunctionArgs, Returns>() =>
-  FunctionProvenance.Convex(
-    {} as {
-      "~args": Args;
-      "~returns": Returns;
-    },
-  );
+  ({ _tag: "Convex" }) as Convex<Args, Returns>;

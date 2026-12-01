@@ -41,8 +41,11 @@ export type GenericId<TableName extends string> = ConvexGenericId<TableName>;
  */
 export const tableName = <TableName extends string>(
   ast: SchemaAST.AST,
-): Option.Option<TableName> =>
-  Option.fromNullishOr(
-    (ast.annotations?.[ConvexId] as TableName | undefined) ??
-      SchemaAST.resolveAt<TableName>(ConvexId)(ast),
-  );
+): Option.Option<TableName> => {
+  const name =
+    ast.annotations?.[ConvexId] ?? SchemaAST.resolveAt<unknown>(ConvexId)(ast);
+  if (typeof name !== "string") {
+    return Option.none();
+  }
+  return Option.some(name as TableName);
+};

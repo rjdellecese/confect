@@ -4,6 +4,7 @@ import type * as MiddlewareAttachment from "@confect/core/MiddlewareAttachment";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { vi } from "vitest";
 import * as Schema from "effect/Schema";
+import type * as FunctionProvenance from "@confect/core/FunctionProvenance";
 import * as FunctionSpec from "@confect/core/FunctionSpec";
 import * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
 import * as Ref from "@confect/core/Ref";
@@ -63,8 +64,12 @@ describe("make", () => {
       error: () => Schema.Finite,
     });
 
-    expectTypeOf<FunctionSpec.Args<typeof spec>>().toEqualTypeOf<{}>();
-    expectTypeOf<FunctionSpec.EncodedArgs<typeof spec>>().toEqualTypeOf<{}>();
+    expectTypeOf<FunctionSpec.Args<typeof spec>>().toEqualTypeOf<
+      Record<never, never>
+    >();
+    expectTypeOf<FunctionSpec.EncodedArgs<typeof spec>>().toEqualTypeOf<
+      Record<never, never>
+    >();
     expectTypeOf<FunctionSpec.ReturnsSchema<typeof spec>>().toEqualTypeOf<
       typeof Schema.String
     >();
@@ -74,7 +79,7 @@ describe("make", () => {
     expectTypeOf<FunctionSpec.Error<typeof spec>>().toEqualTypeOf<number>();
     expectTypeOf<
       Ref.OptionalArgs<Ref.FromFunctionSpec<typeof spec>>
-    >().toEqualTypeOf<[args?: {}]>();
+    >().toEqualTypeOf<[args?: Record<never, never>]>();
     expect(spec.functionProvenance.args.fields).toStrictEqual({});
   });
 
@@ -104,18 +109,25 @@ describe("make", () => {
   });
 
   it("only accepts context-free struct fields as args", () => {
-    void FunctionSpec.publicQuery({
+    FunctionSpec.publicQuery({
       name: "nonStruct",
       // @ts-expect-error—function args must be a struct field map
       args: () => Schema.String,
       returns: () => Schema.String,
     });
-    void FunctionSpec.publicQuery({
+    FunctionSpec.publicQuery({
       name: "serviceful",
       // @ts-expect-error—function args must be synchronously encodable and decodable
       args: () => ({ value: ServicefulString }),
       returns: () => Schema.String,
     });
+
+    expectTypeOf<
+      typeof Schema.String
+    >().not.toExtend<FunctionProvenance.ArgsFields>();
+    expectTypeOf<{
+      value: typeof ServicefulString;
+    }>().not.toExtend<FunctionProvenance.ArgsFields>();
   });
 
   it.each(["123", "if", "schema"])(
@@ -148,9 +160,11 @@ describe("make", () => {
 // laziness instead.
 describe("laziness invariant", () => {
   it("defers all schema callbacks until their getters are read", () => {
-    const args = vi.fn(() => ({ tracked: Schema.Boolean }));
-    const returns = vi.fn(() => Schema.Null);
-    const error = vi.fn(() => Schema.String);
+    const args = vi.fn<() => { tracked: typeof Schema.Boolean }>(() => ({
+      tracked: Schema.Boolean,
+    }));
+    const returns = vi.fn<() => typeof Schema.Null>(() => Schema.Null);
+    const error = vi.fn<() => typeof Schema.String>(() => Schema.String);
     const spec = FunctionSpec.publicQuery({
       name: "tracked",
       args,
@@ -185,9 +199,11 @@ describe("paginated queries", () => {
 
   describe("laziness invariant", () => {
     it("exposes the kind and error presence without forcing any schema", () => {
-      const args = vi.fn(() => ({ tracked: Schema.Boolean }));
-      const getItem = vi.fn(() => item);
-      const error = vi.fn(() => Schema.String);
+      const args = vi.fn<() => { tracked: typeof Schema.Boolean }>(() => ({
+        tracked: Schema.Boolean,
+      }));
+      const getItem = vi.fn<() => typeof item>(() => item);
+      const error = vi.fn<() => typeof Schema.String>(() => Schema.String);
       const spec = FunctionSpec.publicPaginatedQuery({
         name: "tracked",
         args,
@@ -302,10 +318,10 @@ describe("paginated queries", () => {
 });
 
 describe("middleware options", () => {
-  class AccessDenied extends Schema.TaggedError<AccessDenied, {}>()(
-    "AccessDenied",
-    {},
-  ) {}
+  class AccessDenied extends Schema.TaggedError<
+    AccessDenied,
+    { readonly brand: unique symbol }
+  >()("AccessDenied", {}) {}
 
   class RequireRole extends MiddlewareSpec.MiddlewareSpec<RequireRole>()(
     "RequireRole",
@@ -329,15 +345,19 @@ describe("middleware options", () => {
   });
 
   it("requires exactly the declared attachment options", () => {
-    query.middleware(RequireRole, { roles: ["Internal"] });
-    query.middleware(Observe);
-    // @ts-expect-error
+    const attached = query
+      .middleware(RequireRole, { roles: ["Internal"] })
+      .middleware(Observe);
+    expectTypeOf<FunctionSpec.MiddlewareSpecs<typeof attached>>().toEqualTypeOf<
+      typeof RequireRole | typeof Observe
+    >();
+    // @ts-expect-error - RequireRole requires an options object
     query.middleware(RequireRole);
-    // @ts-expect-error
+    // @ts-expect-error - Unknown is not a declared role
     query.middleware(RequireRole, { roles: ["Unknown"] });
-    // @ts-expect-error
+    // @ts-expect-error - the roles field is required
     query.middleware(RequireRole, {});
-    // @ts-expect-error
+    // @ts-expect-error - Observe does not accept options
     query.middleware(Observe, {});
   });
 

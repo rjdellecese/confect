@@ -59,7 +59,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const actual2 = yield* project.generatedFiles;
           expect(actual2).toEqual(incremental);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -95,7 +95,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             expect(actual3).toEqual(generated);
           }
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -161,7 +161,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const actual5 = yield* project.generatedFiles;
           expect(actual5).toEqual(incremental);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -204,7 +204,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const actual8 = yield* project.generatedFiles;
           expect(actual8).toEqual(incremental);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -240,7 +240,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("SECOND:2");
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -292,7 +292,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("EVALUATED:notes:3");
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
-      { timeout: 45000 },
+      { timeout: 45_000 },
     );
 
     it.effect.each([1, 8])(
@@ -346,7 +346,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           expect(reload).toContain(changedMarker);
           expect(Str.split(reload, unrelatedMarker)).toHaveLength(1);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
   },
 );

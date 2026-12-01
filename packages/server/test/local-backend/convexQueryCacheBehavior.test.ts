@@ -8,7 +8,7 @@
  */
 
 import { Ref } from "@confect/core";
-import { expect, layer } from "@effect/vitest";
+import { assert, expect, layer } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import refs from "confect-local-backend/refs";
@@ -64,10 +64,10 @@ layer(LocalBackend.layer, {
         const afterSnapshots = yield* snapshots;
 
         for (const key of ["nativeTime", "rawTime", "clock"] as const) {
-          expect(after[key], key).not.toBe(before[key]);
+          assert.notStrictEqual(after[key], before[key], key);
         }
         for (const key of ["span", "log"] as const) {
-          expect(after[key], key).toBe(before[key]);
+          assert.strictEqual(after[key], before[key], key);
         }
         expect(afterSnapshots.native).toBeGreaterThan(initialSnapshots.native);
         expect(afterSnapshots.confect).toBeGreaterThan(

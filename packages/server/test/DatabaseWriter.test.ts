@@ -85,13 +85,15 @@ it("accepts only documents and IDs for the selected application handle", () => {
     // @ts-expect-error System tables are read-only even with an untyped native writer.
     DatabaseWriter.make(untyped).table(Table._storage);
     // @ts-expect-error The writer accepts decoded values.
-    expectTypeOf(writer.table(notes).insert({ score: "42" }));
+    expectTypeOf(writer.table(notes).insert({ score: "42" })).toBeObject();
     // @ts-expect-error The selected table may be users.
-    expectTypeOf(writer.table(selected).insert({ score: 42 }));
+    expectTypeOf(writer.table(selected).insert({ score: 42 })).toBeObject();
     // @ts-expect-error The ID may not belong to the selected table.
-    expectTypeOf(writer.table(selected).delete(noteId));
-    // @ts-expect-error A note ID cannot replace a user.
-    expectTypeOf(writer.table(users).replace(noteId, { name: "Ada" }));
+    expectTypeOf(writer.table(selected).delete(noteId)).toBeObject();
+    expectTypeOf(
+      // @ts-expect-error A note ID cannot replace a user.
+      writer.table(users).replace(noteId, { name: "Ada" }),
+    ).toBeObject();
   };
   expectTypeOf(check).toBeFunction();
 });

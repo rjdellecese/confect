@@ -18,7 +18,15 @@ describe("QueryStreamReadBudget", () => {
   it.each(["maximumRowsRead", "maximumBytesRead"] as const)(
     "rejects invalid or explicitly undefined %s",
     (field) => {
-      for (const value of [-1, 0.5, NaN, Infinity, -Infinity, undefined, "1"]) {
+      for (const value of [
+        -1,
+        0.5,
+        Number.NaN,
+        Infinity,
+        -Infinity,
+        undefined,
+        "1",
+      ]) {
         const input =
           field === "maximumRowsRead"
             ? { maximumRowsRead: value }
@@ -58,7 +66,7 @@ describe("QueryStreamReadBudget", () => {
       Effect.gen(function* () {
         const budget = yield* makeBudget(
           firstLimit === "rows"
-            ? { maximumRowsRead: 1, maximumBytesRead: 10000 }
+            ? { maximumRowsRead: 1, maximumBytesRead: 10_000 }
             : { maximumRowsRead: 10, maximumBytesRead: 1 },
         );
         const result = yield* budget

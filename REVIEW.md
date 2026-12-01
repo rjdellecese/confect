@@ -76,11 +76,27 @@ another. Flag as 🔴 Important any builder that mutates an input or `this` in
 place, relies on such mutation for object identity, or runs side effects when a
 `*.spec.ts`/`confect/tables/*.ts` module is merely imported.
 
+## Always check: explicit `any` stays in type positions
+
+`typescript/no-explicit-any` is off because Confect's type-level code needs `any`
+where a type position must accept every instantiation. No lint reports an `any`
+declared on a value or projected through a public type, so review is the only
+check. Flag as 🔴 Important any new `any` that:
+
+1. **Types a value.** A parameter, property, variable, return type, or assertion
+   takes `unknown` or a real type. `any` in a type parameter's constraint, in a
+   type argument that erases a parameter, or on the checked side of a
+   conditional type is expected; do not ask for `unknown` there.
+
+2. **Reaches callers undocumented.** A public type that projects `any` into
+   consumer code, such as an erased ref's arguments, must say so in its
+   documentation.
+
 ## Verification bar
 
 Before posting any "always check" finding above, cite the specific `file:line`
 where the violation occurs—the eager thunk evaluation, the cross-group import,
-the application deployment-schema dependency or validator construction, or the
-in-place mutation. Use the import graph and runtime schema-read evidence to
+the application deployment-schema dependency or validator construction, the
+in-place mutation, or the value typed `any`. Use the import graph and runtime schema-read evidence to
 distinguish application code from upstream initialization. Do not infer a
 violation from naming alone.

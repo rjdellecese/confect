@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema";
 import * as Table from "@confect/core/Table";
 import { vi } from "vitest";
 
+const textFields = () => Schema.Struct({ text: Schema.String });
+
 describe("Table", () => {
   it("indexes a 45-member literal union without forcing schemas or widening field paths", () => {
     const members = [
@@ -104,10 +106,8 @@ describe("Table", () => {
   });
 
   describe("UnnamedTable callable shape", () => {
-    const lazyFields = () => Schema.Struct({ text: Schema.String });
-
     it("Table.make(lazyFields) returns an UnnamedTable", () => {
-      const unnamed = Table.make(lazyFields);
+      const unnamed = Table.make(textFields);
       expect(typeof unnamed.name).toBe("string");
       expect(Table.isUnnamedTable(unnamed)).toBe(true);
       expect(Table.isTable(unnamed)).toBe(false);
@@ -119,7 +119,7 @@ describe("Table", () => {
     });
 
     it("chaining .index() stays unnamed", () => {
-      const unnamedWithIndex = Table.make(lazyFields).index("by_text", [
+      const unnamedWithIndex = Table.make(textFields).index("by_text", [
         "text",
       ]);
       expect(Table.isUnnamedTable(unnamedWithIndex)).toBe(true);
@@ -127,7 +127,7 @@ describe("Table", () => {
     });
 
     it("invoking the callable with a name produces a bound Table", () => {
-      const named = Table.make(lazyFields)("notes");
+      const named = Table.make(textFields)("notes");
       expect(Table.isTable(named)).toBe(true);
       expect(Table.isUnnamedTable(named)).toBe(false);
       expect(named.tableName).toBe("notes");
@@ -135,7 +135,7 @@ describe("Table", () => {
     });
 
     it("invoking the same UnnamedTable with different names produces distinct Tables", () => {
-      const unnamed = Table.make(lazyFields);
+      const unnamed = Table.make(textFields);
       const a = unnamed("notes_a");
       const b = unnamed("notes_b");
       expect(a.tableName).toBe("notes_a");
@@ -151,7 +151,7 @@ describe("Table", () => {
         text: Schema.String,
         embedding: Schema.Array(Schema.Finite),
       });
-      const lazyFields = vi.fn(() => fields);
+      const lazyFields = vi.fn<() => typeof fields>(() => fields);
       const notes = Table.make(lazyFields)
         .index("by_text", ["text"])
         .searchIndex("text", { searchField: "text" })
@@ -167,7 +167,9 @@ describe("Table", () => {
     });
 
     it("`Doc` forces `Fields` once and is `===`-stable across accesses", () => {
-      const lazyFields = vi.fn(() => Schema.Struct({ text: Schema.String }));
+      const lazyFields = vi.fn<
+        () => Schema.Struct<{ readonly text: typeof Schema.String }>
+      >(() => Schema.Struct({ text: Schema.String }));
       const notes = Table.make(lazyFields)("notes");
       const firstDoc = notes.Doc;
       const secondDoc = notes.Doc;

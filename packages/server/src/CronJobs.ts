@@ -1,6 +1,7 @@
 import { Ref } from "@confect/core";
 import type { CronJob as ConvexCronJob } from "convex/server";
-import { cronJobs as makeConvexCrons, type Crons } from "convex/server";
+import { cronJobs as makeConvexCrons } from "convex/server";
+import type { Crons } from "convex/server";
 import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Cron from "effect/Cron";
@@ -78,10 +79,12 @@ export interface CronJobs {
 export const isCronJobs = (u: unknown): u is CronJobs =>
   Predicate.hasProperty(u, TypeId);
 
-const Proto = {
-  [TypeId]: TypeId,
+class CronJobsProto {
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
 
-  add(this: CronJobs, cronJob: CronJob.CronJob) {
+  add(this: CronJobs, cronJob: CronJob.CronJob): CronJobs {
     const newConvexCrons = Object.assign(makeConvexCrons(), {
       crons: { ...this.convexCronJobs.crons },
     });
@@ -150,14 +153,14 @@ const Proto = {
       Record.set(this.cronJobs, cronJob.identifier, cronJob),
       newConvexCrons,
     );
-  },
-};
+  }
+}
 
 const makeProto = (
   cronJobs: Record<string, CronJob.CronJob>,
   convexCronJobs: Crons,
 ): CronJobs =>
-  Object.assign(Object.create(Proto), {
+  Object.assign(new CronJobsProto(), {
     cronJobs,
     convexCronJobs,
   });
@@ -218,7 +221,9 @@ export const cronToConvexCronString = (cron: Cron.Cron): string => {
 };
 
 const setToField = (set: ReadonlySet<number>): string => {
-  if (set.size === 0) return "*";
+  if (set.size === 0) {
+    return "*";
+  }
   return pipe(
     set,
     Array.sort(Order.Number),

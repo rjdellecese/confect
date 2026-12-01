@@ -13,17 +13,18 @@ import {
 } from "@confect/core/SchemaToValidator";
 import {
   actionGeneric,
-  type DefaultFunctionArgs,
-  type FunctionVisibility,
-  type GenericMutationCtx,
-  type GenericQueryCtx,
   internalActionGeneric,
   internalMutationGeneric,
   internalQueryGeneric,
   mutationGeneric,
   queryGeneric,
 } from "convex/server";
-import type { Value } from "convex/values";
+import type {
+  DefaultFunctionArgs,
+  FunctionVisibility,
+  GenericMutationCtx,
+  GenericQueryCtx,
+} from "convex/server";
 import { pipe } from "effect/Function";
 import * as Clock from "effect/Clock";
 import * as Data from "effect/Data";
@@ -85,57 +86,61 @@ export const prepare = (
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware> = [],
 ) =>
   Match.value(item.functionType).pipe(
-    Match.when("query", () => {
-      const definition = queryFunction({
-        tableNames,
-        name: item.name,
-        functionVisibility: item.functionVisibility,
-        args: item.args,
-        returns: item.returns,
-        error: item.error,
-        handler: item.handler,
-        resolvedMiddlewares,
-      });
-      return Match.value(item.functionVisibility).pipe(
-        Match.when("public", () => Definition.PublicQuery(definition)),
-        Match.when("internal", () => Definition.InternalQuery(definition)),
-        Match.exhaustive,
-      );
+    Match.literalsExhaustive({
+      query: () => {
+        const definition = queryFunction({
+          tableNames,
+          name: item.name,
+          functionVisibility: item.functionVisibility,
+          args: item.args,
+          returns: item.returns,
+          error: item.error,
+          handler: item.handler,
+          resolvedMiddlewares,
+        });
+        return Match.value(item.functionVisibility).pipe(
+          Match.literalsExhaustive({
+            public: () => Definition.PublicQuery(definition),
+            internal: () => Definition.InternalQuery(definition),
+          }),
+        );
+      },
+      mutation: () => {
+        const definition = mutationFunction({
+          tableNames,
+          name: item.name,
+          functionVisibility: item.functionVisibility,
+          args: item.args,
+          returns: item.returns,
+          error: item.error,
+          handler: item.handler,
+          resolvedMiddlewares,
+        });
+        return Match.value(item.functionVisibility).pipe(
+          Match.literalsExhaustive({
+            public: () => Definition.PublicMutation(definition),
+            internal: () => Definition.InternalMutation(definition),
+          }),
+        );
+      },
+      action: () => {
+        const definition = convexActionFunction({
+          name: item.name,
+          functionVisibility: item.functionVisibility,
+          args: item.args,
+          returns: item.returns,
+          error: item.error,
+          handler: item.handler,
+          resolvedMiddlewares,
+        });
+        return Match.value(item.functionVisibility).pipe(
+          Match.literalsExhaustive({
+            public: () => Definition.PublicAction(definition),
+            internal: () => Definition.InternalAction(definition),
+          }),
+        );
+      },
     }),
-    Match.when("mutation", () => {
-      const definition = mutationFunction({
-        tableNames,
-        name: item.name,
-        functionVisibility: item.functionVisibility,
-        args: item.args,
-        returns: item.returns,
-        error: item.error,
-        handler: item.handler,
-        resolvedMiddlewares,
-      });
-      return Match.value(item.functionVisibility).pipe(
-        Match.when("public", () => Definition.PublicMutation(definition)),
-        Match.when("internal", () => Definition.InternalMutation(definition)),
-        Match.exhaustive,
-      );
-    }),
-    Match.when("action", () => {
-      const definition = convexActionFunction({
-        name: item.name,
-        functionVisibility: item.functionVisibility,
-        args: item.args,
-        returns: item.returns,
-        error: item.error,
-        handler: item.handler,
-        resolvedMiddlewares,
-      });
-      return Match.value(item.functionVisibility).pipe(
-        Match.when("public", () => Definition.PublicAction(definition)),
-        Match.when("internal", () => Definition.InternalAction(definition)),
-        Match.exhaustive,
-      );
-    }),
-    Match.exhaustive,
   );
 
 /**
@@ -234,7 +239,7 @@ const queryFunction = <
   functionVisibility: FunctionVisibility;
   args: Schema.Codec<Args, ConvexArgs>;
   returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<Error, Value> | undefined;
+  error: Schema.Codec<unknown> | undefined;
   handler: (
     a: Args,
   ) => Effect.Effect<Returns, E, Handler.QueryServices<DatabaseSchema_>>;
@@ -360,7 +365,7 @@ const mutationFunction = <
   functionVisibility: FunctionVisibility;
   args: Schema.Codec<Args, ConvexArgs>;
   returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<Error, Value> | undefined;
+  error: Schema.Codec<unknown> | undefined;
   handler: (
     a: Args,
   ) => Effect.Effect<Returns, E, Handler.MutationServices<DatabaseSchema_>>;

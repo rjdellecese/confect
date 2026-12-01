@@ -13,7 +13,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
-import { expect } from "@effect/vitest";
+import { assert } from "@effect/vitest";
 import { ProjectRoot } from "@confect/cli/ProjectRoot";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
 import { ConvexDirectory } from "@confect/cli/ConvexDirectory";
@@ -63,9 +63,13 @@ export const makeOutput = Effect.gen(function* () {
     Queue.take(lines).pipe(
       Effect.repeat({ while: (line) => !pipe(line, Str.includes(text)) }),
       Effect.timeoutOption("15 seconds"),
-      Effect.map((result) => {
-        expect(result._tag, `Waiting for ${text}:\n${output}`).toBe("Some");
-      }),
+      Effect.map((result) =>
+        assert.strictEqual(
+          result._tag,
+          "Some",
+          `Waiting for ${text}:\n${output}`,
+        ),
+      ),
     );
   return {
     record,
