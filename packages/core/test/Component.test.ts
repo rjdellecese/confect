@@ -482,10 +482,9 @@ describe("published component contracts", () => {
     expect(Ref.isRef(bound.native.id)).toBe(true);
     expect(bound.native.id[Ref.TypeId]).toBe(Ref.TypeId);
     const value = Ref.decodeReturnsSync(bound.native.id, "one");
-    const wire: string = value;
-    // @ts-expect-error Native component IDs must not acquire a host-table brand.
-    const root: GenericId.GenericId<"items"> = value;
-    void [wire, root];
+    expectTypeOf(value).toExtend<string>();
+    // Native component IDs must not acquire a host-table brand.
+    expectTypeOf(value).not.toExtend<GenericId.GenericId<"items">>();
     const counts = Ref.decodeReturnsSync(bound.native.counts, {
       __tableName: "items",
       counts: { one: 3 },
@@ -520,22 +519,23 @@ describe("published component contracts", () => {
       count: "3",
     });
     expect(decoded).toEqual({ id: "one", child: "two", count: 3 });
-    const own: Ref.Args<typeof first.items.get> = { id: decoded.id };
-    void own;
-    // @ts-expect-error IDs from different installations cannot be interchanged.
-    const other: Ref.Args<typeof second.items.get> = { id: decoded.id };
-    // @ts-expect-error Host IDs are not component IDs, even with the same table name.
-    const host: GenericId.GenericId<"items"> = decoded.id;
-    void [other, host];
+    expectTypeOf({ id: decoded.id }).toExtend<
+      Ref.Args<typeof first.items.get>
+    >();
+    // IDs from different installations cannot be interchanged.
+    expectTypeOf({ id: decoded.id }).not.toExtend<
+      Ref.Args<typeof second.items.get>
+    >();
+    // Host IDs are not component IDs, even with the same table name.
+    expectTypeOf(decoded.id).not.toExtend<GenericId.GenericId<"items">>();
   });
 
   it("exports only public functions, as backend-only references", () => {
     expect(Record.keys(first.items)).toEqual(["create", "get"]);
-    // @ts-expect-error The contract does not export private functions.
-    void first.items.secret;
-    // @ts-expect-error Bound refs cannot be called directly by a frontend client.
-    const publicRef: Ref.AnyPublic = first.items.get;
-    void publicRef;
+    // The contract does not export private functions.
+    expectTypeOf(first.items).not.toHaveProperty("secret");
+    // Bound refs cannot be called directly by a frontend client.
+    expectTypeOf(first.items.get).not.toExtend<Ref.AnyPublic>();
   });
 
   it("passes IDs from decoded collections to functions in the same installation", () => {
@@ -577,9 +577,10 @@ describe("published component contracts", () => {
       expect(Ref.encodeArgsSync(firstCollection.items.get, { id })).toEqual({
         id: "one",
       });
-      // @ts-expect-error Collection elements belong to the installation that returned them.
-      const other: Ref.Args<typeof secondCollection.items.get> = { id };
-      void other;
+      // Collection elements belong to the installation that returned them.
+      expectTypeOf({ id }).not.toExtend<
+        Ref.Args<typeof secondCollection.items.get>
+      >();
     }
   });
 
@@ -587,8 +588,7 @@ describe("published component contracts", () => {
     const id = Result.getOrThrow(
       Schema.decodeUnknownResult(Component.id(first, "items"))("one"),
     );
-    const args: Ref.Args<typeof first.items.get> = { id };
-    void args;
+    expectTypeOf({ id }).toExtend<Ref.Args<typeof first.items.get>>();
     expect(
       SchemaToValidator.compileReturnsSchema(Component.id(first, "items")),
     ).toEqual(v.string());
@@ -691,9 +691,8 @@ describe("published component contracts", () => {
     const left = Component.bind(parent, registry.left);
     const right = Component.bind(parent, registry.right);
     const value = Ref.decodeReturnsSync(left.parent.child, "one");
-    // @ts-expect-error Descendant IDs also belong to their enclosing installation.
-    const wrong: Ref.Returns<typeof right.parent.child> = value;
-    void wrong;
+    // Descendant IDs also belong to their enclosing installation.
+    expectTypeOf(value).not.toExtend<Ref.Returns<typeof right.parent.child>>();
     const codec = Component.schema(left, nestedId);
     expect(GenericId.scope(codec.ast)).toContain("left");
     expect(GenericId.scope(codec.ast)).not.toContain(parentScope);

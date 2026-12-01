@@ -24,4 +24,4 @@ export default {
 ["tryFailingAction"]: RegisteredConvexFunction.register({ ...definitions["tryFailingAction"], handler: forward(definitions["tryFailingAction"].handler) }),
 ["internalGetNoteOrFail"]: RegisteredConvexFunction.register({ ...definitions["internalGetNoteOrFail"], handler: forward(definitions["internalGetNoteOrFail"].handler) }),
 ["tryInternalGetNote"]: RegisteredConvexFunction.register({ ...definitions["tryInternalGetNote"], handler: forward(definitions["tryInternalGetNote"].handler) }),
-} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../groups/typedErrors.spec")["default"]>;
+} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/typedErrors.spec")["default"]>;

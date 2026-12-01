@@ -20,6 +20,12 @@ import notesSpec from "./mock-backend/fixtures/confect/groups/notes.spec";
 import notes from "./mock-backend/fixtures/confect/groups/notes.impl";
 
 describe("Registered functions", () => {
+  it("keeps the registration type used by previously generated modules", () => {
+    expectTypeOf<
+      RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof notesSpec>
+    >().toEqualTypeOf<RegisteredFunctions.FromGroupSpec<typeof notesSpec>>();
+  });
+
   it("types public Query functions as RegisteredQuery<public, ...>", () => {
     expectTypeOf(registeredFunctions.list).toExtend<
       RegisteredQuery<"public", Record<string, unknown>, unknown>

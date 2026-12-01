@@ -40,7 +40,7 @@ import { mapLeaves } from "./internal/utils";
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
   target?: DatabaseSchema.Target,
-): RegisteredFunctions.RegisteredFunctionsForGroupSpec<Group> => {
+): RegisteredFunctions.FromGroupSpec<Group> => {
   const { functionRegistryItems, middlewareRegistryItems } =
     GroupRegistry.make(groupLayer);
   return mapLeaves<FunctionRegistryItem.AnyWithProps, RegisteredFunction.Any>(
@@ -60,7 +60,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
         ),
         Match.exhaustive,
       ),
-  ) as RegisteredFunctions.RegisteredFunctionsForGroupSpec<Group>;
+  ) as RegisteredFunctions.FromGroupSpec<Group>;
 };
 
 /**

@@ -230,6 +230,7 @@
     "effecttsgo/schema-union-of-literals": "error",
     "effecttsgo/scope-in-layer-effect": "error",
     "effecttsgo/service-not-as-class": "error",
+    "effecttsgo/sql-tagged-row-type-to-sql-schema": "error",
     "effecttsgo/strict-boolean-expressions": "error",
     "effecttsgo/strict-effect-provide": "error",
     "effecttsgo/suspend-fail-to-fail-sync": "error",

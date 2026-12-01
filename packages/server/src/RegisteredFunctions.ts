@@ -27,7 +27,7 @@ type RegisteredFunctionsHelper<Groups extends GroupSpec.AnyWithProps> = {
     Groups,
     GroupName
   > extends infer Group extends GroupSpec.AnyWithProps
-    ? RegisteredFunctionsForGroupSpec<Group>
+    ? FromGroupSpec<Group>
     : never;
 };
 
@@ -53,14 +53,22 @@ type RegisteredFunctionsOf<Group extends GroupSpec.AnyWithProps> = {
  *
  * @internal
  */
-export type RegisteredFunctionsForGroupSpec<
-  Group extends GroupSpec.AnyWithProps,
-> =
+export type FromGroupSpec<Group extends GroupSpec.AnyWithProps> =
   GroupSpec.Groups<Group> extends infer SubGroups extends GroupSpec.AnyWithProps
     ? Types.Simplify<
         RegisteredFunctionsHelper<SubGroups> & RegisteredFunctionsOf<Group>
       >
     : RegisteredFunctionsOf<Group>;
+
+/**
+ * Retained for deployment modules emitted by earlier versions of Confect
+ * codegen.
+ *
+ * @internal
+ */
+export type RegisteredFunctionsForGroupSpec<
+  Group extends GroupSpec.AnyWithProps,
+> = FromGroupSpec<Group>;
 
 /**
  * @internal
@@ -101,7 +109,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   tableNames: ReadonlyArray<string>,
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
   target?: DatabaseSchema.Target,
-): RegisteredFunctionsForGroupSpec<Group> =>
+): FromGroupSpec<Group> =>
   ConvexFunctionDefinitions.register<Group>(
     ConvexFunctionDefinitions.buildForGroup(tableNames, groupLayer, target),
   );

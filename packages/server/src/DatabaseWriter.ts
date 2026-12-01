@@ -17,7 +17,7 @@ import * as Record from "effect/Record";
 import type * as Types from "effect/Types";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as DataModel from "./DataModel";
-import type { DocumentByName as DocumentByName_ } from "./DataModel";
+import type { DocumentWithName } from "./DataModel";
 import * as Document from "./Document";
 import * as QueryInitializer from "./QueryInitializer";
 import type * as Table from "./Table";
@@ -45,7 +45,7 @@ export type PatchValue<Doc> = {
 export interface DatabaseWriterTableAccessor<
   DataModel_ extends DataModel.AnyWithProps,
   TableName extends DataModel.TableNames<DataModel_>,
-  Doc = DocumentByName_<DataModel_, TableName>,
+  Doc = DocumentWithName<DataModel_, TableName>,
 > {
   /**
    * Encodes the user fields and inserts a document into the selected table.
@@ -193,7 +193,7 @@ export interface DatabaseWriterService<
         Table.Name<Table_>,
         Table.Name<Table_> extends keyof Docs
           ? Docs[Table.Name<Table_>]
-          : DocumentByName_<DataModel.FromTables<Table_>, Table.Name<Table_>>
+          : DocumentWithName<DataModel.FromTables<Table_>, Table.Name<Table_>>
       >
     : never;
 }

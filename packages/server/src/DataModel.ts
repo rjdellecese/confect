@@ -63,7 +63,7 @@ export type FromTables<Tables_ extends Table.AnyWithProps> = DataModel<
  * @internal
  */
 export type ToConvexDataModel<DataModel_ extends AnyWithProps> = {
-  [TableName_ in TableNames<DataModel_>]: TableInfoWithName<
+  [TableName_ in TableNames<DataModel_>]: ConvexTableInfoWithName<
     DataModel_,
     TableName_
   >;
@@ -94,20 +94,18 @@ export type TableWithName<
 /**
  * @internal
  */
-export type TableInfoWithName_<
+export type TableInfoWithName<
   DataModel_ extends AnyWithProps,
   TableName extends TableNames<DataModel_>,
-> = TableInfo.TableInfo<Table.WithName<Tables<DataModel_>, TableName>>;
+> = TableInfo.TableInfo<TableWithName<DataModel_, TableName>>;
 
 /**
  * @internal
  */
-export type TableInfoWithName<
+export type ConvexTableInfoWithName<
   DataModel_ extends AnyWithProps,
   TableName extends TableNames<DataModel_>,
-> = TableInfo.ConvexTableInfo<
-  TableInfo.TableInfo<Table.WithName<Tables<DataModel_>, TableName>>
->;
+> = TableInfo.ConvexTableInfo<TableInfoWithName<DataModel_, TableName>>;
 
 /**
  * @internal
@@ -115,17 +113,7 @@ export type TableInfoWithName<
 export type DocumentWithName<
   DataModel_ extends AnyWithProps,
   TableName extends TableNames<DataModel_>,
-> = TableInfo.Document<
-  TableInfo.TableInfo<Table.WithName<Tables<DataModel_>, TableName>>
->;
-
-/**
- * @internal
- */
-export type DocumentByName<
-  DataModel_ extends AnyWithProps,
-  TableName extends TableNames<DataModel_>,
-> = DocumentWithName<DataModel_, TableName>;
+> = TableInfo.Document<TableInfoWithName<DataModel_, TableName>>;
 
 /**
  * Types IDs returned by database operations and vector searches. Use the

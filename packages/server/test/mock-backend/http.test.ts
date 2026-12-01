@@ -377,7 +377,7 @@ describe("HttpRouter.make type-level guarantees", () => {
     const _missingGroupLayerIsRejected = () =>
       // @ts-expect-error
       // @effect-diagnostics-next-line missingLayerContext:off
-      HttpRouter_.make(HttpApiBuilder.layer(NotesApi));
+      NotesApi.pipe(HttpApiBuilder.layer, HttpRouter_.make);
 
     expect(_missingGroupLayerIsRejected).toBeDefined();
   });

@@ -42,6 +42,13 @@ import type * as StorageReader from "./StorageReader";
 import type * as StorageWriter from "./StorageWriter";
 import type * as VectorSearch from "./VectorSearch";
 
+type IfSchemaProvided<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  Service,
+> = {
+  [Key in keyof DatabaseSchema_]: Service;
+}[DatabaseSchema.TypeId];
+
 /**
  * Services available to HTTP handlers and middleware from the request's action
  * context, excluding the raw context itself. The schema type adds vector search
@@ -64,11 +71,10 @@ export type Services<
   | StorageReader.ForScope<DatabaseSchema.Scope<DatabaseSchema_>>
   | StorageWriter.ForScope<DatabaseSchema.Scope<DatabaseSchema_>>
   | StorageActionWriter.ForScope<DatabaseSchema.Scope<DatabaseSchema_>>
-  | {
-      [Key in keyof DatabaseSchema_]: VectorSearch.VectorSearch<
-        DataModel.FromDatabaseSchema<DatabaseSchema_>
-      >;
-    }[DatabaseSchema.TypeId];
+  | IfSchemaProvided<
+      DatabaseSchema_,
+      VectorSearch.VectorSearch<DataModel.FromDatabaseSchema<DatabaseSchema_>>
+    >;
 
 /**
  * Route registration layer accepted by {@link make}. Handlers and middleware

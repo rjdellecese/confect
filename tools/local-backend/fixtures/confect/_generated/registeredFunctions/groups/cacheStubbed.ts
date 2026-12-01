@@ -21,4 +21,4 @@ export default {
 ["confectWithRawDateNow"]: RegisteredConvexFunction.register({ ...definitions["confectWithRawDateNow"], handler: forward(definitions["confectWithRawDateNow"].handler) }),
 ["confectWithSpan"]: RegisteredConvexFunction.register({ ...definitions["confectWithSpan"], handler: forward(definitions["confectWithSpan"].handler) }),
 ["confectWithLog"]: RegisteredConvexFunction.register({ ...definitions["confectWithLog"], handler: forward(definitions["confectWithLog"].handler) }),
-} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../groups/cacheStubbed.spec")["default"]>;
+} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/cacheStubbed.spec")["default"]>;

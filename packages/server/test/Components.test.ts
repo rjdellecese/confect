@@ -146,10 +146,13 @@ it.effect(
       expect(result.second).toEqual([
         { _id: result.id, _creationTime: expect.any(Number), count: 7 },
       ]);
-      const own: Ref.Returns<typeof second.counter.create> = result.id;
-      // @ts-expect-error Component installations have different ID types.
-      const wrong: Ref.Returns<typeof first.counter.create> = result.id;
-      void [own, wrong];
+      expectTypeOf(result.id).toExtend<
+        Ref.Returns<typeof second.counter.create>
+      >();
+      // Component installations have different ID types.
+      expectTypeOf(result.id).not.toExtend<
+        Ref.Returns<typeof first.counter.create>
+      >();
     }),
 );
 

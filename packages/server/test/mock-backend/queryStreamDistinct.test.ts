@@ -121,7 +121,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             const distinct = source.pipe(QueryStream.distinct([]));
             const tagsResult = yield* tags(distinct);
             expect(tagsResult).toEqual(["a1"]);
-            const tagsResult2 = yield* tags(QueryStream.reverse(distinct));
+            const tagsResult2 = yield* distinct.pipe(QueryStream.reverse, tags);
             expect(tagsResult2).toEqual(["a1"]);
             const tagsResult3 = yield* tags(
               distinct.pipe(QueryStream.reverse, QueryStream.reverse),
@@ -133,8 +133,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             expect(tagsResult4).toEqual(["c1"]);
             const pageTagsResult = yield* pageTags(distinct);
             expect(pageTagsResult).toEqual([["a1"]]);
-            const pageTagsResult2 = yield* pageTags(
-              QueryStream.reverse(distinct),
+            const pageTagsResult2 = yield* distinct.pipe(
+              QueryStream.reverse,
+              pageTags,
             );
             expect(pageTagsResult2).toEqual([["a1"]]);
 
@@ -162,7 +163,10 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
               .pipe(QueryStream.distinct([]));
             const tagsResult7 = yield* tags(empty);
             expect(tagsResult7).toEqual([]);
-            const pageTagsResult3 = yield* pageTags(QueryStream.reverse(empty));
+            const pageTagsResult3 = yield* empty.pipe(
+              QueryStream.reverse,
+              pageTags,
+            );
             expect(pageTagsResult3).toEqual([]);
           }),
         ),
@@ -176,8 +180,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             const { source } = yield* fixture;
             const distinct = source.pipe(QueryStream.distinct(["text"]));
             const forward = yield* Stream.runCollect(distinct);
-            const backward = yield* Stream.runCollect(
-              QueryStream.reverse(distinct),
+            const backward = yield* distinct.pipe(
+              QueryStream.reverse,
+              Stream.runCollect,
             );
             const twice = yield* Stream.runCollect(
               distinct.pipe(QueryStream.reverse, QueryStream.reverse),
@@ -213,7 +218,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             );
             const tagsResult8 = yield* tags(last);
             expect(tagsResult8).toEqual(["c1", "b2", "a3"]);
-            const tagsResult9 = yield* tags(QueryStream.reverse(last));
+            const tagsResult9 = yield* last.pipe(QueryStream.reverse, tags);
             expect(tagsResult9).toEqual(["a3", "b2", "c1"]);
           }),
         ),
@@ -226,8 +231,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
           const distinct = source.pipe(QueryStream.distinct(["text"]));
           const pageTagsResult4 = yield* pageTags(distinct);
           expect(pageTagsResult4).toEqual([["a1"], ["b1"], ["c1"]]);
-          const pageTagsResult5 = yield* pageTags(
-            QueryStream.reverse(distinct),
+          const pageTagsResult5 = yield* distinct.pipe(
+            QueryStream.reverse,
+            pageTags,
           );
           expect(pageTagsResult5).toEqual([["c1"], ["b1"], ["a1"]]);
           const pageTagsResult6 = yield* pageTags(distinct, 2);
@@ -253,8 +259,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
 
             const pageTagsResult7 = yield* pageTags(merged);
             expect(pageTagsResult7).toEqual([["a1"], ["a2"], ["b1"], ["c1"]]);
-            const pageTagsResult8 = yield* pageTags(
-              QueryStream.reverse(merged),
+            const pageTagsResult8 = yield* merged.pipe(
+              QueryStream.reverse,
+              pageTags,
             );
             expect(pageTagsResult8).toEqual([["c1"], ["b1"], ["a2"], ["a1"]]);
           }),
@@ -376,10 +383,14 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
 
             const tagsResult18 = yield* tags(distinct);
             expect(tagsResult18).toEqual(["a2", "b1"]);
-            const tagsResult19 = yield* tags(QueryStream.reverse(distinct));
+            const tagsResult19 = yield* distinct.pipe(
+              QueryStream.reverse,
+              tags,
+            );
             expect(tagsResult19).toEqual(["b1", "a2"]);
-            const pageTagsResult9 = yield* pageTags(
-              QueryStream.reverse(distinct),
+            const pageTagsResult9 = yield* distinct.pipe(
+              QueryStream.reverse,
+              pageTags,
             );
             expect(pageTagsResult9).toEqual([["b1"], ["a2"]]);
           }),
@@ -402,12 +413,16 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
               QueryStream.filter((row) => row.tag !== "b1"),
             );
 
-            const tagsResult20 = yield* tags(QueryStream.reverse(selected));
+            const tagsResult20 = yield* selected.pipe(
+              QueryStream.reverse,
+              tags,
+            );
             expect(tagsResult20).toEqual(["c1", "b1", "a2"]);
             const tagsResult21 = yield* tags(filtered);
             expect(tagsResult21).toEqual(["a2", "c1"]);
-            const pageTagsResult10 = yield* pageTags(
-              QueryStream.reverse(filtered),
+            const pageTagsResult10 = yield* filtered.pipe(
+              QueryStream.reverse,
+              pageTags,
             );
             expect(pageTagsResult10).toEqual([["c1"], ["a2"]]);
           }),
@@ -428,8 +443,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             );
             const tagsResult22 = yield* tags(nested);
             expect(tagsResult22).toEqual(["a1", "b1", "c1"]);
-            const pageTagsResult11 = yield* pageTags(
-              QueryStream.reverse(nested),
+            const pageTagsResult11 = yield* nested.pipe(
+              QueryStream.reverse,
+              pageTags,
             );
             expect(pageTagsResult11).toEqual([["c1"], ["b1"], ["a1"]]);
           }),
@@ -473,8 +489,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
 
             const tagsResult23 = yield* tags(joined);
             expect(tagsResult23).toEqual(["a1", "none for x2"]);
-            const pageTagsResult12 = yield* pageTags(
-              QueryStream.reverse(joined),
+            const pageTagsResult12 = yield* joined.pipe(
+              QueryStream.reverse,
+              pageTags,
             );
             expect(pageTagsResult12).toEqual([["none for x2"], ["a1"]]);
             const tagsResult24 = yield* tags(
@@ -523,8 +540,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
 
             const tagsResult25 = yield* tags(joined);
             expect(tagsResult25).toEqual(["a1", "b1", "none for x3"]);
-            const pageTagsResult13 = yield* pageTags(
-              QueryStream.reverse(joined),
+            const pageTagsResult13 = yield* joined.pipe(
+              QueryStream.reverse,
+              pageTags,
             );
             expect(pageTagsResult13).toEqual([["none for x3"], ["b1"], ["a1"]]);
           }),

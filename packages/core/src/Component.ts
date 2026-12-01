@@ -81,11 +81,11 @@ type ApiGroup<
   Name extends string | undefined,
 > = ApiGroups<GroupSpec.Groups<GroupSpec_>, Name> & {
   [
-    FunctionSpec_ in GroupSpec.Functions<GroupSpec_> as FunctionSpec.GetFunctionVisibility<FunctionSpec_> extends "public"
+    FunctionSpec_ in GroupSpec.Functions<GroupSpec_> as FunctionSpec.FunctionVisibility<FunctionSpec_> extends "public"
       ? FunctionSpec.Name<FunctionSpec_>
       : never
   ]: FunctionReference<
-    RuntimeAndFunctionType.GetFunctionType<
+    RuntimeAndFunctionType.FunctionType<
       FunctionSpec_["runtimeAndFunctionType"]
     >,
     "internal",
@@ -221,14 +221,14 @@ type BindRefs<
 > = RefTree extends Ref.Any
   ? RefTree extends { readonly _tag: "Convex" }
     ? Ref.ConvexRef<
-        Ref.GetRuntimeAndFunctionType<RefTree>,
+        Ref.RuntimeAndFunctionType<RefTree>,
         "internal",
         Extract<Wire<Ref.Args<RefTree>>, DefaultFunctionArgs>,
         Wire<Ref.Returns<RefTree>>
       >
     : Extract<
         Ref.Ref<
-          Ref.GetRuntimeAndFunctionType<RefTree>,
+          Ref.RuntimeAndFunctionType<RefTree>,
           "internal",
           Extract<
             GenericId.Rebase<Ref.Args<RefTree>, From, To>,

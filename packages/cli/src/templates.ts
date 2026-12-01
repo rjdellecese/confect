@@ -891,7 +891,7 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
 const definitions = ConvexFunctionDefinitions.buildForGroup<${specType}>(${usesTableNames ? "tableNames" : "[]"}, groupLayer${targetArgument});
 
 ${registrationDoc}
-export default ${registered} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<${specType}>;`);
+export default ${registered} as RegisteredFunctions.FromGroupSpec<${specType}>;`);
   }
 
   return yield* cbw.toString();

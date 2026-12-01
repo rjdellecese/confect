@@ -17,4 +17,4 @@ export default {
 ["insertNoteViaRunner"]: RegisteredConvexFunction.register({ ...definitions["insertNoteViaRunner"], handler: forward(definitions["insertNoteViaRunner"].handler) }),
 ["getNumberViaRunner"]: RegisteredConvexFunction.register({ ...definitions["getNumberViaRunner"], handler: forward(definitions["getNumberViaRunner"].handler) }),
 ["countNotesViaRunner"]: RegisteredConvexFunction.register({ ...definitions["countNotesViaRunner"], handler: forward(definitions["countNotesViaRunner"].handler) }),
-} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../groups/runners.spec")["default"]>;
+} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/runners.spec")["default"]>;

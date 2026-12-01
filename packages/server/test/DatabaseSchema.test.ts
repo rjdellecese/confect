@@ -51,7 +51,7 @@ describe("DatabaseSchema", () => {
       {},
       DatabaseSchema.ComponentTarget
     > = DatabaseSchema.make({});
-    void misidentified;
+    expect(misidentified.target).toBe(DatabaseSchema.appTarget);
     expectTypeOf<DatabaseSchema.Tables<typeof schema>>().toBeNever();
     expectTypeOf<DatabaseSchema.TableNames<typeof schema>>().toBeNever();
     expectTypeOf<DatabaseSchema.AllTableNames<typeof schema>>().toEqualTypeOf<

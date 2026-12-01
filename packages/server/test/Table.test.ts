@@ -284,9 +284,9 @@ describe("Table.tableDefinition", () => {
     it("forces `Fields` exactly once, even if `Fields` was already forced", () => {
       const { calls, lazyFields } = makeInstrumented();
       const notes = Table.make(lazyFields)("notes");
-      void notes.Fields;
+      expect(notes.Fields).toBeDefined();
       void Table.tableDefinition(notes);
-      void notes.Fields;
+      expect(notes.Fields).toBeDefined();
       void Table.tableDefinition(notes);
       expect(calls.count).toBe(1);
     });

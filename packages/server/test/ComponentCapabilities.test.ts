@@ -120,7 +120,7 @@ describe("component capabilities", () => {
       // @ts-expect-error Scheduling a future reference still checks its arguments.
       void scheduler.runAfter(0, ref, { count: "1" });
     };
-    void schedule;
+    expectTypeOf(schedule).toBeFunction();
   });
 
   it("excludes JWT signing from component mutation handlers", () => {
@@ -173,15 +173,7 @@ describe("component capabilities", () => {
   });
 
   it("scopes database and raw-context IDs", () => {
-    const program: Effect.Effect<
-      void,
-      | Document.DocumentDecodeError
-      | Document.DocumentEncodeError
-      | QueryInitializer.GetByIdFailure
-      | BlobNotFoundError.BlobNotFoundError
-      | Schema.SchemaError,
-      Handler.MutationServices<Database>
-    > = Effect.gen(function* () {
+    const program = Effect.gen(function* () {
       const writer = yield* DatabaseWriter.DatabaseWriter<Database>();
       const reader = yield* DatabaseReader.DatabaseReader<Database>();
       const id = yield* writer.table(users).insert({ name: "Ada" });
@@ -194,8 +186,8 @@ describe("component capabilities", () => {
       // @ts-expect-error Writes must also reject a foreign ID.
       yield* writer.table(users).delete(appId);
       const raw = yield* MutationCtx.MutationCtx<Model, typeof scope>();
-      // @ts-expect-error Component raw contexts don't expose auth.
-      void raw.auth;
+      // Component raw contexts don't expose auth.
+      expectTypeOf(raw).not.toHaveProperty("auth");
       yield* Effect.promise(() => raw.db.get("users", id));
       // @ts-expect-error Raw database operations preserve the same ID boundary.
       yield* Effect.promise(() => raw.db.get("users", appId));
@@ -206,13 +198,13 @@ describe("component capabilities", () => {
           {},
         ),
       );
-      const scoped: GenericId.GenericId<"_scheduled_functions", typeof scope> =
-        scheduled;
-      void scoped;
-      // @ts-expect-error Raw scheduling returns an ID in the component's system table.
-      const rootScheduled: GenericId.GenericId<"_scheduled_functions"> =
-        scheduled;
-      void rootScheduled;
+      expectTypeOf(scheduled).toExtend<
+        GenericId.GenericId<"_scheduled_functions", typeof scope>
+      >();
+      // Raw scheduling returns an ID in the component's system table.
+      expectTypeOf(scheduled).not.toExtend<
+        GenericId.GenericId<"_scheduled_functions">
+      >();
       const storage =
         yield* StorageReader.StorageReader.forScope<typeof scope>();
       const storageId = yield* Schema.decodeUnknownEffect(
@@ -225,7 +217,17 @@ describe("component capabilities", () => {
       // @ts-expect-error File storage is scoped too.
       yield* storage.getUrl(appStorageId);
     });
-    void program;
+    expectTypeOf(program).toExtend<
+      Effect.Effect<
+        void,
+        | Document.DocumentDecodeError
+        | Document.DocumentEncodeError
+        | QueryInitializer.GetByIdFailure
+        | BlobNotFoundError.BlobNotFoundError
+        | Schema.SchemaError,
+        Handler.MutationServices<Database>
+      >
+    >();
   });
 
   it("derives HTTP handler capabilities from the same schema", () => {

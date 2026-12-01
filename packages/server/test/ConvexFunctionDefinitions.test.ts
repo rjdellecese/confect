@@ -77,7 +77,7 @@ it("derives exact definitions for every kind and nested group", () => {
     ReturnType<typeof GroupSpec.make>,
     GroupSpec.NamedAt<typeof group, "nested">
   >;
-  type Definitions = ConvexFunctionDefinitions.ForGroup<Nested>["nested"];
+  type Definitions = ConvexFunctionDefinitions.FromGroupSpec<Nested>["nested"];
   type ConvexDataModel = DataModel.ToConvexDataModel<
     DataModel.FromDatabaseSchema<DatabaseSchema.AnyWithProps>
   >;

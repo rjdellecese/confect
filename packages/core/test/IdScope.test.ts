@@ -149,15 +149,17 @@ describe("ID scopes", () => {
       "user-id",
     );
 
-    const firstId: GenericId.GenericId<"users", typeof first> = value;
-    void firstId;
-    // @ts-expect-error A component ID is not an application's Convex ID.
-    const appId: ConvexId<"users"> = value;
-    // @ts-expect-error Installing the same definition twice creates distinct IDs.
-    const secondId: GenericId.GenericId<"users", typeof second> = value;
-    // @ts-expect-error Table names remain significant within a scope.
-    const otherTable: GenericId.GenericId<"notes", typeof first> = value;
-    void [appId, secondId, otherTable];
+    expectTypeOf(value).toExtend<GenericId.GenericId<"users", typeof first>>();
+    // A component ID is not an application's Convex ID.
+    expectTypeOf(value).not.toExtend<ConvexId<"users">>();
+    // Installing the same definition twice creates distinct IDs.
+    expectTypeOf(value).not.toExtend<
+      GenericId.GenericId<"users", typeof second>
+    >();
+    // Table names remain significant within a scope.
+    expectTypeOf(value).not.toExtend<
+      GenericId.GenericId<"notes", typeof first>
+    >();
   });
 
   it("compiles local IDs as table validators and foreign IDs as strings", () => {
@@ -200,11 +202,12 @@ describe("ID scopes", () => {
     expect(Result.getOrThrow(Schema.encodeResult(bound)(decoded))).toEqual(
       wire,
     );
-    const appOwner: ConvexId<"users"> = decoded.owner;
+    expectTypeOf(decoded.owner).toExtend<ConvexId<"users">>();
     const [firstRelated] = decoded.related;
     assert(firstRelated !== undefined);
-    const related: GenericId.GenericId<"users", typeof first> = firstRelated;
-    void [appOwner, related];
+    expectTypeOf(firstRelated).toExtend<
+      GenericId.GenericId<"users", typeof first>
+    >();
     expect(SchemaToValidator.compileArgsSchema(bound).owner).toEqual(
       v.id("users"),
     );
@@ -225,11 +228,11 @@ describe("ID scopes", () => {
         name: "Ada",
       }),
     );
-    const id: GenericId.GenericId<"users", typeof definition> = doc._id;
-    void id;
-    // @ts-expect-error Component document IDs cannot address a host table.
-    const appId: ConvexId<"users"> = doc._id;
-    void appId;
+    expectTypeOf(doc._id).toExtend<
+      GenericId.GenericId<"users", typeof definition>
+    >();
+    // Component document IDs cannot address a host table.
+    expectTypeOf(doc._id).not.toExtend<ConvexId<"users">>();
   });
 
   it.effect(
