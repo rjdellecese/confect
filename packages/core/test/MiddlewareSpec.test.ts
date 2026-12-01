@@ -70,10 +70,8 @@ describe("`middleware` lives on `Builder`, not `FunctionSpec`", () => {
     // generic `middleware` method to `FunctionSpec` makes the narrowed
     // `Extract<F, …> & F` stop satisfying that bound, and this alias alone
     // fails to compile (as `Handler.ts` did, with six TS2344s).
-    type NeedsErasedBound<
-      F extends
-        FunctionSpec.AnyWithPropsWithFunctionProvenance<FunctionProvenance.AnyConfect>,
-    > = FunctionSpec.Returns<F>;
+    type NeedsErasedBound<F extends FunctionSpec.AnyConfect> =
+      FunctionSpec.Returns<F>;
 
     type LikeHandler<F extends FunctionSpec.AnyWithProps> =
       F extends FunctionSpec.WithFunctionProvenance<
@@ -230,8 +228,8 @@ describe("GroupSpec.middleware", () => {
         .middleware(RequireUser)
         // @ts-expect-error—duplicate attachment is also a type error
         .middleware(RequireUser),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "RequireUser" is already attached to this group]`,
+    ).toThrow(
+      new Error('Middleware "RequireUser" is already attached to this group'),
     );
   });
 
@@ -348,8 +346,10 @@ describe("FunctionSpec.middleware", () => {
         .middleware(MutationOnly)
         // @ts-expect-error—duplicate attachment is also a type error
         .middleware(MutationOnly),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" is already attached to function "setThing"]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" is already attached to function "setThing"',
+      ),
     );
   });
 
@@ -357,8 +357,10 @@ describe("FunctionSpec.middleware", () => {
     expect(() =>
       // @ts-expect-error—MutationOnly does not declare function type "query"
       query.middleware(MutationOnly),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" does not declare function type "query" of function "getThing"]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" does not declare function type "query" of function "getThing"',
+      ),
     );
   });
 
@@ -368,8 +370,8 @@ describe("FunctionSpec.middleware", () => {
     expect(() =>
       // @ts-expect-error—plain Convex functions cannot have middleware
       convexQuery.middleware(RequireUser),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Plain Convex function "plainQuery" cannot have middleware]`,
+    ).toThrow(
+      new Error('Plain Convex function "plainQuery" cannot have middleware'),
     );
   });
 
@@ -381,8 +383,10 @@ describe("FunctionSpec.middleware", () => {
         .addFunction(covered)
         // @ts-expect-error—MutationOnly is already attached to setThing
         .middleware(MutationOnly),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" is attached to both function "setThing" and its group]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" is attached to both function "setThing" and its group',
+      ),
     );
   });
 
@@ -394,8 +398,10 @@ describe("FunctionSpec.middleware", () => {
         .middleware(MutationOnly)
         // @ts-expect-error—MutationOnly is already attached to the group
         .addFunction(covered),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" is attached to both function "setThing" and its group]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" is attached to both function "setThing" and its group',
+      ),
     );
   });
 

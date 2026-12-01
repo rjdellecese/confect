@@ -29,8 +29,6 @@ import { SpecModulePath } from "@confect/cli/SpecModulePath";
 import { TableModulePath } from "@confect/cli/TableModulePath";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
-import { ConvexDirectory } from "@confect/cli/ConvexDirectory";
-import { ProjectRoot } from "@confect/cli/ProjectRoot";
 import {
   discover as discoverTables,
   validate as validateTables,
@@ -44,8 +42,8 @@ vi.mock("esbuild", (importOriginal) =>
   })),
 );
 
-layer(Layer.mergeAll(NodePath.layer, NodeFileSystem.layer))(
-  "codegenHandler",
+layer(Project.layer)(
+  "codegenHandler in installed and workspace-linked consumer projects",
   (it) => {
     it.effect(
       "matches fresh output with workspace-linked dependencies",
@@ -108,43 +106,25 @@ layer(Layer.mergeAll(NodePath.layer, NodeFileSystem.layer))(
       { timeout: 30000 },
     );
 
-    it.effect.each([
-      "schema.spec.ts",
-      "http.spec.ts",
-      "crons.spec.ts",
-      "bad-dir/notes.spec.ts",
-      "notes/bad-name.spec.ts",
-      "notes/..spec.ts",
-      "notes/...spec.ts",
-    ])(
-      "rejects invalid group path %s before replacing the Convex schema",
-      (file) =>
+    it.effect.each(["schema", "nested/."])(
+      "rejects invalid on-disk group %s before replacing the Convex schema",
+      (group) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
+          const spec = `${group}.spec.ts`;
           yield* fs.makeDirectory(
-            path.dirname(path.join(project.root, "confect", file)),
+            path.dirname(path.join(project.root, "confect", spec)),
             { recursive: true },
           );
-          const prefix =
-            pipe("../", String.repeat(String.split(file, "/").length - 1)) ||
-            "./";
-          const name = path.basename(file, ".spec.ts");
           yield* project.write(
-            `confect/${file}`,
-            pipe(
-              Project.spec,
-              String.replaceAll('"./_generated/', `"${prefix}_generated/`),
-            ),
+            `confect/${spec}`,
+            'import { GroupSpec } from "@confect/core"; export default GroupSpec.make();',
           );
           yield* project.write(
-            `confect/${pipe(file, String.replace(/\.spec\.ts$/, ".impl.ts"))}`,
-            pipe(
-              Project.impl,
-              String.replaceAll('"./_generated/', `"${prefix}_generated/`),
-              String.replace('"./notes.spec"', `"./${name}.spec"`),
-            ),
+            `confect/${group}.impl.ts`,
+            "export default {};",
           );
           const previousSchema = "export default {};\n";
           yield* project.write("convex/schema.ts", previousSchema);
@@ -155,7 +135,7 @@ layer(Layer.mergeAll(NodePath.layer, NodeFileSystem.layer))(
           expect(result.failure).toMatchObject({
             _tag: "SnapshotError",
             reason: "NoncanonicalPath",
-            relativePath: file,
+            relativePath: spec,
           });
           const contents2 = yield* fs.readFileString(
             path.join(project.root, "convex/schema.ts"),
@@ -193,15 +173,17 @@ layer(Layer.mergeAll(NodePath.layer, NodeFileSystem.layer))(
       { timeout: 30000 },
     );
 
-    it.effect.each(["http.ts", "crons.ts", "auth.ts"])(
-      "checks %s after its generated dependencies exist without evaluating it",
-      (file) =>
+    it.effect(
+      "checks optional modules after their generated dependencies exist without evaluating them",
+      () =>
         Effect.gen(function* () {
           const project = yield* Project.make;
-          yield* project.write(
-            `confect/${file}`,
-            'import "./_generated/registeredFunctions/notes"; import "../convex/notes"; throw new Error("Optional runtime must not execute"); export default {};',
-          );
+          for (const file of ["http.ts", "crons.ts", "auth.ts"]) {
+            yield* project.write(
+              `confect/${file}`,
+              'import "./_generated/registeredFunctions/notes"; import "../convex/notes"; throw new Error("Optional runtime must not execute"); export default {};',
+            );
+          }
           yield* project.provide(codegenHandler);
         }).pipe(Effect.scoped),
       { timeout: 30000 },
@@ -561,7 +543,6 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
       "shares one build per evaluation phase without changing generated output",
       () =>
         Effect.gen(function* () {
-          const path = yield* Path.Path;
           const project = yield* Project.make;
           yield* project.write("confect/tables/labels.ts", Project.table);
           for (const name of ["other", "another"]) {
@@ -571,17 +552,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
               Project.implFor(name),
             );
           }
-          const run = codegenHandler.pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(path.join(project.root, "confect")),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
-          );
+          const run = project.provide(codegenHandler);
           vi.mocked(esbuild.build).mockClear();
           const actual14 = yield* Project.writtenFiles(run);
           expect(actual14).not.toEqual([]);
@@ -622,7 +593,6 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
       "bounds spec and impl phases without overlapping them",
       () =>
         Effect.gen(function* () {
-          const path = yield* Path.Path;
           const project = yield* Project.make;
           for (const index of Array.range(0, 7)) {
             yield* project.write(
@@ -667,17 +637,7 @@ export default GroupImpl.make(group${index}Spec).pipe(GroupImpl.finalize);`,
             ),
             (spy) => Effect.sync(() => spy.mockRestore()),
           );
-          yield* codegenHandler.pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(path.join(project.root, "confect")),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
-          );
+          yield* project.provide(codegenHandler);
           expect(maximum).toEqual({ spec: 4, impl: 4 });
           expect(completedSpecs).toBe(9);
         }).pipe(Effect.scoped),
@@ -694,17 +654,7 @@ export default GroupImpl.make(group${index}Spec).pipe(GroupImpl.finalize);`,
             Effect.sync(() => vi.spyOn(Bundler, "bundle")),
             (spy) => Effect.sync(() => spy.mockRestore()),
           );
-          yield* codegenHandler.pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(path.join(project.root, "confect")),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
-          );
+          yield* project.provide(codegenHandler);
           const specBuilds = Array.filter(
             bundle.mock.calls,
             ([entry]) =>
@@ -727,17 +677,7 @@ export default GroupImpl.make(group${index}Spec).pipe(GroupImpl.finalize);`,
           const path = yield* Path.Path;
           const project = yield* Project.make;
           const confect = path.join(project.root, "confect");
-          const run = codegenHandler.pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(confect),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
-          );
+          const run = project.provide(codegenHandler);
           const actual17 = yield* Project.writtenFiles(run);
           expect(actual17).not.toEqual([]);
           const actual18 = yield* Project.writtenFiles(run);

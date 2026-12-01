@@ -26,8 +26,8 @@ import { NotesApi } from "./fixtures/confect/http";
 import * as TestConfect from "./TestConfect";
 import convexSchema from "./fixtures/confect/_generated/convexSchema";
 
-it.layer(TestConfect.layer, { buildPerTest: true })("HttpRouter", (test) => {
-  test.effect("binds vector search to each request's native context", () =>
+describe("HttpRouter native action contexts", () => {
+  it.effect("binds vector search to each request's native context", () =>
     Effect.gen(function* () {
       const http = HttpRouter_.make(
         HttpRouter.add(
@@ -90,7 +90,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("HttpRouter", (test) => {
     }),
   );
 
-  test.effect(
+  it.effect(
     "provides filtered vector search to plain routes, HttpApi handlers, and middleware",
     () =>
       Effect.gen(function* () {
@@ -207,7 +207,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("HttpRouter", (test) => {
       }),
   );
 
-  test.effect(
+  it.effect(
     "provides unified storage and both writer capabilities to HTTP handlers",
     () =>
       Effect.gen(function* () {
@@ -242,130 +242,132 @@ it.layer(TestConfect.layer, { buildPerTest: true })("HttpRouter", (test) => {
         expect(promiseResult).toBe("HTTP storage");
       }),
   );
-
-  test.effect(
-    "uses each request's console and respects route logger overrides",
-    () =>
-      Effect.gen(function* () {
-        const c = yield* TestConfect.TestConfect;
-        const original = globalThis.console;
-        const first = { ...original, warn: vi.fn(), log: vi.fn() };
-        const second = { ...original, warn: vi.fn(), log: vi.fn() };
-        yield* Effect.gen(function* () {
-          globalThis.console = first;
-          expect((yield* c.fetch("/logging")).status).toBe(200);
-          globalThis.console = second;
-          expect((yield* c.fetch("/logging")).status).toBe(200);
-          expect((yield* c.fetch("/logging/disabled")).status).toBe(200);
-        }).pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              globalThis.console = original;
-            }),
-          ),
-        );
-        for (const console of [first, second]) {
-          expect(console.warn).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ level: "WARN", message: "HTTP request" }),
-          );
-          expect(console.log).not.toHaveBeenCalled();
-        }
-      }),
-  );
-
-  test.effect(
-    "serves an HttpApi endpoint whose handler uses a Confect service",
-    () =>
-      Effect.gen(function* () {
-        const c = yield* TestConfect.TestConfect;
-
-        const text = "Hello, HTTP!";
-
-        yield* c.run(
-          Effect.gen(function* () {
-            const writer = yield* DatabaseWriter;
-
-            return yield* writer.table(notesTable).insert({ text });
-          }),
-          Id("notes"),
-        );
-
-        const response = yield* c.fetch("/api/notes");
-        assertEquals(response.status, 200);
-
-        const body = (yield* Effect.promise(() => response.json())) as Array<{
-          text: string;
-        }>;
-        assertEquals(body.length, 1);
-        assertEquals(body[0]?.text, text);
-      }),
-  );
-
-  test.effect("serves a second HttpApi merged onto the same router", () =>
-    Effect.gen(function* () {
-      const c = yield* TestConfect.TestConfect;
-
-      const response = yield* c.fetch("/meta/ping");
-      assertEquals(response.status, 200);
-      const promiseResult2 = yield* Effect.promise(() => response.json());
-      assertEquals(promiseResult2, "pong");
-    }),
-  );
-
-  test.effect("serves a plain HttpRouter.add route", () =>
-    Effect.gen(function* () {
-      const c = yield* TestConfect.TestConfect;
-
-      const response = yield* c.fetch("/health");
-      assertEquals(response.status, 200);
-      const promiseResult3 = yield* Effect.promise(() => response.text());
-      assertEquals(promiseResult3, "OK");
-    }),
-  );
-
-  test.effect("global middleware modifies responses", () =>
-    Effect.gen(function* () {
-      const c = yield* TestConfect.TestConfect;
-
-      const response = yield* c.fetch("/health");
-      assertEquals(response.headers.get("x-confect-middleware"), "applied");
-    }),
-  );
-
-  test.effect("serves the Scalar docs page", () =>
-    Effect.gen(function* () {
-      const c = yield* TestConfect.TestConfect;
-
-      const response = yield* c.fetch("/api/docs");
-      assertEquals(response.status, 200);
-      expect(response.headers.get("content-type")).toContain("text/html");
-    }),
-  );
-
-  test.effect(
-    "a plain Convex route on the returned router shadows the catch-all",
-    () =>
-      Effect.gen(function* () {
-        const c = yield* TestConfect.TestConfect;
-
-        const response = yield* c.fetch("/convex-native");
-        assertEquals(response.status, 200);
-        const promiseResult4 = yield* Effect.promise(() => response.text());
-        assertEquals(promiseResult4, "native");
-        // The Effect router (and so its global middleware) never ran.
-        assertEquals(response.headers.get("x-confect-middleware"), null);
-      }),
-  );
-
-  test.effect("unmatched paths get the Effect router's 404", () =>
-    Effect.gen(function* () {
-      const c = yield* TestConfect.TestConfect;
-
-      const response = yield* c.fetch("/no-such-route");
-      assertEquals(response.status, 404);
-    }),
-  );
 });
+
+it.layer(TestConfect.layer, { buildPerTest: true })(
+  "HttpRouter routes",
+  (test) => {
+    test.effect(
+      "uses each request's console and respects route logger overrides",
+      () =>
+        Effect.gen(function* () {
+          const c = yield* TestConfect.TestConfect;
+          const original = globalThis.console;
+          const first = { ...original, warn: vi.fn(), log: vi.fn() };
+          const second = { ...original, warn: vi.fn(), log: vi.fn() };
+          yield* Effect.gen(function* () {
+            globalThis.console = first;
+            expect((yield* c.fetch("/logging")).status).toBe(200);
+            globalThis.console = second;
+            expect((yield* c.fetch("/logging")).status).toBe(200);
+            expect((yield* c.fetch("/logging/disabled")).status).toBe(200);
+          }).pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                globalThis.console = original;
+              }),
+            ),
+          );
+          for (const console of [first, second]) {
+            expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+              expect.objectContaining({
+                level: "WARN",
+                message: "HTTP request",
+              }),
+            );
+            expect(console.log).not.toHaveBeenCalled();
+          }
+        }),
+    );
+
+    test.effect(
+      "serves an HttpApi endpoint whose handler uses a Confect service",
+      () =>
+        Effect.gen(function* () {
+          const c = yield* TestConfect.TestConfect;
+
+          const text = "Hello, HTTP!";
+
+          yield* c.run(
+            Effect.gen(function* () {
+              const writer = yield* DatabaseWriter;
+
+              return yield* writer.table(notesTable).insert({ text });
+            }),
+            Id("notes"),
+          );
+
+          const response = yield* c.fetch("/api/notes");
+          assertEquals(response.status, 200);
+
+          const body = (yield* Effect.promise(() => response.json())) as Array<{
+            text: string;
+          }>;
+          assertEquals(body.length, 1);
+          assertEquals(body[0]?.text, text);
+        }),
+    );
+
+    test.effect("serves a second HttpApi merged onto the same router", () =>
+      Effect.gen(function* () {
+        const c = yield* TestConfect.TestConfect;
+
+        const response = yield* c.fetch("/meta/ping");
+        assertEquals(response.status, 200);
+        const promiseResult2 = yield* Effect.promise(() => response.json());
+        assertEquals(promiseResult2, "pong");
+      }),
+    );
+
+    test.effect(
+      "serves a plain HttpRouter.add route through global middleware",
+      () =>
+        Effect.gen(function* () {
+          const c = yield* TestConfect.TestConfect;
+
+          const response = yield* c.fetch("/health");
+          assertEquals(response.status, 200);
+          const promiseResult3 = yield* Effect.promise(() => response.text());
+          assertEquals(promiseResult3, "OK");
+          assertEquals(response.headers.get("x-confect-middleware"), "applied");
+        }),
+    );
+
+    test.effect("serves the Scalar docs page", () =>
+      Effect.gen(function* () {
+        const c = yield* TestConfect.TestConfect;
+
+        const response = yield* c.fetch("/api/docs");
+        assertEquals(response.status, 200);
+        expect(response.headers.get("content-type")).toContain("text/html");
+      }),
+    );
+
+    test.effect(
+      "a plain Convex route on the returned router shadows the catch-all",
+      () =>
+        Effect.gen(function* () {
+          const c = yield* TestConfect.TestConfect;
+
+          const response = yield* c.fetch("/convex-native");
+          assertEquals(response.status, 200);
+          const promiseResult4 = yield* Effect.promise(() => response.text());
+          assertEquals(promiseResult4, "native");
+          // The Effect router (and so its global middleware) never ran.
+          assertEquals(response.headers.get("x-confect-middleware"), null);
+        }),
+    );
+
+    test.effect("unmatched paths get the Effect router's 404", () =>
+      Effect.gen(function* () {
+        const c = yield* TestConfect.TestConfect;
+
+        const response = yield* c.fetch("/no-such-route");
+        assertEquals(response.status, 404);
+      }),
+    );
+  },
+);
 
 describe("HttpRouter.make type-level guarantees", () => {
   it("rejects a routes layer whose group handlers are not provided", () => {
@@ -375,7 +377,7 @@ describe("HttpRouter.make type-level guarantees", () => {
     const _missingGroupLayerIsRejected = () =>
       // @ts-expect-error
       // @effect-diagnostics-next-line missingLayerContext:off
-      HttpRouter_.make(HttpApiBuilder.layer(NotesApi));
+      NotesApi.pipe(HttpApiBuilder.layer, HttpRouter_.make);
 
     expect(_missingGroupLayerIsRejected).toBeDefined();
   });

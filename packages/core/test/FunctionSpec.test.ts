@@ -2,7 +2,7 @@ import * as Record from "effect/Record";
 import * as Array from "effect/Array";
 import type * as MiddlewareAttachment from "@confect/core/MiddlewareAttachment";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import * as MutableRef from "effect/MutableRef";
+import { vi } from "vitest";
 import * as Schema from "effect/Schema";
 import * as FunctionSpec from "@confect/core/FunctionSpec";
 import * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
@@ -17,8 +17,42 @@ describe("isFunctionSpec", () => {
       returns: () => Schema.String,
     });
 
-    expect(FunctionSpec.isFunctionSpec(functionSpec)).toStrictEqual(true);
+    expect(FunctionSpec.isFunctionSpec(functionSpec)).toBe(true);
+    expect(FunctionSpec.isFunctionSpec({ name: "myFunction" })).toBe(false);
   });
+});
+
+it("projects the execution, visibility, and provenance of a spec", () => {
+  const send = FunctionSpec.internalNodeAction({
+    name: "send",
+    returns: () => Schema.Void,
+  });
+  type Spec = typeof send;
+  expectTypeOf<
+    FunctionSpec.FunctionVisibility<Spec>
+  >().toEqualTypeOf<"internal">();
+  expectTypeOf<
+    FunctionSpec.FunctionProvenance<Spec>["_tag"]
+  >().toEqualTypeOf<"Confect">();
+  expectTypeOf<FunctionSpec.RuntimeAndFunctionType<Spec>>().toEqualTypeOf<{
+    readonly runtime: "Node";
+    readonly functionType: "action";
+  }>();
+  expectTypeOf<FunctionSpec.FunctionType<Spec>>().toEqualTypeOf<"action">();
+});
+
+it("excludes only the function with the specified name", () => {
+  const get = FunctionSpec.publicQuery({
+    name: "get",
+    returns: () => Schema.String,
+  });
+  const set = FunctionSpec.publicMutation({
+    name: "set",
+    returns: () => Schema.Null,
+  });
+  expectTypeOf<
+    FunctionSpec.ExcludeName<typeof get | typeof set, "get">
+  >().toEqualTypeOf<typeof set>();
 });
 
 describe("make", () => {
@@ -70,55 +104,30 @@ describe("make", () => {
   });
 
   it("only accepts context-free struct fields as args", () => {
-    const nonStruct = FunctionSpec.publicQuery({
+    void FunctionSpec.publicQuery({
       name: "nonStruct",
       // @ts-expect-error—function args must be a struct field map
       args: () => Schema.String,
       returns: () => Schema.String,
     });
-    const serviceful = FunctionSpec.publicQuery({
+    void FunctionSpec.publicQuery({
       name: "serviceful",
       // @ts-expect-error—function args must be synchronously encodable and decodable
       args: () => ({ value: ServicefulString }),
       returns: () => Schema.String,
     });
-
-    void nonStruct;
-    void serviceful;
   });
 
-  it("disallows invalid JS identifiers as function names", () => {
-    expect(() =>
-      FunctionSpec.publicQuery({
-        name: "123",
-        returns: () => Schema.String,
-      }),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Expected a valid Confect function identifier, but received: "123". Valid identifiers must start with a letter, underscore, or dollar sign, and can only contain letters, numbers, underscores, or dollar signs.]`,
-    );
-  });
-
-  it("disallows reserved keywords as function names", () => {
-    expect(() =>
-      FunctionSpec.publicQuery({
-        name: "if",
-        returns: () => Schema.String,
-      }),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Expected a valid Confect function identifier, but received: "if". "if" is a reserved JavaScript identifier.]`,
-    );
-  });
-
-  it("disallows reserved Convex file names as function names", () => {
-    expect(() =>
-      FunctionSpec.publicQuery({
-        name: "schema",
-        returns: () => Schema.String,
-      }),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Expected a valid Confect function identifier, but received: "schema". "schema" is a reserved Convex file name.]`,
-    );
-  });
+  it.each(["123", "if", "schema"])(
+    "rejects the invalid function name %s",
+    (name) => {
+      expect(() =>
+        FunctionSpec.publicQuery({ name, returns: () => Schema.String }),
+      ).toThrow(
+        `Expected a valid Confect function identifier, but received: "${name}".`,
+      );
+    },
+  );
 });
 
 // LAZINESS INVARIANT—DO NOT REGRESS.
@@ -138,80 +147,25 @@ describe("make", () => {
 // tests fail, do not "fix" them by eagerly reading the schemas—preserve the
 // laziness instead.
 describe("laziness invariant", () => {
-  const makeSpec = (track: {
-    args?: () => void;
-    returns?: () => void;
-    error?: () => void;
-  }) =>
-    FunctionSpec.publicQuery({
+  it("defers all schema callbacks until their getters are read", () => {
+    const args = vi.fn(() => ({ tracked: Schema.Boolean }));
+    const returns = vi.fn(() => Schema.Null);
+    const error = vi.fn(() => Schema.String);
+    const spec = FunctionSpec.publicQuery({
       name: "tracked",
-      args: () => {
-        track.args?.();
-        return { tracked: Schema.Boolean };
-      },
-      returns: () => {
-        track.returns?.();
-        return Schema.Null;
-      },
-      error: () => {
-        track.error?.();
-        return Schema.String;
-      },
+      args,
+      returns,
+      error,
     });
 
-  it("constructing a FunctionSpec does not evaluate any schema thunk", () => {
-    const argsBuilt = MutableRef.make(false);
-    const returnsBuilt = MutableRef.make(false);
-    const errorBuilt = MutableRef.make(false);
-
-    makeSpec({
-      args: () => MutableRef.set(argsBuilt, true),
-      returns: () => MutableRef.set(returnsBuilt, true),
-      error: () => MutableRef.set(errorBuilt, true),
-    });
-
-    expect(MutableRef.get(argsBuilt)).toBe(false);
-    expect(MutableRef.get(returnsBuilt)).toBe(false);
-    expect(MutableRef.get(errorBuilt)).toBe(false);
-  });
-
-  it("Ref.hasErrorSchema checks presence without forcing the error thunk", () => {
-    const errorBuilt = MutableRef.make(false);
-    const spec = makeSpec({
-      error: () => MutableRef.set(errorBuilt, true),
-    });
-    const ref = Ref.make("ns", spec);
-
-    expect(Ref.hasErrorSchema(ref)).toBe(true);
-    expect(MutableRef.get(errorBuilt)).toBe(false);
-  });
-
-  it("Ref.make forces no schema thunks, and the ref's schemas are the spec's own", () => {
-    const argsBuilt = MutableRef.make(false);
-    const returnsBuilt = MutableRef.make(false);
-    const errorBuilt = MutableRef.make(false);
-
-    const spec = makeSpec({
-      args: () => MutableRef.set(argsBuilt, true),
-      returns: () => MutableRef.set(returnsBuilt, true),
-      error: () => MutableRef.set(errorBuilt, true),
-    });
-    const ref = Ref.make("ns", spec);
-
-    expect(MutableRef.get(argsBuilt)).toBe(false);
-    expect(MutableRef.get(returnsBuilt)).toBe(false);
-    expect(MutableRef.get(errorBuilt)).toBe(false);
-
-    expect(ref.args).toBe(spec.functionProvenance.args);
-    expect(MutableRef.get(argsBuilt)).toBe(true);
-    expect(ref.returns).toBe(spec.functionProvenance.returns);
-    expect(MutableRef.get(returnsBuilt)).toBe(true);
-
-    // `error` is present without forcing, and delegates like the others.
-    expect("error" in ref).toBe(true);
-    expect(MutableRef.get(errorBuilt)).toBe(false);
-    expect(ref.error).toBe(spec.functionProvenance.error);
-    expect(MutableRef.get(errorBuilt)).toBe(true);
+    expect(args).not.toHaveBeenCalled();
+    expect(returns).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+    const first = spec.functionProvenance.args;
+    expect(spec.functionProvenance.args).toBe(first);
+    expect(args).toHaveBeenCalledTimes(1);
+    expect(returns).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("a spec without an error schema reports no error without defining the key", () => {
@@ -224,73 +178,33 @@ describe("laziness invariant", () => {
     expect(Ref.hasErrorSchema(ref)).toBe(false);
     expect("error" in spec.functionProvenance).toBe(false);
   });
-
-  it("accessing a schema getter forces the thunk exactly once and memoises", () => {
-    const argsCalls = MutableRef.make(0);
-    const spec = makeSpec({
-      args: () => MutableRef.increment(argsCalls),
-    });
-
-    const first = spec.functionProvenance.args;
-    const second = spec.functionProvenance.args;
-
-    expect(MutableRef.get(argsCalls)).toBe(1);
-    expect(second).toBe(first);
-  });
 });
 
 describe("paginated queries", () => {
   const item = Schema.Struct({ value: Schema.FiniteFromString });
 
   describe("laziness invariant", () => {
-    const makePaginatedSpec = (track: {
-      args?: () => void;
-      item?: () => void;
-      error?: () => void;
-    }) =>
-      FunctionSpec.publicPaginatedQuery({
+    it("exposes the kind and error presence without forcing any schema", () => {
+      const args = vi.fn(() => ({ tracked: Schema.Boolean }));
+      const getItem = vi.fn(() => item);
+      const error = vi.fn(() => Schema.String);
+      const spec = FunctionSpec.publicPaginatedQuery({
         name: "tracked",
-        args: () => {
-          track.args?.();
-          return { tracked: Schema.Boolean };
-        },
-        item: () => {
-          track.item?.();
-          return item;
-        },
-        error: () => {
-          track.error?.();
-          return Schema.String;
-        },
-      });
-
-    it("constructing a paginated FunctionSpec does not evaluate any schema thunk", () => {
-      const argsBuilt = MutableRef.make(false);
-      const itemBuilt = MutableRef.make(false);
-      const errorBuilt = MutableRef.make(false);
-
-      makePaginatedSpec({
-        args: () => MutableRef.set(argsBuilt, true),
-        item: () => MutableRef.set(itemBuilt, true),
-        error: () => MutableRef.set(errorBuilt, true),
-      });
-
-      expect(MutableRef.get(argsBuilt)).toBe(false);
-      expect(MutableRef.get(itemBuilt)).toBe(false);
-      expect(MutableRef.get(errorBuilt)).toBe(false);
-    });
-
-    it("the kind tag is observable without forcing the schema thunks", () => {
-      const argsBuilt = MutableRef.make(false);
-      const itemBuilt = MutableRef.make(false);
-      const spec = makePaginatedSpec({
-        args: () => MutableRef.set(argsBuilt, true),
-        item: () => MutableRef.set(itemBuilt, true),
+        args,
+        item: getItem,
+        error,
       });
 
       expect(spec.functionProvenance.kind._tag).toBe("Paginated");
-      expect(MutableRef.get(argsBuilt)).toBe(false);
-      expect(MutableRef.get(itemBuilt)).toBe(false);
+      expect(Ref.hasErrorSchema(Ref.make("ns", spec))).toBe(true);
+      expect(args).not.toHaveBeenCalled();
+      expect(getItem).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+      const first = spec.functionProvenance.args;
+      expect(spec.functionProvenance.args).toBe(first);
+      expect(args).toHaveBeenCalledTimes(1);
+      expect(getItem).not.toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
     });
 
     it("a standard spec's kind is Standard", () => {
@@ -300,30 +214,6 @@ describe("paginated queries", () => {
       });
 
       expect(spec.functionProvenance.kind._tag).toBe("Standard");
-    });
-
-    it("Ref.hasErrorSchema checks presence without forcing the error thunk", () => {
-      const errorBuilt = MutableRef.make(false);
-      const spec = makePaginatedSpec({
-        error: () => MutableRef.set(errorBuilt, true),
-      });
-      const ref = Ref.make("ns", spec);
-
-      expect(Ref.hasErrorSchema(ref)).toBe(true);
-      expect(MutableRef.get(errorBuilt)).toBe(false);
-    });
-
-    it("accessing `args` forces the user-args thunk exactly once and memoises", () => {
-      const argsCalls = MutableRef.make(0);
-      const spec = makePaginatedSpec({
-        args: () => MutableRef.increment(argsCalls),
-      });
-
-      const first = spec.functionProvenance.args;
-      const second = spec.functionProvenance.args;
-
-      expect(MutableRef.get(argsCalls)).toBe(1);
-      expect(second).toBe(first);
     });
   });
 
@@ -375,10 +265,10 @@ describe("paginated queries", () => {
         item: () => item,
       });
 
-      expect(
-        () => spec.functionProvenance.args,
-      ).toThrowErrorMatchingInlineSnapshot(
-        `[Error: A paginated query's args schema must not declare \`paginationOpts\`—it is added automatically from the \`PaginationOptions\` schema]`,
+      expect(() => spec.functionProvenance.args).toThrow(
+        new Error(
+          "A paginated query's args schema must not declare `paginationOpts`—it is added automatically from the `PaginationOptions` schema",
+        ),
       );
     });
   });

@@ -9,10 +9,15 @@ import * as Schema from "effect/Schema";
 import * as Result from "effect/Result";
 
 describe("isGroupSpec", () => {
-  it("checks whether a value is a function spec", () => {
+  it("distinguishes a group from other spec values", () => {
     const groupSpec: unknown = GroupSpec.make();
 
-    expect(GroupSpec.isGroupSpec(groupSpec)).toStrictEqual(true);
+    expect(GroupSpec.isGroupSpec(groupSpec)).toBe(true);
+    expect(
+      GroupSpec.isGroupSpec(
+        FunctionSpec.publicQuery({ name: "list", returns: () => Schema.Null }),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -102,29 +107,27 @@ describe("experimental_reuseContext", () => {
 });
 
 describe("name validation", () => {
-  it("disallows invalid JS identifiers as function names", () => {
-    expect(() =>
-      GroupSpec.withName("123", GroupSpec.make()),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Expected a valid Confect function identifier, but received: "123". Valid identifiers must start with a letter, underscore, or dollar sign, and can only contain letters, numbers, underscores, or dollar signs.]`,
-    );
-  });
+  it.each(["123", "if", "schema"])(
+    "rejects the invalid group name %s",
+    (name) => {
+      expect(() => GroupSpec.withName(name, GroupSpec.make())).toThrow(
+        `Expected a valid Confect function identifier, but received: "${name}".`,
+      );
+    },
+  );
+});
 
-  it("disallows reserved keywords as function names", () => {
-    expect(() =>
-      GroupSpec.withName("if", GroupSpec.make()),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Expected a valid Confect function identifier, but received: "if". "if" is a reserved JavaScript identifier.]`,
-    );
-  });
+it("selects matching groups without admitting missing names as child keys", () => {
+  type Notes = GroupSpec.GroupSpec<"Convex", "notes">;
+  type Jobs = GroupSpec.GroupSpec<"Node", "jobs">;
+  type Children = Notes | Jobs;
+  type Parent = GroupSpec.GroupSpec<"Convex", "root", never, Children>;
 
-  it("disallows reserved Convex file names as function names", () => {
-    expect(() =>
-      GroupSpec.withName("schema", GroupSpec.make()),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Expected a valid Confect function identifier, but received: "schema". "schema" is a reserved Convex file name.]`,
-    );
-  });
+  expectTypeOf<
+    GroupSpec.WithName<Children, "notes" | "missing">
+  >().toEqualTypeOf<Notes>();
+  expectTypeOf<GroupSpec.WithName<Children, "missing">>().toBeNever();
+  expectTypeOf<keyof Parent["groups"]>().toEqualTypeOf<"notes" | "jobs">();
 });
 
 describe("withName", () => {

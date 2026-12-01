@@ -8,6 +8,7 @@ import * as esbuild from "esbuild";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Watcher from "@confect/cli/Watcher";
 import * as Option from "effect/Option";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -29,7 +30,6 @@ import * as TestClock from "effect/testing/TestClock";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
 import { ConvexDirectory } from "@confect/cli/ConvexDirectory";
 import { ProjectRoot } from "@confect/cli/ProjectRoot";
-import * as Project from "./integration/Project";
 
 vi.mock("esbuild", (importOriginal) =>
   importOriginal<typeof esbuild>().then((original) => ({
@@ -42,6 +42,44 @@ class RebuildError extends Schema.TaggedError<
   RebuildError,
   { readonly brand: unique symbol }
 >()("RebuildError", { cause: Schema.Defect() }) {}
+
+const makeWatchProject = Effect.fnUntraced(function* (
+  files: ReadonlyArray<string> = [
+    "notes.spec.ts",
+    "notes.impl.ts",
+    "tables/notes.ts",
+  ],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* fs
+    .makeTempDirectoryScoped({
+      directory: import.meta.dirname,
+      prefix: "watch-",
+    })
+    .pipe(Effect.flatMap(fs.realPath));
+  const confect = path.join(root, "confect");
+  const convex = path.join(root, "convex");
+  const write = (file: string, contents: string) =>
+    fs.writeFileString(path.join(root, file), contents);
+  yield* fs.makeDirectory(path.join(confect, "tables"), { recursive: true });
+  yield* fs.makeDirectory(convex);
+  yield* write("package.json", '{"type":"module"}');
+  yield* write(
+    "tsconfig.json",
+    '{"compilerOptions":{"moduleResolution":"Bundler"}}',
+  );
+  for (const file of files)
+    yield* write(`confect/${file}`, "export const value = 1;");
+  return {
+    root,
+    write,
+    directories: Context.make(ProjectRoot, { get: Effect.succeed(root) }).pipe(
+      Context.add(ConfectDirectory, { get: Effect.succeed(confect) }),
+      Context.add(ConvexDirectory, { get: Effect.succeed(convex) }),
+    ),
+  };
+});
 
 const controlledWatcher = Effect.fnUntraced(function* (
   options: {
@@ -56,17 +94,7 @@ const controlledWatcher = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const project = yield* Project.make;
-  if (options.files !== undefined)
-    for (const file of ["notes.spec.ts", "notes.impl.ts", "tables/notes.ts"])
-      if (!options.files.includes(file))
-        yield* fs.remove(path.join(project.root, "confect", file));
-  for (const file of options.files ?? [
-    "notes.spec.ts",
-    "notes.impl.ts",
-    "tables/notes.ts",
-  ])
-    yield* project.write(`confect/${file}`, "export const value = 1;");
+  const project = yield* makeWatchProject(options.files);
   for (const [file, contents] of Record.toEntries(options.contents ?? {}))
     yield* project.write(file, contents);
 
@@ -81,10 +109,9 @@ const controlledWatcher = Effect.fnUntraced(function* (
   const context = vi.mocked(esbuild.context);
   const original = context.getMockImplementation();
   assert(original);
-  const actual2 = yield* Effect.context();
-  const runPromise = Effect.runPromiseWith(actual2);
-  const actual3 = yield* Effect.context();
-  const runSync = Effect.runSyncWith(actual3);
+  const services = yield* Effect.context();
+  const runPromise = Effect.runPromiseWith(services);
+  const runSync = Effect.runSyncWith(services);
   context.mockImplementation((buildOptions) =>
     runPromise(
       Effect.gen(function* () {
@@ -135,7 +162,7 @@ const controlledWatcher = Effect.fnUntraced(function* (
   );
   const watcher = yield* Watcher.make();
   yield* watcher.run.pipe(
-    project.provide,
+    Effect.provideContext(project.directories),
     Effect.provideService(FileSystem.FileSystem, {
       ...fs,
       watch: (directory) =>
@@ -351,10 +378,9 @@ layer(NodeServices.layer)("package self-reference resolution", (test) => {
         const gates = yield* Ref.make(actual12);
         const resolutions = yield* Ref.make<ReadonlyArray<string>>([]);
         const outputs = yield* Ref.make<ReadonlyArray<string>>([]);
-        const actual13 = yield* Effect.context();
-        const runPromise = Effect.runPromiseWith(actual13);
-        const actual14 = yield* Effect.context();
-        const runSync = Effect.runSyncWith(actual14);
+        const services = yield* Effect.context();
+        const runPromise = Effect.runPromiseWith(services);
+        const runSync = Effect.runSyncWith(services);
         const { watcher } = yield* controlledWatcher({
           files: ["notes.spec.ts", "notes.impl.ts"],
           contents: {
@@ -563,10 +589,9 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const initialBlocked = yield* Deferred.make<void>();
           const releaseInitial = yield* Deferred.make<void>();
           const taken = yield* Deferred.make<void>();
-          const actual19 = yield* Effect.context();
-          const runPromise = Effect.runPromiseWith(actual19);
-          const actual20 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual20);
+          const services = yield* Effect.context();
+          const runPromise = Effect.runPromiseWith(services);
+          const runSync = Effect.runSyncWith(services);
           const contextsCreated = yield* Ref.make(0);
           const { watcher, first, project, events, contexts } =
             yield* controlledWatcher({
@@ -824,8 +849,6 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "recovers a generated-only build failure without discarding a concurrent source edit: %s",
       (editSource) =>
         Effect.gen(function* () {
-          const actual27 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual27);
           const broken = yield* Ref.make(false);
           const { watcher, project } = yield* controlledWatcher({
             plugins: [
@@ -833,7 +856,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 name: "generated-binding-recovery",
                 setup(build) {
                   build.onEnd(() =>
-                    Ref.get(broken).pipe(runSync)
+                    Ref.getUnsafe(broken)
                       ? {
                           errors: [
                             { text: "generated binding is being replaced" },
@@ -1027,8 +1050,6 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const path = yield* Path.Path;
           const actual35 = yield* Effect.context();
           const runPromise = Effect.runPromiseWith(actual35);
-          const actual36 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual36);
           const removeInput = yield* Ref.make(true);
           const { watcher, first, project } = yield* controlledWatcher({
             afterPlugins: [
@@ -1038,7 +1059,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                   const root = build.initialOptions.absWorkingDir;
                   assert(root);
                   build.onEnd(() =>
-                    Ref.get(removeInput).pipe(runSync)
+                    Ref.getUnsafe(removeInput)
                       ? runPromise(
                           fs.remove(path.join(root, "confect/notes.spec.ts")),
                         )
@@ -1081,10 +1102,9 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const blocked = yield* Deferred.make<void>();
           const release = yield* Deferred.make<void>();
           const joined = yield* Deferred.make<void>();
-          const actual38 = yield* Effect.context();
-          const runPromise = Effect.runPromiseWith(actual38);
-          const actual39 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual39);
+          const services = yield* Effect.context();
+          const runPromise = Effect.runPromiseWith(services);
+          const runSync = Effect.runSyncWith(services);
           const shouldBlock = yield* Ref.make(true);
           const requests = yield* Ref.make(0);
           const { watcher, first, project } = yield* controlledWatcher({
@@ -1093,7 +1113,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 name: "gate-after-observation",
                 setup(build) {
                   build.onEnd(() =>
-                    Ref.get(shouldBlock).pipe(runSync)
+                    Ref.getUnsafe(shouldBlock)
                       ? runPromise(
                           Effect.gen(function* () {
                             yield* Deferred.succeed(blocked, undefined);
@@ -1150,8 +1170,6 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const release = yield* Deferred.make<void>();
           const actual40 = yield* Effect.context();
           const runPromise = Effect.runPromiseWith(actual40);
-          const actual41 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual41);
           const shouldBlock = yield* Ref.make(false);
           const { watcher, first, project } = yield* controlledWatcher({
             plugins: [
@@ -1159,7 +1177,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 name: "gate-fresh-build-completion",
                 setup(build) {
                   build.onEnd(() =>
-                    Ref.get(shouldBlock).pipe(runSync)
+                    Ref.getUnsafe(shouldBlock)
                       ? runPromise(
                           Effect.gen(function* () {
                             yield* Deferred.succeed(blocked, undefined);
@@ -1201,8 +1219,6 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const joined = yield* Deferred.make<void>();
           const actual42 = yield* Effect.context();
           const runPromise = Effect.runPromiseWith(actual42);
-          const actual43 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual43);
           const shouldBlock = yield* Ref.make(true);
           const { watcher, first, project } = yield* controlledWatcher({
             plugins: [
@@ -1210,7 +1226,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 name: "gate-stale-failure",
                 setup(build) {
                   build.onEnd(() =>
-                    Ref.get(shouldBlock).pipe(runSync)
+                    Ref.getUnsafe(shouldBlock)
                       ? runPromise(
                           Effect.gen(function* () {
                             yield* Deferred.succeed(blocked, undefined);
@@ -1259,8 +1275,6 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "returns the exact %s failure observation and recovers on the next request",
       (kind) =>
         Effect.gen(function* () {
-          const actual44 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual44);
           const broken = yield* Ref.make(false);
           const { watcher, first, project } = yield* controlledWatcher({
             plugins: [
@@ -1268,7 +1282,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 name: "inject-missing-metadata",
                 setup(build) {
                   build.onEnd((result) => {
-                    if (Ref.get(broken).pipe(runSync) && kind === "metadata")
+                    if (Ref.getUnsafe(broken) && kind === "metadata")
                       result.metafile = undefined;
                   });
                 },
@@ -1318,14 +1332,12 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "preserves error precedence for %s without reusing a historical observation",
       (kind) =>
         Effect.gen(function* () {
-          const actual46 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual46);
           const broken = yield* Ref.make(false);
           const operationFailure = new Error("service stopped");
           const reportedFailure = { errors: [{ text: "rebuild rejected" }] };
           const { watcher, first, project } = yield* controlledWatcher({
             rebuild: (actual) => {
-              if (!Ref.get(broken).pipe(runSync)) return actual.rebuild();
+              if (!Ref.getUnsafe(broken)) return actual.rebuild();
               switch (kind) {
                 case "operation":
                   return actual.rebuild().then(
@@ -1396,8 +1408,6 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const release = yield* Deferred.make<void>();
           const actual49 = yield* Effect.context();
           const runPromise = Effect.runPromiseWith(actual49);
-          const actual50 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual50);
           const shouldBlock = yield* Ref.make(false);
           const { watcher, first, project, events, configEvents, contexts } =
             yield* controlledWatcher({
@@ -1406,7 +1416,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                   name: "gate-context-replacement",
                   setup(build) {
                     build.onEnd(() =>
-                      Ref.get(shouldBlock).pipe(runSync)
+                      Ref.getUnsafe(shouldBlock)
                         ? runPromise(
                             Effect.gen(function* () {
                               yield* Deferred.succeed(blocked, undefined);
@@ -1466,8 +1476,6 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const release = yield* Deferred.make<void>();
           const actual52 = yield* Effect.context();
           const runPromise = Effect.runPromiseWith(actual52);
-          const actual53 = yield* Effect.context();
-          const runSync = Effect.runSyncWith(actual53);
           const shouldBlock = yield* Ref.make(true);
           const { watcher, first, project } = yield* controlledWatcher({
             plugins: [
@@ -1475,7 +1483,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 name: "gate-interrupted-refresh",
                 setup(build) {
                   build.onEnd(() =>
-                    Ref.get(shouldBlock).pipe(runSync)
+                    Ref.getUnsafe(shouldBlock)
                       ? runPromise(
                           Effect.gen(function* () {
                             yield* Deferred.succeed(blocked, undefined);
@@ -1526,14 +1534,8 @@ layer(NodeServices.layer, { excludeTestServices: true })(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const project = yield* Project.make;
+          const project = yield* makeWatchProject([]);
           const confect = path.join(project.root, "confect");
-          for (const file of [
-            "notes.spec.ts",
-            "notes.impl.ts",
-            "tables/notes.ts",
-          ])
-            yield* fs.remove(path.join(confect, file));
           const error = PlatformError.systemError({
             _tag: "Unknown",
             module: "FileSystem",
@@ -1551,7 +1553,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
 
           const watcher = yield* Watcher.make();
           yield* watcher.run.pipe(
-            project.provide,
+            Effect.provideContext(project.directories),
             Effect.provideService(FileSystem.FileSystem, {
               ...fs,
               watch: (directory) =>
@@ -1616,7 +1618,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
-          const project = yield* Project.make;
+          const project = yield* makeWatchProject();
           const confect = path.join(project.root, "confect");
           const error = PlatformError.systemError({
             _tag: "Unknown",
@@ -1634,15 +1636,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
 
           const watcher = yield* Watcher.make();
           const running = watcher.run.pipe(
-            Effect.provideService(ProjectRoot, {
-              get: Effect.succeed(project.root),
-            }),
-            Effect.provideService(ConfectDirectory, {
-              get: Effect.succeed(confect),
-            }),
-            Effect.provideService(ConvexDirectory, {
-              get: Effect.succeed(path.join(project.root, "convex")),
-            }),
+            Effect.provideContext(project.directories),
             Effect.provideService(FileSystem.FileSystem, {
               ...fs,
               watch: (directory, options) =>

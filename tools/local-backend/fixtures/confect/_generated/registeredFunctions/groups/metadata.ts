@@ -19,4 +19,4 @@ export default {
 ["mutationMetadata"]: RegisteredConvexFunction.register({ ...definitions["mutationMetadata"], handler: forward(definitions["mutationMetadata"].handler) }),
 ["snapshotMutation"]: RegisteredConvexFunction.register({ ...definitions["snapshotMutation"], handler: forward(definitions["snapshotMutation"].handler) }),
 ["actionMetadata"]: RegisteredConvexFunction.register({ ...definitions["actionMetadata"], handler: forward(definitions["actionMetadata"].handler) }),
-} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../groups/metadata.spec")["default"]>;
+} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/metadata.spec")["default"]>;
