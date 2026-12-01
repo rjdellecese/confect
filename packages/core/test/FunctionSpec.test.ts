@@ -23,6 +23,39 @@ describe("isFunctionSpec", () => {
   });
 });
 
+it("projects the execution, visibility, and provenance of a spec", () => {
+  const send = FunctionSpec.internalNodeAction({
+    name: "send",
+    returns: () => Schema.Void,
+  });
+  type Spec = typeof send;
+  expectTypeOf<
+    FunctionSpec.FunctionVisibility<Spec>
+  >().toEqualTypeOf<"internal">();
+  expectTypeOf<
+    FunctionSpec.FunctionProvenance<Spec>["_tag"]
+  >().toEqualTypeOf<"Confect">();
+  expectTypeOf<FunctionSpec.RuntimeAndFunctionType<Spec>>().toEqualTypeOf<{
+    readonly runtime: "Node";
+    readonly functionType: "action";
+  }>();
+  expectTypeOf<FunctionSpec.FunctionType<Spec>>().toEqualTypeOf<"action">();
+});
+
+it("excludes only the function with the specified name", () => {
+  const get = FunctionSpec.publicQuery({
+    name: "get",
+    returns: () => Schema.String,
+  });
+  const set = FunctionSpec.publicMutation({
+    name: "set",
+    returns: () => Schema.Null,
+  });
+  expectTypeOf<
+    FunctionSpec.ExcludeName<typeof get | typeof set, "get">
+  >().toEqualTypeOf<typeof set>();
+});
+
 describe("make", () => {
   it("defaults omitted args to an empty field map", () => {
     const spec = FunctionSpec.publicQuery({

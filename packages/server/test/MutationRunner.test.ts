@@ -68,15 +68,15 @@ const checkOptions = (
   expectTypeOf(
     // @ts-expect-error Required arguments cannot be omitted.
     runner.runMutation(ref),
-  );
+  ).toBeObject();
   expectTypeOf(
     // @ts-expect-error Arguments use decoded rather than encoded values.
     runner.runMutation(ref, { count: "1" }, options),
-  );
+  ).toBeObject();
   expectTypeOf(
     // @ts-expect-error Stale snapshots are query options, not mutation options.
     runner.runMutation(ref, { count: 1 }, { useStaleSnapshot: true }),
-  );
+  ).toBeObject();
 };
 
 describe("MutationRunner", () => {

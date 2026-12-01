@@ -229,6 +229,7 @@ export default {
     "effecttsgo/schema-union-of-literals": "error",
     "effecttsgo/scope-in-layer-effect": "error",
     "effecttsgo/service-not-as-class": "error",
+    "effecttsgo/sql-tagged-row-type-to-sql-schema": "error",
     "effecttsgo/strict-boolean-expressions": "error",
     "effecttsgo/strict-effect-provide": "error",
     "effecttsgo/suspend-fail-to-fail-sync": "error",
@@ -252,6 +253,12 @@ export default {
       files: ["packages/cli/bin/*.mjs"],
       env: { node: true },
       rules: { "no-console": "error" },
+    },
+    {
+      files: ["**/*.bench.ts"],
+      rules: {
+        "quality/no-chained-type-assertions": "off",
+      },
     },
     {
       files: ["packages/server/test/Document.bench.ts"],

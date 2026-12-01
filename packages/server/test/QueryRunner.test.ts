@@ -137,11 +137,11 @@ const checkOptions = (
   expectTypeOf(
     // @ts-expect-error Required arguments cannot be omitted.
     runner.runQuery(ref),
-  );
+  ).toBeObject();
   expectTypeOf(
     // @ts-expect-error Arguments use decoded rather than encoded values.
     runner.runQuery(ref, { count: "1" }, broad),
-  );
+  ).toBeObject();
 };
 
 describe("QueryRunner", () => {

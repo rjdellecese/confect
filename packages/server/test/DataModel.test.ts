@@ -32,6 +32,23 @@ it("derives the same data model from a schema record and its table union", () =>
   expectTypeOf<"~Tables">().not.toExtend<keyof FromDatabaseSchema>();
 });
 
+it("distinguishes decoded table documents from native Convex documents", () => {
+  const scores = Table.make(() =>
+    Schema.Struct({ score: Schema.FiniteFromString }),
+  )("scores");
+  type Model = DataModel.FromTables<typeof scores>;
+
+  expectTypeOf<
+    DataModel.TableInfoWithName<Model, "scores">["document"]["score"]
+  >().toEqualTypeOf<number>();
+  expectTypeOf<
+    DataModel.ConvexTableInfoWithName<Model, "scores">["document"]["score"]
+  >().toEqualTypeOf<string>();
+  expectTypeOf<
+    DataModel.ToConvexDataModel<Model>["scores"]["document"]["score"]
+  >().toEqualTypeOf<string>();
+});
+
 it("derives no tables from an empty record", () => {
   type Empty = DataModel.DataModel<Record<never, never>>;
   expectTypeOf<DataModel.Tables<Empty>>().toBeNever();

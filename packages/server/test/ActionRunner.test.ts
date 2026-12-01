@@ -87,15 +87,15 @@ describe("ActionRunner", () => {
           expectTypeOf(
             // @ts-expect-error Required arguments cannot be omitted.
             runner.runAction(ref),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error Arguments use decoded rather than encoded values.
             runner.runAction(ref, { count: "1" }),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error Actions do not support transaction options.
             runner.runAction(ref, { count: 1 }, { transactionLimits: {} }),
-          );
+          ).toBeObject();
         };
         expectTypeOf(check).toBeFunction();
       });

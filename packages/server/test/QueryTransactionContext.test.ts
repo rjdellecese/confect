@@ -89,15 +89,15 @@ describe("QueryTransactionContext", () => {
           expectTypeOf(
             // @ts-expect-error Query controls cannot request stale snapshots.
             controls.runQuery(ref, args, { useStaleSnapshot: false }),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error The direct control operation requires options.
             controls.runQuery(ref, args),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error Codec arguments must use decoded values.
             controls.runQuery(ref, { count: "1" }, options),
-          );
+          ).toBeObject();
         };
         expectTypeOf(check).toBeFunction();
       }),

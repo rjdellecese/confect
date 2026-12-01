@@ -101,13 +101,13 @@ it("infers named documents, indexes and IDs only for app and system handles", ()
     // @ts-expect-error The users table has no score index.
     reader.table(users).index("by_score");
     // @ts-expect-error The selected table may be users.
-    expectTypeOf(reader.table(selected).get(noteId));
+    expectTypeOf(reader.table(selected).get(noteId)).toBeObject();
     if (selected.tableName === "notes") {
       const note = reader.table(selected).get(noteId);
       expectTypeOf<Effect.Success<typeof note>>().toEqualTypeOf<NoteDoc>();
     }
     // @ts-expect-error A note ID is not a user ID.
-    expectTypeOf(reader.table(users).get(noteId));
+    expectTypeOf(reader.table(users).get(noteId)).toBeObject();
   };
   expectTypeOf(check).toBeFunction();
 });
@@ -158,7 +158,7 @@ it("reads a shared index without losing the document union or stream layout", ()
     const creation = table.stream("by_creation_time");
     expectTypeOf(creation.orderDirection).toEqualTypeOf<"asc">();
     // @ts-expect-error The runtime table may have a different stream key layout.
-    expectTypeOf(table.stream("by_value"));
+    expectTypeOf(table.stream("by_value")).toBeObject();
     // @ts-expect-error Only teams has this index.
     table.index("by_rank");
     const teamsReader = reader.table(teams);
@@ -167,7 +167,7 @@ it("reads a shared index without losing the document union or stream layout", ()
     // @ts-expect-error A range for one table cannot be used for both.
     table.index("by_value", byRank);
     // @ts-expect-error A range for one table cannot be used for both.
-    expectTypeOf(table.stream("by_value", byRank));
+    expectTypeOf(table.stream("by_value", byRank)).toBeObject();
   };
   expectTypeOf(check).toBeFunction();
 });

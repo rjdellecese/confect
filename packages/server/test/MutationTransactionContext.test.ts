@@ -124,7 +124,7 @@ describe("MutationTransactionContext", () => {
               // @ts-expect-error Mutation controls do not accept stale-snapshot mutation options.
               useStaleSnapshot: false,
             }),
-          );
+          ).toBeObject();
         };
         expectTypeOf(check).toBeFunction();
       });

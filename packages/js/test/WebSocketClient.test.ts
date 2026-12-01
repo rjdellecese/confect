@@ -105,14 +105,14 @@ const checkAuthCallbacks = (client: WebSocketClient.WebSocketClient) => {
       // @ts-expect-error Token callbacks must handle typed failures.
       () => Effect.fail("token failure"),
     ),
-  );
+  ).toBeObject();
   expectTypeOf(
     client.setAuth(
       () => Effect.succeed(null),
       // @ts-expect-error Observer callbacks must handle typed failures.
       () => Effect.fail("observer failure"),
     ),
-  );
+  ).toBeObject();
 };
 
 it("infers auth callback dependencies and requires handled errors", () => {

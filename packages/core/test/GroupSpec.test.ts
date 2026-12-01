@@ -86,6 +86,19 @@ describe("name validation", () => {
   );
 });
 
+it("selects matching groups without admitting missing names as child keys", () => {
+  type Notes = GroupSpec.GroupSpec<"Convex", "notes">;
+  type Jobs = GroupSpec.GroupSpec<"Node", "jobs">;
+  type Children = Notes | Jobs;
+  type Parent = GroupSpec.GroupSpec<"Convex", "root", never, Children>;
+
+  expectTypeOf<
+    GroupSpec.WithName<Children, "notes" | "missing">
+  >().toEqualTypeOf<Notes>();
+  expectTypeOf<GroupSpec.WithName<Children, "missing">>().toBeNever();
+  expectTypeOf<keyof Parent["groups"]>().toEqualTypeOf<"notes" | "jobs">();
+});
+
 describe("withName", () => {
   it("returns the input unchanged when the name already matches", () => {
     const group = GroupSpec.withName("notes", GroupSpec.make());

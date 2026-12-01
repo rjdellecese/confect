@@ -1,8 +1,7 @@
 import { bench } from "confect-bench-harness";
 import type { IsRecursive } from "@confect/core/Types";
 
-// This baseline primes the exact IsRecursive<any> branch before measuring concrete type instantiations.
-void (false satisfies IsRecursive<any>);
+bench.baseline(() => ({}) as IsRecursive<any>);
 
 bench("IsRecursive<string>", () => false satisfies IsRecursive<string>).types([
   19,

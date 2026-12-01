@@ -30,15 +30,15 @@ export interface Definitions {
 
 type DefinitionTag<
   Function extends FunctionSpec.AnyWithProps,
-  Provenance = Function["functionProvenance"],
-> = Provenance extends { readonly _tag: "Convex" }
+  FunctionProvenance = FunctionSpec.FunctionProvenance<Function>,
+> = FunctionProvenance extends { readonly _tag: "Convex" }
   ? "Registered"
-  : `${Capitalize<Function["functionVisibility"]>}${Capitalize<Function["runtimeAndFunctionType"]["functionType"]>}`;
+  : `${Capitalize<FunctionSpec.FunctionVisibility<Function>>}${Capitalize<FunctionSpec.FunctionType<Function>>}`;
 
 /**
  * @internal
  */
-export type ForGroup<Group extends GroupSpec.AnyWithProps> = {
+export type FromGroupSpec<Group extends GroupSpec.AnyWithProps> = {
   readonly [Name in FunctionSpec.Name<GroupSpec.Functions<Group>>]: Extract<
     RegisteredConvexFunction.Definition,
     {
@@ -48,7 +48,7 @@ export type ForGroup<Group extends GroupSpec.AnyWithProps> = {
     }
   >;
 } & {
-  readonly [Name in GroupSpec.Name<GroupSpec.Groups<Group>>]: ForGroup<
+  readonly [Name in GroupSpec.Name<GroupSpec.Groups<Group>>]: FromGroupSpec<
     GroupSpec.WithName<GroupSpec.Groups<Group>, Name>
   >;
 };
@@ -75,10 +75,8 @@ const registerDefinitions = (
  */
 export const register = <Group extends GroupSpec.AnyWithProps>(
   definitions: Definitions,
-): RegisteredFunctions.RegisteredFunctionsForGroupSpec<Group> =>
-  registerDefinitions(
-    definitions,
-  ) as RegisteredFunctions.RegisteredFunctionsForGroupSpec<Group>;
+): RegisteredFunctions.FromGroupSpec<Group> =>
+  registerDefinitions(definitions) as RegisteredFunctions.FromGroupSpec<Group>;
 
 /**
  * Generated deployment modules register each group's handlers. In `.impl.ts`
@@ -90,7 +88,7 @@ export const register = <Group extends GroupSpec.AnyWithProps>(
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   tableNames: ReadonlyArray<string>,
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
-): ForGroup<Group> => {
+): FromGroupSpec<Group> => {
   const { functionRegistryItems, middlewareRegistryItems } =
     GroupRegistry.make(groupLayer);
   return mapLeaves<
@@ -113,5 +111,5 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
         ),
         Match.exhaustive,
       ),
-  ) as ForGroup<Group>;
+  ) as FromGroupSpec<Group>;
 };

@@ -98,6 +98,9 @@ it.effect.each([false, true])(
         );
       } else {
         expect(code).toContain(
+          'as RegisteredFunctions.FromGroupSpec<typeof import("../../notes.spec")["default"]>',
+        );
+        expect(code).toContain(
           "=> (ctx: Ctx, args: Args) => handler(ctx, args)",
         );
         expect(code).toContain(
@@ -493,8 +496,8 @@ layer(NodeServices.layer)("assembledSpec", (test) => {
     readonly runtime: GroupSpec.AnyWithProps["runtime"];
     readonly functions: ReadonlyArray<{
       readonly name: string;
-      readonly runtimeAndFunctionType: FunctionSpec.AnyWithProps["runtimeAndFunctionType"];
-      readonly visibility: FunctionSpec.AnyWithProps["functionVisibility"];
+      readonly runtimeAndFunctionType: FunctionSpec.RuntimeAndFunctionType<FunctionSpec.AnyWithProps>;
+      readonly visibility: FunctionSpec.FunctionVisibility<FunctionSpec.AnyWithProps>;
     }>;
   }
 

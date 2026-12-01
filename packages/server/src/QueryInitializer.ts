@@ -29,6 +29,7 @@ import type {
   IndexFieldTypesForEq,
 } from "@confect/core/Types";
 import type * as DataModel from "./DataModel";
+import type { ConvexTableInfoWithName, TableInfoWithName } from "./DataModel";
 import * as Document from "./Document";
 import * as OrderedQuery from "./OrderedQuery";
 import * as QueryStream from "./QueryStream";
@@ -37,16 +38,6 @@ import * as QueryStreamIndexRange from "./QueryStreamIndexRange";
 import type { QueryStreamOrderDirection as OrderDirection } from "./QueryStreamOrderDirection";
 import type * as Table from "./Table";
 import type { FullIndexScan } from "./internal/FullIndexScan";
-
-type ConvexTableInfoFor<
-  DataModel_ extends DataModel.AnyWithProps,
-  TableName extends DataModel.TableNames<DataModel_>,
-> = DataModel.TableInfoWithName<DataModel_, TableName>;
-
-type TableInfoFor<
-  DataModel_ extends DataModel.AnyWithProps,
-  TableName extends DataModel.TableNames<DataModel_>,
-> = DataModel.TableInfoWithName_<DataModel_, TableName>;
 
 /**
  * Lookup and query builders for the table selected by `reader.table(handle)`.
@@ -101,14 +92,14 @@ export interface QueryInitializer<
      */
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       >,
     >(
       indexName: IndexName,
       ...indexFieldValues: IndexFieldTypesForEq<
         DataModel.ToConvexDataModel<DataModel_>,
         TableName,
-        Indexes<ConvexTableInfoFor<DataModel_, TableName>>[IndexName]
+        Indexes<ConvexTableInfoWithName<DataModel_, TableName>>[IndexName]
       >
     ): Effect.Effect<Doc, Document.DocumentDecodeError | GetByIndexFailure>;
   };
@@ -140,19 +131,19 @@ export interface QueryInitializer<
      */
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       >,
     >(
       indexName: IndexName,
       indexRange?: (
         q: IndexRangeBuilder<
-          TableInfoFor<DataModel_, TableName>["convexDocument"],
-          NamedIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+          TableInfoWithName<DataModel_, TableName>["convexDocument"],
+          NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>
         >,
       ) => IndexRange,
       order?: OrderDirection,
-    ): OrderedQuery.OrderedQuery<TableInfoFor<DataModel_, TableName>, Doc>;
-  } & FullIndexScan<TableInfoFor<DataModel_, TableName>, Doc>["index"];
+    ): OrderedQuery.OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>;
+  } & FullIndexScan<TableInfoWithName<DataModel_, TableName>, Doc>["index"];
   /**
    * Creates a full-text search query ordered by descending relevance.
    *
@@ -167,17 +158,20 @@ export interface QueryInitializer<
    */
   readonly search: <
     IndexName extends keyof SearchIndexes<
-      ConvexTableInfoFor<DataModel_, TableName>
+      ConvexTableInfoWithName<DataModel_, TableName>
     >,
   >(
     indexName: IndexName,
     searchFilter: (
       q: SearchFilterBuilder<
-        DocumentByInfo<ConvexTableInfoFor<DataModel_, TableName>>,
-        NamedSearchIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+        DocumentByInfo<ConvexTableInfoWithName<DataModel_, TableName>>,
+        NamedSearchIndex<
+          ConvexTableInfoWithName<DataModel_, TableName>,
+          IndexName
+        >
       >,
     ) => SearchFilter,
-  ) => OrderedQuery.OrderedQuery<TableInfoFor<DataModel_, TableName>, Doc>;
+  ) => OrderedQuery.OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>;
   /**
    * Creates a reusable {@link QueryStream.QueryStream} over a standard index.
    * Each run reads and decodes documents in index order; constructing or
@@ -217,7 +211,7 @@ export interface QueryInitializer<
   readonly stream: {
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       > &
         string,
       Range extends QueryStreamIndexRange.QueryStreamIndexRange,
@@ -225,8 +219,8 @@ export interface QueryInitializer<
       indexName: IndexName,
       indexRange: (
         q: QueryStreamIndexRange.Builder<
-          TableInfoFor<DataModel_, TableName>["convexDocument"],
-          NamedIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+          TableInfoWithName<DataModel_, TableName>["convexDocument"],
+          NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>
         >,
       ) => Range,
     ): QueryStream.QueryStream<
@@ -240,7 +234,7 @@ export interface QueryInitializer<
     >;
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       > &
         string,
       Range extends QueryStreamIndexRange.QueryStreamIndexRange,
@@ -249,8 +243,8 @@ export interface QueryInitializer<
       indexName: IndexName,
       indexRange: (
         q: QueryStreamIndexRange.Builder<
-          TableInfoFor<DataModel_, TableName>["convexDocument"],
-          NamedIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+          TableInfoWithName<DataModel_, TableName>["convexDocument"],
+          NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>
         >,
       ) => Range,
       order: Direction,
@@ -263,7 +257,7 @@ export interface QueryInitializer<
       Document.DocumentDecodeError,
       never
     >;
-  } & FullIndexScan<TableInfoFor<DataModel_, TableName>, Doc>["stream"];
+  } & FullIndexScan<TableInfoWithName<DataModel_, TableName>, Doc>["stream"];
 }
 
 /**
@@ -289,14 +283,14 @@ export const make = <
 
   const getByIndex = <
     IndexName extends keyof Indexes<
-      DataModel.TableInfoWithName<DataModel_, TableName>
+      ConvexTableInfoWithName<DataModel_, TableName>
     >,
   >(
     indexName: IndexName,
     indexFieldValues: IndexFieldTypesForEq<
       DataModel.ToConvexDataModel<DataModel_>,
       TableName,
-      Indexes<DataModel.TableInfoWithName<DataModel_, TableName>>[IndexName]
+      Indexes<ConvexTableInfoWithName<DataModel_, TableName>>[IndexName]
     >,
   ): Effect.Effect<
     DataModel.DocumentWithName<DataModel_, TableName>,
@@ -350,19 +344,16 @@ export const make = <
 
   const index: QueryInitializerFunction<"index"> = <
     IndexName extends keyof Indexes<
-      DataModel.TableInfoWithName<DataModel_, TableName>
+      ConvexTableInfoWithName<DataModel_, TableName>
     >,
   >(
     indexName: IndexName,
     indexRangeOrOrder?:
       | ((
           q: IndexRangeBuilder<
-            DataModel.TableInfoWithName_<
-              DataModel_,
-              TableName
-            >["convexDocument"],
+            TableInfoWithName<DataModel_, TableName>["convexDocument"],
             NamedIndex<
-              DataModel.TableInfoWithName<DataModel_, TableName>,
+              ConvexTableInfoWithName<DataModel_, TableName>,
               IndexName
             >
           >,

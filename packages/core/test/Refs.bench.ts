@@ -385,7 +385,7 @@ type LargeSpec = Spec.Spec<{
 
 // Baseline expression: force the Refs module types to load so module-level
 // instantiations are not counted in individual benchmarks.
-void ({} as Refs.Refs<any>);
+bench.baseline(() => ({}) satisfies Refs.Refs<any>);
 
 bench("Refs<Spec> (unfiltered)", () => ({}) as Refs.Refs<MediumSpec>).types([
   1732,
