@@ -391,6 +391,10 @@
     {
       "source": "/v10/guides/testing",
       "destination": "/guides/testing"
+    },
+    {
+      "source": "/server/typed-errors",
+      "destination": "/server/error-handling"
     }
   ]
 }
