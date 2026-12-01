@@ -23,16 +23,18 @@ export const stream = <
     return Stream.paginate(initialCursor, (cursor) =>
       Effect.gen(function* () {
         const page = yield* fetchPage(cursor);
-        if (!page.pagination.hasMore)
+        if (!page.pagination.hasMore) {
           return [items(page), Option.none()] as const;
+        }
         const next = page.pagination.nextCursor;
         if (
           next === null ||
           next === undefined ||
           next === "" ||
           seen.has(next)
-        )
+        ) {
           return yield* InvalidPagination.make({ operation });
+        }
         seen.add(next);
         return [items(page), Option.some(next)] as const;
       }),

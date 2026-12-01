@@ -1,9 +1,5 @@
-import {
-  DeploymentClient,
-  ManagementClient,
-  type ManagementApi,
-  type PlatformError,
-} from "@confect/platform";
+import { DeploymentClient, ManagementClient } from "@confect/platform";
+import type { ManagementApi, PlatformError } from "@confect/platform";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -17,11 +13,11 @@ import { cloudOrigin } from "./internal/Target.js";
 import {
   PlatformClients,
   ConvexApiError,
-  type ConvexClientError,
   apiFailure,
   streamProjects,
   environment,
 } from "./internal/PlatformClients.js";
+import type { ConvexClientError } from "./internal/PlatformClients.js";
 export {
   ConvexApiError,
   ConvexNotFound,
@@ -65,7 +61,7 @@ interface Options {
 type Operation<A> = Effect.Effect<A, ConvexClientError>;
 
 interface Service {
-  readonly listProjects: (teamId: number) => Operation<Project[]>;
+  readonly listProjects: (teamId: number) => Operation<Array<Project>>;
   readonly getProject: (id: number) => Operation<Project>;
   readonly createProject: (
     teamId: number,
@@ -153,22 +149,28 @@ export const layer = (options?: Options): Layer.Layer<ConvexClient> =>
                 !/^(?:authorization|cookie2?|host|origin|referer|forwarded|connection|transfer-encoding|trailer|upgrade|expect|te|via)$|^(?:x-(?:http-method|method|original-url|rewrite-url|forwarded)|content-|sec-|proxy-)/iu.test(
                   key,
                 )
-              )
+              ) {
                 headers.set(key, value);
+              }
             });
           }
-          return send(new Request(request, { headers }), {
-            ...(init.cache === undefined ? {} : { cache: init.cache }),
-            ...(init.credentials === undefined
-              ? {}
-              : { credentials: init.credentials }),
-            ...(init.keepalive === undefined
-              ? {}
-              : { keepalive: init.keepalive }),
-            ...(init.mode === undefined ? {} : { mode: init.mode }),
-            ...(init.priority === undefined ? {} : { priority: init.priority }),
-            redirect: "manual",
-          });
+          const forwarded: RequestInit = { redirect: "manual" };
+          if (init.cache !== undefined) {
+            forwarded.cache = init.cache;
+          }
+          if (init.credentials !== undefined) {
+            forwarded.credentials = init.credentials;
+          }
+          if (init.keepalive !== undefined) {
+            forwarded.keepalive = init.keepalive;
+          }
+          if (init.mode !== undefined) {
+            forwarded.mode = init.mode;
+          }
+          if (init.priority !== undefined) {
+            forwarded.priority = init.priority;
+          }
+          return send(new Request(request, { headers }), forwarded);
         });
       });
       const managementClient = (operation: keyof Service) =>

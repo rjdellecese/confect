@@ -9,12 +9,8 @@
  */
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import {
-  actionGeneric,
-  type DefaultFunctionArgs,
-  type FunctionVisibility,
-  internalActionGeneric,
-} from "convex/server";
+import { actionGeneric, internalActionGeneric } from "convex/server";
+import type { DefaultFunctionArgs, FunctionVisibility } from "convex/server";
 import type { Effect } from "effect";
 import type { Schema } from "effect";
 import * as Layer from "effect/Layer";
@@ -43,9 +39,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   const { functionRegistryItems, middlewareRegistryItems } =
     GroupRegistry.make(groupLayer);
   return mapLeaves<FunctionRegistryItem.AnyWithProps, RegisteredFunction.Any>(
-    functionRegistryItems as {
-      [key: string]: FunctionRegistryItem.AnyWithProps;
-    },
+    functionRegistryItems,
     FunctionRegistryItem.isFunctionRegistryItem,
     (item) =>
       Match.value(item).pipe(
@@ -69,9 +63,10 @@ export const make = (
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware> = [],
 ): RegisteredFunction.Any => {
   const genericFunction = Match.value(item.functionVisibility).pipe(
-    Match.when("public", () => actionGeneric),
-    Match.when("internal", () => internalActionGeneric),
-    Match.exhaustive,
+    Match.literalsExhaustive({
+      public: () => actionGeneric,
+      internal: () => internalActionGeneric,
+    }),
   );
 
   return genericFunction(

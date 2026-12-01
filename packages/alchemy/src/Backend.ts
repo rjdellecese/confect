@@ -31,16 +31,19 @@ export const Backend = (id: string, props: BackendProps) =>
               deployKey: props.deployKey,
               variables: props.env,
             });
-      const code = yield* Code("Code", {
+      const codeProps = {
         deployment: {
           name: props.deployment.name,
           url:
             environment === undefined ? props.deployment.url : environment.url,
         },
         deployKey: props.deployKey,
-        ...(props.cwd === undefined ? {} : { cwd: props.cwd }),
         prepare: { command: "confect", args: ["codegen"] },
-      });
+      };
+      const code = yield* Code(
+        "Code",
+        props.cwd === undefined ? codeProps : { ...codeProps, cwd: props.cwd },
+      );
       return { code, environment, name: code.name, url: code.url };
     }),
   );

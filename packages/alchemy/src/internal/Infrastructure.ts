@@ -17,7 +17,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Platform from "./PlatformClients.js";
 
-import { ConvexClient, type ConvexClientError } from "../ConvexClient.js";
+import { ConvexClient } from "../ConvexClient.js";
+import type { ConvexClientError } from "../ConvexClient.js";
 import {
   ProjectTeamChange,
   AmbiguousProject,
@@ -27,14 +28,12 @@ import {
   DeployKeyRecoveryRequired,
   DeployKeyChangeRequiresNewResource,
 } from "./DomainErrors.js";
-import {
-  Deployment,
-  DeployKey,
-  Project,
-  type DeploymentProps,
-  type ProjectAttributes,
-  type DeployKeyProps,
-  type DeployKeyAttributes,
+import { Deployment, DeployKey, Project } from "./Resources.js";
+import type {
+  DeploymentProps,
+  ProjectAttributes,
+  DeployKeyProps,
+  DeployKeyAttributes,
 } from "./Resources.js";
 
 import { access, allowDiscovery, attempt } from "./Recovery.js";
@@ -53,7 +52,7 @@ const physicalName = (kind: string, fqn: string, instanceId: string) => {
   const readable = pipe(
     fqn,
     Str.toLowerCase,
-    Str.replace(/[^a-z0-9-]+/gu, "-"),
+    Str.replaceAll(/[^a-z0-9-]+/gu, "-"),
     Str.slice(0, 16),
   );
   return `alchemy-${kind}-${readable}-${instanceId}`;
@@ -71,11 +70,14 @@ const projectTeam = (
   current: number,
   requested: number,
 ): Result.Result<void, ProjectTeamChange | IdentityConflict> => {
-  if (current === requested) return Result.succeed(undefined);
-  if (projectId === undefined)
+  if (current === requested) {
+    return Result.succeed(undefined);
+  }
+  if (projectId === undefined) {
     return Result.fail(
       IdentityConflict.make({ resource: Project.Type, field: "teamId" }),
     );
+  }
   return Result.fail(
     ProjectTeamChange.make({
       projectId,
@@ -100,13 +102,16 @@ const findProject = Effect.fn("Convex.findProject")(function* (
       Stream.runCollect,
     ),
   );
-  if (matches === undefined) return undefined;
-  if (matches.length > 1)
+  if (matches === undefined) {
+    return undefined;
+  }
+  if (matches.length > 1) {
     return yield* AmbiguousProject.make({
       teamId,
       projectName: name,
       projectIds: Array.map(matches, (p) => p.id),
     });
+  }
   return Array.get(matches, 0).pipe(Option.getOrUndefined);
 });
 
@@ -146,7 +151,9 @@ export const projects = Effect.gen(function* () {
         output !== undefined
           ? yield* ifPresent(client.getProject(output.projectId))
           : yield* findProject(stream, olds.teamId, managedName);
-      if (project === undefined) return undefined;
+      if (project === undefined) {
+        return undefined;
+      }
       yield* Effect.fromResult(
         projectTeam(project.id, project.teamId, olds.teamId),
       );
@@ -161,13 +168,16 @@ export const projects = Effect.gen(function* () {
       return output !== undefined ? attributes : Unowned(attributes);
     }),
     diff: Effect.fn("Convex.Project.diff")(function* ({ news, olds, output }) {
-      if (isResolved(news))
+      if (isResolved(news)) {
         yield* Effect.fromResult(
           projectTeam(output?.projectId, olds.teamId, news.teamId),
         );
+      }
       if (output !== undefined) {
         const actual = yield* ifPresent(client.getProject(output.projectId));
-        if (actual === undefined) return { action: "update" as const };
+        if (actual === undefined) {
+          return { action: "update" as const };
+        }
         yield* Effect.fromResult(
           projectTeam(actual.id, actual.teamId, olds.teamId),
         );
@@ -175,8 +185,9 @@ export const projects = Effect.gen(function* () {
           actual.name !== (output.managedName ?? output.name) ||
           actual.name !== output.name ||
           actual.slug !== output.slug
-        )
+        ) {
           return { action: "update" as const };
+        }
       }
     }),
     reconcile: Effect.fn("Convex.Project.reconcile")(function* ({
@@ -209,18 +220,21 @@ export const projects = Effect.gen(function* () {
         yield* Effect.fromResult(
           identity(actual.id === output.projectId, Project.Type, "project ID"),
         );
-        if (actual.name === name) return projectState(actual, name);
+        if (actual.name === name) {
+          return projectState(actual, name);
+        }
         yield* access(owner);
         const updated = yield* client.updateProject(actual.id, { name });
         return projectState(updated, name);
       }
       const found = yield* findProject(stream, news.teamId, name);
       if (found !== undefined) {
-        if (!(yield* allowDiscovery(owner)))
+        if (!(yield* allowDiscovery(owner))) {
           return yield* IdentityConflict.make({
             resource: Project.Type,
             field: "existing project requires adoption",
           });
+        }
         return projectState(found, name);
       }
       const journal = yield* access(owner);
@@ -242,7 +256,9 @@ export const projects = Effect.gen(function* () {
       instanceId,
     }) {
       const actual = yield* ifPresent(client.getProject(output.projectId));
-      if (actual === undefined) return;
+      if (actual === undefined) {
+        return;
+      }
       yield* Effect.fromResult(
         projectTeam(actual.id, actual.teamId, output.teamId),
       );
@@ -266,16 +282,17 @@ const deploymentState = (
   expectedName?: string,
 ) =>
   Result.gen(function* () {
-    if (d.kind !== "cloud")
+    if (d.kind !== "cloud") {
       return yield* Result.fail(
         UnsupportedLocalDeployment.make({ deploymentName: d.name }),
       );
+    }
     yield* sameDeployment(d.name, props, {
       projectId: d.projectId,
       type: d.deploymentType,
       region: d.region,
     });
-    if (expectedName !== undefined && expectedName !== d.name)
+    if (expectedName !== undefined && expectedName !== d.name) {
       return yield* Result.fail(
         DeploymentIdentityChange.make({
           deploymentName: expectedName,
@@ -284,6 +301,7 @@ const deploymentState = (
           requested: d.name,
         }),
       );
+    }
     const url = yield* cloudOrigin(d.deploymentUrl, d.name);
     return {
       projectId: d.projectId,
@@ -302,13 +320,16 @@ const findDeployment = Effect.fn("Convex.findDeployment")(function* (
   reference: string,
 ) {
   const deployments = yield* ifPresent(client.listDeployments(projectId));
-  if (deployments === undefined) return undefined;
+  if (deployments === undefined) {
+    return undefined;
+  }
   const matches = Array.filter(
     deployments,
     (d) => d.kind === "cloud" && d.reference === reference,
   );
-  if (matches.length > 1)
+  if (matches.length > 1) {
     return yield* AmbiguousDeployment.make({ projectId, reference });
+  }
   return Array.get(matches, 0).pipe(Option.getOrUndefined);
 });
 const sameDeployment = (
@@ -324,7 +345,7 @@ const sameDeployment = (
         current !== undefined &&
         requested !== undefined &&
         current !== requested
-      )
+      ) {
         return yield* Result.fail(
           DeploymentIdentityChange.make({
             deploymentName,
@@ -333,6 +354,7 @@ const sameDeployment = (
             requested: String(requested),
           }),
         );
+      }
     }
   });
 
@@ -354,7 +376,9 @@ export const deployments = Effect.gen(function* () {
         output !== undefined
           ? yield* ifPresent(client.getDeployment(output.name))
           : yield* findDeployment(client, olds.projectId, reference);
-      if (d === undefined) return undefined;
+      if (d === undefined) {
+        return undefined;
+      }
       const attrs = yield* Effect.fromResult(
         deploymentState(d, olds, reference, output?.name),
       );
@@ -365,13 +389,16 @@ export const deployments = Effect.gen(function* () {
       olds,
       output,
     }) {
-      if (isResolved(news))
+      if (isResolved(news)) {
         yield* Effect.fromResult(
           sameDeployment(output?.name ?? "", news, output ?? olds),
         );
+      }
       if (output !== undefined) {
         const actual = yield* ifPresent(client.getDeployment(output.name));
-        if (actual === undefined) return { action: "update" as const };
+        if (actual === undefined) {
+          return { action: "update" as const };
+        }
         const saved = yield* Effect.fromResult(
           deploymentState(
             actual,
@@ -384,8 +411,9 @@ export const deployments = Effect.gen(function* () {
           saved.reference !== (output.managedReference ?? output.reference) ||
           saved.reference !== output.reference ||
           saved.url !== output.url
-        )
+        ) {
           return { action: "update" as const };
+        }
       }
     }),
     reconcile: Effect.fn("Convex.Deployment.reconcile")(function* ({
@@ -395,10 +423,11 @@ export const deployments = Effect.gen(function* () {
       olds,
       output,
     }) {
-      if (output !== undefined || olds !== undefined)
+      if (output !== undefined || olds !== undefined) {
         yield* Effect.fromResult(
           sameDeployment(output?.name ?? "", news, output ?? olds ?? news),
         );
+      }
       const reference =
         news.reference ??
         output?.managedReference ??
@@ -415,7 +444,9 @@ export const deployments = Effect.gen(function* () {
         const attrs = yield* Effect.fromResult(
           deploymentState(actual, news, reference, output.name),
         );
-        if (attrs.reference === reference) return attrs;
+        if (attrs.reference === reference) {
+          return attrs;
+        }
         yield* access(owner);
         yield* client.updateDeployment(output.name, { reference });
         return { ...attrs, reference };
@@ -425,20 +456,22 @@ export const deployments = Effect.gen(function* () {
         const attrs = yield* Effect.fromResult(
           deploymentState(found, news, reference),
         );
-        if (!(yield* allowDiscovery(owner)))
+        if (!(yield* allowDiscovery(owner))) {
           return yield* IdentityConflict.make({
             resource: Deployment.Type,
             field: "existing deployment requires adoption",
           });
+        }
         return attrs;
       }
       const journal = yield* access(owner);
       yield* journal.checkpoint({ props: { ...news }, attr: undefined });
-      const d = yield* client.createDeployment(news.projectId, {
-        type: news.type,
-        reference,
-        ...(news.region === undefined ? {} : { region: news.region }),
-      });
+      const d = yield* client.createDeployment(
+        news.projectId,
+        news.region === undefined
+          ? { type: news.type, reference }
+          : { type: news.type, reference, region: news.region },
+      );
       return yield* Effect.fromResult(deploymentState(d, news, reference));
     }),
     delete: Effect.fn("Convex.Deployment.delete")(function* ({
@@ -447,7 +480,9 @@ export const deployments = Effect.gen(function* () {
       instanceId,
     }) {
       const d = yield* ifPresent(client.getDeployment(output.name));
-      if (d === undefined) return;
+      if (d === undefined) {
+        return;
+      }
       yield* Effect.fromResult(
         deploymentState(d, output, output.reference, output.name),
       );
@@ -522,7 +557,7 @@ const lookupKey = (
   Result.gen(function* () {
     if (output === undefined) {
       const related = Array.filter(keys, (k) => keyLabel(name, k.name));
-      if (related.length > 0)
+      if (related.length > 0) {
         return yield* Result.fail(
           recovery(
             "key name already exists",
@@ -531,6 +566,7 @@ const lookupKey = (
             Array.map(related, (k) => k.id),
           ),
         );
+      }
       return undefined;
     }
     yield* savedKey(output);
@@ -538,16 +574,17 @@ const lookupKey = (
       keys,
       (k) => k.id === output.keyId && k.name === output.name,
     );
-    if (Option.isNone(key))
+    if (Option.isNone(key)) {
       return yield* Result.fail(
         recovery("key not found", output.deploymentName, output.name, [
           output.keyId,
         ]),
       );
+    }
     if (
       props.allowedActions !== undefined &&
       !sameActions(props.allowedActions, key.value.allowedActions)
-    )
+    ) {
       return yield* Result.fail(
         DeployKeyChangeRequiresNewResource.make({
           deploymentName: output.deploymentName,
@@ -555,6 +592,7 @@ const lookupKey = (
           field: "allowedActions",
         }),
       );
+    }
     return { ...output, allowedActions: key.value.allowedActions };
   });
 const keyLabel = (requested: string, actual: string) =>
@@ -576,12 +614,14 @@ export const deployKeys = Effect.gen(function* () {
         olds.name ?? output?.name ?? physicalName("key", fqn, instanceId);
       yield* Effect.fromResult(keyRequest(olds));
       const keys = yield* ifPresent(client.listDeployKeys(olds.deploymentName));
-      if (keys === undefined) return undefined;
+      if (keys === undefined) {
+        return undefined;
+      }
       if (
         output === undefined &&
         Predicate.hasProperty(olds, "_confectKeyIssue") &&
         olds._confectKeyIssue === true
-      )
+      ) {
         return yield* recovery(
           "issuance uncertain",
           olds.deploymentName,
@@ -591,6 +631,7 @@ export const deployKeys = Effect.gen(function* () {
             (k) => k.id,
           ),
         );
+      }
       return yield* Effect.fromResult(
         lookupKey(
           keys,
@@ -609,29 +650,36 @@ export const deployKeys = Effect.gen(function* () {
       olds,
       output,
     }) {
-      if (output !== undefined) yield* Effect.fromResult(savedKey(output));
-      if (isResolved(news)) yield* Effect.fromResult(keyRequest(news));
-      if (isResolved(news) && output !== undefined)
+      if (output !== undefined) {
+        yield* Effect.fromResult(savedKey(output));
+      }
+      if (isResolved(news)) {
+        yield* Effect.fromResult(keyRequest(news));
+      }
+      if (isResolved(news) && output !== undefined) {
         yield* Effect.fromResult(unchangedKey(news, olds, output));
+      }
       if (output !== undefined) {
         const keys = yield* ifPresent(
           client.listDeployKeys(output.deploymentName),
         );
-        if (keys === undefined)
+        if (keys === undefined) {
           return yield* recovery(
             "key not found",
             output.deploymentName,
             output.name,
             [output.keyId],
           );
+        }
         const actual = yield* Effect.fromResult(
           lookupKey(keys, output.name, olds, output),
         );
         if (
           actual !== undefined &&
           !sameActions(actual.allowedActions, output.allowedActions)
-        )
+        ) {
           return { action: "update" as const };
+        }
       }
     }),
     reconcile: Effect.fn("Convex.DeployKey.reconcile")(function* ({
@@ -643,38 +691,42 @@ export const deployKeys = Effect.gen(function* () {
     }) {
       const name =
         news.name ?? output?.name ?? physicalName("key", fqn, instanceId);
-      if (output !== undefined && olds !== undefined)
+      if (output !== undefined && olds !== undefined) {
         yield* Effect.fromResult(unchangedKey(news, olds, output));
+      }
       const owner = { fqn, instanceId, type: DeployKey.Type };
       yield* Effect.fromResult(keyRequest(news));
       const before = yield* client.listDeployKeys(news.deploymentName);
       const saved = yield* Effect.fromResult(
         lookupKey(before, name, news, output),
       );
-      if (saved !== undefined) return saved;
+      if (saved !== undefined) {
+        return saved;
+      }
       const journal = yield* access(owner);
       if (
         journal.row.props?._confectKeyIssue === true &&
         journal.row.attr === undefined
-      )
+      ) {
         return yield* recovery(
           "issuance uncertain",
           news.deploymentName,
           name,
           [],
         );
+      }
       const fresh = { props: { ...news }, attr: undefined };
       const { deployKey } = yield* attempt(
         owner,
         { _tag: "Unclaimed", desired: fresh },
         { props: { ...news, _confectKeyIssue: true }, attr: undefined },
         () =>
-          client.createDeployKey(news.deploymentName, {
-            name,
-            ...(news.allowedActions === undefined
-              ? {}
-              : { allowedActions: [...news.allowedActions] }),
-          }),
+          client.createDeployKey(
+            news.deploymentName,
+            news.allowedActions === undefined
+              ? { name }
+              : { name, allowedActions: [...news.allowedActions] },
+          ),
       );
       return yield* Effect.gen(function* () {
         yield* deployKey.pipe(usableKey, Effect.fromResult);
@@ -686,23 +738,25 @@ export const deployKeys = Effect.gen(function* () {
             keyLabel(name, k.name),
         );
         const [created] = added;
-        if (created === undefined || added.length !== 1)
+        if (created === undefined || added.length !== 1) {
           return yield* recovery(
             "unverifiable issuance metadata",
             news.deploymentName,
             name,
             Array.map(added, (k) => k.id),
           );
+        }
         if (
           news.allowedActions !== undefined &&
           !sameActions(created.allowedActions, news.allowedActions)
-        )
+        ) {
           return yield* recovery(
             "issued permissions differ",
             news.deploymentName,
             name,
             [created.id],
           );
+        }
         const attributes = {
           deploymentName: news.deploymentName,
           name: created.name,
@@ -728,8 +782,12 @@ export const deployKeys = Effect.gen(function* () {
       const live = yield* ifPresent(
         client.listDeployKeys(output.deploymentName),
       );
-      if (live === undefined || !Array.some(live, (k) => k.id === output.keyId))
+      if (
+        live === undefined ||
+        !Array.some(live, (k) => k.id === output.keyId)
+      ) {
         return;
+      }
       yield* Effect.fromResult(savedKey(output));
       yield* access({ fqn, instanceId, type: DeployKey.Type }, true);
       yield* ifPresent(

@@ -87,7 +87,7 @@ const operations = [
     ) =>
       client.query(query, {
         value: 42,
-        ...(failure !== undefined ? { failure } : {}),
+        ...(failure !== undefined && { failure }),
       }),
   },
   {
@@ -98,7 +98,7 @@ const operations = [
     ) =>
       client.mutation(mutation, {
         value: 42,
-        ...(failure !== undefined ? { failure } : {}),
+        ...(failure !== undefined && { failure }),
       }),
   },
   {
@@ -109,7 +109,7 @@ const operations = [
     ) =>
       client.action(action, {
         value: 42,
-        ...(failure !== undefined ? { failure } : {}),
+        ...(failure !== undefined && { failure }),
       }),
   },
 ];
@@ -128,6 +128,8 @@ class AuthObserver extends Context.Service<
   }
 >()("@confect/js/test/local-backend/WebSocketClient.test/AuthObserver") {}
 
+const returns = () => Schema.FiniteFromString;
+
 layer(LocalBackend.layer, {
   excludeTestServices: true,
   timeout: "120 seconds",
@@ -139,7 +141,7 @@ layer(LocalBackend.layer, {
         Effect.gen(function* () {
           const client = yield* WebSocketClient.WebSocketClient;
           const tracer = yield* Tracer.Tracer;
-          const span = vi.fn(tracer.span.bind(tracer));
+          const span = vi.fn<typeof tracer.span>(tracer.span.bind(tracer));
           const request = operation.run(client);
           expect(span).not.toHaveBeenCalled();
           const results = yield* Effect.all([request, request], {
@@ -174,7 +176,6 @@ layer(LocalBackend.layer, {
     it.effect("supports omitted arguments for all request types", () =>
       Effect.gen(function* () {
         const client = yield* WebSocketClient.WebSocketClient;
-        const returns = () => Schema.FiniteFromString;
         const noArgsQueryRef = Ref.make(
           "clients",
           FunctionSpec.publicQuery({ name: "echoQuery", returns }),

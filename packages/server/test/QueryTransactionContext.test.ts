@@ -1,3 +1,8 @@
+import type {
+  DefaultFunctionArgs,
+  GenericDataModel,
+  GenericQueryCtx,
+} from "convex/server";
 import { FunctionSpec, Ref } from "@confect/core";
 import { QueryTransactionContext as BarrelControls } from "@confect/server";
 import * as QueryTransactionContext from "@confect/server/QueryTransactionContext";
@@ -10,6 +15,12 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { vi } from "vitest";
+
+type NativeCall = (
+  ref: Parameters<GenericQueryCtx<GenericDataModel>["runQuery"]>[0],
+  args?: DefaultFunctionArgs,
+  options?: QueryTransactionContext.Options,
+) => Promise<string>;
 
 class NotFound extends Schema.TaggedError<
   NotFound,
@@ -42,7 +53,7 @@ describe("QueryTransactionContext", () => {
     "invokes lazily with codecs, unchanged options, and the original context receiver",
     () =>
       Effect.gen(function* () {
-        const runQuery = vi.fn().mockResolvedValue("2");
+        const runQuery = vi.fn<NativeCall>().mockResolvedValue("2");
         const ctx = { runQuery };
         const layer = QueryTransactionContext.layer(ctx);
         expect(runQuery).not.toHaveBeenCalled();
@@ -78,15 +89,15 @@ describe("QueryTransactionContext", () => {
           expectTypeOf(
             // @ts-expect-error Query controls cannot request stale snapshots.
             controls.runQuery(ref, args, { useStaleSnapshot: false }),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error The direct control operation requires options.
             controls.runQuery(ref, args),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error Codec arguments must use decoded values.
             controls.runQuery(ref, { count: "1" }, options),
-          );
+          ).toBeObject();
         };
         expectTypeOf(check).toBeFunction();
       }),
@@ -98,7 +109,7 @@ describe("QueryTransactionContext", () => {
       Effect.gen(function* () {
         const defect = new Error("offline");
         const runQuery = vi
-          .fn()
+          .fn<NativeCall>()
           .mockRejectedValueOnce(
             new ConvexError({ _tag: "NotFound", id: "abc" }),
           )

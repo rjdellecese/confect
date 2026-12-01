@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it, layer } from "@effect/vitest";
+import { assert, expect, it, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -12,7 +12,7 @@ import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
-import config from "../.oxlintrc.json" with { type: "json" };
+import config from "../oxlint.config";
 import effectPolicy from "../tsconfig.effect.json" with { type: "json" };
 
 it("enables every installed Effect rule except the explicit policy opt-outs", () => {
@@ -46,18 +46,20 @@ it("enables every installed Effect rule except the explicit policy opt-outs", ()
   expect(effectRules.length).toBeGreaterThan(0);
   const configuredRules: Readonly<Record<string, unknown>> = config.rules;
   for (const rule of effectRules) {
-    expect(configuredRules[rule], rule).toBe(
+    assert.strictEqual(
+      configuredRules[rule],
       Array.contains(disabledRules, rule) ? "off" : "error",
+      rule,
     );
   }
   for (const override of config.overrides) {
     const rules: Readonly<Record<string, unknown>> = override.rules;
-    for (const rule of effectRules) {
-      if (rule in rules) {
-        expect(rules[rule], rule).toBe(
-          Array.contains(disabledRules, rule) ? "off" : "error",
-        );
-      }
+    for (const rule of Array.filter(effectRules, (name) => name in rules)) {
+      assert.strictEqual(
+        rules[rule],
+        Array.contains(disabledRules, rule) ? "off" : "error",
+        rule,
+      );
     }
   }
 });
@@ -115,7 +117,7 @@ void HttpClientRequest.put("https://example.com");
           "--tsrs-lint",
           "oxlint",
           "--config",
-          path.join(repository, ".oxlintrc.json"),
+          path.join(repository, "oxlint.config.ts"),
           "--format",
           "json",
           fixture,

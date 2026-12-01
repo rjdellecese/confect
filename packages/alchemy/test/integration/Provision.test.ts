@@ -43,7 +43,7 @@ const deployment = {
 };
 
 const api = () => {
-  const log: string[] = [];
+  const log: Array<string> = [];
   const projects = [project];
   const deployments = [deployment];
   let keys: Array<{
@@ -56,7 +56,9 @@ const api = () => {
     const target = new URL(request.url);
     expect(target.origin).toBe("https://api.convex.dev");
     expect(request.headers.get("Authorization")).toBe(`Bearer ${token}`);
-    if (request.method !== "GET") log.push(target.pathname);
+    if (request.method !== "GET") {
+      log.push(target.pathname);
+    }
     switch (target.pathname) {
       case "/v1/teams/5/projects":
         return Response.json({
@@ -197,14 +199,16 @@ it.effect(
   "does not fetch another project page after the registered provider finds a duplicate",
   () =>
     Effect.gen(function* () {
-      const cursors: (string | null)[] = [];
+      const cursors: Array<string | null> = [];
       const fixture = stackFixture({
         token: Redacted.make(token),
         fetch: (request) =>
           Effect.sync(() => {
             const cursor = new URL(request.url).searchParams.get("cursor");
             cursors.push(cursor);
-            if (cursor !== null) return new Response(null, { status: 500 });
+            if (cursor !== null) {
+              return new Response(null, { status: 500 });
+            }
             return Response.json({
               items: [project, { ...project, id: 13 }],
               pagination: { hasMore: true, nextCursor: "unused" },
@@ -224,6 +228,24 @@ it.effect(
     }),
 );
 
+const teamProject = (teamId: number) =>
+  Convex.Project("Project", { teamId, name: "Notes" }).pipe(
+    adopt(),
+    Effect.asVoid,
+  );
+
+const changedDeployment = (
+  projectId: number,
+  type: "prod" | "dev",
+  region: "aws-ca-central-1" | "aws-us-east-1",
+) =>
+  Convex.Deployment("Deployment", {
+    projectId,
+    type,
+    region,
+    reference: "production-notes",
+  }).pipe(Effect.asVoid);
+
 it.effect(
   "refuses ambiguous discovery and identity changes without modifying existing infrastructure",
   () =>
@@ -233,34 +255,18 @@ it.effect(
         token: Redacted.make(token),
         fetch: cloud.fetch,
       });
-      const p = (teamId: number) =>
-        Convex.Project("Project", { teamId, name: "Notes" }).pipe(
-          adopt(),
-          Effect.asVoid,
-        );
       cloud.projects.push({ ...project, id: 13 });
-      const ambiguous = yield* failureOf(fixture.plan(p(5)));
+      const ambiguous = yield* failureOf(fixture.plan(teamProject(5)));
       expect(ambiguous).toContain("More than one");
       cloud.projects.pop();
-      yield* fixture.deploy(p(5));
-      const moved = yield* failureOf(fixture.plan(p(6)));
+      yield* fixture.deploy(teamProject(5));
+      const moved = yield* failureOf(fixture.plan(teamProject(6)));
       expect(moved).toContain("teamId");
       yield* fixture.deploy(provision().pipe(adopt()));
-      const changed = (
-        projectId: number,
-        type: "prod" | "dev",
-        region: "aws-ca-central-1" | "aws-us-east-1",
-      ) =>
-        Convex.Deployment("Deployment", {
-          projectId,
-          type,
-          region,
-          reference: "production-notes",
-        }).pipe(Effect.asVoid);
       for (const run of [
-        changed(13, "prod", "aws-ca-central-1"),
-        changed(12, "dev", "aws-ca-central-1"),
-        changed(12, "prod", "aws-us-east-1"),
+        changedDeployment(13, "prod", "aws-ca-central-1"),
+        changedDeployment(12, "dev", "aws-ca-central-1"),
+        changedDeployment(12, "prod", "aws-us-east-1"),
       ]) {
         const message = yield* failureOf(fixture.plan(run));
         expect(message).toContain("conflicting");
@@ -309,8 +315,11 @@ it.effect(
         }).pipe(Effect.asVoid);
         yield* fixture.deploy(declared);
         const row = fixture.rows.Fixture.test.Key;
-        if (lose === "remote") cloud.forgetKey();
-        else if (row.attr !== undefined) delete row.attr.deployKey;
+        if (lose === "remote") {
+          cloud.forgetKey();
+        } else if (row.attr !== undefined) {
+          delete row.attr.deployKey;
+        }
         const result = yield* Effect.exit(fixture.deploy(declared));
         expect(Exit.isFailure(result)).toBe(true);
         if (Exit.isFailure(result)) {

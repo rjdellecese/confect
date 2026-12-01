@@ -95,9 +95,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
     FunctionRegistryItem.AnyWithProps,
     RegisteredConvexFunction.Definition
   >(
-    functionRegistryItems as {
-      [key: string]: FunctionRegistryItem.AnyWithProps;
-    },
+    functionRegistryItems,
     FunctionRegistryItem.isFunctionRegistryItem,
     (item) =>
       Match.value(item).pipe(

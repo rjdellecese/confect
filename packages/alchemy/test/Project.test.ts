@@ -7,19 +7,20 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { mockFetch } from "./fixtures/Fetch.js";
 
+const item = (id: number, name: string, teamId = 7) => ({
+  id,
+  teamId,
+  name,
+  slug: `project-${id}`,
+  teamSlug: "team",
+  createTime: 1,
+});
+
 it.effect(
   "stops discovery at the second matching project without truncating listProjects",
   () =>
     Effect.gen(function* () {
-      const cursors: (string | null)[] = [];
-      const item = (id: number, name: string, teamId = 7) => ({
-        id,
-        teamId,
-        name,
-        slug: `project-${id}`,
-        teamSlug: "team",
-        createTime: 1,
-      });
+      const cursors: Array<string | null> = [];
       const cloud = Api.layer({ token: Redacted.make("test-token") }).pipe(
         Layer.provide(
           Layer.succeed(

@@ -15,6 +15,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { vi } from "vitest";
 
+type Fetch = NonNullable<DeploymentClient.Options["fetch"]>;
+
 const token = Redacted.make("test-deployment-key");
 
 it.effect.each([
@@ -29,7 +31,7 @@ it.effect.each([
   },
 ])("resolves the deployment base $address", ({ address, base }) =>
   Effect.gen(function* () {
-    const fetch = vi.fn((_request: Request) =>
+    const fetch = vi.fn<Fetch>((_request: Request) =>
       Promise.resolve(new Response(null)),
     );
     yield* DeploymentClient.make(address, token, { fetch }).pauseDeployment;
@@ -43,7 +45,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const credential = Redacted.make("test-forgotten-key");
-      const fetch = vi.fn(() => Promise.resolve(new Response(null)));
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
       const client = DeploymentClient.make("test-123", credential, { fetch });
       Redacted.wipeUnsafe(credential);
       const error = yield* Effect.flip(client.pauseDeployment);
@@ -112,7 +114,7 @@ it.effect(
     Effect.gen(function* () {
       const deployment = "https://test-123.eu-west-1.convex.cloud";
       const response = { usageLimit: { ...limit, id: "first" } };
-      const fetch = vi.fn((_request: Request) =>
+      const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(Response.json(response)),
       );
       const context = yield* Layer.build(
@@ -150,7 +152,7 @@ it.effect.each([200, 204])(
   "returns no value for an empty %i on a bare deployment name",
   (status) =>
     Effect.gen(function* () {
-      const fetch = vi.fn((_request: Request) =>
+      const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(new Response(null, { status })),
       );
       const client = DeploymentClient.make("test-123", token, { fetch });
@@ -196,41 +198,42 @@ it.effect("aborts an in-flight HTTP request when the owning scope closes", () =>
   }),
 );
 
+const checkDeploymentRequestTypes = (
+  client: ReturnType<typeof DeploymentClient.make>,
+) => {
+  expectTypeOf(selection).toExtend<DeploymentClient.Selection>();
+  const reserved = { _other: "excluded" } as const;
+  expectTypeOf({
+    default: "included",
+    components: reserved,
+  } as const).not.toExtend<DeploymentClient.Selection>();
+  expectTypeOf(withTables(reserved)).not.toExtend<DeploymentClient.Selection>();
+  expectTypeOf(
+    withColumns(reserved),
+  ).not.toExtend<DeploymentClient.Selection>();
+  expectTypeOf(
+    withColumns({ _id: "excluded" } as const),
+  ).not.toExtend<DeploymentClient.Selection>();
+  // @ts-expect-error Updating a usage limit requires the replacement body.
+  void client.updateUsageLimit("first");
+  const invalid = { ...limit, enabled: "yes" };
+  // @ts-expect-error An update must use the endpoint's write schema.
+  void client.updateUsageLimit("first", invalid);
+  expectTypeOf(client).not.toHaveProperty("request");
+  expectTypeOf(client).not.toHaveProperty("getTokenDetails");
+  void (
+    // @ts-expect-error Callers cannot override a client's authenticated destination.
+    client.getCanonicalUrls({ baseUrl: "https://other.example.test" })
+  );
+  // @ts-expect-error Deployment audit queries must include their starting timestamp.
+  void client.listAuditLogEvents({ limit: 4 });
+  expectTypeOf(client.listActiveSyncs()).toEqualTypeOf<
+    Effect.Effect<DeploymentClient.ActiveSyncsPage, RequestFailure>
+  >();
+};
+
 it("checks deployment request bodies and does not expose per-request transport controls", () => {
-  const check = (client: ReturnType<typeof DeploymentClient.make>) => {
-    expectTypeOf(selection).toExtend<DeploymentClient.Selection>();
-    const reserved = { _other: "excluded" } as const;
-    expectTypeOf({
-      default: "included",
-      components: reserved,
-    } as const).not.toExtend<DeploymentClient.Selection>();
-    expectTypeOf(
-      withTables(reserved),
-    ).not.toExtend<DeploymentClient.Selection>();
-    expectTypeOf(
-      withColumns(reserved),
-    ).not.toExtend<DeploymentClient.Selection>();
-    expectTypeOf(
-      withColumns({ _id: "excluded" } as const),
-    ).not.toExtend<DeploymentClient.Selection>();
-    // @ts-expect-error Updating a usage limit requires the replacement body.
-    expectTypeOf(client.updateUsageLimit("first"));
-    const invalid = { ...limit, enabled: "yes" };
-    // @ts-expect-error An update must use the endpoint's write schema.
-    expectTypeOf(client.updateUsageLimit("first", invalid));
-    expectTypeOf(client).not.toHaveProperty("request");
-    expectTypeOf(client).not.toHaveProperty("getTokenDetails");
-    expectTypeOf(
-      // @ts-expect-error Callers cannot override a client's authenticated destination.
-      client.getCanonicalUrls({ baseUrl: "https://other.example.test" }),
-    );
-    // @ts-expect-error Deployment audit queries must include their starting timestamp.
-    expectTypeOf(client.listAuditLogEvents({ limit: 4 }));
-    expectTypeOf(client.listActiveSyncs()).toEqualTypeOf<
-      Effect.Effect<DeploymentClient.ActiveSyncsPage, RequestFailure>
-    >();
-  };
-  expectTypeOf(check).toBeFunction();
+  expectTypeOf(checkDeploymentRequestTypes).toBeFunction();
 });
 
 it.effect(
@@ -238,7 +241,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fetch = vi
-        .fn((_request: Request) => Promise.resolve(new Response(null)))
+        .fn<Fetch>((_request: Request) => Promise.resolve(new Response(null)))
         .mockResolvedValueOnce(
           Response.json({
             environmentVariables: { TOKEN: "test-secret", EMPTY: "" },
@@ -326,7 +329,9 @@ it.effect(
         );
       const client = DeploymentClient.make("test-123", token, { fetch });
       const stream = yield* client.getLogStream("s3");
-      if (stream.logStreamType !== "s3Export") return expect.unreachable();
+      if (stream.logStreamType !== "s3Export") {
+        return expect.unreachable();
+      }
       expect(stream.selection).toStrictEqual(selection);
       yield* client.updateLogStream("s3", {
         logStreamType: "s3Export",
@@ -353,7 +358,7 @@ it.effect(
   "rejects reserved dynamic names and malformed selections without broadening a data export",
   () =>
     Effect.gen(function* () {
-      const fetch = vi.fn(() => Promise.resolve(new Response(null)));
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
       const client = DeploymentClient.make("test-123", token, { fetch });
       const key: string = "_other";
       const collision = { [key]: "excluded" } as const;
@@ -447,9 +452,9 @@ it.effect(
           logStreamType: "sentry",
           tags: { environment: "test" },
         },
-      ] satisfies DeploymentApi.LogStreamConfig[];
+      ] satisfies Array<DeploymentApi.LogStreamConfig>;
       const fetch = vi
-        .fn((_request: Request) => Promise.resolve(new Response(null)))
+        .fn<Fetch>((_request: Request) => Promise.resolve(new Response(null)))
         .mockResolvedValueOnce(
           Response.json(
             Array.map(streams, (config) =>
@@ -478,7 +483,9 @@ it.effect(
       const serialized = yield* Schema.encodeEffect(Json)(listed);
       expect(serialized).not.toContain("secret-");
       const s3 = listed[1];
-      if (s3.logStreamType !== "s3Export") return expect.unreachable();
+      if (s3.logStreamType !== "s3Export") {
+        return expect.unreachable();
+      }
       expectTypeOf(s3.selection).toEqualTypeOf<DeploymentClient.Selection>();
       expect(s3.selection).toEqual({ default: "excluded" });
       expect(Redacted.value(s3.accessKeyId)).toBe("secret-access-id");
@@ -487,7 +494,9 @@ it.effect(
       expect(listed[6]).toEqual(streams[6]);
 
       const stream = yield* client.getLogStream(webhook.id);
-      if (stream.logStreamType !== "webhook") return expect.unreachable();
+      if (stream.logStreamType !== "webhook") {
+        return expect.unreachable();
+      }
       expect(Redacted.value(stream.hmacSecret)).toBe(webhook.hmacSecret);
       expect(Redacted.value(stream.url)).toBe(webhook.url);
 
@@ -496,7 +505,9 @@ it.effect(
         url: stream.url,
         format: "json",
       });
-      if (created.logStreamType !== "webhook") return expect.unreachable();
+      if (created.logStreamType !== "webhook") {
+        return expect.unreachable();
+      }
       expect(Redacted.value(created.hmacSecret)).toBe(webhook.hmacSecret);
       const rotated = yield* client.rotateWebhookSecret(webhook.id);
       expect(Redacted.value(rotated.hmacSecret)).toBe("secret-rotated");
@@ -540,7 +551,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const cursor = "next&after=now";
-      const fetch = vi.fn((request: Request) => {
+      const fetch = vi.fn<Fetch>((request: Request) => {
         const last = new URL(request.url).searchParams.get("cursor") === cursor;
         return Promise.resolve(
           Response.json({
@@ -612,7 +623,7 @@ it.effect(
         pagination: { hasMore: true, nextCursor: "persistent-cursor" },
       };
       const fetch = vi
-        .fn((_request: Request) => Promise.resolve(new Response(null)))
+        .fn<Fetch>((_request: Request) => Promise.resolve(new Response(null)))
         .mockResolvedValueOnce(
           Response.json({
             syncs: [],
@@ -682,12 +693,12 @@ it.effect("preserves exact wire ticks only at sync metadata paths", () =>
     const page = yield* client.syncData({});
     expectTypeOf(page.values[0].ts).toEqualTypeOf<bigint>();
     expect(Array.map(page.values, ({ ts }) => ts)).toEqual([
-      1700000000000000000n,
-      1700000000000000001n,
+      1_700_000_000_000_000_000n,
+      1_700_000_000_000_000_001n,
     ]);
     expect(page.status).toEqual({
       type: "stale",
-      snapshotTs: 1700000000000000002n,
+      snapshotTs: 1_700_000_000_000_000_002n,
     });
     expect(page.values[1].value).toEqual({
       ts: 0.5,
@@ -696,10 +707,12 @@ it.effect("preserves exact wire ticks only at sync metadata paths", () =>
     });
     const active = yield* client.getActiveSync(page.syncId);
     expectTypeOf(active.lastUpdated).toEqualTypeOf<number>();
-    expect(active.lastUpdated).toBe(1700000000000);
-    if (active.status.type !== "upToDate") return expect.unreachable();
+    expect(active.lastUpdated).toBe(1_700_000_000_000);
+    if (active.status.type !== "upToDate") {
+      return expect.unreachable();
+    }
     expectTypeOf(active.status.syncedTs).toEqualTypeOf<bigint>();
-    expect(active.status.syncedTs).toBe(1700000000000000001n);
+    expect(active.status.syncedTs).toBe(1_700_000_000_000_000_001n);
     const listed = yield* client.listActiveSyncs();
     expect(listed.syncs).toEqual([active]);
   }),
@@ -730,7 +743,7 @@ it.effect(
   "accepts S3 export selection defaults and rejects a bare included component or table before sending",
   () =>
     Effect.gen(function* () {
-      const fetch = vi.fn((_request: Request) =>
+      const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(Response.json({ id: "s3", logStreamType: "s3Export" })),
       );
       const client = DeploymentClient.make("test-123", token, { fetch });
@@ -799,7 +812,7 @@ it.effect(
         { logStreamType: "s3Export", selection: null },
       ] as const) {
         yield* client.updateLogStream("s3", input);
-        const [request] = fetch.mock.calls[fetch.mock.calls.length - 1];
+        const [request] = fetch.mock.lastCall ?? expect.unreachable();
         const sentText = yield* Effect.promise(() => request.text());
         const sent = yield* Schema.decodeEffect(Json)(sentText);
         expect(sent).toStrictEqual(input);

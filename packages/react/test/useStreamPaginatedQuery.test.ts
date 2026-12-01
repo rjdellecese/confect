@@ -16,6 +16,7 @@ import {
 } from "@effect/vitest";
 import { vi } from "vitest";
 import { useStreamPaginatedQuery } from "@confect/react";
+import type * as StreamPagination from "@confect/react/StreamPagination";
 
 const useQueriesMock = vi.hoisted(() => vi.fn<typeof useQueries>());
 
@@ -73,7 +74,10 @@ const encodeJson = Schema.Unknown.pipe(
   Schema.encodeResult,
 );
 
-const respond = (paginationOpts: object, result: unknown) => {
+const respond = (
+  paginationOpts: StreamPagination.PageRequest,
+  result: StreamPagination.PageResult | Error,
+) => {
   responses.set(encodeJson(paginationOpts).pipe(Result.getOrThrow), result);
 };
 
@@ -108,7 +112,7 @@ afterEach(cleanup);
  * Respond to the initial growing page and its pinned twin so the hook settles
  * at one pinned first page (the state every loaded page reaches).
  */
-const respondFirstPage = (result: object) => {
+const respondFirstPage = (result: StreamPagination.PageResult) => {
   respond({ numItems: 2, cursor: null }, result);
   respond({ numItems: 2, cursor: null, endCursor: "c0" }, result);
 };
@@ -166,7 +170,7 @@ describe("useStreamPaginatedQuery", () => {
       ),
     );
 
-    const request = Rec.values(useQueriesMock.mock.lastCall![0])[0]!;
+    const request = Rec.values(useQueriesMock.mock.lastCall![0])[0];
     expect(request.args).toEqual({
       count: "42",
       paginationOpts: { numItems: 2, cursor: null },

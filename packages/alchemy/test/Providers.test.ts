@@ -12,7 +12,8 @@ import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { noopSession } from "alchemy/Report";
 import { Stack } from "alchemy/Stack";
-import { inMemoryState, type ResourceState } from "alchemy/State";
+import { inMemoryState } from "alchemy/State";
+import type { ResourceState } from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -54,7 +55,7 @@ it.effect(
         expect(Effect.isEffect(module.provider)).toBe(true);
         expect(Layer.isLayer(module.layer)).toBe(true);
       }
-      const calls: string[] = [];
+      const calls: Array<string> = [];
       const client = Layer.mock(Client.ConvexClient)({
         listProjects: (teamId) =>
           Effect.sync(() => {

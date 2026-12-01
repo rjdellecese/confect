@@ -439,32 +439,34 @@ export const paginatedQuery =
                   paginationId,
                 );
                 const { descriptor, options } = allocatedRequest;
-                const composedArgs = composedArgsSchema.make({
-                  ...allocatedRequest.args,
-                  paginationOpts: {
-                    numItems: options.initialNumItems,
-                    cursor: descriptor.cursor,
-                    id: paginationId,
-                    ...Match.value(options.maximumRowsRead).pipe(
-                      Match.when(undefined, () => ({})),
-                      Match.when(Match.defined, (maximumRowsRead) => ({
-                        maximumRowsRead,
-                      })),
-                      Match.exhaustive,
-                    ),
-                    ...Match.value(options.maximumBytesRead).pipe(
-                      Match.when(undefined, () => ({})),
-                      Match.when(Match.defined, (maximumBytesRead) => ({
-                        maximumBytesRead,
-                      })),
-                      Match.exhaustive,
-                    ),
-                    ...Option.match(descriptor.endCursor, {
-                      onNone: () => ({}),
-                      onSome: (endCursor) => ({ endCursor }),
-                    }),
-                  },
-                });
+                // oxlint-disable-next-line typescript/no-unsafe-assignment -- make validates against this ref's actual args codec; its public structural view erases the output to avoid expanding Struct on every ref lookup.
+                const composedArgs: Ref.Args<PaginatedQueryRef> =
+                  composedArgsSchema.make({
+                    ...allocatedRequest.args,
+                    paginationOpts: {
+                      numItems: options.initialNumItems,
+                      cursor: descriptor.cursor,
+                      id: paginationId,
+                      ...Match.value(options.maximumRowsRead).pipe(
+                        Match.when(undefined, () => ({})),
+                        Match.when(Match.defined, (maximumRowsRead) => ({
+                          maximumRowsRead,
+                        })),
+                        Match.exhaustive,
+                      ),
+                      ...Match.value(options.maximumBytesRead).pipe(
+                        Match.when(undefined, () => ({})),
+                        Match.when(Match.defined, (maximumBytesRead) => ({
+                          maximumBytesRead,
+                        })),
+                        Match.exhaustive,
+                      ),
+                      ...Option.match(descriptor.endCursor, {
+                        onNone: () => ({}),
+                        onSome: (endCursor) => ({ endCursor }),
+                      }),
+                    },
+                  });
                 return client.reactiveQueryResult(ref, composedArgs).pipe(
                   Stream.map((result) =>
                     config.onSettled({

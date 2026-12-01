@@ -1,5 +1,5 @@
 import type { Backend } from "@confect/alchemy/Confect";
-import { type BackendProps } from "@confect/alchemy/Confect";
+import type { BackendProps } from "@confect/alchemy/Confect";
 import * as Convex from "@confect/alchemy/Convex";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import type * as Output from "alchemy/Output";

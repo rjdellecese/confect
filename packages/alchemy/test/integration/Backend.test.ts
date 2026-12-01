@@ -29,7 +29,7 @@ const Update = Schema.fromJsonString(
     ),
   }),
 );
-const mockEnvironment = (live: Map<string, string>, log: string[]) =>
+const mockEnvironment = (live: Map<string, string>, log: Array<string>) =>
   Effect.fn(function* (r: Request) {
     const path = new URL(r.url);
     expect(path.origin).toBe(url);
@@ -49,8 +49,11 @@ const mockEnvironment = (live: Map<string, string>, log: string[]) =>
         Effect.flatMap(Schema.decodeEffect(Update)),
       );
       for (const change of changes) {
-        if (change.value === undefined) live.delete(change.name);
-        else live.set(change.name, change.value);
+        if (change.value === undefined) {
+          live.delete(change.name);
+        } else {
+          live.set(change.name, change.value);
+        }
       }
       log.push("write");
       return new Response(null);
@@ -62,7 +65,7 @@ it.effect(
   "refuses state marker keys before any environment reads or writes",
   () =>
     Effect.gen(function* () {
-      const log: string[] = [];
+      const log: Array<string> = [];
       const fixture = stackFixture({ fetch: mockEnvironment(new Map(), log) });
       for (const reserved of [
         "__proto__",
@@ -83,6 +86,14 @@ it.effect(
     }),
 );
 
+const declareBackend = (env: Confect.BackendProps["env"]) =>
+  Confect.Backend(
+    "Notes",
+    env === undefined
+      ? { deployment, deployKey: Config.Redacted("key"), cwd }
+      : { deployment, deployKey: Config.Redacted("key"), cwd, env },
+  ).pipe(Effect.map((b) => b.url));
+
 it.effect(
   "borrows readable values, orders codegen and deploy after them, and restores before pushing",
   () =>
@@ -91,7 +102,7 @@ it.effect(
         ["ORIGIN", "old"],
         ["ANOTHER", "untouched"],
       ]);
-      const log: string[] = [];
+      const log: Array<string> = [];
       const fixture = stackFixture({
         config: { key: rawKey, value: secret },
         fetch: mockEnvironment(live, log),
@@ -102,8 +113,9 @@ it.effect(
             expect(cmd.options.stdout).toBe("ignore");
             expect(cmd.args).not.toContain(rawKey);
             expect(cmd.args).not.toContain(secret);
-            if (cmd.args.includes("codegen")) log.push("prepare");
-            else {
+            if (cmd.args.includes("codegen")) {
+              log.push("prepare");
+            } else {
               expect(cmd.args).toContain("deploy");
               expect(cmd.args).toContain("--env-file");
               log.push("deploy");
@@ -111,18 +123,11 @@ it.effect(
             return 0;
           }),
       });
-      const declare = (env: Confect.BackendProps["env"]) =>
-        Confect.Backend("Notes", {
-          deployment,
-          deployKey: Config.Redacted("key"),
-          cwd,
-          ...(env === undefined ? {} : { env }),
-        }).pipe(Effect.map((b) => b.url));
       const env = { ORIGIN: Config.Redacted("value") };
-      const denied = yield* Effect.exit(fixture.plan(declare(env)));
+      const denied = yield* Effect.exit(fixture.plan(declareBackend(env)));
       expect(Exit.isFailure(denied)).toBe(true);
       expect(log).toEqual(["list"]);
-      const stack = declare(env).pipe(adopt(true));
+      const stack = declareBackend(env).pipe(adopt(true));
       const plan = yield* fixture.plan(stack);
       expect(Rec.keys(plan.resources)).toHaveLength(2);
       expect(log).not.toContain("write");
@@ -139,13 +144,23 @@ it.effect(
           (r) => r.resourceType === Convex.Code.Type && r.action === "skipped",
         ),
       ).toBe(true);
-      yield* fixture.deploy(declare({}));
+      yield* fixture.deploy(declareBackend({}));
       expect(log.slice(-3)).toEqual(["write", "prepare", "deploy"]);
       expect(live.get("ORIGIN")).toBe("old");
       yield* fixture.deploy(Effect.void);
       expect(live.get("ANOTHER")).toBe("untouched");
     }),
 );
+
+const declareVariables = (
+  variables: Convex.EnvironmentVariablesProps["variables"],
+) =>
+  Convex.EnvironmentVariables("Env", {
+    deploymentName: name,
+    url,
+    deployKey,
+    variables,
+  }).pipe(adopt(), Effect.asVoid);
 
 it.effect(
   "refuses an entire batch with a hidden or newly claimed name even with adoption",
@@ -155,24 +170,19 @@ it.effect(
         ["A", "old-a"],
         ["B", "old-b"],
       ]);
-      const log: string[] = [];
+      const log: Array<string> = [];
       const fixture = stackFixture({ fetch: mockEnvironment(live, log) });
-      const env = (variables: Convex.EnvironmentVariablesProps["variables"]) =>
-        Convex.EnvironmentVariables("Env", {
-          deploymentName: name,
-          url,
-          deployKey,
-          variables,
-        }).pipe(adopt(), Effect.asVoid);
       const hidden = yield* failureOf(
-        fixture.deploy(env({ A: "new", SECRET: Redacted.make(secret) })),
+        fixture.deploy(
+          declareVariables({ A: "new", SECRET: Redacted.make(secret) }),
+        ),
       );
       expect(hidden).toContain("unreadable name");
       expect(hidden).not.toContain(secret);
       expect(log).not.toContain("write");
-      yield* fixture.deploy(env({ A: "new" }));
+      yield* fixture.deploy(declareVariables({ A: "new" }));
       const added = yield* failureOf(
-        fixture.deploy(env({ A: "next", B: "new-b" })),
+        fixture.deploy(declareVariables({ A: "next", B: "new-b" })),
       );
       expect(added).toContain("adopt in a separate resource");
       expect([...live]).toEqual([
@@ -180,7 +190,7 @@ it.effect(
         ["B", "old-b"],
       ]);
       live.delete("A");
-      const released = yield* failureOf(fixture.deploy(env({})));
+      const released = yield* failureOf(fixture.deploy(declareVariables({})));
       expect(released).toContain("unreadable name");
       expect(live.has("A")).toBe(false);
       live.set("A", "restorable");
@@ -193,7 +203,7 @@ it.effect(
   "never reads write-only values, skips drift, retains by default, and unsets on explicit destroy",
   () =>
     Effect.gen(function* () {
-      const log: string[] = [];
+      const log: Array<string> = [];
       const live = new Map([["__redacted__", "old"]]);
       const fixture = stackFixture({ fetch: mockEnvironment(live, log) });
       const stack = Convex.AuthoritativeEnvironmentVariable("Write", {

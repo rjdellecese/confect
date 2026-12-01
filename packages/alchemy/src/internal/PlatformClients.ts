@@ -60,15 +60,16 @@ export const apiFailure = (
   operation: keyof Service,
   error: PlatformError.RequestFailure | PlatformError.InvalidPagination,
 ): ConvexClientError => {
-  const fields = {
-    operation,
-    code: error._tag,
-    ...("status" in error ? { status: error.status } : {}),
-  };
-  if (error._tag === "HttpError" && error.status === 404)
+  const fields =
+    "status" in error
+      ? { operation, code: error._tag, status: error.status }
+      : { operation, code: error._tag };
+  if (error._tag === "HttpError" && error.status === 404) {
     return ConvexNotFound.make(fields);
-  if (error._tag === "HttpError" && error.status === 409)
+  }
+  if (error._tag === "HttpError" && error.status === 409) {
     return ConvexConflict.make(fields);
+  }
   return ConvexApiError.make(fields);
 };
 

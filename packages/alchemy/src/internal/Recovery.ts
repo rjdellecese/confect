@@ -2,12 +2,8 @@ import { AdoptPolicy } from "alchemy/AdoptPolicy";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import { Stack } from "alchemy/Stack";
 import { deepEqual } from "alchemy/Diff";
-import {
-  State,
-  isActionState,
-  type PersistedState,
-  type ResourceState,
-} from "alchemy/State";
+import { State, isActionState } from "alchemy/State";
+import type { Attr, PersistedState, Props, ResourceState } from "alchemy/State";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -53,19 +49,21 @@ const ownedRow = (
     row.status === "replacing" ||
     row.status === "replaced" ||
     deleting !== (row.status === "deleting")
-  )
+  ) {
     return Result.fail(RecoveryUnavailable.make({ reason: "not current" }));
+  }
   return Result.succeed(row);
 };
 
 export const access = Effect.fn("Convex.recoveryAccess")(function* (
   owner: Owner,
-  deleting = false,
+  deleting: boolean = false,
 ) {
   const stack = yield* Effect.serviceOption(Stack);
   const service = yield* Effect.serviceOption(State);
-  if (Option.isNone(stack) || Option.isNone(service))
+  if (Option.isNone(stack) || Option.isNone(service)) {
     return yield* RecoveryUnavailable.make({ reason: "missing services" });
+  }
   const address = {
     stack: stack.value.name,
     stage: stack.value.stage,
@@ -88,16 +86,16 @@ export const access = Effect.fn("Convex.recoveryAccess")(function* (
       bindings: current.bindings,
       downstream: current.downstream,
       providerVersion: current.providerVersion,
-      ...(current.removalPolicy === undefined
-        ? {}
-        : { removalPolicy: current.removalPolicy }),
-      ...(current.adoptionBlocked === undefined
-        ? {}
-        : { adoptionBlocked: current.adoptionBlocked }),
       status: "creating",
       props: next.props,
       attr: next.attr,
     };
+    if (current.removalPolicy !== undefined) {
+      value.removalPolicy = current.removalPolicy;
+    }
+    if (current.adoptionBlocked !== undefined) {
+      value.adoptionBlocked = current.adoptionBlocked;
+    }
     yield* state
       .set({ ...address, value })
       .pipe(
@@ -110,15 +108,16 @@ export const access = Effect.fn("Convex.recoveryAccess")(function* (
       () =>
         deepEqual(saved.props, next.props) && deepEqual(saved.attr, next.attr),
     );
-    if (!Result.isSuccess(confirmed) || !confirmed.success)
+    if (!Result.isSuccess(confirmed) || !confirmed.success) {
       return yield* RecoveryUnavailable.make({ reason: "checkpoint failed" });
+    }
   });
   return { row, checkpoint };
 });
 
 export interface Snapshot {
-  readonly props: Record<string, unknown>;
-  readonly attr: Record<string, unknown> | undefined;
+  readonly props: Props;
+  readonly attr: Attr | undefined;
 }
 export type Ownership =
   | { readonly _tag: "Unclaimed"; readonly desired: Snapshot }
@@ -155,14 +154,20 @@ export const allowDiscovery = Effect.fn("Convex.allowDiscovery")(function* (
   owner: Owner,
 ) {
   const { row } = yield* access(owner);
-  if (row.adoptionBlocked === "migrated-fqn") return false;
+  if (row.adoptionBlocked === "migrated-fqn") {
+    return false;
+  }
   const stack = yield* Effect.serviceOption(Stack);
   const local = Option.isSome(stack)
     ? stack.value.resources[owner.fqn]?.Adopt
     : undefined;
-  if (local !== undefined) return local;
+  if (local !== undefined) {
+    return local;
+  }
   const policy = yield* Effect.serviceOption(AdoptPolicy);
-  if (Option.isSome(policy)) return policy.value;
+  if (Option.isSome(policy)) {
+    return policy.value;
+  }
   const run = yield* Effect.serviceOption(AlchemyContext);
   return Option.isSome(run) && run.value.adopt;
 });

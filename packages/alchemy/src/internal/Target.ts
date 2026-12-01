@@ -24,10 +24,12 @@ const cloud = new RegExp(
 
 export const cloudOrigin = (url: string, expectedName?: string) => {
   const matches = cloud.exec(url);
-  if (matches === null || matches[0] !== url)
+  if (matches === null || matches[0] !== url) {
     return Result.fail(InvalidTarget.make({ field: "url" }));
-  if (expectedName !== undefined && expectedName !== matches[1])
+  }
+  if (expectedName !== undefined && expectedName !== matches[1]) {
     return Result.fail(InvalidTarget.make({ field: "deploymentName" }));
+  }
   return Result.succeed(Str.replace(/\/$/u, "")(url));
 };
 
@@ -50,15 +52,17 @@ export const keyFor = (
 ) =>
   usableKey(deployKey).pipe(
     Result.flatMap((value) => {
-      if (typeof value !== "string")
+      if (typeof value !== "string") {
         return Result.fail(InvalidTarget.make({ field: "deployKey" }));
+      }
       const [scope, material, ...extra] = Str.split(value, "|");
       if (
         opaque &&
         (material === undefined || !isDeploymentName(scope)) &&
         !/^(?:project|preview|dev|prod|custom):/u.test(scope)
-      )
+      ) {
         return Result.succeed(deployKey);
+      }
       return isDeploymentName(name) &&
         [
           name,

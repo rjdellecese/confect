@@ -1,3 +1,8 @@
+import type {
+  DefaultFunctionArgs,
+  GenericActionCtx,
+  GenericDataModel,
+} from "convex/server";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { FunctionSpec, Ref } from "@confect/core";
@@ -7,6 +12,11 @@ import { ConvexError } from "convex/values";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { vi } from "vitest";
+
+type NativeCall = (
+  ref: Parameters<GenericActionCtx<GenericDataModel>["runAction"]>[0],
+  args?: DefaultFunctionArgs,
+) => Promise<string>;
 
 class NotFound extends Schema.TaggedError<
   NotFound,
@@ -34,7 +44,7 @@ describe("ActionRunner", () => {
   it.effect(
     "encodes arguments and decodes results lazily on each execution",
     () => {
-      const native = vi.fn().mockResolvedValue("2");
+      const native = vi.fn<NativeCall>().mockResolvedValue("2");
       return Effect.gen(function* () {
         const services = yield* Layer.build(ActionRunner.layer(native));
         const runner = Context.get(services, ActionRunner.ActionRunner);
@@ -60,7 +70,7 @@ describe("ActionRunner", () => {
   it.effect(
     "allows omitted arguments only for empty-argument references",
     () => {
-      const native = vi.fn().mockResolvedValue("ok");
+      const native = vi.fn<NativeCall>().mockResolvedValue("ok");
       return Effect.gen(function* () {
         const services = yield* Layer.build(ActionRunner.layer(native));
         const runner = Context.get(services, ActionRunner.ActionRunner);
@@ -77,15 +87,15 @@ describe("ActionRunner", () => {
           expectTypeOf(
             // @ts-expect-error Required arguments cannot be omitted.
             runner.runAction(ref),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error Arguments use decoded rather than encoded values.
             runner.runAction(ref, { count: "1" }),
-          );
+          ).toBeObject();
           expectTypeOf(
             // @ts-expect-error Actions do not support transaction options.
             runner.runAction(ref, { count: 1 }, { transactionLimits: {} }),
-          );
+          ).toBeObject();
         };
         expectTypeOf(check).toBeFunction();
       });
@@ -97,7 +107,7 @@ describe("ActionRunner", () => {
     () => {
       const failure = new Error("offline");
       const native = vi
-        .fn()
+        .fn<NativeCall>()
         .mockRejectedValueOnce(new ConvexError({ _tag: "NotFound", id: "abc" }))
         .mockResolvedValueOnce("not a number")
         .mockRejectedValueOnce(failure);

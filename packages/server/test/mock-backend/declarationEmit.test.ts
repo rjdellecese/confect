@@ -1,5 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, layer } from "@effect/vitest";
+import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -90,7 +90,7 @@ const emitDeclarations = Effect.gen(function* () {
     Stream.mkString,
   );
   const exitCode = yield* compiler.exitCode;
-  expect(exitCode, diagnostics).toBe(0);
+  assert.strictEqual(exitCode, 0, diagnostics);
   expect(diagnostics).toBe("");
 
   const declarationPath = (entry: string) =>
@@ -135,7 +135,9 @@ layer(TestLayer, { timeout: "120 seconds" })("declaration emit", (it) => {
   it.effect("services.d.ts prints public types by name", () =>
     Effect.gen(function* () {
       const declarations = yield* DeclarationEmit;
-      expect(declarations["services.ts"]).toMatchSnapshot();
+      expect(declarations["services.ts"]).toMatchSnapshot(
+        "generated service types",
+      );
     }),
   );
 
@@ -155,7 +157,7 @@ layer(TestLayer, { timeout: "120 seconds" })("declaration emit", (it) => {
     (entry) =>
       Effect.gen(function* () {
         const declarations = yield* DeclarationEmit;
-        expect(declarations[entry]).toMatchSnapshot();
+        expect(declarations[entry]).toMatchSnapshot("generated declaration");
       }),
   );
 });

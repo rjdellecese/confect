@@ -59,12 +59,13 @@ it.effect(
             updateEnvironmentVariables: (_url, key, changes) =>
               Effect.gen(function* () {
                 expect(Redacted.value(key)).toBe(Redacted.value(oldKey));
-                if (changes[0].value !== undefined)
+                if (changes[0].value !== undefined) {
                   return yield* Api.ConvexApiError.make({
                     operation: "updateEnvironmentVariables",
                     status,
                     code: "HttpError",
                   });
+                }
                 unsets++;
               }),
           });
@@ -94,21 +95,23 @@ it.effect(
               ),
             updateEnvironmentVariables: (_url, key, changes) =>
               Effect.gen(function* () {
-                if (Redacted.value(key) === Redacted.value(newKey))
+                if (Redacted.value(key) === Redacted.value(newKey)) {
                   return yield* Api.ConvexApiError.make({
                     operation: "updateEnvironmentVariables",
                     status: 403,
                     code: "HttpError",
                   });
+                }
                 const entry = changes[0].value;
                 value =
-                  entry == null
+                  entry === null || entry === undefined
                     ? undefined
                     : typeof entry === "string"
                       ? entry
                       : Redacted.value(entry);
-                if (value === "old" || value === undefined)
+                if (value === "old" || value === undefined) {
                   cleanupKey = Redacted.value(key);
+                }
               }),
           });
         const declare = (key: Redacted.Redacted<string>) =>
@@ -154,7 +157,7 @@ it.effect(
                 value =
                   typeof entry === "string"
                     ? entry
-                    : entry == null
+                    : entry === null || entry === undefined
                       ? ""
                       : Redacted.value(entry);
                 if (lose) {
@@ -174,7 +177,9 @@ it.effect(
         const failed = yield* failureOf(reopen(dir, api()).deploy(declaration));
         expect(failed).toContain("TransportError");
         expect(value).toBe("managed");
-        if (retry) yield* reopen(dir, api()).deploy(declaration);
+        if (retry) {
+          yield* reopen(dir, api()).deploy(declaration);
+        }
         yield* reopen(dir, api()).deploy(Effect.void);
         expect(value).toBe("original");
       }

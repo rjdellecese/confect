@@ -3,7 +3,8 @@ import * as Key from "@confect/alchemy/DeployKey";
 import { assert, expect, it } from "@effect/vitest";
 import { noopSession } from "alchemy/Report";
 import { Stack } from "alchemy/Stack";
-import { inMemoryState, type ResourceState } from "alchemy/State";
+import { inMemoryState } from "alchemy/State";
+import type { ResourceState } from "alchemy/State";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -51,7 +52,7 @@ it.effect(
   "distinguishes a missing saved secret, a missing remote key, and an existing unowned name",
   () =>
     Effect.gen(function* () {
-      let remote: Client.DeployKey[] = [metadata];
+      let remote: Array<Client.DeployKey> = [metadata];
       const ctx = yield* Layer.build(
         Layer.mock(Client.ConvexClient)({
           listDeployKeys: () => Effect.succeed(remote),
@@ -126,9 +127,9 @@ it.effect(
         "wrong permissions",
       ] as const) {
         let issues = 0;
-        const revoked: (string | Redacted.Redacted<string>)[] = [];
+        const revoked: Array<string | Redacted.Redacted<string>> = [];
         const issued = Redacted.make(material);
-        const remote: Client.DeployKey[] = [];
+        const remote: Array<Client.DeployKey> = [];
         const row: ResourceState = {
           ...input,
           logicalId: input.id,
@@ -155,22 +156,25 @@ it.effect(
               createDeployKey: () =>
                 Effect.gen(function* () {
                   issues++;
-                  if (scenario === "lost response")
+                  if (scenario === "lost response") {
                     return yield* Client.ConvexApiError.make({
                       operation: "createDeployKey",
                       code: "TransportError",
                     });
-                  if (scenario === "ambiguous metadata")
+                  }
+                  if (scenario === "ambiguous metadata") {
                     remote.push(metadata, {
                       ...metadata,
                       id: 42,
                       name: "writer (2)",
                     });
-                  if (scenario === "wrong permissions")
+                  }
+                  if (scenario === "wrong permissions") {
                     remote.push({
                       ...metadata,
                       allowedActions: ["deployment:env:view"],
                     });
+                  }
                   return { deployKey: issued };
                 }),
               deleteDeployKey: (_name, id) =>
@@ -206,20 +210,21 @@ it.effect(
           );
           expect(revoked).toEqual([]);
         } else {
-          if (scenario === "wrong permissions")
+          if (scenario === "wrong permissions") {
             expectedRecovery(
               first,
               "issued permissions differ",
               [41],
               "Verify the requested actions",
             );
-          else
+          } else {
             expectedRecovery(
               first,
               "unverifiable issuance metadata",
               scenario === "absent metadata" ? [] : [41, 42],
               "Check for matching key names",
             );
+          }
           expect(revoked).toEqual([issued]);
         }
         expect(issues).toBe(1);

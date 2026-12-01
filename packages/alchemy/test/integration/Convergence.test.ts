@@ -190,7 +190,7 @@ it.effect(
     Effect.gen(function* () {
       let value = "initial",
         foreign = "not owned";
-      const log: string[] = [];
+      const log: Array<string> = [];
       const fixture = stackFixture({
         client: Layer.mock(Api.ConvexClient)({
           listEnvironmentVariables: () =>
@@ -204,7 +204,11 @@ it.effect(
               expect(changes[0].name).toBe("MANAGED");
               const v = changes[0].value;
               value =
-                v == null ? "" : typeof v === "string" ? v : Redacted.value(v);
+                v === null || v === undefined
+                  ? ""
+                  : typeof v === "string"
+                    ? v
+                    : Redacted.value(v);
               log.push("env");
             }),
         }),
@@ -241,7 +245,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       for (const ambiguous of [false, true]) {
-        const metadata: Api.DeployKey[] = [
+        const metadata: Array<Api.DeployKey> = [
           { id: 11, name: "preexisting", allowedActions: [], creationTime: 1 },
         ];
         const revoked: Array<string | Redacted.Redacted<string>> = [];
@@ -256,13 +260,14 @@ it.effect(
                   allowedActions: ["deployment:deploy"],
                   creationTime: 1,
                 });
-                if (ambiguous)
+                if (ambiguous) {
                   metadata.push({
                     id: 13,
                     name: "writer-2",
                     allowedActions: ["deployment:deploy"],
                     creationTime: 1,
                   });
+                }
                 return { deployKey: opaque };
               }),
             deleteDeployKey: (_name, id) =>

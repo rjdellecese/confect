@@ -16,7 +16,7 @@ export const decode =
       };
       const json = Schema.fromJsonString(Schema.Unknown, {
         reviver(
-          this: object,
+          this: Schema.JsonObject | Schema.JsonArray,
           key: string,
           value: unknown,
           context?: { source?: string },
@@ -33,22 +33,29 @@ export const decode =
       });
       const response = yield* Schema.decodeUnknownEffect(json)(body);
       const restore = (holder: unknown, key: Tick) => {
-        if (!Predicate.isObject(holder)) return;
+        if (!Predicate.isObject(holder)) {
+          return;
+        }
         const source = sources[key].get(holder);
-        if (source !== undefined && /^-?\d{1,19}$/.test(source))
+        if (source !== undefined && /^-?\d{1,19}$/.test(source)) {
           holder[key] = BigInt(source);
+        }
       };
       if (Predicate.isObject(response)) {
         if (shape === "page") {
           restore(response.status, "snapshotTs");
           if (Array.isArray(response.values)) {
-            for (const entry of response.values) restore(entry, "ts");
+            for (const entry of response.values) {
+              restore(entry, "ts");
+            }
           }
         } else if (shape === "active") {
           restore(response.status, "syncedTs");
         } else if (Array.isArray(response.syncs)) {
           for (const sync of response.syncs) {
-            if (Predicate.isObject(sync)) restore(sync.status, "syncedTs");
+            if (Predicate.isObject(sync)) {
+              restore(sync.status, "syncedTs");
+            }
           }
         }
       }

@@ -11,7 +11,7 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { Code } from "./Resources.js";
-import { type PrepareCommand } from "./Resources.js";
+import type { PrepareCommand } from "./Resources.js";
 import { authorize, InvalidTarget } from "./Target.js";
 import { access } from "./Recovery.js";
 
@@ -41,8 +41,9 @@ const installedCommand = Effect.fn("Convex.installedCommand")(function* (
   command: PrepareCommand,
   phase: CommandFailure["phase"],
 ) {
-  if (command.command !== "confect" && command.command !== "convex")
+  if (command.command !== "confect" && command.command !== "convex") {
     return command;
+  }
   const path = yield* Path;
   const fs = yield* FileSystem;
   const pkg = command.command === "confect" ? "@confect/cli" : "convex";
@@ -59,8 +60,9 @@ const installedCommand = Effect.fn("Convex.installedCommand")(function* (
   );
   const bin =
     typeof info.bin === "string" ? info.bin : info.bin[command.command];
-  if (bin === undefined || bin === "")
+  if (bin === undefined || bin === "") {
     return yield* CommandFailure.make({ phase });
+  }
   const executable = path.resolve(path.dirname(location), bin);
   return [".cjs", ".mjs", ".js"].includes(path.extname(bin))
     ? { command: execPath, args: [executable, ...command.args] }
@@ -87,8 +89,9 @@ const run = Effect.fn("Convex.runCommand")(function* (
       }),
     )
     .pipe(Effect.mapError(() => CommandFailure.make({ phase })));
-  if (status !== 0)
+  if (status !== 0) {
     return yield* CommandFailure.make({ phase, exitStatus: status });
+  }
 });
 
 export const pushes = Effect.succeed({
@@ -129,10 +132,13 @@ export const pushes = Effect.succeed({
           "LANG",
           "LC_ALL",
         ].includes(key)
-      )
+      ) {
         continue;
+      }
       const value = processEnv[name];
-      if (value !== undefined) env[key] = value;
+      if (value !== undefined) {
+        env[key] = value;
+      }
     }
     const isolatedEnv = {
       ...env,
@@ -149,8 +155,9 @@ export const pushes = Effect.succeed({
       XDG_CACHE_HOME: directory,
       CI: "1",
     };
-    if (news.prepare !== undefined)
+    if (news.prepare !== undefined) {
       yield* run("prepare", cwd, news.prepare, isolatedEnv);
+    }
     const material = yield* Effect.try({
       try: () => Redacted.value(news.deployKey),
       catch: () => InvalidTarget.make({ field: "deployKey" }),

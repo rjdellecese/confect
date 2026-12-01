@@ -23,13 +23,8 @@ import type {
   EnvironmentVariablesProps,
 } from "./Resources.js";
 
-import {
-  access,
-  allowDiscovery,
-  attempt,
-  type Owner,
-  type Ownership,
-} from "./Recovery.js";
+import { access, allowDiscovery, attempt } from "./Recovery.js";
+import type { Owner, Ownership } from "./Recovery.js";
 import type { ConvexClientError } from "../ConvexClient.js";
 import { authorize } from "./Target.js";
 import * as Platform from "./PlatformClients.js";
@@ -69,12 +64,13 @@ const select = (
       !Redacted.isRedacted(values[name]) ||
       Result.isFailure(Result.try(() => Redacted.value(values[name]))),
   );
-  if (missing.length > 0)
+  if (missing.length > 0) {
     return reason === "unreadable name"
       ? Result.fail(
           UnreadableEnvironmentVariable.make({ variableName: missing[0] }),
         )
       : Result.fail(issue(reason, missing));
+  }
   return Result.succeed(
     Rec.fromEntries(Array.map(names, (name) => [name, values[name]] as const)),
   );
@@ -114,10 +110,11 @@ const editBatch = (
     yield* checkNames(owned);
     yield* select(live, [...new Set([...names, ...owned])], "unreadable name");
     const additions = Array.filter(names, (n) => !owned.includes(n));
-    if (additions.length > 0)
+    if (additions.length > 0) {
       return yield* Result.fail(
         issue("adopt in a separate resource", additions),
       );
+    }
     const originals = yield* select(
       output?.originals ?? {},
       owned,
@@ -135,8 +132,9 @@ const editBatch = (
       const value = Rec.has(variables, name)
         ? variables[name]
         : originals[name];
-      if (Redacted.value(value) !== Redacted.value(live[name]))
+      if (Redacted.value(value) !== Redacted.value(live[name])) {
         changes.push({ name, value });
+      }
     }
     const attributes: EnvironmentVariablesAttributes = {
       url: desired.url,
@@ -173,7 +171,9 @@ export const environment = Effect.gen(function* () {
       );
       const names = output?.ownedNames ?? Rec.keys(olds.variables);
       yield* Effect.fromResult(checkNames(names));
-      if (output === undefined && names.length === 0) return undefined;
+      if (output === undefined && names.length === 0) {
+        return undefined;
+      }
       const live = yield* listed(client, target.url, olds.deployKey, names);
       const attrs = yield* Effect.fromResult(
         observe({ ...olds, url: target.url }, live, output),
@@ -186,14 +186,17 @@ export const environment = Effect.gen(function* () {
       news,
       output,
     }) {
-      if (!isResolved(news)) return;
+      if (!isResolved(news)) {
+        return;
+      }
       const target = yield* Effect.fromResult(
         authorize(news.url, news.deploymentName, news.deployKey, true),
       );
       const names = Rec.keys(news.variables);
       yield* Effect.fromResult(checkNames(names));
-      if (output !== undefined && output.url !== target.url)
+      if (output !== undefined && output.url !== target.url) {
         return yield* EnvironmentTargetChange.make({ url: output.url });
+      }
       if (output !== undefined) {
         const live = yield* listed(client, target.url, news.deployKey, [
           ...names,
@@ -202,7 +205,9 @@ export const environment = Effect.gen(function* () {
         const { changes } = yield* Effect.fromResult(
           editBatch(news, live, output),
         );
-        if (changes.length > 0) return { action: "update" as const };
+        if (changes.length > 0) {
+          return { action: "update" as const };
+        }
       }
     }),
     reconcile: Effect.fn("Convex.EnvironmentVariables.reconcile")(function* ({
@@ -216,8 +221,9 @@ export const environment = Effect.gen(function* () {
       const target = yield* Effect.fromResult(
         authorize(news.url, news.deploymentName, news.deployKey, true),
       );
-      if (output !== undefined && output.url !== target.url)
+      if (output !== undefined && output.url !== target.url) {
         return yield* EnvironmentTargetChange.make({ url: output.url });
+      }
       const names = Rec.keys(news.variables);
       yield* Effect.fromResult(checkNames(names));
       const needsRead =
@@ -245,13 +251,15 @@ export const environment = Effect.gen(function* () {
           (output.ownedNames.length === 0 &&
             Rec.keys(output.originals).length > 0))
       ) {
-        if (output === undefined && !(yield* allowDiscovery(owner)))
+        if (output === undefined && !(yield* allowDiscovery(owner))) {
           return yield* issue("adopt in a separate resource", names);
+        }
         if (
           output !== undefined &&
           Array.some(names, (name) => !Rec.has(output.originals, name))
-        )
+        ) {
           return yield* issue("adopt in a separate resource", names);
+        }
         basis = yield* Effect.fromResult(
           observe({ ...news, url: target.url }, live),
         );
@@ -313,14 +321,18 @@ export const environment = Effect.gen(function* () {
       fqn,
       instanceId,
     }) {
-      if (output.ownedNames.length === 0) return;
+      if (output.ownedNames.length === 0) {
+        return;
+      }
       const target = yield* Effect.fromResult(
         authorize(output.url, undefined, output.deployKey, true),
       );
       const live = yield* absentOK(
         listed(client, target.url, output.deployKey, output.ownedNames),
       );
-      if (live === undefined) return;
+      if (live === undefined) {
+        return;
+      }
       const { changes } = yield* Effect.fromResult(
         editBatch({ ...olds, variables: {} }, live, output),
       );
@@ -361,10 +373,11 @@ export const writer = Effect.gen(function* () {
         if (
           output !== undefined &&
           (news.name !== output.name || target.url !== output.url)
-        )
+        ) {
           return yield* AuthoritativeEnvironmentVariableIdentityChange.make({
             field: news.name !== output.name ? "name" : "url",
           });
+        }
       }
       return { action: "update" as const };
     }),
@@ -382,7 +395,8 @@ export const writer = Effect.gen(function* () {
           desired: { props: { ...news }, attr: undefined },
         };
         if (output !== undefined) {
-          const previousKey = olds?.deployKey ?? journal.row.props?.deployKey;
+          const previousKey: unknown =
+            olds?.deployKey ?? journal.row.props?.deployKey;
           const recovered = yield* Schema.decodeUnknownEffect(
             Schema.Redacted(Schema.String),
           )(previousKey).pipe(
@@ -416,10 +430,11 @@ export const writer = Effect.gen(function* () {
         if (
           output !== undefined &&
           (output.url !== target.url || output.name !== news.name)
-        )
+        ) {
           return yield* AuthoritativeEnvironmentVariableIdentityChange.make({
             field: output.name !== news.name ? "name" : "url",
           });
+        }
         const attr = { ...receipt, url: target.url };
         yield* attempt(owner, before, { props: { ...news }, attr }, () =>
           client.updateEnvironmentVariables(target.url, news.deployKey, [

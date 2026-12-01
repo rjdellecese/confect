@@ -22,14 +22,15 @@ it.effect(
       const url = "https://happy-rabbit-17.convex.cloud";
       const deployment = { name: "happy-rabbit-17", url };
       const cwd = import.meta.dirname;
-      const paths: string[] = [];
-      const privateWrites: string[] = [];
+      const paths: Array<string> = [];
+      const privateWrites: Array<string> = [];
       const fixture = stackFixture({
         fileSystem: Layer.succeed(FileSystem, {
           ...fs,
           writeFileString: (path, data, options) => {
-            if (options?.mode === 0o600 && options.flag === "wx")
+            if (options?.mode === 0o600 && options.flag === "wx") {
               privateWrites.push(path);
+            }
             return fs.writeFileString(path, data, options);
           },
         }),
@@ -42,18 +43,21 @@ it.effect(
             expect(cmd.args).not.toContain("--skip-large-indexes-check");
             for (const arg of cmd.args) {
               expect(typeof arg).toBe("string");
-              if (typeof arg === "string")
+              if (typeof arg === "string") {
                 expect(Str.includes("mock-key-private")(arg)).toBe(false);
+              }
             }
             expect(cmd.args.at(-2)).toBe("--env-file");
             const path = cmd.args.at(-1);
-            if (typeof path !== "string")
+            if (typeof path !== "string") {
               return yield* Effect.die("Missing mock CLI env file");
+            }
             paths.push(path);
             const stat = yield* fs.stat(path);
             expect(privateWrites).toEqual([path]);
-            if (process.platform !== "win32")
+            if (process.platform !== "win32") {
               expect(stat.mode & 0o777).toBe(0o600);
+            }
             const file = yield* fs.readFileString(path);
             expect(file).toBe(`CONVEX_DEPLOY_KEY=${deployKey}\n`);
             return 13;
@@ -98,13 +102,15 @@ it.effect(
               "NODE_OPTIONS",
               "NODE_DEBUG",
               "CONVEX_PROVISION_HOST",
-            ])
+            ]) {
               expect(command.options.env).not.toHaveProperty(denied);
+            }
             const guard = command.args[command.args.indexOf("--cmd") + 1];
             const variable =
               command.args[command.args.indexOf("--cmd-url-env-var-name") + 1];
-            if (typeof guard !== "string" || typeof variable !== "string")
+            if (typeof guard !== "string" || typeof variable !== "string") {
               return yield* Effect.die("Missing pre-push guard");
+            }
             const status = yield* spawner.exitCode(
               ChildProcess.make(guard, {
                 cwd: command.options.cwd,
@@ -115,7 +121,9 @@ it.effect(
                 env: { ...command.options.env, [variable]: actual },
               }),
             );
-            if (status === 0) pushed++;
+            if (status === 0) {
+              pushed++;
+            }
             return status;
           }),
       });

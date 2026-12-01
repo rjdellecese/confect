@@ -145,16 +145,24 @@ function checkedEnvironment<R = never>(
     | PropsInput<EnvironmentVariablesProps>
     | Effect.Effect<PropsInput<EnvironmentVariablesProps>, never, R>,
 ): Effect.Effect<EnvironmentVariables, never, Providers | R>;
-function checkedEnvironment(methods: object): typeof environmentClass;
-function checkedEnvironment<R = never>(
-  id: string | object,
+function checkedEnvironment<
+  const Methods extends { readonly [key: string]: any },
+>(methods: Methods): typeof environmentClass & Methods;
+function checkedEnvironment<
+  Methods extends { readonly [key: string]: any },
+  R = never,
+>(
+  id: string | Methods,
   props?:
     | PropsInput<EnvironmentVariablesProps>
     | Effect.Effect<PropsInput<EnvironmentVariablesProps>, never, R>,
 ) {
-  if (typeof id !== "string") return Object.assign(EnvironmentVariables, id);
-  if (props === undefined)
+  if (typeof id !== "string") {
+    return Object.assign(EnvironmentVariables, id);
+  }
+  if (props === undefined) {
     return Effect.die(UnresolvedEnvironmentVariableNames.make({}));
+  }
   return environmentClass(
     id,
     Effect.gen(function* () {

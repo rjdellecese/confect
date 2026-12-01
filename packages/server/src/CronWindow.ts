@@ -47,9 +47,11 @@ export type CronWindow = { readonly [TypeId]: TypeId } & (
 export const isCronWindow = (u: unknown): u is CronWindow =>
   Predicate.hasProperty(u, TypeId);
 
-const Proto = {
-  [TypeId]: TypeId,
-};
+class CronWindowProto {
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
+}
 
 /**
  * Creates a window that recurs every hour at a minute chosen by Convex.
@@ -59,7 +61,7 @@ const Proto = {
  * @returns An hourly window to pass to `CronJob.make`.
  */
 export const hourly = (): CronWindow =>
-  Object.assign(Object.create(Proto), { _tag: "Hourly" });
+  Object.assign(new CronWindowProto(), { _tag: "Hourly" as const });
 
 /**
  * Creates a window that recurs during the specified UTC hour each day.
@@ -80,8 +82,8 @@ export const hourly = (): CronWindow =>
  * @returns A daily window whose minute is chosen by Convex.
  */
 export const daily = (options: { readonly hourUtc: number }): CronWindow =>
-  Object.assign(Object.create(Proto), {
-    _tag: "Daily",
+  Object.assign(new CronWindowProto(), {
+    _tag: "Daily" as const,
     hourUtc: options.hourUtc,
   });
 
@@ -108,8 +110,8 @@ export const weekly = (options: {
   readonly dayOfWeek: DayOfWeek;
   readonly hourUtc: number;
 }): CronWindow =>
-  Object.assign(Object.create(Proto), {
-    _tag: "Weekly",
+  Object.assign(new CronWindowProto(), {
+    _tag: "Weekly" as const,
     dayOfWeek: options.dayOfWeek,
     hourUtc: options.hourUtc,
   });
@@ -143,8 +145,8 @@ export const monthly = (options: {
   readonly day: number;
   readonly hourUtc: number;
 }): CronWindow =>
-  Object.assign(Object.create(Proto), {
-    _tag: "Monthly",
+  Object.assign(new CronWindowProto(), {
+    _tag: "Monthly" as const,
     day: options.day,
     hourUtc: options.hourUtc,
   });

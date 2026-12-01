@@ -19,7 +19,7 @@ it.effect(
   "never reissues or revokes a one-time credential after losing the create response",
   () =>
     Effect.gen(function* () {
-      const keys: Api.DeployKey[] = [];
+      const keys: Array<Api.DeployKey> = [];
       let creates = 0,
         revokes = 0;
       const fixture = stackFixture({
@@ -72,12 +72,14 @@ it.effect(
           updateEnvironmentVariables: (_url, _key, changes) =>
             Effect.gen(function* () {
               for (const change of changes) {
-                if (change.value == null) delete live[change.name];
-                else
+                if (change.value === null || change.value === undefined) {
+                  delete live[change.name];
+                } else {
                   live[change.name] =
                     typeof change.value === "string"
                       ? Redacted.make(change.value)
                       : change.value;
+                }
               }
               if (lose) {
                 lose = false;
@@ -107,7 +109,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       let deletes = 0;
-      const projects: Api.Project[] = [];
+      const projects: Array<Api.Project> = [];
       const fixture = stackFixture({
         client: Layer.mock(Api.ConvexClient)({
           listProjects: () => Effect.succeed(projects),
@@ -145,11 +147,14 @@ it.effect(
     }),
 );
 
+const teamProject = (logicalId: string) =>
+  Convex.Project(logicalId, { teamId: 7 });
+
 it.effect(
   "keeps generated names distinct when a logical ID is reused after renaming",
   () =>
     Effect.gen(function* () {
-      const projects: Api.Project[] = [];
+      const projects: Array<Api.Project> = [];
       const fixture = stackFixture({
         client: Layer.mock(Api.ConvexClient)({
           listProjects: () => Effect.succeed(projects),
@@ -169,13 +174,12 @@ it.effect(
             }),
         }),
       });
-      const p = (logicalId: string) => Convex.Project(logicalId, { teamId: 7 });
-      yield* fixture.deploy(p("Old").pipe(Effect.asVoid));
+      yield* fixture.deploy(teamProject("Old").pipe(Effect.asVoid));
       const original = projects[0].name;
       yield* fixture.deploy(
         Effect.gen(function* () {
-          yield* p("New").pipe(Rename.renamedFrom("Old"));
-          yield* p("Old");
+          yield* teamProject("New").pipe(Rename.renamedFrom("Old"));
+          yield* teamProject("Old");
         }),
       );
       expect(projects).toHaveLength(2);
@@ -219,6 +223,21 @@ it.effect(
     }),
 );
 
+const authoritativeWriter = (name: string) =>
+  Convex.AuthoritativeEnvironmentVariable("W", {
+    deployment,
+    deployKey: key,
+    name,
+    value: "initial",
+  }).pipe(RemovalPolicy.destroy());
+
+const borrowedVariables = (origin: string) =>
+  Convex.EnvironmentVariables("E", {
+    url: origin,
+    deployKey: key,
+    variables: { A: "new" },
+  }).pipe(adopt());
+
 it.effect("identity changes cannot replace or delete a managed value", () =>
   Effect.gen(function* () {
     let writes = 0;
@@ -231,29 +250,18 @@ it.effect("identity changes cannot replace or delete a managed value", () =>
         }),
     });
     const fixture = stackFixture({ client });
-    const writer = (name: string) =>
-      Convex.AuthoritativeEnvironmentVariable("W", {
-        deployment,
-        deployKey: key,
-        name,
-        value: "initial",
-      }).pipe(RemovalPolicy.destroy());
-    yield* fixture.deploy(writer("A").pipe(Effect.asVoid));
+    yield* fixture.deploy(authoritativeWriter("A").pipe(Effect.asVoid));
     const refused = yield* failureOf(
-      fixture.deploy(writer("B").pipe(Effect.asVoid)),
+      fixture.deploy(authoritativeWriter("B").pipe(Effect.asVoid)),
     );
     expect(refused).toContain("AuthoritativeEnvironmentVariableIdentityChange");
     expect(writes).toBe(1);
-    const borrowed = (origin: string) =>
-      Convex.EnvironmentVariables("E", {
-        url: origin,
-        deployKey: key,
-        variables: { A: "new" },
-      }).pipe(adopt());
-    yield* fixture.deploy(borrowed(url).pipe(Effect.asVoid));
+    yield* fixture.deploy(borrowedVariables(url).pipe(Effect.asVoid));
     const before = writes;
     const moved = yield* failureOf(
-      fixture.plan(borrowed("https://lemon-12.eu-west-1.convex.cloud")),
+      fixture.plan(
+        borrowedVariables("https://lemon-12.eu-west-1.convex.cloud"),
+      ),
     );
     expect(moved).toContain("EnvironmentTargetChange");
     expect(writes).toBe(before);

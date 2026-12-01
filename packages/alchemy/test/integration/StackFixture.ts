@@ -9,9 +9,11 @@ import { apply } from "alchemy/Apply";
 import { provideFreshArtifactStore } from "alchemy/Artifacts";
 import * as Drift from "alchemy/Drift";
 import * as Plan from "alchemy/Plan";
-import { Stack, type StackServices } from "alchemy/Stack";
+import { Stack } from "alchemy/Stack";
+import type { StackServices } from "alchemy/Stack";
 import { Stage } from "alchemy/Stage";
-import { inMemoryState, type ResourceState, type State } from "alchemy/State";
+import { inMemoryState } from "alchemy/State";
+import type { ResourceState, State } from "alchemy/State";
 import type * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
@@ -60,17 +62,17 @@ export const stackFixture = (
     Layer.succeed(
       FetchHttpClient.Fetch,
       mockFetch((input, init) => {
-        if (options.fetch === undefined)
+        if (options.fetch === undefined) {
           return Promise.reject(new Error("Unexpected HTTP request in test"));
-        return options
-          .fetch(input instanceof Request ? input : new Request(input, init))
-          .pipe(Effect.runPromise);
+        }
+        return options.fetch(new Request(input, init)).pipe(Effect.runPromise);
       }),
     ),
     Layer.mock(ChildProcessSpawner)({
       exitCode: (command) => {
-        if (command._tag !== "StandardCommand" || options.run === undefined)
+        if (command._tag !== "StandardCommand" || options.run === undefined) {
           return Effect.die("Unexpected child process in test");
+        }
         return options.run(command).pipe(Effect.map(ExitCode));
       },
     }),
