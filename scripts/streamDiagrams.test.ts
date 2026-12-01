@@ -44,8 +44,9 @@ it.effect(
       expect(Str.startsWith("intro\n")(full)).toBe(true);
       expect(Str.endsWith("\noutro")(full)).toBe(true);
       expect(full).not.toContain("stale");
-      for (const diagram of Record.values(diagrams))
+      for (const diagram of Record.values(diagrams)) {
         expect(full).toContain(diagram);
+      }
     }),
 );
 

@@ -8,6 +8,8 @@ import type {
 } from "convex-test";
 import { convexTest } from "convex-test";
 import type {
+  FunctionReference,
+  FunctionVisibility,
   GenericMutationCtx,
   GenericSchema,
   SchemaDefinition,
@@ -271,9 +273,12 @@ class TestConfectImplWithoutIdentity<
   > =>
     Ref.runWithCodec(
       queryRef,
-      (args[0] ?? {}) as Ref.Args<QueryRef>,
+      Ref.argsOrEmpty<QueryRef>(args),
       (functionReference, encodedArgs) =>
-        this.testConvex.query(functionReference as any, encodedArgs),
+        this.testConvex.query<FunctionReference<"query", FunctionVisibility>>(
+          functionReference,
+          encodedArgs,
+        ),
     );
 
   readonly mutation = <MutationRef extends Ref.AnyMutation>(
@@ -285,9 +290,11 @@ class TestConfectImplWithoutIdentity<
   > =>
     Ref.runWithCodec(
       mutationRef,
-      (args[0] ?? {}) as Ref.Args<MutationRef>,
+      Ref.argsOrEmpty<MutationRef>(args),
       (functionReference, encodedArgs) =>
-        this.testConvex.mutation(functionReference as any, encodedArgs),
+        this.testConvex.mutation<
+          FunctionReference<"mutation", FunctionVisibility>
+        >(functionReference, encodedArgs),
     );
 
   readonly action = <ActionRef extends Ref.AnyAction>(
@@ -299,19 +306,27 @@ class TestConfectImplWithoutIdentity<
   > =>
     Ref.runWithCodec(
       actionRef,
-      (args[0] ?? {}) as Ref.Args<ActionRef>,
+      Ref.argsOrEmpty<ActionRef>(args),
       (functionReference, encodedArgs) =>
-        this.testConvex.action(functionReference as any, encodedArgs),
+        this.testConvex.action<FunctionReference<"action", FunctionVisibility>>(
+          functionReference,
+          encodedArgs,
+        ),
     );
 
-  readonly run: TestConfectWithoutIdentity<DatabaseSchema_>["run"] = (<
-    A,
-    B extends Value,
-    E,
-  >(
+  readonly run = this.runHandler.bind(this);
+
+  private runHandler<E>(
+    handler: Effect.Effect<void, E, Handler.MutationServices<DatabaseSchema_>>,
+  ): Effect.Effect<void>;
+  private runHandler<A, B extends Value, E>(
+    handler: Effect.Effect<A, E, Handler.MutationServices<DatabaseSchema_>>,
+    returns: Schema.Codec<A, B>,
+  ): Effect.Effect<A, Schema.SchemaError>;
+  private runHandler<A, B extends Value, E>(
     handler: Effect.Effect<A, E, Handler.MutationServices<DatabaseSchema_>>,
     returns?: Schema.Codec<A, B>,
-  ): Effect.Effect<void> | Effect.Effect<A, Schema.SchemaError> => {
+  ): Effect.Effect<void> | Effect.Effect<A, Schema.SchemaError> {
     const makeMutationLayer = (
       mutationCtx: GenericMutationCtx<
         DataModel.ToConvexDataModel<
@@ -346,7 +361,7 @@ class TestConfectImplWithoutIdentity<
             ),
           ),
         ).pipe(Effect.andThen(Schema.decodeEffect(returns)));
-  }) as TestConfectWithoutIdentity<DatabaseSchema_>["run"];
+  }
 
   readonly fetch = <PathQueryFragment extends string>(
     pathQueryFragment: PathQueryFragment,
@@ -383,6 +398,7 @@ class TestConfectImpl<
       testConvex,
       targetArgs,
     );
+    this.run = this.testConfectImplWithoutIdentity.run;
   }
 
   readonly withIdentity = (userIdentity: Partial<UserIdentity>) =>
@@ -415,14 +431,7 @@ class TestConfectImpl<
     ...args: Ref.OptionalArgs<ActionRef>
   ) => this.testConfectImplWithoutIdentity.action(actionRef, ...args);
 
-  readonly run: TestConfect<DatabaseSchema_>["run"] = ((
-    handler: any,
-    returns?: any,
-  ) =>
-    this.testConfectImplWithoutIdentity.run(
-      handler,
-      returns,
-    )) as TestConfect<DatabaseSchema_>["run"];
+  readonly run: TestConfect<DatabaseSchema_>["run"];
 
   readonly fetch = <PathQueryFragment extends string>(
     pathQueryFragment: PathQueryFragment,
@@ -482,7 +491,7 @@ export const layer = <
     Record<DatabaseSchema.TableNames<DatabaseSchema_>, GenericSchema[string]>,
     true
   >,
-  modules: Record<string, () => Promise<any>>,
+  modules: NonNullable<Parameters<typeof convexTest>[0]["modules"]>,
   ...targetArgs: DatabaseSchema.TargetArgs<DatabaseSchema_["target"]>
 ): Layer.Layer<TestConfect<DatabaseSchema_>> =>
   Layer.sync(
@@ -490,6 +499,7 @@ export const layer = <
     () =>
       new TestConfectImpl<DatabaseSchema_>(
         tableNames,
+        // oxlint-disable-next-line typescript/no-unsafe-argument -- The generated deployment schema retains table names, not field or index types. The public layer pairs it with its Confect schema to restore the mutation context's data model.
         convexTest(convexSchemaDefinition, modules) as any,
         targetArgs,
       ),

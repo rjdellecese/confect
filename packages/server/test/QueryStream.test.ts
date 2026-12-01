@@ -292,18 +292,18 @@ describe("QueryStream key layouts", () => {
   );
 
   it("requires the constructor layout to witness its declared visible labels", () => {
-    expect(
-      new QueryStream.QueryStream<
+    type RequiredLayout = ConstructorParameters<
+      typeof QueryStream.QueryStream<
         string,
         QueryStreamKeyLabels.QueryStreamKeyLabels<["_id"]>,
         "asc"
-      >(
-        "asc",
-        // @ts-expect-error An implicit ID is absent from the visible labels.
-        Result.getOrThrowWith(QueryStreamKeyLayout.fromIndex([]), identity),
-        Stream.empty,
-      ),
-    ).toBeInstanceOf(QueryStream.QueryStream);
+      >
+    >[1];
+    const implicitId = Result.getOrThrowWith(
+      QueryStreamKeyLayout.fromIndex([]),
+      identity,
+    );
+    expectTypeOf(implicitId).not.toExtend<RequiredLayout>();
   });
 });
 
@@ -377,7 +377,7 @@ describe.each(["asc", "desc"] as const)(
             : undefined;
           const result = yield* QueryStream.paginate(source, {
             cursor,
-            ...(endCursor === undefined ? {} : { endCursor }),
+            ...(endCursor !== undefined && { endCursor }),
             numItems: 10,
           });
 

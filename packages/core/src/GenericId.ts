@@ -117,7 +117,7 @@ export type Rebase<
           | URL
           | ArrayBuffer
           | RegExp
-          | ((...args: never[]) => unknown)
+          | ((...args: Array<never>) => any)
       ? A
       : A extends Map<infer Key, infer Value>
         ? Map<Rebase<Key, From, To>, Rebase<Value, From, To>>
@@ -139,6 +139,21 @@ export type Rebase<
                     }
                   : A;
 
+const keywords = {
+  Null: SchemaAST.Null,
+  Undefined: SchemaAST.Undefined,
+  Void: SchemaAST.Void,
+  Never: SchemaAST.Never,
+  Unknown: SchemaAST.Unknown,
+  Any: SchemaAST.Any,
+  String: SchemaAST.String,
+  Number: SchemaAST.Number,
+  Boolean: SchemaAST.Boolean,
+  BigInt: SchemaAST.BigInt,
+  Symbol: SchemaAST.Symbol,
+  ObjectKeyword: SchemaAST.ObjectKeyword,
+};
+
 /**
  * Rebinds scope annotations on both sides of a codec while retaining its
  * transformations, checks, optional fields, and declaration parsers. Use
@@ -159,7 +174,24 @@ export const rebase = <
   Rebase<Schema_["Encoded"], From, To>
 > => {
   const visit = memoize((ast: SchemaAST.AST): SchemaAST.AST => {
-    const next = Match.value(ast).pipe(
+    const ownScope = scope(ast);
+    const annotations =
+      Option.isSome(tableName(ast)) &&
+      (ownScope === from || String.startsWith(`${from}/instance:`)(ownScope))
+        ? {
+            ...ast.annotations,
+            [ConvexIdScope]: to + String.slice(from.length)(ownScope),
+          }
+        : ast.annotations;
+    const encoding =
+      ast.encoding === undefined
+        ? undefined
+        : Array.map(
+            ast.encoding,
+            (link) => new SchemaAST.Link(visit(link.to), link.transformation),
+          );
+    const unchanged = annotations === ast.annotations && encoding === undefined;
+    return Match.value(ast).pipe(
       Match.tag(
         "Objects",
         (objects) =>
@@ -180,9 +212,9 @@ export const rebase = <
                   visit(index.type),
                 ),
             ),
-            objects.annotations,
+            annotations,
             objects.checks,
-            undefined,
+            encoding,
             objects.context,
             objects.encodingChecks,
           ),
@@ -194,9 +226,9 @@ export const rebase = <
             arrays.isMutable,
             Array.map(arrays.elements, visit),
             Array.map(arrays.rest, visit),
-            arrays.annotations,
+            annotations,
             arrays.checks,
-            undefined,
+            encoding,
             arrays.context,
             arrays.encodingChecks,
           ),
@@ -207,9 +239,9 @@ export const rebase = <
           new SchemaAST.Union(
             Array.map(union.types, visit),
             union.options,
-            union.annotations,
+            annotations,
             union.checks,
-            undefined,
+            encoding,
             union.context,
             union.encodingChecks,
           ),
@@ -219,9 +251,9 @@ export const rebase = <
         (suspend) =>
           new SchemaAST.Suspend(
             () => visit(suspend.thunk()),
-            suspend.annotations,
+            annotations,
             suspend.checks,
-            undefined,
+            encoding,
             suspend.context,
           ),
       ),
@@ -231,9 +263,9 @@ export const rebase = <
           new SchemaAST.Declaration(
             Array.map(declaration.typeParameters, visit),
             declaration.run,
-            declaration.annotations,
+            annotations,
             declaration.checks,
-            undefined,
+            encoding,
             declaration.context,
             declaration.encodingChecks,
             declaration.encodingRun,
@@ -251,48 +283,63 @@ export const rebase = <
         "Boolean",
         "BigInt",
         "Symbol",
-        "Literal",
-        "UniqueSymbol",
         "ObjectKeyword",
-        "Enum",
-        "TemplateLiteral",
-        (leaf) => leaf,
+        (keyword) =>
+          unchanged
+            ? keyword
+            : new keywords[keyword._tag](
+                annotations,
+                keyword.checks,
+                encoding,
+                keyword.context,
+              ),
+      ),
+      Match.tag("Literal", (literal) =>
+        unchanged
+          ? literal
+          : new SchemaAST.Literal(
+              literal.literal,
+              annotations,
+              literal.checks,
+              encoding,
+              literal.context,
+            ),
+      ),
+      Match.tag("UniqueSymbol", (symbol) =>
+        unchanged
+          ? symbol
+          : new SchemaAST.UniqueSymbol(
+              symbol.symbol,
+              annotations,
+              symbol.checks,
+              encoding,
+              symbol.context,
+            ),
+      ),
+      Match.tag("Enum", (enums) =>
+        unchanged
+          ? enums
+          : new SchemaAST.Enum(
+              enums.enums,
+              annotations,
+              enums.checks,
+              encoding,
+              enums.context,
+            ),
+      ),
+      Match.tag("TemplateLiteral", (template) =>
+        unchanged
+          ? template
+          : new SchemaAST.TemplateLiteral(
+              template.parts,
+              annotations,
+              template.checks,
+              encoding,
+              template.context,
+            ),
       ),
       Match.exhaustive,
     );
-    const ownScope = scope(ast);
-    const scoped =
-      Option.isSome(tableName(ast)) &&
-      (ownScope === from || String.startsWith(`${from}/instance:`)(ownScope))
-        ? (Object.create(Object.getPrototypeOf(next), {
-            ...Object.getOwnPropertyDescriptors(next),
-            annotations: {
-              value: {
-                ...next.annotations,
-                [ConvexIdScope]: to + String.slice(from.length)(ownScope),
-              },
-              enumerable: true,
-              configurable: true,
-              writable: true,
-            },
-          }) as SchemaAST.AST)
-        : next;
-    if (ast.encoding === undefined) return scoped;
-    // Effect's replaceEncoding helper is internal and omitted from its published
-    // declarations. Preserve AST prototypes and descriptors at this boundary;
-    // spreading the node itself would lose its class behavior.
-    return Object.create(Object.getPrototypeOf(scoped), {
-      ...Object.getOwnPropertyDescriptors(scoped),
-      encoding: {
-        value: Array.map(
-          ast.encoding,
-          (link) => new SchemaAST.Link(visit(link.to), link.transformation),
-        ),
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      },
-    }) as SchemaAST.AST;
   });
   return Schema.make(visit(schema.ast));
 };
@@ -302,8 +349,11 @@ export const rebase = <
  */
 export const tableName = <TableName extends string>(
   ast: SchemaAST.AST,
-): Option.Option<TableName> =>
-  Option.fromNullishOr(
-    (ast.annotations?.[ConvexId] as TableName | undefined) ??
-      SchemaAST.resolveAt<TableName>(ConvexId)(ast),
-  );
+): Option.Option<TableName> => {
+  const name =
+    ast.annotations?.[ConvexId] ?? SchemaAST.resolveAt<unknown>(ConvexId)(ast);
+  if (typeof name !== "string") {
+    return Option.none();
+  }
+  return Option.some(name as TableName);
+};

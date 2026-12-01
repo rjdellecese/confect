@@ -115,6 +115,6 @@ export class StorageWriter extends Context.Service<
   ) =>
     Layer.succeed(
       this.forScope<Scope>(),
-      make(storageWriter) as unknown as Service<Scope>,
+      make(storageWriter) as Service<Scope>,
     );
 }

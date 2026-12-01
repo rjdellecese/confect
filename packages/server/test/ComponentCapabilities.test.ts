@@ -35,6 +35,7 @@ import type {
   GenericMutationCtx,
 } from "convex/server";
 import { makeFunctionReference } from "convex/server";
+import { CommitTsPlaceholder } from "convex/values";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -64,6 +65,14 @@ const group = GroupSpec.make().addFunction(
     returns: () => Schema.Null,
   }),
 );
+
+const unexpected = (): never =>
+  expect.unreachable("Unexpected Convex context call");
+const unexpectedReader = {
+  get: unexpected,
+  query: unexpected,
+  normalizeId: unexpected,
+};
 
 describe("component capabilities", () => {
   it("requires a known app target for application capabilities", () => {
@@ -163,13 +172,15 @@ describe("component capabilities", () => {
     });
     // @ts-expect-error An unscoped raw app context cannot bypass component capabilities.
     builder.make(group, "create", () => rawApp);
-    builder.make(group, "create", () => Effect.succeed(null));
     const appScheduler = Effect.gen(function* () {
       yield* Scheduler.Scheduler;
       return null;
     });
     // @ts-expect-error A component cannot acquire root-scoped scheduled-function IDs.
     builder.make(group, "create", () => appScheduler);
+    expectTypeOf(
+      builder.make(group, "create", () => Effect.succeed(null)),
+    ).toEqualTypeOf<Layer.Layer<FunctionImpl.FunctionImpl<"create">>>();
   });
 
   it("scopes database and raw-context IDs", () => {
@@ -194,7 +205,9 @@ describe("component capabilities", () => {
       const scheduled = yield* Effect.promise(() =>
         raw.scheduler.runAfter(
           100,
-          makeFunctionReference<"mutation", {}>("counter:tick"),
+          makeFunctionReference<"mutation", Record<never, never>>(
+            "counter:tick",
+          ),
           {},
         ),
       );
@@ -238,18 +251,23 @@ describe("component capabilities", () => {
     );
     // @ts-expect-error Component HTTP handlers also cannot require application Auth.
     HttpRouter.forSchema<Database>(databaseSchema.target)(routes);
-    HttpRouter.forSchema<Database>(databaseSchema.target)(
-      Router.add("GET", "/", HttpServerResponse.text("OK")),
-    );
+    expect(
+      HttpRouter.forSchema<Database>(databaseSchema.target)(
+        Router.add("GET", "/", HttpServerResponse.text("OK")),
+      ).lookup("/", "GET"),
+    ).not.toBeNull();
   });
 
   it.effect(
     "omits authentication from the runtime layer and raw context",
     () => {
       // Only ctx construction is faked here; no database or storage method is called.
-      const ctx = {
-        auth: {},
+      const ctx: GenericMutationCtx<Model> = {
+        auth: { getUserIdentity: unexpected, signJwt: unexpected },
         meta: {
+          getFunctionMetadata: unexpected,
+          getTransactionMetrics: unexpected,
+          getDeploymentMetadata: unexpected,
           getSnapshotTs: () => 1n,
           getRequestMetadata: () =>
             Promise.resolve({
@@ -260,12 +278,31 @@ describe("component capabilities", () => {
               authToken: "fixture",
             }),
         },
-        db: {},
-        scheduler: {},
-        storage: {},
-        runQuery: () => Promise.resolve(null),
-        runMutation: () => Promise.resolve(null),
-      } as unknown as GenericMutationCtx<Model>;
+        db: {
+          ...unexpectedReader,
+          system: unexpectedReader,
+          insert: unexpected,
+          patch: unexpected,
+          replace: unexpected,
+          delete: unexpected,
+          vars: { commitTs: new CommitTsPlaceholder() },
+        },
+        scheduler: {
+          runAfter: unexpected,
+          runAt: unexpected,
+          cancel: unexpected,
+        },
+        storage: {
+          getUrl: unexpected,
+          getMetadata: unexpected,
+          generateUploadUrl: unexpected,
+          delete: unexpected,
+          get: unexpected,
+          store: unexpected,
+        },
+        runQuery: unexpected,
+        runMutation: unexpected,
+      };
       return Effect.gen(function* () {
         expectTypeOf<[["users"], typeof ctx]>().not.toExtend<
           Parameters<typeof RegisteredConvexFunction.mutationLayer<Database>>

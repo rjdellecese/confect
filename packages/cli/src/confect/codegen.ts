@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import { Spec } from "@confect/core";
 import * as Command from "effect/cli/Command";
 import * as FileSystem from "effect/FileSystem";
@@ -29,9 +30,8 @@ import {
   registeredFunctionsRelativePath,
   validateAllImpls,
   withImplFiles,
-  type LeafModule,
-  type LoadedLeafModule,
 } from "../LeafModule";
+import type { LeafModule, LoadedLeafModule } from "../LeafModule";
 import {
   logFileAdded,
   logFileModified,
@@ -181,7 +181,9 @@ const runCodegen = Effect.gen(function* () {
     ],
     { concurrency: "unbounded" },
   );
-  if (!switchingTarget) yield* generateComponents;
+  if (!switchingTarget) {
+    yield* generateComponents;
+  }
   yield* validateAllImpls(leaves);
   yield* generateGroupRegisteredFunctions(leaves);
   yield* removeObsoleteRegisteredFunctions(leaves);
@@ -481,7 +483,9 @@ const getGeneratedSpecPath = Effect.gen(function* () {
 const loadGeneratedSpec = Effect.gen(function* () {
   const specPath = yield* getGeneratedSpecPath;
   const { module: specModule } = yield* Bundler.bundle(specPath);
-  const spec = specModule.default;
+  const spec = Predicate.hasProperty(specModule, "default")
+    ? specModule.default
+    : undefined;
 
   if (!Spec.isSpec(spec)) {
     return yield* Effect.die(
@@ -948,11 +952,12 @@ const logGenerated = (effect: typeof generateHttp) =>
         onNone: () => Effect.void,
         onSome: ({ change, convexFilePath }) =>
           Match.value(change).pipe(
-            Match.when("Added", () => logFileAdded(convexFilePath)),
-            Match.when("Modified", () => logFileModified(convexFilePath)),
-            Match.when("Removed", () => logFileRemoved(convexFilePath)),
-            Match.when("Unchanged", () => Effect.void),
-            Match.exhaustive,
+            Match.literalsExhaustive({
+              Added: () => logFileAdded(convexFilePath),
+              Modified: () => logFileModified(convexFilePath),
+              Removed: () => logFileRemoved(convexFilePath),
+              Unchanged: () => Effect.void,
+            }),
           ),
       }),
     ),

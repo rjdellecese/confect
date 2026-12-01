@@ -1,11 +1,13 @@
 import {
-  type HttpRouter as ConvexHttpRouter,
   httpActionGeneric,
   httpRouter,
   ROUTABLE_HTTP_METHODS,
-  type RouteSpecWithPathPrefix,
-  type GenericActionCtx,
-  type GenericDataModel,
+} from "convex/server";
+import type {
+  GenericActionCtx,
+  GenericDataModel,
+  HttpRouter as ConvexHttpRouter,
+  RouteSpecWithPathPrefix,
 } from "convex/server";
 import * as Array from "effect/Array";
 import * as Config from "effect/Config";
@@ -236,13 +238,10 @@ const makeWithLayer = <Services_, DataModel_ extends GenericDataModel>(
   const httpAction = httpActionGeneric((ctx, request): Promise<Response> => {
     // The ctx-backed service layers are all synchronous and finalizer-free,
     // so the scope can close as soon as the context is built.
-    // Convex's HTTP registration erases the data model. The generated schema type
-    // restores it; this does not change the runtime context or services.
-    const services = layer(ctx as unknown as GenericActionCtx<DataModel_>).pipe(
-      Layer.build,
-      Effect.scoped,
-      Effect.runSync,
-    );
+    const services = layer(
+      // oxlint-disable-next-line quality/no-chained-type-assertions -- Convex erases the data model in httpActionGeneric. The generated router binds that deployment's schema to the per-request context for typed vector search.
+      ctx as unknown as GenericActionCtx<DataModel_>,
+    ).pipe(Layer.build, Effect.scoped, Effect.runSync);
     return handler(
       request,
       Context.add(services, Console.Console, globalThis.console),

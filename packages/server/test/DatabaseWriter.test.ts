@@ -87,13 +87,15 @@ it("accepts only documents and IDs for the selected application handle", () => {
     // @ts-expect-error System tables are read-only even with an untyped native writer.
     DatabaseWriter.make(untyped).table(Table._storage);
     // @ts-expect-error The writer accepts decoded values.
-    expectTypeOf(writer.table(notes).insert({ score: "42" }));
+    expectTypeOf(writer.table(notes).insert({ score: "42" })).toBeObject();
     // @ts-expect-error The selected table may be users.
-    expectTypeOf(writer.table(selected).insert({ score: 42 }));
+    expectTypeOf(writer.table(selected).insert({ score: 42 })).toBeObject();
     // @ts-expect-error The ID may not belong to the selected table.
-    expectTypeOf(writer.table(selected).delete(noteId));
-    // @ts-expect-error A note ID cannot replace a user.
-    expectTypeOf(writer.table(users).replace(noteId, { name: "Ada" }));
+    expectTypeOf(writer.table(selected).delete(noteId)).toBeObject();
+    expectTypeOf(
+      // @ts-expect-error A note ID cannot replace a user.
+      writer.table(users).replace(noteId, { name: "Ada" }),
+    ).toBeObject();
   };
   expectTypeOf(check).toBeFunction();
 });
@@ -134,7 +136,7 @@ it("preserves component IDs through native and generated writers", () => {
       typeof inserted
     >();
     // @ts-expect-error An app ID cannot modify a component document.
-    expectTypeOf(scoped.table(notes).delete(appId));
+    expectTypeOf(scoped.table(notes).delete(appId)).toBeObject();
     // @ts-expect-error A native adapter defaults to the app namespace.
     DatabaseWriter.make(native).table(notes);
     // @ts-expect-error A component layer must supply its scope.

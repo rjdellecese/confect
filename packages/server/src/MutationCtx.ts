@@ -80,6 +80,6 @@ export const layer = <
       : {
           ...componentCtx,
           meta: RequestMetadata.forScope(ctx.meta, scope),
-        }) as unknown as Context.Service.Shape<typeof tag>,
+        }) as Context.Service.Shape<typeof tag>,
   );
 };

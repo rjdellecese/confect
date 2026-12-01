@@ -26,28 +26,81 @@ import * as Convex from "convex/server";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { CommitTsPlaceholder } from "convex/values";
 import { vi } from "vitest";
+import { convexDeploymentExport } from "./convexDeploymentExport";
 
 afterEach(() => vi.restoreAllMocks());
+
+const handler = () => Effect.succeed("ok");
+const forwardedHandler = () => Promise.resolve("forwarded");
+const unexpected = (): never =>
+  expect.unreachable("Unexpected Convex context call");
+const unexpectedReader = {
+  get: unexpected,
+  query: unexpected,
+  normalizeId: unexpected,
+};
+const mutationCtx = <
+  ConvexDataModel extends Convex.GenericDataModel,
+>(): Convex.GenericMutationCtx<ConvexDataModel> => ({
+  db: {
+    ...unexpectedReader,
+    system: unexpectedReader,
+    insert: unexpected,
+    patch: unexpected,
+    replace: unexpected,
+    delete: unexpected,
+    vars: { commitTs: new CommitTsPlaceholder() },
+  },
+  auth: { getUserIdentity: unexpected, signJwt: unexpected },
+  storage: {
+    getUrl: unexpected,
+    getMetadata: unexpected,
+    generateUploadUrl: unexpected,
+    delete: unexpected,
+    get: unexpected,
+    store: unexpected,
+  },
+  scheduler: { runAfter: unexpected, runAt: unexpected, cancel: unexpected },
+  runQuery: unexpected,
+  runMutation: unexpected,
+  meta: {
+    getFunctionMetadata: unexpected,
+    getTransactionMetrics: unexpected,
+    getDeploymentMetadata: unexpected,
+    getSnapshotTs: unexpected,
+    getRequestMetadata: unexpected,
+  },
+});
+const appMutationLayer = (
+  ctx: Convex.GenericMutationCtx<Record<never, never>>,
+) => RegisteredConvexFunction.mutationLayer([], ctx);
 
 vi.mock("convex/server", (importOriginal) =>
   importOriginal<typeof Convex>().then((original) => ({
     ...original,
-    queryGeneric: vi.fn(original.queryGeneric),
-    internalQueryGeneric: vi.fn(original.internalQueryGeneric),
-    mutationGeneric: vi.fn(original.mutationGeneric),
-    internalMutationGeneric: vi.fn(original.internalMutationGeneric),
-    actionGeneric: vi.fn(original.actionGeneric),
-    internalActionGeneric: vi.fn(original.internalActionGeneric),
+    queryGeneric: vi.fn<typeof original.queryGeneric>(original.queryGeneric),
+    internalQueryGeneric: vi.fn<typeof original.internalQueryGeneric>(
+      original.internalQueryGeneric,
+    ),
+    mutationGeneric: vi.fn<typeof original.mutationGeneric>(
+      original.mutationGeneric,
+    ),
+    internalMutationGeneric: vi.fn<typeof original.internalMutationGeneric>(
+      original.internalMutationGeneric,
+    ),
+    actionGeneric: vi.fn<typeof original.actionGeneric>(original.actionGeneric),
+    internalActionGeneric: vi.fn<typeof original.internalActionGeneric>(
+      original.internalActionGeneric,
+    ),
   })),
 );
 
 describe("make", () => {
   it("provides application services when no mutation target is specified", () => {
-    const app = (ctx: Convex.GenericMutationCtx<{}>) =>
-      RegisteredConvexFunction.mutationLayer([], ctx);
     expectTypeOf<MutationAuth>().toExtend<
-      Layer.Success<ReturnType<typeof app>>
+      Layer.Success<ReturnType<typeof appMutationLayer>>
     >();
   });
 
@@ -68,7 +121,7 @@ describe("make", () => {
     expect(() =>
       RegisteredConvexFunction.mutationLayer(
         [],
-        {} as Convex.GenericMutationCtx<{}>,
+        mutationCtx<Record<never, never>>(),
         target,
       ),
     ).toThrow(DatabaseSchema.InvalidDatabaseTargetError);
@@ -80,18 +133,17 @@ describe("make", () => {
       const scope = IdScope.component("mutation-storage");
       const schema = DatabaseSchema.make({}, { kind: "component", scope });
       const blob = new Blob(["component mutation"]);
-      const store = vi.fn(() => Promise.resolve("storage-id"));
-      const get = vi.fn(() => Promise.resolve(blob));
-      const ctx = {
-        auth: {},
-        db: {},
-        scheduler: {},
-        storage: { store, get },
-        runQuery: () => Promise.resolve(null),
-        runMutation: () => Promise.resolve(null),
-      } as unknown as Convex.GenericMutationCtx<
-        DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schema>>
-      >;
+      const store = vi
+        .fn<Convex.StorageWriter["store"]>()
+        .mockResolvedValue(GenericId("_storage").make("storage-id"));
+      const get = vi.fn<Convex.StorageWriter["get"]>().mockResolvedValue(blob);
+      const native =
+        mutationCtx<
+          DataModel.ToConvexDataModel<
+            DataModel.FromDatabaseSchema<typeof schema>
+          >
+        >();
+      const ctx = { ...native, storage: { ...native.storage, store, get } };
       return Effect.gen(function* () {
         const services = yield* Layer.build(
           RegisteredConvexFunction.mutationLayer<typeof schema>(
@@ -147,13 +199,13 @@ describe("make", () => {
     const registered = RegisteredConvexFunction.make([], item, [], {
       kind: "component",
       scope,
-    }) as unknown as { exportArgs: () => string; exportReturns: () => string };
+    });
     expect(compileArgs).not.toHaveBeenCalled();
     expect(compileReturns).not.toHaveBeenCalled();
     expect(
       Result.getOrThrow(
         Schema.decodeResult(Schema.fromJsonString(Schema.Unknown))(
-          registered.exportArgs(),
+          convexDeploymentExport(registered, "exportArgs"),
         ),
       ),
     ).toEqual({
@@ -166,15 +218,15 @@ describe("make", () => {
     expect(
       Result.getOrThrow(
         Schema.decodeResult(Schema.fromJsonString(Schema.Unknown))(
-          registered.exportReturns(),
+          convexDeploymentExport(registered, "exportReturns"),
         ),
       ),
     ).toEqual({
       type: "id",
       tableName: "items",
     });
-    registered.exportArgs();
-    registered.exportReturns();
+    convexDeploymentExport(registered, "exportArgs");
+    convexDeploymentExport(registered, "exportReturns");
     expect(compileArgs).toHaveBeenCalledExactlyOnceWith(item.args, scope);
     expect(compileReturns).toHaveBeenCalledExactlyOnceWith(item.returns, scope);
   });
@@ -222,16 +274,21 @@ describe("make", () => {
         definition._tag === "PublicQuery" ||
           definition._tag === "PublicMutation",
       );
-      const normalizeId = vi.fn((_table: string, input: string) => input);
-      const ctx = {
-        db: { system: { normalizeId } },
-        storage: {},
-        scheduler: {},
-      } as unknown as Convex.GenericMutationCtx<
-        DataModel.ToConvexDataModel<
-          DataModel.FromDatabaseSchema<DatabaseSchema.AnyWithProps>
-        >
+      type Model = DataModel.ToConvexDataModel<
+        DataModel.FromDatabaseSchema<DatabaseSchema.AnyWithProps>
       >;
+      const native = mutationCtx<Model>();
+      const ctx: Convex.GenericMutationCtx<Model> = {
+        ...native,
+        db: {
+          ...native.db,
+          system: {
+            ...native.db.system,
+            normalizeId: (tableName, input) => GenericId(tableName).make(input),
+          },
+        },
+      };
+      const normalizeId = vi.spyOn(ctx.db.system, "normalizeId");
       const result = yield* Effect.promise(() => definition.handler(ctx, {}));
       expect(result).toBe("file-id");
       expect(normalizeId).toHaveBeenCalledExactlyOnceWith(
@@ -295,7 +352,6 @@ describe("make", () => {
   ])(
     "prepares a closed definition and registers a $name handler",
     ({ spec, register }) => {
-      const handler = () => Effect.succeed("ok");
       const item = FunctionRegistryItem.make({
         functionSpec: spec,
         groupMiddlewareAttachments: [],
@@ -314,7 +370,6 @@ describe("make", () => {
       expect(Str.toLowerCase(prepared._tag)).toBe(
         `${spec.functionVisibility}${spec.runtimeAndFunctionType.functionType}`,
       );
-      const forwardedHandler = () => Promise.resolve("forwarded");
       const registered = RegisteredConvexFunction.register({
         ...prepared,
         handler: forwardedHandler,
@@ -336,17 +391,15 @@ describe("make", () => {
       ).toMatchObject({
         get: expect.any(Function),
       });
-      const exported = registered as unknown as {
-        exportArgs: () => string;
-        exportReturns: () => string;
-      };
-      const argsJson = exported.exportArgs();
+      const argsJson = convexDeploymentExport(registered, "exportArgs");
       expect(compileArgs).toHaveBeenCalledOnce();
       expect(compileReturns).not.toHaveBeenCalled();
-      const returnsJson = exported.exportReturns();
+      const returnsJson = convexDeploymentExport(registered, "exportReturns");
       expect(compileReturns).toHaveBeenCalledOnce();
-      expect(exported.exportArgs()).toBe(argsJson);
-      expect(exported.exportReturns()).toBe(returnsJson);
+      expect(convexDeploymentExport(registered, "exportArgs")).toBe(argsJson);
+      expect(convexDeploymentExport(registered, "exportReturns")).toBe(
+        returnsJson,
+      );
       expect(compileArgs).toHaveBeenCalledOnce();
       expect(compileReturns).toHaveBeenCalledOnce();
       expect(

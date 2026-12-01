@@ -82,7 +82,7 @@ export const layerForTarget = <Target extends DatabaseSchema.Target>(
  */
 export class NoUserIdentityFoundError extends Schema.TaggedError<
   NoUserIdentityFoundError,
-  {}
+  { readonly brand: unique symbol }
 >()("NoUserIdentityFoundError", {}) {
   /**
    * Returns a message describing the missing identity without exposing

@@ -76,7 +76,7 @@ export type TargetArgs<Target_ extends Target> =
  */
 export class InvalidDatabaseTargetError extends Schema.TaggedError<
   InvalidDatabaseTargetError,
-  {}
+  { readonly brand: unique symbol }
 >()("InvalidDatabaseTargetError", {
   kind: Schema.String,
   scope: Schema.String,
@@ -140,7 +140,10 @@ export const isDatabaseSchema = (u: unknown): u is Any =>
  * @category Models
  */
 export interface DatabaseSchema<
-  Tables_ extends Readonly<Record<string, Table.AnyWithProps>> = {},
+  Tables_ extends Readonly<Record<string, Table.AnyWithProps>> = Record<
+    never,
+    Table.AnyWithProps
+  >,
   Target_ extends Target = AppTarget,
 > {
   readonly [TypeId]: Readonly<Tables_>;
@@ -257,7 +260,7 @@ export type TableWithName<
  */
 export class InvalidTableBindingError extends Schema.TaggedError<
   InvalidTableBindingError,
-  {}
+  { readonly brand: unique symbol }
 >()("InvalidTableBindingError", {
   recordKey: Schema.String,
   tableName: Schema.String,
@@ -275,7 +278,13 @@ const validateTables = <
   tableRecord: TablesRecord,
   target: Target,
 ): Result.Result<TablesRecord, InvalidTableBindingError> => {
-  for (const [name, table] of Record.toEntries(tableRecord)) {
+  const bindings: Readonly<
+    Record<
+      string,
+      { readonly tableName: string; readonly scope: IdScope.IdScope }
+    >
+  > = tableRecord;
+  for (const [name, table] of Record.toEntries(bindings)) {
     if (name !== table.tableName || table.scope !== target.scope) {
       return Result.fail(
         InvalidTableBindingError.make({

@@ -91,7 +91,7 @@ type TableReader<Table_ extends Table.AnyWithProps, Docs> =
  */
 export interface DatabaseReaderService<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  Docs = {},
+  Docs = unknown,
 > {
   /**
    * Selects a table in this database's scope for lookups and queries without
@@ -150,7 +150,7 @@ export interface NativeReader<
       | Table.SystemTables<Scope>,
   >(
     table: Table_ & NativeTable<Model & SystemDataModel, Table_>,
-  ) => TableReader<Table_, {}>;
+  ) => TableReader<Table_, unknown>;
 }
 
 /**
@@ -190,7 +190,7 @@ export const make = <
  */
 export type DatabaseReaderTag<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  Docs = {},
+  Docs = unknown,
 > = Context.Service<
   DatabaseReaderService<DatabaseSchema_>,
   DatabaseReaderService<DatabaseSchema_, Docs>
@@ -205,7 +205,7 @@ export type DatabaseReaderTag<
  */
 export const DatabaseReader = <
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  Docs = {},
+  Docs = unknown,
 >(): DatabaseReaderTag<DatabaseSchema_, Docs> =>
   Context.Service<
     DatabaseReaderService<DatabaseSchema_>,

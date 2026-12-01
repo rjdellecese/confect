@@ -14,12 +14,33 @@ import type * as MutationAuth from "@confect/server/MutationAuth";
 import type * as TransactionMetadata from "@confect/server/TransactionMetadata";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import type { GenericId } from "convex/values";
-import type { GenericActionCtx, GenericDataModel } from "convex/server";
+import type {
+  GenericActionCtx,
+  GenericDataModel,
+  PublicHttpAction,
+} from "convex/server";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { vi } from "vitest";
+
+const mount = <S extends DatabaseSchema.AnyApp>(
+  search: VectorSearch.VectorSearchTag<DataModel.FromDatabaseSchema<S>>,
+) =>
+  HttpRouter_.make<S>(
+    HttpRouter.add(
+      "GET",
+      "/health",
+      Effect.as(search, HttpServerResponse.text("ok")),
+    ),
+  );
+
+const embeddingFields = () =>
+  Schema.Struct({ embedding: Schema.Array(Schema.Finite) });
+
+const unexpected = (): never =>
+  expect.unreachable("Unexpected Convex context call");
 
 describe("HttpRouter", () => {
   const documents = Table.make(() =>
@@ -64,19 +85,40 @@ describe("HttpRouter", () => {
               HttpRouter.params.pipe(Effect.flatMap(HttpServerResponse.json)),
             ),
           );
-          const action = http.lookup("/items/42", "GET")![0] as unknown as {
+          const action = http.lookup(
+            "/items/42",
+            "GET",
+          )![0] as PublicHttpAction & {
             _handler: (
               ctx: GenericActionCtx<GenericDataModel>,
               request: Request,
             ) => Promise<Response>;
           };
-          const empty = () => Promise.resolve(null);
-          const ctx = {
-            runQuery: empty,
-            runMutation: empty,
-            runAction: empty,
-            vectorSearch: empty,
-          } as unknown as GenericActionCtx<GenericDataModel>;
+          const ctx: GenericActionCtx<GenericDataModel> = {
+            runQuery: unexpected,
+            runMutation: unexpected,
+            runAction: unexpected,
+            vectorSearch: unexpected,
+            scheduler: {
+              runAfter: unexpected,
+              runAt: unexpected,
+              cancel: unexpected,
+            },
+            auth: { getUserIdentity: unexpected },
+            storage: {
+              getUrl: unexpected,
+              getMetadata: unexpected,
+              generateUploadUrl: unexpected,
+              delete: unexpected,
+              get: unexpected,
+              store: unexpected,
+            },
+            meta: {
+              getFunctionMetadata: unexpected,
+              getDeploymentMetadata: unexpected,
+              getRequestMetadata: unexpected,
+            },
+          };
           const response = yield* Effect.promise(() =>
             action._handler(
               ctx,
@@ -228,23 +270,13 @@ describe("HttpRouter", () => {
   });
 
   it("allows a generic schema's vector search in its HTTP handlers", () => {
-    const mount = <S extends DatabaseSchema.AnyApp>(
-      search: VectorSearch.VectorSearchTag<DataModel.FromDatabaseSchema<S>>,
-    ) =>
-      HttpRouter_.make<S>(
-        HttpRouter.add(
-          "GET",
-          "/health",
-          Effect.as(search, HttpServerResponse.text("ok")),
-        ),
-      );
-    mount<typeof schema>(Search);
+    expect(
+      mount<typeof schema>(Search).lookup("/health", "GET"),
+    ).not.toBeNull();
   });
 
   it("does not evaluate or alter table schemas when constructing a router", () => {
-    const fields = vi.fn(() =>
-      Schema.Struct({ embedding: Schema.Array(Schema.Finite) }),
-    );
+    const fields = vi.fn<typeof embeddingFields>(embeddingFields);
     const table = Table.make(fields).vectorIndex("embedding", {
       vectorField: "embedding",
       dimensions: 2,

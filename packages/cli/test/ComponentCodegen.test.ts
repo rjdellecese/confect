@@ -99,7 +99,7 @@ layer(NodeServices.layer)("component codegen", (it) => {
         const after = yield* generatedModificationTimes(directory);
         expect(after).toEqual(before);
       }).pipe(Effect.scoped),
-    { timeout: 30000 },
+    { timeout: 30_000 },
   );
 
   it.effect.each(["current", "legacy"] as const)(
@@ -176,7 +176,7 @@ layer(NodeServices.layer)("component codegen", (it) => {
         const preserved = yield* fs.readFileString(authConfig);
         expect(preserved).toBe(customAuth);
       }).pipe(Effect.scoped),
-    { timeout: 30000 },
+    { timeout: 30_000 },
   );
 
   it.effect(
@@ -210,7 +210,7 @@ export default Table.make(() => Schema.Struct({ name: Schema.String }));
         const after = yield* generatedModificationTimes(directory);
         expect(after).toEqual(before);
       }).pipe(Effect.scoped),
-    { timeout: 30000 },
+    { timeout: 30_000 },
   );
 
   it.effect(
@@ -261,7 +261,7 @@ export default Table.make(() => Schema.Struct({ id: Component.id(child, "counter
         const after = yield* generatedModificationTimes(directory);
         expect(after).toEqual(before);
       }).pipe(Effect.scoped),
-    { timeout: 30000 },
+    { timeout: 30_000 },
   );
 
   it.effect(

@@ -20,11 +20,13 @@ export class ConvexDirectory extends Context.Service<
       | DatabaseSchema.ComponentTarget<IdScope.Component<string>>;
   }
 >()("@confect/cli/ConvexDirectory") {
-  static readonly get = ConvexDirectory.use((service) => service.get);
-  static readonly target = ConvexDirectory.use((service) =>
-    Effect.succeed(
-      service.target ?? { kind: "app" as const, scope: IdScope.app },
-    ),
+  static readonly get = Effect.flatMap(
+    ConvexDirectory,
+    (service) => service.get,
+  );
+  static readonly target = Effect.map(
+    ConvexDirectory,
+    (service) => service.target ?? { kind: "app" as const, scope: IdScope.app },
   );
 }
 

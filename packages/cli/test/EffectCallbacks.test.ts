@@ -85,7 +85,7 @@ it("preserves actual workflow inputs and inferred result, error, and service typ
     Command.Command<
       "dev",
       { componentDir: Option.Option<string> },
-      {},
+      Record<never, never>,
       | OperationError
       | EvaluationError
       | PlatformError

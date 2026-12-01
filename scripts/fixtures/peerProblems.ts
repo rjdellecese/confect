@@ -21,7 +21,7 @@ export const PeerGraph = Schema.fromJsonString(
 
 if (import.meta.main) {
   Effect.gen(function* () {
-    const graph = yield* Schema.decodeEffect(PeerGraph)(Bun.argv[2]!);
+    const graph = yield* Schema.decodeEffect(PeerGraph)(Bun.argv[2]);
     const before = structuredClone(graph);
     const problems = graphProblems(
       graph.packages,

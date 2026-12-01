@@ -28,7 +28,7 @@ describe("GenericId", () => {
         }),
       ),
     ).toEqual({ item: 1 });
-    expect(() => id.make("")).toThrow();
+    expect(() => id.make("")).toThrow("Schema validation failed");
   });
 
   it("preserves the table-specific decoded and encoded types", () => {
@@ -60,9 +60,9 @@ describe("GenericId", () => {
         value,
       );
     }
-    expect(() =>
-      Result.getOrThrow(Schema.decodeUnknownResult(id)(42)),
-    ).toThrow();
+    expect(() => Result.getOrThrow(Schema.decodeUnknownResult(id)(42))).toThrow(
+      Schema.SchemaError,
+    );
   });
 
   it("supports checks, annotations, and piping without losing the ID type", () => {
@@ -80,10 +80,10 @@ describe("GenericId", () => {
     >();
     expect(GenericId.tableName(id.ast)).toEqual(Option.some("users"));
     expect(id.make("candidate-id")).toBe("candidate-id");
-    expect(() => id.make("")).toThrow();
-    expect(() =>
-      Result.getOrThrow(Schema.decodeUnknownResult(id)("")),
-    ).toThrow();
+    expect(() => id.make("")).toThrow("Schema validation failed");
+    expect(() => Result.getOrThrow(Schema.decodeUnknownResult(id)(""))).toThrow(
+      Schema.SchemaError,
+    );
     expect(base.make("")).toBe("");
   });
 
@@ -103,12 +103,14 @@ describe("GenericId", () => {
     expect(Result.getOrThrow(Schema.encodeResult(counts)(decoded))).toEqual(
       value,
     );
-    expect(() => Result.getOrThrow(Schema.decodeResult(counts)({}))).toThrow();
+    expect(() => Result.getOrThrow(Schema.decodeResult(counts)({}))).toThrow(
+      Schema.SchemaError,
+    );
     expect(() =>
       Result.getOrThrow(
         Schema.decodeUnknownResult(counts)({ "candidate-id": "2" }),
       ),
-    ).toThrow();
+    ).toThrow(Schema.SchemaError);
   });
 });
 
@@ -179,7 +181,7 @@ describe("rebase", () => {
     );
     expect(() =>
       Result.getOrThrow(Schema.decodeUnknownResult(bound)("")),
-    ).toThrow();
+    ).toThrow(Schema.SchemaError);
   });
 
   it("preserves exclusive union validation while rebasing IDs", () => {
@@ -198,6 +200,6 @@ describe("rebase", () => {
     );
     expect(() =>
       Result.getOrThrow(Schema.decodeResult(bound)("overlap")),
-    ).toThrow();
+    ).toThrow(Schema.SchemaError);
   });
 });

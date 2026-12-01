@@ -10,7 +10,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-const make = (scheduler: ConvexScheduler) => ({
+const make = (scheduler: ConvexScheduler): Service => ({
   /**
    * Cancels a scheduled invocation by its scheduled-function ID. Cancellation
    * does not undo work that has already run.
@@ -45,10 +45,7 @@ const make = (scheduler: ConvexScheduler) => ({
   ) => {
     const delayMs = Duration.toMillis(delay);
     const functionReference = Ref.getFunctionReference(ref);
-    const encodedArgs = Ref.encodeArgsSync(
-      ref,
-      (args[0] ?? {}) as Ref.Args<Ref_>,
-    );
+    const encodedArgs = Ref.encodeArgsSync(ref, Ref.argsOrEmpty<Ref_>(args));
 
     return Effect.promise(() =>
       scheduler.runAfter(delayMs, functionReference, encodedArgs),
@@ -75,10 +72,7 @@ const make = (scheduler: ConvexScheduler) => ({
   ) => {
     const timestamp = DateTime.toEpochMillis(dateTime);
     const functionReference = Ref.getFunctionReference(ref);
-    const encodedArgs = Ref.encodeArgsSync(
-      ref,
-      (args[0] ?? {}) as Ref.Args<Ref_>,
-    );
+    const encodedArgs = Ref.encodeArgsSync(ref, Ref.argsOrEmpty<Ref_>(args));
 
     return Effect.promise(() =>
       scheduler.runAt(timestamp, functionReference, encodedArgs),
@@ -182,7 +176,4 @@ export const layer = <Scope extends IdScope.IdScope = IdScope.App>(
   _scope?: Scope,
 ) =>
   // Scopes are phantom: Convex still receives and returns the same ID strings.
-  Layer.succeed(
-    forScope<Scope>(),
-    make(scheduler) as unknown as Service<Scope>,
-  );
+  Layer.succeed(forScope<Scope>(), make(scheduler) as Service<Scope>);

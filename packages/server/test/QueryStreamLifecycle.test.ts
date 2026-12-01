@@ -106,7 +106,9 @@ const makeReader = (pending?: ReturnType<typeof pendingRead>) => {
                   }
                 }),
               );
-              if (order === "desc") matching.reverse();
+              if (order === "desc") {
+                matching.reverse();
+              }
               let position = 0;
               const result = (): IteratorResult<Document> => {
                 run.settled++;
@@ -579,7 +581,9 @@ describe("QueryStream iterator lifecycle", () => {
         const awaitResult = yield* Fiber.await(fiber);
         expect(Exit.hasInterrupts(awaitResult)).toBe(true);
         expect(reader.runs).toHaveLength(iterator + 1);
-        for (const run of reader.runs) expect(run.returned).toBe(1);
+        for (const run of reader.runs) {
+          expect(run.returned).toBe(1);
+        }
         expect(reader.runs[iterator]?.settled).toBe(0);
         expect(processed).toBe(0);
         expect(examined).toEqual(iterator === 1 ? ["b2"] : []);

@@ -90,7 +90,7 @@ export const make =
     Effect.promise(() => vectorSearch(tableName, indexName, query)).pipe(
       Effect.map(
         (rows) =>
-          rows as unknown as Array<{
+          rows as Array<{
             _id: DataModel.Id<DataModel_, typeof tableName>;
             _score: number;
           }>,

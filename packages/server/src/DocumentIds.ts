@@ -158,6 +158,9 @@ type NativeReader<Name extends string> = Pick<
   "normalizeId" | "system"
 >;
 
+const isSystemTable = (name: string): name is DatabaseSchema.SystemTableNames =>
+  Record.has<string, unknown>(Table.systemTables, name);
+
 /**
  * @internal
  */
@@ -170,26 +173,21 @@ export const make = <
   ..._scope: IdScope.Args<Scope>
 ): DocumentIdsService<AppTableName, Scope> => {
   type AllTableNames = AppTableName | DatabaseSchema.SystemTableNames;
-  const normalize = <Name extends AllTableNames>(
+  const normalize = (table: AllTableNames, input: string) =>
+    isSystemTable(table)
+      ? reader.system.normalizeId(table, input)
+      : reader.normalizeId(table, input);
+  const isIdForTable = <Name extends AllTableNames>(
     table: Name,
     input: string,
-  ): string | null =>
-    Record.has<string, unknown>(Table.systemTables, table)
-      ? reader.system.normalizeId(
-          table as DatabaseSchema.SystemTableNames,
-          input,
-        )
-      : reader.normalizeId(table as AppTableName, input);
+  ): input is GenericId<Name, Scope> => normalize(table, input) === input;
 
   return {
     parse: Effect.fn("DocumentIds.parse")(
       <const Name extends AllTableNames>(table: Name, input: string) =>
-        Effect.sync(() => {
-          const id = normalize(table, input);
-          return id === input
-            ? Option.some(id as GenericId<Name, Scope>)
-            : Option.none();
-        }),
+        Effect.sync(() =>
+          isIdForTable(table, input) ? Option.some(input) : Option.none(),
+        ),
     ),
     identify: Effect.fn("DocumentIds.identify")((input: string) =>
       Effect.sync(() => {
@@ -197,12 +195,11 @@ export const make = <
           tableNames,
           Struct.keys(Table.systemTables),
         )) {
-          const id = normalize(table, input);
-          if (id === input) {
-            return Option.some({ table, id } as IdentifiedId<
-              AllTableNames,
-              Scope
-            >);
+          if (isIdForTable(table, input)) {
+            return Option.some({
+              table,
+              id: input,
+            } as IdentifiedId<AllTableNames, Scope>);
           }
         }
         return Option.none();

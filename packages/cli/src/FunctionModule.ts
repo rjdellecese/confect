@@ -275,10 +275,11 @@ export const writeGroups = (
         experimental_reuseContext: group.experimental_reuseContext === true,
       });
       yield* Match.value(change).pipe(
-        Match.when("Added", () => logFileAdded(modulePath)),
-        Match.when("Modified", () => logFileModified(modulePath)),
-        Match.when("Unchanged", () => Effect.void),
-        Match.exhaustive,
+        Match.literalsExhaustive({
+          Added: () => logFileAdded(modulePath),
+          Modified: () => logFileModified(modulePath),
+          Unchanged: () => Effect.void,
+        }),
       );
     }),
     { concurrency: 1 },

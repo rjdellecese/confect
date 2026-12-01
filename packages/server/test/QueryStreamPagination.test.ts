@@ -53,7 +53,7 @@ describe("QueryStreamPagination", () => {
     }>().not.toExtend<Pagination.Start>();
   });
 
-  it.each([-1, 1.5, NaN, Infinity])(
+  it.each([-1, 1.5, Number.NaN, Infinity])(
     "rejects invalid page size %s",
     (numItems) => {
       const parsed = Pagination.parseRequest(

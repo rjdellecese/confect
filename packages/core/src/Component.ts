@@ -17,7 +17,7 @@ import * as GenericId from "./GenericId";
 import type * as GroupSpec from "./GroupSpec";
 import * as IdScope from "./IdScope";
 import * as Lazy from "./Lazy";
-import type * as MiddlewareSpec from "./MiddlewareSpec";
+import * as MiddlewareSpec from "./MiddlewareSpec";
 import * as Ref from "./Ref";
 import type * as Refs from "./Refs";
 import type * as RuntimeAndFunctionType from "./RuntimeAndFunctionType";
@@ -320,10 +320,11 @@ export const make = <
   scope: Scope,
   tables: ReadonlyArray<Tables>,
 ): Component<Spec_, Scope, Tables> => {
-  if (scope === "")
+  if (scope === "") {
     throw new Error(
       "A component contract requires a nonempty definition scope.",
     );
+  }
   const collect = (
     groups: Readonly<Record<string, GroupSpec.AnyWithProps>>,
     prefix = "",
@@ -335,10 +336,11 @@ export const make = <
         const functions = pipe(
           group.functions,
           Record.filter((functionSpec) => {
-            if (Record.has(group.groups, functionSpec.name))
+            if (Record.has(group.groups, functionSpec.name)) {
               throw new Error(
                 `Group and function at same level have same name ('${path}:${functionSpec.name}')`,
               );
+            }
             return Match.value(functionSpec.functionVisibility).pipe(
               Match.when("public", () => true),
               Match.when("internal", () => false),
@@ -357,6 +359,25 @@ export const make = <
     [TypeId]: { refs: collect(Spec.groups(spec)), scope, tables },
   } as Component<Spec_, Scope, Tables>;
 };
+
+class ComponentMiddlewareSpecProto implements MiddlewareSpec.AnyMiddlewareSpec {
+  declare readonly error?: Schema.Codec<any, any>;
+  declare readonly options?: Schema.Schema<any>;
+  declare readonly "~Provides": unknown;
+  declare readonly "~Requires": unknown;
+  declare readonly "~Error": Schema.Codec<any, any>;
+  declare readonly "~FunctionTypes": MiddlewareSpec.AnyMiddlewareSpec["~FunctionTypes"];
+  declare readonly "~Options": Schema.Schema<any>;
+
+  constructor(
+    readonly key: string,
+    readonly functionTypes: MiddlewareSpec.SupportedFunctionTypes,
+  ) {}
+
+  get [MiddlewareSpec.TypeId](): MiddlewareSpec.TypeId {
+    return MiddlewareSpec.TypeId;
+  }
+}
 
 /**
  * Binds a component contract to an installed entry from
@@ -402,10 +423,11 @@ export const bind = <
 > => {
   const contract = component[TypeId];
   const address = getFunctionAddress(native);
-  if (address.reference === undefined)
+  if (address.reference === undefined) {
     throw new Error(
       "Component.bind expects an installed component from the generated components registry.",
     );
+  }
   // Preserve the opaque address as an identity only. Calls retain the native
   // references; no component address is constructed or parsed for routing.
   const scope = IdScope.instance(
@@ -416,14 +438,25 @@ export const bind = <
     GenericId.rebase(schema, contract.scope, scope);
   const rebaseMiddleware = memoize(
     (middleware: MiddlewareSpec.AnyMiddlewareSpec) => {
-      if (!("error" in middleware)) return middleware;
-      const boundMiddleware = Object.create(
-        middleware,
-      ) as MiddlewareSpec.AnyMiddlewareSpec;
+      if (!("error" in middleware)) {
+        return middleware;
+      }
+      const boundMiddleware: MiddlewareSpec.AnyMiddlewareSpec =
+        new ComponentMiddlewareSpecProto(
+          middleware.key,
+          middleware.functionTypes,
+        );
       Lazy.defineProperty(boundMiddleware, "error", () => {
         const error = middleware.error;
         return error === undefined ? undefined : rebase(error);
       });
+      if ("options" in middleware) {
+        Lazy.defineProperty(
+          boundMiddleware,
+          "options",
+          () => middleware.options,
+        );
+      }
       return boundMiddleware;
     },
   );
@@ -438,9 +471,18 @@ export const bind = <
             functionReference: nativeRef,
           })),
           Match.tag("Confect", (ref) => {
-            const bound = {
-              [Ref.TypeId]: Ref.TypeId as Ref.TypeId,
-              _tag: "Confect" as const,
+            const bound: Pick<
+              Ref.AnyConfect,
+              | Ref.TypeId
+              | "_tag"
+              | "convexFunctionName"
+              | "functionReference"
+              | "kind"
+              | "middlewareAttachments"
+              | "middlewareSpecs"
+            > = {
+              [Ref.TypeId]: Ref.TypeId,
+              _tag: "Confect",
               convexFunctionName: ref.convexFunctionName,
               functionReference: nativeRef,
               kind: Match.value(ref.kind).pipe(
@@ -474,8 +516,11 @@ export const bind = <
                 );
               },
             };
-            Lazy.defineProperty(bound, "args", () =>
-              Schema.Struct(Record.map(ref.args.fields, rebase)),
+            Lazy.defineProperty(
+              bound,
+              "args",
+              (): FunctionProvenance.AnyArgsSchema =>
+                Schema.Struct(Record.map(ref.args.fields, rebase)),
             );
             Lazy.defineProperty(bound, "returns", () => rebase(ref.returns));
             if ("error" in ref) {
@@ -484,7 +529,7 @@ export const bind = <
                 return error === undefined ? undefined : rebase(error);
               });
             }
-            return bound as unknown as Ref.AnyConfect;
+            return bound as Ref.AnyConfect;
           }),
           Match.exhaustive,
         );

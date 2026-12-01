@@ -8,68 +8,74 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import { refs, type NotFound } from "./ClientRefs";
+import { refs } from "./ClientRefs";
+import type { NotFound } from "./ClientRefs";
 
 const { clients } = refs.public;
 
+const checkFunctionCalls = (client: HttpClient.HttpClient) => {
+  expectTypeOf(client.query<typeof clients.list>).parameters.toEqualTypeOf<
+    [ref: typeof clients.list, args?: Record<never, never>]
+  >();
+  expectTypeOf(client.query<typeof clients.get>).parameters.toEqualTypeOf<
+    [ref: typeof clients.get, args: { readonly id: string }]
+  >();
+  expectTypeOf(
+    client.mutation<typeof clients.cleanup>,
+  ).parameters.toEqualTypeOf<
+    [
+      ref: typeof clients.cleanup,
+      args?: Record<never, never>,
+      options?: { skipQueue: boolean },
+    ]
+  >();
+  expectTypeOf(client.mutation<typeof clients.insert>).parameters.toEqualTypeOf<
+    [
+      ref: typeof clients.insert,
+      args: { readonly text: string },
+      options?: { skipQueue: boolean },
+    ]
+  >();
+  expectTypeOf(client.action<typeof clients.send>).parameters.toEqualTypeOf<
+    [ref: typeof clients.send, args: { readonly to: string }]
+  >();
+  expectTypeOf(
+    client.action<typeof clients.getNumber>,
+  ).parameters.toEqualTypeOf<
+    [ref: typeof clients.getNumber, args?: Record<never, never>]
+  >();
+  expectTypeOf(client.query(clients.getOrFail, { id: "abc" })).toEqualTypeOf<
+    Effect.Effect<
+      { readonly text: string },
+      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+    >
+  >();
+  expectTypeOf(
+    client.mutation(clients.deleteOrFail, { id: "abc" }),
+  ).toEqualTypeOf<
+    Effect.Effect<
+      null,
+      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+    >
+  >();
+  expectTypeOf(
+    client.mutation(clients.deleteOrFail, { id: "abc" }, { skipQueue: true }),
+  ).toEqualTypeOf<
+    Effect.Effect<
+      null,
+      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+    >
+  >();
+  expectTypeOf(client.action(clients.runOrFail, { id: "abc" })).toEqualTypeOf<
+    Effect.Effect<
+      null,
+      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+    >
+  >();
+};
+
 it("preserves generic arguments, results, and error channels", () => {
-  const check = (client: HttpClient.HttpClient) => {
-    expectTypeOf(client.query<typeof clients.list>).parameters.toEqualTypeOf<
-      [ref: typeof clients.list, args?: {}]
-    >();
-    expectTypeOf(client.query<typeof clients.get>).parameters.toEqualTypeOf<
-      [ref: typeof clients.get, args: { readonly id: string }]
-    >();
-    expectTypeOf(
-      client.mutation<typeof clients.cleanup>,
-    ).parameters.toEqualTypeOf<
-      [ref: typeof clients.cleanup, args?: {}, options?: { skipQueue: boolean }]
-    >();
-    expectTypeOf(
-      client.mutation<typeof clients.insert>,
-    ).parameters.toEqualTypeOf<
-      [
-        ref: typeof clients.insert,
-        args: { readonly text: string },
-        options?: { skipQueue: boolean },
-      ]
-    >();
-    expectTypeOf(client.action<typeof clients.send>).parameters.toEqualTypeOf<
-      [ref: typeof clients.send, args: { readonly to: string }]
-    >();
-    expectTypeOf(
-      client.action<typeof clients.getNumber>,
-    ).parameters.toEqualTypeOf<[ref: typeof clients.getNumber, args?: {}]>();
-    expectTypeOf(client.query(clients.getOrFail, { id: "abc" })).toEqualTypeOf<
-      Effect.Effect<
-        { readonly text: string },
-        NotFound | HttpClient.HttpClientError | Schema.SchemaError
-      >
-    >();
-    expectTypeOf(
-      client.mutation(clients.deleteOrFail, { id: "abc" }),
-    ).toEqualTypeOf<
-      Effect.Effect<
-        null,
-        NotFound | HttpClient.HttpClientError | Schema.SchemaError
-      >
-    >();
-    expectTypeOf(
-      client.mutation(clients.deleteOrFail, { id: "abc" }, { skipQueue: true }),
-    ).toEqualTypeOf<
-      Effect.Effect<
-        null,
-        NotFound | HttpClient.HttpClientError | Schema.SchemaError
-      >
-    >();
-    expectTypeOf(client.action(clients.runOrFail, { id: "abc" })).toEqualTypeOf<
-      Effect.Effect<
-        null,
-        NotFound | HttpClient.HttpClientError | Schema.SchemaError
-      >
-    >();
-  };
-  expectTypeOf(check).toBeFunction();
+  expectTypeOf(checkFunctionCalls).toBeFunction();
 });
 
 it.effect(
@@ -168,5 +174,31 @@ it.effect(
       expect(queuedResult).toBe(2);
       expect(args).toEqual({ value: 3 });
       expect(options).toEqual({ skipQueue: true });
+    }),
+);
+
+it.effect(
+  "retains the HTTP error wire format without accepting structural substitutes",
+  () =>
+    Effect.gen(function* () {
+      class OtherError extends Schema.TaggedError<
+        OtherError,
+        { readonly brand: unique symbol }
+      >()("HttpClientError", { cause: Schema.Unknown }) {}
+      expectTypeOf<OtherError>().not.toExtend<HttpClient.HttpClientError>();
+
+      const wire = {
+        _tag: "HttpClientError",
+        cause: "connection closed",
+      } as const;
+      const error = HttpClient.HttpClientError.make({ cause: wire.cause });
+      const encoded = yield* Schema.encodeEffect(HttpClient.HttpClientError)(
+        error,
+      );
+      const decoded = yield* Schema.decodeEffect(HttpClient.HttpClientError)(
+        wire,
+      );
+      expect(encoded).toEqual(wire);
+      expect(decoded).toBeInstanceOf(HttpClient.HttpClientError);
     }),
 );

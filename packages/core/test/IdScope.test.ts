@@ -306,8 +306,8 @@ describe("ID scopes", () => {
             ReadonlySet<{ readonly own: FirstId; readonly foreign: SecondId }>
           >
         >();
-        const wire: unknown = [["key", [{ own: "own", foreign: "foreign" }]]];
-        const decoded = yield* Schema.decodeUnknownEffect(bound)(wire);
+        const wire = [["key", [{ own: "own", foreign: "foreign" }]]];
+        const decoded = yield* Schema.decodeEffect(bound)(wire);
         expect(decoded).toEqual(
           new Map([["key", new Set([{ own: "own", foreign: "foreign" }])]]),
         );

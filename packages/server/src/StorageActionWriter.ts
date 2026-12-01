@@ -126,6 +126,7 @@ export class StorageActionWriter extends Context.Service<
   ) =>
     Layer.succeed(
       this.forScope<Scope>(),
+      // oxlint-disable-next-line quality/no-chained-type-assertions -- Storage scopes are phantom: Convex receives and returns the same ID strings, so the component's ID brand has no runtime conversion.
       make(storageActionWriter) as unknown as Service<Scope>,
     );
 }

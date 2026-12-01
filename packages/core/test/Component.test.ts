@@ -26,6 +26,9 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import { vi } from "vitest";
 
+const generatedComponents = <Registry extends object>(): Registry =>
+  componentsGeneric() as Registry;
+
 const scope = IdScope.component("@example/counter");
 const ItemId = GenericId.GenericId("items", scope);
 const ChildId = GenericId.GenericId("items", IdScope.instance(scope, "child"));
@@ -63,10 +66,10 @@ const spec = {
   },
 };
 const contract = Component.make(spec, scope, ["items"]);
-const native = componentsGeneric() as unknown as {
+const native = generatedComponents<{
   first: Component.Api<typeof spec, "first">;
   second: Component.Api<typeof spec, "second">;
-};
+}>();
 const first = Component.bind(contract, native.first);
 const second = Component.bind(contract, native.second);
 
@@ -81,13 +84,13 @@ describe("published component contracts", () => {
     const internalSpec = { [Spec.TypeId]: { items: internal } };
     const empty = Component.make({ [Spec.TypeId]: {} }, scope, ["items"]);
     const privateOnly = Component.make(internalSpec, scope, ["items"]);
-    const registry = componentsGeneric() as unknown as {
-      left: Component.Mounted<{}, "left">;
+    const registry = generatedComponents<{
+      left: Component.Mounted<Record<never, never>, "left">;
       right: Component.Mounted<
         Component.Api<typeof internalSpec, "right">,
         "right"
       >;
-    };
+    }>();
     const left = Component.bind(empty, registry.left);
     const right = Component.bind(privateOnly, registry.right);
     const leftId = Component.id(left, "items");
@@ -113,19 +116,23 @@ describe("published component contracts", () => {
         ),
       },
     };
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       first: {
         items: {
           list: FunctionReference<
             "query",
             "internal",
             { paginationOpts: PaginationOptions & { id?: number } },
-            { page: string[][]; continueCursor: string; isDone: boolean },
+            {
+              page: Array<Array<string>>;
+              continueCursor: string;
+              isDone: boolean;
+            },
             "first"
           >;
         };
       };
-    };
+    }>();
     const bound = Component.bind(
       Component.make(paginated, scope, ["items"]),
       registry.first,
@@ -167,7 +174,7 @@ describe("published component contracts", () => {
         nativeScope,
         ["counters"],
       );
-      const registry = componentsGeneric() as unknown as {
+      const registry = generatedComponents<{
         counter: {
           counter: {
             create: FunctionReference<
@@ -179,7 +186,7 @@ describe("published component contracts", () => {
             >;
           };
         };
-      };
+      }>();
       const bound = Component.bind(nativeContract, registry.counter);
       expectTypeOf<Ref.Args<typeof bound.counter.create>>().toEqualTypeOf<{
         readonly count: number;
@@ -235,9 +242,9 @@ describe("published component contracts", () => {
       };
     };
     type Criteria = { criteria: { enabled: boolean } };
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       wider: Lookup<Criteria & { name: string; limit?: number }, "found"> & {
-        other: {};
+        other: Record<never, never>;
       };
       narrower: Lookup<{ name: "item"; criteria: { enabled: true } }>;
       required: Lookup<Criteria & { name: "item"; limit: number }>;
@@ -245,12 +252,12 @@ describe("published component contracts", () => {
         name: "item";
         criteria: { enabled: boolean; limit: number };
       }>;
-      nestedExtra: Lookup<{ name: "item"; criteria: {} }>;
-      extra: Lookup<{}>;
+      nestedExtra: Lookup<{ name: "item"; criteria: Record<never, never> }>;
+      extra: Lookup<Record<never, never>>;
       wrongReturn: Lookup<Criteria & { name: "item" }, number>;
       open: Lookup<Record<string, unknown>>;
       untyped: Lookup<any, any>;
-    };
+    }>();
     const bound = Component.bind(wrapper, registry.wider);
     const args = { name: "item", criteria: { enabled: true } } as const;
     expect(Ref.encodeArgsSync(bound.items.lookup, args)).toEqual(args);
@@ -271,12 +278,16 @@ describe("published component contracts", () => {
   });
 
   it("keeps bound function schemas lazy and memoized across installations", () => {
-    const args = vi.fn(() => ({ id: GenericId.GenericId("items", scope) }));
-    const returns = vi.fn(() => GenericId.GenericId("items", scope));
-    const error = vi.fn(() =>
+    const args = vi.fn<() => { id: typeof ItemId }>(() => ({
+      id: GenericId.GenericId("items", scope),
+    }));
+    const returns = vi.fn<() => typeof ItemId>(() =>
+      GenericId.GenericId("items", scope),
+    );
+    const error = vi.fn<() => Schema.Struct<{ id: typeof ItemId }>>(() =>
       Schema.Struct({ id: GenericId.GenericId("items", scope) }),
     );
-    const unused = vi.fn(() => Schema.String);
+    const unused = vi.fn<() => typeof Schema.String>(() => Schema.String);
     const lazySpec = {
       [Spec.TypeId]: {
         items: GroupSpec.withName(
@@ -292,10 +303,10 @@ describe("published component contracts", () => {
       },
     };
     const lazyContract = Component.make(lazySpec, scope, ["items"]);
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       first: Component.Api<typeof lazySpec, "first">;
       second: Component.Api<typeof lazySpec, "second">;
-    };
+    }>();
     const left = Component.bind(lazyContract, registry.first);
     const right = Component.bind(lazyContract, registry.second);
     assert(
@@ -303,8 +314,9 @@ describe("published component contracts", () => {
     );
     expect(Ref.hasErrorSchema(left.items.get)).toBe(true);
     expect(Ref.hasErrorSchema(left.items.unused)).toBe(false);
-    for (const thunk of [args, returns, error, unused])
+    for (const thunk of [args, returns, error, unused]) {
       expect(thunk).not.toHaveBeenCalled();
+    }
 
     expect(left.items.get.args).toBe(left.items.get.args);
     expect(left.items.get.returns).toBe(left.items.get.returns);
@@ -312,8 +324,9 @@ describe("published component contracts", () => {
     expect(right.items.get.args).toBe(right.items.get.args);
     expect(right.items.get.returns).toBe(right.items.get.returns);
     expect(right.items.get.error).toBe(right.items.get.error);
-    for (const thunk of [args, returns, error])
+    for (const thunk of [args, returns, error]) {
       expect(thunk).toHaveBeenCalledTimes(1);
+    }
     expect(unused).not.toHaveBeenCalled();
     expect(GenericId.scope(left.items.get.args.fields.id.ast)).toBe(
       GenericId.scope(Component.id(left, "items").ast),
@@ -327,8 +340,12 @@ describe("published component contracts", () => {
   });
 
   it("keeps paginated schemas lazy when binding and inspecting the kind", () => {
-    const args = vi.fn(() => ({ id: GenericId.GenericId("items", scope) }));
-    const item = vi.fn(() => GenericId.GenericId("items", scope));
+    const args = vi.fn<() => { id: typeof ItemId }>(() => ({
+      id: GenericId.GenericId("items", scope),
+    }));
+    const item = vi.fn<() => typeof ItemId>(() =>
+      GenericId.GenericId("items", scope),
+    );
     const paginatedSpec = {
       [Spec.TypeId]: {
         items: GroupSpec.withName(
@@ -339,9 +356,9 @@ describe("published component contracts", () => {
         ),
       },
     };
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       first: Component.Api<typeof paginatedSpec, "first">;
-    };
+    }>();
     const bound = Component.bind(
       Component.make(paginatedSpec, scope, ["items"]),
       registry.first,
@@ -376,7 +393,7 @@ describe("published component contracts", () => {
   });
 
   it("preserves middleware attachments and lazily rebinds their error schemas", () => {
-    const error = vi.fn(() =>
+    const error = vi.fn<() => Schema.Struct<{ id: typeof ItemId }>>(() =>
       Schema.Struct({ id: GenericId.GenericId("items", scope) }),
     );
     class Gate extends MiddlewareSpec.MiddlewareSpec<Gate>()("ComponentGate", {
@@ -401,10 +418,10 @@ describe("published component contracts", () => {
         ),
       },
     };
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       first: Component.Api<typeof middlewareSpec, "first">;
       second: Component.Api<typeof middlewareSpec, "second">;
-    };
+    }>();
     const middlewareContract = Component.make(middlewareSpec, scope, ["items"]);
     const left = Component.bind(middlewareContract, registry.first);
     const right = Component.bind(middlewareContract, registry.second);
@@ -454,7 +471,7 @@ describe("published component contracts", () => {
               FunctionSpec.convexPublicQuery<
                 RegisteredQuery<
                   "public",
-                  {},
+                  Record<never, never>,
                   Promise<GenericId.GenericId<"items">>
                 >
               >()("id"),
@@ -463,7 +480,7 @@ describe("published component contracts", () => {
               FunctionSpec.convexPublicQuery<
                 RegisteredQuery<
                   "public",
-                  {},
+                  Record<never, never>,
                   {
                     __tableName: string;
                     counts: Record<GenericId.GenericId<"items">, number>;
@@ -475,9 +492,9 @@ describe("published component contracts", () => {
       },
     };
     const mixedContract = Component.make(mixedSpec, scope, ["items"]);
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       mixed: Component.Api<typeof mixedSpec, "mixed">;
-    };
+    }>();
     const bound = Component.bind(mixedContract, registry.mixed);
     expect(Ref.isRef(bound.native.id)).toBe(true);
     expect(bound.native.id[Ref.TypeId]).toBe(Ref.TypeId);
@@ -562,10 +579,10 @@ describe("published component contracts", () => {
       },
     };
     const collectionContract = Component.make(collectionSpec, scope, ["items"]);
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       first: Component.Api<typeof collectionSpec, "first">;
       second: Component.Api<typeof collectionSpec, "second">;
-    };
+    }>();
     const firstCollection = Component.bind(collectionContract, registry.first);
     const secondCollection = Component.bind(
       collectionContract,
@@ -635,9 +652,9 @@ describe("published component contracts", () => {
         typeof empty | typeof privateOnly | typeof publicOnly
       >;
     }>;
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       nested: Component.Api<typeof nestedSpec, "nested">;
-    };
+    }>();
     const bound = Component.bind(
       Component.make(nestedSpec, scope, []),
       registry.nested,
@@ -684,10 +701,10 @@ describe("published component contracts", () => {
       parentScope,
       [],
     );
-    const registry = componentsGeneric() as unknown as {
+    const registry = generatedComponents<{
       left: Component.Api<(typeof parent)["~Spec"], "left">;
       right: Component.Api<(typeof parent)["~Spec"], "right">;
-    };
+    }>();
     const left = Component.bind(parent, registry.left);
     const right = Component.bind(parent, registry.right);
     const value = Ref.decodeReturnsSync(left.parent.child, "one");

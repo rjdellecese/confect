@@ -73,8 +73,6 @@ export const layer = <
   const { auth: _auth, ...componentCtx } = ctx;
   return Layer.succeed(
     tag,
-    (scope === "" ? ctx : componentCtx) as unknown as Context.Service.Shape<
-      typeof tag
-    >,
+    (scope === "" ? ctx : componentCtx) as Context.Service.Shape<typeof tag>,
   );
 };

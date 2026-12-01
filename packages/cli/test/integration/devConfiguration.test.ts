@@ -1,7 +1,7 @@
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
-import { expect, layer } from "@effect/vitest";
+import { assert, expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -73,7 +73,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -116,10 +116,14 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const watching = yield* project.start("dev");
           yield* watching.waitFor(success);
           const startup = watching.output();
-          expect(
-            Option.getOrNull(pipe(startup, Str.match(/^FULL_GENERATION$/gm))),
+          assert.lengthOf(
+            Option.getOrElse(
+              pipe(startup, Str.match(/^FULL_GENERATION$/gm)),
+              () => [],
+            ),
+            1,
             startup,
-          ).toHaveLength(1);
+          );
           const generated = yield* project.generatedFiles;
           watching.clear();
           const fs = yield* FileSystem.FileSystem;
@@ -136,7 +140,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const actual = yield* project.generatedFiles;
           expect(actual).toEqual(generated);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect.each(["clean", "generated"])(
@@ -166,7 +170,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* Effect.sleep("2 seconds");
           expect(Str.split(watching.output(), success)).toHaveLength(2);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
   },
 );

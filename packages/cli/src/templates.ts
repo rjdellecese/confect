@@ -7,10 +7,8 @@ import * as String from "effect/String";
 import type * as GroupSpec from "@confect/core/GroupSpec";
 import type * as FunctionSpec from "@confect/core/FunctionSpec";
 import { CodeBlockWriter } from "./CodeBlockWriter";
-import {
-  render as renderSpecAssembly,
-  type SpecAssemblyNode,
-} from "./SpecAssemblyNode";
+import { render as renderSpecAssembly } from "./SpecAssemblyNode";
+import type { SpecAssemblyNode } from "./SpecAssemblyNode";
 
 const targetName = (component: boolean) =>
   component ? "component" : "application";
@@ -384,7 +382,9 @@ const tableWrapperEffect = Effect.fnUntraced(function* ({
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
 
   yield* cbw.writeLine(`import ${tableName}Table from "${unnamedImportPath}";`);
-  if (component) yield* cbw.writeLine(`import { scope } from "../id";`);
+  if (component) {
+    yield* cbw.writeLine(`import { scope } from "../id";`);
+  }
   yield* cbw.blankLine();
   yield* cbw.writeLine(`/**
  * Table handle for \`${tableName}\`. Pass it to \`reader.table\` or \`writer.table\` to
@@ -918,13 +918,17 @@ const servicesEffect = Effect.fnUntraced(function* ({
     Effect.gen(function* () {
       yield* cbw.writeLine("ActionCtx as ActionCtx_,");
       yield* cbw.writeLine("ActionRunner as ActionRunner_,");
-      if (!component) yield* cbw.writeLine("Auth as Auth_,");
+      if (!component) {
+        yield* cbw.writeLine("Auth as Auth_,");
+      }
       yield* cbw.writeLine("type DataModel,");
       yield* cbw.writeLine("DatabaseReader as DatabaseReader_,");
       yield* cbw.writeLine("DatabaseWriter as DatabaseWriter_,");
       yield* cbw.writeLine("DocumentIds as DocumentIds_,");
       yield* cbw.writeLine("ExecutionMetadata as ExecutionMetadata_,");
-      if (!component) yield* cbw.writeLine("MutationAuth as MutationAuth_,");
+      if (!component) {
+        yield* cbw.writeLine("MutationAuth as MutationAuth_,");
+      }
       yield* cbw.writeLine("MutationCtx as MutationCtx_,");
       yield* cbw.writeLine("MutationRunner as MutationRunner_,");
       yield* cbw.writeLine(
@@ -950,7 +954,9 @@ const servicesEffect = Effect.fnUntraced(function* ({
     `import type schemaDefinition from "${schemaImportPath}";`,
   );
   yield* cbw.writeLine(`import type { Docs } from "./docs";`);
-  if (component) yield* cbw.writeLine(`import type { scope } from "./id";`);
+  if (component) {
+    yield* cbw.writeLine(`import type { scope } from "./id";`);
+  }
   yield* cbw.blankLine();
 
   // Auth

@@ -11,7 +11,7 @@ import type * as GroupSpec from "./GroupSpec";
  */
 export type All<
   Group extends GroupSpec.AnyWithProps,
-  Depth extends 1[] = [],
+  Depth extends Array<1> = [],
 > = Depth["length"] extends 15
   ? string
   : Group extends any
@@ -23,7 +23,7 @@ export type All<
 type AllHelper<
   Parent extends GroupSpec.AnyWithProps,
   Groups_ extends GroupSpec.AnyWithProps,
-  Depth extends 1[] = [],
+  Depth extends Array<1> = [],
 > = Groups_ extends GroupSpec.AnyWithProps
   ? `${GroupSpec.Name<Parent>}.${All<Groups_, [...Depth, 1]>}`
   : never;

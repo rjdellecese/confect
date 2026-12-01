@@ -2,7 +2,6 @@ import type { Ref } from "@confect/core";
 import { Component } from "@confect/core";
 import {
   Auth,
-  type DataModel,
   DatabaseSchema,
   MutationAuth,
   MutationCtx,
@@ -10,15 +9,13 @@ import {
   QueryRunner,
   RegisteredConvexFunction,
 } from "@confect/server";
+import type { DataModel } from "@confect/server";
 // Keep the server/test workspace dependency graph acyclic, as in mock-backend/TestConfect.ts.
 import { TestConfect } from "../../test/src";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import { convexTest } from "convex-test";
-import {
-  componentsGeneric,
-  defineSchema,
-  type FunctionReference,
-} from "convex/server";
+import { componentsGeneric, defineSchema } from "convex/server";
+import type { AnyComponents, FunctionReference } from "convex/server";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
@@ -44,14 +41,20 @@ type CounterApi<ComponentName extends string> = {
     list: FunctionReference<
       "query",
       "internal",
-      {},
+      Record<never, never>,
       Array<{ _id: string; _creationTime: number; count: string }>,
       ComponentName
     >;
-    reject: FunctionReference<"mutation", "internal", {}, null, ComponentName>;
+    reject: FunctionReference<
+      "mutation",
+      "internal",
+      Record<never, never>,
+      null,
+      ComponentName
+    >;
   };
 };
-const components = componentsGeneric() as unknown as {
+const components = componentsGeneric() as AnyComponents & {
   first: CounterApi<"first">;
   second: CounterApi<"second">;
 };
@@ -120,11 +123,12 @@ it.effect(
                 mutation(first.counter.reject),
               );
               expect(Result.isFailure(failure)).toBe(true);
-              if (Result.isFailure(failure))
+              if (Result.isFailure(failure)) {
                 expect(failure.failure).toMatchObject({
                   _tag: "Rejected",
                   id: expect.any(String),
                 });
+              }
               // Catching a typed component error must not commit its failed subtransaction.
               return {
                 id,

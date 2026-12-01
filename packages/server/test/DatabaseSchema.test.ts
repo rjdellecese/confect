@@ -48,7 +48,7 @@ describe("DatabaseSchema", () => {
     expectTypeOf(schema.target).toEqualTypeOf<DatabaseSchema.AppTarget>();
     // @ts-expect-error An omitted target constructs an application schema.
     const misidentified: DatabaseSchema.DatabaseSchema<
-      {},
+      Record<never, never>,
       DatabaseSchema.ComponentTarget
     > = DatabaseSchema.make({});
     expect(misidentified.target).toBe(DatabaseSchema.appTarget);
@@ -92,19 +92,24 @@ describe("DatabaseSchema", () => {
   it("rejects mismatched target kinds and ID scopes with or without tables", () => {
     const component = { kind: "component", scope: IdScope.app } as const;
     const app = { kind: "app", scope: IdScope.component("counter") } as const;
-    const error = (target: typeof component | typeof app) =>
-      expect.objectContaining({
-        _tag: "InvalidDatabaseTargetError",
-        ...target,
-      });
+    const error = (target: typeof component | typeof app) => ({
+      _tag: "InvalidDatabaseTargetError",
+      ...target,
+    });
     expect(() => DatabaseSchema.checkedTarget(component)).toThrow(
-      error(component),
+      expect.objectContaining(error(component)),
     );
-    expect(() => DatabaseSchema.make({}, component)).toThrow(error(component));
+    expect(() => DatabaseSchema.make({}, component)).toThrow(
+      expect.objectContaining(error(component)),
+    );
     // @ts-expect-error Application targets cannot carry a component scope.
-    expect(() => DatabaseSchema.checkedTarget(app)).toThrow(error(app));
+    expect(() => DatabaseSchema.checkedTarget(app)).toThrow(
+      expect.objectContaining(error(app)),
+    );
     // @ts-expect-error Validate malformed application targets from untyped callers, too.
-    expect(() => DatabaseSchema.make({}, app)).toThrow(error(app));
+    expect(() => DatabaseSchema.make({}, app)).toThrow(
+      expect.objectContaining(error(app)),
+    );
   });
 
   it("reports a table bound to the wrong name or scope", () => {

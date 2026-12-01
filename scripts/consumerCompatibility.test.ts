@@ -10,9 +10,8 @@ import {
   packedManifestProblems,
   profiles,
   provenanceProblems,
-  type Candidate,
-  type InstalledPackage,
 } from "./consumerCompatibility";
+import type { Candidate, InstalledPackage } from "./consumerCompatibility";
 
 const effect = (version: string): InstalledPackage => ({
   path: "/app/effect",
@@ -124,14 +123,15 @@ test("the coherent baseline selects both moving Node companions; fresh resolutio
   );
 });
 
+const checkPeers = (packages: ReadonlyArray<InstalledPackage>) =>
+  peerProblemsInBun({ packages, rootResolutions: roots, directory: "/app" });
+
 layer(NodeServices.layer)("consumer peer compatibility", (it) => {
-  const check = (packages: ReadonlyArray<InstalledPackage>) =>
-    peerProblemsInBun({ packages, rootResolutions: roots, directory: "/app" });
   it.effect.each(["4.0.0", "4.0.1", "4.0.3"])(
     "rejects the recorded Foldkit full-app peer edges at Effect %s",
     (version) =>
       Effect.gen(function* () {
-        const problems = yield* check([
+        const problems = yield* checkPeers([
           effect(version),
           peer("foldkit", "4.0.0"),
           peer("@confect/server", "^4.0.1"),
@@ -155,13 +155,13 @@ layer(NodeServices.layer)("consumer peer compatibility", (it) => {
           peer("@effect/platform-node", "^4.0.1"),
           peer("@effect/platform-node-shared", "^4.0.1"),
         ];
-        const stableProblems = yield* check(stable);
+        const stableProblems = yield* checkPeers(stable);
         expect(stableProblems).toEqual([]);
         const drifted = [
           ...stable.slice(0, 2),
           peer("@effect/platform-node-shared", "^4.0.3"),
         ];
-        const problems = yield* check(drifted);
+        const problems = yield* checkPeers(drifted);
         expect(problems).toEqual([
           {
             _tag: "InvalidPeer",
@@ -188,7 +188,7 @@ layer(NodeServices.layer)("consumer peer compatibility", (it) => {
         expect(
           graphProblems([{ ...optional, resolutions: {} }], [], {}, "/app"),
         ).toEqual([]);
-        const problems = yield* check([optional, effect("4.0.1")]);
+        const problems = yield* checkPeers([optional, effect("4.0.1")]);
         expect(problems).toMatchObject([{ _tag: "InvalidPeer" }]);
       }),
   );

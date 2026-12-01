@@ -1,7 +1,11 @@
 import type * as MiddlewareAttachment from "@confect/core/MiddlewareAttachment";
 import type * as FunctionSpec from "@confect/core/FunctionSpec";
 import * as Lazy from "@confect/core/Lazy";
-import type { FunctionType, FunctionVisibility } from "convex/server";
+import type {
+  DefaultFunctionArgs,
+  FunctionType,
+  FunctionVisibility,
+} from "convex/server";
 import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
@@ -22,9 +26,11 @@ export type TypeId = typeof TypeId;
 export const isFunctionRegistryItem = (value: unknown): value is AnyWithProps =>
   Predicate.hasProperty(value, TypeId);
 
-const FunctionRegistryItemProto = {
-  [TypeId]: TypeId,
-};
+class FunctionRegistryItemProto {
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
+}
 
 /**
  * A function registered by `FunctionImpl.make`, one of two shapes keyed by the
@@ -45,7 +51,7 @@ export interface ConfectFunctionRegistryItem {
   readonly name: string;
   readonly functionVisibility: FunctionVisibility;
   readonly functionType: FunctionType;
-  readonly args: Schema.Codec<any, any>;
+  readonly args: Schema.Codec<any, DefaultFunctionArgs>;
   readonly returns: Schema.Codec<any, any>;
   readonly error?: Schema.Codec<any, any>;
   readonly middlewareAttachments: ReadonlyArray<MiddlewareAttachment.MiddlewareAttachment>;
@@ -75,13 +81,13 @@ export const make = ({
 }): AnyWithProps =>
   Match.value(functionSpec.functionProvenance).pipe(
     Match.tag("Convex", (): AnyWithProps =>
-      Object.assign(Object.create(FunctionRegistryItemProto), {
+      Object.assign(new FunctionRegistryItemProto(), {
         _tag: "Convex" as const,
         handler: handler as Handler.AnyConvexProvenance,
       }),
     ),
     Match.tag("Confect", (provenance): AnyWithProps => {
-      const item = Object.assign(Object.create(FunctionRegistryItemProto), {
+      const item = Object.assign(new FunctionRegistryItemProto(), {
         _tag: "Confect" as const,
         name: functionSpec.name,
         functionVisibility: functionSpec.functionVisibility,
@@ -99,7 +105,7 @@ export const make = ({
         Lazy.defineProperty(item, "error", () => provenance.error);
       }
 
-      return item as AnyWithProps;
+      return item;
     }),
     Match.exhaustive,
   );
