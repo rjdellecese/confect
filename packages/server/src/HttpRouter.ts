@@ -35,7 +35,7 @@ import type { StorageReader } from "./StorageReader";
 import type { StorageWriter } from "./StorageWriter";
 import type * as VectorSearch from "./VectorSearch";
 
-type WithSchema<
+type IfSchemaProvided<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   Service,
 > = {
@@ -64,7 +64,7 @@ export type Services<
   | StorageReader
   | StorageWriter
   | StorageActionWriter
-  | WithSchema<
+  | IfSchemaProvided<
       DatabaseSchema_,
       VectorSearch.VectorSearch<DataModel.FromDatabaseSchema<DatabaseSchema_>>
     >;

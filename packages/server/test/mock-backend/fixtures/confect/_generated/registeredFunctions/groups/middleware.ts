@@ -20,4 +20,4 @@ export default {
 ["viewerNameAction"]: RegisteredConvexFunction.register({ ...definitions["viewerNameAction"], handler: forward(definitions["viewerNameAction"].handler) }),
 ["firstNoteForViewer"]: RegisteredConvexFunction.register({ ...definitions["firstNoteForViewer"], handler: forward(definitions["firstNoteForViewer"].handler) }),
 ["shoutName"]: RegisteredConvexFunction.register({ ...definitions["shoutName"], handler: forward(definitions["shoutName"].handler) }),
-} as RegisteredFunctions.RegisteredFunctionsForGroupSpec<typeof import("../../../groups/middleware.spec")["default"]>;
+} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/middleware.spec")["default"]>;
