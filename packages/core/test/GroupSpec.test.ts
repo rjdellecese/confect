@@ -21,13 +21,13 @@ describe("isGroupSpec", () => {
   });
 });
 
-describe("functions", () => {
-  const query = <const Name extends string>(name: Name) =>
-    FunctionSpec.publicQuery({ name, returns: () => Schema.String });
+const queryNamed = <const Name extends string>(name: Name) =>
+  FunctionSpec.publicQuery({ name, returns: () => Schema.String });
 
+describe("functions", () => {
   it("types each function by its own name", () => {
-    const get = query("get");
-    const count = query("count");
+    const get = queryNamed("get");
+    const count = queryNamed("count");
     const group = GroupSpec.make().addFunction(get).addFunction(count);
 
     expectTypeOf(group.functions.get).toEqualTypeOf<typeof get>();
@@ -35,15 +35,15 @@ describe("functions", () => {
   });
 
   it("lists a function with a union name under each name", () => {
-    const either = query<"first" | "second">("first");
+    const either = queryNamed<"first" | "second">("first");
     const group = GroupSpec.make().addFunction(either);
 
     expectTypeOf(group.functions.second).toEqualTypeOf<typeof either>();
   });
 
   it("keeps every function at each key when a name is a plain string", () => {
-    const get = query("get");
-    const widened = query<string>("other");
+    const get = queryNamed("get");
+    const widened = queryNamed<string>("other");
     const group = GroupSpec.make().addFunction(get).addFunction(widened);
 
     expectTypeOf(group.functions.get).toEqualTypeOf<

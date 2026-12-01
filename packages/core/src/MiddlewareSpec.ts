@@ -596,6 +596,19 @@ export type ValidateAddedFunction<
       | GroupOverlap<FunctionSpec_, MiddlewareSpecs_>
     >;
 
+/**
+ * The parameter type of `GroupSpec.addFunction`: the added function, checked
+ * against the group's middleware. Naming it lets the interface's signature and
+ * its class prototype's unify to the same function type; written inline, the
+ * two disagree once `functions` is keyed by function name.
+ *
+ * @internal
+ */
+export type AddedFunction<
+  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  MiddlewareSpecs_ extends AnyMiddlewareSpec,
+> = FunctionSpec_ & ValidateAddedFunction<FunctionSpec_, MiddlewareSpecs_>;
+
 type GroupOverlap<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
   MiddlewareSpecs_ extends AnyMiddlewareSpec,
