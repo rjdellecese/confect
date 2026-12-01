@@ -381,6 +381,9 @@ const DataSyncValue = Schema.Struct({
   value: Schema.Record(Schema.String, Schema.Json),
 });
 const SyncId = Schema.String;
+/**
+ * @internal
+ */
 export const DataSyncResponse = Schema.Struct({
   status: DataSyncStatus,
   truncates: Schema.Array(DataSyncTruncate),
@@ -415,16 +418,25 @@ const ActiveDataSyncStatus = Schema.Union(
   [ActiveDataSyncSnapshotting, ActiveDataSyncStale, ActiveDataSyncUpToDate],
   { mode: "oneOf" },
 );
+/**
+ * @internal
+ */
 export const ActiveDataSync = Schema.Struct({
   syncId: SyncId,
   lastUpdated: Integer,
   status: ActiveDataSyncStatus,
 });
+/**
+ * @internal
+ */
 export const ListActiveSyncsResponse = Schema.Struct({
   syncs: Schema.Array(ActiveDataSync),
   pagination: PaginationMetadata,
 });
 
+/**
+ * @internal
+ */
 export const deployment: Record<Responses<paths>, Schema.Decoder<unknown>> = {
   "post /update_environment_variables": Schema.Void,
   "get /list_environment_variables": ListEnvVarsResponse,

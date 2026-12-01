@@ -773,6 +773,9 @@ importers:
       '@confect/js':
         specifier: workspace:*
         version: link:../../packages/js
+      '@confect/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@confect/react':
         specifier: workspace:*
         version: link:../../packages/react

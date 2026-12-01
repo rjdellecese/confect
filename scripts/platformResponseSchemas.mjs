@@ -284,11 +284,14 @@ ${Array.join(
   Array.map(
     [...components],
     ([name, value]) =>
-      `${api === "deployment" && ["DataSyncResponse", "ActiveDataSync", "ListActiveSyncsResponse"].includes(name) ? "export " : ""}const ${name} = ${value};`,
+      `${api === "deployment" && ["DataSyncResponse", "ActiveDataSync", "ListActiveSyncsResponse"].includes(name) ? "/**\n * @internal\n */\nexport " : ""}const ${name} = ${value};`,
   ),
   "\n",
 )}
 
+/**
+ * @internal
+ */
 export const ${api}: Record<Responses<paths>, Schema.Decoder<unknown>> = {
   ${Array.join(endpoints, ",\n")}
 };

@@ -3,6 +3,9 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { InvalidPagination } from "../PlatformError.js";
 
+/**
+ * @internal
+ */
 export const stream = <
   Page extends {
     readonly pagination: {

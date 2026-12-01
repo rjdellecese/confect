@@ -5,6 +5,9 @@ import * as Schema from "effect/Schema";
 
 type Tick = "ts" | "snapshotTs" | "syncedTs";
 
+/**
+ * @internal
+ */
 export const decode =
   <A>(shape: "page" | "active" | "list", schema: Schema.Decoder<A>) =>
   (body: unknown) =>
