@@ -60,7 +60,7 @@ describe("Scheduler", () => {
       const scheduler = Context.get(services, Scheduler.Scheduler);
       const cancellation = scheduler.cancel(scheduledFunctionId);
 
-      expectTypeOf<typeof scheduler.cancel>()
+      expectTypeOf(scheduler.cancel)
         .parameter(0)
         .toEqualTypeOf<GenericId<"_scheduled_functions">>();
       expectTypeOf(cancellation).toEqualTypeOf<Effect.Effect<void>>();

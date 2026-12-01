@@ -10,7 +10,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-const make = (scheduler: ConvexScheduler): Service => ({
+const make = (scheduler: ConvexScheduler) => ({
   /**
    * Cancels a scheduled invocation by its scheduled-function ID. Cancellation
    * does not undo work that has already run.
@@ -175,5 +175,8 @@ export const layer = <Scope extends IdScope.IdScope = IdScope.App>(
   scheduler: ConvexScheduler,
   _scope?: Scope,
 ) =>
-  // Scopes are phantom: Convex still receives and returns the same ID strings.
-  Layer.succeed(forScope<Scope>(), make(scheduler) as Service<Scope>);
+  Layer.succeed(
+    forScope<Scope>(),
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- Scheduler scopes are phantom: Convex receives and returns the same ID strings. Typing make as Service would turn the app tag's emitted properties into methods.
+    make(scheduler) as unknown as Service<Scope>,
+  );
