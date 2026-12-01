@@ -20,7 +20,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "concurrently": "10.0.7",
-    "tsrs": "7.1.0-beta.tsrs4",
+    "tsrs": "7.1.0-beta.tsrs5",
     "vite-plus": "1.8.0"
   },
   "private": true,
