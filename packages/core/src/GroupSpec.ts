@@ -40,7 +40,7 @@ export const isGroupSpec = (u: unknown): u is AnyWithProps =>
 export interface GroupSpec<
   Runtime extends RuntimeAndFunctionType.Runtime,
   Name_ extends string,
-  Functions_ extends FunctionSpec.AnyWithPropsWithRuntime<Runtime> = never,
+  Functions_ extends FunctionSpec.AnyWithRuntime<Runtime> = never,
   // Subgroups may be of any runtime, independent of this group's own runtime: a
   // group is only a namespace for its children, which are otherwise-independent
   // modules. Functions, by contrast, stay homogeneous (a Node group only accepts
@@ -79,9 +79,7 @@ export interface GroupSpec<
    */
   readonly functions: {
     [
-      FunctionName in FunctionSpec.Name<
-        FunctionSpec.AnyWithPropsWithRuntime<Runtime>
-      >
+      FunctionName in FunctionSpec.Name<FunctionSpec.AnyWithRuntime<Runtime>>
     ]: FunctionSpec.WithName<Functions_, FunctionName>;
   };
   /**
@@ -133,7 +131,7 @@ export interface GroupSpec<
    * @throws If an optionless middleware key is attached to both the group and
    *   function.
    */
-  addFunction<Function extends FunctionSpec.AnyWithPropsWithRuntime<Runtime>>(
+  addFunction<Function extends FunctionSpec.AnyWithRuntime<Runtime>>(
     function_: Function &
       MiddlewareSpec.ValidateAddedFunction<Function, MiddlewareSpecs_>,
   ): GroupSpec<
@@ -232,7 +230,7 @@ export type GroupNames<Group extends AnyWithProps> = [Groups<Group>] extends [
  */
 export type WithName<
   Group extends AnyWithProps,
-  Name_ extends Name<Group>,
+  Name_ extends string,
 > = Extract<Group, { readonly name: Name_ }>;
 
 /**
@@ -365,7 +363,7 @@ const Proto = {
 const makeProto = <
   Runtime extends RuntimeAndFunctionType.Runtime,
   Name_ extends string,
-  Functions_ extends FunctionSpec.AnyWithPropsWithRuntime<Runtime>,
+  Functions_ extends FunctionSpec.AnyWithRuntime<Runtime>,
   Groups_ extends AnyWithProps,
   MiddlewareAttachments_ extends
     ReadonlyArray<MiddlewareAttachment.MiddlewareAttachment>,

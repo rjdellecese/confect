@@ -513,9 +513,6 @@ export interface AttachmentError<Message extends string> {
   readonly "~@confect/core/MiddlewareSpec/AttachmentError": Message;
 }
 
-type FunctionTypeOf<FunctionSpec_ extends FunctionSpec.AnyWithProps> =
-  FunctionSpec_["runtimeAndFunctionType"]["functionType"];
-
 type ValidationResult<Errors> = [Errors] extends [never] ? unknown : Errors;
 
 /**
@@ -533,7 +530,7 @@ export type ValidateFunction<
     ? FunctionSpec_ extends {
         readonly functionProvenance: { readonly _tag: "Convex" };
       }
-      ? FunctionTypeOf<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
+      ? FunctionSpec.FunctionType<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
         ? AttachmentError<`Convex-provenance function "${FunctionSpec_["name"]}" cannot be covered by middleware "${Key<MiddlewareSpec_>}"—attach middleware only to groups whose matching-type functions are all Confect-provenance`>
         : never
       : [
@@ -542,9 +539,9 @@ export type ValidateFunction<
               { readonly key: Key<WithoutOptions<MiddlewareSpec_>> }
             >,
           ] extends [never]
-        ? FunctionTypeOf<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
+        ? FunctionSpec.FunctionType<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
           ? never
-          : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" does not declare function type "${FunctionTypeOf<FunctionSpec_>}", the type of function "${FunctionSpec_["name"]}"`>
+          : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" does not declare function type "${FunctionSpec.FunctionType<FunctionSpec_>}", the type of function "${FunctionSpec_["name"]}"`>
         : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" is already attached to function "${FunctionSpec_["name"]}"`>
     : never
   : never;

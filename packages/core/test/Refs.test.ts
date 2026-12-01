@@ -160,8 +160,8 @@ describe("make", () => {
       >
     >();
 
-    // @ts-expect-error - publicList should be filtered out
-    void refs.internal.notes.publicList;
+    // `publicList` should be filtered out
+    expectTypeOf(refs.internal.notes).not.toHaveProperty("publicList");
     expectTypeOf(refs.public.notes.publicList).toEqualTypeOf<
       Ref.ConfectRef<
         RuntimeAndFunctionType.ConvexQuery,
@@ -170,8 +170,8 @@ describe("make", () => {
         typeof FnReturns
       >
     >();
-    // @ts-expect-error - internalList should be filtered out
-    void refs.public.notes.internalList;
+    // `internalList` should be filtered out
+    expectTypeOf(refs.public.notes).not.toHaveProperty("internalList");
   });
 
   it("filters out groups with no matching functions", () => {
@@ -207,8 +207,8 @@ describe("make", () => {
       >
     >();
 
-    // @ts-expect-error - publicOnly group should be filtered out entirely
-    void refs.internal.publicOnly;
+    // The `publicOnly` group should be filtered out entirely
+    expectTypeOf(refs.internal).not.toHaveProperty("publicOnly");
   });
 
   it("turns a plain Convex spec into refs", () => {
@@ -289,11 +289,11 @@ describe("make", () => {
       >
     >();
 
-    // @ts-expect-error - remove is internal, not public
-    void refs.public.notes.remove;
+    // `remove` is internal, not public
+    expectTypeOf(refs.public.notes).not.toHaveProperty("remove");
 
-    // @ts-expect-error - get is public, not internal
-    void refs.internal.notes.get;
+    // `get` is public, not internal
+    expectTypeOf(refs.internal.notes).not.toHaveProperty("get");
   });
 
   it("mixes Confect and plain Convex specs", () => {
