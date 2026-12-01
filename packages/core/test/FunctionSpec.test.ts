@@ -71,21 +71,18 @@ describe("make", () => {
   });
 
   it("only accepts context-free struct fields as args", () => {
-    const nonStruct = FunctionSpec.publicQuery({
+    void FunctionSpec.publicQuery({
       name: "nonStruct",
       // @ts-expect-error—function args must be a struct field map
       args: () => Schema.String,
       returns: () => Schema.String,
     });
-    const serviceful = FunctionSpec.publicQuery({
+    void FunctionSpec.publicQuery({
       name: "serviceful",
       // @ts-expect-error—function args must be synchronously encodable and decodable
       args: () => ({ value: ServicefulString }),
       returns: () => Schema.String,
     });
-
-    void nonStruct;
-    void serviceful;
   });
 
   it.each(["123", "if", "schema"])(
