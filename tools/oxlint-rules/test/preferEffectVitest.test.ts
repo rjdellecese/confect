@@ -58,8 +58,9 @@ layer(lintFixtures("prefer-effect-vitest", fixtures, ["lint", "fix"]))(
         const results = yield* LintResults;
         const [before, fixed] = results[name];
         expect(before.messages).toHaveLength(reported);
-        for (const message of before.messages)
+        for (const message of before.messages) {
           expect(message).toContain('"@effect/vitest"');
+        }
         expect(fixed.text).toBe(output ?? code);
         expect(fixed.messages).toEqual(
           output === undefined ? before.messages : [],

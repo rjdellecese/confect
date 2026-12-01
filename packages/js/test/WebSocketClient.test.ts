@@ -1,9 +1,10 @@
 import { expectTypeOf, it } from "@effect/vitest";
-import type * as WebSocketClient from "@confect/js/WebSocketClient";
+import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import type * as Schema from "effect/Schema";
-import { refs, type NotFound } from "./ClientRefs";
+import * as Schema from "effect/Schema";
+import { refs } from "./ClientRefs";
+import type { NotFound } from "./ClientRefs";
 
 const { clients } = refs.public;
 
@@ -23,93 +24,112 @@ class AuthObserver extends Context.Service<
   }
 >()("@confect/js/test/WebSocketClient.test/AuthObserver") {}
 
+const checkFunctionCalls = (client: WebSocketClient.WebSocketClient) => {
+  expectTypeOf(client.query<typeof clients.list>).parameters.toEqualTypeOf<
+    [ref: typeof clients.list, args?: Record<never, never>]
+  >();
+  expectTypeOf(client.query<typeof clients.get>).parameters.toEqualTypeOf<
+    [ref: typeof clients.get, args: { readonly id: string }]
+  >();
+  expectTypeOf(
+    client.mutation<typeof clients.cleanup>,
+  ).parameters.toEqualTypeOf<
+    [ref: typeof clients.cleanup, args?: Record<never, never>]
+  >();
+  expectTypeOf(client.mutation<typeof clients.insert>).parameters.toEqualTypeOf<
+    [ref: typeof clients.insert, args: { readonly text: string }]
+  >();
+  expectTypeOf(client.action<typeof clients.send>).parameters.toEqualTypeOf<
+    [ref: typeof clients.send, args: { readonly to: string }]
+  >();
+  expectTypeOf(
+    client.action<typeof clients.getNumber>,
+  ).parameters.toEqualTypeOf<
+    [ref: typeof clients.getNumber, args?: Record<never, never>]
+  >();
+  expectTypeOf(client.query(clients.getOrFail, { id: "abc" })).toEqualTypeOf<
+    Effect.Effect<
+      { readonly text: string },
+      NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
+    >
+  >();
+  expectTypeOf(
+    client.mutation(clients.deleteOrFail, { id: "abc" }),
+  ).toEqualTypeOf<
+    Effect.Effect<
+      null,
+      NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
+    >
+  >();
+  expectTypeOf(client.action(clients.runOrFail, { id: "abc" })).toEqualTypeOf<
+    Effect.Effect<
+      null,
+      NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
+    >
+  >();
+};
+
 it("preserves generic arguments, results, and error channels", () => {
-  const check = (client: WebSocketClient.WebSocketClient) => {
-    expectTypeOf(client.query<typeof clients.list>).parameters.toEqualTypeOf<
-      [ref: typeof clients.list, args?: {}]
-    >();
-    expectTypeOf(client.query<typeof clients.get>).parameters.toEqualTypeOf<
-      [ref: typeof clients.get, args: { readonly id: string }]
-    >();
-    expectTypeOf(
-      client.mutation<typeof clients.cleanup>,
-    ).parameters.toEqualTypeOf<[ref: typeof clients.cleanup, args?: {}]>();
-    expectTypeOf(
-      client.mutation<typeof clients.insert>,
-    ).parameters.toEqualTypeOf<
-      [ref: typeof clients.insert, args: { readonly text: string }]
-    >();
-    expectTypeOf(client.action<typeof clients.send>).parameters.toEqualTypeOf<
-      [ref: typeof clients.send, args: { readonly to: string }]
-    >();
-    expectTypeOf(
-      client.action<typeof clients.getNumber>,
-    ).parameters.toEqualTypeOf<[ref: typeof clients.getNumber, args?: {}]>();
-    expectTypeOf(client.query(clients.getOrFail, { id: "abc" })).toEqualTypeOf<
-      Effect.Effect<
-        { readonly text: string },
-        NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
-      >
-    >();
-    expectTypeOf(
-      client.mutation(clients.deleteOrFail, { id: "abc" }),
-    ).toEqualTypeOf<
-      Effect.Effect<
-        null,
-        NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
-      >
-    >();
-    expectTypeOf(client.action(clients.runOrFail, { id: "abc" })).toEqualTypeOf<
-      Effect.Effect<
-        null,
-        NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
-      >
-    >();
-  };
-  expectTypeOf(check).toBeFunction();
+  expectTypeOf(checkFunctionCalls).toBeFunction();
 });
 
+const checkAuthCallbacks = (client: WebSocketClient.WebSocketClient) => {
+  expectTypeOf(
+    client.setAuth(
+      () => Effect.flatMap(TokenProvider, (tokens) => tokens.fetch(false)),
+      (authenticated) =>
+        Effect.flatMap(AuthObserver, (observer) =>
+          observer.notify(authenticated),
+        ),
+    ),
+  ).toEqualTypeOf<Effect.Effect<void, never, TokenProvider | AuthObserver>>();
+  expectTypeOf(
+    client.setAuth(() =>
+      Effect.flatMap(TokenProvider, (tokens) => tokens.fetch(false)),
+    ),
+  ).toEqualTypeOf<Effect.Effect<void, never, TokenProvider>>();
+  expectTypeOf(
+    client.setAuth(() => Effect.succeed(null), undefined),
+  ).toEqualTypeOf<Effect.Effect<void>>();
+  expectTypeOf(
+    client.setAuth(
+      () => Effect.succeed(null),
+      (authenticated) =>
+        Effect.flatMap(AuthObserver, (observer) =>
+          observer.notify(authenticated),
+        ),
+    ),
+  ).toEqualTypeOf<Effect.Effect<void, never, AuthObserver>>();
+  expectTypeOf(
+    client.setAuth(
+      // @ts-expect-error Token callbacks must handle typed failures.
+      () => Effect.fail("token failure"),
+    ),
+  ).toBeObject();
+  expectTypeOf(
+    client.setAuth(
+      () => Effect.succeed(null),
+      // @ts-expect-error Observer callbacks must handle typed failures.
+      () => Effect.fail("observer failure"),
+    ),
+  ).toBeObject();
+};
+
 it("infers auth callback dependencies and requires handled errors", () => {
-  const check = (client: WebSocketClient.WebSocketClient) => {
-    expectTypeOf(
-      client.setAuth(
-        () => Effect.flatMap(TokenProvider, (tokens) => tokens.fetch(false)),
-        (authenticated) =>
-          Effect.flatMap(AuthObserver, (observer) =>
-            observer.notify(authenticated),
-          ),
-      ),
-    ).toEqualTypeOf<Effect.Effect<void, never, TokenProvider | AuthObserver>>();
-    expectTypeOf(
-      client.setAuth(() =>
-        Effect.flatMap(TokenProvider, (tokens) => tokens.fetch(false)),
-      ),
-    ).toEqualTypeOf<Effect.Effect<void, never, TokenProvider>>();
-    expectTypeOf(
-      client.setAuth(() => Effect.succeed(null), undefined),
-    ).toEqualTypeOf<Effect.Effect<void>>();
-    expectTypeOf(
-      client.setAuth(
-        () => Effect.succeed(null),
-        (authenticated) =>
-          Effect.flatMap(AuthObserver, (observer) =>
-            observer.notify(authenticated),
-          ),
-      ),
-    ).toEqualTypeOf<Effect.Effect<void, never, AuthObserver>>();
-    expectTypeOf(
-      client.setAuth(
-        // @ts-expect-error Token callbacks must handle typed failures.
-        () => Effect.fail("token failure"),
-      ),
-    );
-    expectTypeOf(
-      client.setAuth(
-        () => Effect.succeed(null),
-        // @ts-expect-error Observer callbacks must handle typed failures.
-        () => Effect.fail("observer failure"),
-      ),
-    );
-  };
-  expectTypeOf(check).toBeFunction();
+  expectTypeOf(checkAuthCallbacks).toBeFunction();
+});
+
+it("distinguishes WebSocketClientError from an independently declared error with the same shape", () => {
+  class OtherError extends Schema.TaggedError<
+    OtherError,
+    { readonly brand: unique symbol }
+  >()("WebSocketClientError", { cause: Schema.Defect() }) {}
+  const fields = { cause: new Error("connection closed") };
+  expectTypeOf(WebSocketClient.WebSocketClientError).toBeConstructibleWith(
+    fields,
+  );
+  expectTypeOf(
+    WebSocketClient.WebSocketClientError.make(fields),
+  ).toEqualTypeOf<WebSocketClient.WebSocketClientError>();
+  expectTypeOf<OtherError>().not.toExtend<WebSocketClient.WebSocketClientError>();
 });

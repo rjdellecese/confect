@@ -1,4 +1,4 @@
-import { expect } from "@effect/vitest";
+import { assert } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -20,7 +20,7 @@ export const runConsumerProbe = Effect.fnUntraced(function* (
     [child.all.pipe(Stream.decodeText(), Stream.mkString), child.exitCode],
     { concurrency: "unbounded" },
   );
-  expect(exitCode, output).toBe(0);
+  assert.strictEqual(exitCode, 0, output);
   return Str.trim(output);
 }, Effect.scoped);
 

@@ -6,9 +6,9 @@ import * as Schema from "effect/Schema";
 it.each([
   "notes.impl.ts",
   "groups/notes.impl.ts",
-  "groups\\notes.impl.ts",
+  String.raw`groups\notes.impl.ts`,
   "groups.impl.ts/nested/notes.impl.ts",
-  "groups\\nested/notes.impl.ts",
+  String.raw`groups\nested/notes.impl.ts`,
   ".hidden.impl.ts",
   "with spaces/$notes.with.dots.impl.ts",
   "日本語/ノート.impl.ts",
@@ -20,7 +20,7 @@ it.each([
 
 it.each([
   ".impl.ts",
-  "groups\\.impl.ts",
+  String.raw`groups\.impl.ts`,
   "notes.spec.ts",
   "notes.impl.tsx",
   "notes.impl.ts/child",

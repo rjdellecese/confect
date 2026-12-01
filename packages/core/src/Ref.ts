@@ -106,8 +106,8 @@ export type Ref<
       FunctionVisibility_,
       FunctionProvenance.ArgsFields,
       Args_,
-      Returns_,
-      Error_
+      Schema.Codec<Returns_, unknown>,
+      Schema.Codec<Error_, unknown>
     >
   | ConvexRef<
       RuntimeAndFunctionType__,
@@ -145,15 +145,15 @@ export type ConfectRef<
   FunctionVisibility_,
   ArgsFields_,
   Schema.Struct.Type<ArgsFields_>,
-  ReturnsSchema_["Type"],
-  ErrorSchema_["Type"] | MiddlewareError_
+  ReturnsSchema_,
+  ErrorSchema_,
+  MiddlewareError_
 >;
 
 /**
- * Internal form used while mapping a spec to a ref. Supplying the already
- * derived value types avoids repeatedly expanding `Schema.Struct` for every
- * leaf in a generated ref tree; the public `ConfectRef` alias still derives the
- * same values from its fields and schemas.
+ * Supplying the already derived argument type avoids repeatedly expanding
+ * `Schema.Struct` for every leaf in a generated ref tree. The declared codecs
+ * stay intact; middleware errors widen only the invocation's error type.
  */
 interface ConfectRefWithTypes<
   RuntimeAndFunctionType__ extends
@@ -161,14 +161,15 @@ interface ConfectRefWithTypes<
   FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   Args_ extends DefaultFunctionArgs,
-  Returns_,
-  Error_,
+  ReturnsSchema_ extends Schema.Codec<any, any>,
+  ErrorSchema_ extends Schema.Codec<any, any>,
+  MiddlewareError_ = never,
 > extends Base<
   RuntimeAndFunctionType__,
   FunctionVisibility_,
   Args_,
-  Returns_,
-  Error_
+  ReturnsSchema_["Type"],
+  ErrorSchema_["Type"] | MiddlewareError_
 > {
   /**
    * Identifies a ref whose args, returns, and typed failures use Effect codecs.
@@ -188,7 +189,7 @@ interface ConfectRefWithTypes<
    *
    * @category Schemas
    */
-  readonly returns: Schema.Codec<any, any>;
+  readonly returns: ReturnsSchema_;
   /**
    * Whether the declaration is standard or paginated; paginated metadata
    * retains user-argument and item codecs separately from the wire-level page
@@ -217,7 +218,7 @@ interface ConfectRefWithTypes<
    *
    * @category Schemas
    */
-  readonly error?: Schema.Codec<any, any>;
+  readonly error?: ErrorSchema_;
 }
 
 /**
@@ -289,8 +290,7 @@ type PaginatedQueryWithVisibility<
 > = Ref<
   RuntimeAndFunctionType_.AnyQuery,
   FunctionVisibility_,
-  {
-    [key: string]: any;
+  DefaultFunctionArgs & {
     paginationOpts: typeof PaginationOptions.PaginationOptions.Type;
   },
   PaginationResult<unknown>,
@@ -422,7 +422,9 @@ export type FunctionVisibility<Ref_> = Ref_ extends {
 /**
  * @internal
  */
-export type Args<Ref_> = Ref_ extends { readonly "~Args": infer Args_ }
+export type Args<Ref_> = Ref_ extends {
+  readonly "~Args": infer Args_;
+}
   ? Args_
   : never;
 
@@ -458,6 +460,16 @@ export type ArgsSchema<Ref_> = Ref_ extends {
 export type OptionalArgs<Ref_ extends Any> = keyof Args<Ref_> extends never
   ? [args?: Args<Ref_>]
   : [args: Args<Ref_>];
+
+/**
+ * Supplies the empty argument object when a generated caller omits its optional
+ * arguments.
+ *
+ * @internal
+ */
+export const argsOrEmpty = <Ref_ extends Any>(
+  args: OptionalArgs<Ref_> | [...OptionalArgs<Ref_>, options?: unknown],
+): Args<Ref_> => (args[0] ?? {}) as Args<Ref_>;
 
 /**
  * @internal
@@ -518,8 +530,7 @@ export type FromFunctionSpec<
   FunctionSpec.FunctionVisibility<FunctionSpec_>,
   FunctionSpec.ArgsFields<FunctionSpec_>,
   FunctionSpec.Args<FunctionSpec_>,
-  FunctionSpec.Returns<FunctionSpec_>,
-  FunctionSpec.Error<FunctionSpec_> | MiddlewareError
+  MiddlewareError
 >;
 
 type FromFunctionSpecHelper<
@@ -529,39 +540,37 @@ type FromFunctionSpecHelper<
   FunctionVisibility_ extends ConvexFunctionVisibility,
   ArgsFields_ extends FunctionProvenance.ArgsFields,
   Args_ extends DefaultFunctionArgs,
-  Returns_,
-  Error_,
-> =
-  FunctionSpec_ extends FunctionSpec.WithFunctionProvenance<
-    FunctionSpec_,
-    FunctionProvenance.AnyConvex
-  >
-    ? ConvexRef<
+  MiddlewareError,
+> = FunctionSpec_ extends {
+  readonly functionProvenance: FunctionProvenance.AnyConvex;
+}
+  ? ConvexRef<
+      RuntimeAndFunctionType__,
+      FunctionVisibility_,
+      Args_ extends DefaultFunctionArgs ? Args_ : never,
+      FunctionSpec.Returns<FunctionSpec_>,
+      never
+    >
+  : FunctionSpec_ extends {
+        readonly functionProvenance: infer Provenance extends
+          FunctionProvenance.AnyConfect;
+      }
+    ? ConfectRefWithTypes<
         RuntimeAndFunctionType__,
         FunctionVisibility_,
-        Args_ extends DefaultFunctionArgs ? Args_ : never,
-        Returns_,
-        never
+        ArgsFields_,
+        Args_,
+        Provenance["returns"],
+        FunctionSpec.ErrorSchema<FunctionSpec_>,
+        MiddlewareError
       >
-    : FunctionSpec_ extends FunctionSpec.WithFunctionProvenance<
-          FunctionSpec_,
-          FunctionProvenance.AnyConfect
-        >
-      ? ConfectRefWithTypes<
-          RuntimeAndFunctionType__,
-          FunctionVisibility_,
-          ArgsFields_,
-          Args_,
-          Returns_,
-          Error_
-        >
-      : Ref<
-          RuntimeAndFunctionType__,
-          FunctionVisibility_,
-          Args_,
-          Returns_,
-          Error_
-        >;
+    : Ref<
+        RuntimeAndFunctionType__,
+        FunctionVisibility_,
+        Args_,
+        FunctionSpec.Returns<FunctionSpec_>,
+        FunctionSpec.Error<FunctionSpec_> | MiddlewareError
+      >;
 
 /**
  * Builds a leaf in the generated ref tree. Pass the corresponding `refs.public`
@@ -582,16 +591,12 @@ export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
 ): FromFunctionSpec<FunctionSpec_> => {
   const convexFunctionName = `${convexFunctionNamespace}:${functionSpec.name}`;
 
-  return Match.value(functionSpec.functionProvenance).pipe(
-    Match.tag(
-      "Convex",
-      (): Any =>
-        ({
-          _tag: "Convex",
-          convexFunctionName,
-        }) as Any,
-    ),
-    Match.tag("Confect", (provenance): Any => {
+  const built = Match.value(functionSpec.functionProvenance).pipe(
+    Match.tag("Convex", () => ({
+      _tag: "Convex" as const,
+      convexFunctionName,
+    })),
+    Match.tag("Confect", (provenance) => {
       const ref = {
         _tag: "Confect" as const,
         convexFunctionName,
@@ -614,10 +619,11 @@ export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
         Lazy.defineProperty(ref, "error", () => provenance.error);
       }
 
-      return ref as unknown as Any;
+      return ref;
     }),
     Match.exhaustive,
-  ) as FromFunctionSpec<FunctionSpec_>;
+  );
+  return built as FromFunctionSpec<FunctionSpec_>;
 };
 
 /**
@@ -638,13 +644,14 @@ export const getFunctionReference = <Ref_ extends Any>(
 
   const cached = functionReferenceCache.get(convexFunctionName);
   if (cached !== undefined) {
-    return cached as FunctionReference<Ref_>;
+    return cached;
   }
 
-  const functionReference = makeFunctionReference(convexFunctionName);
+  const functionReference: FunctionReference<Any> =
+    makeFunctionReference(convexFunctionName);
   functionReferenceCache.set(convexFunctionName, functionReference);
 
-  return functionReference as FunctionReference<Ref_>;
+  return functionReference;
 };
 
 /**
@@ -671,7 +678,7 @@ export const hasErrorSchema = (ref: Any): boolean =>
 export const encodeArgs = <Ref_ extends Any>(
   ref: Ref_,
   args: Args<Ref_>,
-): Effect.Effect<unknown, Schema.SchemaError> =>
+): Effect.Effect<DefaultFunctionArgs, Schema.SchemaError> =>
   Match.value<Any>(ref).pipe(
     Match.tag("Confect", (confectRef) =>
       Schema.encodeEffect(confectRef.args)(args),
@@ -687,7 +694,7 @@ export const decodeReturns = <Ref_ extends Any>(
   ref: Ref_,
   returns: unknown,
 ): Effect.Effect<Returns<Ref_>, Schema.SchemaError> =>
-  Match.value<Any>(ref).pipe(
+  Match.value<RefWithReturns<Returns<Ref_>>>(ref).pipe(
     Match.tag("Confect", (confectRef) =>
       Schema.decodeUnknownEffect(confectRef.returns)(returns),
     ),
@@ -695,20 +702,26 @@ export const decodeReturns = <Ref_ extends Any>(
     Match.exhaustive,
   );
 
+type RefWithReturns<A> = Ref<
+  RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  ConvexFunctionVisibility,
+  DefaultFunctionArgs,
+  A,
+  any
+>;
+
 /**
  * @internal
  */
 export const encodeArgsSync = <Ref_ extends Any>(
   ref: Ref_,
   args: Args<Ref_>,
-): unknown =>
-  Match.value<Any>(ref).pipe(
-    Match.tag("Confect", (confectRef) =>
+): DefaultFunctionArgs =>
+  Match.typeTags<Any, DefaultFunctionArgs>()({
+    Confect: (confectRef) =>
       Result.getOrThrow(Schema.encodeResult(confectRef.args)(args)),
-    ),
-    Match.tag("Convex", () => args),
-    Match.exhaustive,
-  );
+    Convex: () => args,
+  })(ref);
 
 /**
  * @internal
@@ -717,15 +730,15 @@ export const decodeArgsSync = <Ref_ extends Any>(
   ref: Ref_,
   encodedArgs: unknown,
 ): Args<Ref_> =>
-  Match.value<Any>(ref).pipe(
-    Match.tag("Confect", (confectRef) =>
+  Match.typeTags<Any, Args<Ref_>>()({
+    Confect: (confectRef) =>
       Result.getOrThrow(
-        Schema.decodeUnknownResult(confectRef.args)(encodedArgs),
+        Schema.decodeUnknownResult<
+          Schema.Codec<Args<Ref_>, DefaultFunctionArgs>
+        >(confectRef.args)(encodedArgs),
       ),
-    ),
-    Match.tag("Convex", () => encodedArgs),
-    Match.exhaustive,
-  ) as Args<Ref_>;
+    Convex: () => encodedArgs as Args<Ref_>,
+  })(ref);
 
 /**
  * @internal
@@ -733,8 +746,9 @@ export const decodeArgsSync = <Ref_ extends Any>(
 export const encodeReturnsSync = <Ref_ extends Any>(
   ref: Ref_,
   returns: Returns<Ref_>,
+  // oxlint-disable-next-line quality/no-unknown-returns -- Refs carry the decoded return type, not a guarantee about the wire representation of a custom return codec.
 ): unknown =>
-  Match.value<Any>(ref).pipe(
+  Match.value<RefWithReturns<Returns<Ref_>>>(ref).pipe(
     Match.tag("Confect", (confectRef) =>
       Result.getOrThrow(Schema.encodeResult(confectRef.returns)(returns)),
     ),
@@ -749,15 +763,13 @@ export const decodeReturnsSync = <Ref_ extends Any>(
   ref: Ref_,
   encodedReturns: unknown,
 ): Returns<Ref_> =>
-  Match.value<Any>(ref).pipe(
-    Match.tag("Confect", (confectRef) =>
+  Match.typeTags<RefWithReturns<Returns<Ref_>>, Returns<Ref_>>()({
+    Confect: (confectRef) =>
       Result.getOrThrow(
         Schema.decodeUnknownResult(confectRef.returns)(encodedReturns),
       ),
-    ),
-    Match.tag("Convex", () => encodedReturns),
-    Match.exhaustive,
-  ) as Returns<Ref_>;
+    Convex: () => encodedReturns as Returns<Ref_>,
+  })(ref);
 
 const ConvexErrorIdentifier = Symbol.for("ConvexError");
 
@@ -793,22 +805,24 @@ export const decodeErrorOrElse =
     return mapUnknownError(error);
   };
 
-const errorSchemaOf = (ref: Any): Option.Option<Schema.Codec<any, any>> =>
-  Match.value(ref).pipe(
+const errorSchemaOf = <R extends Any>(
+  ref: R,
+): Option.Option<Schema.Codec<Error<R>, any>> =>
+  Match.value<Any>(ref).pipe(
     Match.tag("Confect", (confectRef) => {
-      const schemas = [
+      const schemas: Array<Schema.Codec<unknown>> = [
         ...("error" in confectRef && confectRef.error !== undefined
           ? [confectRef.error]
           : []),
         ...MiddlewareSpec.errorSchemas(confectRef.middlewareSpecs),
       ];
-      return schemas.length === 0
-        ? Option.none<Schema.Codec<any, any>>()
-        : Option.some(
-            schemas.length === 1 ? schemas[0]! : Schema.Union(schemas),
-          );
+      if (schemas.length === 0) {
+        return Option.none();
+      }
+      const union = schemas.length === 1 ? schemas[0] : Schema.Union(schemas);
+      return Option.some(union as Schema.Codec<Error<R>, any>);
     }),
-    Match.tag("Convex", () => Option.none<Schema.Codec<any, any>>()),
+    Match.tag("Convex", () => Option.none()),
     Match.exhaustive,
   );
 
@@ -830,9 +844,7 @@ export const decodeError = <Ref_ extends Any>(
   Option.match(errorSchemaOf(ref), {
     onNone: () => Effect.succeed(Option.none<Error<Ref_>>()),
     onSome: (schema) =>
-      Effect.asSome(
-        Schema.decodeUnknownEffect(schema)(encodedError),
-      ) as Effect.Effect<Option.Option<Error<Ref_>>, Schema.SchemaError>,
+      Effect.asSome(Schema.decodeUnknownEffect(schema)(encodedError)),
   });
 
 /**
@@ -855,12 +867,8 @@ export const decodeErrorOption = <Ref_ extends Any>(
   ref: Ref_,
   encodedError: unknown,
 ): Option.Option<Error<Ref_>> =>
-  Option.flatMap(
-    errorSchemaOf(ref),
-    (schema) =>
-      Schema.decodeUnknownOption(schema)(encodedError) as Option.Option<
-        Error<Ref_>
-      >,
+  Option.flatMap(errorSchemaOf(ref), (schema) =>
+    Schema.decodeUnknownOption(schema)(encodedError),
   );
 
 const missingPaginatedProvenanceError = (ref: Any) =>
@@ -898,17 +906,15 @@ export const encodePaginatedQueryArgsSync = <
   Ref_ extends AnyPublicPaginatedQuery,
 >(
   ref: Ref_,
-  args: Omit<Args<Ref_>, "paginationOpts">,
-): unknown =>
-  Match.value<Any>(ref).pipe(
-    Match.tag("Confect", (confectRef) =>
+  args: Omit<Args<Ref_>, "paginationOpts"> | PaginatedArgs<Ref_>,
+): DefaultFunctionArgs =>
+  Match.typeTags<AnyPublicPaginatedQuery, DefaultFunctionArgs>()({
+    Confect: (confectRef) =>
       Result.getOrThrow(
         Schema.encodeUnknownResult(paginatedKind(confectRef).userArgs)(args),
       ),
-    ),
-    Match.tag("Convex", () => args),
-    Match.exhaustive,
-  );
+    Convex: () => args,
+  })(ref);
 
 /**
  * Decode a page of a paginated query's results via the ref's item schema.
@@ -921,15 +927,13 @@ export const decodePaginationPageSync = <Ref_ extends AnyPublicPaginatedQuery>(
   ref: Ref_,
   encodedPage: unknown,
 ): Returns<Ref_>["page"] =>
-  Match.value<Any>(ref).pipe(
-    Match.tag("Confect", (confectRef) =>
+  Match.typeTags<AnyPublicPaginatedQuery, Returns<Ref_>["page"]>()({
+    Confect: (confectRef) =>
       Result.getOrThrow(
         Schema.decodeUnknownResult(paginatedKind(confectRef).page)(encodedPage),
       ),
-    ),
-    Match.tag("Convex", () => encodedPage),
-    Match.exhaustive,
-  ) as Returns<Ref_>["page"];
+    Convex: () => encodedPage as Returns<Ref_>["page"],
+  })(ref);
 
 /**
  * Encode args via the ref's args schema, invoke `call`, decode returns via the
@@ -949,13 +953,14 @@ export const runWithCodec = Effect.fnUntraced(function* <
   args: Args<Ref_>,
   call: (
     functionReference: FunctionReference<Ref_>,
-    encodedArgs: unknown,
+    encodedArgs: DefaultFunctionArgs,
+    // oxlint-disable-next-line quality/no-unknown-returns -- Transport responses stay unknown until decoded with the ref that made the request.
   ) => PromiseLike<unknown>,
   mapUnknownError?: (error: unknown) => E,
 ): Effect.fn.Return<Returns<Ref_>, E | Error<Ref_> | Schema.SchemaError> {
   const functionReference = getFunctionReference(ref);
   const invoke = (
-    encodedArgs: unknown,
+    encodedArgs: DefaultFunctionArgs,
   ): Effect.Effect<unknown, Error<Ref_> | E> =>
     Effect.tryPromise({
       try: () => Promise.resolve(call(functionReference, encodedArgs)),

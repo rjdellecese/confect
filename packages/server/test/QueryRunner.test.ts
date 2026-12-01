@@ -3,13 +3,25 @@ import * as QueryRunner from "@confect/server/QueryRunner";
 import * as QueryTransactionContext from "@confect/server/QueryTransactionContext";
 import * as MutationTransactionContext from "@confect/server/MutationTransactionContext";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import type { AdvancedRunQueryOptions, TransactionLimits } from "convex/server";
+import type {
+  GenericDataModel,
+  GenericActionCtx,
+  DefaultFunctionArgs,
+  AdvancedRunQueryOptions,
+  TransactionLimits,
+} from "convex/server";
 import { ConvexError } from "convex/values";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { vi } from "vitest";
+
+type NativeCall = (
+  ref: Parameters<GenericActionCtx<GenericDataModel>["runQuery"]>[0],
+  args?: DefaultFunctionArgs,
+  options?: AdvancedRunQueryOptions,
+) => Promise<string>;
 
 class NotFound extends Schema.TaggedError<
   NotFound,
@@ -33,12 +45,111 @@ const emptyRef = Ref.make(
   }),
 );
 
+const checkOptions = (
+  runner: QueryRunner.QueryRunner,
+  broad: AdvancedRunQueryOptions,
+  maybe: AdvancedRunQueryOptions | undefined,
+  limits: {
+    transactionLimits?: TransactionLimits;
+    useStaleSnapshot?: never;
+  },
+  maybeLimits: { transactionLimits?: TransactionLimits } | undefined,
+  stale: { useStaleSnapshot: boolean },
+  optionalFalse: { useStaleSnapshot?: false },
+  maybeStale: { useStaleSnapshot: boolean } | undefined,
+  union:
+    | { transactionLimits: TransactionLimits }
+    | { useStaleSnapshot: boolean },
+) => {
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, broad)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      | QueryTransactionContext.QueryTransactionContext
+      | MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, maybe)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      | QueryTransactionContext.QueryTransactionContext
+      | MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, limits)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      QueryTransactionContext.QueryTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, maybeLimits)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      QueryTransactionContext.QueryTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, stale)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, union)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      | QueryTransactionContext.QueryTransactionContext
+      | MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, optionalFalse)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      | QueryTransactionContext.QueryTransactionContext
+      | MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(runner.runQuery(ref, { count: 1 }, maybeStale)).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      | QueryTransactionContext.QueryTransactionContext
+      | MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(
+    runner.runQuery(ref, { count: 1 }, { useStaleSnapshot: false }),
+  ).toEqualTypeOf<
+    Effect.Effect<
+      number,
+      NotFound | Schema.SchemaError,
+      MutationTransactionContext.MutationTransactionContext
+    >
+  >();
+  expectTypeOf(
+    Ref.make("notes", FunctionSpec.publicMutation(definition)),
+  ).not.toExtend<Parameters<typeof runner.runQuery>[0]>();
+  expectTypeOf(
+    // @ts-expect-error Required arguments cannot be omitted.
+    runner.runQuery(ref),
+  ).toBeObject();
+  expectTypeOf(
+    // @ts-expect-error Arguments use decoded rather than encoded values.
+    runner.runQuery(ref, { count: "1" }, broad),
+  ).toBeObject();
+};
+
 describe("QueryRunner", () => {
   it.effect(
     "encodes arguments and decodes results lazily on each execution",
     () =>
       Effect.gen(function* () {
-        const native = vi.fn().mockResolvedValue("2");
+        const native = vi.fn<NativeCall>().mockResolvedValue("2");
         const services = yield* Layer.build(QueryRunner.layer(native));
         const runner = Context.get(services, QueryRunner.QueryRunner);
         const args = { count: 1 };
@@ -63,7 +174,7 @@ describe("QueryRunner", () => {
     "uses the basic runner for omitted and explicitly undefined options",
     () =>
       Effect.gen(function* () {
-        const native = vi.fn().mockResolvedValue("ok");
+        const native = vi.fn<NativeCall>().mockResolvedValue("ok");
         const services = yield* Layer.build(QueryRunner.layer(native));
         const runner = Context.get(services, QueryRunner.QueryRunner);
         const omitted = runner.runQuery(emptyRef);
@@ -94,11 +205,14 @@ describe("QueryRunner", () => {
   it.effect(
     "dispatches widened options by value without copying them or losing the native receiver",
     () => {
-      const native = vi.fn().mockResolvedValue("basic");
-      const queryNative = vi.fn().mockResolvedValue("query");
-      const mutationNative = vi.fn().mockResolvedValue("mutation");
+      const native = vi.fn<NativeCall>().mockResolvedValue("basic");
+      const queryNative = vi.fn<NativeCall>().mockResolvedValue("query");
+      const mutationNative = vi.fn<NativeCall>().mockResolvedValue("mutation");
       const queryCtx = { runQuery: queryNative };
-      const mutationCtx = { runQuery: mutationNative, runMutation: vi.fn() };
+      const mutationCtx = {
+        runQuery: mutationNative,
+        runMutation: () => expect.unreachable("Unexpected runMutation call"),
+      };
       return Effect.gen(function* () {
         const runner = yield* QueryRunner.QueryRunner;
         const cases: ReadonlyArray<
@@ -141,7 +255,7 @@ describe("QueryRunner", () => {
       Effect.gen(function* () {
         const failure = new Error("offline");
         const native = vi
-          .fn()
+          .fn<NativeCall>()
           .mockRejectedValueOnce(
             new ConvexError({ _tag: "NotFound", id: "abc" }),
           )
@@ -168,110 +282,6 @@ describe("QueryRunner", () => {
   );
 
   it("tracks options variables and unions conservatively without weakening ref types", () => {
-    const check = (
-      runner: QueryRunner.QueryRunner,
-      broad: AdvancedRunQueryOptions,
-      maybe: AdvancedRunQueryOptions | undefined,
-      limits: {
-        transactionLimits?: TransactionLimits;
-        useStaleSnapshot?: never;
-      },
-      maybeLimits: { transactionLimits?: TransactionLimits } | undefined,
-      stale: { useStaleSnapshot: boolean },
-      optionalFalse: { useStaleSnapshot?: false },
-      maybeStale: { useStaleSnapshot: boolean } | undefined,
-      union:
-        | { transactionLimits: TransactionLimits }
-        | { useStaleSnapshot: boolean },
-    ) => {
-      expectTypeOf(runner.runQuery(ref, { count: 1 }, broad)).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          | QueryTransactionContext.QueryTransactionContext
-          | MutationTransactionContext.MutationTransactionContext
-        >
-      >();
-      expectTypeOf(runner.runQuery(ref, { count: 1 }, maybe)).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          | QueryTransactionContext.QueryTransactionContext
-          | MutationTransactionContext.MutationTransactionContext
-        >
-      >();
-      expectTypeOf(runner.runQuery(ref, { count: 1 }, limits)).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          QueryTransactionContext.QueryTransactionContext
-        >
-      >();
-      expectTypeOf(
-        runner.runQuery(ref, { count: 1 }, maybeLimits),
-      ).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          QueryTransactionContext.QueryTransactionContext
-        >
-      >();
-      expectTypeOf(runner.runQuery(ref, { count: 1 }, stale)).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          MutationTransactionContext.MutationTransactionContext
-        >
-      >();
-      expectTypeOf(runner.runQuery(ref, { count: 1 }, union)).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          | QueryTransactionContext.QueryTransactionContext
-          | MutationTransactionContext.MutationTransactionContext
-        >
-      >();
-      expectTypeOf(
-        runner.runQuery(ref, { count: 1 }, optionalFalse),
-      ).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          | QueryTransactionContext.QueryTransactionContext
-          | MutationTransactionContext.MutationTransactionContext
-        >
-      >();
-      expectTypeOf(
-        runner.runQuery(ref, { count: 1 }, maybeStale),
-      ).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          | QueryTransactionContext.QueryTransactionContext
-          | MutationTransactionContext.MutationTransactionContext
-        >
-      >();
-      expectTypeOf(
-        runner.runQuery(ref, { count: 1 }, { useStaleSnapshot: false }),
-      ).toEqualTypeOf<
-        Effect.Effect<
-          number,
-          NotFound | Schema.SchemaError,
-          MutationTransactionContext.MutationTransactionContext
-        >
-      >();
-      expectTypeOf(
-        Ref.make("notes", FunctionSpec.publicMutation(definition)),
-      ).not.toExtend<Parameters<typeof runner.runQuery>[0]>();
-      expectTypeOf(
-        // @ts-expect-error Required arguments cannot be omitted.
-        runner.runQuery(ref),
-      );
-      expectTypeOf(
-        // @ts-expect-error Arguments use decoded rather than encoded values.
-        runner.runQuery(ref, { count: "1" }, broad),
-      );
-    };
-    expectTypeOf(check).toBeFunction();
+    expectTypeOf(checkOptions).toBeFunction();
   });
 });
