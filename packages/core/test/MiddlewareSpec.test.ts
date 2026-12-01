@@ -70,10 +70,8 @@ describe("`middleware` lives on `Builder`, not `FunctionSpec`", () => {
     // generic `middleware` method to `FunctionSpec` makes the narrowed
     // `Extract<F, …> & F` stop satisfying that bound, and this alias alone
     // fails to compile (as `Handler.ts` did, with six TS2344s).
-    type NeedsErasedBound<
-      F extends
-        FunctionSpec.AnyWithPropsWithFunctionProvenance<FunctionProvenance.AnyConfect>,
-    > = FunctionSpec.Returns<F>;
+    type NeedsErasedBound<F extends FunctionSpec.AnyConfect> =
+      FunctionSpec.Returns<F>;
 
     type LikeHandler<F extends FunctionSpec.AnyWithProps> =
       F extends FunctionSpec.WithFunctionProvenance<

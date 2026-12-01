@@ -176,7 +176,7 @@ describe("QueryStreamIndexRange.apply", () => {
   // Convex exports IndexRange only as a type; the recording fixture supplies
   // its behavior without access to the SDK's private nominal marker.
   const recordingBuilder = () =>
-    new RecordingBuilder() as RecordingBuilder &
+    new RecordingBuilder() as unknown as RecordingBuilder &
       ConvexIndexRangeBuilder<GenericDocument, string[]>;
 
   it.each(["eq", "gt", "gte", "lt", "lte"] as const)(

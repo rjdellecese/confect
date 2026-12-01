@@ -29,11 +29,11 @@ type AllHelper<
   : never;
 
 /**
- * Recursively extracts the group at the given dot-separated path. Path must
- * match the format defined in `Path` above, e.g. "group" or "group.subgroup".
+ * Extracts the group at a dot-separated path from {@link All}, or `never` if the
+ * path does not match a group.
  *
  * @example
- *   type G = WithPath<RootGroup, "group.subgroup">;
+ *   type G = GroupAt<RootGroup, "group.subgroup">;
  *
  * @internal
  */

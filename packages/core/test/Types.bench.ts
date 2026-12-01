@@ -1,7 +1,7 @@
 import { bench } from "confect-bench-harness";
 import type { IsRecursive } from "@confect/core/Types";
 
-void ({} as IsRecursive<any>);
+bench.baseline(() => ({}) as IsRecursive<any>);
 
 bench("IsRecursive<string>", () => ({}) as IsRecursive<string>).types([
   19,

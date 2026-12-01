@@ -20,7 +20,7 @@ import type * as Table from "./Table";
 export type Document<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   TableName extends DatabaseSchema.TableNames<DatabaseSchema_>,
-> = DataModel.DocumentByName<
+> = DataModel.DocumentWithName<
   DataModel.FromDatabaseSchema<DatabaseSchema_>,
   TableName
 >;

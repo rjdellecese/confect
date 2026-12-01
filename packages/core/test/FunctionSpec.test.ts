@@ -22,6 +22,39 @@ describe("isFunctionSpec", () => {
   });
 });
 
+it("projects the execution, visibility, and provenance of a spec", () => {
+  const send = FunctionSpec.internalNodeAction({
+    name: "send",
+    returns: () => Schema.Void,
+  });
+  type Spec = typeof send;
+  expectTypeOf<
+    FunctionSpec.FunctionVisibility<Spec>
+  >().toEqualTypeOf<"internal">();
+  expectTypeOf<
+    FunctionSpec.FunctionProvenance<Spec>["_tag"]
+  >().toEqualTypeOf<"Confect">();
+  expectTypeOf<FunctionSpec.RuntimeAndFunctionType<Spec>>().toEqualTypeOf<{
+    readonly runtime: "Node";
+    readonly functionType: "action";
+  }>();
+  expectTypeOf<FunctionSpec.FunctionType<Spec>>().toEqualTypeOf<"action">();
+});
+
+it("excludes only the function with the specified name", () => {
+  const get = FunctionSpec.publicQuery({
+    name: "get",
+    returns: () => Schema.String,
+  });
+  const set = FunctionSpec.publicMutation({
+    name: "set",
+    returns: () => Schema.Null,
+  });
+  expectTypeOf<
+    FunctionSpec.ExcludeName<typeof get | typeof set, "get">
+  >().toEqualTypeOf<typeof set>();
+});
+
 describe("make", () => {
   it("defaults omitted args to an empty field map", () => {
     const spec = FunctionSpec.publicQuery({
@@ -71,21 +104,18 @@ describe("make", () => {
   });
 
   it("only accepts context-free struct fields as args", () => {
-    const nonStruct = FunctionSpec.publicQuery({
+    void FunctionSpec.publicQuery({
       name: "nonStruct",
       // @ts-expect-error—function args must be a struct field map
       args: () => Schema.String,
       returns: () => Schema.String,
     });
-    const serviceful = FunctionSpec.publicQuery({
+    void FunctionSpec.publicQuery({
       name: "serviceful",
       // @ts-expect-error—function args must be synchronously encodable and decodable
       args: () => ({ value: ServicefulString }),
       returns: () => Schema.String,
     });
-
-    void nonStruct;
-    void serviceful;
   });
 
   it.each(["123", "if", "schema"])(
