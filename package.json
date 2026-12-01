@@ -35,7 +35,7 @@
     "effect"
   ],
   "license": "ISC",
-  "packageManager": "pnpm@12.16.1",
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
     "build": "vp run --cache --filter \"@confect/*\" build",
     "check": "bun run scripts/syncSkillIgnore.ts --check && bun run scripts/streamDiagrams.ts --check && effect-tsgo --tsrs-lint vp check",
