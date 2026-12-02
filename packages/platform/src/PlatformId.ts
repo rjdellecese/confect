@@ -1,9 +1,10 @@
 /**
- * Schemas for the IDs that platform clients brand. Each kind of ID has its own
- * brand, so a project ID can't be passed where a team ID is expected, and a
+ * Schemas for the IDs, slugs, and deployment references that platform clients
+ * brand. Each kind has its own brand, so a project ID can't be passed where a
+ * team ID is expected, a project slug can't be passed as a team slug, and a
  * webhook log stream's ID can't be passed where a Datadog stream's is.
  *
- * Client responses already carry branded IDs. Use these schemas to brand an ID
+ * Client responses already carry branded values. Use these schemas to brand one
  * that comes from elsewhere: `Config.schema` reads one from configuration, and
  * a schema's `make` checks and brands a value in code.
  *
@@ -79,6 +80,59 @@ export const DeploymentName = ManagementApi.DeploymentName;
 export type DeploymentName = ManagementApi.DeploymentName;
 
 /**
+ * Schema for a deployment's reference, which identifies it within its project.
+ *
+ * **Gotchas**
+ *
+ * Creating a deployment or changing its reference takes a plain string, since
+ * the caller chooses a new reference there; only lookups require this brand.
+ *
+ * @category Schemas
+ */
+export const DeploymentReference = ManagementApi.DeploymentReference;
+
+/**
+ * A deployment's reference, which identifies it within its project.
+ *
+ * @category Models
+ */
+export type DeploymentReference = ManagementApi.DeploymentReference;
+
+/**
+ * Schema for a team's slug, the shortened team name in Convex Dashboard URLs.
+ *
+ * @category Schemas
+ */
+export const TeamSlug = ManagementApi.TeamSlug;
+
+/**
+ * A team's slug, the shortened team name in Convex Dashboard URLs.
+ *
+ * @category Models
+ */
+export type TeamSlug = ManagementApi.TeamSlug;
+
+/**
+ * Schema for a project's slug, the shortened project name in Convex Dashboard
+ * URLs.
+ *
+ * **Gotchas**
+ *
+ * `updateProject` takes a new slug as a plain string, since the caller chooses
+ * it there; only lookups require this brand.
+ *
+ * @category Schemas
+ */
+export const ProjectSlug = ManagementApi.ProjectSlug;
+
+/**
+ * A project's slug, the shortened project name in Convex Dashboard URLs.
+ *
+ * @category Models
+ */
+export type ProjectSlug = ManagementApi.ProjectSlug;
+
+/**
  * Schema for a team member's numeric ID.
  *
  * @category Schemas
@@ -120,6 +174,34 @@ export const AccessTokenId = ManagementApi.AccessTokenId;
  * @category Models
  */
 export type AccessTokenId = ManagementApi.AccessTokenId;
+
+/**
+ * Schema for the `id` of a deployment's usage limit.
+ *
+ * @category Schemas
+ */
+export const UsageLimitId = DeploymentApi.UsageLimitId;
+
+/**
+ * The `id` of a deployment's usage limit.
+ *
+ * @category Models
+ */
+export type UsageLimitId = DeploymentApi.UsageLimitId;
+
+/**
+ * Schema for the `syncId` that identifies a data sync for its lifetime.
+ *
+ * @category Schemas
+ */
+export const SyncId = DeploymentApi.SyncId;
+
+/**
+ * The `syncId` that identifies a data sync for its lifetime.
+ *
+ * @category Models
+ */
+export type SyncId = DeploymentApi.SyncId;
 
 /**
  * A log stream's destination type, such as `"webhook"` or `"datadog"`.
