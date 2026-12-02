@@ -1,4 +1,4 @@
-export const consumerFiles = () => ({
+export const consumerFiles = (profile: "react" | "ui") => ({
   "tsconfig.json": `${Result.getOrThrow(
     Schema.encodeResult(Schema.fromJsonString(Schema.Unknown, { space: 2 }))({
       compilerOptions: {
@@ -11,8 +11,8 @@ export const consumerFiles = () => ({
         noUncheckedIndexedAccess: true,
         skipLibCheck: false,
         noEmit: true,
-        types: ["node", "react"],
-        jsx: "react-jsx",
+        types: profile === "react" ? ["node", "react"] : ["node"],
+        jsx: profile === "react" ? "react-jsx" : undefined,
       },
       include: ["**/*.ts", "**/*.tsx"],
       exclude: ["node_modules"],
@@ -228,6 +228,29 @@ assert.equal(await Effect.runPromise(Ref.runWithCodec(refs.public.notes.count, {
   assert.deepEqual(args, { count: "41" });
   return Promise.resolve("42");
 })), 42);
+${
+  profile === "ui"
+    ? `
+const WebSocketClient = await import("@confect/js/WebSocketClient");
+const Stream = await import("effect/Stream");
+const UiQuery = await import("effect/ui/Query");
+const { CountNotes } = await import("./client");
+const counted = await Effect.runPromise(CountNotes.get({ count: 41 }).pipe(
+  Effect.provide(Layer.mergeAll(
+    UiQuery.layer(),
+    CountNotes.layer.pipe(Layer.provide(Layer.mock(WebSocketClient.WebSocketClient, {
+      url: "https://consumer.invalid",
+      reactiveQuery: (ref, ...args) => {
+        assert.deepEqual(args, [{ count: 41 }]);
+        return Stream.fromEffect(Ref.decodeReturns(ref, "42"));
+      },
+    }))),
+  )),
+));
+assert.equal(counted, 42);
+`
+    : ""
+}
 const { default: generatedCrons } = await import("./convex/crons");
 const { default: confectCrons } = await import("./confect/crons");
 assert.equal(generatedCrons, confectCrons.convexCronJobs);
@@ -248,7 +271,9 @@ for (const [identifier, schedule] of Object.entries({
 }
 console.log("Installed consumer smoke passed");
 `,
-  "client.tsx": `import { useQuery } from "@confect/react";
+  ...(profile === "react"
+    ? {
+        "client.tsx": `import { useQuery } from "@confect/react";
 import type * as QueryResult from "@confect/react/QueryResult";
 import refs from "./confect/_generated/refs";
 
@@ -261,6 +286,23 @@ export function Count() {
   return <output>{result._tag === "Success" ? result.value.toFixed() : "Loading"}</output>;
 }
 `,
+      }
+    : {
+        "client.ts": `import { Command, Query } from "@confect/ui";
+import type * as WebSocketClient from "@confect/js/WebSocketClient";
+import type * as Layer from "effect/Layer";
+import refs from "./confect/_generated/refs";
+
+export class CountNotes extends Query.Service<CountNotes>()(
+  "notes/count",
+  refs.public.notes.count,
+) {}
+
+export const layer: Layer.Layer<CountNotes, never, WebSocketClient.WebSocketClient> = CountNotes.layer;
+export type CountError = Query.Error<typeof refs.public.notes.count>;
+export const mutation = Command.Mutation;
+`,
+      }),
 });
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";

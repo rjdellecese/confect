@@ -196,7 +196,7 @@ test("renders each titled source example once in its module, as a single TypeScr
           expected.push({ path, title: `**Example** ${title}`, block });
         }
       }
-      expect(expected.length).toBeGreaterThanOrEqual(15);
+      expect(expected.length).toBeGreaterThanOrEqual(17);
       const file = resolve(directory, "source-examples.mdx");
       yield* fs.writeFileString(
         file,
@@ -308,6 +308,9 @@ test("preserves renderer-identified semantics rather than every heading at a dep
   );
   expect(pages.get("api/reference/js/HttpClient.mdx")).toMatch(
     /## Layers[\s\S]*### layer\(\)[\s\S]*## Services[\s\S]*### HttpClient \(type\)[\s\S]*## Tags[\s\S]*### HttpClient \(value\)/,
+  );
+  expect(pages.get("api/reference/ui/Query.mdx")).toMatch(
+    /## Constructors[\s\S]*### Service \(function\)[\s\S]*## Models[\s\S]*### Service \(type\)/,
   );
   const aliases = pages.get("api/reference/server/Table.mdx") ?? "";
   expect(aliases).toContain("## Constructors");
