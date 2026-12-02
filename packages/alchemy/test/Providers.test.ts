@@ -16,6 +16,7 @@ import { inMemoryState } from "alchemy/State";
 import type { ResourceState } from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
@@ -80,6 +81,7 @@ it.effect(
         Providers.providers().pipe(
           Layer.provide(client),
           Layer.provide(NodeServices.layer),
+          Layer.provide(FetchHttpClient.layer),
         ),
       );
       const collection = yield* Effect.provide(Providers.Providers, available);

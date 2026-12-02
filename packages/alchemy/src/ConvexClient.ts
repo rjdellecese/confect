@@ -4,7 +4,7 @@ import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
@@ -305,8 +305,7 @@ const credential = (
  * and always call `https://api.convex.dev/v1`. Deployment operations use the
  * URL and deploy key passed to each call, so a stack that only pushes code to
  * an existing deployment needs no access token. Requests go through the
- * `FetchHttpClient.Fetch` implementation in context, and they do not follow
- * redirects.
+ * `HttpClient` the layer is given, which an Alchemy stack provides.
  *
  * **Gotchas**
  *
@@ -320,54 +319,13 @@ const credential = (
  *
  * @returns A layer providing {@link ConvexClient}.
  */
-export const layer = (options?: Options): Layer.Layer<ConvexClient> =>
+export const layer = (
+  options?: Options,
+): Layer.Layer<ConvexClient, never, HttpClient.HttpClient> =>
   Layer.effectContext(
     Effect.gen(function* () {
-      const fallbackFetch = yield* FetchHttpClient.Fetch;
+      const httpClient = yield* HttpClient.HttpClient;
       const fallbackConfig = yield* ConfigProvider.ConfigProvider;
-      const construction = yield* Effect.context<never>();
-      const defaults = Context.getOrUndefined(
-        construction,
-        FetchHttpClient.RequestInit,
-      );
-      const fetchForCall = Effect.contextWith((ctx: Context.Context<never>) => {
-        const send =
-          Context.getOrUndefined(ctx, FetchHttpClient.Fetch) ?? fallbackFetch;
-        const scoped = Context.getOrUndefined(ctx, FetchHttpClient.RequestInit);
-        const init = { ...defaults, ...scoped };
-        return Effect.succeed((request: Request) => {
-          const headers = new Headers(request.headers);
-          for (const source of [defaults?.headers, scoped?.headers]) {
-            new Headers(source).forEach((value, key) => {
-              if (
-                !request.headers.has(key) &&
-                !/^(?:authorization|cookie2?|host|origin|referer|forwarded|connection|transfer-encoding|trailer|upgrade|expect|te|via)$|^(?:x-(?:http-method|method|original-url|rewrite-url|forwarded)|content-|sec-|proxy-)/iu.test(
-                  key,
-                )
-              ) {
-                headers.set(key, value);
-              }
-            });
-          }
-          const forwarded: RequestInit = { redirect: "manual" };
-          if (init.cache !== undefined) {
-            forwarded.cache = init.cache;
-          }
-          if (init.credentials !== undefined) {
-            forwarded.credentials = init.credentials;
-          }
-          if (init.keepalive !== undefined) {
-            forwarded.keepalive = init.keepalive;
-          }
-          if (init.mode !== undefined) {
-            forwarded.mode = init.mode;
-          }
-          if (init.priority !== undefined) {
-            forwarded.priority = init.priority;
-          }
-          return send(new Request(request, { headers }), forwarded);
-        });
-      });
       const managementClient = (operation: keyof Service) =>
         Effect.gen(function* () {
           const callContext = yield* Effect.context<never>();
@@ -389,11 +347,9 @@ export const layer = (options?: Options): Layer.Layer<ConvexClient> =>
                 ),
               ));
           yield* Effect.fromResult(credential(token, operation));
-          const fetch = yield* fetchForCall;
-          return ManagementClient.make(token, {
-            fetch,
-            baseUrl: "https://api.convex.dev/v1",
-          });
+          return yield* ManagementClient.make(token).pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+          );
         });
       const deploymentClient = (
         operation: keyof Service,
@@ -407,8 +363,9 @@ export const layer = (options?: Options): Layer.Layer<ConvexClient> =>
             ),
           );
           yield* Effect.fromResult(credential(key, operation));
-          const fetch = yield* fetchForCall;
-          return DeploymentClient.make(origin, key, { fetch });
+          return yield* DeploymentClient.make(origin, key).pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+          );
         });
       const management = <A>(
         operation: keyof Service,

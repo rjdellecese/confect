@@ -5,9 +5,11 @@ import * as Context from "effect/Context";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { mockFetch } from "./fixtures/Fetch.js";
+import { httpClient, mockFetch } from "./fixtures/Fetch.js";
 
 const opaque = Redacted.make("opaque-test-only-secret");
 const url = "https://sample-37.eu-west-1.convex.cloud";
@@ -17,13 +19,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       let calls = 0;
-      const transport = Layer.succeed(
-        FetchHttpClient.Fetch,
-        mockFetch(() => {
-          calls++;
-          return Promise.resolve(Response.json({ environmentVariables: {} }));
-        }),
-      );
+      const transport = httpClient(() => {
+        calls++;
+        return Promise.resolve(Response.json({ environmentVariables: {} }));
+      });
       const ctx = yield* Layer.build(
         ConvexClient.layer().pipe(Layer.provide(transport)),
       );
@@ -61,83 +60,60 @@ it.effect(
 );
 
 it.effect(
-  "escapes ordinary API path segments and merges safe custom headers from both scopes",
+  "escapes API path segments and sends requests through the provided HttpClient",
   () =>
     Effect.gen(function* () {
-      const ctx = yield* Layer.build(
-        ConvexClient.layer({ token: opaque }).pipe(
-          Layer.provide(
-            Layer.succeed(FetchHttpClient.RequestInit, {
-              headers: {
-                "x-build": "build",
-                "x-shared": "base",
-                authorization: "untrusted",
-                "content-type": "invalid",
-                host: "undesired",
-              },
-            }),
+      const tagged = Layer.effect(
+        HttpClient.HttpClient,
+        Effect.map(
+          Effect.service(HttpClient.HttpClient),
+          HttpClient.mapRequest(
+            HttpClientRequest.setHeader("x-build", "build"),
           ),
         ),
+      ).pipe(
+        Layer.provide(
+          httpClient((input, init) => {
+            const request = new Request(input, init);
+            expect(request.url).toBe(
+              "https://api.convex.dev/v1/deployments/path%20with%2Fslash",
+            );
+            expect(request.headers.get("authorization")).toBe(
+              "Bearer opaque-test-only-secret",
+            );
+            expect(request.headers.get("content-type")).toBe(
+              "application/json",
+            );
+            expect(request.headers.get("x-build")).toBe("build");
+            return Promise.resolve(new Response(null));
+          }),
+        ),
+      );
+      const ctx = yield* Layer.build(
+        ConvexClient.layer({ token: opaque }).pipe(Layer.provide(tagged)),
       );
       const client = Context.get(ctx, ConvexClient.ConvexClient);
       const result = yield* client
         .updateDeployment("path with/slash", { reference: "test" })
-        .pipe(
-          Effect.provideService(FetchHttpClient.RequestInit, {
-            headers: {
-              "x-shared": "override",
-              "x-call": "scoped",
-              "x-http-method-override": "DELETE",
-            },
-          }),
-          Effect.provideService(
-            FetchHttpClient.Fetch,
-            mockFetch((input, init) => {
-              const request = new Request(input, init);
-              expect(request.url).toContain(
-                "https://api.convex.dev/v1/deployments/path%20with%2Fslash",
-              );
-              expect(request.headers.get("authorization")).toBe(
-                "Bearer opaque-test-only-secret",
-              );
-              expect(request.headers.get("content-type")).toBe(
-                "application/json",
-              );
-              expect(request.headers.get("host")).toBe(null);
-              expect(request.headers.get("x-http-method-override")).toBe(null);
-              expect(request.headers.get("x-build")).toBe("build");
-              expect(request.headers.get("x-shared")).toBe("override");
-              expect(request.headers.get("x-call")).toBe("scoped");
-              return Promise.resolve(new Response(null));
-            }),
-          ),
-          Effect.exit,
-        );
+        .pipe(Effect.exit);
       expect(result._tag).toBe("Success");
     }),
 );
 
 it.effect(
-  "applies scoped fetch options at construction and call time without replacing the request",
+  "reports 404 and 409 by status and keeps its request under scoped fetch options",
   () =>
     Effect.gen(function* () {
       let bound = 0;
       const ctx = yield* Layer.build(
         ConvexClient.layer({ token: opaque }).pipe(
           Layer.provide(
-            Layer.mergeAll(
-              Layer.succeed(
-                FetchHttpClient.Fetch,
-                mockFetch((_input, init) => {
-                  bound++;
-                  expect(init?.cache).toBe("no-store");
-                  return Promise.resolve(
-                    new Response("secret error body", { status: 404 }),
-                  );
-                }),
-              ),
-              Layer.succeed(FetchHttpClient.RequestInit, { cache: "no-store" }),
-            ),
+            httpClient(() => {
+              bound++;
+              return Promise.resolve(
+                new Response("secret error body", { status: 404 }),
+              );
+            }),
           ),
         ),
       );
@@ -178,7 +154,6 @@ it.effect(
               );
               expect(request.signal.aborted).toBe(false);
               expect(request.keepalive).toBe(true);
-              expect(request.cache).toBe("no-store");
               expect(request.redirect).toBe("manual");
               return request.text().then((body) => {
                 expect(body).toContain("secret-value");

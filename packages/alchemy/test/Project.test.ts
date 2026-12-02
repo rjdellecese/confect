@@ -2,10 +2,9 @@ import * as Project from "@confect/alchemy/Project";
 import * as Api from "@confect/alchemy/ConvexClient";
 import { it, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import { mockFetch } from "./fixtures/Fetch.js";
+import { httpClient } from "./fixtures/Fetch.js";
 
 const item = (id: number, name: string, teamId = 7) => ({
   id,
@@ -23,31 +22,28 @@ it.effect(
       const cursors: Array<string | null> = [];
       const cloud = Api.layer({ token: Redacted.make("test-token") }).pipe(
         Layer.provide(
-          Layer.succeed(
-            FetchHttpClient.Fetch,
-            mockFetch((input, init) => {
-              const url = new URL(new Request(input, init).url);
-              expect(url.pathname).toBe("/v1/teams/7/projects");
-              const cursor = url.searchParams.get("cursor");
-              cursors.push(cursor);
-              const page =
-                cursor === null
+          httpClient((input, init) => {
+            const url = new URL(new Request(input, init).url);
+            expect(url.pathname).toBe("/v1/teams/7/projects");
+            const cursor = url.searchParams.get("cursor");
+            cursors.push(cursor);
+            const page =
+              cursor === null
+                ? {
+                    items: [item(1, "Notes", 8), item(2, "Notes")],
+                    pagination: { hasMore: true, nextCursor: "two" },
+                  }
+                : cursor === "two"
                   ? {
-                      items: [item(1, "Notes", 8), item(2, "Notes")],
-                      pagination: { hasMore: true, nextCursor: "two" },
+                      items: [item(3, "Other"), item(4, "Notes")],
+                      pagination: { hasMore: true, nextCursor: "three" },
                     }
-                  : cursor === "two"
-                    ? {
-                        items: [item(3, "Other"), item(4, "Notes")],
-                        pagination: { hasMore: true, nextCursor: "three" },
-                      }
-                    : {
-                        items: [item(5, "Unique"), item(6, "Notes")],
-                        pagination: { hasMore: false },
-                      };
-              return Promise.resolve(Response.json(page));
-            }),
-          ),
+                  : {
+                      items: [item(5, "Unique"), item(6, "Notes")],
+                      pagination: { hasMore: false },
+                    };
+            return Promise.resolve(Response.json(page));
+          }),
         ),
       );
       const services = yield* Layer.build(cloud);

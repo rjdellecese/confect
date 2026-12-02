@@ -18,10 +18,10 @@ export { Providers };
  * **Details**
  *
  * The layer uses a `ConvexClient` that is already provided and otherwise builds
- * one from `options`. Management resources read the access token from
- * `options.token` or the `CONVEX_ACCESS_TOKEN` config. A stack that only
- * declares `Convex.Code`, `Confect.Backend`, or environment resources needs no
- * access token.
+ * one from `options` over the stack's `HttpClient`. Management resources read
+ * the access token from `options.token` or the `CONVEX_ACCESS_TOKEN` config. A
+ * stack that only declares `Convex.Code`, `Confect.Backend`, or environment
+ * resources needs no access token.
  *
  * @category Layers
  *

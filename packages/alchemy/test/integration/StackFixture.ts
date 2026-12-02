@@ -17,7 +17,6 @@ import type { ResourceState, State } from "alchemy/State";
 import type * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import type { FileSystem } from "effect/FileSystem";
 import type { StandardCommand } from "effect/process/ChildProcess";
@@ -30,7 +29,7 @@ import * as Digest from "effect/crypto/Digest";
 import type * as Redacted from "effect/Redacted";
 import type { PlatformError } from "effect/PlatformError";
 
-import { mockFetch } from "../fixtures/Fetch.js";
+import { httpClient } from "../fixtures/Fetch.js";
 
 export const stackFixture = (
   options: {
@@ -59,15 +58,12 @@ export const stackFixture = (
     Digest.layerWebCrypto,
     ConfigProvider.layer(ConfigProvider.fromUnknown(options.config ?? {})),
     Layer.succeed(Stage, "test"),
-    Layer.succeed(
-      FetchHttpClient.Fetch,
-      mockFetch((input, init) => {
-        if (options.fetch === undefined) {
-          return Promise.reject(new Error("Unexpected HTTP request in test"));
-        }
-        return options.fetch(new Request(input, init)).pipe(Effect.runPromise);
-      }),
-    ),
+    httpClient((input, init) => {
+      if (options.fetch === undefined) {
+        return Promise.reject(new Error("Unexpected HTTP request in test"));
+      }
+      return options.fetch(new Request(input, init)).pipe(Effect.runPromise);
+    }),
     Layer.mock(ChildProcessSpawner)({
       exitCode: (command) => {
         if (command._tag !== "StandardCommand" || options.run === undefined) {
