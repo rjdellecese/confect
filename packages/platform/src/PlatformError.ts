@@ -36,8 +36,8 @@ export class InvalidRequest extends Schema.TaggedError<
 >()("InvalidRequest", operation) {}
 
 /**
- * A request whose `fetch` call rejected before a response arrived, for example
- * because of a network or TLS failure.
+ * A request that failed before a response arrived, for example because of a
+ * network or TLS failure.
  *
  * **Gotchas**
  *
@@ -57,9 +57,9 @@ export class TransportError extends Schema.TaggedError<
  *
  * **Details**
  *
- * The clients do not follow redirects, so a redirect is reported with its 3xx
- * status. The response body is discarded: the pinned Convex API contracts do
- * not specify an error body format.
+ * The clients tell `fetch` not to follow redirects, so a redirect is reported
+ * with its 3xx status. The response body is not read: the pinned Convex API
+ * documents do not specify an error body format.
  *
  * @category Errors
  */
@@ -70,7 +70,7 @@ export class HttpError extends Schema.TaggedError<
 
 /**
  * A response with a success status whose body does not match the operation's
- * response schema from the pinned `@convex-dev/platform` release.
+ * response schema in the pinned Convex API documents.
  *
  * **Gotchas**
  *
@@ -82,7 +82,7 @@ export class HttpError extends Schema.TaggedError<
 export class InvalidResponse extends Schema.TaggedError<
   InvalidResponse,
   { readonly brand: unique symbol }
->()("InvalidResponse", response) {}
+>()("InvalidResponse", operation) {}
 
 /**
  * A cursor stream that stopped because a page promised more results without a

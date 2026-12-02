@@ -13,17 +13,20 @@ pnpm add @confect/platform effect
 
 Read an access token from your server or CI secret store. Call a named method on `ManagementClient` to work with teams, projects, deployments, or credentials. Pass the resource ID and a typed options object; the client supplies the HTTP method, path, and authentication.
 
+Both clients send their requests through Effect's `HttpClient`. Provide `FetchHttpClient.layer`, or another implementation such as one from `@effect/platform-node`.
+
 ```ts
 import { ManagementClient } from "@confect/platform";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 const firstPage = Effect.gen(function* () {
   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
   const teamId = yield* Config.Number("CONVEX_TEAM_ID");
-  const client = ManagementClient.make(token);
+  const client = yield* ManagementClient.make(token);
   return yield* client.listProjects(teamId, { limit: 20 });
-});
+}).pipe(Effect.provide(FetchHttpClient.layer));
 ```
 
 Use `listProjects` when you want one page and its continuation cursor. Use `streamProjects` when you want projects rather than pages. The stream requests another page only when the consumer needs it:
@@ -44,7 +47,7 @@ const firstTenNames = (teamId: number) =>
   });
 ```
 
-By default the upstream SDK uses `https://api.convex.dev/v1`, or the host configured by `CONVEX_PROVISION_HOST`. To select the destination explicitly, pass `{ baseUrl: "https://api.convex.dev/v1" }` to `ManagementClient.make`. Only use trusted URLs and fetch implementations: they receive the access token.
+The client sends requests to `https://api.convex.dev/v1`. To use another host, pass its base URL, including the version path, as `{ baseUrl }` to `ManagementClient.make`.
 
 When inviting a member, pass a built-in `role` (`"admin"` or `"developer"`) without `customRoles`, or pass `role: "custom"` with a non-empty `customRoles` list. For an existing member, pass `{ memberId, role: "developer" }` to assign a built-in role, or `{ memberId, customRoles: [roleId] }` to assign custom roles.
 
@@ -58,13 +61,14 @@ Use the full URL returned by Convex for a regional deployment. A bare deployment
 import { DeploymentClient } from "@confect/platform";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 const deploymentInfo = Effect.gen(function* () {
   const url = yield* Config.String("CONVEX_URL");
   const key = yield* Config.Redacted("CONVEX_DEPLOY_KEY");
-  const client = DeploymentClient.make(url, key);
+  const client = yield* DeploymentClient.make(url, key);
   return yield* client.getDeploymentInfo;
-});
+}).pipe(Effect.provide(FetchHttpClient.layer));
 ```
 
 Operations with no inputs, such as `getDeploymentInfo` and `listEnvironmentVariables`, are lazy Effect values. Yielding the same value again sends a fresh request. `syncData` returns one export page rather than a stream that polls forever: use the returned status and cursor to decide when to request the next page.
@@ -97,12 +101,14 @@ Pass `{ selection: posts }` to `syncData`, or use the same `selection` when crea
 
 ## Provide a client to other Effects
 
-Yield the client's service tag instead of constructing a client in each operation. Provide its layer once at the boundary of your program:
+Yield the client's service tag instead of constructing a client in each operation. Provide its layer, and the `HttpClient` it uses, once at the boundary of your program:
 
 ```ts
 import { ManagementClient } from "@confect/platform";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 const projectById = (projectId: number) =>
   Effect.gen(function* () {
@@ -113,7 +119,9 @@ const projectById = (projectId: number) =>
 const program = Effect.gen(function* () {
   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
   return yield* projectById(42).pipe(
-    Effect.provide(ManagementClient.layer(token)),
+    Effect.provide(
+      ManagementClient.layer(token).pipe(Layer.provide(FetchHttpClient.layer)),
+    ),
   );
 });
 ```
@@ -138,8 +146,8 @@ const tryCreateTeam = (name: string) =>
   });
 ```
 
-The clients use the contracts shipped with `@convex-dev/platform@0.1.11`. That version documents three operation-specific failures: `InvalidTeamConfiguration` (400) and `TeamCreationForbidden` (403) for `createTeam`, and `TeamAccessTokenForbidden` (403) for `createTeamAccessToken`. Other non-success statuses produce `HttpError` with the operation name and status. The upstream contracts don't specify error body formats, so none of these failures capture a server message or guess a cause from its text.
+The clients are generated from the OpenAPI documents that Convex published with `@convex-dev/platform` 0.1.11. Those documents describe three operation-specific failures: `InvalidTeamConfiguration` (400) and `TeamCreationForbidden` (403) for `createTeam`, and `TeamAccessTokenForbidden` (403) for `createTeamAccessToken`. Other non-success statuses produce `HttpError` with the operation name and status. The documents don't specify error body formats, so none of these failures capture a server message or guess a cause from its text.
 
-`InvalidRequest` means the request couldn't be constructed; `TransportError` means the fetch failed. `InvalidResponse` means Convex returned a success status but the body didn't match the operation's response schema. A cursor stream fails with `InvalidPagination` if the server promises another page without giving a new cursor. Interrupting the fiber aborts the request; neither client follows redirects or retries mutations.
+`InvalidRequest` means the request couldn't be constructed; `TransportError` means it failed before a response arrived. `InvalidResponse` means Convex returned a success status but the body didn't match the operation's response schema. A cursor stream fails with `InvalidPagination` if the server promises another page without giving a new cursor. Interrupting the fiber aborts the request. Neither client retries, and both tell `fetch` not to follow redirects, so a redirect is reported as an `HttpError` with its 3xx status.
 
 Issued credentials such as the `deployKey` returned by `createDeployKey`, and values from `listEnvironmentVariables`, are `Redacted`. Keep them redacted until you need their values at a trusted boundary.

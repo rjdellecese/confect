@@ -1,90 +1,35 @@
 import * as Effect from "effect/Effect";
-import { constVoid } from "effect/Function";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import * as Redacted from "effect/Redacted";
+import type * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as String from "effect/String";
-import type {
-  Client as SdkClient,
-  ClientOptions,
-  FetchResponse,
-  Middleware,
-  MiddlewareRequestParams,
-  ParamsOption,
-  RequestBodyOption,
-} from "openapi-fetch";
-import type {
-  FilterKeys,
-  HttpMethod,
-  MediaType,
-  PathItemObject,
-  PathsWithMethod,
-  RequiredKeysOf,
-} from "openapi-typescript-helpers";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientError from "effect/http/HttpClientError";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as PlatformError from "../PlatformError.js";
 
 /**
  * @internal
  */
-export type Sdk<Paths extends object> = SdkClient<Paths>;
-
-type ReadonlyInput<T> = { readonly [K in keyof T]: ReadonlyInput<T[K]> };
-
-type Options<Operation> = ParamsOption<Operation> &
-  ReadonlyInput<RequestBodyOption<Operation>>;
+export type Transport = HttpClient.HttpClient.With<
+  HttpClientError.HttpClientError,
+  Scope.Scope
+>;
 
 /**
  * @internal
  */
-export type Responses<Paths extends object> = {
-  [
-    Method in HttpMethod
-  ]: `${Method} ${PathsWithMethod<Paths, Method> & string}`;
-}[HttpMethod];
-
-type Args<Operation> =
-  RequiredKeysOf<Options<Operation>> extends never
-    ? [options?: Options<Operation>]
-    : [options: Options<Operation>];
-
-type Data<Operation> = Operation extends object
-  ? Extract<
-      FetchResponse<Operation, Record<never, never>, MediaType>,
-      { data: unknown }
-    >["data"]
-  : never;
-
-type DecodeText<A> = (body: unknown) => Effect.Effect<A, Schema.SchemaError>;
-
-/**
- * @internal
- */
-export interface Client<Paths extends object> {
-  readonly request: {
-    <Method extends HttpMethod, Path extends PathsWithMethod<Paths, Method>, A>(
-      operation: string,
-      method: Method,
-      schemaPath: Path,
-      options: Options<FilterKeys<Paths[Path], Method>> & {
-        readonly decodeText: DecodeText<A>;
-      },
-    ): Effect.Effect<A, PlatformError.RequestFailure>;
-    <Method extends HttpMethod, Path extends PathsWithMethod<Paths, Method>>(
-      operation: string,
-      method: Method,
-      schemaPath: Path,
-      ...args: Args<FilterKeys<Paths[Path], Method>>
-    ): Effect.Effect<
-      Data<FilterKeys<Paths[Path], Method>>,
-      PlatformError.RequestFailure
-    >;
-  };
-}
-
-type WireOptions = {
-  readonly decodeText?: DecodeText<unknown>;
-  readonly params?: Pick<MiddlewareRequestParams, "path" | "query">;
-  readonly body?: unknown;
-};
+export type Failure =
+  | HttpClientError.HttpClientError
+  | Schema.SchemaError
+  | PlatformError.InvalidRequest
+  | {
+      readonly _tag: `${number}`;
+      readonly response: HttpClientResponse.HttpClientResponse;
+    };
 
 const parseUrl = Option.liftThrowable((value: string) => new URL(value));
 
@@ -114,88 +59,111 @@ export const normalizeBaseUrl = (value: string): string | undefined => {
 /**
  * @internal
  */
-export function make<Paths extends object>(
-  createSdk: (() => SdkClient<Paths>) | undefined,
-  responses: Record<Responses<NoInfer<Paths>>, Schema.Decoder<unknown>>,
-  fetch?: ClientOptions["fetch"],
-  baseUrl?: string,
-): Client<Paths>;
-export function make(
-  createSdk: (() => SdkClient<Record<string, PathItemObject>>) | undefined,
-  responses: Record<string, Schema.Decoder<unknown>>,
-  fetch?: ClientOptions["fetch"],
-  baseUrl?: string,
-) {
-  const transport: Pick<ClientOptions, "baseUrl" | "fetch"> = {};
-  if (baseUrl !== undefined) {
-    transport.baseUrl = baseUrl;
-  }
-  if (fetch !== undefined) {
-    transport.fetch = fetch;
-  }
-  const request = Effect.fnUntraced(
-    function* (
-      operation: string,
-      method: HttpMethod,
-      schemaPath: string,
-      options?: WireOptions,
-    ) {
-      if (createSdk === undefined) {
-        return yield* PlatformError.InvalidRequest.make({ operation });
-      }
-      const schema = responses[`${method} ${schemaPath}`];
-      let failure: () => PlatformError.RequestFailure = () =>
-        PlatformError.InvalidRequest.make({ operation });
-      const middleware: Middleware = {
-        onError: () => {
-          failure = () => PlatformError.TransportError.make({ operation });
-        },
-        onResponse: ({ response }) => {
-          const status = response.status;
-          if (!response.ok) {
-            failure = () => PlatformError.HttpError.make({ operation, status });
-            void response.body?.cancel().catch(constVoid);
-            throw failure();
-          }
-          failure = () =>
-            PlatformError.InvalidResponse.make({ operation, status });
-          if (schema === Schema.Void && response.body !== null) {
-            void response.body.cancel().catch(constVoid);
-            return new Response(null, { status });
-          }
-        },
-      };
-      const result = yield* Effect.tryPromise({
-        try: (signal) =>
-          createSdk().request(method, schemaPath, {
-            params: {
-              path: options?.params?.path,
-              query: options?.params?.query,
-            },
-            body: options?.body,
-            parseAs: options?.decodeText === undefined ? "json" : "text",
-            ...transport,
-            signal,
-            redirect: "manual",
-            middleware: [middleware],
+export const authorize = (
+  httpClient: HttpClient.HttpClient,
+  baseUrl: string,
+  scheme: "Bearer" | "Convex",
+  token: Redacted.Redacted<string>,
+): Transport =>
+  httpClient.pipe(
+    HttpClient.mapRequestEffect((request) =>
+      Effect.try({
+        // Building the header here rejects a wiped credential, or one that
+        // cannot form a header, before anything is sent.
+        try: () =>
+          request.pipe(
+            HttpClientRequest.prependUrl(baseUrl),
+            HttpClientRequest.setHeaders(
+              new Headers({
+                authorization: `${scheme} ${Redacted.value(token)}`,
+              }),
+            ),
+          ),
+        catch: () =>
+          new HttpClientError.HttpClientError({
+            reason: new HttpClientError.EncodeError({ request }),
           }),
-        catch: () => failure(),
-      });
-      const decode = options?.decodeText ?? Schema.decodeUnknownEffect(schema);
-      return yield* decode(result.data).pipe(
-        Effect.mapError(() =>
-          PlatformError.InvalidResponse.make({
-            operation,
-            status: result.response.status,
-          }),
-        ),
-      );
-    },
-    (effect, operation) =>
-      Effect.withSpan(effect, `ConvexPlatform.${operation}`),
+      }),
+    ),
+    // Fail on the status alone. An error body has no documented format, and
+    // waiting for one would let a stalled response hold the operation open.
+    HttpClient.filterStatusOk,
+    // Closing the operation's scope aborts the request, which releases a
+    // response body nothing read.
+    HttpClient.withScope,
   );
-  return { request };
-}
+
+/**
+ * @internal
+ */
+export const toFailure =
+  (operation: string) =>
+  (error: Failure): PlatformError.RequestFailure => {
+    if (error._tag === "InvalidRequest") {
+      return error;
+    }
+    if (error._tag === "SchemaError") {
+      return PlatformError.InvalidResponse.make({ operation });
+    }
+    if (error._tag !== "HttpClientError") {
+      return PlatformError.HttpError.make({
+        operation,
+        status: error.response.status,
+      });
+    }
+    switch (error.reason._tag) {
+      case "TransportError":
+        return PlatformError.TransportError.make({ operation });
+      case "StatusCodeError":
+        return PlatformError.HttpError.make({
+          operation,
+          status: error.reason.response.status,
+        });
+      case "DecodeError":
+      case "EmptyBodyError":
+        return PlatformError.InvalidResponse.make({ operation });
+      case "EncodeError":
+      case "InvalidUrlError":
+        return PlatformError.InvalidRequest.make({ operation });
+    }
+  };
+
+/**
+ * @internal
+ */
+export const make = <Api>(
+  baseUrl: string | undefined,
+  build: (baseUrl: string) => Api,
+) => {
+  const api = baseUrl === undefined ? undefined : build(baseUrl);
+  return <A>(
+    operation: string,
+    send: (api: Api) => Effect.Effect<A, Failure, Scope.Scope>,
+  ): Effect.Effect<A, PlatformError.RequestFailure> => {
+    if (api === undefined) {
+      return Effect.fail(PlatformError.InvalidRequest.make({ operation }));
+    }
+    return Effect.try({
+      try: () => send(api),
+      catch: () => PlatformError.InvalidRequest.make({ operation }),
+    }).pipe(
+      Effect.flatMap(Effect.mapError(toFailure(operation))),
+      Effect.scoped,
+      // `fetch` follows redirects itself, and a redirect can lead to another host.
+      // Report it by its 3xx status in place of following it.
+      (effect) =>
+        Effect.flatMap(
+          Effect.serviceOption(FetchHttpClient.RequestInit),
+          (init) =>
+            Effect.provideService(effect, FetchHttpClient.RequestInit, {
+              ...Option.getOrUndefined(init),
+              redirect: "manual",
+            }),
+        ),
+      Effect.withSpan(`ConvexPlatform.${operation}`),
+    );
+  };
+};
 
 /**
  * @internal

@@ -5,21 +5,21 @@
  *
  * @category Models
  */
-export type { LogStreamEvent as ConvexEventLog } from "@convex-dev/platform/logStreamApi";
+export type { LogStreamEvent as ConvexEventLog } from "./internal/_generated/LogStreamApi.js";
 /**
- * Request and response types of the Convex deployment API, from the pinned
- * `@convex-dev/platform` release.
+ * Request and response types of the Convex deployment API, generated from the
+ * pinned OpenAPI document.
  *
  * @category Re-exports
  */
-export type * as DeploymentApi from "@convex-dev/platform/deploymentApi";
+export type * as DeploymentApi from "./internal/_generated/DeploymentApi.js";
 /**
- * Request and response types of the Convex management API, from the pinned
- * `@convex-dev/platform` release.
+ * Request and response types of the Convex management API, generated from the
+ * pinned OpenAPI document.
  *
  * @category Re-exports
  */
-export type * as ManagementApi from "@convex-dev/platform/managementApi";
+export type * as ManagementApi from "./internal/_generated/ManagementApi.js";
 /**
  * Client service, constructor, and layer for one deployment's API: environment
  * variables, log streams, usage limits, audit logs, and data sync.

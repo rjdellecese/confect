@@ -2,6 +2,59 @@ import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as Api from "./_generated/DeploymentApi.js";
+
+// Convex reports these timestamps as int64 nanoseconds, which exceed the
+// integers a JSON number parses to exactly. The generated schemas accept only
+// safe integers, so the sync responses decode with these fields as bigints.
+const Timestamp = Schema.BigInt.check(
+  Schema.isBetweenBigInt({ minimum: -(2n ** 63n), maximum: 2n ** 63n - 1n }),
+);
+const oneOf = { mode: "oneOf" } as const;
+
+/**
+ * @internal
+ */
+export const DataSyncResponse = Schema.Struct({
+  ...Api.DataSyncResponse.fields,
+  status: Schema.Union(
+    [
+      Api.DataSyncSnapshotting,
+      Schema.Struct({ ...Api.DataSyncStale.fields, snapshotTs: Timestamp }),
+      Schema.Struct({ ...Api.DataSyncUpToDate.fields, snapshotTs: Timestamp }),
+    ],
+    oneOf,
+  ),
+  values: Schema.Array(
+    Schema.Struct({ ...Api.DataSyncValue.fields, ts: Timestamp }),
+  ),
+});
+
+/**
+ * @internal
+ */
+export const ActiveDataSync = Schema.Struct({
+  ...Api.ActiveDataSync.fields,
+  status: Schema.Union(
+    [
+      Api.ActiveDataSyncSnapshotting,
+      Schema.Struct({ ...Api.ActiveDataSyncStale.fields, syncedTs: Timestamp }),
+      Schema.Struct({
+        ...Api.ActiveDataSyncUpToDate.fields,
+        syncedTs: Timestamp,
+      }),
+    ],
+    oneOf,
+  ),
+});
+
+/**
+ * @internal
+ */
+export const ListActiveSyncsResponse = Schema.Struct({
+  ...Api.ListActiveSyncsResponse.fields,
+  syncs: Schema.Array(ActiveDataSync),
+});
 
 type Tick = "ts" | "snapshotTs" | "syncedTs";
 
@@ -10,7 +63,7 @@ type Tick = "ts" | "snapshotTs" | "syncedTs";
  */
 export const decode =
   <A>(shape: "page" | "active" | "list", schema: Schema.Decoder<A>) =>
-  (body: unknown) =>
+  (body: string) =>
     Effect.gen(function* () {
       const sources = {
         ts: new WeakMap<object, string>(),
@@ -34,7 +87,7 @@ export const decode =
           return value;
         },
       });
-      const response = yield* Schema.decodeUnknownEffect(json)(body);
+      const response = yield* Schema.decodeEffect(json)(body);
       const restore = (holder: unknown, key: Tick) => {
         if (!Predicate.isObject(holder)) {
           return;

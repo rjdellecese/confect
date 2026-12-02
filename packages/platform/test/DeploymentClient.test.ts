@@ -13,11 +13,22 @@ import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
 import { vi } from "vitest";
+import * as FetchStub from "./FetchStub";
 
-type Fetch = NonNullable<DeploymentClient.Options["fetch"]>;
+type Fetch = FetchStub.Fetch;
 
 const token = Redacted.make("test-deployment-key");
+
+const connect = (
+  fetch: FetchStub.Fetch,
+  address = "test-123",
+  credential = token,
+) =>
+  DeploymentClient.make(address, credential).pipe(
+    Effect.provideServiceEffect(HttpClient.HttpClient, FetchStub.make(fetch)),
+  );
 
 it.effect.each([
   { address: "http-otter-123", base: "https://http-otter-123.convex.cloud" },
@@ -34,7 +45,8 @@ it.effect.each([
     const fetch = vi.fn<Fetch>((_request: Request) =>
       Promise.resolve(new Response(null)),
     );
-    yield* DeploymentClient.make(address, token, { fetch }).pauseDeployment;
+    const client = yield* connect(fetch, address);
+    yield* client.pauseDeployment;
     const [[request]] = fetch.mock.calls;
     expect(request.url).toBe(`${base}/api/v1/pause_deployment`);
   }),
@@ -46,7 +58,7 @@ it.effect(
     Effect.gen(function* () {
       const credential = Redacted.make("test-forgotten-key");
       const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
-      const client = DeploymentClient.make("test-123", credential, { fetch });
+      const client = yield* connect(fetch, "test-123", credential);
       Redacted.wipeUnsafe(credential);
       const error = yield* Effect.flip(client.pauseDeployment);
       expect(error).toMatchObject({
@@ -118,7 +130,9 @@ it.effect(
         Promise.resolve(Response.json(response)),
       );
       const context = yield* Layer.build(
-        DeploymentClient.layer(deployment, token, { fetch }),
+        DeploymentClient.layer(deployment, token).pipe(
+          Layer.provide(FetchStub.layer(fetch)),
+        ),
       );
       const client = Context.get(context, DeploymentClient.DeploymentClient);
       const options = {
@@ -141,7 +155,6 @@ it.effect(
         "Convex test-deployment-key",
       );
       expect(request.headers.get("Content-Type")).toBe("application/json");
-      expect(request.headers.get("Convex-Client")).toMatch(/^convex-platform-/);
       expect(request.redirect).not.toBe("follow");
       const body: unknown = yield* Effect.promise(() => request.json());
       expect(body).toEqual(limit);
@@ -155,7 +168,7 @@ it.effect.each([200, 204])(
       const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(new Response(null, { status })),
       );
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const pause = client.pauseDeployment;
       expectTypeOf<Effect.Success<typeof pause>>().not.toBeNever();
       expectTypeOf<Effect.Success<typeof pause>>().toExtend<void>();
@@ -174,17 +187,15 @@ it.effect.each([200, 204])(
 it.effect("aborts an in-flight HTTP request when the owning scope closes", () =>
   Effect.gen(function* () {
     const entered = yield* Deferred.make<AbortSignal>();
-    const client = DeploymentClient.make("test-123", token, {
-      fetch: (request) => {
-        const pending = Promise.withResolvers<Response>();
-        request.signal.addEventListener(
-          "abort",
-          () => pending.reject(request.signal.reason),
-          { once: true },
-        );
-        Deferred.doneUnsafe(entered, Effect.succeed(request.signal));
-        return pending.promise;
-      },
+    const client = yield* connect((request) => {
+      const pending = Promise.withResolvers<Response>();
+      request.signal.addEventListener(
+        "abort",
+        () => pending.reject(request.signal.reason),
+        { once: true },
+      );
+      Deferred.doneUnsafe(entered, Effect.succeed(request.signal));
+      return pending.promise;
     });
     const pendingRequest = yield* Effect.gen(function* () {
       const fiber = yield* client.getCanonicalUrls.pipe(Effect.forkScoped);
@@ -198,9 +209,7 @@ it.effect("aborts an in-flight HTTP request when the owning scope closes", () =>
   }),
 );
 
-const checkDeploymentRequestTypes = (
-  client: ReturnType<typeof DeploymentClient.make>,
-) => {
+const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
   expectTypeOf(selection).toExtend<DeploymentClient.Selection>();
   const reserved = { _other: "excluded" } as const;
   expectTypeOf({
@@ -247,7 +256,7 @@ it.effect(
             environmentVariables: { TOKEN: "test-secret", EMPTY: "" },
           }),
         );
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const { environmentVariables } = yield* client.listEnvironmentVariables;
       expectTypeOf(environmentVariables).toEqualTypeOf<
         Record<string, Redacted.Redacted<string>>
@@ -307,7 +316,7 @@ it.effect(
         selection: wireSelection,
       };
       const fetch = vi
-        .fn<NonNullable<DeploymentClient.Options["fetch"]>>()
+        .fn<Fetch>()
         .mockResolvedValueOnce(Response.json(config))
         .mockResolvedValueOnce(new Response(null))
         .mockResolvedValueOnce(
@@ -327,7 +336,7 @@ it.effect(
             { status: 206 },
           ),
         );
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const stream = yield* client.getLogStream("s3");
       if (stream.logStreamType !== "s3Export") {
         return expect.unreachable();
@@ -349,7 +358,6 @@ it.effect(
       expect(error).toMatchObject({
         _tag: "InvalidResponse",
         operation: "listLogStreams",
-        status: 206,
       });
     }),
 );
@@ -359,7 +367,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const key: string = "_other";
       const collision = { [key]: "excluded" } as const;
       for (const value of [
@@ -478,7 +486,7 @@ it.effect(
             hmacSecret: "secret-rotated",
           }),
         );
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const listed = yield* client.listLogStreams;
       const serialized = yield* Schema.encodeEffect(Json)(listed);
       expect(serialized).not.toContain("secret-");
@@ -569,7 +577,7 @@ it.effect(
           }),
         );
       });
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const stream = client.streamAuditLogEvents({
         from: 10,
         limit: 1,
@@ -634,7 +642,7 @@ it.effect(
           Response.json({ syncs: [sync], pagination: { hasMore: false } }),
         )
         .mockResolvedValueOnce(Response.json(response));
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const syncs = yield* Stream.runCollect(client.streamActiveSyncs());
       expect(syncs).toEqual([
         { ...sync, status: { ...sync.status, syncedTs: 20n } },
@@ -681,7 +689,7 @@ const rawActiveSync = `{"syncId":"abc","lastUpdated":1700000000000,
 it.effect("preserves exact wire ticks only at sync metadata paths", () =>
   Effect.gen(function* () {
     const fetch = vi
-      .fn<NonNullable<DeploymentClient.Options["fetch"]>>()
+      .fn<Fetch>()
       .mockResolvedValueOnce(new Response(rawSyncPage("1700000000000000001")))
       .mockResolvedValueOnce(new Response(rawActiveSync))
       .mockResolvedValueOnce(
@@ -689,7 +697,7 @@ it.effect("preserves exact wire ticks only at sync metadata paths", () =>
           `{"syncs":[${rawActiveSync}],"pagination":{"hasMore":false}}`,
         ),
       );
-    const client = DeploymentClient.make("test-123", token, { fetch });
+    const client = yield* connect(fetch);
     const page = yield* client.syncData({});
     expectTypeOf(page.values[0].ts).toEqualTypeOf<bigint>();
     expect(Array.map(page.values, ({ ts }) => ts)).toEqual([
@@ -726,14 +734,13 @@ it.effect.each([
   "{",
 ])("rejects malformed sync timestamps without exposing the body: %s", (ts) =>
   Effect.gen(function* () {
-    const client = DeploymentClient.make("test-123", token, {
-      fetch: () => Promise.resolve(new Response(rawSyncPage(ts))),
-    });
+    const client = yield* connect(() =>
+      Promise.resolve(new Response(rawSyncPage(ts))),
+    );
     const error = yield* client.syncData({}).pipe(Effect.flip);
     expect(error).toMatchObject({
       _tag: "InvalidResponse",
       operation: "syncData",
-      status: 200,
     });
     expect(String(error)).not.toContain("1700000000000000000");
   }),
@@ -746,7 +753,7 @@ it.effect(
       const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(Response.json({ id: "s3", logStreamType: "s3Export" })),
       );
-      const client = DeploymentClient.make("test-123", token, { fetch });
+      const client = yield* connect(fetch);
       const s3 = {
         logStreamType: "s3Export",
         bucket: "bucket",

@@ -39,7 +39,7 @@ Confect is a library that integrates Effect with the Convex backend platform. It
 - `@confect/cli` - CLI tooling for codegen and dev-mode watching (depends on core, server)
 - `@confect/test` - Testing utilities via convex-test (depends on core, server)
 
-`@confect/platform` pins the Convex Platform SDK because it validates responses against that release's OpenAPI documents. When upgrading it, review changes to operations, success schemas, and documented error statuses. Update the upstream commit and document hashes in `scripts/platformResponseSchemas.mjs`, regenerate with `bun scripts/platformResponseSchemas.mjs`, and use `--check` to verify the checked-in schemas. Both commands fetch the pinned documents from GitHub; builds and tests use the checked-in schemas. Do not infer new error variants from examples of unversioned server responses.
+`@confect/platform` is generated from Convex's OpenAPI documents, pinned to the upstream commit of an `@convex-dev/platform` release. `scripts/platformApis.mjs` runs `@effect/openapi-generator` over those documents and writes the schemas and request builders under `packages/platform/src/internal/_generated/`; the public clients wrap them. When moving the pin, review changes to operations, success schemas, and documented error statuses. Update the commit and document hashes in the script, regenerate with `bun scripts/platformApis.mjs`, and use `--check` to verify the checked-in modules. Both commands fetch the pinned documents from GitHub; builds and tests use the checked-in modules. Keep `@effect/openapi-generator` on the same version as `effect`. Do not infer new error variants from examples of unversioned server responses.
 
 ## Apps
 
