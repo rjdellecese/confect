@@ -1,47 +1,29 @@
-import {
-  createManagementClient,
-  productionProvisionHost,
-  provisionHost,
-} from "@convex-dev/platform";
-import type * as Api from "@convex-dev/platform/managementApi";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import type * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
+import * as Api from "./internal/_generated/ManagementApi.js";
 import * as Client from "./internal/Client.js";
 import * as Pagination from "./internal/Pagination.js";
-import { management } from "./internal/ManagementResponses.js";
 import type * as PlatformError from "./PlatformError.js";
 
 /**
- * Transport options for a management client.
+ * Options for a management client.
  *
  * @category Configuration
  */
 export interface Options {
   /**
    * The management API's base URL including its version path, such as
-   * `https://api.convex.dev/v1`. When omitted, the client uses the pinned SDK's
-   * provision host, which is `https://api.convex.dev` unless
-   * `CONVEX_PROVISION_HOST` overrides it, followed by `/v1`.
+   * `https://api.convex.dev/v1`, which is the default.
    *
    * @category Configuration
    */
   readonly baseUrl?: string;
-  /**
-   * Sends each request in place of the global `fetch`, for example to add
-   * tracing or to stub the network in a test.
-   *
-   * @category Configuration
-   */
-  readonly fetch?: (request: Request) => Promise<Response>;
 }
-
-type Query<Operation extends keyof Api.operations> = NonNullable<
-  Api.operations[Operation]["parameters"]["query"]
->;
 
 type ResponseEffect<A, E = never> = Effect.Effect<
   A,
@@ -136,14 +118,11 @@ export interface UpdateDefaultEnvironmentVariablesInput {
  * **Details**
  *
  * `allowedActions` is typed as plain strings so that a key with an action newer
- * than the pinned `@convex-dev/platform` release still decodes.
+ * than the pinned management API document lists still decodes.
  *
  * @category Models
  */
-export type DeployKey = Omit<
-  Api.PlatformDeployKeyResponse,
-  "allowedActions"
-> & { readonly allowedActions: ReadonlyArray<string> };
+export type DeployKey = Api.PlatformDeployKeyResponse;
 
 /**
  * Operations of the Convex management API for the teams and projects an access
@@ -153,9 +132,10 @@ export type DeployKey = Omit<
  *
  * Each operation is an Effect that sends one request when it runs, inside a
  * span named `ConvexPlatform.<operation>`, and validates a success response
- * against the pinned `@convex-dev/platform` release. `getTokenDetails` has no
- * inputs, so it is an Effect value and not a method. Interrupting the fiber
- * aborts the request. The client does not follow redirects or retry.
+ * against the schema generated from the pinned management API document.
+ * `getTokenDetails` has no inputs, so it is an Effect value and not a method.
+ * Interrupting the fiber aborts the request. The client does not retry, and it
+ * tells `fetch` not to follow redirects.
  *
  * Every operation can fail with the errors in `PlatformError.RequestFailure`.
  * The `stream*` operations can also fail with `InvalidPagination`, and
@@ -227,7 +207,7 @@ export interface Service {
    */
   readonly listProjects: (
     teamId: number,
-    query?: Query<"list projects">,
+    query?: Api.ListProjectsParams,
   ) => ResponseEffect<Api.PlatformPaginatedProjectsResponse>;
   /**
    * Streams a team's projects across pages, requesting each page only when the
@@ -246,7 +226,7 @@ export interface Service {
    */
   readonly streamProjects: (
     teamId: number,
-    query?: Query<"list projects">,
+    query?: Api.ListProjectsParams,
   ) => ItemStream<Api.ProjectResponse>;
   /**
    * Lists a project's deployments in one response.
@@ -259,8 +239,8 @@ export interface Service {
    */
   readonly listDeployments: (
     projectId: number,
-    query?: Query<"list deployments">,
-  ) => ResponseEffect<Array<Api.PlatformDeploymentResponse>>;
+    query?: Api.ListDeploymentsParams,
+  ) => ResponseEffect<ReadonlyArray<Api.PlatformDeploymentResponse>>;
   /**
    * Reads one deployment of a project, selected by its reference or as the
    * project's default.
@@ -274,7 +254,7 @@ export interface Service {
    */
   readonly getProjectDeployment: (
     projectId: number,
-    query?: Query<"get deployment in project by project id">,
+    query?: Api.GetDeploymentInProjectByProjectIdParams,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
    * Reads one deployment of a project identified by team and project slug,
@@ -290,7 +270,7 @@ export interface Service {
   readonly getProjectDeploymentBySlug: (
     teamIdOrSlug: string,
     projectSlug: string,
-    query?: Query<"get deployment in project by project slug">,
+    query?: Api.GetDeploymentInProjectByProjectSlugParams,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
    * Deletes a project.
@@ -430,7 +410,7 @@ export interface Service {
    */
   readonly listTeamDeployments: (
     teamId: number,
-    query?: Query<"list deployments for team">,
+    query?: Api.ListDeploymentsForTeamParams,
   ) => ResponseEffect<Api.PaginatedDeploymentsResponse>;
   /**
    * Streams a team's deployments across pages, requesting each page only when
@@ -449,7 +429,7 @@ export interface Service {
    */
   readonly streamTeamDeployments: (
     teamId: number,
-    query?: Query<"list deployments for team">,
+    query?: Api.ListDeploymentsForTeamParams,
   ) => ItemStream<Api.PlatformDeploymentResponse>;
   /**
    * Lists a team's local deployments.
@@ -502,7 +482,9 @@ export interface Service {
    *
    * @param name - The deployment's name.
    */
-  readonly listDeployKeys: (name: string) => ResponseEffect<Array<DeployKey>>;
+  readonly listDeployKeys: (
+    name: string,
+  ) => ResponseEffect<ReadonlyArray<DeployKey>>;
   /**
    * Deletes a deploy key of a deployment.
    *
@@ -547,12 +529,8 @@ export interface Service {
    */
   readonly listPreviewDeployKeys: (
     projectId: number,
-    query?: Query<"list preview deploy keys">,
-  ) => ResponseEffect<
-    Omit<Api.PlatformListPreviewDeployKeysResponse, "items"> & {
-      items: Array<DeployKey>;
-    }
-  >;
+    query?: Api.ListPreviewDeployKeysParams,
+  ) => ResponseEffect<Api.PlatformListPreviewDeployKeysResponse>;
   /**
    * Deletes a preview deploy key of a project.
    *
@@ -577,7 +555,7 @@ export interface Service {
    * @see {@link Service.streamPersonalAccessTokens} to consume tokens without a pagination loop.
    */
   readonly listPersonalAccessTokens: (
-    query?: Query<"list personal access tokens">,
+    query?: Api.ListPersonalAccessTokensParams,
   ) => ResponseEffect<Api.PaginatedPersonalAccessTokensResponse>;
   /**
    * Streams the authenticated user's personal access tokens across pages,
@@ -593,7 +571,7 @@ export interface Service {
    * @see {@link Service.listPersonalAccessTokens} for one page and its continuation cursor.
    */
   readonly streamPersonalAccessTokens: (
-    query?: Query<"list personal access tokens">,
+    query?: Api.ListPersonalAccessTokensParams,
   ) => ItemStream<Api.PersonalAccessTokenResponse>;
   /**
    * Creates a personal access token for the authenticated user.
@@ -634,7 +612,7 @@ export interface Service {
    */
   readonly listTeamAccessTokens: (
     teamId: number,
-    query?: Query<"list team access tokens">,
+    query?: Api.ListTeamAccessTokensParams,
   ) => ResponseEffect<Api.ListTeamAccessTokensResponse>;
   /**
    * Streams the team access tokens that the authenticated member created for a
@@ -652,7 +630,7 @@ export interface Service {
    */
   readonly streamTeamAccessTokens: (
     teamId: number,
-    query?: Query<"list team access tokens">,
+    query?: Api.ListTeamAccessTokensParams,
   ) => ItemStream<Api.TeamAccessTokenResponse>;
   /**
    * Deletes a team access token.
@@ -778,7 +756,7 @@ export interface Service {
    */
   readonly listAuditLogEvents: (
     teamId: number,
-    query: Query<"list audit log events">,
+    query: Api.ListAuditLogEventsParams,
   ) => ResponseEffect<Api.ListAuditLogEventsResponse>;
   /**
    * Streams a team's audit log events within a time range across pages,
@@ -797,7 +775,7 @@ export interface Service {
    */
   readonly streamAuditLogEvents: (
     teamId: number,
-    query: Query<"list audit log events">,
+    query: Api.ListAuditLogEventsParams,
   ) => ItemStream<Api.AuditLogEventResponse>;
   /**
    * Invites a person to a team by email with a built-in or custom role.
@@ -844,7 +822,7 @@ export interface Service {
    */
   readonly listDefaultEnvironmentVariables: (
     projectId: number,
-    query?: Query<"list default environment variables">,
+    query?: Api.ListDefaultEnvironmentVariablesParams,
   ) => ResponseEffect<
     Omit<Api.PaginatedDefaultEnvironmentVariablesResponse, "items"> & {
       items: Array<WithSecret<Api.DefaultEnvironmentVariableResponse, "value">>;
@@ -891,7 +869,7 @@ export interface Service {
    */
   readonly listCustomRoles: (
     teamId: number,
-    query?: Query<"list custom roles">,
+    query?: Api.ListCustomRolesParams,
   ) => ResponseEffect<Api.ListCustomRolesResponse>;
   /**
    * Streams a team's custom roles across pages, requesting each page only when
@@ -909,7 +887,7 @@ export interface Service {
    */
   readonly streamCustomRoles: (
     teamId: number,
-    query?: Query<"list custom roles">,
+    query?: Api.ListCustomRolesParams,
   ) => ItemStream<Api.CustomRoleResponse>;
   /**
    * Replaces a custom role's name, description, and permission statements.
@@ -962,13 +940,8 @@ export interface Service {
   ) => ResponseEffect<void>;
 }
 
-const credentialBody = (input: {
-  readonly id: string | Redacted.Redacted<string>;
-}) => ({
-  get id() {
-    return Redacted.isRedacted(input.id) ? Redacted.value(input.id) : input.id;
-  },
-});
+const reveal = (value: string | Redacted.Redacted<string>) =>
+  Redacted.isRedacted(value) ? Redacted.value(value) : value;
 
 const streamItems = <Q extends { cursor?: string | null }, A, E>(
   operation: string,
@@ -990,6 +963,11 @@ const streamItems = <Q extends { cursor?: string | null }, A, E>(
 /**
  * Creates a client for the Convex management API without sending a request.
  *
+ * **Details**
+ *
+ * The client sends every request through the `HttpClient` in context when
+ * `make` runs.
+ *
  * **Gotchas**
  *
  * An unusable `options.baseUrl` does not throw. Every operation of the returned
@@ -1002,453 +980,325 @@ const streamItems = <Q extends { cursor?: string | null }, A, E>(
  * import { ManagementClient } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
+ * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
  * const firstPage = Effect.gen(function* () {
  *   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
  *   const teamId = yield* Config.Number("CONVEX_TEAM_ID");
- *   const client = ManagementClient.make(token);
+ *   const client = yield* ManagementClient.make(token);
  *   const page = yield* client.listProjects(teamId, { limit: 20 });
  *   return page.items;
- * });
+ * }).pipe(Effect.provide(FetchHttpClient.layer));
  * ```
  *
  * @category Constructors
  *
  * @param token - A Convex access token, such as a team access token. Read it
  *   from a server or CI secret store; don't put it in browser code.
- * @param options - Transport options.
+ * @param options - The base URL to send requests to.
  *
- * @returns The management API's operations.
+ * @returns An Effect that yields the management API's operations.
  *
  * @see {@link layer} to provide the client to Effects that require {@link ManagementClient}.
  */
 export const make = (
   token: Redacted.Redacted<string>,
   options?: Options,
-): Service => {
-  const defaultBaseUrl =
-    typeof provisionHost === "string" ? provisionHost : productionProvisionHost;
-  const baseUrl = Client.normalizeBaseUrl(options?.baseUrl ?? defaultBaseUrl);
-  const { request } = Client.make<Api.paths>(
-    baseUrl === undefined
-      ? undefined
-      : () => {
-          // oxlint-disable-next-line typescript/no-unsafe-assignment -- The SDK's CommonJS declarations leave its client type unresolved; Client.make checks this binding against openapi-fetch's own Client type.
-          const sdk: Client.Sdk<Api.paths> = token.pipe(
-            Redacted.value,
-            createManagementClient,
-          );
-          return sdk;
-        },
-    management,
-    options?.fetch,
-    options?.baseUrl === undefined && baseUrl !== undefined
-      ? `${baseUrl}/v1`
-      : baseUrl,
-  );
-
-  const listProjects: Service["listProjects"] = (teamId, query = {}) =>
-    request("listProjects", "get", "/teams/{team_id}/projects", {
-      params: { path: { team_id: teamId }, query },
-    });
-
-  const listTeamDeployments: Service["listTeamDeployments"] = (
-    teamId,
-    query = {},
-  ) =>
-    request("listTeamDeployments", "get", "/teams/{team_id}/list_deployments", {
-      params: { path: { team_id: teamId }, query },
-    });
-
-  const listPersonalAccessTokens: Service["listPersonalAccessTokens"] = (
-    query = {},
-  ) =>
-    request("listPersonalAccessTokens", "get", "/list_personal_access_tokens", {
-      params: { query },
-    });
-
-  const listTeamAccessTokens: Service["listTeamAccessTokens"] = (
-    teamId,
-    query = {},
-  ) =>
-    request(
-      "listTeamAccessTokens",
-      "get",
-      "/teams/{team_id}/list_access_tokens",
-      { params: { path: { team_id: teamId }, query } },
+): Effect.Effect<Service, never, HttpClient.HttpClient> =>
+  Effect.map(Effect.service(HttpClient.HttpClient), (httpClient) => {
+    const request = Client.make(
+      options?.baseUrl === undefined
+        ? "https://api.convex.dev/v1"
+        : Client.normalizeBaseUrl(options.baseUrl),
+      (baseUrl) =>
+        Api.make(Client.authorize(httpClient, baseUrl, "Bearer", token)),
     );
 
-  const listAuditLogEvents: Service["listAuditLogEvents"] = (teamId, query) =>
-    request(
-      "listAuditLogEvents",
-      "get",
-      "/teams/{team_id}/list_audit_log_events",
-      { params: { path: { team_id: teamId }, query } },
-    );
-
-  const listCustomRoles: Service["listCustomRoles"] = (teamId, query = {}) =>
-    request("listCustomRoles", "get", "/teams/{team_id}/list_custom_roles", {
-      params: { path: { team_id: teamId }, query },
-    });
-
-  return {
-    createProject: (teamId, body) =>
-      request("createProject", "post", "/teams/{team_id}/create_project", {
-        params: { path: { team_id: teamId } },
-        body,
-      }),
-    getProject: (projectId) =>
-      request("getProject", "get", "/projects/{project_id}", {
-        params: { path: { project_id: projectId } },
-      }),
-    updateProject: (projectId, body) =>
-      request("updateProject", "patch", "/projects/{project_id}", {
-        params: { path: { project_id: projectId } },
-        body,
-      }),
-    listProjects,
-    streamProjects: (teamId, query = {}) =>
-      streamItems("listProjects", query, (next) => listProjects(teamId, next)),
-    listDeployments: (projectId, query = {}) =>
-      request(
-        "listDeployments",
-        "get",
-        "/projects/{project_id}/list_deployments",
-        { params: { path: { project_id: projectId }, query } },
-      ),
-    getProjectDeployment: (projectId, query = {}) =>
-      request(
-        "getProjectDeployment",
-        "get",
-        "/projects/{project_id}/deployment",
-        { params: { path: { project_id: projectId }, query } },
-      ),
-    getProjectDeploymentBySlug: (teamIdOrSlug, projectSlug, query = {}) =>
-      request(
-        "getProjectDeploymentBySlug",
-        "get",
-        "/teams/{team_id_or_slug}/projects/{project_slug}/deployment",
-        {
-          params: {
-            path: { team_id_or_slug: teamIdOrSlug, project_slug: projectSlug },
-            query,
-          },
-        },
-      ),
-    deleteProject: (projectId) =>
-      request("deleteProject", "post", "/projects/{project_id}/delete", {
-        params: { path: { project_id: projectId } },
-      }),
-    getProjectBySlug: (teamIdOrSlug, projectSlug) =>
-      request(
-        "getProjectBySlug",
-        "get",
-        "/teams/{team_id_or_slug}/projects/{project_slug}",
-        {
-          params: {
-            path: { team_id_or_slug: teamIdOrSlug, project_slug: projectSlug },
-          },
-        },
-      ),
-    createDeployment: (projectId, body) =>
-      request(
-        "createDeployment",
-        "post",
-        "/projects/{project_id}/create_deployment",
-        { params: { path: { project_id: projectId } }, body },
-      ),
-    deleteDeployment: (name) =>
-      request(
-        "deleteDeployment",
-        "post",
-        "/deployments/{deployment_name}/delete",
-        { params: { path: { deployment_name: name } } },
-      ),
-    getDeployment: (name) =>
-      request("getDeployment", "get", "/deployments/{deployment_name}", {
-        params: { path: { deployment_name: name } },
-      }),
-    updateDeployment: (name, body) =>
-      request("updateDeployment", "patch", "/deployments/{deployment_name}", {
-        params: { path: { deployment_name: name } },
-        body,
-      }),
-    transferDeployment: (name, body) =>
-      request(
-        "transferDeployment",
-        "post",
-        "/deployments/{deployment_name}/transfer",
-        { params: { path: { deployment_name: name } }, body },
-      ),
-    listDeploymentClasses: (teamId) =>
-      request(
-        "listDeploymentClasses",
-        "get",
-        "/teams/{team_id}/list_deployment_classes",
-        { params: { path: { team_id: String(teamId) } } },
-      ),
-    listDeploymentRegions: (teamId) =>
-      request(
-        "listDeploymentRegions",
-        "get",
-        "/teams/{team_id}/list_deployment_regions",
-        { params: { path: { team_id: String(teamId) } } },
-      ),
-    listTeamDeployments,
-    streamTeamDeployments: (teamId, query = {}) =>
-      streamItems("listTeamDeployments", query, (next) =>
-        listTeamDeployments(teamId, next),
-      ),
-    listLocalTeamDeployments: (teamId) =>
-      request(
-        "listLocalTeamDeployments",
-        "get",
-        "/teams/{team_id}/list_local_deployments",
-        { params: { path: { team_id: teamId } } },
-      ),
-    mintAiGatewayJwt: (name, body) =>
-      request(
-        "mintAiGatewayJwt",
-        "post",
-        "/deployments/{deployment_name}/mint_ai_gateway_jwt",
-        { params: { path: { deployment_name: name } }, body },
-      ).pipe(Effect.map(({ token: jwt }) => ({ token: Redacted.make(jwt) }))),
-    createDeployKey: (name, body) =>
-      request(
-        "createDeployKey",
-        "post",
-        "/deployments/{deployment_name}/create_deploy_key",
-        { params: { path: { deployment_name: name } }, body },
-      ).pipe(
-        Effect.map(({ deployKey }) => ({
-          deployKey: Redacted.make(deployKey),
-        })),
-      ),
-    listDeployKeys: (name) =>
-      request(
-        "listDeployKeys",
-        "get",
-        "/deployments/{deployment_name}/list_deploy_keys",
-        { params: { path: { deployment_name: name } } },
-      ),
-    deleteDeployKey: (name, body) =>
-      request(
-        "deleteDeployKey",
-        "post",
-        "/deployments/{deployment_name}/delete_deploy_key",
-        {
-          params: { path: { deployment_name: name } },
-          body: credentialBody(body),
-        },
-      ),
-    createPreviewDeployKey: (projectId, body) =>
-      request(
-        "createPreviewDeployKey",
-        "post",
-        "/projects/{project_id}/create_preview_deploy_key",
-        { params: { path: { project_id: projectId } }, body },
-      ).pipe(
-        Effect.map(({ previewDeployKey }) => ({
-          previewDeployKey: Redacted.make(previewDeployKey),
-        })),
-      ),
-    listPreviewDeployKeys: (projectId, query = {}) =>
-      request(
-        "listPreviewDeployKeys",
-        "get",
-        "/projects/{project_id}/list_preview_deploy_keys",
-        { params: { path: { project_id: projectId }, query } },
-      ),
-    deletePreviewDeployKey: (projectId, body) =>
-      request(
-        "deletePreviewDeployKey",
-        "post",
-        "/projects/{project_id}/delete_preview_deploy_key",
-        {
-          params: { path: { project_id: projectId } },
-          body: credentialBody(body),
-        },
-      ),
-    listPersonalAccessTokens,
-    streamPersonalAccessTokens: (query = {}) =>
-      streamItems("listPersonalAccessTokens", query, listPersonalAccessTokens),
-    createPersonalAccessToken: (body) =>
-      request(
-        "createPersonalAccessToken",
-        "post",
-        "/create_personal_access_token",
-        { body },
-      ).pipe(
-        Effect.map(({ accessToken }) => ({
-          accessToken: Redacted.make(accessToken),
-        })),
-      ),
-    deletePersonalAccessToken: (body) =>
-      request(
-        "deletePersonalAccessToken",
-        "post",
-        "/delete_personal_access_token",
-        { body: credentialBody(body) },
-      ),
-    listTeamAccessTokens,
-    streamTeamAccessTokens: (teamId, query = {}) =>
-      streamItems("listTeamAccessTokens", query, (next) =>
-        listTeamAccessTokens(teamId, next),
-      ),
-    deleteTeamAccessToken: (teamId, body) =>
-      request(
-        "deleteTeamAccessToken",
-        "post",
-        "/teams/{team_id}/delete_access_token",
-        { params: { path: { team_id: teamId } }, body: credentialBody(body) },
-      ),
-    getTokenDetails: request("getTokenDetails", "get", "/token_details"),
-    createCustomDomain: (name, body) =>
-      request(
-        "createCustomDomain",
-        "post",
-        "/deployments/{deployment_name}/create_custom_domain",
-        { params: { path: { deployment_name: name } }, body },
-      ),
-    deleteCustomDomain: (name, body) =>
-      request(
-        "deleteCustomDomain",
-        "post",
-        "/deployments/{deployment_name}/delete_custom_domain",
-        { params: { path: { deployment_name: name } }, body },
-      ),
-    listCustomDomains: (name) =>
-      request(
-        "listCustomDomains",
-        "get",
-        "/deployments/{deployment_name}/custom_domains",
-        { params: { path: { deployment_name: name } } },
-      ),
-    listTeamMembers: (teamId) =>
-      request("listTeamMembers", "get", "/teams/{team_id}/list_members", {
-        params: { path: { team_id: String(teamId) } },
-      }),
-    createTeam: (body) =>
-      request("createTeam", "post", "/teams/create_team", { body }).pipe(
-        Effect.mapError(Client.forCreateTeam),
-      ),
-    createTeamAccessToken: (teamId, body) => {
-      const params = { path: { team_id: teamId } };
-      return request(
-        "createTeamAccessToken",
-        "post",
-        "/teams/{team_id}/create_access_token",
-        body === undefined ? { params } : { params, body },
-      ).pipe(
-        Effect.mapBoth({
-          onFailure: Client.forCreateTeamAccessToken,
-          onSuccess: ({ accessToken, tokenType }) => ({
-            accessToken: Redacted.make(accessToken),
-            tokenType,
-          }),
-        }),
+    const listProjects: Service["listProjects"] = (teamId, query) =>
+      request("listProjects", (api) =>
+        api.listProjects(String(teamId), { params: query }),
       );
-    },
-    listAuditLogEvents,
-    streamAuditLogEvents: (teamId, query) =>
-      streamItems("listAuditLogEvents", query, (next) =>
-        listAuditLogEvents(teamId, next),
-      ),
-    inviteTeamMember: (teamId, body) =>
-      request(
-        "inviteTeamMember",
-        "post",
-        "/teams/{team_id}/invite_team_member",
-        { params: { path: { team_id: String(teamId) } }, body },
-      ),
-    listPendingTeamInvites: (teamId) =>
-      request(
-        "listPendingTeamInvites",
-        "get",
-        "/teams/{team_id}/list_pending_invites",
-        { params: { path: { team_id: String(teamId) } } },
-      ),
-    cancelTeamMemberInvite: (teamId, body) =>
-      request(
-        "cancelTeamMemberInvite",
-        "post",
-        "/teams/{team_id}/cancel_team_member_invite",
-        { params: { path: { team_id: String(teamId) } }, body },
-      ),
-    listDefaultEnvironmentVariables: (projectId, query = {}) =>
-      request(
-        "listDefaultEnvironmentVariables",
-        "get",
-        "/projects/{project_id}/list_default_environment_variables",
-        { params: { path: { project_id: projectId }, query } },
-      ).pipe(
-        Effect.map(({ items, pagination }) => ({
-          items: Array.map(items, ({ name, value, deploymentTypes }) => ({
-            name,
-            value: Redacted.make(value),
-            deploymentTypes,
+
+    const listTeamDeployments: Service["listTeamDeployments"] = (
+      teamId,
+      query,
+    ) =>
+      request("listTeamDeployments", (api) =>
+        api.listDeploymentsForTeam(String(teamId), { params: query }),
+      );
+
+    const listPersonalAccessTokens: Service["listPersonalAccessTokens"] = (
+      query,
+    ) =>
+      request("listPersonalAccessTokens", (api) =>
+        api.listPersonalAccessTokens({ params: query }),
+      );
+
+    const listTeamAccessTokens: Service["listTeamAccessTokens"] = (
+      teamId,
+      query,
+    ) =>
+      request("listTeamAccessTokens", (api) =>
+        api.listTeamAccessTokens(String(teamId), { params: query }),
+      );
+
+    const listAuditLogEvents: Service["listAuditLogEvents"] = (teamId, query) =>
+      request("listAuditLogEvents", (api) =>
+        api.listAuditLogEvents(String(teamId), { params: query }),
+      );
+
+    const listCustomRoles: Service["listCustomRoles"] = (teamId, query) =>
+      request("listCustomRoles", (api) =>
+        api.listCustomRoles(String(teamId), { params: query }),
+      );
+
+    return {
+      createProject: (teamId, body) =>
+        request("createProject", (api) =>
+          api.createProject(String(teamId), { payload: body }),
+        ),
+      getProject: (projectId) =>
+        request("getProject", (api) =>
+          api.getProjectById(String(projectId), undefined),
+        ),
+      updateProject: (projectId, body) =>
+        request("updateProject", (api) =>
+          api.updateProject(String(projectId), { payload: body }),
+        ),
+      listProjects,
+      streamProjects: (teamId, query = {}) =>
+        streamItems("listProjects", query, (next) =>
+          listProjects(teamId, next),
+        ),
+      listDeployments: (projectId, query) =>
+        request("listDeployments", (api) =>
+          api.listDeployments(String(projectId), { params: query }),
+        ),
+      getProjectDeployment: (projectId, query) =>
+        request("getProjectDeployment", (api) =>
+          api.getDeploymentInProjectByProjectId(String(projectId), {
+            params: query,
+          }),
+        ),
+      getProjectDeploymentBySlug: (teamIdOrSlug, projectSlug, query) =>
+        request("getProjectDeploymentBySlug", (api) =>
+          api.getDeploymentInProjectByProjectSlug(teamIdOrSlug, projectSlug, {
+            params: query,
+          }),
+        ),
+      deleteProject: (projectId) =>
+        request("deleteProject", (api) =>
+          api.deleteProject(String(projectId), undefined),
+        ),
+      getProjectBySlug: (teamIdOrSlug, projectSlug) =>
+        request("getProjectBySlug", (api) =>
+          api.getProjectBySlug(teamIdOrSlug, projectSlug, undefined),
+        ),
+      createDeployment: (projectId, body) =>
+        request("createDeployment", (api) =>
+          api.createDeployment(String(projectId), { payload: body }),
+        ),
+      deleteDeployment: (name) =>
+        request("deleteDeployment", (api) =>
+          api.deleteDeployment(name, undefined),
+        ),
+      getDeployment: (name) =>
+        request("getDeployment", (api) =>
+          api.platformGetDeployment(name, undefined),
+        ),
+      updateDeployment: (name, body) =>
+        request("updateDeployment", (api) =>
+          api.updateDeployment(name, { payload: body }),
+        ),
+      transferDeployment: (name, body) =>
+        request("transferDeployment", (api) =>
+          api.transferDeployment(name, { payload: body }),
+        ),
+      listDeploymentClasses: (teamId) =>
+        request("listDeploymentClasses", (api) =>
+          api.listDeploymentClasses(String(teamId), undefined),
+        ),
+      listDeploymentRegions: (teamId) =>
+        request("listDeploymentRegions", (api) =>
+          api.listDeploymentRegions(String(teamId), undefined),
+        ),
+      listTeamDeployments,
+      streamTeamDeployments: (teamId, query = {}) =>
+        streamItems("listTeamDeployments", query, (next) =>
+          listTeamDeployments(teamId, next),
+        ),
+      listLocalTeamDeployments: (teamId) =>
+        request("listLocalTeamDeployments", (api) =>
+          api.listLocalDeploymentsForTeam(String(teamId), undefined),
+        ),
+      mintAiGatewayJwt: (name, body) =>
+        request("mintAiGatewayJwt", (api) =>
+          api.mintAiGatewayJwt(name, { payload: body }),
+        ).pipe(Effect.map(({ token: jwt }) => ({ token: Redacted.make(jwt) }))),
+      createDeployKey: (name, body) =>
+        request("createDeployKey", (api) =>
+          api.createDeployKey(name, { payload: body }),
+        ).pipe(
+          Effect.map(({ deployKey }) => ({
+            deployKey: Redacted.make(deployKey),
           })),
-          pagination,
-        })),
+        ),
+      listDeployKeys: (name) =>
+        request("listDeployKeys", (api) => api.listDeployKeys(name, undefined)),
+      deleteDeployKey: (name, body) =>
+        request("deleteDeployKey", (api) =>
+          api.deleteDeployKey(name, { payload: { id: reveal(body.id) } }),
+        ),
+      createPreviewDeployKey: (projectId, body) =>
+        request("createPreviewDeployKey", (api) =>
+          api.createPreviewDeployKey(String(projectId), { payload: body }),
+        ).pipe(
+          Effect.map(({ previewDeployKey }) => ({
+            previewDeployKey: Redacted.make(previewDeployKey),
+          })),
+        ),
+      listPreviewDeployKeys: (projectId, query) =>
+        request("listPreviewDeployKeys", (api) =>
+          api.listPreviewDeployKeys(String(projectId), { params: query }),
+        ),
+      deletePreviewDeployKey: (projectId, body) =>
+        request("deletePreviewDeployKey", (api) =>
+          api.deletePreviewDeployKey(String(projectId), {
+            payload: { id: reveal(body.id) },
+          }),
+        ),
+      listPersonalAccessTokens,
+      streamPersonalAccessTokens: (query = {}) =>
+        streamItems(
+          "listPersonalAccessTokens",
+          query,
+          listPersonalAccessTokens,
+        ),
+      createPersonalAccessToken: (body) =>
+        request("createPersonalAccessToken", (api) =>
+          api.createPersonalAccessToken({ payload: body }),
+        ).pipe(
+          Effect.map(({ accessToken }) => ({
+            accessToken: Redacted.make(accessToken),
+          })),
+        ),
+      deletePersonalAccessToken: (body) =>
+        request("deletePersonalAccessToken", (api) =>
+          api.deletePersonalAccessToken({ payload: { id: reveal(body.id) } }),
+        ),
+      listTeamAccessTokens,
+      streamTeamAccessTokens: (teamId, query = {}) =>
+        streamItems("listTeamAccessTokens", query, (next) =>
+          listTeamAccessTokens(teamId, next),
+        ),
+      deleteTeamAccessToken: (teamId, body) =>
+        request("deleteTeamAccessToken", (api) =>
+          api.deleteTeamAccessToken(String(teamId), {
+            payload: { id: reveal(body.id) },
+          }),
+        ),
+      getTokenDetails: request("getTokenDetails", (api) =>
+        api.getTokenDetails(undefined),
       ),
-    updateDefaultEnvironmentVariables: (projectId, body) =>
-      request(
-        "updateDefaultEnvironmentVariables",
-        "post",
-        "/projects/{project_id}/update_default_environment_variables",
-        {
-          params: { path: { project_id: projectId } },
-          get body() {
-            return {
+      createCustomDomain: (name, body) =>
+        request("createCustomDomain", (api) =>
+          api.createCustomDomain(name, { payload: body }),
+        ),
+      deleteCustomDomain: (name, body) =>
+        request("deleteCustomDomain", (api) =>
+          api.deleteCustomDomain(name, { payload: body }),
+        ),
+      listCustomDomains: (name) =>
+        request("listCustomDomains", (api) =>
+          api.listCustomDomains(name, undefined),
+        ),
+      listTeamMembers: (teamId) =>
+        request("listTeamMembers", (api) =>
+          api.listTeamMembers(String(teamId), undefined),
+        ),
+      createTeam: (body) =>
+        request("createTeam", (api) => api.createTeam({ payload: body })).pipe(
+          Effect.mapError(Client.forCreateTeam),
+        ),
+      createTeamAccessToken: (teamId, body) =>
+        request("createTeamAccessToken", (api) =>
+          api.createTeamAccessToken(String(teamId), { payload: body ?? null }),
+        ).pipe(
+          Effect.mapBoth({
+            onFailure: Client.forCreateTeamAccessToken,
+            onSuccess: ({ accessToken, tokenType }) => ({
+              accessToken: Redacted.make(accessToken),
+              tokenType,
+            }),
+          }),
+        ),
+      listAuditLogEvents,
+      streamAuditLogEvents: (teamId, query) =>
+        streamItems("listAuditLogEvents", query, (next) =>
+          listAuditLogEvents(teamId, next),
+        ),
+      inviteTeamMember: (teamId, body) =>
+        request("inviteTeamMember", (api) =>
+          api.inviteTeamMember(String(teamId), { payload: body }),
+        ),
+      listPendingTeamInvites: (teamId) =>
+        request("listPendingTeamInvites", (api) =>
+          api.listPendingTeamInvites(String(teamId), undefined),
+        ),
+      cancelTeamMemberInvite: (teamId, body) =>
+        request("cancelTeamMemberInvite", (api) =>
+          api.cancelTeamMemberInvite(String(teamId), { payload: body }),
+        ),
+      listDefaultEnvironmentVariables: (projectId, query) =>
+        request("listDefaultEnvironmentVariables", (api) =>
+          api.listDefaultEnvironmentVariables(String(projectId), {
+            params: query,
+          }),
+        ).pipe(
+          Effect.map(({ items, pagination }) => ({
+            items: Array.map(items, ({ name, value, deploymentTypes }) => ({
+              name,
+              value: Redacted.make(value),
+              deploymentTypes,
+            })),
+            pagination,
+          })),
+        ),
+      updateDefaultEnvironmentVariables: (projectId, body) =>
+        request("updateDefaultEnvironmentVariables", (api) =>
+          api.updateDefaultEnvironmentVariables(String(projectId), {
+            payload: {
               changes: Array.map(body.changes, ({ value, ...change }) =>
                 value === undefined
                   ? change
-                  : {
-                      ...change,
-                      value: Redacted.isRedacted(value)
-                        ? Redacted.value(value)
-                        : value,
-                    },
+                  : { ...change, value: value === null ? null : reveal(value) },
               ),
-            };
-          },
-        },
-      ),
-    createCustomRole: (teamId, body) =>
-      request(
-        "createCustomRole",
-        "post",
-        "/teams/{team_id}/create_custom_role",
-        { params: { path: { team_id: teamId } }, body },
-      ),
-    listCustomRoles,
-    streamCustomRoles: (teamId, query = {}) =>
-      streamItems("listCustomRoles", query, (next) =>
-        listCustomRoles(teamId, next),
-      ),
-    updateCustomRole: (teamId, body) =>
-      request(
-        "updateCustomRole",
-        "post",
-        "/teams/{team_id}/update_custom_role",
-        { params: { path: { team_id: teamId } }, body },
-      ),
-    deleteCustomRole: (teamId, body) =>
-      request(
-        "deleteCustomRole",
-        "post",
-        "/teams/{team_id}/delete_custom_role",
-        { params: { path: { team_id: teamId } }, body },
-      ),
-    updateTeamMemberRole: (teamId, body) =>
-      request(
-        "updateTeamMemberRole",
-        "post",
-        "/teams/{team_id}/update_team_member_role",
-        { params: { path: { team_id: teamId } }, body },
-      ),
-  };
-};
+            },
+          }),
+        ),
+      createCustomRole: (teamId, body) =>
+        request("createCustomRole", (api) =>
+          api.createCustomRole(String(teamId), { payload: body }),
+        ),
+      listCustomRoles,
+      streamCustomRoles: (teamId, query = {}) =>
+        streamItems("listCustomRoles", query, (next) =>
+          listCustomRoles(teamId, next),
+        ),
+      updateCustomRole: (teamId, body) =>
+        request("updateCustomRole", (api) =>
+          api.updateCustomRole(String(teamId), { payload: body }),
+        ),
+      deleteCustomRole: (teamId, body) =>
+        request("deleteCustomRole", (api) =>
+          api.deleteCustomRole(String(teamId), { payload: body }),
+        ),
+      updateTeamMemberRole: (teamId, body) =>
+        request("updateTeamMemberRole", (api) =>
+          api.updateTeamMemberRole(String(teamId), { payload: body }),
+        ),
+    };
+  });
 
 /**
  * Service tag for the management API client. Yield it to use the operations in
@@ -1467,8 +1317,8 @@ export class ManagementClient extends Context.Service<
  *
  * **Details**
  *
- * Building the layer constructs the client with {@link make}. It sends no
- * request and has no finalizer.
+ * Building the layer constructs the client with {@link make}, over the
+ * `HttpClient` the layer is given. It sends no request and has no finalizer.
  *
  * **Example** (Collecting project names through the service)
  *
@@ -1476,7 +1326,9 @@ export class ManagementClient extends Context.Service<
  * import { ManagementClient } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
+ * import * as Layer from "effect/Layer";
  * import * as Stream from "effect/Stream";
+ * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
  * const firstTenNames = (teamId: number) =>
  *   Effect.gen(function* () {
@@ -1492,7 +1344,11 @@ export class ManagementClient extends Context.Service<
  *   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
  *   const teamId = yield* Config.Number("CONVEX_TEAM_ID");
  *   return yield* firstTenNames(teamId).pipe(
- *     Effect.provide(ManagementClient.layer(token)),
+ *     Effect.provide(
+ *       ManagementClient.layer(token).pipe(
+ *         Layer.provide(FetchHttpClient.layer),
+ *       ),
+ *     ),
  *   );
  * });
  * ```
@@ -1500,9 +1356,12 @@ export class ManagementClient extends Context.Service<
  * @category Layers
  *
  * @param token - A Convex access token, such as a team access token.
- * @param options - Transport options.
+ * @param options - The base URL to send requests to.
  *
  * @returns A layer providing {@link ManagementClient}.
  */
-export const layer = (token: Redacted.Redacted<string>, options?: Options) =>
-  Layer.sync(ManagementClient, () => make(token, options));
+export const layer = (
+  token: Redacted.Redacted<string>,
+  options?: Options,
+): Layer.Layer<ManagementClient, never, HttpClient.HttpClient> =>
+  Layer.effect(ManagementClient, make(token, options));

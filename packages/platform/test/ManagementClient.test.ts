@@ -10,13 +10,24 @@ import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
 import { vi } from "vitest";
+import * as FetchStub from "./FetchStub";
 
-type Fetch = NonNullable<ManagementClient.Options["fetch"]>;
+type Fetch = FetchStub.Fetch;
 
 const JsonBody = Schema.fromJsonString(Schema.Json);
 
 const token = Redacted.make("test-management-token");
+
+const connect = (
+  fetch: FetchStub.Fetch,
+  options?: ManagementClient.Options,
+  credential = token,
+) =>
+  ManagementClient.make(credential, options).pipe(
+    Effect.provideServiceEffect(HttpClient.HttpClient, FetchStub.make(fetch)),
+  );
 
 it.effect("sends a typed team audit query with management credentials", () =>
   Effect.gen(function* () {
@@ -26,9 +37,8 @@ it.effect("sends a typed team audit query with management credentials", () =>
     );
     const context = yield* Layer.build(
       ManagementClient.layer(token, {
-        fetch,
         baseUrl: "https://management.example.test/v1",
-      }),
+      }).pipe(Layer.provide(FetchStub.layer(fetch))),
     );
     const client = Context.get(context, ManagementClient.ManagementClient);
     const audit = client.listAuditLogEvents(17, {
@@ -60,7 +70,6 @@ it.effect("sends a typed team audit query with management credentials", () =>
     expect(request.headers.get("Authorization")).toBe(
       "Bearer test-management-token",
     );
-    expect(request.headers.get("Convex-Client")).toMatch(/^convex-platform-/);
     expect(request.redirect).not.toBe("follow");
   }),
 );
@@ -72,7 +81,7 @@ it.effect.each(["", "not-a-url", "https://example.test/v1?token=private"])(
   (baseUrl) =>
     Effect.gen(function* () {
       const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
-      const client = ManagementClient.make(token, { baseUrl, fetch });
+      const client = yield* connect(fetch, { baseUrl });
       const error = yield* Effect.flip(client.getTokenDetails);
       expect(error).toMatchObject({
         _tag: "InvalidRequest",
@@ -87,7 +96,7 @@ it.effect("keeps a wiped access token in the request error channel", () =>
     const credential = Redacted.make("test-forgotten-token");
     Redacted.wipeUnsafe(credential);
     const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
-    const client = ManagementClient.make(credential, { fetch });
+    const client = yield* connect(fetch, undefined, credential);
     const error = yield* Effect.flip(client.getTokenDetails);
     expect(error).toMatchObject({
       _tag: "InvalidRequest",
@@ -129,7 +138,7 @@ it.effect.each([
     name: "malformed success",
     fetch: () => Promise.resolve(new Response(privateDetail, { status: 200 })),
     failure: PlatformError.InvalidResponse,
-    status: 200,
+    status: undefined,
   },
   {
     name: "well-formed JSON with an invalid page shape",
@@ -141,7 +150,7 @@ it.effect.each([
         }),
       ),
     failure: PlatformError.InvalidResponse,
-    status: 200,
+    status: undefined,
   },
   {
     name: "transport rejection",
@@ -153,7 +162,7 @@ it.effect.each([
   "classifies $name without exposing private data",
   ({ fetch, failure, status }) =>
     Effect.gen(function* () {
-      const client = ManagementClient.make(token, { fetch });
+      const client = yield* connect(fetch);
       const error = yield* client
         .listAuditLogEvents(17, { from: 1, to: 2, cursor: privateDetail })
         .pipe(Effect.flip);
@@ -170,23 +179,24 @@ it.effect.each([
 );
 
 it.effect(
-  "returns the HTTP status without waiting for a stalled body or its cancellation",
+  "returns the HTTP status without reading a stalled body, then aborts the request",
   () =>
     Effect.gen(function* () {
       const stalled = Promise.withResolvers<void>().promise;
       const pull = vi.fn<() => Promise<void>>(() => stalled);
-      const cancel = vi.fn<() => Promise<void>>(() => stalled);
       const body = new ReadableStream<Uint8Array>(
-        { pull, cancel },
+        { pull },
         { highWaterMark: 0 },
       );
-      const client = ManagementClient.make(token, {
-        fetch: () => Promise.resolve(new Response(body, { status: 504 })),
-      });
+      const fetch = vi.fn<Fetch>((_request: Request) =>
+        Promise.resolve(new Response(body, { status: 504 })),
+      );
+      const client = yield* connect(fetch);
       const error = yield* client.getTokenDetails.pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "HttpError", status: 504 });
       expect(pull).not.toHaveBeenCalled();
-      expect(cancel).toHaveBeenCalledTimes(1);
+      const [[request]] = fetch.mock.calls;
+      expect(request.signal.aborted).toBe(true);
     }),
 );
 
@@ -195,9 +205,10 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json({})));
-      const client = ManagementClient.make(
+      const client = yield* connect(
+        fetch,
+        undefined,
         Redacted.make("invalid\n" + privateDetail),
-        { fetch },
       );
       const error = yield* client.getTokenDetails.pipe(Effect.flip);
       expect(fetch).not.toHaveBeenCalled();
@@ -223,7 +234,7 @@ it.effect(
       const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(Response.json(project)),
       );
-      const client = ManagementClient.make(token, { fetch });
+      const client = yield* connect(fetch);
       const bySlug = yield* client.getProjectBySlug("team-a", "project-a");
       expect(bySlug).toEqual(project);
       const updates = { name: project.name, slug: project.slug };
@@ -260,10 +271,8 @@ it.effect(
           ),
         );
       });
-      const stream = ManagementClient.make(token, { fetch }).streamProjects(
-        17,
-        query,
-      );
+      const client = yield* connect(fetch);
+      const stream = client.streamProjects(17, query);
       expectTypeOf(stream).toEqualTypeOf<
         Stream.Stream<
           ManagementApi.ProjectResponse,
@@ -303,7 +312,8 @@ it.effect.each([
         }),
       ),
     );
-    const error = yield* ManagementClient.make(token, { fetch })
+    const client = yield* connect(fetch);
+    const error = yield* client
       .streamCustomRoles(17, { cursor: privateDetail })
       .pipe(Stream.runDrain, Effect.flip);
     expect(error).toBeInstanceOf(PlatformError.InvalidPagination);
@@ -318,9 +328,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fetch = vi
-        .fn<NonNullable<ManagementClient.Options["fetch"]>>(() =>
-          Promise.resolve(new Response(null)),
-        )
+        .fn<Fetch>(() => Promise.resolve(new Response(null)))
         .mockResolvedValueOnce(Response.json({ token: privateDetail }))
         .mockResolvedValueOnce(Response.json({ deployKey: privateDetail }))
         .mockResolvedValueOnce(
@@ -333,7 +341,7 @@ it.effect(
             { status: 201 },
           ),
         );
-      const client = ManagementClient.make(token, { fetch });
+      const client = yield* connect(fetch);
       const jwt = yield* client.mintAiGatewayJwt("test-deployment", {
         attribution: {},
       });
@@ -368,7 +376,10 @@ it.effect(
       expect(new URL(createTeamToken.url).pathname).toBe(
         "/v1/teams/17/create_access_token",
       );
-      expect(createTeamToken.body).toBeNull();
+      const tokenBody: unknown = yield* Effect.promise(() =>
+        createTeamToken.json(),
+      );
+      expect(tokenBody).toBeNull();
       for (const secret of [
         jwt.token,
         key.deployKey,
@@ -397,7 +408,7 @@ it.effect(
 it.effect("reveals revocation credentials only when the request executes", () =>
   Effect.gen(function* () {
     const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
-    const client = ManagementClient.make(token, { fetch });
+    const client = yield* connect(fetch);
     const id = Redacted.make(privateDetail);
     const deletion = client.deleteDeployKey("example", { id });
     Redacted.wipeUnsafe(id);
@@ -414,7 +425,7 @@ it.effect(
       const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(new Response(null)),
       );
-      const client = ManagementClient.make(token, { fetch });
+      const client = yield* connect(fetch);
       const value = Redacted.make(privateDetail);
       const changes = [
         { name: "SECRET", deploymentType: "prod", value },
@@ -448,13 +459,13 @@ it.effect(
         allowedActions: ["deployment:future-read-action"],
       };
       const fetch = vi
-        .fn<NonNullable<ManagementClient.Options["fetch"]>>()
+        .fn<Fetch>()
         .mockResolvedValueOnce(Response.json([metadata]))
         .mockResolvedValueOnce(Response.json({ items: [metadata] }))
         .mockResolvedValueOnce(
           Response.json([{ ...metadata, allowedActions: [12] }]),
         );
-      const client = ManagementClient.make(token, { fetch });
+      const client = yield* connect(fetch);
       const keys = yield* client.listDeployKeys("example");
       expectTypeOf(keys[0].allowedActions).toEqualTypeOf<
         ReadonlyArray<string>
@@ -466,7 +477,6 @@ it.effect(
       expect(invalid).toMatchObject({
         _tag: "InvalidResponse",
         operation: "listDeployKeys",
-        status: 200,
       });
     }),
 );
@@ -490,7 +500,7 @@ it.effect(
           }),
         ),
       );
-      const client = ManagementClient.make(token, { fetch });
+      const client = yield* connect(fetch);
       const page = yield* client.listDefaultEnvironmentVariables(7, {
         deploymentType: "prod",
       });
@@ -510,9 +520,9 @@ it.effect.each([400, 403, 500])(
   "classifies documented creation errors only on their own operations (%i)",
   (status) =>
     Effect.gen(function* () {
-      const client = ManagementClient.make(token, {
-        fetch: () => Promise.resolve(new Response(privateDetail, { status })),
-      });
+      const client = yield* connect(() =>
+        Promise.resolve(new Response(privateDetail, { status })),
+      );
       const team = yield* client
         .createTeam({ name: "team", defaultRegion: "aws-us-east-1" })
         .pipe(Effect.flip);
@@ -552,7 +562,7 @@ it.effect(
       const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(new Response(null)),
       );
-      const client = ManagementClient.make(token, { fetch });
+      const client = yield* connect(fetch);
       const customRoles = [41, 42] as const;
       const email = "member@example.test";
       yield* client.inviteTeamMember(1, { email, role: "custom", customRoles });
@@ -617,13 +627,11 @@ it("rules out conflicting roles and non-defaultable deployment types", () => {
   }>().toExtend<Create>();
 });
 
-const checkManagementRequestTypes = (
-  client: ReturnType<typeof ManagementClient.make>,
-) => {
+const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   const tokenRequest = client.createTeamAccessToken(17);
   expectTypeOf<Effect.Success<typeof tokenRequest>>().toEqualTypeOf<{
-    accessToken: Redacted.Redacted<string>;
-    tokenType: string;
+    readonly accessToken: Redacted.Redacted<string>;
+    readonly tokenType: string;
   }>();
   expectTypeOf<Effect.Error<typeof tokenRequest>>().toEqualTypeOf<
     PlatformError.RequestFailure | PlatformError.TeamAccessTokenForbidden
@@ -665,15 +673,18 @@ const checkManagementRequestTypes = (
 };
 
 it("requires each named operation's inputs and exposes only its own error types", () => {
-  type CreateTeamResponses =
-    ManagementApi.operations["create team"]["responses"];
-  type CreateTokenResponses =
-    ManagementApi.operations["create team access token"]["responses"];
-  expectTypeOf<Exclude<keyof CreateTeamResponses, 201>>().toEqualTypeOf<
-    400 | 403
+  type Documented<Operation extends "createTeam" | "createTeamAccessToken"> =
+    Extract<
+      Effect.Error<ReturnType<ManagementApi.ManagementApi[Operation]>>,
+      { readonly _tag: `${number}` }
+    >;
+  expectTypeOf<Documented<"createTeam">["_tag"]>().toEqualTypeOf<
+    "400" | "403"
   >();
-  expectTypeOf<Exclude<keyof CreateTokenResponses, 201>>().toEqualTypeOf<403>();
-  expectTypeOf<CreateTeamResponses[400 | 403]["content"]>().toBeUndefined();
-  expectTypeOf<CreateTokenResponses[403]["content"]>().toBeUndefined();
+  expectTypeOf<
+    Documented<"createTeamAccessToken">["_tag"]
+  >().toEqualTypeOf<"403">();
+  expectTypeOf<Documented<"createTeam">["cause"]>().toBeUndefined();
+  expectTypeOf<Documented<"createTeamAccessToken">["cause"]>().toBeUndefined();
   expectTypeOf(checkManagementRequestTypes).toBeFunction();
 });

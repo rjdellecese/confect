@@ -1,5 +1,3 @@
-import { createDeploymentClient } from "@convex-dev/platform";
-import type * as Api from "@convex-dev/platform/deploymentApi";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -7,36 +5,18 @@ import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
-import type * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Api from "./internal/_generated/DeploymentApi.js";
 import * as Client from "./internal/Client.js";
-import {
-  ActiveDataSync as ActiveDataSyncSchema,
-  DataSyncResponse,
-  deployment,
-  ListActiveSyncsResponse,
-} from "./internal/DeploymentResponses.js";
 import * as Pagination from "./internal/Pagination.js";
 import * as Selections from "./internal/Selection.js";
 import * as SyncResponse from "./internal/SyncResponse.js";
 import { InvalidRequest } from "./PlatformError.js";
 import type { InvalidPagination, RequestFailure } from "./PlatformError.js";
-
-/**
- * Transport options for a deployment client.
- *
- * @category Configuration
- */
-export interface Options {
-  /**
-   * Sends each request in place of the global `fetch`, for example to add
-   * tracing or to stub the network in a test.
-   *
-   * @category Configuration
-   */
-  readonly fetch?: (request: Request) => Promise<Response>;
-}
 
 type Secret = Redacted.Redacted<string>;
 type WithSecretFields<T, Keys extends string> = {
@@ -92,9 +72,6 @@ type WithSelection<T> = {
     : T[K];
 };
 
-type WithSyncTimestamps<T> = {
-  [K in keyof T]: K extends "ts" | "snapshotTs" | "syncedTs" ? bigint : T[K];
-};
 /**
  * One page of a data sync, returned by `syncData`.
  *
@@ -108,18 +85,7 @@ type WithSyncTimestamps<T> = {
  *
  * @category Models
  */
-export type DataSyncPage = Omit<
-  Api.DataSyncResponse,
-  "status" | "values" | "truncates"
-> & {
-  readonly status: WithSyncTimestamps<Api.DataSyncStatus>;
-  readonly values: ReadonlyArray<
-    Omit<WithSyncTimestamps<Api.DataSyncValue>, "value"> & {
-      readonly value: Schema.JsonObject;
-    }
-  >;
-  readonly truncates: ReadonlyArray<Api.DataSyncTruncate>;
-};
+export type DataSyncPage = typeof SyncResponse.DataSyncResponse.Type;
 /**
  * Progress of one active data sync, with the revision timestamp
  * `status.syncedTs` as a `bigint`. Convex considers a sync active for three
@@ -127,22 +93,30 @@ export type DataSyncPage = Omit<
  *
  * @category Models
  */
-export type ActiveDataSync = Omit<Api.ActiveDataSync, "status"> & {
-  readonly status: WithSyncTimestamps<Api.ActiveDataSyncStatus>;
-};
+export type ActiveDataSync = typeof SyncResponse.ActiveDataSync.Type;
 /**
  * One page of active data syncs and its pagination metadata, returned by
  * `listActiveSyncs`.
  *
  * @category Models
  */
-export type ActiveSyncsPage = Omit<Api.ListActiveSyncsResponse, "syncs"> & {
-  readonly syncs: ReadonlyArray<ActiveDataSync>;
-};
+export type ActiveSyncsPage = typeof SyncResponse.ListActiveSyncsResponse.Type;
 
-const decodeDataSync = SyncResponse.decode("page", DataSyncResponse);
-const decodeActiveSync = SyncResponse.decode("active", ActiveDataSyncSchema);
-const decodeActiveSyncs = SyncResponse.decode("list", ListActiveSyncsResponse);
+const text = Effect.flatMap(
+  (response: HttpClientResponse.HttpClientResponse) => response.text,
+);
+const decodeDataSync = SyncResponse.decode(
+  "page",
+  SyncResponse.DataSyncResponse,
+);
+const decodeActiveSync = SyncResponse.decode(
+  "active",
+  SyncResponse.ActiveDataSync,
+);
+const decodeActiveSyncs = SyncResponse.decode(
+  "list",
+  SyncResponse.ListActiveSyncsResponse,
+);
 
 /**
  * Changes that `updateEnvironmentVariables` applies in one request.
@@ -221,37 +195,43 @@ type LogStreamOutput<T> = {
  */
 export type LogStream = LogStreamOutput<WithSelection<Api.LogStreamConfig>>;
 
-const redactLogStream = (stream: Api.LogStreamConfig): LogStream => {
+const redactLogStream = (stream: Api.LogStreamConfig) => {
   switch (stream.logStreamType) {
     case "webhook":
-      return {
+      return Effect.succeed<LogStream>({
         ...stream,
         url: Redacted.make(stream.url),
         hmacSecret: Redacted.make(stream.hmacSecret),
-      };
+      });
     case "s3Export":
-      return {
-        ...stream,
-        accessKeyId: Redacted.make(stream.accessKeyId),
-        selection: Selections.decode(stream.selection),
-      };
+      return Effect.map(
+        Selections.decode(stream.selection),
+        (selection): LogStream => ({
+          ...stream,
+          accessKeyId: Redacted.make(stream.accessKeyId),
+          selection,
+        }),
+      );
     case "axiom":
-      return Struct.evolve(stream, { ingestUrl: redactUrl });
+      return Effect.succeed<LogStream>(
+        Struct.evolve(stream, { ingestUrl: redactUrl }),
+      );
     case "postHogLogs":
-      return Struct.evolve(stream, { host: redactUrl });
+      return Effect.succeed<LogStream>(
+        Struct.evolve(stream, { host: redactUrl }),
+      );
     case "postHogErrorTracking":
-      return Struct.evolve(stream, { host: redactUrl });
+      return Effect.succeed<LogStream>(
+        Struct.evolve(stream, { host: redactUrl }),
+      );
     case "datadog":
     case "sentry":
-      return stream;
+      return Effect.succeed<LogStream>(stream);
   }
 };
 
-type AuditLogQuery =
-  Api.operations["list_audit_log_events"]["parameters"]["query"];
-type ActiveSyncsQuery = NonNullable<
-  Api.operations["list_active_syncs"]["parameters"]["query"]
->;
+type AuditLogQuery = Api.ListAuditLogEventsParams;
+type ActiveSyncsQuery = Api.ListActiveSyncsParams;
 type Operation<A> = Effect.Effect<A, RequestFailure>;
 type ItemStream<A> = Stream.Stream<A, RequestFailure | InvalidPagination>;
 
@@ -297,10 +277,11 @@ function logStreamBody(
  *
  * Each operation is an Effect that sends one request when it runs, inside a
  * span named `ConvexPlatform.<operation>`, and validates a success response
- * against the pinned `@convex-dev/platform` release. Operations without inputs,
- * such as `getDeploymentInfo`, are Effect values and not methods; running one
- * again sends another request. Interrupting the fiber aborts the request. The
- * client does not follow redirects or retry.
+ * against the schema generated from the pinned deployment API document.
+ * Operations without inputs, such as `getDeploymentInfo`, are Effect values and
+ * not methods; running one again sends another request. Interrupting the fiber
+ * aborts the request. The client does not retry, and it tells `fetch` not to
+ * follow redirects.
  *
  * Every operation can fail with the errors in `PlatformError.RequestFailure`.
  * The `stream*` operations can also fail with `InvalidPagination`.
@@ -453,7 +434,7 @@ export interface Service {
    *
    * @category Log streams
    */
-  readonly listLogStreams: Operation<Array<LogStream>>;
+  readonly listLogStreams: Operation<ReadonlyArray<LogStream>>;
   /**
    * Reads the configuration of one log stream.
    *
@@ -613,7 +594,8 @@ export interface Service {
  *
  * A bare deployment name such as `happy-animal-123` selects
  * `https://happy-animal-123.convex.cloud`. For a deployment in another region,
- * pass the full URL that Convex reports for it.
+ * pass the full URL that Convex reports for it. The client sends every request
+ * through the `HttpClient` in context when `make` runs.
  *
  * **Gotchas**
  *
@@ -627,13 +609,14 @@ export interface Service {
  * import { DeploymentClient } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
+ * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
  * const deploymentInfo = Effect.gen(function* () {
  *   const url = yield* Config.String("CONVEX_URL");
  *   const key = yield* Config.Redacted("CONVEX_DEPLOY_KEY");
- *   const client = DeploymentClient.make(url, key);
+ *   const client = yield* DeploymentClient.make(url, key);
  *   return yield* client.getDeploymentInfo;
- * });
+ * }).pipe(Effect.provide(FetchHttpClient.layer));
  * ```
  *
  * @category Constructors
@@ -642,169 +625,180 @@ export interface Service {
  * @param token - A deploy key or other deployment credential that permits the
  *   operations you call. Don't put an administrative credential in browser
  *   code.
- * @param options - Transport options.
  *
- * @returns The deployment's operations.
+ * @returns An Effect that yields the deployment's operations.
  *
  * @see {@link layer} to provide the client to Effects that require {@link DeploymentClient}.
  */
 export const make = (
   nameOrUrl: string,
   token: Redacted.Redacted<string>,
-  options?: Options,
-): Service => {
-  const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
-    ? `https://${nameOrUrl}.convex.cloud`
-    : Client.normalizeBaseUrl(nameOrUrl);
-  const { request } = Client.make<Api.paths>(
-    address === undefined
-      ? undefined
-      : () => {
-          // oxlint-disable-next-line typescript/no-unsafe-assignment -- The SDK's CommonJS declarations leave its client type unresolved; Client.make checks this binding against openapi-fetch's own Client type.
-          const sdk: Client.Sdk<Api.paths> = createDeploymentClient(
-            address,
-            Redacted.value(token),
-          );
-          return sdk;
-        },
-    deployment,
-    options?.fetch,
-  );
-  const listAuditLogEvents = (query: AuditLogQuery) =>
-    request("listAuditLogEvents", "get", "/list_audit_log_events", {
-      params: { query },
-    });
-  const listActiveSyncs = (query: ActiveSyncsQuery = {}) =>
-    request("listActiveSyncs", "get", "/data/list_active_syncs", {
-      params: { query },
-      decodeText: decodeActiveSyncs,
-    });
-  return {
-    listEnvironmentVariables: request(
-      "listEnvironmentVariables",
-      "get",
-      "/list_environment_variables",
-    ).pipe(
-      Effect.map(({ environmentVariables }) => ({
-        environmentVariables: Record.map(environmentVariables, (value) =>
-          Redacted.make(value),
-        ),
-      })),
-    ),
-    updateEnvironmentVariables: (input) =>
-      request(
-        "updateEnvironmentVariables",
-        "post",
-        "/update_environment_variables",
-        {
-          get body() {
-            return {
+): Effect.Effect<Service, never, HttpClient.HttpClient> =>
+  Effect.map(Effect.service(HttpClient.HttpClient), (httpClient) => {
+    const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
+      ? `https://${nameOrUrl}.convex.cloud`
+      : Client.normalizeBaseUrl(nameOrUrl);
+    const request = Client.make(
+      address === undefined ? undefined : `${address}/api/v1`,
+      (baseUrl) =>
+        Api.make(Client.authorize(httpClient, baseUrl, "Convex", token)),
+    );
+    const listAuditLogEvents = (query: AuditLogQuery) =>
+      request("listAuditLogEvents", (api) =>
+        api.listAuditLogEvents({ params: query }),
+      );
+    // The sync operations read the response text themselves to keep each
+    // int64 timestamp exact.
+    const listActiveSyncs = (query: ActiveSyncsQuery = {}) =>
+      request("listActiveSyncs", (api) =>
+        api.httpClient
+          .get("/data/list_active_syncs", { urlParams: query })
+          .pipe(text, Effect.flatMap(decodeActiveSyncs)),
+      );
+    return {
+      listEnvironmentVariables: request("listEnvironmentVariables", (api) =>
+        api.listEnvironmentVariables(undefined),
+      ).pipe(
+        Effect.map(({ environmentVariables }) => ({
+          environmentVariables: Record.map(environmentVariables, (value) =>
+            Redacted.make(value),
+          ),
+        })),
+      ),
+      updateEnvironmentVariables: (input) =>
+        request("updateEnvironmentVariables", (api) =>
+          api.updateEnvironmentVariables({
+            payload: {
               changes: Array.map(input.changes, (change) =>
                 Struct.map(change, reveal),
               ),
-            };
-          },
-        },
-      ),
-    listAuditLogEvents,
-    streamAuditLogEvents: (query) =>
-      Pagination.stream(
-        "streamAuditLogEvents",
-        query.cursor ?? undefined,
-        (cursor) =>
-          listAuditLogEvents(
-            cursor === undefined ? query : { ...query, cursor },
-          ),
-        (page) => page.items,
-      ),
-    getDeploymentInfo: request("getDeploymentInfo", "get", "/deployment_info"),
-    getCurrentUsage: request("getCurrentUsage", "get", "/get_current_usage"),
-    listUsageLimits: request("listUsageLimits", "get", "/list_usage_limits"),
-    createUsageLimit: (body) =>
-      request("createUsageLimit", "post", "/create_usage_limit", { body }),
-    updateUsageLimit: (id, body) =>
-      request("updateUsageLimit", "post", "/update_usage_limit/{id}", {
-        params: { path: { id } },
-        body,
-      }),
-    deleteUsageLimit: (id) =>
-      request("deleteUsageLimit", "post", "/delete_usage_limit/{id}", {
-        params: { path: { id } },
-      }),
-    updateCanonicalUrl: (body) =>
-      request("updateCanonicalUrl", "post", "/update_canonical_url", { body }),
-    getCanonicalUrls: request("getCanonicalUrls", "get", "/get_canonical_urls"),
-    listLogStreams: request("listLogStreams", "get", "/list_log_streams").pipe(
-      Effect.map(Array.map(redactLogStream)),
-    ),
-    getLogStream: (id) =>
-      request("getLogStream", "get", "/get_log_stream/{id}", {
-        params: { path: { id } },
-      }).pipe(Effect.map(redactLogStream)),
-    createLogStream: (input) =>
-      request("createLogStream", "post", "/create_log_stream", {
-        get body() {
-          return logStreamBody(input, "createLogStream");
-        },
-      }).pipe(
-        Effect.map((stream) =>
-          stream.logStreamType === "webhook"
-            ? { ...stream, hmacSecret: Redacted.make(stream.hmacSecret) }
-            : stream,
+            },
+          }),
         ),
+      listAuditLogEvents,
+      streamAuditLogEvents: (query) =>
+        Pagination.stream(
+          "streamAuditLogEvents",
+          query.cursor ?? undefined,
+          (cursor) =>
+            listAuditLogEvents(
+              cursor === undefined ? query : { ...query, cursor },
+            ),
+          (page) => page.items,
+        ),
+      getDeploymentInfo: request("getDeploymentInfo", (api) =>
+        api.getDeploymentInfo(undefined),
       ),
-    updateLogStream: (id, input) =>
-      request("updateLogStream", "post", "/update_log_stream/{id}", {
-        params: { path: { id } },
-        get body() {
-          return logStreamBody(input, "updateLogStream");
-        },
-      }),
-    deleteLogStream: (id) =>
-      request("deleteLogStream", "post", "/delete_log_stream/{id}", {
-        params: { path: { id } },
-      }),
-    rotateWebhookSecret: (id) =>
-      request("rotateWebhookSecret", "post", "/rotate_webhook_secret/{id}", {
-        params: { path: { id } },
-      }).pipe(
-        Effect.map(({ logStreamType, hmacSecret }) => ({
-          logStreamType,
-          hmacSecret: Redacted.make(hmacSecret),
-        })),
+      getCurrentUsage: request("getCurrentUsage", (api) =>
+        api.getCurrentUsage(undefined),
       ),
-    pauseDeployment: request("pauseDeployment", "post", "/pause_deployment"),
-    unpauseDeployment: request(
-      "unpauseDeployment",
-      "post",
-      "/unpause_deployment",
-    ),
-    syncData: (body) =>
-      request("syncData", "post", "/data/sync", {
-        get body() {
-          const { selection, ...rest } = body;
-          return selection === undefined
-            ? rest
-            : { ...rest, selection: encodeSelection(selection) };
-        },
-        decodeText: decodeDataSync,
-      }),
-    listActiveSyncs,
-    streamActiveSyncs: (query = {}) =>
-      Pagination.stream(
-        "streamActiveSyncs",
-        query.cursor ?? undefined,
-        (cursor) =>
-          listActiveSyncs(cursor === undefined ? query : { ...query, cursor }),
-        (page) => page.syncs,
+      listUsageLimits: request("listUsageLimits", (api) =>
+        api.listUsageLimits(undefined),
       ),
-    getActiveSync: (syncId) =>
-      request("getActiveSync", "get", "/data/sync/{sync_id}", {
-        params: { path: { sync_id: syncId } },
-        decodeText: decodeActiveSync,
-      }),
-  };
-};
+      createUsageLimit: (body) =>
+        request("createUsageLimit", (api) =>
+          api.createUsageLimit({ payload: body }),
+        ),
+      updateUsageLimit: (id, body) =>
+        request("updateUsageLimit", (api) =>
+          api.updateUsageLimit(id, { payload: body }),
+        ),
+      deleteUsageLimit: (id) =>
+        request("deleteUsageLimit", (api) =>
+          api.deleteUsageLimit(id, undefined),
+        ),
+      updateCanonicalUrl: (body) =>
+        request("updateCanonicalUrl", (api) =>
+          api.updateCanonicalUrl({ payload: body }),
+        ),
+      getCanonicalUrls: request("getCanonicalUrls", (api) =>
+        api.getCanonicalUrls(undefined),
+      ),
+      listLogStreams: request("listLogStreams", (api) =>
+        api
+          .listLogStreams(undefined)
+          .pipe(
+            Effect.flatMap(
+              Effect.forEach(redactLogStream, { concurrency: "unbounded" }),
+            ),
+          ),
+      ),
+      getLogStream: (id) =>
+        request("getLogStream", (api) =>
+          api.getLogStream(id, undefined).pipe(Effect.flatMap(redactLogStream)),
+        ),
+      createLogStream: (input) =>
+        request("createLogStream", (api) =>
+          api.createLogStream({
+            payload: logStreamBody(input, "createLogStream"),
+          }),
+        ).pipe(
+          Effect.map((stream) =>
+            stream.logStreamType === "webhook"
+              ? { ...stream, hmacSecret: Redacted.make(stream.hmacSecret) }
+              : stream,
+          ),
+        ),
+      updateLogStream: (id, input) =>
+        request("updateLogStream", (api) =>
+          api.updateLogStream(id, {
+            payload: logStreamBody(input, "updateLogStream"),
+          }),
+        ),
+      deleteLogStream: (id) =>
+        request("deleteLogStream", (api) => api.deleteLogStream(id, undefined)),
+      rotateWebhookSecret: (id) =>
+        request("rotateWebhookSecret", (api) =>
+          api.rotateWebhookSecret(id, undefined),
+        ).pipe(
+          Effect.map(({ logStreamType, hmacSecret }) => ({
+            logStreamType,
+            hmacSecret: Redacted.make(hmacSecret),
+          })),
+        ),
+      pauseDeployment: request("pauseDeployment", (api) =>
+        api.pauseDeployment(undefined),
+      ),
+      unpauseDeployment: request("unpauseDeployment", (api) =>
+        api.unpauseDeployment(undefined),
+      ),
+      syncData: ({ selection, ...rest }) =>
+        request("syncData", (api) =>
+          api.httpClient
+            .execute(
+              HttpClientRequest.post("/data/sync").pipe(
+                HttpClientRequest.bodyJsonUnsafe(
+                  selection === undefined
+                    ? rest
+                    : { ...rest, selection: encodeSelection(selection) },
+                ),
+              ),
+            )
+            .pipe(text, Effect.flatMap(decodeDataSync)),
+        ),
+      listActiveSyncs,
+      streamActiveSyncs: (query = {}) =>
+        Pagination.stream(
+          "streamActiveSyncs",
+          query.cursor ?? undefined,
+          (cursor) =>
+            listActiveSyncs(
+              cursor === undefined ? query : { ...query, cursor },
+            ),
+          (page) => page.syncs,
+        ),
+      getActiveSync: (syncId) =>
+        request("getActiveSync", (api) =>
+          // A sync ID that is empty or a dot segment would address another
+          // route.
+          /^\.{0,2}$/.test(syncId)
+            ? Effect.fail(InvalidRequest.make({ operation: "getActiveSync" }))
+            : api.httpClient
+                .get(`/data/sync/${encodeURIComponent(syncId)}`)
+                .pipe(text, Effect.flatMap(decodeActiveSync)),
+        ),
+    };
+  });
 
 /**
  * Service tag for the deployment API client of one deployment. Yield it to use
@@ -822,8 +816,8 @@ export class DeploymentClient extends Context.Service<
  *
  * **Details**
  *
- * Building the layer constructs the client with {@link make}. It sends no
- * request and has no finalizer.
+ * Building the layer constructs the client with {@link make}, over the
+ * `HttpClient` the layer is given. It sends no request and has no finalizer.
  *
  * **Example** (Pausing a deployment through the service)
  *
@@ -831,6 +825,8 @@ export class DeploymentClient extends Context.Service<
  * import { DeploymentClient } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
+ * import * as Layer from "effect/Layer";
+ * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
  * const pause = Effect.gen(function* () {
  *   const client = yield* DeploymentClient.DeploymentClient;
@@ -840,7 +836,13 @@ export class DeploymentClient extends Context.Service<
  * const program = Effect.gen(function* () {
  *   const url = yield* Config.String("CONVEX_URL");
  *   const key = yield* Config.Redacted("CONVEX_DEPLOY_KEY");
- *   yield* pause.pipe(Effect.provide(DeploymentClient.layer(url, key)));
+ *   yield* pause.pipe(
+ *     Effect.provide(
+ *       DeploymentClient.layer(url, key).pipe(
+ *         Layer.provide(FetchHttpClient.layer),
+ *       ),
+ *     ),
+ *   );
  * });
  * ```
  *
@@ -848,12 +850,11 @@ export class DeploymentClient extends Context.Service<
  *
  * @param nameOrUrl - A deployment name or the deployment's full URL.
  * @param token - A deploy key or other deployment credential.
- * @param options - Transport options.
  *
  * @returns A layer providing {@link DeploymentClient}.
  */
 export const layer = (
   nameOrUrl: string,
   token: Redacted.Redacted<string>,
-  options?: Options,
-) => Layer.sync(DeploymentClient, () => make(nameOrUrl, token, options));
+): Layer.Layer<DeploymentClient, never, HttpClient.HttpClient> =>
+  Layer.effect(DeploymentClient, make(nameOrUrl, token));
