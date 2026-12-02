@@ -597,14 +597,21 @@ export type ValidateAddedFunction<
     >;
 
 /**
- * The parameter type of `GroupSpec.addFunction`: the added function, checked
- * against the group's middleware. Naming it lets the interface's signature and
- * its class prototype's unify to the same function type; written inline, the
- * two disagree once `functions` is keyed by function name.
+ * A function that the given middleware can cover. Resolves to `FunctionSpec_`
+ * itself when every middleware covers it, and otherwise to `FunctionSpec_`
+ * intersected with an {@link AttachmentError} naming the reason, which no
+ * function satisfies.
+ *
+ * **Details**
+ *
+ * Comparing two generic signatures infers one's function from the other's
+ * parameter. Through this alias the inferred function is `FunctionSpec_`
+ * exactly. From the same intersection written inline it is the whole
+ * intersection, so results that are invariant in the function stop matching.
  *
  * @internal
  */
-export type AddedFunction<
+export type CoveredFunction<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
   MiddlewareSpecs_ extends AnyMiddlewareSpec,
 > = FunctionSpec_ & ValidateAddedFunction<FunctionSpec_, MiddlewareSpecs_>;

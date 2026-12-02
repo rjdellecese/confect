@@ -200,6 +200,47 @@ describe("MiddlewareSpec", () => {
   });
 });
 
+describe("CoveredFunction", () => {
+  it("is the function itself when there is no middleware", () => {
+    expectTypeOf<
+      MiddlewareSpec.CoveredFunction<typeof query, never>
+    >().toEqualTypeOf<typeof query>();
+  });
+
+  it("is the function itself when every middleware covers it", () => {
+    expectTypeOf<
+      MiddlewareSpec.CoveredFunction<
+        typeof mutation,
+        typeof RequireUser | typeof MutationOnly
+      >
+    >().toEqualTypeOf<typeof mutation>();
+  });
+
+  it("names the reason and admits no function when a middleware does not cover it", () => {
+    type Uncovered = MiddlewareSpec.CoveredFunction<
+      typeof query,
+      typeof MutationOnly
+    >;
+
+    expectTypeOf<Uncovered>().toEqualTypeOf<
+      typeof query &
+        MiddlewareSpec.AttachmentError<'Middleware "MutationOnly" does not declare function type "query", the type of function "getThing"'>
+    >();
+    expectTypeOf<typeof query>().not.toExtend<Uncovered>();
+  });
+
+  it("infers the function alone when generic signatures are compared", () => {
+    type Add = <Function extends FunctionSpec.AnyWithProps>(
+      function_: MiddlewareSpec.CoveredFunction<Function, typeof RequireUser>,
+    ) => (function_: Function) => Function;
+    type AddAgain = <Function extends FunctionSpec.AnyWithProps>(
+      function_: MiddlewareSpec.CoveredFunction<Function, typeof RequireUser>,
+    ) => (function_: Function) => Function;
+
+    expectTypeOf<Add>().toExtend<AddAgain>();
+  });
+});
+
 describe("GroupSpec.middleware", () => {
   it("appends middleware in attachment order", () => {
     const group = GroupSpec.make()
