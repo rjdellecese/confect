@@ -13,10 +13,41 @@ export * as Confect from "./Confect.js";
  */
 export * as Convex from "./Convex.js";
 /**
- * Schemas for the branded IDs that Convex resources take and return,
- * re-exported from `@confect/platform`. Use one to brand an ID read from
- * configuration, such as a project's `teamId`.
+ * The branded numeric ID of a deploy key, re-exported from `@confect/platform`.
  *
  * @category Re-exports
  */
-export { PlatformId } from "@confect/platform";
+export { AccessTokenId } from "@confect/platform";
+/**
+ * The branded readable name of a deployment, re-exported from
+ * `@confect/platform`.
+ *
+ * @category Re-exports
+ */
+export { DeploymentName } from "@confect/platform";
+/**
+ * The branded reference that identifies a deployment within its project,
+ * re-exported from `@confect/platform`.
+ *
+ * @category Re-exports
+ */
+export { DeploymentReference } from "@confect/platform";
+/**
+ * The branded numeric ID of a project, re-exported from `@confect/platform`.
+ *
+ * @category Re-exports
+ */
+export { ProjectId } from "@confect/platform";
+/**
+ * The branded slug of a project, re-exported from `@confect/platform`.
+ *
+ * @category Re-exports
+ */
+export { ProjectSlug } from "@confect/platform";
+/**
+ * The branded numeric ID of a team, re-exported from `@confect/platform`. Use
+ * it to brand the team ID that a project's `teamId` reads from configuration.
+ *
+ * @category Re-exports
+ */
+export { TeamId } from "@confect/platform";

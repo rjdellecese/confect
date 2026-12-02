@@ -10,7 +10,9 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { httpClient, mockFetch } from "./fixtures/Fetch.js";
-import * as PlatformId from "@confect/platform/PlatformId";
+import * as DeploymentName from "@confect/platform/DeploymentName";
+import * as ProjectId from "@confect/platform/ProjectId";
+import * as TeamId from "@confect/platform/TeamId";
 
 const opaque = Redacted.make("opaque-test-only-secret");
 const url = "https://sample-37.eu-west-1.convex.cloud";
@@ -47,7 +49,7 @@ it.effect(
       yield* client.listEnvironmentVariables(url + "/", opaque);
       expect(calls).toBe(1);
       const failure = yield* client
-        .listProjects(PlatformId.TeamId.make(1))
+        .listProjects(TeamId.TeamId.make(1))
         .pipe(
           Effect.provideService(
             ConfigProvider.ConfigProvider,
@@ -95,9 +97,12 @@ it.effect(
       );
       const client = Context.get(ctx, ConvexClient.ConvexClient);
       const result = yield* client
-        .updateDeployment(PlatformId.DeploymentName.make("path with/slash"), {
-          reference: "test",
-        })
+        .updateDeployment(
+          DeploymentName.DeploymentName.make("path with/slash"),
+          {
+            reference: "test",
+          },
+        )
         .pipe(Effect.exit);
       expect(result._tag).toBe("Success");
     }),
@@ -122,7 +127,7 @@ it.effect(
       );
       const client = Context.get(ctx, ConvexClient.ConvexClient);
       const missing = yield* client
-        .getProject(PlatformId.ProjectId.make(1))
+        .getProject(ProjectId.ProjectId.make(1))
         .pipe(Effect.flip);
       expect(missing).toBeInstanceOf(ConvexClient.ConvexNotFound);
       expect(missing).toMatchObject({

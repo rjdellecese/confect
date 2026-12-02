@@ -9,10 +9,11 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as PlatformId from "@confect/platform/PlatformId";
+import * as AccessTokenId from "@confect/platform/AccessTokenId";
+import * as DeploymentName from "@confect/platform/DeploymentName";
 
 const props = {
-  deploymentName: PlatformId.DeploymentName.make("test-37"),
+  deploymentName: DeploymentName.DeploymentName.make("test-37"),
   name: "writer",
   allowedActions: ["deployment:deploy"],
 } satisfies Key.DeployKeyProps;
@@ -20,7 +21,7 @@ const input = { id: "Key", fqn: "Key", instanceId: "first" };
 const material = "private-test-deploy-key";
 const metadata = {
   name: props.name,
-  id: PlatformId.AccessTokenId.make(41),
+  id: AccessTokenId.AccessTokenId.make(41),
   creationTime: 1,
   allowedActions: props.allowedActions,
 };
@@ -109,7 +110,7 @@ it.effect(
         .pipe(Effect.flip);
       assert.instanceOf(error, Key.DeployKeyChangeRequiresNewResource);
       expect(error).toMatchObject({
-        keyId: PlatformId.AccessTokenId.make(41),
+        keyId: AccessTokenId.AccessTokenId.make(41),
         deploymentName: props.deploymentName,
         field: "allowedActions",
       });
@@ -166,7 +167,7 @@ it.effect(
                   if (scenario === "ambiguous metadata") {
                     remote.push(metadata, {
                       ...metadata,
-                      id: PlatformId.AccessTokenId.make(42),
+                      id: AccessTokenId.AccessTokenId.make(42),
                       name: "writer (2)",
                     });
                   }

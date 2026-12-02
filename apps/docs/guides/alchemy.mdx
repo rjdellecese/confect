@@ -77,12 +77,12 @@ For shared deployments, use an access-controlled, encrypted
 
 To manage infrastructure too, set `CONVEX_ACCESS_TOKEN` to a team access token and `CONVEX_TEAM_ID` to your team ID. Convex recommends a service account for long-lived automation; see [Platform APIs](https://docs.convex.dev/platform-apis).
 
-Add `PlatformId` to the import from `@confect/alchemy`, and replace the stack body with:
+Add `TeamId` to the import from `@confect/alchemy`, and replace the stack body with:
 
 ```ts
 Effect.gen(function* () {
   const project = yield* Convex.Project("Project", {
-    teamId: yield* Config.schema(PlatformId.TeamId, "CONVEX_TEAM_ID"),
+    teamId: yield* Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID"),
     name: "notes-production",
   });
 
@@ -116,7 +116,7 @@ Effect.gen(function* () {
 
 Using `token.url` makes the code push wait for the variable write. Pass `backend.url` to your frontend resource's build environment, such as `VITE_CONVEX_URL`, to make the frontend wait for the backend. Never pass the deploy key to the frontend.
 
-Each kind of ID, slug, and deployment reference has its own branded type, so a project's ID can't be passed where a team ID is expected. Resource outputs such as `project.projectId`, `project.slug`, and `deployment.reference` are already branded, while a `reference` you choose for `Convex.Deployment` stays a plain string; `PlatformId.TeamId` brands the team ID that only configuration supplies.
+Each kind of ID, slug, and deployment reference has its own branded type, so a project's ID can't be passed where a team ID is expected. Resource outputs such as `project.projectId`, `project.slug`, and `deployment.reference` are already branded, while a `reference` you choose for `Convex.Deployment` stays a plain string; `TeamId.TeamId` brands the team ID that only configuration supplies.
 
 Pass resource outputs such as `deployment.name` directly to other resources. If a field comes from an ordinary Effect, `yield*` it in the stack first; Alchemy does not run a bare Effect nested inside a props object. For a lookup that must run at plan time and cannot fail, use `Output.fromEffect` from `alchemy/Output`.
 

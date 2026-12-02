@@ -1,4 +1,12 @@
-import type { ManagementApi, PlatformId } from "@confect/platform";
+import type {
+  AccessTokenId,
+  DeploymentName,
+  DeploymentReference,
+  ManagementApi,
+  ProjectId,
+  ProjectSlug,
+  TeamId,
+} from "@confect/platform";
 import { ProviderCollection } from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import type { PropsInput } from "alchemy/Input";
@@ -31,7 +39,7 @@ export interface ProjectProps {
    *
    * @category Models
    */
-  readonly teamId: PlatformId.TeamId;
+  readonly teamId: TeamId.TeamId;
   /**
    * The project's name in the Convex dashboard. When omitted, the resource
    * generates a stable name that starts with `alchemy-project-`. Changing it
@@ -52,13 +60,13 @@ export interface ProjectAttributes {
    *
    * @category Models
    */
-  readonly projectId: PlatformId.ProjectId;
+  readonly projectId: ProjectId.ProjectId;
   /**
    * The team that owns the project.
    *
    * @category Models
    */
-  readonly teamId: PlatformId.TeamId;
+  readonly teamId: TeamId.TeamId;
   /**
    * The project's current name.
    *
@@ -77,7 +85,7 @@ export interface ProjectAttributes {
    *
    * @category Models
    */
-  readonly slug: PlatformId.ProjectSlug;
+  readonly slug: ProjectSlug.ProjectSlug;
 }
 /**
  * Desired state of a `Convex.Deployment`.
@@ -97,7 +105,7 @@ export interface DeploymentProps {
    *
    * @category Models
    */
-  readonly projectId: PlatformId.ProjectId;
+  readonly projectId: ProjectId.ProjectId;
   /**
    * The deployment type, such as `"prod"` or `"dev"`.
    *
@@ -132,19 +140,19 @@ export interface DeploymentAttributes {
    *
    * @category Models
    */
-  readonly projectId: PlatformId.ProjectId;
+  readonly projectId: ProjectId.ProjectId;
   /**
    * The deployment's name, such as `happy-animal-123`.
    *
    * @category Models
    */
-  readonly name: PlatformId.DeploymentName;
+  readonly name: DeploymentName.DeploymentName;
   /**
    * The deployment's current reference.
    *
    * @category Models
    */
-  readonly reference: PlatformId.DeploymentReference;
+  readonly reference: DeploymentReference.DeploymentReference;
   /**
    * The reference this resource applied. A later deploy restores it if the
    * reference was changed outside the stack.
@@ -189,7 +197,7 @@ export interface DeployKeyProps {
    *
    * @category Models
    */
-  readonly deploymentName: PlatformId.DeploymentName;
+  readonly deploymentName: DeploymentName.DeploymentName;
   /**
    * The key's name in Convex. When omitted, the resource generates a stable
    * name that starts with `alchemy-key-`.
@@ -220,13 +228,13 @@ export interface DeployKeyAttributes {
    *
    * @category Models
    */
-  readonly deploymentName: PlatformId.DeploymentName;
+  readonly deploymentName: DeploymentName.DeploymentName;
   /**
    * The key's stable ID in Convex.
    *
    * @category Models
    */
-  readonly keyId: PlatformId.AccessTokenId;
+  readonly keyId: AccessTokenId.AccessTokenId;
   /**
    * The key's name in Convex.
    *
@@ -527,13 +535,13 @@ export type Deployment = Resource<
  * **Example** (Provisioning a project, deployment, and deploy key)
  *
  * ```ts
- * import { Convex, PlatformId } from "@confect/alchemy";
+ * import { Convex, TeamId } from "@confect/alchemy";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
  *
  * const infrastructure = Effect.gen(function* () {
  *   const project = yield* Convex.Project("Project", {
- *     teamId: yield* Config.schema(PlatformId.TeamId, "CONVEX_TEAM_ID"),
+ *     teamId: yield* Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID"),
  *     name: "notes-production",
  *   });
  *   const deployment = yield* Convex.Deployment("Deployment", {

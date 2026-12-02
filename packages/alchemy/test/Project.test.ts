@@ -5,14 +5,17 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { httpClient } from "./fixtures/Fetch.js";
-import * as PlatformId from "@confect/platform/PlatformId";
+import * as ProjectId from "@confect/platform/ProjectId";
+import * as ProjectSlug from "@confect/platform/ProjectSlug";
+import * as TeamId from "@confect/platform/TeamId";
+import * as TeamSlug from "@confect/platform/TeamSlug";
 
 const item = (id: number, name: string, teamId = 7) => ({
-  id: PlatformId.ProjectId.make(id),
-  teamId: PlatformId.TeamId.make(teamId),
+  id: ProjectId.ProjectId.make(id),
+  teamId: TeamId.TeamId.make(teamId),
   name,
-  slug: PlatformId.ProjectSlug.make(`project-${id}`),
-  teamSlug: PlatformId.TeamSlug.make("team"),
+  slug: ProjectSlug.ProjectSlug.make(`project-${id}`),
+  teamSlug: TeamSlug.TeamSlug.make("team"),
   createTime: 1,
 });
 
@@ -54,7 +57,7 @@ it.effect(
           id: "Project",
           fqn: "Project",
           instanceId: "01",
-          olds: { teamId: PlatformId.TeamId.make(7), name },
+          olds: { teamId: TeamId.TeamId.make(7), name },
           output: undefined,
         });
       const duplicate = yield* read("Notes").pipe(Effect.flip);
@@ -69,7 +72,7 @@ it.effect(
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
       const client = yield* Api.ConvexClient.pipe(Effect.provide(services));
-      const all = yield* client.listProjects(PlatformId.TeamId.make(7));
+      const all = yield* client.listProjects(TeamId.TeamId.make(7));
       expect(all).toHaveLength(6);
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
@@ -85,7 +88,7 @@ it.effect(
           id: "Project",
           fqn: "Project",
           instanceId: "01",
-          olds: { teamId: PlatformId.TeamId.make(7), name: "Custom" },
+          olds: { teamId: TeamId.TeamId.make(7), name: "Custom" },
           output: undefined,
         }))?.projectId,
       ).toBe(99);
@@ -96,5 +99,5 @@ it.effect(
 it("outputs the project's branded slug", () => {
   expectTypeOf<
     Project.ProjectAttributes["slug"]
-  >().toEqualTypeOf<PlatformId.ProjectSlug>();
+  >().toEqualTypeOf<ProjectSlug.ProjectSlug>();
 });

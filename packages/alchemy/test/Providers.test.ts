@@ -19,7 +19,10 @@ import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as PlatformId from "@confect/platform/PlatformId";
+import * as ProjectId from "@confect/platform/ProjectId";
+import * as ProjectSlug from "@confect/platform/ProjectSlug";
+import * as TeamId from "@confect/platform/TeamId";
+import * as TeamSlug from "@confect/platform/TeamSlug";
 
 it.effect(
   "exports native resources and their provider hooks without building a stack",
@@ -63,11 +66,11 @@ it.effect(
           Effect.sync(() => {
             calls.push("projects");
             return Array.map([1, 2], (id) => ({
-              id: PlatformId.ProjectId.make(id),
+              id: ProjectId.ProjectId.make(id),
               teamId,
               name: "Notes",
-              slug: PlatformId.ProjectSlug.make("notes"),
-              teamSlug: PlatformId.TeamSlug.make("team"),
+              slug: ProjectSlug.ProjectSlug.make("notes"),
+              teamSlug: TeamSlug.TeamSlug.make("team"),
               createTime: 1,
             }));
           }),
@@ -92,7 +95,7 @@ it.effect(
       const ambiguous = yield* projects
         .read({
           ...input,
-          olds: { name: "Notes", teamId: PlatformId.TeamId.make(7) },
+          olds: { name: "Notes", teamId: TeamId.TeamId.make(7) },
           output: undefined,
         })
         .pipe(Effect.flip);
@@ -100,7 +103,7 @@ it.effect(
       expect(ambiguous).toMatchObject({
         projectName: "Notes",
         projectIds: [1, 2],
-        teamId: PlatformId.TeamId.make(7),
+        teamId: TeamId.TeamId.make(7),
       });
       const writer = yield* Effect.provide(Writer.provider, ctx);
       const url = "https://flower-13.convex.cloud";

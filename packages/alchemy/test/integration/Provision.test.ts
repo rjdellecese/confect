@@ -9,9 +9,11 @@ import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { stackFixture, failureOf } from "./StackFixture.js";
-import * as PlatformId from "@confect/platform/PlatformId";
+import * as DeploymentName from "@confect/platform/DeploymentName";
+import * as ProjectId from "@confect/platform/ProjectId";
+import * as TeamId from "@confect/platform/TeamId";
 
-const name = PlatformId.DeploymentName.make("wise-horse-42");
+const name = DeploymentName.DeploymentName.make("wise-horse-42");
 const url = `https://${name}.ca-central-1.convex.cloud`;
 const key = `prod:${name}|synthetic-value`;
 const token = "test-only-management-token";
@@ -23,9 +25,9 @@ const KeyRequest = Schema.fromJsonString(
 );
 const project = {
   name: "Notes",
-  id: PlatformId.ProjectId.make(12),
+  id: ProjectId.ProjectId.make(12),
   slug: "notes",
-  teamId: PlatformId.TeamId.make(5),
+  teamId: TeamId.TeamId.make(5),
   teamSlug: "workspace",
   createTime: 7,
 };
@@ -34,7 +36,7 @@ const deployment = {
   deploymentType: "prod",
   name,
   id: 21,
-  projectId: PlatformId.ProjectId.make(12),
+  projectId: ProjectId.ProjectId.make(12),
   createTime: 15,
   reference: "production-notes",
   region: "aws-ca-central-1",
@@ -71,7 +73,7 @@ const api = () => {
         expect(text).toContain('"projectName":"Notes"');
         projects.push(project);
         return Response.json({
-          projectId: PlatformId.ProjectId.make(12),
+          projectId: ProjectId.ProjectId.make(12),
           id: 12,
           slug: "notes",
         });
@@ -143,7 +145,7 @@ const provision = (destroy = false) =>
   Effect.gen(function* () {
     const removal = destroy ? RemovalPolicy.destroy() : identity;
     const p = yield* Convex.Project("Project", {
-      teamId: PlatformId.TeamId.make(5),
+      teamId: TeamId.TeamId.make(5),
       name: "Notes",
     }).pipe(removal);
     const d = yield* Convex.Deployment("Deployment", {
@@ -233,14 +235,14 @@ it.effect(
     }),
 );
 
-const teamProject = (teamId: PlatformId.TeamId) =>
+const teamProject = (teamId: TeamId.TeamId) =>
   Convex.Project("Project", { teamId, name: "Notes" }).pipe(
     adopt(),
     Effect.asVoid,
   );
 
 const changedDeployment = (
-  projectId: PlatformId.ProjectId,
+  projectId: ProjectId.ProjectId,
   type: "prod" | "dev",
   region: "aws-ca-central-1" | "aws-us-east-1",
 ) =>
@@ -260,31 +262,31 @@ it.effect(
         token: Redacted.make(token),
         fetch: cloud.fetch,
       });
-      cloud.projects.push({ ...project, id: PlatformId.ProjectId.make(13) });
+      cloud.projects.push({ ...project, id: ProjectId.ProjectId.make(13) });
       const ambiguous = yield* failureOf(
-        fixture.plan(teamProject(PlatformId.TeamId.make(5))),
+        fixture.plan(teamProject(TeamId.TeamId.make(5))),
       );
       expect(ambiguous).toContain("More than one");
       cloud.projects.pop();
-      yield* fixture.deploy(teamProject(PlatformId.TeamId.make(5)));
+      yield* fixture.deploy(teamProject(TeamId.TeamId.make(5)));
       const moved = yield* failureOf(
-        fixture.plan(teamProject(PlatformId.TeamId.make(6))),
+        fixture.plan(teamProject(TeamId.TeamId.make(6))),
       );
       expect(moved).toContain("teamId");
       yield* fixture.deploy(provision().pipe(adopt()));
       for (const run of [
         changedDeployment(
-          PlatformId.ProjectId.make(13),
+          ProjectId.ProjectId.make(13),
           "prod",
           "aws-ca-central-1",
         ),
         changedDeployment(
-          PlatformId.ProjectId.make(12),
+          ProjectId.ProjectId.make(12),
           "dev",
           "aws-ca-central-1",
         ),
         changedDeployment(
-          PlatformId.ProjectId.make(12),
+          ProjectId.ProjectId.make(12),
           "prod",
           "aws-us-east-1",
         ),

@@ -10,12 +10,17 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Record from "effect/Record";
 import { failureOf, stackFixture } from "./StackFixture.js";
-import * as PlatformId from "@confect/platform/PlatformId";
+import * as AccessTokenId from "@confect/platform/AccessTokenId";
+import * as DeploymentName from "@confect/platform/DeploymentName";
+import * as ProjectId from "@confect/platform/ProjectId";
+import * as ProjectSlug from "@confect/platform/ProjectSlug";
+import * as TeamId from "@confect/platform/TeamId";
+import * as TeamSlug from "@confect/platform/TeamSlug";
 
 const key = Redacted.make("prod:lemon-12|deploy");
 const url = "https://lemon-12.convex.cloud";
 const deployment = {
-  name: PlatformId.DeploymentName.make("lemon-12"),
+  name: DeploymentName.DeploymentName.make("lemon-12"),
   url,
 };
 
@@ -33,7 +38,7 @@ it.effect(
             Effect.gen(function* () {
               creates++;
               keys.push({
-                id: PlatformId.AccessTokenId.make(7),
+                id: AccessTokenId.AccessTokenId.make(7),
                 name: input.name,
                 creationTime: 1,
                 allowedActions: ["deployment:deploy"],
@@ -119,10 +124,10 @@ it.effect(
             Effect.gen(function* () {
               projects.push({
                 teamId,
-                id: PlatformId.ProjectId.make(9),
+                id: ProjectId.ProjectId.make(9),
                 name: p.projectName,
-                slug: PlatformId.ProjectSlug.make("project"),
-                teamSlug: PlatformId.TeamSlug.make("team"),
+                slug: ProjectSlug.ProjectSlug.make("project"),
+                teamSlug: TeamSlug.TeamSlug.make("team"),
                 createTime: 1,
               });
               return yield* Api.ConvexApiError.make({
@@ -137,7 +142,7 @@ it.effect(
         }),
       });
       const declare = Convex.Project("Project", {
-        teamId: PlatformId.TeamId.make(3),
+        teamId: TeamId.TeamId.make(3),
         name: "Retained",
       }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
       const lost = yield* failureOf(fixture.deploy(declare));
@@ -150,7 +155,7 @@ it.effect(
 );
 
 const teamProject = (logicalId: string) =>
-  Convex.Project(logicalId, { teamId: PlatformId.TeamId.make(7) });
+  Convex.Project(logicalId, { teamId: TeamId.TeamId.make(7) });
 
 it.effect(
   "keeps generated names distinct when a logical ID is reused after renaming",
@@ -163,19 +168,19 @@ it.effect(
           getProject: (id) => Effect.succeed(projects[id - 1]),
           createProject: (teamId, p) =>
             Effect.sync(() => {
-              const id = PlatformId.ProjectId.make(projects.length + 1);
+              const id = ProjectId.ProjectId.make(projects.length + 1);
               projects.push({
                 id,
                 teamId,
                 name: p.projectName,
-                slug: PlatformId.ProjectSlug.make(p.projectName),
-                teamSlug: PlatformId.TeamSlug.make("t"),
+                slug: ProjectSlug.ProjectSlug.make(p.projectName),
+                teamSlug: TeamSlug.TeamSlug.make("t"),
                 createTime: 1,
               });
               return {
                 id,
                 projectId: id,
-                slug: PlatformId.ProjectSlug.make(p.projectName),
+                slug: ProjectSlug.ProjectSlug.make(p.projectName),
               };
             }),
         }),

@@ -2,7 +2,7 @@ import type {
   DeploymentClient,
   ManagementClient,
   PlatformError,
-  PlatformId,
+  TeamId,
 } from "@confect/platform";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -143,7 +143,7 @@ export const forFacade = (facade: Service) =>
  */
 export const streamProjects = (
   acquire: Effect.Effect<ManagementClient.Service, ConvexApiError>,
-  teamId: PlatformId.TeamId,
+  teamId: TeamId.TeamId,
 ) =>
   acquire.pipe(
     Effect.map((client) =>

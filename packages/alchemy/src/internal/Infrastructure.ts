@@ -6,8 +6,8 @@ import * as Order from "effect/Order";
 import * as Option from "effect/Option";
 import * as String from "effect/String";
 
-import { PlatformId } from "@confect/platform";
-import type { ManagementApi } from "@confect/platform";
+import { DeploymentReference } from "@confect/platform";
+import type { ManagementApi, ProjectId, TeamId } from "@confect/platform";
 import type { DeployKey as KeyMetadata } from "../ConvexClient.js";
 import { Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
@@ -67,9 +67,9 @@ const identity = (matches: boolean, resource: string, field: string) =>
     : Result.fail(IdentityConflict.make({ resource, field }));
 
 const projectTeam = (
-  projectId: PlatformId.ProjectId | undefined,
-  current: PlatformId.TeamId,
-  requested: PlatformId.TeamId,
+  projectId: ProjectId.ProjectId | undefined,
+  current: TeamId.TeamId,
+  requested: TeamId.TeamId,
 ): Result.Result<void, ProjectTeamChange | IdentityConflict> => {
   if (current === requested) {
     return Result.succeed(undefined);
@@ -89,9 +89,9 @@ const projectTeam = (
 };
 const findProject = Effect.fn("Convex.findProject")(function* (
   stream: (
-    teamId: PlatformId.TeamId,
+    teamId: TeamId.TeamId,
   ) => Stream.Stream<ManagementApi.ProjectResponse, ConvexClientError>,
-  teamId: PlatformId.TeamId,
+  teamId: TeamId.TeamId,
   name: string,
 ) {
   const matches = yield* ifPresent(
@@ -144,9 +144,9 @@ export const projects = Effect.gen(function* () {
   const platform = yield* Platform.forFacade(client);
   const stream =
     platform !== undefined
-      ? (teamId: PlatformId.TeamId) =>
+      ? (teamId: TeamId.TeamId) =>
           Platform.streamProjects(platform.management("listProjects"), teamId)
-      : (teamId: PlatformId.TeamId) =>
+      : (teamId: TeamId.TeamId) =>
           Stream.fromIterableEffect(client.listProjects(teamId));
   return {
     list: () => Effect.succeed([]),
@@ -329,7 +329,7 @@ const deploymentState = (
 
 const findDeployment = Effect.fn("Convex.findDeployment")(function* (
   client: typeof ConvexClient.Service,
-  projectId: PlatformId.ProjectId,
+  projectId: ProjectId.ProjectId,
   reference: string,
 ) {
   const deployments = yield* ifPresent(client.listDeployments(projectId));
@@ -476,7 +476,7 @@ export const deployments = Effect.gen(function* () {
         yield* client.updateDeployment(output.name, { reference });
         return {
           ...attrs,
-          reference: PlatformId.DeploymentReference.make(reference),
+          reference: DeploymentReference.DeploymentReference.make(reference),
         };
       }
       const found = yield* findDeployment(client, news.projectId, reference);
