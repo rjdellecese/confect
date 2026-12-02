@@ -65,7 +65,7 @@ export type CreateProjectInput = Pick<
  * @category Models
  */
 export type UpdateProjectInput = Pick<
-  ManagementApi.PlatformUpdateProjectArgs,
+  ManagementClient.UpdateProjectInput,
   "name"
 >;
 /**
@@ -84,7 +84,7 @@ export type CreateDeploymentInput = Pick<
  * @category Models
  */
 export type UpdateDeploymentInput = Pick<
-  ManagementApi.PlatformUpdateDeploymentArgs,
+  ManagementClient.UpdateDeploymentInput,
   "reference" | "expiresAt" | "sendLogsToClient"
 >;
 /**
@@ -107,13 +107,13 @@ export interface CreatedDeployKey {
   readonly deployKey: Redacted.Redacted<string>;
 }
 /**
- * One environment variable write: a `name` with the `value` to set, or with
- * `null` or no `value` to delete the variable.
+ * Environment variable writes keyed by name. A string or `Redacted` value sets
+ * the variable, and `null` deletes it.
  *
  * @category Models
  */
-export type EnvironmentVariableChange =
-  DeploymentClient.UpdateEnvironmentVariablesInput["changes"][number];
+export type EnvironmentVariableChanges =
+  DeploymentClient.UpdateEnvironmentVariablesInput;
 /**
  * A deployment's readable environment variables by name, with each value
  * `Redacted`.
@@ -256,7 +256,7 @@ interface Service {
   readonly updateEnvironmentVariables: (
     url: string,
     key: Redacted.Redacted<string>,
-    changes: ReadonlyArray<EnvironmentVariableChange>,
+    changes: EnvironmentVariableChanges,
   ) => Operation<void>;
 }
 /**

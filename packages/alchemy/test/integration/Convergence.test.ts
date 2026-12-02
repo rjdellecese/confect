@@ -3,6 +3,7 @@ import * as Api from "@confect/alchemy/ConvexClient";
 import { it, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import { adopt } from "alchemy/AdoptPolicy";
 import { stackFixture, failureOf } from "./StackFixture.js";
@@ -200,9 +201,8 @@ it.effect(
             })),
           updateEnvironmentVariables: (_url, _key, changes) =>
             Effect.sync(() => {
-              expect(changes).toHaveLength(1);
-              expect(changes[0].name).toBe("MANAGED");
-              const v = changes[0].value;
+              expect(Record.keys(changes)).toEqual(["MANAGED"]);
+              const v = changes.MANAGED;
               value =
                 v === null || v === undefined
                   ? ""

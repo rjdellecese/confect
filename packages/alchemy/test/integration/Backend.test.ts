@@ -24,7 +24,7 @@ const Update = Schema.fromJsonString(
     changes: Schema.Array(
       Schema.Struct({
         name: Schema.String,
-        value: Schema.optionalKey(Schema.String),
+        value: Schema.NullOr(Schema.String),
       }),
     ),
   }),
@@ -49,7 +49,7 @@ const mockEnvironment = (live: Map<string, string>, log: Array<string>) =>
         Effect.flatMap(Schema.decodeEffect(Update)),
       );
       for (const change of changes) {
-        if (change.value === undefined) {
+        if (change.value === null) {
           live.delete(change.name);
         } else {
           live.set(change.name, change.value);

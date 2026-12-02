@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Context from "effect/Context";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import { failureOf, stackFixture } from "./StackFixture.js";
 
@@ -59,7 +60,7 @@ it.effect(
             updateEnvironmentVariables: (_url, key, changes) =>
               Effect.gen(function* () {
                 expect(Redacted.value(key)).toBe(Redacted.value(oldKey));
-                if (changes[0].value !== undefined) {
+                if (Record.values(changes)[0] !== null) {
                   return yield* Api.ConvexApiError.make({
                     operation: "updateEnvironmentVariables",
                     status,
@@ -102,7 +103,7 @@ it.effect(
                     code: "HttpError",
                   });
                 }
-                const entry = changes[0].value;
+                const [entry] = Record.values(changes);
                 value =
                   entry === null || entry === undefined
                     ? undefined
@@ -153,7 +154,7 @@ it.effect(
               Effect.succeed({ BORROWED: Redacted.make(value) }),
             updateEnvironmentVariables: (_url, _key, changes) =>
               Effect.gen(function* () {
-                const entry = changes[0].value;
+                const [entry] = Record.values(changes);
                 value =
                   typeof entry === "string"
                     ? entry

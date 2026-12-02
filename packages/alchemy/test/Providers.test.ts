@@ -73,7 +73,7 @@ it.effect(
         updateEnvironmentVariables: (url, _key, changes) =>
           Effect.sync(() => {
             calls.push(url);
-            expect(changes).toEqual([{ name: "A", value: "red" }]);
+            expect(changes).toEqual({ A: "red" });
           }),
       });
       const ctx = yield* Layer.build(client);

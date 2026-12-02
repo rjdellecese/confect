@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type {
   ConvexClient,
-  EnvironmentVariableChange,
+  EnvironmentVariableChanges,
 } from "../ConvexClient.js";
 
 type Service = typeof ConvexClient.Service;
@@ -163,9 +163,9 @@ export const environment = (client: DeploymentClient.Service) => ({
       onFailure: (error) => apiFailure("listEnvironmentVariables", error),
     }),
   ),
-  update: (changes: ReadonlyArray<EnvironmentVariableChange>) =>
+  update: (changes: EnvironmentVariableChanges) =>
     client
-      .updateEnvironmentVariables({ changes })
+      .updateEnvironmentVariables(changes)
       .pipe(
         Effect.mapError((error) =>
           apiFailure("updateEnvironmentVariables", error),

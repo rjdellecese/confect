@@ -128,9 +128,7 @@ it.effect(
       let scoped = 0;
 
       const conflict = yield* client
-        .updateEnvironmentVariables(url, opaque, [
-          { name: "TEST", value: "secret-value" },
-        ])
+        .updateEnvironmentVariables(url, opaque, { TEST: "secret-value" })
         .pipe(
           Effect.provideService(FetchHttpClient.RequestInit, {
             method: "DELETE",

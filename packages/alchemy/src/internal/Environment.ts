@@ -124,18 +124,16 @@ const editBatch = (
       typeof v === "string" ? Redacted.make(v) : v,
     );
     yield* select(variables, names, "unavailable value");
-    const changes: globalThis.Array<{
-      readonly name: string;
-      readonly value: Secret;
-    }> = [];
-    for (const name of owned) {
-      const value = Rec.has(variables, name)
-        ? variables[name]
-        : originals[name];
-      if (Redacted.value(value) !== Redacted.value(live[name])) {
-        changes.push({ name, value });
-      }
-    }
+    const changes = Rec.fromEntries(
+      Array.flatMap(owned, (name) => {
+        const value = Rec.has(variables, name)
+          ? variables[name]
+          : originals[name];
+        return Redacted.value(value) === Redacted.value(live[name])
+          ? []
+          : [[name, value] as const];
+      }),
+    );
     const attributes: EnvironmentVariablesAttributes = {
       url: desired.url,
       deployKey: desired.deployKey,
@@ -217,7 +215,7 @@ export const environment = Effect.gen(function* () {
         const { changes } = yield* Effect.fromResult(
           editBatch(news, live, output),
         );
-        if (changes.length > 0) {
+        if (!Rec.isEmptyRecord(changes)) {
           return { action: "update" as const };
         }
       }
@@ -279,7 +277,7 @@ export const environment = Effect.gen(function* () {
       const { changes, attributes } = yield* Effect.fromResult(
         editBatch({ ...news, url: target.url }, live, basis),
       );
-      if (changes.length > 0 && basis !== undefined) {
+      if (!Rec.isEmptyRecord(changes) && basis !== undefined) {
         const before: Ownership =
           output !== undefined && output.ownedNames.length > 0
             ? {
@@ -348,7 +346,7 @@ export const environment = Effect.gen(function* () {
       const { changes } = yield* Effect.fromResult(
         editBatch({ ...olds, variables: {} }, live, output),
       );
-      if (changes.length > 0) {
+      if (!Rec.isEmptyRecord(changes)) {
         yield* access(
           { fqn, instanceId, type: "Convex.EnvironmentVariables" },
           true,
@@ -461,9 +459,9 @@ export const writer = Effect.gen(function* () {
         }
         const attr = { ...receipt, url: target.url };
         yield* attempt(owner, before, { props: { ...news }, attr }, () =>
-          client.updateEnvironmentVariables(target.url, news.deployKey, [
-            { name: news.name, value: news.value },
-          ]),
+          client.updateEnvironmentVariables(target.url, news.deployKey, {
+            [news.name]: news.value,
+          }),
         );
         return attr;
       },
@@ -478,9 +476,9 @@ export const writer = Effect.gen(function* () {
           true,
         );
         yield* absentOK(
-          client.updateEnvironmentVariables(target.url, olds.deployKey, [
-            { name: output.name },
-          ]),
+          client.updateEnvironmentVariables(target.url, olds.deployKey, {
+            [output.name]: null,
+          }),
         );
       },
     ),

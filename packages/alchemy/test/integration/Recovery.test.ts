@@ -71,14 +71,12 @@ it.effect(
           listEnvironmentVariables: () => Effect.succeed(live),
           updateEnvironmentVariables: (_url, _key, changes) =>
             Effect.gen(function* () {
-              for (const change of changes) {
-                if (change.value === null || change.value === undefined) {
-                  delete live[change.name];
+              for (const [name, value] of Record.toEntries(changes)) {
+                if (value === null) {
+                  delete live[name];
                 } else {
-                  live[change.name] =
-                    typeof change.value === "string"
-                      ? Redacted.make(change.value)
-                      : change.value;
+                  live[name] =
+                    typeof value === "string" ? Redacted.make(value) : value;
                 }
               }
               if (lose) {
