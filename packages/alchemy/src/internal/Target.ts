@@ -1,4 +1,4 @@
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -39,7 +39,7 @@ export const cloudOrigin = (url: string, expectedName?: string) => {
   if (expectedName !== undefined && expectedName !== matches[1]) {
     return Result.fail(InvalidTarget.make({ field: "deploymentName" }));
   }
-  return Result.succeed(Str.replace(/\/$/u, "")(url));
+  return Result.succeed(String.replace(/\/$/u, "")(url));
 };
 
 /**
@@ -70,7 +70,7 @@ export const keyFor = (
       if (typeof value !== "string") {
         return Result.fail(InvalidTarget.make({ field: "deployKey" }));
       }
-      const [scope, material, ...extra] = Str.split(value, "|");
+      const [scope, material, ...extra] = String.split(value, "|");
       if (
         opaque &&
         (material === undefined || !isDeploymentName(scope)) &&
@@ -105,7 +105,7 @@ export const authorize = (
 ) =>
   Result.gen(function* () {
     const origin = yield* cloudOrigin(url, name);
-    const deploymentName = Str.split(new URL(origin).hostname, ".")[0];
+    const deploymentName = String.split(new URL(origin).hostname, ".")[0];
     yield* keyFor(secret, deploymentName, opaque);
     return { name: deploymentName, url: origin };
   });

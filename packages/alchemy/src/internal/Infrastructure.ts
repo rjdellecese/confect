@@ -4,7 +4,7 @@ import * as Equal from "effect/Equal";
 import { pipe } from "effect/Function";
 import * as Order from "effect/Order";
 import * as Option from "effect/Option";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 
 import type { ManagementApi, PlatformId } from "@confect/platform";
 import type { DeployKey as KeyMetadata } from "../ConvexClient.js";
@@ -51,9 +51,9 @@ class IdentityConflict extends Schema.TaggedError<
 const physicalName = (kind: string, fqn: string, instanceId: string) => {
   const readable = pipe(
     fqn,
-    Str.toLowerCase,
-    Str.replaceAll(/[^a-z0-9-]+/gu, "-"),
-    Str.slice(0, 16),
+    String.toLowerCase,
+    String.replaceAll(/[^a-z0-9-]+/gu, "-"),
+    String.slice(0, 16),
   );
   return `alchemy-${kind}-${readable}-${instanceId}`;
 };
@@ -362,8 +362,8 @@ const sameDeployment = (
           DeploymentIdentityChange.make({
             deploymentName,
             field,
-            current: String(current),
-            requested: String(requested),
+            current: globalThis.String(current),
+            requested: globalThis.String(requested),
           }),
         );
       }
@@ -621,8 +621,8 @@ const lookupKey = (
   });
 const keyLabel = (requested: string, actual: string) =>
   actual === requested ||
-  (Str.startsWith(requested)(actual) &&
-    /^[ _(-]/u.test(Str.slice(requested.length)(actual)));
+  (String.startsWith(requested)(actual) &&
+    /^[ _(-]/u.test(String.slice(requested.length)(actual)));
 /**
  * Effect that builds the Alchemy provider for `Convex.DeployKey` from the
  * `ConvexClient` in context. The resource's module re-exports it as

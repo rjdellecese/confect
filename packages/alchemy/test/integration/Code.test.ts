@@ -9,7 +9,7 @@ import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { FileSystem } from "effect/FileSystem";
 import * as Redacted from "effect/Redacted";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import { failureOf, stackFixture } from "./StackFixture.js";
 
 it.effect(
@@ -44,7 +44,7 @@ it.effect(
             for (const arg of cmd.args) {
               expect(typeof arg).toBe("string");
               if (typeof arg === "string") {
-                expect(Str.includes("mock-key-private")(arg)).toBe(false);
+                expect(String.includes("mock-key-private")(arg)).toBe(false);
               }
             }
             expect(cmd.args.at(-2)).toBe("--env-file");
