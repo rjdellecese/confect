@@ -17,6 +17,7 @@ import * as Selections from "./internal/Selection.js";
 import * as SyncResponse from "./internal/SyncResponse.js";
 import { InvalidRequest } from "./PlatformError.js";
 import type { InvalidPagination, RequestFailure } from "./PlatformError.js";
+import type { LogStreamId, LogStreamType } from "./PlatformId.js";
 
 type Secret = Redacted.Redacted<string>;
 type WithSecretFields<T, Keys extends string> = {
@@ -468,7 +469,7 @@ export interface Service {
    *
    * @param id - The log stream's `id`.
    */
-  readonly getLogStream: (id: string) => Operation<LogStream>;
+  readonly getLogStream: (id: LogStreamId) => Operation<LogStream>;
   /**
    * Creates a log stream that delivers the deployment's logs to an external
    * destination.
@@ -495,12 +496,13 @@ export interface Service {
    *
    * @category Log streams
    *
-   * @param id - The log stream's `id`.
+   * @param id - The log stream's `id`, which must belong to a stream of the
+   *   `logStreamType` that `input` names.
    * @param input - The fields to change.
    */
-  readonly updateLogStream: (
-    id: string,
-    input: UpdateLogStreamInput,
+  readonly updateLogStream: <Type extends LogStreamType>(
+    id: LogStreamId<Type>,
+    input: UpdateLogStreamInput & { readonly logStreamType: Type },
   ) => Operation<void>;
   /**
    * Deletes a log stream.
@@ -509,7 +511,7 @@ export interface Service {
    *
    * @param id - The log stream's `id`.
    */
-  readonly deleteLogStream: (id: string) => Operation<void>;
+  readonly deleteLogStream: (id: LogStreamId) => Operation<void>;
   /**
    * Replaces the HMAC secret of a webhook log stream.
    *
@@ -520,7 +522,7 @@ export interface Service {
    * @returns An Effect of the new `hmacSecret` as a `Redacted` value.
    */
   readonly rotateWebhookSecret: (
-    id: string,
+    id: LogStreamId<"webhook">,
   ) => Operation<LogStreamOutput<Api.RotateLogStreamSecretResponse>>;
   /**
    * Effect that disables the deployment without deleting its data.

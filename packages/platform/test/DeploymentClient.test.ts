@@ -1,6 +1,7 @@
 import type { DeploymentApi } from "@confect/platform";
 import * as DeploymentClient from "@confect/platform/DeploymentClient";
 import type { RequestFailure } from "@confect/platform/PlatformError";
+import * as PlatformId from "@confect/platform/PlatformId";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
@@ -251,21 +252,38 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
   void client.createLogStream({ ...webhook, topics: [] });
   // @ts-expect-error Verification events cannot be subscribed to.
   void client.createLogStream({ ...webhook, topics: ["verification"] });
-  void client.updateLogStream("datadog", {
-    logStreamType: "datadog",
-    service: null,
-    topics: null,
-  });
-  void client.updateLogStream("datadog", {
-    logStreamType: "datadog",
-    // @ts-expect-error Convex keeps a required field it receives as null.
-    ddApiKey: null,
-  });
-  void client.updateLogStream("s3", {
+  void client.updateLogStream(
+    PlatformId.logStreamId("datadog").make("datadog"),
+    {
+      logStreamType: "datadog",
+      service: null,
+      topics: null,
+    },
+  );
+  void client.updateLogStream(
+    PlatformId.logStreamId("datadog").make("datadog"),
+    {
+      logStreamType: "datadog",
+      // @ts-expect-error Convex keeps a required field it receives as null.
+      ddApiKey: null,
+    },
+  );
+  void client.updateLogStream(PlatformId.logStreamId("s3Export").make("s3"), {
     logStreamType: "s3Export",
     // @ts-expect-error Convex keeps the selection it receives as null.
     selection: null,
   });
+  const datadog = PlatformId.logStreamId("datadog").make("datadog");
+  void client.updateLogStream(datadog, { logStreamType: "datadog" });
+  // @ts-expect-error A stream's ID and its update name the same type.
+  void client.updateLogStream(datadog, { logStreamType: "webhook" });
+  // @ts-expect-error Only a webhook stream has a secret to rotate.
+  void client.rotateWebhookSecret(datadog);
+  // @ts-expect-error A log stream's ID is branded by its PlatformId schema.
+  void client.deleteLogStream("datadog");
+  expectTypeOf<
+    Effect.Success<ReturnType<typeof client.createLogStream>>["id"]
+  >().toEqualTypeOf<PlatformId.LogStreamId>();
   expectTypeOf(client.listActiveSyncs()).toEqualTypeOf<
     Effect.Effect<DeploymentClient.ActiveSyncsPage, RequestFailure>
   >();
@@ -365,15 +383,20 @@ it.effect(
           ),
         );
       const client = yield* connect(fetch);
-      const stream = yield* client.getLogStream("s3");
+      const stream = yield* client.getLogStream(
+        PlatformId.logStreamId("axiom").make("s3"),
+      );
       if (stream.logStreamType !== "s3Export") {
         return expect.unreachable();
       }
       expect(stream.selection).toStrictEqual(selection);
-      yield* client.updateLogStream("s3", {
-        logStreamType: "s3Export",
-        selection: stream.selection,
-      });
+      yield* client.updateLogStream(
+        PlatformId.logStreamId("s3Export").make("s3"),
+        {
+          logStreamType: "s3Export",
+          selection: stream.selection,
+        },
+      );
       const bodyText = yield* Effect.promise(() =>
         fetch.mock.calls[1][0].text(),
       );
@@ -436,7 +459,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const webhook = {
-        id: "hook",
+        id: PlatformId.logStreamId("webhook").make("hook"),
         status: { type: "active" },
         logStreamType: "webhook",
         format: "json",
@@ -446,7 +469,7 @@ it.effect(
       const streams = [
         webhook,
         {
-          id: "s3",
+          id: PlatformId.logStreamId("s3Export").make("s3"),
           status: { type: "pending" },
           logStreamType: "s3Export",
           bucket: "bucket",
@@ -456,7 +479,7 @@ it.effect(
           accessKeyId: "secret-access-id",
         },
         {
-          id: "axiom",
+          id: PlatformId.logStreamId("axiom").make("axiom"),
           status: { type: "pending" },
           logStreamType: "axiom",
           datasetName: "dataset",
@@ -464,26 +487,28 @@ it.effect(
           ingestUrl: "https://test.example/secret-axiom",
         },
         {
-          id: "posthog",
+          id: PlatformId.logStreamId("postHogLogs").make("posthog"),
           status: { type: "pending" },
           logStreamType: "postHogLogs",
           host: "https://test.example/secret-posthog",
         },
         {
-          id: "error-tracker",
+          id: PlatformId.logStreamId("postHogErrorTracking").make(
+            "error-tracker",
+          ),
           status: { type: "pending" },
           logStreamType: "postHogErrorTracking",
           host: null,
         },
         {
-          id: "datadog",
+          id: PlatformId.logStreamId("datadog").make("datadog"),
           status: { type: "active" },
           logStreamType: "datadog",
           siteLocation: "US1",
           ddTags: ["test"],
         },
         {
-          id: "sentry",
+          id: PlatformId.logStreamId("sentry").make("sentry"),
           status: { type: "active" },
           logStreamType: "sentry",
           tags: { environment: "test" },
@@ -554,12 +579,15 @@ it.effect(
       ]);
       expect(serializedSecrets).not.toContain("secret-");
 
-      yield* client.updateLogStream("s3", {
-        logStreamType: "s3Export",
-        secretAccessKey: Redacted.make("secret-key"),
-        prefix: null,
-        selection,
-      });
+      yield* client.updateLogStream(
+        PlatformId.logStreamId("s3Export").make("s3"),
+        {
+          logStreamType: "s3Export",
+          secretAccessKey: Redacted.make("secret-key"),
+          prefix: null,
+          selection,
+        },
+      );
       const createRequest = fetch.mock.calls[2][0];
       const createBody: unknown = yield* Effect.promise(() =>
         createRequest.json(),
@@ -813,7 +841,7 @@ it.effect(
         client.createLogStream({ ...s3, selection: invalid }),
       );
       const badUpdate = yield* Effect.flip(
-        client.updateLogStream("s3", {
+        client.updateLogStream(PlatformId.logStreamId("s3Export").make("s3"), {
           logStreamType: "s3Export",
           // @ts-expect-error A named table cannot be included without an object.
           selection: withTables({ todos: "included" } as const),
@@ -832,7 +860,7 @@ it.effect(
         operation: "updateLogStream",
       });
       const wrongVariant = yield* Effect.flip(
-        client.updateLogStream("hook", {
+        client.updateLogStream(PlatformId.logStreamId("webhook").make("hook"), {
           logStreamType: "webhook",
           // @ts-expect-error A webhook update has no data-selection field.
           selection: invalid,
@@ -847,7 +875,10 @@ it.effect(
         { logStreamType: "s3Export" },
         { logStreamType: "s3Export", prefix: null },
       ] as const) {
-        yield* client.updateLogStream("s3", input);
+        yield* client.updateLogStream(
+          PlatformId.logStreamId("s3Export").make("s3"),
+          input,
+        );
         const [request] = fetch.mock.lastCall ?? expect.unreachable();
         const sentText = yield* Effect.promise(() => request.text());
         const sent = yield* Schema.decodeEffect(Json)(sentText);

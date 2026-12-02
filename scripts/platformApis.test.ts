@@ -1,9 +1,10 @@
 import { expect, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as DeploymentApi from "../packages/platform/src/internal/_generated/DeploymentApi.js";
 import * as ManagementApi from "../packages/platform/src/internal/_generated/ManagementApi.js";
-import { acceptAnySuccess, adjust, mergeAllOf } from "./platformApis";
+import { acceptAnySuccess, adjust, brand, mergeAllOf } from "./platformApis";
 import type { Document } from "./platformApis";
 
 const s3 = {
@@ -185,3 +186,90 @@ it("applies an adjustment only while its value has the expected shape", () => {
     ),
   ).toBe(true);
 });
+
+it("adds a value expected to be absent and follows array indices", () => {
+  const id = { type: "string" };
+  const reference = { $ref: "#/components/schemas/Id" };
+  expect(
+    adjust(document, [
+      {
+        path: "/components/schemas/Id",
+        expected: Schema.Undefined,
+        replacement: id,
+      },
+      {
+        path: "/components/schemas/Item/allOf/1/properties/name",
+        expected: Schema.Struct({ type: Schema.Literal("string") }),
+        replacement: reference,
+      },
+    ]),
+  ).toEqual(
+    Result.succeed({
+      ...document,
+      components: {
+        schemas: {
+          ...document.components.schemas,
+          Id: id,
+          Item: {
+            description: "An item",
+            allOf: [
+              { $ref: "#/components/schemas/Base" },
+              { type: "object", properties: { name: reference } },
+            ],
+          },
+        },
+      },
+    }),
+  );
+  expect(
+    Result.isFailure(
+      adjust(document, [
+        {
+          path: "/components/schemas/Base",
+          expected: Schema.Undefined,
+          replacement: id,
+        },
+      ]),
+    ),
+  ).toBe(true);
+  expect(
+    Result.isFailure(
+      adjust(document, [
+        { path: "/components/schemas/Item/allOf/2", expected: Schema.Json },
+      ]),
+    ),
+  ).toBe(true);
+});
+
+const generated = Array.join(
+  [
+    "export type TeamId = number",
+    "export const TeamId = Schema.Number.check(Schema.isInt())",
+    'export type Team = { readonly "id": TeamId }',
+    'export const Team = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<TeamId> => TeamId).annotate({ "description": "The team." }) })',
+  ],
+  "\n",
+);
+
+it("brands a generated ID and the references that wrap it", () => {
+  expect(brand(generated, ["TeamId"])).toEqual(
+    Result.succeed(
+      Array.join(
+        [
+          "export type TeamId = typeof TeamId.Type",
+          'export const TeamId = Schema.Number.check(Schema.isInt()).pipe(Schema.brand("@confect/platform/TeamId"))',
+          'export type Team = { readonly "id": TeamId }',
+          'export const Team = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<TeamId, typeof TeamId.Encoded> => TeamId).annotate({ "description": "The team." }) })',
+        ],
+        "\n",
+      ),
+    ),
+  );
+});
+
+it.each(["Team", "Missing"])(
+  "rejects branding %s, which is not a generated number or string",
+  (name) => {
+    expect(Result.isFailure(brand(generated, [name]))).toBe(true);
+  },
+);

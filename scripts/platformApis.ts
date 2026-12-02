@@ -36,7 +36,8 @@ const licenseTerms: Readonly<Record<string, string>> = {
 /**
  * A change to a document before generation. The value at `path` must match
  * `expected`, so that moving the pin fails here rather than silently changing
- * what the change applies to. Without a `replacement`, the value is removed.
+ * what the change applies to; `Schema.Undefined` expects no value, so that the
+ * change adds one. Without a `replacement`, the value is removed.
  */
 interface Adjustment {
   readonly path: string;
@@ -51,6 +52,10 @@ interface Api {
   readonly sha256: string;
   readonly adjustments: ReadonlyArray<Adjustment>;
   /**
+   * Component schemas whose decoded type is branded. See {@link brand}.
+   */
+  readonly brands: ReadonlyArray<string>;
+  /**
    * Component schemas to generate even though no operation uses them.
    */
   readonly includeSchemas?: ReadonlyArray<string>;
@@ -62,6 +67,112 @@ interface Api {
 }
 
 const Choice = Schema.Struct({ $ref: Schema.String });
+
+const componentPrefix = "#/components/schemas/";
+
+const StringSchema = Schema.Struct({ type: Schema.Literal("string") });
+
+const NullableStringSchema = Schema.Struct({
+  type: Schema.Tuple([Schema.Literal("string"), Schema.Literal("null")]),
+});
+
+/**
+ * Adds a string component schema for an ID that the document types as a plain
+ * string, so that the ID can be branded.
+ */
+const idComponent = (name: string, description: string): Adjustment => ({
+  path: `/components/schemas/${name}`,
+  expected: Schema.Undefined,
+  replacement: { type: "string", description },
+});
+
+/**
+ * Replaces a string at `path` with a reference to the component `name`.
+ */
+const referToId = (
+  path: string,
+  name: string,
+  options?: { readonly nullable: true },
+): Adjustment => {
+  const reference = { $ref: `${componentPrefix}${name}` };
+  return options?.nullable === true
+    ? {
+        path,
+        expected: NullableStringSchema,
+        replacement: { oneOf: [reference, { type: "null" }] },
+      }
+    : { path, expected: StringSchema, replacement: reference };
+};
+
+const deploymentNames: ReadonlyArray<Adjustment> = [
+  idComponent(
+    "DeploymentName",
+    "The readable identifier of a deployment, like `playful-otter-123`.",
+  ),
+  ...Array.map(
+    [
+      "PlatformDeploymentResponse/oneOf/0/properties/name",
+      "PlatformDeploymentResponse/oneOf/1/properties/name",
+      "PlatformCustomDomainResponse/properties/deploymentName",
+    ],
+    (path) => referToId(`/components/schemas/${path}`, "DeploymentName"),
+  ),
+  ...Array.map(
+    [
+      "PlatformCreateProjectResponse/properties/deploymentName",
+      "ProjectResponse/properties/prodDeploymentName",
+      "ProjectResponse/properties/devDeploymentName",
+    ],
+    (path) =>
+      referToId(`/components/schemas/${path}`, "DeploymentName", {
+        nullable: true,
+      }),
+  ),
+];
+
+/**
+ * Log stream types in the order of `CreateLogStreamResponse`'s variants.
+ */
+const logStreamTypes = [
+  "webhook",
+  "datadog",
+  "axiom",
+  "sentry",
+  "postHogLogs",
+  "postHogErrorTracking",
+  "s3Export",
+] as const;
+
+const logStreamId = (type: string) => `${Str.capitalize(type)}LogStreamId`;
+
+const logStreamIds: ReadonlyArray<Adjustment> = [
+  ...Array.flatMap(logStreamTypes, (type) => [
+    idComponent(logStreamId(type), `The \`id\` of a \`${type}\` log stream.`),
+    referToId(
+      `/components/schemas/${Str.capitalize(type)}LogStreamConfig/properties/id`,
+      logStreamId(type),
+    ),
+  ]),
+  referToId(
+    "/components/schemas/CreateWebhookLogStreamResponse/properties/id",
+    logStreamId("webhook"),
+  ),
+  // The other variants are inline, so each is checked to be the type its
+  // position implies.
+  ...Array.map(Array.drop(logStreamTypes, 1), (type, index) => ({
+    path: `/components/schemas/CreateLogStreamResponse/oneOf/${index + 1}/properties`,
+    expected: Schema.Struct({
+      id: StringSchema,
+      logStreamType: Schema.Struct({
+        enum: Schema.Tuple([Schema.Literal(type)]),
+      }),
+    }),
+    replacement: {
+      id: { $ref: `${componentPrefix}${logStreamId(type)}` },
+      logStreamType: { type: "string", enum: [type] },
+    },
+  })),
+];
 
 const cursorPagination: Adjustment = {
   // A page that reports more results carries the cursor for them. Requiring it
@@ -105,8 +216,18 @@ const apis: ReadonlyArray<Api> = [
     module: "ManagementApi",
     version: "1.0.0",
     sha256: "2ded7dd7ebcf5b68c324e11e685e32d02939cfa35889b122dcf360fa5461a320",
+    brands: [
+      "TeamId",
+      "ProjectId",
+      "DeploymentId",
+      "MemberId",
+      "CustomRoleId",
+      "AccessTokenId",
+      "DeploymentName",
+    ],
     adjustments: [
       cursorPagination,
+      ...deploymentNames,
       {
         // A key issued by a newer Convex release may report actions this
         // document does not list. Only the metadata read accepts them;
@@ -125,8 +246,17 @@ const apis: ReadonlyArray<Api> = [
     module: "DeploymentApi",
     version: "1.0.0",
     sha256: "2f6ab217f52cdb21c4ce4d086f52c0a317a88028af3ad31c467c31b4106c6fe6",
+    brands: [
+      "TeamId",
+      "ProjectId",
+      "DeploymentId",
+      "MemberId",
+      "AccessTokenId",
+      ...Array.map(logStreamTypes, logStreamId),
+    ],
     adjustments: [
       cursorPagination,
+      ...logStreamIds,
       {
         // A selection maps names to choices beside a fixed `_other` key. Effect
         // index signatures also apply to declared keys, so the generator
@@ -153,6 +283,7 @@ const apis: ReadonlyArray<Api> = [
     module: "LogStreamApi",
     version: "2.0.0",
     sha256: "5fb2ee8a416168883703bc3641c4e501d75a8f87e62286e86577b3c195411f76",
+    brands: [],
     adjustments: [],
     includeSchemas: ["LogStreamEvent"],
     unchecked: true,
@@ -205,8 +336,6 @@ const Part = Schema.Struct({
 
 const Composition = open({ allOf: Schema.Array(Schema.Json) });
 
-const componentPrefix = "#/components/schemas/";
-
 const Reference = Schema.Struct({
   $ref: Schema.TemplateLiteral([componentPrefix, Schema.String]),
 });
@@ -258,11 +387,16 @@ const valueAt = (json: Schema.Json, path: string): Option.Option<Schema.Json> =>
     Array.map(Array.drop(Str.split("/")(path), 1), JsonPointer.unescapeToken),
     Option.some(json),
     (current, token) =>
-      Option.flatMap(current, (value) =>
-        isJsonObject(value) && Predicate.hasProperty(value, token)
+      Option.flatMap(current, (value) => {
+        if (isJsonArray(value)) {
+          return /^(?:0|[1-9]\d*)$/.test(token)
+            ? Array.get(value, Number(token))
+            : Option.none();
+        }
+        return isJsonObject(value) && Predicate.hasProperty(value, token)
           ? Option.fromUndefinedOr(value[token])
-          : Option.none(),
-      ),
+          : Option.none();
+      }),
   );
 
 /**
@@ -274,22 +408,32 @@ export const adjust = (
   document: Schema.Json,
   adjustments: ReadonlyArray<Adjustment>,
 ): Result.Result<Schema.Json, string> =>
-  Result.gen(function* () {
-    for (const { path, expected } of adjustments) {
-      const value = valueAt(document, path);
-      if (Option.isNone(value) || !Schema.is(expected)(value.value)) {
-        return yield* Result.fail(`${path} no longer has the expected shape`);
-      }
-    }
-    return JsonPatch.apply(
-      Array.map(adjustments, ({ path, replacement }) =>
-        replacement === undefined
-          ? { op: "remove", path }
-          : { op: "replace", path, value: replacement },
+  Result.map(
+    Result.all(
+      Array.map(
+        adjustments,
+        ({
+          path,
+          expected,
+          replacement,
+        }): Result.Result<JsonPatch.JsonPatchOperation, string> => {
+          const value = Option.getOrUndefined(valueAt(document, path));
+          if (!Schema.is(expected)(value)) {
+            return Result.fail(`${path} no longer has the expected shape`);
+          }
+          if (replacement === undefined) {
+            return Result.succeed({ op: "remove", path });
+          }
+          return Result.succeed({
+            op: value === undefined ? "add" : "replace",
+            path,
+            value: replacement,
+          });
+        },
       ),
-      document,
-    );
-  });
+    ),
+    (operations) => JsonPatch.apply(operations, document),
+  );
 
 /**
  * Declares each bodiless success response as the `2XX` range. The generator
@@ -412,6 +556,52 @@ export const closeObject = (
     : schema;
 
 /**
+ * Brands the decoded type of each named component schema as
+ * `@confect/platform/<name>`, so that one kind of ID can't stand in for
+ * another.
+ *
+ * **Details**
+ *
+ * JSON Schema has no brands, and `Schema.brand` leaves no trace in the
+ * representation the generator compiles, so this rewrites the generated module.
+ * Each named definition gains `Schema.brand`, and its type becomes the branded
+ * schema's. The generator wraps some references in `Schema.suspend`, annotated
+ * as a codec whose encoded type equals its decoded type; a brand makes them
+ * differ, so each such reference takes its encoded type from its target.
+ *
+ * @internal
+ */
+export const brand = (
+  source: string,
+  names: ReadonlyArray<string>,
+): Result.Result<string, string> =>
+  Result.map(
+    Array.reduce<string, Result.Result<string, string>>(
+      names,
+      Result.succeed(source),
+      (result, name) =>
+        Result.flatMap(result, (module) => {
+          const definition = new RegExp(
+            `^export type ${name} = (?:number|string)\\nexport const ${name} = (.+)$`,
+            "m",
+          );
+          return definition.test(module)
+            ? Result.succeed(
+                Str.replace(
+                  definition,
+                  `export type ${name} = typeof ${name}.Type\nexport const ${name} = $1.pipe(Schema.brand("@confect/platform/${name}"))`,
+                )(module),
+              )
+            : Result.fail(`${name} is not a generated number or string schema`);
+        }),
+    ),
+    Str.replaceAll(
+      /Schema\.suspend\(\(\): Schema\.Codec<(\w+)> => \1\)/g,
+      "Schema.suspend((): Schema.Codec<$1, typeof $1.Encoded> => $1)",
+    ),
+  );
+
+/**
  * Prepares a pinned document for the generator.
  *
  * @internal
@@ -485,6 +675,11 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
       reason: Array.join(warnings, "\n"),
     });
   }
+  const branded = yield* Effect.fromResult(
+    Result.mapError(brand(source, api.brands), (reason) =>
+      UnexpectedDocument.make({ document: api.document, reason }),
+    ),
+  );
   const { info } = yield* Effect.fromResult(
     Result.mapError(Schema.decodeUnknownResult(Document)(json), (error) =>
       UnexpectedDocument.make({
@@ -505,7 +700,7 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
     }),
     ...(api.unchecked === true ? ["// @ts-nocheck"] : []),
     "",
-    Str.replaceAll(/ +$/gm, "")(source),
+    Str.replaceAll(/ +$/gm, "")(branded),
   ];
   return Array.join(lines, "\n");
 });

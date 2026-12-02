@@ -40,3 +40,9 @@ export * as ManagementClient from "./ManagementClient.js";
  * @category Re-exports
  */
 export * as PlatformError from "./PlatformError.js";
+/**
+ * Schemas for the branded IDs that platform clients take and return.
+ *
+ * @category Re-exports
+ */
+export * as PlatformId from "./PlatformId.js";

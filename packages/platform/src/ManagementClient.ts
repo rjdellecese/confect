@@ -301,7 +301,7 @@ export interface Service {
    *   `deploymentUrl` are present only when a deployment was requested.
    */
   readonly createProject: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: CreateProjectInput,
   ) => ResponseEffect<Api.PlatformCreateProjectResponse>;
   /**
@@ -312,7 +312,7 @@ export interface Service {
    * @param projectId - The project's ID.
    */
   readonly getProject: (
-    projectId: number,
+    projectId: Api.ProjectId,
   ) => ResponseEffect<Api.ProjectResponse>;
   /**
    * Updates a project's name, slug, or both.
@@ -325,7 +325,7 @@ export interface Service {
    * @returns An Effect of the updated project.
    */
   readonly updateProject: (
-    projectId: number,
+    projectId: Api.ProjectId,
     body: UpdateProjectInput,
   ) => ResponseEffect<Api.ProjectResponse>;
   /**
@@ -342,7 +342,7 @@ export interface Service {
    * @see {@link Service.streamProjects} to consume projects without a pagination loop.
    */
   readonly listProjects: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: Api.ListProjectsParams,
   ) => ResponseEffect<Api.PlatformPaginatedProjectsResponse>;
   /**
@@ -361,7 +361,7 @@ export interface Service {
    * @see {@link Service.listProjects} for one page and its continuation cursor.
    */
   readonly streamProjects: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: Api.ListProjectsParams,
   ) => ItemStream<Api.ProjectResponse>;
   /**
@@ -374,7 +374,7 @@ export interface Service {
    *   `includeLocal` to add the caller's local deployments.
    */
   readonly listDeployments: (
-    projectId: number,
+    projectId: Api.ProjectId,
     query?: Api.ListDeploymentsParams,
   ) => ResponseEffect<ReadonlyArray<Api.PlatformDeploymentResponse>>;
   /**
@@ -389,7 +389,7 @@ export interface Service {
    *   default development deployment.
    */
   readonly getProjectDeployment: (
-    projectId: number,
+    projectId: Api.ProjectId,
     query: ProjectDeploymentQuery,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
@@ -419,7 +419,7 @@ export interface Service {
    *
    * @param projectId - The project's ID.
    */
-  readonly deleteProject: (projectId: number) => ResponseEffect<void>;
+  readonly deleteProject: (projectId: Api.ProjectId) => ResponseEffect<void>;
   /**
    * Reads a project by its team and slug.
    *
@@ -451,7 +451,7 @@ export interface Service {
    * @returns An Effect of the new deployment, including its `name`.
    */
   readonly createDeployment: (
-    projectId: number,
+    projectId: Api.ProjectId,
     body: CreateDeploymentInput,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
@@ -466,7 +466,7 @@ export interface Service {
    *
    * @param name - The deployment's name, such as `happy-animal-123`.
    */
-  readonly deleteDeployment: (name: string) => ResponseEffect<void>;
+  readonly deleteDeployment: (name: Api.DeploymentName) => ResponseEffect<void>;
   /**
    * Reads a cloud deployment by its name.
    *
@@ -475,7 +475,7 @@ export interface Service {
    * @param name - The deployment's name, such as `happy-animal-123`.
    */
   readonly getDeployment: (
-    name: string,
+    name: Api.DeploymentName,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
    * Updates properties of a deployment, such as its reference or expiration,
@@ -487,7 +487,7 @@ export interface Service {
    * @param body - The fields to change.
    */
   readonly updateDeployment: (
-    name: string,
+    name: Api.DeploymentName,
     body: UpdateDeploymentInput,
   ) => ResponseEffect<void>;
   /**
@@ -505,7 +505,7 @@ export interface Service {
    * @param body - The `destinationProjectId`.
    */
   readonly transferDeployment: (
-    name: string,
+    name: Api.DeploymentName,
     body: Api.PlatformTransferDeploymentArgs,
   ) => ResponseEffect<void>;
   /**
@@ -516,7 +516,7 @@ export interface Service {
    * @param teamId - The team's ID.
    */
   readonly listDeploymentClasses: (
-    teamId: number,
+    teamId: Api.TeamId,
   ) => ResponseEffect<Api.ListDeploymentClassesResponse>;
   /**
    * Lists the deployment regions available to a team.
@@ -526,7 +526,7 @@ export interface Service {
    * @param teamId - The team's ID.
    */
   readonly listDeploymentRegions: (
-    teamId: number,
+    teamId: Api.TeamId,
   ) => ResponseEffect<Api.ListDeploymentRegionsResponse>;
   /**
    * Lists one page of a team's deployments across its projects, with optional
@@ -544,7 +544,7 @@ export interface Service {
    * @see {@link Service.streamTeamDeployments} to consume deployments without a pagination loop.
    */
   readonly listTeamDeployments: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: TeamDeploymentsQuery,
   ) => ResponseEffect<Api.PaginatedDeploymentsResponse>;
   /**
@@ -563,7 +563,7 @@ export interface Service {
    * @see {@link Service.listTeamDeployments} for one page and its continuation cursor.
    */
   readonly streamTeamDeployments: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: TeamDeploymentsQuery,
   ) => ItemStream<Api.PlatformDeploymentResponse>;
   /**
@@ -574,7 +574,7 @@ export interface Service {
    * @param teamId - The team's ID.
    */
   readonly listLocalTeamDeployments: (
-    teamId: number,
+    teamId: Api.TeamId,
   ) => ResponseEffect<Api.ListLocalDeploymentsResponse>;
   /**
    * Mints a short-lived AI gateway JWT for a local deployment.
@@ -587,7 +587,7 @@ export interface Service {
    * @returns An Effect of the JWT in `token` as a `Redacted` value.
    */
   readonly mintAiGatewayJwt: (
-    name: string,
+    name: Api.DeploymentName,
     body: MintAiGatewayJwtInput,
   ) => ResponseEffect<WithSecret<Api.MintLocalAiGatewayJwtResponse, "token">>;
   /**
@@ -605,7 +605,7 @@ export interface Service {
    *   not return the key again.
    */
   readonly createDeployKey: (
-    name: string,
+    name: Api.DeploymentName,
     body: Api.PlatformCreateDeployKeyArgs,
   ) => ResponseEffect<
     WithSecret<Api.PlatformCreateDeployKeyResponse, "deployKey">
@@ -618,7 +618,7 @@ export interface Service {
    * @param name - The deployment's name.
    */
   readonly listDeployKeys: (
-    name: string,
+    name: Api.DeploymentName,
   ) => ResponseEffect<ReadonlyArray<DeployKey>>;
   /**
    * Deletes a deploy key of a deployment.
@@ -631,7 +631,7 @@ export interface Service {
    *   runs.
    */
   readonly deleteDeployKey: (
-    name: string,
+    name: Api.DeploymentName,
     body: SecretInput<Api.PlatformDeleteDeployKeyArgs, "id">,
   ) => ResponseEffect<void>;
   /**
@@ -648,7 +648,7 @@ export interface Service {
    *   does not return the key again.
    */
   readonly createPreviewDeployKey: (
-    projectId: number,
+    projectId: Api.ProjectId,
     body: Api.PlatformCreatePreviewDeployKeyArgs,
   ) => ResponseEffect<
     WithSecret<Api.PlatformCreatePreviewDeployKeyResponse, "previewDeployKey">
@@ -663,7 +663,7 @@ export interface Service {
    *   external integrations.
    */
   readonly listPreviewDeployKeys: (
-    projectId: number,
+    projectId: Api.ProjectId,
     query?: Api.ListPreviewDeployKeysParams,
   ) => ResponseEffect<Api.PlatformListPreviewDeployKeysResponse>;
   /**
@@ -676,7 +676,7 @@ export interface Service {
    *   encoded token, or its name.
    */
   readonly deletePreviewDeployKey: (
-    projectId: number,
+    projectId: Api.ProjectId,
     body: SecretInput<Api.PlatformDeletePreviewDeployKeyArgs, "id">,
   ) => ResponseEffect<void>;
   /**
@@ -746,7 +746,7 @@ export interface Service {
    * @see {@link Service.streamTeamAccessTokens} to consume tokens without a pagination loop.
    */
   readonly listTeamAccessTokens: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: Api.ListTeamAccessTokensParams,
   ) => ResponseEffect<Api.ListTeamAccessTokensResponse>;
   /**
@@ -764,7 +764,7 @@ export interface Service {
    * @see {@link Service.listTeamAccessTokens} for one page and its continuation cursor.
    */
   readonly streamTeamAccessTokens: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: Api.ListTeamAccessTokensParams,
   ) => ItemStream<Api.TeamAccessTokenResponse>;
   /**
@@ -776,7 +776,7 @@ export interface Service {
    * @param body - The token to delete in `id`: its secret value or its name.
    */
   readonly deleteTeamAccessToken: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: SecretInput<Api.DeleteTeamAccessTokenArgs, "id">,
   ) => ResponseEffect<void>;
   /**
@@ -797,7 +797,7 @@ export interface Service {
    *   deployment's `convex.cloud` or `convex.site` traffic.
    */
   readonly createCustomDomain: (
-    name: string,
+    name: Api.DeploymentName,
     body: Api.PlatformDeleteCustomDomainArgs,
   ) => ResponseEffect<void>;
   /**
@@ -809,7 +809,7 @@ export interface Service {
    * @param body - The `domain` and its `requestDestination`.
    */
   readonly deleteCustomDomain: (
-    name: string,
+    name: Api.DeploymentName,
     body: Api.PlatformDeleteCustomDomainArgs,
   ) => ResponseEffect<void>;
   /**
@@ -820,7 +820,7 @@ export interface Service {
    * @param name - The deployment's name.
    */
   readonly listCustomDomains: (
-    name: string,
+    name: Api.DeploymentName,
   ) => ResponseEffect<Api.PlatformListCustomDomainsResponse>;
   /**
    * Lists the members of a team.
@@ -830,7 +830,7 @@ export interface Service {
    * @param teamId - The team's ID.
    */
   readonly listTeamMembers: (
-    teamId: number,
+    teamId: Api.TeamId,
   ) => ResponseEffect<Api.PlatformListTeamMembersResponse>;
   /**
    * Creates a team on behalf of a user.
@@ -869,7 +869,7 @@ export interface Service {
    *   access tokens.
    */
   readonly createTeamAccessToken: (
-    teamId: number,
+    teamId: Api.TeamId,
     body?: Api.CreateTeamAccessTokenArgs | null,
   ) => ResponseEffect<
     WithSecret<Api.CreateTeamAccessTokenResponse, "accessToken">,
@@ -890,7 +890,7 @@ export interface Service {
    * @see {@link Service.streamAuditLogEvents} to consume events without a pagination loop.
    */
   readonly listAuditLogEvents: (
-    teamId: number,
+    teamId: Api.TeamId,
     query: Api.ListAuditLogEventsParams,
   ) => ResponseEffect<Api.ListAuditLogEventsResponse>;
   /**
@@ -909,7 +909,7 @@ export interface Service {
    * @see {@link Service.listAuditLogEvents} for one page and its continuation cursor.
    */
   readonly streamAuditLogEvents: (
-    teamId: number,
+    teamId: Api.TeamId,
     query: Api.ListAuditLogEventsParams,
   ) => ItemStream<Api.AuditLogEventResponse>;
   /**
@@ -921,7 +921,7 @@ export interface Service {
    * @param body - The invitee's `email` and role assignment.
    */
   readonly inviteTeamMember: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: InviteTeamMemberInput,
   ) => ResponseEffect<void>;
   /**
@@ -932,7 +932,7 @@ export interface Service {
    * @param teamId - The team's ID.
    */
   readonly listPendingTeamInvites: (
-    teamId: number,
+    teamId: Api.TeamId,
   ) => ResponseEffect<Api.PlatformListInvitationsResponse>;
   /**
    * Cancels a pending invitation to a team.
@@ -943,7 +943,7 @@ export interface Service {
    * @param body - The invitee's `email`.
    */
   readonly cancelTeamMemberInvite: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: Api.CancelInvitationArgs,
   ) => ResponseEffect<void>;
   /**
@@ -956,7 +956,7 @@ export interface Service {
    * @param query - Optional filters: an exact `name` and a `deploymentType`.
    */
   readonly listDefaultEnvironmentVariables: (
-    projectId: number,
+    projectId: Api.ProjectId,
     query?: Api.ListDefaultEnvironmentVariablesParams,
   ) => ResponseEffect<
     Omit<Api.PaginatedDefaultEnvironmentVariablesResponse, "items"> & {
@@ -973,7 +973,7 @@ export interface Service {
    *   revealed only when the Effect runs.
    */
   readonly updateDefaultEnvironmentVariables: (
-    projectId: number,
+    projectId: Api.ProjectId,
     changes: UpdateDefaultEnvironmentVariablesInput,
   ) => ResponseEffect<void>;
   /**
@@ -988,7 +988,7 @@ export interface Service {
    * @returns An Effect of the created role, including its `id`.
    */
   readonly createCustomRole: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: Api.CreateCustomRoleArgs,
   ) => ResponseEffect<Api.CustomRoleResponse>;
   /**
@@ -1003,7 +1003,7 @@ export interface Service {
    * @see {@link Service.streamCustomRoles} to consume roles without a pagination loop.
    */
   readonly listCustomRoles: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: Api.ListCustomRolesParams,
   ) => ResponseEffect<Api.ListCustomRolesResponse>;
   /**
@@ -1021,7 +1021,7 @@ export interface Service {
    * @see {@link Service.listCustomRoles} for one page and its continuation cursor.
    */
   readonly streamCustomRoles: (
-    teamId: number,
+    teamId: Api.TeamId,
     query?: Api.ListCustomRolesParams,
   ) => ItemStream<Api.CustomRoleResponse>;
   /**
@@ -1036,7 +1036,7 @@ export interface Service {
    * @returns An Effect of the updated role.
    */
   readonly updateCustomRole: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: Api.UpdateCustomRoleArgs,
   ) => ResponseEffect<Api.CustomRoleResponse>;
   /**
@@ -1053,7 +1053,7 @@ export interface Service {
    * @param body - The role's `id`.
    */
   readonly deleteCustomRole: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: Api.DeleteCustomRoleArgs,
   ) => ResponseEffect<void>;
   /**
@@ -1070,7 +1070,7 @@ export interface Service {
    * @param body - The `memberId` and the new role assignment.
    */
   readonly updateTeamMemberRole: (
-    teamId: number,
+    teamId: Api.TeamId,
     body: UpdateTeamMemberRoleInput,
   ) => ResponseEffect<void>;
 }
@@ -1112,14 +1112,17 @@ const streamItems = <Q extends { cursor?: string | null }, A, E>(
  * **Example** (Listing the first page of a team's projects)
  *
  * ```ts
- * import { ManagementClient } from "@confect/platform";
+ * import { ManagementClient, PlatformId } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
  * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
  * const firstPage = Effect.gen(function* () {
  *   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
- *   const teamId = yield* Config.Number("CONVEX_TEAM_ID");
+ *   const teamId = yield* Config.schema(
+ *     PlatformId.TeamId,
+ *     "CONVEX_TEAM_ID",
+ *   );
  *   const client = yield* ManagementClient.make(token);
  *   const page = yield* client.listProjects(teamId, { limit: 20 });
  *   return page.items;
@@ -1472,14 +1475,14 @@ export class ManagementClient extends Context.Service<
  * **Example** (Collecting project names through the service)
  *
  * ```ts
- * import { ManagementClient } from "@confect/platform";
+ * import { ManagementClient, PlatformId } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
  * import * as Layer from "effect/Layer";
  * import * as Stream from "effect/Stream";
  * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
- * const firstTenNames = (teamId: number) =>
+ * const firstTenNames = (teamId: PlatformId.TeamId) =>
  *   Effect.gen(function* () {
  *     const client = yield* ManagementClient.ManagementClient;
  *     return yield* client.streamProjects(teamId).pipe(
@@ -1491,7 +1494,10 @@ export class ManagementClient extends Context.Service<
  *
  * const program = Effect.gen(function* () {
  *   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
- *   const teamId = yield* Config.Number("CONVEX_TEAM_ID");
+ *   const teamId = yield* Config.schema(
+ *     PlatformId.TeamId,
+ *     "CONVEX_TEAM_ID",
+ *   );
  *   return yield* firstTenNames(teamId).pipe(
  *     Effect.provide(
  *       ManagementClient.layer(token).pipe(

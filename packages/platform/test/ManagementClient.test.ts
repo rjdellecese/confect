@@ -1,6 +1,7 @@
 import type { ManagementApi } from "@confect/platform";
 import * as ManagementClient from "@confect/platform/ManagementClient";
 import * as PlatformError from "@confect/platform/PlatformError";
+import * as PlatformId from "@confect/platform/PlatformId";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -41,7 +42,7 @@ it.effect("sends a typed team audit query with management credentials", () =>
       }).pipe(Layer.provide(FetchStub.layer(fetch))),
     );
     const client = Context.get(context, ManagementClient.ManagementClient);
-    const audit = client.listAuditLogEvents(17, {
+    const audit = client.listAuditLogEvents(PlatformId.TeamId.make(17), {
       from: 1,
       to: 2,
       cursor: "a&b=c",
@@ -164,7 +165,11 @@ it.effect.each([
     Effect.gen(function* () {
       const client = yield* connect(fetch);
       const error = yield* client
-        .listAuditLogEvents(17, { from: 1, to: 2, cursor: privateDetail })
+        .listAuditLogEvents(PlatformId.TeamId.make(17), {
+          from: 1,
+          to: 2,
+          cursor: privateDetail,
+        })
         .pipe(Effect.flip);
       expect(error).toBeInstanceOf(failure);
       expect(error.operation).toBe("listAuditLogEvents");
@@ -219,10 +224,10 @@ it.effect(
 );
 
 const project = {
-  id: 7,
+  id: PlatformId.ProjectId.make(7),
   slug: "project-a",
   name: "Project A",
-  teamId: 17,
+  teamId: PlatformId.TeamId.make(17),
   teamSlug: "team-a",
   createTime: 100,
 } satisfies ManagementApi.ProjectResponse;
@@ -238,7 +243,10 @@ it.effect(
       const bySlug = yield* client.getProjectBySlug("team-a", "project-a");
       expect(bySlug).toEqual(project);
       const updates = { name: project.name, slug: project.slug };
-      const updated = yield* client.updateProject(7, updates);
+      const updated = yield* client.updateProject(
+        PlatformId.ProjectId.make(7),
+        updates,
+      );
       expect(updated).toEqual(project);
       const [[lookup], [patch]] = fetch.mock.calls;
       expect(new URL(lookup.url).pathname).toBe(
@@ -272,7 +280,7 @@ it.effect(
         );
       });
       const client = yield* connect(fetch);
-      const stream = client.streamProjects(17, query);
+      const stream = client.streamProjects(PlatformId.TeamId.make(17), query);
       expectTypeOf(stream).toEqualTypeOf<
         Stream.Stream<
           ManagementApi.ProjectResponse,
@@ -316,7 +324,9 @@ it.effect.each([
       );
       const client = yield* connect(fetch);
       const error = yield* client
-        .streamCustomRoles(17, { cursor: privateDetail })
+        .streamCustomRoles(PlatformId.TeamId.make(17), {
+          cursor: privateDetail,
+        })
         .pipe(Stream.runDrain, Effect.flip);
       expect(error._tag).toBe(tag);
       expect(error.operation).toBe("listCustomRoles");
@@ -344,17 +354,28 @@ it.effect(
           ),
         );
       const client = yield* connect(fetch);
-      const jwt = yield* client.mintAiGatewayJwt("test-deployment", {
-        attribution: {},
-      });
-      const key = yield* client.createDeployKey("test-deployment", {
-        name: "ci",
-      });
-      const preview = yield* client.createPreviewDeployKey(7, {
-        name: "preview",
-      });
+      const jwt = yield* client.mintAiGatewayJwt(
+        PlatformId.DeploymentName.make("test-deployment"),
+        {
+          attribution: {},
+        },
+      );
+      const key = yield* client.createDeployKey(
+        PlatformId.DeploymentName.make("test-deployment"),
+        {
+          name: "ci",
+        },
+      );
+      const preview = yield* client.createPreviewDeployKey(
+        PlatformId.ProjectId.make(7),
+        {
+          name: "preview",
+        },
+      );
       const personal = yield* client.createPersonalAccessToken({ name: "ci" });
-      const team = yield* client.createTeamAccessToken(17);
+      const team = yield* client.createTeamAccessToken(
+        PlatformId.TeamId.make(17),
+      );
       expect(team.tokenType).toBe("team");
       const [
         [mint],
@@ -394,11 +415,21 @@ it.effect(
           privateDetail,
         );
       }
-      yield* client.deleteDeployKey("test-deployment", { id: key.deployKey });
-      yield* client.deletePreviewDeployKey(7, { id: preview.previewDeployKey });
+      yield* client.deleteDeployKey(
+        PlatformId.DeploymentName.make("test-deployment"),
+        { id: key.deployKey },
+      );
+      yield* client.deletePreviewDeployKey(PlatformId.ProjectId.make(7), {
+        id: preview.previewDeployKey,
+      });
       yield* client.deletePersonalAccessToken({ id: personal.accessToken });
-      yield* client.deleteTeamAccessToken(17, { id: team.accessToken });
-      yield* client.deleteDeployKey("test-deployment", { id: "ci" });
+      yield* client.deleteTeamAccessToken(PlatformId.TeamId.make(17), {
+        id: team.accessToken,
+      });
+      yield* client.deleteDeployKey(
+        PlatformId.DeploymentName.make("test-deployment"),
+        { id: "ci" },
+      );
       expect(fetch).toHaveBeenCalledTimes(10);
       for (const [index, [request]] of fetch.mock.calls.slice(5).entries()) {
         const body: unknown = yield* Effect.promise(() => request.json());
@@ -412,7 +443,10 @@ it.effect("reveals revocation credentials only when the request executes", () =>
     const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
     const client = yield* connect(fetch);
     const id = Redacted.make(privateDetail);
-    const deletion = client.deleteDeployKey("example", { id });
+    const deletion = client.deleteDeployKey(
+      PlatformId.DeploymentName.make("example"),
+      { id },
+    );
     Redacted.wipeUnsafe(id);
     const error = yield* deletion.pipe(Effect.flip);
     expect(error).toBeInstanceOf(PlatformError.InvalidRequest);
@@ -434,7 +468,10 @@ it.effect(
         PLAIN: { dev: "" },
         DELETE: { custom: null, preview: null },
       };
-      yield* client.updateDefaultEnvironmentVariables(7, changes);
+      yield* client.updateDefaultEnvironmentVariables(
+        PlatformId.ProjectId.make(7),
+        changes,
+      );
       const [[request]] = fetch.mock.calls;
       const body: unknown = yield* Effect.promise(() => request.json());
       expect(body).toEqual({
@@ -467,14 +504,20 @@ it.effect(
           Response.json([{ ...metadata, allowedActions: [12] }]),
         );
       const client = yield* connect(fetch);
-      const keys = yield* client.listDeployKeys("example");
+      const keys = yield* client.listDeployKeys(
+        PlatformId.DeploymentName.make("example"),
+      );
       expectTypeOf(keys[0].allowedActions).toEqualTypeOf<
         ReadonlyArray<string>
       >();
       expect(keys).toEqual([metadata]);
-      const previews = yield* client.listPreviewDeployKeys(7);
+      const previews = yield* client.listPreviewDeployKeys(
+        PlatformId.ProjectId.make(7),
+      );
       expect(previews.items).toEqual(keys);
-      const invalid = yield* client.listDeployKeys("example").pipe(Effect.flip);
+      const invalid = yield* client
+        .listDeployKeys(PlatformId.DeploymentName.make("example"))
+        .pipe(Effect.flip);
       expect(invalid).toMatchObject({
         _tag: "InvalidResponse",
         operation: "listDeployKeys",
@@ -502,9 +545,12 @@ it.effect(
         ),
       );
       const client = yield* connect(fetch);
-      const page = yield* client.listDefaultEnvironmentVariables(7, {
-        deploymentType: "prod",
-      });
+      const page = yield* client.listDefaultEnvironmentVariables(
+        PlatformId.ProjectId.make(7),
+        {
+          deploymentType: "prod",
+        },
+      );
       expect(page.pagination).toEqual(pagination);
       const [item] = page.items;
       expect(item.name).toBe("API_KEY");
@@ -540,7 +586,9 @@ it.effect.each([
           ),
         ),
       );
-      const error = yield* client.getProject(1).pipe(Effect.flip);
+      const error = yield* client
+        .getProject(PlatformId.ProjectId.make(1))
+        .pipe(Effect.flip);
       expect(error).toBeInstanceOf(failure);
       expect(error).toMatchObject({
         operation: "getProject",
@@ -556,7 +604,9 @@ it.effect("keeps no details from a JSON error body of another shape", () =>
     const client = yield* connect(() =>
       Promise.resolve(Response.json({ error: privateDetail }, { status: 404 })),
     );
-    const error = yield* client.getProject(1).pipe(Effect.flip);
+    const error = yield* client
+      .getProject(PlatformId.ProjectId.make(1))
+      .pipe(Effect.flip);
     expect(error._tag).toBe("NotFound");
     expect(error).not.toHaveProperty("code");
     expect(error.message).toBe("");
@@ -607,7 +657,7 @@ it.effect.each([400, 403, 500])(
               : "InternalServerError",
       });
       const accessToken = yield* client
-        .createTeamAccessToken(17)
+        .createTeamAccessToken(PlatformId.TeamId.make(17))
         .pipe(Effect.flip);
       expect(accessToken).toMatchObject({
         operation: "createTeamAccessToken",
@@ -620,7 +670,7 @@ it.effect.each([400, 403, 500])(
               : "InternalServerError",
       });
       const projectError = yield* client
-        .createProject(17, { projectName: "project" })
+        .createProject(PlatformId.TeamId.make(17), { projectName: "project" })
         .pipe(Effect.flip);
       expect(projectError).toMatchObject({
         operation: "createProject",
@@ -642,12 +692,29 @@ it.effect(
         Promise.resolve(new Response(null)),
       );
       const client = yield* connect(fetch);
-      const customRoles = [41, 42] as const;
+      const customRoles = [
+        PlatformId.CustomRoleId.make(41),
+        PlatformId.CustomRoleId.make(42),
+      ] as const;
+      const memberId = PlatformId.MemberId.make(7);
       const email = "member@example.test";
-      yield* client.inviteTeamMember(1, { email, role: "custom", customRoles });
-      yield* client.inviteTeamMember(1, { email, role: "developer" });
-      yield* client.updateTeamMemberRole(1, { memberId: 7, customRoles });
-      yield* client.updateTeamMemberRole(1, { memberId: 7, role: "admin" });
+      yield* client.inviteTeamMember(PlatformId.TeamId.make(1), {
+        email,
+        role: "custom",
+        customRoles,
+      });
+      yield* client.inviteTeamMember(PlatformId.TeamId.make(1), {
+        email,
+        role: "developer",
+      });
+      yield* client.updateTeamMemberRole(PlatformId.TeamId.make(1), {
+        memberId,
+        customRoles,
+      });
+      yield* client.updateTeamMemberRole(PlatformId.TeamId.make(1), {
+        memberId,
+        role: "admin",
+      });
       const bodies = yield* Effect.forEach(
         fetch.mock.calls,
         ([request]) =>
@@ -707,7 +774,10 @@ it("rules out conflicting roles and non-defaultable deployment types", () => {
 });
 
 const checkManagementRequestTypes = (client: ManagementClient.Service) => {
-  const tokenRequest = client.createTeamAccessToken(17);
+  const teamId = PlatformId.TeamId.make(17);
+  const projectId = PlatformId.ProjectId.make(7);
+  const deploymentName = PlatformId.DeploymentName.make("example");
+  const tokenRequest = client.createTeamAccessToken(teamId);
   expectTypeOf<Effect.Success<typeof tokenRequest>>().toEqualTypeOf<{
     readonly accessToken: Redacted.Redacted<string>;
     readonly tokenType: string;
@@ -715,7 +785,7 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   expectTypeOf<Effect.Error<typeof tokenRequest>>().toEqualTypeOf<
     PlatformError.RequestFailure | PlatformError.TeamAccessTokenForbidden
   >();
-  expectTypeOf(client.createTeamAccessToken(17, null)).toEqualTypeOf<
+  expectTypeOf(client.createTeamAccessToken(teamId, null)).toEqualTypeOf<
     typeof tokenRequest
   >();
   expectTypeOf<
@@ -726,67 +796,80 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
     | PlatformError.TeamCreationForbidden
   >();
   // @ts-expect-error An audit query needs both its path and query parameters.
-  void client.listAuditLogEvents(17);
+  void client.listAuditLogEvents(teamId);
   // @ts-expect-error The end of the time range is required.
-  void client.streamAuditLogEvents(17, { from: 1 });
+  void client.streamAuditLogEvents(teamId, { from: 1 });
   // @ts-expect-error The audit operation expects a numeric team ID.
   void client.listAuditLogEvents("17", { from: 1, to: 2 });
+  // @ts-expect-error An ID read from elsewhere is branded by its PlatformId schema.
+  void client.listProjects(17);
+  // @ts-expect-error A project's ID doesn't identify a team.
+  void client.listProjects(projectId);
+  // @ts-expect-error A deployment is addressed by its name, not its numeric ID.
+  void client.getDeployment(PlatformId.DeploymentId.make(3));
   // @ts-expect-error Selecting a project for creation requires a body.
-  void client.createProject(17);
-  void client.createDeployKey("example", {
+  void client.createProject(teamId);
+  void client.createDeployKey(deploymentName, {
     name: "ci",
     // @ts-expect-error Unknown scopes may appear in metadata but aren't accepted in writes.
     allowedActions: ["deployment:future-read-action"],
   });
-  void client.createProject(17, {
+  void client.createProject(teamId, {
     projectName: "project",
     // @ts-expect-error Provisioning accepts only deployment types known to the SDK.
     deploymentType: "other",
   });
-  void client.createProject(17, {
+  void client.createProject(teamId, {
     projectName: "project",
     deploymentType: "prod",
     deploymentRegion: "aws-eu-west-1",
   });
-  void client.createProject(17, {
+  void client.createProject(teamId, {
     projectName: "project",
     // @ts-expect-error Creating a project provisions only a dev or prod deployment.
     deploymentType: "preview",
   });
   // @ts-expect-error A region applies only to a deployment that is provisioned.
-  void client.createProject(17, {
+  void client.createProject(teamId, {
     projectName: "project",
     deploymentRegion: "aws-eu-west-1",
   });
   // @ts-expect-error A project name cannot be unset.
-  void client.updateProject(7, { name: null });
-  void client.updateDeployment("example", { expiresAt: null });
+  void client.updateProject(projectId, { name: null });
+  void client.updateDeployment(deploymentName, {
+    expiresAt: null,
+  });
   // @ts-expect-error A deployment's reference cannot be unset.
-  void client.updateDeployment("example", { reference: null });
-  void client.getProjectDeployment(7, { defaultProd: true });
+  void client.updateDeployment(deploymentName, { reference: null });
+  void client.getProjectDeployment(projectId, {
+    defaultProd: true,
+  });
   // @ts-expect-error A deployment is selected by one reference or default.
-  void client.getProjectDeployment(7);
-  // @ts-expect-error A deployment is selected by one reference or default.
-  void client.getProjectDeployment(7, { reference: "a", defaultProd: true });
+  void client.getProjectDeployment(projectId);
+  void client.getProjectDeployment(projectId, {
+    reference: "a",
+    // @ts-expect-error A deployment is selected by one reference or default.
+    defaultProd: true,
+  });
   void client.getProjectDeploymentBySlug("team", "project", {
     // @ts-expect-error A default is selected with true.
     defaultDev: false,
   });
-  void client.listTeamDeployments(17, {
+  void client.listTeamDeployments(teamId, {
     sortBy: "lastDeployTime",
     sortOrder: "desc",
     deploymentType: "prod",
   });
   // @ts-expect-error Convex sorts only in ascending or descending order.
-  void client.listTeamDeployments(17, { sortOrder: "up" });
-  void client.mintAiGatewayJwt("example", {
+  void client.listTeamDeployments(teamId, { sortOrder: "up" });
+  void client.mintAiGatewayJwt(deploymentName, {
     attribution: { functionName: "chat:send", functionType: "action" },
   });
-  void client.mintAiGatewayJwt("example", {
+  void client.mintAiGatewayJwt(deploymentName, {
     // @ts-expect-error A function name needs its function type.
     attribution: { functionName: "chat:send" },
   });
-  void client.mintAiGatewayJwt("example", {
+  void client.mintAiGatewayJwt(deploymentName, {
     // @ts-expect-error A component path needs the function it contains.
     attribution: { componentPath: "agent" },
   });
@@ -801,7 +884,7 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   expectTypeOf(client).not.toHaveProperty("request");
   void (
     // @ts-expect-error This endpoint returns pagination metadata but accepts no cursor.
-    client.listDefaultEnvironmentVariables(7, { cursor: "start" })
+    client.listDefaultEnvironmentVariables(projectId, { cursor: "start" })
   );
 };
 
