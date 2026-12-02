@@ -7,12 +7,12 @@
     "url": "https://github.com/rjdellecese/confect/issues"
   },
   "devDependencies": {
-    "@effect/platform-browser": "4.1.0",
-    "@effect/vitest": "4.1.0",
+    "@effect/platform-browser": "4.2.0",
+    "@effect/vitest": "4.2.0",
     "@types/node": "26.6.11",
     "confect-test-types": "workspace:*",
     "convex": "1.51.0",
-    "effect": "4.1.0",
+    "effect": "4.2.0",
     "foldkit": "0.170.0",
     "tsdown": "0.23.7",
     "tsrs": "7.1.0-beta.tsrs5",
