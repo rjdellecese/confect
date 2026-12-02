@@ -121,6 +121,8 @@ const limit = {
   enabled: true,
 } satisfies DeploymentApi.UsageLimitConfigRequest;
 
+const usageLimitId = PlatformId.UsageLimitId.make("first");
+
 it.effect(
   "posts a usage limit to the regional deployment, not the management host",
   () =>
@@ -142,7 +144,7 @@ it.effect(
         redirect: "follow",
       };
       // @ts-expect-error Extra arguments from JavaScript cannot override the authenticated transport.
-      const update = client.updateUsageLimit("first", limit, options);
+      const update = client.updateUsageLimit(usageLimitId, limit, options);
       expectTypeOf(update).toEqualTypeOf<
         Effect.Effect<DeploymentApi.UsageLimitResponse, RequestFailure>
       >();
@@ -225,10 +227,14 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
     withColumns({ _id: "excluded" } as const),
   ).not.toExtend<DeploymentClient.Selection>();
   // @ts-expect-error Updating a usage limit requires the replacement body.
-  void client.updateUsageLimit("first");
+  void client.updateUsageLimit(usageLimitId);
   const invalid = { ...limit, enabled: "yes" };
   // @ts-expect-error An update must use the endpoint's write schema.
-  void client.updateUsageLimit("first", invalid);
+  void client.updateUsageLimit(usageLimitId, invalid);
+  // @ts-expect-error A usage limit's ID read from elsewhere is branded by its PlatformId schema.
+  void client.deleteUsageLimit("first");
+  // @ts-expect-error A data sync's ID doesn't identify a usage limit.
+  void client.deleteUsageLimit(PlatformId.SyncId.make("first"));
   expectTypeOf(client).not.toHaveProperty("request");
   expectTypeOf(client).not.toHaveProperty("getTokenDetails");
   void (
@@ -662,7 +668,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const sync = {
-        syncId: "abc",
+        syncId: PlatformId.SyncId.make("abc"),
         status: {
           type: "stale",
           totalTables: 1,

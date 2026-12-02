@@ -425,7 +425,7 @@ export interface Service {
    * @returns An Effect of the updated limit.
    */
   readonly updateUsageLimit: (
-    id: string,
+    id: Api.UsageLimitId,
     body: Api.UsageLimitConfigRequest,
   ) => Operation<Api.UsageLimitResponse>;
   /**
@@ -435,7 +435,7 @@ export interface Service {
    *
    * @param id - The `id` of the limit to delete.
    */
-  readonly deleteUsageLimit: (id: string) => Operation<void>;
+  readonly deleteUsageLimit: (id: Api.UsageLimitId) => Operation<void>;
   /**
    * Sets or resets the canonical URL of the deployment's `convex.cloud` or
    * `convex.site` domain, which is the value its functions read from

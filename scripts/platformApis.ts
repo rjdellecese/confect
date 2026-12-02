@@ -130,6 +130,46 @@ const deploymentNames: ReadonlyArray<Adjustment> = [
   ),
 ];
 
+const projectSlugInput: Adjustment = {
+  // Setting a project's slug chooses a new one rather than referring to an
+  // existing project, so it takes a plain string; responses return the
+  // branded slug.
+  path: "/components/schemas/PlatformUpdateProjectArgs/properties/slug",
+  expected: Schema.Struct({
+    oneOf: Schema.Tuple([
+      Schema.Struct({ type: Schema.Literal("null") }),
+      Schema.Struct({ $ref: Schema.Literal(`${componentPrefix}ProjectSlug`) }),
+    ]),
+  }),
+  replacement: { type: ["string", "null"] },
+};
+
+const deploymentInfoIds: ReadonlyArray<Adjustment> = [
+  idComponent(
+    "ProjectSlug",
+    "The shortened project name used in Convex Dashboard URLs.",
+  ),
+  idComponent(
+    "DeploymentReference",
+    "An identifier that uniquely identifies a deployment within its project.",
+  ),
+  referToId(
+    "/components/schemas/DeploymentInfoResponse/oneOf/0/properties/projectSlug",
+    "ProjectSlug",
+    { nullable: true },
+  ),
+  referToId(
+    "/components/schemas/DeploymentInfoResponse/oneOf/0/properties/reference",
+    "DeploymentReference",
+    { nullable: true },
+  ),
+  idComponent("UsageLimitId", "The `id` of a usage limit."),
+  referToId(
+    "/components/schemas/UsageLimitConfigResponse/properties/id",
+    "UsageLimitId",
+  ),
+];
+
 /**
  * Log stream types in the order of `CreateLogStreamResponse`'s variants.
  */
@@ -224,10 +264,14 @@ const apis: ReadonlyArray<Api> = [
       "CustomRoleId",
       "AccessTokenId",
       "DeploymentName",
+      "DeploymentReference",
+      "TeamSlug",
+      "ProjectSlug",
     ],
     adjustments: [
       cursorPagination,
       ...deploymentNames,
+      projectSlugInput,
       {
         // A key issued by a newer Convex release may report actions this
         // document does not list. Only the metadata read accepts them;
@@ -252,10 +296,15 @@ const apis: ReadonlyArray<Api> = [
       "DeploymentId",
       "MemberId",
       "AccessTokenId",
+      "ProjectSlug",
+      "DeploymentReference",
+      "UsageLimitId",
+      "SyncId",
       ...Array.map(logStreamTypes, logStreamId),
     ],
     adjustments: [
       cursorPagination,
+      ...deploymentInfoIds,
       ...logStreamIds,
       {
         // A selection maps names to choices beside a fixed `_other` key. Effect

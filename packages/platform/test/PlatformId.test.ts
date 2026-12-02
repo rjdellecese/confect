@@ -41,6 +41,18 @@ it("brands each kind of ID separately", () => {
   expectTypeOf<PlatformId.DeploymentId>().not.toExtend<
     PlatformId.MemberId | PlatformId.CustomRoleId | PlatformId.AccessTokenId
   >();
+  expectTypeOf<PlatformId.TeamSlug>().not.toExtend<PlatformId.ProjectSlug>();
+  expectTypeOf<PlatformId.DeploymentName>().not.toExtend<
+    PlatformId.DeploymentReference | PlatformId.ProjectSlug
+  >();
+  expectTypeOf<PlatformId.UsageLimitId>().not.toExtend<PlatformId.SyncId>();
+  expectTypeOf<string>().not.toExtend<
+    | PlatformId.TeamSlug
+    | PlatformId.ProjectSlug
+    | PlatformId.DeploymentReference
+    | PlatformId.UsageLimitId
+    | PlatformId.SyncId
+  >();
 });
 
 it("brands each log stream type's ID separately", () => {
@@ -61,6 +73,27 @@ it("matches the IDs that responses carry", () => {
   expectTypeOf<
     ManagementApi.ProjectResponse["prodDeploymentName"]
   >().toEqualTypeOf<PlatformId.DeploymentName | null | undefined>();
+  expectTypeOf<
+    ManagementApi.ProjectResponse["teamSlug"]
+  >().toEqualTypeOf<PlatformId.TeamSlug>();
+  expectTypeOf<
+    Extract<
+      DeploymentApi.DeploymentInfoResponse,
+      { readonly kind: "cloud" }
+    >["projectSlug"]
+  >().toEqualTypeOf<PlatformId.ProjectSlug | null | undefined>();
+  expectTypeOf<
+    Extract<
+      DeploymentApi.DeploymentInfoResponse,
+      { readonly kind: "cloud" }
+    >["reference"]
+  >().toEqualTypeOf<PlatformId.DeploymentReference | null | undefined>();
+  expectTypeOf<
+    DeploymentApi.UsageLimitConfigResponse["id"]
+  >().toEqualTypeOf<PlatformId.UsageLimitId>();
+  expectTypeOf<
+    DeploymentApi.ActiveDataSync["syncId"]
+  >().toEqualTypeOf<PlatformId.SyncId>();
   expectTypeOf<
     Extract<
       DeploymentApi.CreateLogStreamResponse,

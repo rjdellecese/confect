@@ -29,7 +29,7 @@ const firstPage = Effect.gen(function* () {
 }).pipe(Effect.provide(FetchHttpClient.layer));
 ```
 
-Each kind of ID has its own branded type, so a team ID can't be passed where a project ID is expected, and `rotateWebhookSecret` accepts only a webhook log stream's ID. IDs in responses are already branded. To brand an ID from elsewhere, use its `PlatformId` schema: `Config.schema(PlatformId.TeamId, "CONVEX_TEAM_ID")` reads one from configuration, as above, and `PlatformId.ProjectId.make(42)` checks and brands a value in code.
+Each kind of ID, slug, and deployment reference has its own branded type, so a team ID can't be passed where a project ID is expected, a project slug can't be passed as a team slug, and `rotateWebhookSecret` accepts only a webhook log stream's ID. Where you choose a new slug or reference, as in `updateProject` or `createDeployment`, a plain string is accepted. Values in responses are already branded. To brand one from elsewhere, use its `PlatformId` schema: `Config.schema(PlatformId.TeamId, "CONVEX_TEAM_ID")` reads one from configuration, as above, and `PlatformId.ProjectId.make(42)` checks and brands a value in code.
 
 Use `listProjects` when you want one page and its continuation cursor. Use `streamProjects` when you want projects rather than pages. The stream requests another page only when the consumer needs it:
 

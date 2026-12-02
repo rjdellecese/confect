@@ -141,7 +141,7 @@ export type UpdateProjectInput = WithoutNull<
  */
 export type ProjectDeploymentQuery =
   | {
-      readonly reference: string;
+      readonly reference: Api.DeploymentReference;
       readonly defaultProd?: never;
       readonly defaultDev?: never;
     }
@@ -404,8 +404,8 @@ export interface Service {
    *   as for `getProjectDeployment`.
    */
   readonly getProjectDeploymentBySlug: (
-    teamIdOrSlug: string,
-    projectSlug: string,
+    teamIdOrSlug: Api.TeamId | Api.TeamSlug,
+    projectSlug: Api.ProjectSlug,
     query: ProjectDeploymentQuery,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
@@ -429,8 +429,8 @@ export interface Service {
    * @param projectSlug - The project's slug.
    */
   readonly getProjectBySlug: (
-    teamIdOrSlug: string,
-    projectSlug: string,
+    teamIdOrSlug: Api.TeamId | Api.TeamSlug,
+    projectSlug: Api.ProjectSlug,
   ) => ResponseEffect<Api.ProjectResponse>;
   /**
    * Creates a deployment in a project.
@@ -1220,9 +1220,11 @@ export const make = (
         ),
       getProjectDeploymentBySlug: (teamIdOrSlug, projectSlug, query) =>
         request("getProjectDeploymentBySlug", (api) =>
-          api.getDeploymentInProjectByProjectSlug(teamIdOrSlug, projectSlug, {
-            params: query,
-          }),
+          api.getDeploymentInProjectByProjectSlug(
+            String(teamIdOrSlug),
+            projectSlug,
+            { params: query },
+          ),
         ),
       deleteProject: (projectId) =>
         request("deleteProject", (api) =>
@@ -1230,7 +1232,7 @@ export const make = (
         ),
       getProjectBySlug: (teamIdOrSlug, projectSlug) =>
         request("getProjectBySlug", (api) =>
-          api.getProjectBySlug(teamIdOrSlug, projectSlug, undefined),
+          api.getProjectBySlug(String(teamIdOrSlug), projectSlug, undefined),
         ),
       createDeployment: (projectId, body) =>
         request("createDeployment", (api) =>

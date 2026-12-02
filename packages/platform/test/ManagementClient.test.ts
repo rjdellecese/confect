@@ -225,10 +225,10 @@ it.effect(
 
 const project = {
   id: PlatformId.ProjectId.make(7),
-  slug: "project-a",
+  slug: PlatformId.ProjectSlug.make("project-a"),
   name: "Project A",
   teamId: PlatformId.TeamId.make(17),
-  teamSlug: "team-a",
+  teamSlug: PlatformId.TeamSlug.make("team-a"),
   createTime: 100,
 } satisfies ManagementApi.ProjectResponse;
 
@@ -240,17 +240,24 @@ it.effect(
         Promise.resolve(Response.json(project)),
       );
       const client = yield* connect(fetch);
-      const bySlug = yield* client.getProjectBySlug("team-a", "project-a");
+      const bySlug = yield* client.getProjectBySlug(
+        project.teamSlug,
+        project.slug,
+      );
       expect(bySlug).toEqual(project);
+      yield* client.getProjectBySlug(project.teamId, project.slug);
       const updates = { name: project.name, slug: project.slug };
       const updated = yield* client.updateProject(
         PlatformId.ProjectId.make(7),
         updates,
       );
       expect(updated).toEqual(project);
-      const [[lookup], [patch]] = fetch.mock.calls;
+      const [[lookup], [lookupByTeamId], [patch]] = fetch.mock.calls;
       expect(new URL(lookup.url).pathname).toBe(
         "/v1/teams/team-a/projects/project-a",
+      );
+      expect(new URL(lookupByTeamId.url).pathname).toBe(
+        "/v1/teams/17/projects/project-a",
       );
       expect(lookup.method).toBe("GET");
       expect(new URL(patch.url).pathname).toBe("/v1/projects/7");
@@ -777,6 +784,9 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   const teamId = PlatformId.TeamId.make(17);
   const projectId = PlatformId.ProjectId.make(7);
   const deploymentName = PlatformId.DeploymentName.make("example");
+  const teamSlug = PlatformId.TeamSlug.make("team");
+  const projectSlug = PlatformId.ProjectSlug.make("project");
+  const reference = PlatformId.DeploymentReference.make("staging");
   const tokenRequest = client.createTeamAccessToken(teamId);
   expectTypeOf<Effect.Success<typeof tokenRequest>>().toEqualTypeOf<{
     readonly accessToken: Redacted.Redacted<string>;
@@ -807,6 +817,17 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   void client.listProjects(projectId);
   // @ts-expect-error A deployment is addressed by its name, not its numeric ID.
   void client.getDeployment(PlatformId.DeploymentId.make(3));
+  void client.getProjectBySlug(teamId, projectSlug);
+  // @ts-expect-error A project's slug doesn't identify a team.
+  void client.getProjectBySlug(projectSlug, projectSlug);
+  // @ts-expect-error A team's slug doesn't identify a project.
+  void client.getProjectBySlug(teamSlug, teamSlug);
+  // @ts-expect-error A slug read from elsewhere is branded by its PlatformId schema.
+  void client.getProjectBySlug(teamSlug, "project");
+  // @ts-expect-error A deployment's name is not its reference.
+  void client.getProjectDeployment(projectId, { reference: deploymentName });
+  void client.updateDeployment(deploymentName, { reference: "renamed" });
+  void client.updateProject(projectId, { slug: "renamed" });
   // @ts-expect-error Selecting a project for creation requires a body.
   void client.createProject(teamId);
   void client.createDeployKey(deploymentName, {
@@ -847,11 +868,11 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   // @ts-expect-error A deployment is selected by one reference or default.
   void client.getProjectDeployment(projectId);
   void client.getProjectDeployment(projectId, {
-    reference: "a",
+    reference,
     // @ts-expect-error A deployment is selected by one reference or default.
     defaultProd: true,
   });
-  void client.getProjectDeploymentBySlug("team", "project", {
+  void client.getProjectDeploymentBySlug(teamSlug, projectSlug, {
     // @ts-expect-error A default is selected with true.
     defaultDev: false,
   });
