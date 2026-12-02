@@ -525,6 +525,9 @@ const ListCustomRolesResponse = Schema.Struct({
   pagination: PaginationMetadata,
 });
 
+/**
+ * @internal
+ */
 export const management: Record<Responses<paths>, Schema.Decoder<unknown>> = {
   "post /teams/{team_id}/create_project": PlatformCreateProjectResponse,
   "get /projects/{project_id}": ProjectResponse,

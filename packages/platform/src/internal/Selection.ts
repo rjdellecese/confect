@@ -48,6 +48,9 @@ const SelectionSchema = node({
     named(reserved, Schema.Union([Excluded, Component])),
   ),
 });
+/**
+ * @internal
+ */
 export type Selection = typeof SelectionSchema.Type;
 
 const toWire = <A, B>(
@@ -56,6 +59,9 @@ const toWire = <A, B>(
   encode: (item: A) => B,
 ) => Object.assign(Record.map(entries ?? {}, encode), { _other: fallback });
 
+/**
+ * @internal
+ */
 export const encode = (value: Selection) =>
   Result.map(
     Schema.decodeResult(SelectionSchema, { onExcessProperty: "error" })(value),
@@ -97,6 +103,9 @@ const decodeComponent = (value: Api.ComponentSelection) => {
     : { default: _other, tables: Record.map(tables, decodeTable) };
 };
 
+/**
+ * @internal
+ */
 export const decode = ({ _other, ...components }: Api.Selection): Selection =>
   Record.isEmptyRecord(components)
     ? { default: _other }

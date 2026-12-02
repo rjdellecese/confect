@@ -22,6 +22,9 @@ import type {
 } from "openapi-typescript-helpers";
 import * as PlatformError from "../PlatformError.js";
 
+/**
+ * @internal
+ */
 export type Sdk<Paths extends object> = SdkClient<Paths>;
 
 type ReadonlyInput<T> = { readonly [K in keyof T]: ReadonlyInput<T[K]> };
@@ -29,6 +32,9 @@ type ReadonlyInput<T> = { readonly [K in keyof T]: ReadonlyInput<T[K]> };
 type Options<Operation> = ParamsOption<Operation> &
   ReadonlyInput<RequestBodyOption<Operation>>;
 
+/**
+ * @internal
+ */
 export type Responses<Paths extends object> = {
   [
     Method in HttpMethod
@@ -49,6 +55,9 @@ type Data<Operation> = Operation extends object
 
 type DecodeText<A> = (body: unknown) => Effect.Effect<A, Schema.SchemaError>;
 
+/**
+ * @internal
+ */
 export interface Client<Paths extends object> {
   readonly request: {
     <Method extends HttpMethod, Path extends PathsWithMethod<Paths, Method>, A>(
@@ -79,6 +88,9 @@ type WireOptions = {
 
 const parseUrl = Option.liftThrowable((value: string) => new URL(value));
 
+/**
+ * @internal
+ */
 export const normalizeBaseUrl = (value: string): string | undefined => {
   if (!/^https?:\/\//i.test(value)) {
     return undefined;
@@ -99,6 +111,9 @@ export const normalizeBaseUrl = (value: string): string | undefined => {
   return url.origin + String.replace(/\/+$/, "")(url.pathname);
 };
 
+/**
+ * @internal
+ */
 export function make<Paths extends object>(
   createSdk: (() => SdkClient<Paths>) | undefined,
   responses: Record<Responses<NoInfer<Paths>>, Schema.Decoder<unknown>>,
@@ -182,6 +197,9 @@ export function make(
   return { request };
 }
 
+/**
+ * @internal
+ */
 export const forCreateTeam = (error: PlatformError.RequestFailure) => {
   if (error._tag !== "HttpError") {
     return error;
@@ -201,6 +219,9 @@ export const forCreateTeam = (error: PlatformError.RequestFailure) => {
   return error;
 };
 
+/**
+ * @internal
+ */
 export const forCreateTeamAccessToken = (error: PlatformError.RequestFailure) =>
   error._tag === "HttpError" && error.status === 403
     ? PlatformError.TeamAccessTokenForbidden.make({
