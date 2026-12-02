@@ -8,15 +8,35 @@ const operation = {
    */
   operation: Schema.String,
 };
-const response = {
+const body = {
+  /**
+   * Convex's error code from the response body, such as `"ProjectNotFound"`. It
+   * is absent when the body isn't Convex's JSON error shape. Convex doesn't
+   * document its codes or promise to keep them, so compare it as an open
+   * string.
+   *
+   * @category Errors
+   */
+  code: Schema.String.pipe(Schema.optionalKey),
+  /**
+   * Convex's explanation from the response body, which also becomes the error's
+   * `message`. It is present exactly when `code` is, and it is developer-facing
+   * text that can change between Convex releases.
+   *
+   * @category Errors
+   */
+  message: Schema.String.pipe(Schema.optionalKey),
+};
+const response = <const Status extends number>(status: Status) => ({
   ...operation,
   /**
    * The HTTP status code of the response.
    *
    * @category Errors
    */
-  status: Schema.Int,
-};
+  status: Schema.Literal(status),
+  ...body,
+});
 
 /**
  * A request that could not be built, so nothing was sent. Handle it with
@@ -52,21 +72,148 @@ export class TransportError extends Schema.TaggedError<
 >()("TransportError", operation) {}
 
 /**
- * A response with a non-success status that the operation has no more specific
- * error for. Inspect `status` to decide how to recover.
+ * A 400 response: Convex rejected the request's input, for example a malformed
+ * body or an argument outside its allowed range.
+ *
+ * @category Errors
+ */
+export class BadRequest extends Schema.TaggedError<
+  BadRequest,
+  { readonly brand: unique symbol }
+>()("BadRequest", response(400)) {}
+
+/**
+ * A 401 response: Convex couldn't authenticate the credential, for example
+ * because it is malformed, expired, or revoked.
+ *
+ * @category Errors
+ */
+export class Unauthorized extends Schema.TaggedError<
+  Unauthorized,
+  { readonly brand: unique symbol }
+>()("Unauthorized", response(401)) {}
+
+/**
+ * A 403 response: the credential is valid but doesn't permit the operation. The
+ * deployment API also returns it when a request has no credential.
+ *
+ * @category Errors
+ */
+export class Forbidden extends Schema.TaggedError<
+  Forbidden,
+  { readonly brand: unique symbol }
+>()("Forbidden", response(403)) {}
+
+/**
+ * A 404 response: the resource doesn't exist, or the credential can't see it.
+ *
+ * **Example** (Treating a missing project as absent)
+ *
+ * ```ts
+ * import { ManagementClient } from "@confect/platform";
+ * import * as Effect from "effect/Effect";
+ * import * as Option from "effect/Option";
+ *
+ * const findProject = (projectId: number) =>
+ *   Effect.gen(function* () {
+ *     const client = yield* ManagementClient.ManagementClient;
+ *     return yield* client.getProject(projectId).pipe(
+ *       Effect.map(Option.some),
+ *       Effect.catchTag("NotFound", () => Effect.succeedNone),
+ *     );
+ *   });
+ * ```
+ *
+ * @category Errors
+ */
+export class NotFound extends Schema.TaggedError<
+  NotFound,
+  { readonly brand: unique symbol }
+>()("NotFound", response(404)) {}
+
+/**
+ * A 408 response: Convex stopped waiting for the request to finish.
+ *
+ * @category Errors
+ */
+export class RequestTimeout extends Schema.TaggedError<
+  RequestTimeout,
+  { readonly brand: unique symbol }
+>()("RequestTimeout", response(408)) {}
+
+/**
+ * A 409 response: the request conflicts with the resource's current state, for
+ * example a name that is already taken.
+ *
+ * @category Errors
+ */
+export class Conflict extends Schema.TaggedError<
+  Conflict,
+  { readonly brand: unique symbol }
+>()("Conflict", response(409)) {}
+
+/**
+ * A 429 response: Convex is limiting the rate of the caller's requests.
+ *
+ * @category Errors
+ */
+export class TooManyRequests extends Schema.TaggedError<
+  TooManyRequests,
+  { readonly brand: unique symbol }
+>()("TooManyRequests", response(429)) {}
+
+/**
+ * A 500 response: Convex failed while handling the request.
+ *
+ * **Gotchas**
+ *
+ * The request may or may not have taken effect. Check the resource before
+ * repeating an operation that changes it.
+ *
+ * @category Errors
+ */
+export class InternalServerError extends Schema.TaggedError<
+  InternalServerError,
+  { readonly brand: unique symbol }
+>()("InternalServerError", response(500)) {}
+
+/**
+ * A 503 response: Convex is overloaded or temporarily unable to handle the
+ * request. It also reports a write that lost a concurrency conflict this way,
+ * so the request can be retried.
+ *
+ * @category Errors
+ */
+export class ServiceUnavailable extends Schema.TaggedError<
+  ServiceUnavailable,
+  { readonly brand: unique symbol }
+>()("ServiceUnavailable", response(503)) {}
+
+/**
+ * A non-success response whose status has no named error, such as a redirect or
+ * a 502 from a proxy in front of Convex. Inspect `status` to decide how to
+ * recover.
  *
  * **Details**
  *
  * The clients tell `fetch` not to follow redirects, so a redirect is reported
- * with its 3xx status. The response body is not read: the pinned Convex API
- * documents do not specify an error body format.
+ * with its 3xx status.
  *
  * @category Errors
  */
 export class HttpError extends Schema.TaggedError<
   HttpError,
   { readonly brand: unique symbol }
->()("HttpError", response) {}
+>()("HttpError", {
+  ...operation,
+  /**
+   * The HTTP status code of the response.
+   *
+   * @category Errors
+   */
+  status: Schema.Int,
+  ...body,
+}) {}
 
 /**
  * A response with a success status whose body does not match the operation's
@@ -126,8 +273,8 @@ export class InvalidTeamConfiguration extends Schema.TaggedError<
   InvalidTeamConfiguration,
   { readonly brand: unique symbol }
 >()("InvalidTeamConfiguration", {
+  ...response(400),
   operation: Schema.Literal("createTeam"),
-  status: Schema.Literal(400),
 }) {}
 
 /**
@@ -141,8 +288,8 @@ export class TeamCreationForbidden extends Schema.TaggedError<
   TeamCreationForbidden,
   { readonly brand: unique symbol }
 >()("TeamCreationForbidden", {
+  ...response(403),
   operation: Schema.Literal("createTeam"),
-  status: Schema.Literal(403),
 }) {}
 
 /**
@@ -155,9 +302,34 @@ export class TeamAccessTokenForbidden extends Schema.TaggedError<
   TeamAccessTokenForbidden,
   { readonly brand: unique symbol }
 >()("TeamAccessTokenForbidden", {
+  ...response(403),
   operation: Schema.Literal("createTeamAccessToken"),
-  status: Schema.Literal(403),
 }) {}
+
+/**
+ * A response with a non-success status, named by its status when Convex uses it
+ * deliberately and `HttpError` otherwise.
+ *
+ * **Details**
+ *
+ * When the response's `Content-Type` is JSON, the client reads the body before
+ * failing. If the body has Convex's `{ code, message }` shape, the error
+ * carries both fields; any other body is discarded. A body of another type is
+ * not read.
+ *
+ * @category Errors
+ */
+export type ErrorResponse =
+  | BadRequest
+  | Unauthorized
+  | Forbidden
+  | NotFound
+  | RequestTimeout
+  | Conflict
+  | TooManyRequests
+  | InternalServerError
+  | ServiceUnavailable
+  | HttpError;
 
 /**
  * Failures that any single request of a platform client can produce.
@@ -167,7 +339,7 @@ export class TeamAccessTokenForbidden extends Schema.TaggedError<
 export type RequestFailure =
   | InvalidRequest
   | TransportError
-  | HttpError
+  | ErrorResponse
   | InvalidResponse;
 
 /**

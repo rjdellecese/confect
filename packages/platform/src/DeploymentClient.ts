@@ -577,8 +577,7 @@ export interface Service {
    *
    * **Gotchas**
    *
-   * A sync that is unknown or no longer active fails with an `HttpError` whose
-   * `status` is 404.
+   * A sync that is unknown or no longer active fails with `NotFound`.
    *
    * @category Data sync
    *

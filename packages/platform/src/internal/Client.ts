@@ -1,9 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import * as String from "effect/String";
+import * as Str from "effect/String";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -53,7 +53,7 @@ export const normalizeBaseUrl = (value: string): string | undefined => {
   ) {
     return undefined;
   }
-  return url.origin + String.replace(/\/+$/, "")(url.pathname);
+  return url.origin + Str.replace(/\/+$/, "")(url.pathname);
 };
 
 /**
@@ -85,12 +85,71 @@ export const authorize = (
           }),
       }),
     ),
-    // Fail on the status alone. An error body has no documented format, and
-    // waiting for one would let a stalled response hold the operation open.
     HttpClient.filterStatusOk,
     // Closing the operation's scope aborts the request, which releases a
     // response body nothing read.
     HttpClient.withScope,
+  );
+
+const ErrorBody = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+});
+
+/**
+ * Names a non-success response by its status, keeping Convex's error code and
+ * message when the body had them.
+ *
+ * @internal
+ */
+export const errorResponse = (
+  operation: string,
+  status: number,
+  body?: typeof ErrorBody.Type,
+): PlatformError.ErrorResponse => {
+  const fields = { operation, ...body };
+  switch (status) {
+    case 400:
+      return PlatformError.BadRequest.make({ ...fields, status });
+    case 401:
+      return PlatformError.Unauthorized.make({ ...fields, status });
+    case 403:
+      return PlatformError.Forbidden.make({ ...fields, status });
+    case 404:
+      return PlatformError.NotFound.make({ ...fields, status });
+    case 408:
+      return PlatformError.RequestTimeout.make({ ...fields, status });
+    case 409:
+      return PlatformError.Conflict.make({ ...fields, status });
+    case 429:
+      return PlatformError.TooManyRequests.make({ ...fields, status });
+    case 500:
+      return PlatformError.InternalServerError.make({ ...fields, status });
+    case 503:
+      return PlatformError.ServiceUnavailable.make({ ...fields, status });
+    default:
+      return PlatformError.HttpError.make({ ...fields, status });
+  }
+};
+
+// Only a JSON body is read: Convex sends its errors as JSON, and a body of
+// another type, such as a proxy's, could otherwise hold the operation open.
+const rejected = (
+  operation: string,
+  response: HttpClientResponse.HttpClientResponse,
+) =>
+  (Str.startsWith("application/json")(response.headers["content-type"] ?? "")
+    ? response.json.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(ErrorBody)),
+        Effect.option,
+      )
+    : Effect.succeedNone
+  ).pipe(
+    Effect.flatMap((body) =>
+      Effect.fail(
+        errorResponse(operation, response.status, Option.getOrUndefined(body)),
+      ),
+    ),
   );
 
 /**
@@ -98,33 +157,27 @@ export const authorize = (
  */
 export const toFailure =
   (operation: string) =>
-  (error: Failure): PlatformError.RequestFailure => {
+  (error: Failure): Effect.Effect<never, PlatformError.RequestFailure> => {
     if (error._tag === "InvalidRequest") {
-      return error;
+      return Effect.fail(error);
     }
     if (error._tag === "SchemaError") {
-      return PlatformError.InvalidResponse.make({ operation });
+      return Effect.fail(PlatformError.InvalidResponse.make({ operation }));
     }
     if (error._tag !== "HttpClientError") {
-      return PlatformError.HttpError.make({
-        operation,
-        status: error.response.status,
-      });
+      return rejected(operation, error.response);
     }
     switch (error.reason._tag) {
       case "TransportError":
-        return PlatformError.TransportError.make({ operation });
+        return Effect.fail(PlatformError.TransportError.make({ operation }));
       case "StatusCodeError":
-        return PlatformError.HttpError.make({
-          operation,
-          status: error.reason.response.status,
-        });
+        return rejected(operation, error.reason.response);
       case "DecodeError":
       case "EmptyBodyError":
-        return PlatformError.InvalidResponse.make({ operation });
+        return Effect.fail(PlatformError.InvalidResponse.make({ operation }));
       case "EncodeError":
       case "InvalidUrlError":
-        return PlatformError.InvalidRequest.make({ operation });
+        return Effect.fail(PlatformError.InvalidRequest.make({ operation }));
     }
   };
 
@@ -147,7 +200,7 @@ export const make = <Api>(
       try: () => send(api),
       catch: () => PlatformError.InvalidRequest.make({ operation }),
     }).pipe(
-      Effect.flatMap(Effect.mapError(toFailure(operation))),
+      Effect.flatMap(Effect.catch(toFailure(operation))),
       Effect.scoped,
       // `fetch` follows redirects itself, and a redirect can lead to another host.
       // Report it by its 3xx status in place of following it.
@@ -165,34 +218,38 @@ export const make = <Api>(
   };
 };
 
+const bodyOf = (error: PlatformError.ErrorResponse) =>
+  error.code === undefined ? {} : { code: error.code, message: error.message };
+
 /**
  * @internal
  */
 export const forCreateTeam = (error: PlatformError.RequestFailure) => {
-  if (error._tag !== "HttpError") {
-    return error;
+  switch (error._tag) {
+    case "BadRequest":
+      return PlatformError.InvalidTeamConfiguration.make({
+        ...bodyOf(error),
+        operation: "createTeam",
+        status: 400,
+      });
+    case "Forbidden":
+      return PlatformError.TeamCreationForbidden.make({
+        ...bodyOf(error),
+        operation: "createTeam",
+        status: 403,
+      });
+    default:
+      return error;
   }
-  if (error.status === 400) {
-    return PlatformError.InvalidTeamConfiguration.make({
-      operation: "createTeam",
-      status: 400,
-    });
-  }
-  if (error.status === 403) {
-    return PlatformError.TeamCreationForbidden.make({
-      operation: "createTeam",
-      status: 403,
-    });
-  }
-  return error;
 };
 
 /**
  * @internal
  */
 export const forCreateTeamAccessToken = (error: PlatformError.RequestFailure) =>
-  error._tag === "HttpError" && error.status === 403
+  error._tag === "Forbidden"
     ? PlatformError.TeamAccessTokenForbidden.make({
+        ...bodyOf(error),
         operation: "createTeamAccessToken",
         status: 403,
       })

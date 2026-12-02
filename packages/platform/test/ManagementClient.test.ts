@@ -110,13 +110,13 @@ it.effect.each([
   {
     name: "empty 404",
     fetch: () => Promise.resolve(new Response(null, { status: 404 })),
-    failure: PlatformError.HttpError,
+    failure: PlatformError.NotFound,
     status: 404,
   },
   {
     name: "non-JSON 429",
     fetch: () => Promise.resolve(new Response(privateDetail, { status: 429 })),
-    failure: PlatformError.HttpError,
+    failure: PlatformError.TooManyRequests,
     status: 429,
   },
   {
@@ -131,7 +131,7 @@ it.effect.each([
           { status: 503 },
         ),
       ),
-    failure: PlatformError.HttpError,
+    failure: PlatformError.ServiceUnavailable,
     status: 503,
   },
   {
@@ -516,6 +516,75 @@ it.effect(
     }),
 );
 
+it.effect.each([
+  { status: 400, failure: PlatformError.BadRequest },
+  { status: 401, failure: PlatformError.Unauthorized },
+  { status: 403, failure: PlatformError.Forbidden },
+  { status: 404, failure: PlatformError.NotFound },
+  { status: 408, failure: PlatformError.RequestTimeout },
+  { status: 409, failure: PlatformError.Conflict },
+  { status: 429, failure: PlatformError.TooManyRequests },
+  { status: 500, failure: PlatformError.InternalServerError },
+  { status: 503, failure: PlatformError.ServiceUnavailable },
+  { status: 502, failure: PlatformError.HttpError },
+] as const)(
+  "names a $status response and keeps Convex's error code and message",
+  ({ status, failure }) =>
+    Effect.gen(function* () {
+      const client = yield* connect(() =>
+        Promise.resolve(
+          Response.json(
+            { code: "ExampleCode", message: "Example explanation" },
+            { status },
+          ),
+        ),
+      );
+      const error = yield* client.getProject(1).pipe(Effect.flip);
+      expect(error).toBeInstanceOf(failure);
+      expect(error).toMatchObject({
+        operation: "getProject",
+        status,
+        code: "ExampleCode",
+      });
+      expect(error.message).toBe("Example explanation");
+    }),
+);
+
+it.effect("keeps no details from a JSON error body of another shape", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(() =>
+      Promise.resolve(Response.json({ error: privateDetail }, { status: 404 })),
+    );
+    const error = yield* client.getProject(1).pipe(Effect.flip);
+    expect(error._tag).toBe("NotFound");
+    expect(error).not.toHaveProperty("code");
+    expect(error.message).toBe("");
+    const json = yield* Schema.encodeEffect(
+      Schema.fromJsonString(Schema.Unknown),
+    )(error);
+    expect(json).not.toContain(privateDetail);
+  }),
+);
+
+it.effect("keeps Convex's code and message on documented creation errors", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(() =>
+      Promise.resolve(
+        Response.json(
+          { code: "ExampleCode", message: "Example explanation" },
+          { status: 400 },
+        ),
+      ),
+    );
+    const error = yield* client
+      .createTeam({ name: "team", defaultRegion: "aws-us-east-1" })
+      .pipe(Effect.flip);
+    expect(error).toBeInstanceOf(PlatformError.InvalidTeamConfiguration);
+    expect(error).toMatchObject({ status: 400, code: "ExampleCode" });
+    expect(error.message).toBe("Example explanation");
+  }),
+);
+
 it.effect.each([400, 403, 500])(
   "classifies documented creation errors only on their own operations (%i)",
   (status) =>
@@ -534,7 +603,7 @@ it.effect.each([400, 403, 500])(
             ? "InvalidTeamConfiguration"
             : status === 403
               ? "TeamCreationForbidden"
-              : "HttpError",
+              : "InternalServerError",
       });
       const accessToken = yield* client
         .createTeamAccessToken(17)
@@ -542,7 +611,12 @@ it.effect.each([400, 403, 500])(
       expect(accessToken).toMatchObject({
         operation: "createTeamAccessToken",
         status,
-        _tag: status === 403 ? "TeamAccessTokenForbidden" : "HttpError",
+        _tag:
+          status === 400
+            ? "BadRequest"
+            : status === 403
+              ? "TeamAccessTokenForbidden"
+              : "InternalServerError",
       });
       const projectError = yield* client
         .createProject(17, { projectName: "project" })
@@ -550,7 +624,11 @@ it.effect.each([400, 403, 500])(
       expect(projectError).toMatchObject({
         operation: "createProject",
         status,
-        _tag: "HttpError",
+        _tag: {
+          400: "BadRequest",
+          403: "Forbidden",
+          500: "InternalServerError",
+        }[status],
       });
     }),
 );
