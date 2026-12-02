@@ -427,24 +427,23 @@ it.effect(
       );
       const client = yield* connect(fetch);
       const value = Redacted.make(privateDetail);
-      const changes = [
-        { name: "SECRET", deploymentType: "prod", value },
-        { name: "PLAIN", deploymentType: "dev", value: "" },
-        { name: "OMIT", deploymentType: "preview" },
-        { name: "DELETE", deploymentType: "custom", value: null },
-      ] as const;
-      yield* client.updateDefaultEnvironmentVariables(7, { changes });
+      const changes = {
+        SECRET: { prod: value },
+        PLAIN: { dev: "" },
+        DELETE: { custom: null, preview: null },
+      };
+      yield* client.updateDefaultEnvironmentVariables(7, changes);
       const [[request]] = fetch.mock.calls;
       const body: unknown = yield* Effect.promise(() => request.json());
       expect(body).toEqual({
         changes: [
-          { ...changes[0], value: privateDetail },
-          changes[1],
-          changes[2],
-          changes[3],
+          { name: "SECRET", deploymentType: "prod", value: privateDetail },
+          { name: "PLAIN", deploymentType: "dev", value: "" },
+          { name: "DELETE", deploymentType: "preview", value: null },
+          { name: "DELETE", deploymentType: "custom", value: null },
         ],
       });
-      expect(changes[0].value).toBe(value);
+      expect(changes.SECRET.prod).toBe(value);
     }),
 );
 
@@ -741,6 +740,53 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
     projectName: "project",
     // @ts-expect-error Provisioning accepts only deployment types known to the SDK.
     deploymentType: "other",
+  });
+  void client.createProject(17, {
+    projectName: "project",
+    deploymentType: "prod",
+    deploymentRegion: "aws-eu-west-1",
+  });
+  void client.createProject(17, {
+    projectName: "project",
+    // @ts-expect-error Creating a project provisions only a dev or prod deployment.
+    deploymentType: "preview",
+  });
+  // @ts-expect-error A region applies only to a deployment that is provisioned.
+  void client.createProject(17, {
+    projectName: "project",
+    deploymentRegion: "aws-eu-west-1",
+  });
+  // @ts-expect-error A project name cannot be unset.
+  void client.updateProject(7, { name: null });
+  void client.updateDeployment("example", { expiresAt: null });
+  // @ts-expect-error A deployment's reference cannot be unset.
+  void client.updateDeployment("example", { reference: null });
+  void client.getProjectDeployment(7, { defaultProd: true });
+  // @ts-expect-error A deployment is selected by one reference or default.
+  void client.getProjectDeployment(7);
+  // @ts-expect-error A deployment is selected by one reference or default.
+  void client.getProjectDeployment(7, { reference: "a", defaultProd: true });
+  void client.getProjectDeploymentBySlug("team", "project", {
+    // @ts-expect-error A default is selected with true.
+    defaultDev: false,
+  });
+  void client.listTeamDeployments(17, {
+    sortBy: "lastDeployTime",
+    sortOrder: "desc",
+    deploymentType: "prod",
+  });
+  // @ts-expect-error Convex sorts only in ascending or descending order.
+  void client.listTeamDeployments(17, { sortOrder: "up" });
+  void client.mintAiGatewayJwt("example", {
+    attribution: { functionName: "chat:send", functionType: "action" },
+  });
+  void client.mintAiGatewayJwt("example", {
+    // @ts-expect-error A function name needs its function type.
+    attribution: { functionName: "chat:send" },
+  });
+  void client.mintAiGatewayJwt("example", {
+    // @ts-expect-error A component path needs the function it contains.
+    attribution: { componentPath: "agent" },
   });
   expectTypeOf(client).not.toHaveProperty("getDeploymentInfo");
   expectTypeOf(client).not.toHaveProperty("request");

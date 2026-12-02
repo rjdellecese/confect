@@ -236,6 +236,36 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
   );
   // @ts-expect-error Deployment audit queries must include their starting timestamp.
   void client.listAuditLogEvents({ limit: 4 });
+  // @ts-expect-error A change states whether it sets or deletes the variable.
+  void client.updateEnvironmentVariables({ LOST: undefined });
+  const webhook = {
+    logStreamType: "webhook",
+    url: "https://logs.example.test",
+    format: "json",
+  } as const;
+  void client.createLogStream({
+    ...webhook,
+    topics: ["console", "function_execution"],
+  });
+  // @ts-expect-error A log stream delivers at least one topic.
+  void client.createLogStream({ ...webhook, topics: [] });
+  // @ts-expect-error Verification events cannot be subscribed to.
+  void client.createLogStream({ ...webhook, topics: ["verification"] });
+  void client.updateLogStream("datadog", {
+    logStreamType: "datadog",
+    service: null,
+    topics: null,
+  });
+  void client.updateLogStream("datadog", {
+    logStreamType: "datadog",
+    // @ts-expect-error Convex keeps a required field it receives as null.
+    ddApiKey: null,
+  });
+  void client.updateLogStream("s3", {
+    logStreamType: "s3Export",
+    // @ts-expect-error Convex keeps the selection it receives as null.
+    selection: null,
+  });
   expectTypeOf(client.listActiveSyncs()).toEqualTypeOf<
     Effect.Effect<DeploymentClient.ActiveSyncsPage, RequestFailure>
   >();
@@ -266,13 +296,12 @@ it.effect(
       const serialized = yield* Schema.encodeEffect(Json)(environmentVariables);
       expect(serialized).not.toContain("test-secret");
 
-      const changes = [
-        { name: "SECRET", value: environmentVariables.TOKEN },
-        { name: "EMPTY", value: "" },
-        { name: "DELETE" },
-        { name: "DELETE_TOO", value: null },
-      ] as const;
-      yield* client.updateEnvironmentVariables({ changes });
+      const changes = {
+        SECRET: environmentVariables.TOKEN,
+        EMPTY: "",
+        DELETE: null,
+      };
+      yield* client.updateEnvironmentVariables(changes);
       const [, [write]] = fetch.mock.calls;
       expect(new URL(write.url).pathname).toBe(
         "/api/v1/update_environment_variables",
@@ -282,14 +311,13 @@ it.effect(
         changes: [
           { name: "SECRET", value: "test-secret" },
           { name: "EMPTY", value: "" },
-          { name: "DELETE" },
-          { name: "DELETE_TOO", value: null },
+          { name: "DELETE", value: null },
         ],
       });
-      expect(Redacted.isRedacted(changes[0].value)).toBe(true);
+      expect(Redacted.isRedacted(changes.SECRET)).toBe(true);
       const forgotten = Redacted.make("forgotten");
       const writeForgotten = client.updateEnvironmentVariables({
-        changes: [{ name: "LOST", value: forgotten }],
+        LOST: forgotten,
       });
       Redacted.wipeUnsafe(forgotten);
       const failure = yield* Effect.flip(writeForgotten);
@@ -529,7 +557,7 @@ it.effect(
       yield* client.updateLogStream("s3", {
         logStreamType: "s3Export",
         secretAccessKey: Redacted.make("secret-key"),
-        accessKeyId: null,
+        prefix: null,
         selection,
       });
       const createRequest = fetch.mock.calls[2][0];
@@ -548,7 +576,7 @@ it.effect(
       expect(updateBody).toEqual({
         logStreamType: "s3Export",
         secretAccessKey: "secret-key",
-        accessKeyId: null,
+        prefix: null,
         selection: wireSelection,
       });
     }),
@@ -816,7 +844,7 @@ it.effect(
       expect(fetch).toHaveBeenCalledTimes(1);
       for (const input of [
         { logStreamType: "s3Export" },
-        { logStreamType: "s3Export", selection: null },
+        { logStreamType: "s3Export", prefix: null },
       ] as const) {
         yield* client.updateLogStream("s3", input);
         const [request] = fetch.mock.lastCall ?? expect.unreachable();

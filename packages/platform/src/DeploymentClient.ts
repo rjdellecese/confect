@@ -119,22 +119,35 @@ const decodeActiveSyncs = SyncResponse.decode(
 );
 
 /**
- * Changes that `updateEnvironmentVariables` applies in one request.
+ * Changes that `updateEnvironmentVariables` applies in one request, keyed by
+ * variable name. A string or `Redacted` value sets the variable, including to
+ * the empty string, and `null` deletes it.
  *
  * @category Models
  */
-export interface UpdateEnvironmentVariablesInput {
-  /**
-   * The variables to change. A string or `Redacted` `value` sets the variable,
-   * including to the empty string; `null` or an omitted `value` deletes it.
-   *
-   * @category Models
-   */
-  readonly changes: ReadonlyArray<
-    WithSecretFields<Api.UpdateEnvVarRequest, "value">
-  >;
-}
+export type UpdateEnvironmentVariablesInput = Readonly<
+  Record<string, string | Secret | null>
+>;
 
+type LogStreamTopics = Array.NonEmptyReadonlyArray<
+  Exclude<Api.LogTopic, "verification" | "exception">
+>;
+type WithTopics<T> = {
+  [K in keyof T]: K extends "topics" ? LogStreamTopics | null : T[K];
+};
+type ClearableLogStreamField =
+  | "service"
+  | "topics"
+  | "ingestUrl"
+  | "tags"
+  | "host"
+  | "serviceName"
+  | "prefix";
+type WithoutKeepingNull<T> = {
+  [K in keyof T]: K extends ClearableLogStreamField
+    ? T[K]
+    : Exclude<T[K], null>;
+};
 type LogStreamCredential =
   | "apiKey"
   | "ddApiKey"
@@ -150,21 +163,34 @@ type LogStreamCredential =
  * webhook `url` accept a plain string or a `Redacted` value, and an `s3Export`
  * stream accepts a {@link Selection}.
  *
+ * **Details**
+ *
+ * `topics` lists the topics the stream delivers and cannot be empty. Omit it,
+ * or pass `null`, to deliver every topic, including topics Convex adds later.
+ * The `verification` and `exception` topics cannot be subscribed to.
+ *
  * @category Models
  */
 export type CreateLogStreamInput = WithSecretFields<
-  WithSelection<Api.CreateLogStreamArgs>,
+  WithSelection<WithTopics<Api.CreateLogStreamArgs>>,
   LogStreamCredential
 >;
 /**
- * Changes to an existing log stream, discriminated by `logStreamType`. Omit a
- * field to keep its current value and pass `null` to unset it. Credential and
- * destination fields accept a plain string or a `Redacted` value.
+ * Changes to an existing log stream, discriminated by `logStreamType`, which
+ * must match the stream's type. Omit a field to keep its current value.
+ * Credential and destination fields accept a plain string or a `Redacted`
+ * value.
+ *
+ * **Details**
+ *
+ * Only optional settings accept `null`, which unsets them: `service`,
+ * `ingestUrl`, `tags`, `host`, `serviceName`, and `prefix`. A `null` `topics`
+ * subscribes the stream to every topic, including topics Convex adds later.
  *
  * @category Models
  */
 export type UpdateLogStreamInput = WithSecretFields<
-  WithSelection<Api.UpdateLogStreamArgs>,
+  WithSelection<WithTopics<WithoutKeepingNull<Api.UpdateLogStreamArgs>>>,
   LogStreamCredential
 >;
 
@@ -249,7 +275,7 @@ function logStreamBody(
 function logStreamBody(
   input: CreateLogStreamInput | UpdateLogStreamInput,
   operation: string,
-) {
+): Api.CreateLogStreamArgs | Api.UpdateLogStreamArgs {
   if (input.logStreamType !== "s3Export") {
     if (
       "selection" in input &&
@@ -311,11 +337,11 @@ export interface Service {
    *
    * @category Environment variables
    *
-   * @param input - The changes to apply. `Redacted` values are revealed only
-   *   when the Effect runs.
+   * @param changes - The variables to set or delete. `Redacted` values are
+   *   revealed only when the Effect runs.
    */
   readonly updateEnvironmentVariables: (
-    input: UpdateEnvironmentVariablesInput,
+    changes: UpdateEnvironmentVariablesInput,
   ) => Operation<void>;
   /**
    * Lists one page of the deployment's audit log events at or after
@@ -470,7 +496,7 @@ export interface Service {
    * @category Log streams
    *
    * @param id - The log stream's `id`.
-   * @param input - The fields to change; pass `null` to unset a field.
+   * @param input - The fields to change.
    */
   readonly updateLogStream: (
     id: string,
@@ -664,12 +690,16 @@ export const make = (
           ),
         })),
       ),
-      updateEnvironmentVariables: (input) =>
+      updateEnvironmentVariables: (changes) =>
         request("updateEnvironmentVariables", (api) =>
           api.updateEnvironmentVariables({
             payload: {
-              changes: Array.map(input.changes, (change) =>
-                Struct.map(change, reveal),
+              changes: Array.map(
+                Record.toEntries(changes),
+                ([name, value]) => ({
+                  name,
+                  value: reveal(value),
+                }),
               ),
             },
           }),

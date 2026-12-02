@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import type * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
@@ -93,23 +94,158 @@ export type CreateDeploymentInput = Omit<
     | { readonly type: "dev" | "prod"; readonly isDefault?: boolean | null }
   );
 
+type WithoutNull<T, Keys extends keyof T> = {
+  [K in keyof T]: K extends Keys ? Exclude<T[K], null> : T[K];
+};
+
 /**
- * Changes that `updateDefaultEnvironmentVariables` applies in one request.
+ * Input for `createProject`: the `projectName`, and a `deploymentType` of
+ * `"dev"` or `"prod"` to also provision that deployment, optionally with its
+ * `deploymentClass` and `deploymentRegion`.
  *
  * @category Models
  */
-export interface UpdateDefaultEnvironmentVariablesInput {
+export type CreateProjectInput = Pick<
+  Api.PlatformCreateProjectArgs,
+  "projectName"
+> &
+  (
+    | {
+        readonly deploymentType?: never;
+        readonly deploymentClass?: never;
+        readonly deploymentRegion?: never;
+      }
+    | (Omit<Api.PlatformCreateProjectArgs, "projectName" | "deploymentType"> & {
+        readonly deploymentType: "dev" | "prod";
+      })
+  );
+
+/**
+ * Input for `updateProject`: a new `name`, `slug`, or both. Omit a field to
+ * keep its current value.
+ *
+ * @category Models
+ */
+export type UpdateProjectInput = WithoutNull<
+  Api.PlatformUpdateProjectArgs,
+  "name" | "slug"
+>;
+
+/**
+ * Selects one deployment of a project for `getProjectDeployment` and
+ * `getProjectDeploymentBySlug`: by its `reference`, as the project's default
+ * production deployment with `defaultProd: true`, or as the calling member's
+ * default development deployment with `defaultDev: true`.
+ *
+ * @category Models
+ */
+export type ProjectDeploymentQuery =
+  | {
+      readonly reference: string;
+      readonly defaultProd?: never;
+      readonly defaultDev?: never;
+    }
+  | {
+      readonly defaultProd: true;
+      readonly reference?: never;
+      readonly defaultDev?: never;
+    }
+  | {
+      readonly defaultDev: true;
+      readonly reference?: never;
+      readonly defaultProd?: never;
+    };
+
+/**
+ * Changes for `updateDeployment`. Omit a field to keep its current value.
+ * `dashboardEditConfirmation` and `sendLogsToClient` accept `null` to restore
+ * the deployment type's default, and `expiresAt` accepts `null` to clear the
+ * expiration.
+ *
+ * @category Models
+ */
+export type UpdateDeploymentInput = WithoutNull<
+  Api.PlatformUpdateDeploymentArgs,
+  "reference" | "class" | "isDefault" | "deploymentType"
+>;
+
+/**
+ * Query for `listTeamDeployments` and `streamTeamDeployments`: an optional page
+ * size `limit` and `cursor`, a sort order, and filters.
+ *
+ * @category Models
+ */
+export type TeamDeploymentsQuery = Omit<
+  Api.ListDeploymentsForTeamParams,
+  "sortBy" | "sortOrder" | "deploymentType"
+> & {
+  readonly sortBy?: "createTime" | "lastDeployTime" | "reference";
+  readonly sortOrder?: "asc" | "desc";
+  readonly deploymentType?: Api.DeploymentType;
+};
+
+/**
+ * Input for `mintAiGatewayJwt`.
+ *
+ * @category Models
+ */
+export interface MintAiGatewayJwtInput {
   /**
-   * The default variables to change, each identified by its `name` and
-   * `deploymentType`. A string or `Redacted` `value` sets the variable; `null`
-   * deletes it if it exists.
+   * Claims that identify the function the token is minted for. Pass `{}` when
+   * the caller is unknown. Otherwise `functionName` and `functionType` go
+   * together, with a `componentPath` for a function outside the root
+   * component.
    *
    * @category Models
    */
-  readonly changes: ReadonlyArray<
-    SecretInput<Api.DefaultEnvironmentVariableChangeArgs, "value">
-  >;
+  readonly attribution:
+    | {
+        readonly componentPath?: never;
+        readonly functionName?: never;
+        readonly functionType?: never;
+      }
+    | {
+        readonly componentPath?: string | null;
+        readonly functionName: string;
+        readonly functionType: string;
+      };
 }
+
+/**
+ * Changes that `updateDefaultEnvironmentVariables` applies in one request,
+ * keyed by variable name and then by deployment type. A string or `Redacted`
+ * value sets the default for that deployment type, and `null` deletes it if it
+ * exists.
+ *
+ * **Example** (Setting and deleting defaults per deployment type)
+ *
+ * ```ts
+ * import type { ManagementClient } from "@confect/platform";
+ * import * as Redacted from "effect/Redacted";
+ *
+ * const changes = {
+ *   API_URL: {
+ *     prod: "https://api.example.com",
+ *     dev: "http://localhost:3000",
+ *   },
+ *   API_KEY: { prod: Redacted.make("secret") },
+ *   LEGACY_FLAG: { prod: null, dev: null },
+ * } satisfies ManagementClient.UpdateDefaultEnvironmentVariablesInput;
+ * ```
+ *
+ * @category Models
+ */
+export type UpdateDefaultEnvironmentVariablesInput = Readonly<
+  Record<
+    string,
+    {
+      readonly [Type in Api.DeploymentType]?:
+        | string
+        | Redacted.Redacted<string>
+        | null;
+    }
+  >
+>;
 
 /**
  * Metadata of a deploy key as listed by `listDeployKeys` and
@@ -159,14 +295,14 @@ export interface Service {
    *
    * @param teamId - The team that owns the project.
    * @param body - The `projectName`, and a `deploymentType` with optional class
-   *   and region to also create a deployment.
+   *   and region to also create that deployment.
    *
    * @returns An Effect of the project's `id` and `slug`. `deploymentName` and
    *   `deploymentUrl` are present only when a deployment was requested.
    */
   readonly createProject: (
     teamId: number,
-    body: Api.PlatformCreateProjectArgs,
+    body: CreateProjectInput,
   ) => ResponseEffect<Api.PlatformCreateProjectResponse>;
   /**
    * Reads a project by its ID.
@@ -190,7 +326,7 @@ export interface Service {
    */
   readonly updateProject: (
     projectId: number,
-    body: Api.PlatformUpdateProjectArgs,
+    body: UpdateProjectInput,
   ) => ResponseEffect<Api.ProjectResponse>;
   /**
    * Lists one page of a team's projects, ordered by descending project ID.
@@ -254,7 +390,7 @@ export interface Service {
    */
   readonly getProjectDeployment: (
     projectId: number,
-    query?: Api.GetDeploymentInProjectByProjectIdParams,
+    query: ProjectDeploymentQuery,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
    * Reads one deployment of a project identified by team and project slug,
@@ -270,7 +406,7 @@ export interface Service {
   readonly getProjectDeploymentBySlug: (
     teamIdOrSlug: string,
     projectSlug: string,
-    query?: Api.GetDeploymentInProjectByProjectSlugParams,
+    query: ProjectDeploymentQuery,
   ) => ResponseEffect<Api.PlatformDeploymentResponse>;
   /**
    * Deletes a project.
@@ -348,12 +484,11 @@ export interface Service {
    * @category Deployments
    *
    * @param name - The deployment's name.
-   * @param body - The fields to change. Several accept `null` to restore their
-   *   default.
+   * @param body - The fields to change.
    */
   readonly updateDeployment: (
     name: string,
-    body: Api.PlatformUpdateDeploymentArgs,
+    body: UpdateDeploymentInput,
   ) => ResponseEffect<void>;
   /**
    * Moves a deployment to another project in the same team.
@@ -410,7 +545,7 @@ export interface Service {
    */
   readonly listTeamDeployments: (
     teamId: number,
-    query?: Api.ListDeploymentsForTeamParams,
+    query?: TeamDeploymentsQuery,
   ) => ResponseEffect<Api.PaginatedDeploymentsResponse>;
   /**
    * Streams a team's deployments across pages, requesting each page only when
@@ -429,7 +564,7 @@ export interface Service {
    */
   readonly streamTeamDeployments: (
     teamId: number,
-    query?: Api.ListDeploymentsForTeamParams,
+    query?: TeamDeploymentsQuery,
   ) => ItemStream<Api.PlatformDeploymentResponse>;
   /**
    * Lists a team's local deployments.
@@ -453,7 +588,7 @@ export interface Service {
    */
   readonly mintAiGatewayJwt: (
     name: string,
-    body: Api.MintLocalAiGatewayJwtArgs,
+    body: MintAiGatewayJwtInput,
   ) => ResponseEffect<WithSecret<Api.MintLocalAiGatewayJwtResponse, "token">>;
   /**
    * Creates a deploy key that the Convex CLI or a `DeploymentClient` can use
@@ -834,12 +969,12 @@ export interface Service {
    * @category Environment variables
    *
    * @param projectId - The project's ID.
-   * @param body - The changes to apply. `Redacted` values are revealed only
-   *   when the Effect runs.
+   * @param changes - The defaults to set or delete. `Redacted` values are
+   *   revealed only when the Effect runs.
    */
   readonly updateDefaultEnvironmentVariables: (
     projectId: number,
-    body: UpdateDefaultEnvironmentVariablesInput,
+    changes: UpdateDefaultEnvironmentVariablesInput,
   ) => ResponseEffect<void>;
   /**
    * Creates a custom role for a team.
@@ -1264,14 +1399,28 @@ export const make = (
             pagination,
           })),
         ),
-      updateDefaultEnvironmentVariables: (projectId, body) =>
+      updateDefaultEnvironmentVariables: (projectId, changes) =>
         request("updateDefaultEnvironmentVariables", (api) =>
           api.updateDefaultEnvironmentVariables(String(projectId), {
             payload: {
-              changes: Array.map(body.changes, ({ value, ...change }) =>
-                value === undefined
-                  ? change
-                  : { ...change, value: value === null ? null : reveal(value) },
+              changes: Array.flatMap(
+                Record.toEntries(changes),
+                ([name, values]) =>
+                  Array.flatMap(
+                    Api.DeploymentType.literals,
+                    (deploymentType) => {
+                      const value = values[deploymentType];
+                      return value === undefined
+                        ? []
+                        : [
+                            {
+                              name,
+                              deploymentType,
+                              value: value === null ? null : reveal(value),
+                            },
+                          ];
+                    },
+                  ),
               ),
             },
           }),
