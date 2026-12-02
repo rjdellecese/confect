@@ -1112,17 +1112,14 @@ const streamItems = <Q extends { cursor?: string | null }, A, E>(
  * **Example** (Listing the first page of a team's projects)
  *
  * ```ts
- * import { ManagementClient, PlatformId } from "@confect/platform";
+ * import { ManagementClient, TeamId } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
  * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
  * const firstPage = Effect.gen(function* () {
  *   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
- *   const teamId = yield* Config.schema(
- *     PlatformId.TeamId,
- *     "CONVEX_TEAM_ID",
- *   );
+ *   const teamId = yield* Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID");
  *   const client = yield* ManagementClient.make(token);
  *   const page = yield* client.listProjects(teamId, { limit: 20 });
  *   return page.items;
@@ -1477,14 +1474,14 @@ export class ManagementClient extends Context.Service<
  * **Example** (Collecting project names through the service)
  *
  * ```ts
- * import { ManagementClient, PlatformId } from "@confect/platform";
+ * import { ManagementClient, TeamId } from "@confect/platform";
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
  * import * as Layer from "effect/Layer";
  * import * as Stream from "effect/Stream";
  * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
- * const firstTenNames = (teamId: PlatformId.TeamId) =>
+ * const firstTenNames = (teamId: TeamId.TeamId) =>
  *   Effect.gen(function* () {
  *     const client = yield* ManagementClient.ManagementClient;
  *     return yield* client.streamProjects(teamId).pipe(
@@ -1496,10 +1493,7 @@ export class ManagementClient extends Context.Service<
  *
  * const program = Effect.gen(function* () {
  *   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
- *   const teamId = yield* Config.schema(
- *     PlatformId.TeamId,
- *     "CONVEX_TEAM_ID",
- *   );
+ *   const teamId = yield* Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID");
  *   return yield* firstTenNames(teamId).pipe(
  *     Effect.provide(
  *       ManagementClient.layer(token).pipe(
