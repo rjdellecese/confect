@@ -247,6 +247,8 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
   );
   // @ts-expect-error Deployment audit queries must include their starting timestamp.
   void client.listAuditLogEvents({ limit: 4 });
+  // @ts-expect-error A query string can't carry null, so the first page omits its cursor.
+  void client.listAuditLogEvents({ from: 1, cursor: null });
   // @ts-expect-error A change states whether it sets or deletes the variable.
   void client.updateEnvironmentVariables({ LOST: undefined });
   const webhook = {

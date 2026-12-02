@@ -530,6 +530,76 @@ export const acceptAnySuccess = (
     (paths) => ({ ...document, paths }),
   );
 
+const NullSchema = Schema.Struct({ type: Schema.Literal("null") });
+const TypeList = open({ type: Schema.Array(Schema.String) });
+const Choices = open({ oneOf: Schema.Array(Schema.Json) });
+const QueryParameter = open({
+  in: Schema.Literal("query"),
+  schema: Schema.Json,
+});
+
+const withoutNullType = ({
+  type,
+  ...rest
+}: typeof TypeList.Type): Schema.Json => {
+  const types = Array.filter(type, (name) => name !== "null");
+  const [only, ...others] = types;
+  return {
+    ...rest,
+    type: only !== undefined && others.length === 0 ? only : types,
+  };
+};
+
+const withoutNullChoice = ({
+  oneOf,
+  ...rest
+}: typeof Choices.Type): Schema.Json => {
+  const choices = Array.filter(
+    oneOf,
+    (choice) => !Schema.is(NullSchema)(choice),
+  );
+  const [only, ...others] = choices;
+  return only !== undefined && others.length === 0 && isJsonObject(only)
+    ? Record.union(rest, only, (_, choice) => choice)
+    : { ...rest, oneOf: choices };
+};
+
+const nonNull = (schema: Schema.Json): Schema.Json => {
+  if (Schema.is(TypeList)(schema)) {
+    return withoutNullType(schema);
+  }
+  return Schema.is(Choices)(schema) ? withoutNullChoice(schema) : schema;
+};
+
+const nonNullQuery = (parameter: typeof QueryParameter.Type): Schema.Json => ({
+  ...parameter,
+  schema: nonNull(parameter.schema),
+});
+
+const omitNull = (parameter: Schema.Json): Schema.Json =>
+  Schema.is(QueryParameter)(parameter) ? nonNullQuery(parameter) : parameter;
+
+/**
+ * Removes `null` from each query parameter's schema. Convex's documents mark
+ * some optional query parameters as nullable, but a query string can only omit
+ * a parameter: a `null` value would be sent as the string `"null"`.
+ *
+ * @internal
+ */
+export const omitNullQueryValues = (document: Document): Document => ({
+  ...document,
+  paths: Record.map(document.paths, (item) =>
+    Record.map(item, (operation) =>
+      operation.parameters !== undefined && isJsonArray(operation.parameters)
+        ? {
+            ...operation,
+            parameters: Array.map(operation.parameters, omitNull),
+          }
+        : operation,
+    ),
+  ),
+});
+
 /**
  * Replaces each `allOf` with one object schema holding the properties of all
  * its parts. Read literally, each part accepts any other key, which the
@@ -674,7 +744,7 @@ export const prepare = (
           `expected version ${api.version}, found ${document.info.version}`,
         );
       }
-      const accepted = yield* acceptAnySuccess(document);
+      const accepted = yield* acceptAnySuccess(omitNullQueryValues(document));
       return yield* mergeAllOf(accepted);
     }),
     (reason) => UnexpectedDocument.make({ document: api.document, reason }),
