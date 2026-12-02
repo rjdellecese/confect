@@ -28,11 +28,6 @@ export const profiles = {
     hosts: { react: "^19.0.0" },
     baseline: { react: "19.3.0" },
   },
-  foldkit: {
-    packages: ["core", "server", "cli", "js", "foldkit"],
-    hosts: { foldkit: "^0.170.0", "@effect/platform-browser": "~4.1.0" },
-    baseline: { foldkit: "0.170.0", "@effect/platform-browser": "4.1.0" },
-  },
 } as const;
 export type Profile = keyof typeof profiles;
 export type Lane = "baseline" | "fresh";
@@ -41,16 +36,16 @@ export type Manager = "npm" | "pnpm";
 export const consumerDependencies = (profile: Profile, lane: Lane) =>
   lane === "baseline"
     ? {
-        effect: "4.1.0",
+        effect: "4.2.0",
         convex: "1.48.0",
-        "@effect/platform-node": "4.1.0",
-        "@effect/platform-node-shared": "4.1.0",
+        "@effect/platform-node": "4.2.0",
+        "@effect/platform-node-shared": "4.2.0",
         ...profiles[profile].baseline,
       }
     : {
-        effect: "~4.1.0",
+        effect: "~4.2.0",
         convex: "^1.48.0",
-        "@effect/platform-node": "~4.1.0",
+        "@effect/platform-node": "~4.2.0",
         ...profiles[profile].hosts,
       };
 

@@ -1,4 +1,4 @@
-export const consumerFiles = (profile: "react" | "foldkit") => ({
+export const consumerFiles = () => ({
   "tsconfig.json": `${Result.getOrThrow(
     Schema.encodeResult(Schema.fromJsonString(Schema.Unknown, { space: 2 }))({
       compilerOptions: {
@@ -11,8 +11,8 @@ export const consumerFiles = (profile: "react" | "foldkit") => ({
         noUncheckedIndexedAccess: true,
         skipLibCheck: false,
         noEmit: true,
-        types: profile === "react" ? ["node", "react"] : ["node"],
-        jsx: profile === "react" ? "react-jsx" : undefined,
+        types: ["node", "react"],
+        jsx: "react-jsx",
       },
       include: ["**/*.ts", "**/*.tsx"],
       exclude: ["node_modules"],
@@ -228,24 +228,6 @@ assert.equal(await Effect.runPromise(Ref.runWithCodec(refs.public.notes.count, {
   assert.deepEqual(args, { count: "41" });
   return Promise.resolve("42");
 })), 42);
-${
-  profile === "foldkit"
-    ? `
-const { Client } = await import("@confect/foldkit");
-const { command, Message } = await import("./client");
-const message = await Effect.runPromise(command.pipe(
-  Effect.provide(Layer.mock(Client.Client, {
-    url: "https://consumer.invalid",
-    query: (ref, ...args) => {
-      assert.deepEqual(args, [{ count: 41 }]);
-      return Ref.decodeReturns(ref, "42");
-    },
-  })),
-));
-assert.deepEqual(message, Message.SucceededCount({ count: 42 }));
-`
-    : ""
-}
 const { default: generatedCrons } = await import("./convex/crons");
 const { default: confectCrons } = await import("./confect/crons");
 assert.equal(generatedCrons, confectCrons.convexCronJobs);
@@ -266,9 +248,7 @@ for (const [identifier, schedule] of Object.entries({
 }
 console.log("Installed consumer smoke passed");
 `,
-  ...(profile === "react"
-    ? {
-        "client.tsx": `import { useQuery } from "@confect/react";
+  "client.tsx": `import { useQuery } from "@confect/react";
 import type * as QueryResult from "@confect/react/QueryResult";
 import refs from "./confect/_generated/refs";
 
@@ -281,29 +261,6 @@ export function Count() {
   return <output>{result._tag === "Success" ? result.value.toFixed() : "Loading"}</output>;
 }
 `,
-      }
-    : {
-        "client.ts": `import { Client, Command } from "@confect/foldkit";
-import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { defineMessageUnion } from "foldkit/message";
-import refs from "./confect/_generated/refs";
-
-export const Message = defineMessageUnion({
-  SucceededCount: { count: Schema.Number },
-  FailedCount: { error: Schema.Unknown },
-});
-export type Message = typeof Message.Type;
-
-export const FetchCount = Command.query("FetchCount", refs.public.notes.count, {
-  messages: [Message.SucceededCount, Message.FailedCount],
-  onSuccess: (count) => Message.SucceededCount({ count }),
-  onError: (error) => Message.FailedCount({ error }),
-});
-
-export const command: Effect.Effect<Message, never, Client.Client> = FetchCount({ count: 41 }).effect;
-`,
-      }),
 });
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";

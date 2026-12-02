@@ -41,7 +41,7 @@ const git = (...args: ReadonlyArray<string>) => {
 };
 const revision = Str.trim(git("rev-parse", "HEAD"));
 const trackedFiles = new Set(Str.split("\0")(git("ls-files", "-z")));
-const packages = ["core", "foldkit", "js", "react", "server", "test"];
+const packages = ["core", "js", "react", "server", "test"];
 const rendered = await Effect.runPromise(
   fs.makeTempDirectory({ prefix: "confect-api-render-" }),
 );

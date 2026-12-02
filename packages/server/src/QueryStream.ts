@@ -20,8 +20,7 @@
  * Return the whole `paginate` result from a handler. React's
  * `useStreamPaginatedQuery` pins and splits page ranges because Convex's query
  * journal does not track stream pages; `usePaginatedQuery` is for native
- * pagination. Foldkit's `PaginatedQuery` also supports stream pages. The
- * stream-query API may change.
+ * pagination. The stream-query API may change.
  */
 import type {
   PaginationOptions as ConvexPaginationOptions,
@@ -2750,8 +2749,8 @@ export type PaginationResult<Doc> = ConvexPaginationResult<Doc>;
  * the page covers the range after `cursor` through that inclusive end, even as
  * the number of matching documents changes. Return the whole result to reactive
  * clients. React's `useStreamPaginatedQuery` handles pinned ranges, splitting,
- * and invalid-cursor resets; `usePaginatedQuery` does not support stream pages.
- * Foldkit's `PaginatedQuery` also supports them.
+ * and invalid-cursor resets; `usePaginatedQuery` does not support stream
+ * pages.
  *
  * Budgets count underlying index reads, including filtered rows, repeated
  * seeks, merge prefetch, and both sides of a join. They do not count separate

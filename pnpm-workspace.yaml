@@ -19,10 +19,8 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - effect-oxlint@0.3.4
   - eslint-plugin-jsdoc@64.3.10
-  - foldkit@0.170.0
   - "@effect/ai-openai-compat@4.2.0"
   - "@effect/ai-openrouter@4.2.0"
-  - "@effect/platform-browser@4.2.0"
   - "@effect/platform-bun@4.2.0"
   - "@effect/platform-node-shared@4.2.0"
   - "@effect/platform-node@4.2.0"
