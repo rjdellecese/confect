@@ -17,6 +17,11 @@ const oneOf = { mode: "oneOf" } as const;
  */
 export const DataSyncResponse = Schema.Struct({
   ...Api.DataSyncResponse.fields,
+  // A data sync never ends: every page reports another one and its cursor.
+  pagination: Schema.Struct({
+    hasMore: Schema.Literal(true),
+    nextCursor: Schema.String.check(Schema.isMinLength(1)),
+  }),
   status: Schema.Union(
     [
       Api.DataSyncSnapshotting,

@@ -298,29 +298,31 @@ it.effect(
 );
 
 it.effect.each([
-  { nextCursor: privateDetail },
-  { nextCursor: "" },
-  { nextCursor: null },
-  {},
-])("rejects a continuing page that lacks a fresh cursor", (metadata) =>
-  Effect.gen(function* () {
-    const fetch = vi.fn<Fetch>(() =>
-      Promise.resolve(
-        Response.json({
-          items: [],
-          pagination: { hasMore: true, ...metadata },
-        }),
-      ),
-    );
-    const client = yield* connect(fetch);
-    const error = yield* client
-      .streamCustomRoles(17, { cursor: privateDetail })
-      .pipe(Stream.runDrain, Effect.flip);
-    expect(error).toBeInstanceOf(PlatformError.InvalidPagination);
-    expect(error.operation).toBe("listCustomRoles");
-    expect(String(error)).not.toContain(privateDetail);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  }),
+  { metadata: { nextCursor: privateDetail }, tag: "InvalidPagination" },
+  { metadata: { nextCursor: "" }, tag: "InvalidResponse" },
+  { metadata: { nextCursor: null }, tag: "InvalidResponse" },
+  { metadata: {}, tag: "InvalidResponse" },
+] as const)(
+  "rejects a continuing page that lacks a fresh cursor ($tag)",
+  ({ metadata, tag }) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(
+          Response.json({
+            items: [],
+            pagination: { hasMore: true, ...metadata },
+          }),
+        ),
+      );
+      const client = yield* connect(fetch);
+      const error = yield* client
+        .streamCustomRoles(17, { cursor: privateDetail })
+        .pipe(Stream.runDrain, Effect.flip);
+      expect(error._tag).toBe(tag);
+      expect(error.operation).toBe("listCustomRoles");
+      expect(String(error)).not.toContain(privateDetail);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }),
 );
 
 it.effect(
@@ -788,6 +790,13 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
     // @ts-expect-error A component path needs the function it contains.
     attribution: { componentPath: "agent" },
   });
+  type ProjectsPage = Effect.Success<ReturnType<typeof client.listProjects>>;
+  expectTypeOf<
+    Extract<
+      ProjectsPage["pagination"],
+      { readonly hasMore: true }
+    >["nextCursor"]
+  >().toEqualTypeOf<string>();
   expectTypeOf(client).not.toHaveProperty("getDeploymentInfo");
   expectTypeOf(client).not.toHaveProperty("request");
   void (

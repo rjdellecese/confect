@@ -680,6 +680,7 @@ it.effect(
         selection,
       });
       expectTypeOf(step.values[0].value.message).toEqualTypeOf<Schema.Json>();
+      expectTypeOf(step.pagination.nextCursor).toEqualTypeOf<string>();
       expect(step.values[0].value.message).toBe("hello");
       expect(step).toEqual({
         ...response,
@@ -701,7 +702,7 @@ it.effect(
 );
 
 const rawSyncPage = (ts: string) => `{
-  "syncId":"abc","pagination":{"hasMore":false},"truncates":[],
+  "syncId":"abc","pagination":{"hasMore":true,"nextCursor":"next"},"truncates":[],
   "status":{"type":"stale","snapshotTs":1700000000000000002},
   "values":[
     {"component":"","table":"posts","ts":1700000000000000000,"deleted":false,"value":{}},
