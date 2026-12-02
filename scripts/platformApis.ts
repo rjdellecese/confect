@@ -63,6 +63,42 @@ interface Api {
 
 const Choice = Schema.Struct({ $ref: Schema.String });
 
+const cursorPagination: Adjustment = {
+  // A page that reports more results carries the cursor for them. Requiring it
+  // here makes a page without one fail to decode instead of typing
+  // `nextCursor` as optional for every caller.
+  path: "/components/schemas/PaginationMetadata",
+  expected: Schema.Struct({
+    required: Schema.Tuple([Schema.Literal("hasMore")]),
+    properties: Schema.Struct({
+      hasMore: Schema.Struct({ type: Schema.Literal("boolean") }),
+      nextCursor: Schema.Struct({
+        type: Schema.Tuple([Schema.Literal("string"), Schema.Literal("null")]),
+      }),
+    }),
+  }),
+  replacement: {
+    oneOf: [
+      {
+        type: "object",
+        required: ["hasMore", "nextCursor"],
+        properties: {
+          hasMore: { const: true },
+          nextCursor: { type: "string", minLength: 1 },
+        },
+      },
+      {
+        type: "object",
+        required: ["hasMore"],
+        properties: {
+          hasMore: { const: false },
+          nextCursor: { type: ["string", "null"] },
+        },
+      },
+    ],
+  },
+};
+
 const apis: ReadonlyArray<Api> = [
   {
     document: "management",
@@ -70,6 +106,7 @@ const apis: ReadonlyArray<Api> = [
     version: "1.0.0",
     sha256: "2ded7dd7ebcf5b68c324e11e685e32d02939cfa35889b122dcf360fa5461a320",
     adjustments: [
+      cursorPagination,
       {
         // A key issued by a newer Convex release may report actions this
         // document does not list. Only the metadata read accepts them;
@@ -89,6 +126,7 @@ const apis: ReadonlyArray<Api> = [
     version: "1.0.0",
     sha256: "2f6ab217f52cdb21c4ce4d086f52c0a317a88028af3ad31c467c31b4106c6fe6",
     adjustments: [
+      cursorPagination,
       {
         // A selection maps names to choices beside a fixed `_other` key. Effect
         // index signatures also apply to declared keys, so the generator

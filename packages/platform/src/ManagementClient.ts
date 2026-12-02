@@ -356,7 +356,7 @@ export interface Service {
    *   stream at that page, and `limit` sets the size of each request.
    *
    * @returns A stream of items that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    *
    * @see {@link Service.listProjects} for one page and its continuation cursor.
    */
@@ -558,7 +558,7 @@ export interface Service {
    *   the stream at that page.
    *
    * @returns A stream of items that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    *
    * @see {@link Service.listTeamDeployments} for one page and its continuation cursor.
    */
@@ -701,7 +701,7 @@ export interface Service {
    * @param query - The same query as `listPersonalAccessTokens`.
    *
    * @returns A stream of items that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    *
    * @see {@link Service.listPersonalAccessTokens} for one page and its continuation cursor.
    */
@@ -759,7 +759,7 @@ export interface Service {
    * @param query - The same query as `listTeamAccessTokens`.
    *
    * @returns A stream of items that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    *
    * @see {@link Service.listTeamAccessTokens} for one page and its continuation cursor.
    */
@@ -904,7 +904,7 @@ export interface Service {
    *   the stream at that page.
    *
    * @returns A stream of items that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    *
    * @see {@link Service.listAuditLogEvents} for one page and its continuation cursor.
    */
@@ -1016,7 +1016,7 @@ export interface Service {
    * @param query - The same query as `listCustomRoles`.
    *
    * @returns A stream of items that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    *
    * @see {@link Service.listCustomRoles} for one page and its continuation cursor.
    */

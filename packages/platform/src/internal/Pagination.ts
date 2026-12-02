@@ -8,10 +8,9 @@ import { InvalidPagination } from "../PlatformError.js";
  */
 export const stream = <
   Page extends {
-    readonly pagination: {
-      readonly hasMore: boolean;
-      readonly nextCursor?: string | null | undefined;
-    };
+    readonly pagination:
+      | { readonly hasMore: true; readonly nextCursor: string }
+      | { readonly hasMore: false };
   },
   A,
   E,
@@ -26,20 +25,15 @@ export const stream = <
     return Stream.paginate(initialCursor, (cursor) =>
       Effect.gen(function* () {
         const page = yield* fetchPage(cursor);
-        if (!page.pagination.hasMore) {
+        const { pagination } = page;
+        if (!pagination.hasMore) {
           return [items(page), Option.none()] as const;
         }
-        const next = page.pagination.nextCursor;
-        if (
-          next === null ||
-          next === undefined ||
-          next === "" ||
-          seen.has(next)
-        ) {
+        if (seen.has(pagination.nextCursor)) {
           return yield* InvalidPagination.make({ operation });
         }
-        seen.add(next);
-        return [items(page), Option.some(next)] as const;
+        seen.add(pagination.nextCursor);
+        return [items(page), Option.some(pagination.nextCursor)] as const;
       }),
     );
   });

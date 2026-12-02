@@ -232,9 +232,9 @@ export class InvalidResponse extends Schema.TaggedError<
 >()("InvalidResponse", operation) {}
 
 /**
- * A cursor stream that stopped because a page promised more results without a
- * usable next cursor: the cursor was missing, empty, or one the stream had
- * already followed.
+ * A cursor stream that stopped because a page returned a cursor the stream had
+ * already followed, which would repeat pages without end. A page that promises
+ * more results without a cursor fails to decode as `InvalidResponse`.
  *
  * @category Errors
  */

@@ -368,7 +368,7 @@ export interface Service {
    *   the stream at that page, and `limit` sets the size of each request.
    *
    * @returns A stream of events that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    */
   readonly streamAuditLogEvents: (
     query: AuditLogQuery,
@@ -593,7 +593,7 @@ export interface Service {
    *   stream at that page.
    *
    * @returns A stream of syncs that also fails with `InvalidPagination` when a
-   *   page promises more results without a new cursor.
+   *   page repeats a cursor the stream already followed.
    */
   readonly streamActiveSyncs: (
     query?: ActiveSyncsQuery,
