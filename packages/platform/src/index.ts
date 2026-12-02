@@ -21,12 +21,50 @@ export type * as DeploymentApi from "./internal/_generated/DeploymentApi.js";
  */
 export type * as ManagementApi from "./internal/_generated/ManagementApi.js";
 /**
+ * The branded numeric ID of an access token, deploy key, or other issued
+ * credential.
+ *
+ * @category Re-exports
+ */
+export * as AccessTokenId from "./AccessTokenId.js";
+/**
+ * The branded numeric ID of a custom role.
+ *
+ * @category Re-exports
+ */
+export * as CustomRoleId from "./CustomRoleId.js";
+/**
  * Client service, constructor, and layer for one deployment's API: environment
  * variables, log streams, usage limits, audit logs, and data sync.
  *
  * @category Re-exports
  */
 export * as DeploymentClient from "./DeploymentClient.js";
+/**
+ * The branded numeric ID of a deployment.
+ *
+ * @category Re-exports
+ */
+export * as DeploymentId from "./DeploymentId.js";
+/**
+ * The branded readable name of a deployment, such as `playful-otter-123`.
+ *
+ * @category Re-exports
+ */
+export * as DeploymentName from "./DeploymentName.js";
+/**
+ * The branded reference that identifies a deployment within its project.
+ *
+ * @category Re-exports
+ */
+export * as DeploymentReference from "./DeploymentReference.js";
+/**
+ * The branded `id` of a log stream, with a separate brand for each destination
+ * type.
+ *
+ * @category Re-exports
+ */
+export * as LogStreamId from "./LogStreamId.js";
 /**
  * Client service, constructor, and layer for the management API: teams,
  * projects, deployments, and credentials.
@@ -35,14 +73,50 @@ export * as DeploymentClient from "./DeploymentClient.js";
  */
 export * as ManagementClient from "./ManagementClient.js";
 /**
+ * The branded numeric ID of a team member.
+ *
+ * @category Re-exports
+ */
+export * as MemberId from "./MemberId.js";
+/**
  * Tagged errors that platform client operations fail with.
  *
  * @category Re-exports
  */
 export * as PlatformError from "./PlatformError.js";
 /**
- * Schemas for the branded IDs that platform clients take and return.
+ * The branded numeric ID of a project.
  *
  * @category Re-exports
  */
-export * as PlatformId from "./PlatformId.js";
+export * as ProjectId from "./ProjectId.js";
+/**
+ * The branded slug of a project, as in Convex Dashboard URLs.
+ *
+ * @category Re-exports
+ */
+export * as ProjectSlug from "./ProjectSlug.js";
+/**
+ * The branded `syncId` of a data sync.
+ *
+ * @category Re-exports
+ */
+export * as SyncId from "./SyncId.js";
+/**
+ * The branded numeric ID of a team.
+ *
+ * @category Re-exports
+ */
+export * as TeamId from "./TeamId.js";
+/**
+ * The branded slug of a team, as in Convex Dashboard URLs.
+ *
+ * @category Re-exports
+ */
+export * as TeamSlug from "./TeamSlug.js";
+/**
+ * The branded `id` of a deployment's usage limit.
+ *
+ * @category Re-exports
+ */
+export * as UsageLimitId from "./UsageLimitId.js";

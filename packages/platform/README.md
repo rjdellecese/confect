@@ -7,7 +7,7 @@ pnpm add @confect/platform effect
 ```
 
 ```ts
-import { ManagementClient, PlatformId } from "@confect/platform";
+import { ManagementClient, TeamId } from "@confect/platform";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -15,7 +15,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 const listProjects = Effect.gen(function* () {
   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
   const client = yield* ManagementClient.make(token);
-  const teamId = yield* Config.schema(PlatformId.TeamId, "CONVEX_TEAM_ID");
+  const teamId = yield* Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID");
   const page = yield* client.listProjects(teamId, { limit: 20 });
   return page.items;
 }).pipe(Effect.provide(FetchHttpClient.layer));

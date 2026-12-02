@@ -1,7 +1,11 @@
 import type { DeploymentApi } from "@confect/platform";
 import * as DeploymentClient from "@confect/platform/DeploymentClient";
 import type { RequestFailure } from "@confect/platform/PlatformError";
-import * as PlatformId from "@confect/platform/PlatformId";
+import type * as DeploymentReference from "@confect/platform/DeploymentReference";
+import * as LogStreamId from "@confect/platform/LogStreamId";
+import type * as ProjectSlug from "@confect/platform/ProjectSlug";
+import * as SyncId from "@confect/platform/SyncId";
+import * as UsageLimitId from "@confect/platform/UsageLimitId";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
@@ -121,7 +125,7 @@ const limit = {
   enabled: true,
 } satisfies DeploymentApi.UsageLimitConfigRequest;
 
-const usageLimitId = PlatformId.UsageLimitId.make("first");
+const usageLimitId = UsageLimitId.UsageLimitId.make("first");
 
 it.effect(
   "posts a usage limit to the regional deployment, not the management host",
@@ -231,10 +235,10 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
   const invalid = { ...limit, enabled: "yes" };
   // @ts-expect-error An update must use the endpoint's write schema.
   void client.updateUsageLimit(usageLimitId, invalid);
-  // @ts-expect-error A usage limit's ID read from elsewhere is branded by its PlatformId schema.
+  // @ts-expect-error A usage limit's ID read from elsewhere is branded by its module's schema.
   void client.deleteUsageLimit("first");
   // @ts-expect-error A data sync's ID doesn't identify a usage limit.
-  void client.deleteUsageLimit(PlatformId.SyncId.make("first"));
+  void client.deleteUsageLimit(SyncId.SyncId.make("first"));
   expectTypeOf(client).not.toHaveProperty("request");
   expectTypeOf(client).not.toHaveProperty("getTokenDetails");
   void (
@@ -259,7 +263,7 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
   // @ts-expect-error Verification events cannot be subscribed to.
   void client.createLogStream({ ...webhook, topics: ["verification"] });
   void client.updateLogStream(
-    PlatformId.logStreamId("datadog").make("datadog"),
+    LogStreamId.LogStreamId("datadog").make("datadog"),
     {
       logStreamType: "datadog",
       service: null,
@@ -267,29 +271,29 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
     },
   );
   void client.updateLogStream(
-    PlatformId.logStreamId("datadog").make("datadog"),
+    LogStreamId.LogStreamId("datadog").make("datadog"),
     {
       logStreamType: "datadog",
       // @ts-expect-error Convex keeps a required field it receives as null.
       ddApiKey: null,
     },
   );
-  void client.updateLogStream(PlatformId.logStreamId("s3Export").make("s3"), {
+  void client.updateLogStream(LogStreamId.LogStreamId("s3Export").make("s3"), {
     logStreamType: "s3Export",
     // @ts-expect-error Convex keeps the selection it receives as null.
     selection: null,
   });
-  const datadog = PlatformId.logStreamId("datadog").make("datadog");
+  const datadog = LogStreamId.LogStreamId("datadog").make("datadog");
   void client.updateLogStream(datadog, { logStreamType: "datadog" });
   // @ts-expect-error A stream's ID and its update name the same type.
   void client.updateLogStream(datadog, { logStreamType: "webhook" });
   // @ts-expect-error Only a webhook stream has a secret to rotate.
   void client.rotateWebhookSecret(datadog);
-  // @ts-expect-error A log stream's ID is branded by its PlatformId schema.
+  // @ts-expect-error A log stream's ID is branded by its module's schema.
   void client.deleteLogStream("datadog");
   expectTypeOf<
     Effect.Success<ReturnType<typeof client.createLogStream>>["id"]
-  >().toEqualTypeOf<PlatformId.LogStreamId>();
+  >().toEqualTypeOf<LogStreamId.LogStreamId>();
   expectTypeOf(client.listActiveSyncs()).toEqualTypeOf<
     Effect.Effect<DeploymentClient.ActiveSyncsPage, RequestFailure>
   >();
@@ -390,14 +394,14 @@ it.effect(
         );
       const client = yield* connect(fetch);
       const stream = yield* client.getLogStream(
-        PlatformId.logStreamId("axiom").make("s3"),
+        LogStreamId.LogStreamId("axiom").make("s3"),
       );
       if (stream.logStreamType !== "s3Export") {
         return expect.unreachable();
       }
       expect(stream.selection).toStrictEqual(selection);
       yield* client.updateLogStream(
-        PlatformId.logStreamId("s3Export").make("s3"),
+        LogStreamId.LogStreamId("s3Export").make("s3"),
         {
           logStreamType: "s3Export",
           selection: stream.selection,
@@ -465,7 +469,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const webhook = {
-        id: PlatformId.logStreamId("webhook").make("hook"),
+        id: LogStreamId.LogStreamId("webhook").make("hook"),
         status: { type: "active" },
         logStreamType: "webhook",
         format: "json",
@@ -475,7 +479,7 @@ it.effect(
       const streams = [
         webhook,
         {
-          id: PlatformId.logStreamId("s3Export").make("s3"),
+          id: LogStreamId.LogStreamId("s3Export").make("s3"),
           status: { type: "pending" },
           logStreamType: "s3Export",
           bucket: "bucket",
@@ -485,7 +489,7 @@ it.effect(
           accessKeyId: "secret-access-id",
         },
         {
-          id: PlatformId.logStreamId("axiom").make("axiom"),
+          id: LogStreamId.LogStreamId("axiom").make("axiom"),
           status: { type: "pending" },
           logStreamType: "axiom",
           datasetName: "dataset",
@@ -493,13 +497,13 @@ it.effect(
           ingestUrl: "https://test.example/secret-axiom",
         },
         {
-          id: PlatformId.logStreamId("postHogLogs").make("posthog"),
+          id: LogStreamId.LogStreamId("postHogLogs").make("posthog"),
           status: { type: "pending" },
           logStreamType: "postHogLogs",
           host: "https://test.example/secret-posthog",
         },
         {
-          id: PlatformId.logStreamId("postHogErrorTracking").make(
+          id: LogStreamId.LogStreamId("postHogErrorTracking").make(
             "error-tracker",
           ),
           status: { type: "pending" },
@@ -507,14 +511,14 @@ it.effect(
           host: null,
         },
         {
-          id: PlatformId.logStreamId("datadog").make("datadog"),
+          id: LogStreamId.LogStreamId("datadog").make("datadog"),
           status: { type: "active" },
           logStreamType: "datadog",
           siteLocation: "US1",
           ddTags: ["test"],
         },
         {
-          id: PlatformId.logStreamId("sentry").make("sentry"),
+          id: LogStreamId.LogStreamId("sentry").make("sentry"),
           status: { type: "active" },
           logStreamType: "sentry",
           tags: { environment: "test" },
@@ -586,7 +590,7 @@ it.effect(
       expect(serializedSecrets).not.toContain("secret-");
 
       yield* client.updateLogStream(
-        PlatformId.logStreamId("s3Export").make("s3"),
+        LogStreamId.LogStreamId("s3Export").make("s3"),
         {
           logStreamType: "s3Export",
           secretAccessKey: Redacted.make("secret-key"),
@@ -668,7 +672,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const sync = {
-        syncId: PlatformId.SyncId.make("abc"),
+        syncId: SyncId.SyncId.make("abc"),
         status: {
           type: "stale",
           totalTables: 1,
@@ -847,7 +851,7 @@ it.effect(
         client.createLogStream({ ...s3, selection: invalid }),
       );
       const badUpdate = yield* Effect.flip(
-        client.updateLogStream(PlatformId.logStreamId("s3Export").make("s3"), {
+        client.updateLogStream(LogStreamId.LogStreamId("s3Export").make("s3"), {
           logStreamType: "s3Export",
           // @ts-expect-error A named table cannot be included without an object.
           selection: withTables({ todos: "included" } as const),
@@ -866,11 +870,14 @@ it.effect(
         operation: "updateLogStream",
       });
       const wrongVariant = yield* Effect.flip(
-        client.updateLogStream(PlatformId.logStreamId("webhook").make("hook"), {
-          logStreamType: "webhook",
-          // @ts-expect-error A webhook update has no data-selection field.
-          selection: invalid,
-        }),
+        client.updateLogStream(
+          LogStreamId.LogStreamId("webhook").make("hook"),
+          {
+            logStreamType: "webhook",
+            // @ts-expect-error A webhook update has no data-selection field.
+            selection: invalid,
+          },
+        ),
       );
       expect(wrongVariant).toMatchObject({
         _tag: "InvalidRequest",
@@ -882,7 +889,7 @@ it.effect(
         { logStreamType: "s3Export", prefix: null },
       ] as const) {
         yield* client.updateLogStream(
-          PlatformId.logStreamId("s3Export").make("s3"),
+          LogStreamId.LogStreamId("s3Export").make("s3"),
           input,
         );
         const [request] = fetch.mock.lastCall ?? expect.unreachable();
@@ -892,3 +899,28 @@ it.effect(
       }
     }),
 );
+
+it("carries branded IDs, slugs, and references in responses", () => {
+  type CloudInfo = Extract<
+    DeploymentApi.DeploymentInfoResponse,
+    { readonly kind: "cloud" }
+  >;
+  expectTypeOf<CloudInfo["projectSlug"]>().toEqualTypeOf<
+    ProjectSlug.ProjectSlug | null | undefined
+  >();
+  expectTypeOf<CloudInfo["reference"]>().toEqualTypeOf<
+    DeploymentReference.DeploymentReference | null | undefined
+  >();
+  expectTypeOf<
+    DeploymentApi.UsageLimitConfigResponse["id"]
+  >().toEqualTypeOf<UsageLimitId.UsageLimitId>();
+  expectTypeOf<
+    DeploymentApi.ActiveDataSync["syncId"]
+  >().toEqualTypeOf<SyncId.SyncId>();
+  expectTypeOf<
+    Extract<
+      DeploymentApi.CreateLogStreamResponse,
+      { readonly logStreamType: "sentry" }
+    >["id"]
+  >().toEqualTypeOf<LogStreamId.LogStreamId<"sentry">>();
+});

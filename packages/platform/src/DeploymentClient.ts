@@ -17,7 +17,7 @@ import * as Selections from "./internal/Selection.js";
 import * as SyncResponse from "./internal/SyncResponse.js";
 import { InvalidRequest } from "./PlatformError.js";
 import type { InvalidPagination, RequestFailure } from "./PlatformError.js";
-import type { LogStreamId, LogStreamType } from "./PlatformId.js";
+import type { LogStreamId, LogStreamType } from "./LogStreamId.js";
 
 type Secret = Redacted.Redacted<string>;
 type WithSecretFields<T, Keys extends string> = {
