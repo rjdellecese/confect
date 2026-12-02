@@ -27,21 +27,12 @@ export interface Options {
    * provision host, which is `https://api.convex.dev` unless
    * `CONVEX_PROVISION_HOST` overrides it, followed by `/v1`.
    *
-   * **Gotchas**
-   *
-   * The URL receives the access token, so pass only a host you trust.
-   *
    * @category Configuration
    */
   readonly baseUrl?: string;
   /**
    * Sends each request in place of the global `fetch`, for example to add
    * tracing or to stub the network in a test.
-   *
-   * **Gotchas**
-   *
-   * The function receives every request with its `Authorization` header. Pass
-   * only an implementation you trust with the access token.
    *
    * @category Configuration
    */

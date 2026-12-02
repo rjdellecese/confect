@@ -33,11 +33,6 @@ export interface Options {
    * Sends each request in place of the global `fetch`, for example to add
    * tracing or to stub the network in a test.
    *
-   * **Gotchas**
-   *
-   * The function receives every request with its `Authorization` header. Pass
-   * only an implementation you trust with the deployment credential.
-   *
    * @category Configuration
    */
   readonly fetch?: (request: Request) => Promise<Response>;
