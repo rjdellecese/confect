@@ -4,7 +4,13 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as DeploymentApi from "../packages/platform/src/internal/_generated/DeploymentApi.js";
 import * as ManagementApi from "../packages/platform/src/internal/_generated/ManagementApi.js";
-import { acceptAnySuccess, adjust, brand, mergeAllOf } from "./platformApis";
+import {
+  acceptAnySuccess,
+  adjust,
+  brand,
+  mergeAllOf,
+  omitNullQueryValues,
+} from "./platformApis";
 import type { Document } from "./platformApis";
 
 const s3 = {
@@ -136,6 +142,50 @@ it("declares only a bodiless success response as the 2XX range", () => {
     },
   };
   expect(Result.isFailure(acceptAnySuccess(ambiguous))).toBe(true);
+});
+
+it("omits null from query parameters, which a query string can't send", () => {
+  const kind = { $ref: "#/components/schemas/Kind", description: "The kind" };
+  const nullable: Document = {
+    ...document,
+    paths: {
+      "/item": {
+        get: {
+          parameters: [
+            {
+              name: "cursor",
+              in: "query",
+              schema: { type: ["string", "null"] },
+            },
+            {
+              name: "kind",
+              in: "query",
+              schema: { oneOf: [{ type: "null" }, kind] },
+            },
+            {
+              name: "id",
+              in: "path",
+              required: true,
+              schema: { type: ["string", "null"] },
+            },
+          ],
+          responses: { "200": { description: "The item" } },
+        },
+      },
+    },
+  };
+  expect(omitNullQueryValues(nullable).paths["/item"]?.get?.parameters).toEqual(
+    [
+      { name: "cursor", in: "query", schema: { type: "string" } },
+      { name: "kind", in: "query", schema: kind },
+      {
+        name: "id",
+        in: "path",
+        required: true,
+        schema: { type: ["string", "null"] },
+      },
+    ],
+  );
 });
 
 it("merges allOf parts, including referenced ones, into one object", () => {

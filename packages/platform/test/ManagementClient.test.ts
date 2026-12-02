@@ -821,6 +821,8 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   void client.listProjects(17);
   // @ts-expect-error A project's ID doesn't identify a team.
   void client.listProjects(projectId);
+  // @ts-expect-error A query string can't carry null, so an unused filter is omitted.
+  void client.listDeployments(projectId, { deploymentType: null });
   // @ts-expect-error A deployment is addressed by its name, not its numeric ID.
   void client.getDeployment(DeploymentId.DeploymentId.make(3));
   void client.getProjectBySlug(teamId, projectSlug);
