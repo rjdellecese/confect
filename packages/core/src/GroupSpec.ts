@@ -79,9 +79,10 @@ export interface GroupSpec<
    * @category Models
    */
   readonly functions: {
-    [
-      FunctionName in FunctionSpec.Name<FunctionSpec.AnyWithRuntime<Runtime>>
-    ]: FunctionSpec.WithName<Functions_, FunctionName>;
+    [FunctionName in FunctionSpec.Name<Functions_>]: FunctionSpec.WithName<
+      Functions_,
+      FunctionName
+    >;
   };
   /**
    * Codegen-assembled child groups; each child may use a different runtime.
@@ -133,8 +134,7 @@ export interface GroupSpec<
    *   function.
    */
   addFunction<Function extends FunctionSpec.AnyWithRuntime<Runtime>>(
-    function_: Function &
-      MiddlewareSpec.ValidateAddedFunction<Function, MiddlewareSpecs_>,
+    function_: MiddlewareSpec.AddedFunction<Function, MiddlewareSpecs_>,
   ): GroupSpec<
     Runtime,
     Name_,
@@ -317,8 +317,7 @@ class GroupSpecProto<
   }
 
   addFunction<Function extends FunctionSpec.AnyWithRuntime<Runtime>>(
-    function_: Function &
-      MiddlewareSpec.ValidateAddedFunction<Function, MiddlewareSpecs_>,
+    function_: MiddlewareSpec.AddedFunction<Function, MiddlewareSpecs_>,
   ): GroupSpec<
     Runtime,
     Name_,
