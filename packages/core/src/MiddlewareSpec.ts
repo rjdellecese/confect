@@ -611,7 +611,7 @@ export type ValidateAddedFunction<
  *
  * @internal
  */
-export type CoveredFunction<
+export type AddedFunction<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
   MiddlewareSpecs_ extends AnyMiddlewareSpec,
 > = FunctionSpec_ & ValidateAddedFunction<FunctionSpec_, MiddlewareSpecs_>;

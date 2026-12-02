@@ -133,7 +133,7 @@ export interface GroupSpec<
    *   function.
    */
   addFunction<Function extends FunctionSpec.AnyWithRuntime<Runtime>>(
-    function_: MiddlewareSpec.CoveredFunction<Function, MiddlewareSpecs_>,
+    function_: MiddlewareSpec.AddedFunction<Function, MiddlewareSpecs_>,
   ): GroupSpec<
     Runtime,
     Name_,
@@ -316,7 +316,7 @@ class GroupSpecProto<
   }
 
   addFunction<Function extends FunctionSpec.AnyWithRuntime<Runtime>>(
-    function_: MiddlewareSpec.CoveredFunction<Function, MiddlewareSpecs_>,
+    function_: MiddlewareSpec.AddedFunction<Function, MiddlewareSpecs_>,
   ): GroupSpec<
     Runtime,
     Name_,

@@ -200,16 +200,16 @@ describe("MiddlewareSpec", () => {
   });
 });
 
-describe("CoveredFunction", () => {
+describe("AddedFunction", () => {
   it("is the function itself when there is no middleware", () => {
     expectTypeOf<
-      MiddlewareSpec.CoveredFunction<typeof query, never>
+      MiddlewareSpec.AddedFunction<typeof query, never>
     >().toEqualTypeOf<typeof query>();
   });
 
   it("is the function itself when every middleware covers it", () => {
     expectTypeOf<
-      MiddlewareSpec.CoveredFunction<
+      MiddlewareSpec.AddedFunction<
         typeof mutation,
         typeof RequireUser | typeof MutationOnly
       >
@@ -217,7 +217,7 @@ describe("CoveredFunction", () => {
   });
 
   it("names the reason and admits no function when a middleware does not cover it", () => {
-    type Uncovered = MiddlewareSpec.CoveredFunction<
+    type Uncovered = MiddlewareSpec.AddedFunction<
       typeof query,
       typeof MutationOnly
     >;
@@ -231,10 +231,10 @@ describe("CoveredFunction", () => {
 
   it("infers the function alone when generic signatures are compared", () => {
     type Add = <Function extends FunctionSpec.AnyWithProps>(
-      function_: MiddlewareSpec.CoveredFunction<Function, typeof RequireUser>,
+      function_: MiddlewareSpec.AddedFunction<Function, typeof RequireUser>,
     ) => (function_: Function) => Function;
     type AddAgain = <Function extends FunctionSpec.AnyWithProps>(
-      function_: MiddlewareSpec.CoveredFunction<Function, typeof RequireUser>,
+      function_: MiddlewareSpec.AddedFunction<Function, typeof RequireUser>,
     ) => (function_: Function) => Function;
 
     expectTypeOf<Add>().toExtend<AddAgain>();
