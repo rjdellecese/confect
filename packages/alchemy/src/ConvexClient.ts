@@ -1,5 +1,9 @@
 import { DeploymentClient, ManagementClient } from "@confect/platform";
-import type { ManagementApi, PlatformError } from "@confect/platform";
+import type {
+  ManagementApi,
+  PlatformError,
+  PlatformId,
+} from "@confect/platform";
 import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -142,21 +146,23 @@ interface Service {
    *
    * @category Projects
    */
-  readonly listProjects: (teamId: number) => Operation<Array<Project>>;
+  readonly listProjects: (
+    teamId: PlatformId.TeamId,
+  ) => Operation<Array<Project>>;
   /**
    * Reads a project by ID, failing with `ConvexNotFound` when it does not
    * exist.
    *
    * @category Projects
    */
-  readonly getProject: (id: number) => Operation<Project>;
+  readonly getProject: (id: PlatformId.ProjectId) => Operation<Project>;
   /**
    * Creates a project without a deployment.
    *
    * @category Projects
    */
   readonly createProject: (
-    teamId: number,
+    teamId: PlatformId.TeamId,
     input: CreateProjectInput,
   ) => Operation<CreatedProject>;
   /**
@@ -165,7 +171,7 @@ interface Service {
    * @category Projects
    */
   readonly updateProject: (
-    id: number,
+    id: PlatformId.ProjectId,
     input: UpdateProjectInput,
   ) => Operation<Project>;
   /**
@@ -173,14 +179,14 @@ interface Service {
    *
    * @category Projects
    */
-  readonly deleteProject: (id: number) => Operation<void>;
+  readonly deleteProject: (id: PlatformId.ProjectId) => Operation<void>;
   /**
    * Lists a project's deployments.
    *
    * @category Deployments
    */
   readonly listDeployments: (
-    projectId: number,
+    projectId: PlatformId.ProjectId,
   ) => Operation<ReadonlyArray<Deployment>>;
   /**
    * Reads a deployment by name, failing with `ConvexNotFound` when it does not
@@ -188,14 +194,16 @@ interface Service {
    *
    * @category Deployments
    */
-  readonly getDeployment: (name: string) => Operation<Deployment>;
+  readonly getDeployment: (
+    name: PlatformId.DeploymentName,
+  ) => Operation<Deployment>;
   /**
    * Creates a deployment with the given reference.
    *
    * @category Deployments
    */
   readonly createDeployment: (
-    projectId: number,
+    projectId: PlatformId.ProjectId,
     input: CreateDeploymentInput,
   ) => Operation<Deployment>;
   /**
@@ -204,7 +212,7 @@ interface Service {
    * @category Deployments
    */
   readonly updateDeployment: (
-    name: string,
+    name: PlatformId.DeploymentName,
     input: UpdateDeploymentInput,
   ) => Operation<void>;
   /**
@@ -212,14 +220,16 @@ interface Service {
    *
    * @category Deployments
    */
-  readonly deleteDeployment: (name: string) => Operation<void>;
+  readonly deleteDeployment: (
+    name: PlatformId.DeploymentName,
+  ) => Operation<void>;
   /**
    * Issues a deploy key for a deployment.
    *
    * @category Deploy keys
    */
   readonly createDeployKey: (
-    name: string,
+    name: PlatformId.DeploymentName,
     input: CreateDeployKeyInput,
   ) => Operation<CreatedDeployKey>;
   /**
@@ -228,7 +238,7 @@ interface Service {
    * @category Deploy keys
    */
   readonly listDeployKeys: (
-    name: string,
+    name: PlatformId.DeploymentName,
   ) => Operation<ReadonlyArray<DeployKey>>;
   /**
    * Revokes a deploy key identified by the key itself or by its name.
@@ -236,7 +246,7 @@ interface Service {
    * @category Deploy keys
    */
   readonly deleteDeployKey: (
-    name: string,
+    name: PlatformId.DeploymentName,
     id: string | Redacted.Redacted<string>,
   ) => Operation<void>;
   /**

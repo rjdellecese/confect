@@ -5,10 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { httpClient } from "./fixtures/Fetch.js";
+import * as PlatformId from "@confect/platform/PlatformId";
 
 const item = (id: number, name: string, teamId = 7) => ({
-  id,
-  teamId,
+  id: PlatformId.ProjectId.make(id),
+  teamId: PlatformId.TeamId.make(teamId),
   name,
   slug: `project-${id}`,
   teamSlug: "team",
@@ -53,7 +54,7 @@ it.effect(
           id: "Project",
           fqn: "Project",
           instanceId: "01",
-          olds: { teamId: 7, name },
+          olds: { teamId: PlatformId.TeamId.make(7), name },
           output: undefined,
         });
       const duplicate = yield* read("Notes").pipe(Effect.flip);
@@ -68,7 +69,7 @@ it.effect(
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
       const client = yield* Api.ConvexClient.pipe(Effect.provide(services));
-      const all = yield* client.listProjects(7);
+      const all = yield* client.listProjects(PlatformId.TeamId.make(7));
       expect(all).toHaveLength(6);
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
@@ -84,7 +85,7 @@ it.effect(
           id: "Project",
           fqn: "Project",
           instanceId: "01",
-          olds: { teamId: 7, name: "Custom" },
+          olds: { teamId: PlatformId.TeamId.make(7), name: "Custom" },
           output: undefined,
         }))?.projectId,
       ).toBe(99);

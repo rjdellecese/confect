@@ -2,7 +2,7 @@
 "@confect/alchemy": minor
 ---
 
-Add `@confect/alchemy` to provision Convex cloud resources and deploy applications in Alchemy stacks. Use `Convex` resources for projects, deployments, deploy keys, environment variables, and plain Convex code, or `Confect.Backend` to run Confect codegen before deployment. Projects and deployments are retained by default.
+Add `@confect/alchemy` to provision Convex cloud resources and deploy applications in Alchemy stacks. Use `Convex` resources for projects, deployments, deploy keys, environment variables, and plain Convex code, or `Confect.Backend` to run Confect codegen before deployment. Projects and deployments are retained by default. Their IDs and deployment names are branded by kind; brand a team ID read from configuration with the re-exported `PlatformId`.
 
 Use `Confect.Backend`'s `env` option to adopt and restore readable values. Declare a `Convex.AuthoritativeEnvironmentVariable` to create or overwrite a single name without reading its previous value. The value is retained on removal unless you opt into destruction.
 

@@ -9,9 +9,10 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as PlatformId from "@confect/platform/PlatformId";
 
 const props = {
-  deploymentName: "test-37",
+  deploymentName: PlatformId.DeploymentName.make("test-37"),
   name: "writer",
   allowedActions: ["deployment:deploy"],
 } satisfies Key.DeployKeyProps;
@@ -19,7 +20,7 @@ const input = { id: "Key", fqn: "Key", instanceId: "first" };
 const material = "private-test-deploy-key";
 const metadata = {
   name: props.name,
-  id: 41,
+  id: PlatformId.AccessTokenId.make(41),
   creationTime: 1,
   allowedActions: props.allowedActions,
 };
@@ -108,7 +109,7 @@ it.effect(
         .pipe(Effect.flip);
       assert.instanceOf(error, Key.DeployKeyChangeRequiresNewResource);
       expect(error).toMatchObject({
-        keyId: 41,
+        keyId: PlatformId.AccessTokenId.make(41),
         deploymentName: props.deploymentName,
         field: "allowedActions",
       });
@@ -165,7 +166,7 @@ it.effect(
                   if (scenario === "ambiguous metadata") {
                     remote.push(metadata, {
                       ...metadata,
-                      id: 42,
+                      id: PlatformId.AccessTokenId.make(42),
                       name: "writer (2)",
                     });
                   }

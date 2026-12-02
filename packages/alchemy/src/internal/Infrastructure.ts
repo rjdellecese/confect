@@ -6,7 +6,7 @@ import * as Order from "effect/Order";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 
-import type { ManagementApi } from "@confect/platform";
+import type { ManagementApi, PlatformId } from "@confect/platform";
 import type { DeployKey as KeyMetadata } from "../ConvexClient.js";
 import { Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
@@ -66,9 +66,9 @@ const identity = (matches: boolean, resource: string, field: string) =>
     : Result.fail(IdentityConflict.make({ resource, field }));
 
 const projectTeam = (
-  projectId: number | undefined,
-  current: number,
-  requested: number,
+  projectId: PlatformId.ProjectId | undefined,
+  current: PlatformId.TeamId,
+  requested: PlatformId.TeamId,
 ): Result.Result<void, ProjectTeamChange | IdentityConflict> => {
   if (current === requested) {
     return Result.succeed(undefined);
@@ -88,9 +88,9 @@ const projectTeam = (
 };
 const findProject = Effect.fn("Convex.findProject")(function* (
   stream: (
-    teamId: number,
+    teamId: PlatformId.TeamId,
   ) => Stream.Stream<ManagementApi.ProjectResponse, ConvexClientError>,
-  teamId: number,
+  teamId: PlatformId.TeamId,
   name: string,
 ) {
   const matches = yield* ifPresent(
@@ -143,9 +143,9 @@ export const projects = Effect.gen(function* () {
   const platform = yield* Platform.forFacade(client);
   const stream =
     platform !== undefined
-      ? (teamId: number) =>
+      ? (teamId: PlatformId.TeamId) =>
           Platform.streamProjects(platform.management("listProjects"), teamId)
-      : (teamId: number) =>
+      : (teamId: PlatformId.TeamId) =>
           Stream.fromIterableEffect(client.listProjects(teamId));
   return {
     list: () => Effect.succeed([]),
@@ -328,7 +328,7 @@ const deploymentState = (
 
 const findDeployment = Effect.fn("Convex.findDeployment")(function* (
   client: typeof ConvexClient.Service,
-  projectId: number,
+  projectId: PlatformId.ProjectId,
   reference: string,
 ) {
   const deployments = yield* ifPresent(client.listDeployments(projectId));

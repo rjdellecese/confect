@@ -10,10 +10,14 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Record from "effect/Record";
 import { failureOf, stackFixture } from "./StackFixture.js";
+import * as PlatformId from "@confect/platform/PlatformId";
 
 const key = Redacted.make("prod:lemon-12|deploy");
 const url = "https://lemon-12.convex.cloud";
-const deployment = { name: "lemon-12", url };
+const deployment = {
+  name: PlatformId.DeploymentName.make("lemon-12"),
+  url,
+};
 
 it.effect(
   "never reissues or revokes a one-time credential after losing the create response",
@@ -29,7 +33,7 @@ it.effect(
             Effect.gen(function* () {
               creates++;
               keys.push({
-                id: 7,
+                id: PlatformId.AccessTokenId.make(7),
                 name: input.name,
                 creationTime: 1,
                 allowedActions: ["deployment:deploy"],
@@ -115,7 +119,7 @@ it.effect(
             Effect.gen(function* () {
               projects.push({
                 teamId,
-                id: 9,
+                id: PlatformId.ProjectId.make(9),
                 name: p.projectName,
                 slug: "project",
                 teamSlug: "team",
@@ -133,7 +137,7 @@ it.effect(
         }),
       });
       const declare = Convex.Project("Project", {
-        teamId: 3,
+        teamId: PlatformId.TeamId.make(3),
         name: "Retained",
       }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
       const lost = yield* failureOf(fixture.deploy(declare));
@@ -146,7 +150,7 @@ it.effect(
 );
 
 const teamProject = (logicalId: string) =>
-  Convex.Project(logicalId, { teamId: 7 });
+  Convex.Project(logicalId, { teamId: PlatformId.TeamId.make(7) });
 
 it.effect(
   "keeps generated names distinct when a logical ID is reused after renaming",
@@ -159,7 +163,7 @@ it.effect(
           getProject: (id) => Effect.succeed(projects[id - 1]),
           createProject: (teamId, p) =>
             Effect.sync(() => {
-              const id = projects.length + 1;
+              const id = PlatformId.ProjectId.make(projects.length + 1);
               projects.push({
                 id,
                 teamId,

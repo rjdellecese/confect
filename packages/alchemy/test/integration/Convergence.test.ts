@@ -7,9 +7,10 @@ import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import { adopt } from "alchemy/AdoptPolicy";
 import { stackFixture, failureOf } from "./StackFixture.js";
+import * as PlatformId from "@confect/platform/PlatformId";
 
 const deployment = {
-  name: "convergence-12",
+  name: PlatformId.DeploymentName.make("convergence-12"),
   url: "https://convergence-12.convex.cloud",
 };
 const opaque = Redacted.make("opaque-issued-key");
@@ -39,14 +40,18 @@ it.effect(
             Effect.sync(() => {
               created++;
               project = {
-                id: created,
+                id: PlatformId.ProjectId.make(created),
                 name: projectName,
                 teamId,
                 slug: "first",
                 teamSlug: "team",
                 createTime: 1,
               };
-              return { id: created, projectId: created, slug: project.slug };
+              return {
+                id: PlatformId.ProjectId.make(created),
+                projectId: PlatformId.ProjectId.make(created),
+                slug: project.slug,
+              };
             }),
           updateProject: (id, { name }) =>
             Effect.sync(() => {
@@ -54,7 +59,7 @@ it.effect(
               project = {
                 id,
                 name: name ?? "invalid",
-                teamId: 1,
+                teamId: PlatformId.TeamId.make(1),
                 slug: "updated",
                 teamSlug: "team",
                 createTime: 1,
@@ -63,17 +68,18 @@ it.effect(
             }),
         }),
       });
-      const declared = Convex.Project("P", { teamId: 1, name: "Managed" }).pipe(
-        Effect.map((p) => p.slug),
-      );
+      const declared = Convex.Project("P", {
+        teamId: PlatformId.TeamId.make(1),
+        name: "Managed",
+      }).pipe(Effect.map((p) => p.slug));
       yield* fixture.deploy(declared);
       const seed: Api.Project = {
         name: "Managed",
         slug: "externally-edited",
-        teamId: 1,
+        teamId: PlatformId.TeamId.make(1),
         teamSlug: "team",
         createTime: 1,
-        id: 1,
+        id: PlatformId.ProjectId.make(1),
       };
       project = seed;
       const slug = yield* fixture.deploy(declared);
@@ -99,8 +105,8 @@ it.effect(
         region: "aws-us-east-1",
         deploymentType: "prod",
         class: "s16",
-        id: 21,
-        projectId: 12,
+        id: PlatformId.DeploymentId.make(21),
+        projectId: PlatformId.ProjectId.make(12),
         createTime: 1,
         isDefault: false,
       } as const;
@@ -117,7 +123,7 @@ it.effect(
       });
       const d = Convex.Deployment("D", {
         type: "prod",
-        projectId: 12,
+        projectId: PlatformId.ProjectId.make(12),
         reference: "notes",
       }).pipe(
         adopt(),
@@ -148,8 +154,8 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const foreign = {
-        id: 5,
-        teamId: 9,
+        id: PlatformId.ProjectId.make(5),
+        teamId: PlatformId.TeamId.make(9),
         teamSlug: "team",
         name: "Found",
         slug: "found",
@@ -165,11 +171,18 @@ it.effect(
             createProject: () =>
               Effect.sync(() => {
                 creates++;
-                return { id: 6, projectId: 6, slug: "new" };
+                return {
+                  id: PlatformId.ProjectId.make(6),
+                  projectId: PlatformId.ProjectId.make(6),
+                  slug: "new",
+                };
               }),
           }),
         });
-        const declared = Convex.Project("P", { teamId: 9, name: "Found" }).pipe(
+        const declared = Convex.Project("P", {
+          teamId: PlatformId.TeamId.make(9),
+          name: "Found",
+        }).pipe(
           adopt(allowed),
           Effect.map((p) => p.projectId),
         );
@@ -246,7 +259,12 @@ it.effect(
     Effect.gen(function* () {
       for (const ambiguous of [false, true]) {
         const metadata: Array<Api.DeployKey> = [
-          { id: 11, name: "preexisting", allowedActions: [], creationTime: 1 },
+          {
+            id: PlatformId.AccessTokenId.make(11),
+            name: "preexisting",
+            allowedActions: [],
+            creationTime: 1,
+          },
         ];
         const revoked: Array<string | Redacted.Redacted<string>> = [];
         const fixture = stackFixture({
@@ -255,14 +273,14 @@ it.effect(
             createDeployKey: () =>
               Effect.sync(() => {
                 metadata.push({
-                  id: 12,
+                  id: PlatformId.AccessTokenId.make(12),
                   name: "writer (1)",
                   allowedActions: ["deployment:deploy"],
                   creationTime: 1,
                 });
                 if (ambiguous) {
                   metadata.push({
-                    id: 13,
+                    id: PlatformId.AccessTokenId.make(13),
                     name: "writer-2",
                     allowedActions: ["deployment:deploy"],
                     creationTime: 1,
