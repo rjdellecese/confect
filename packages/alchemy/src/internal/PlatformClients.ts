@@ -33,9 +33,10 @@ const failure = {
  *
  * **Details**
  *
- * `code` is the tag of the underlying `@confect/platform` error, or
- * `"InvalidConfiguration"` when no access token is configured. `status` is
- * present for an HTTP response. The error carries no server message.
+ * `code` is `"HttpError"` for a non-success response, whose `status` is then
+ * present, and `"InvalidConfiguration"` when no access token is configured.
+ * Otherwise it is the tag of the underlying `@confect/platform` error. The
+ * error carries no server message.
  *
  * @category Errors
  */
@@ -62,7 +63,8 @@ export class ConvexNotFound extends Schema.TaggedError<
   }
 }
 /**
- * A {@link ConvexClient} operation that Convex answered with status 409,.
+ * A {@link ConvexClient} operation that Convex answered with status 409, which
+ * the providers treat as a conflict.
  *
  * @category Errors
  */
@@ -93,15 +95,16 @@ export const apiFailure = (
 ): ConvexClientError => {
   const fields =
     "status" in error
-      ? { operation, code: error._tag, status: error.status }
+      ? { operation, code: "HttpError" as const, status: error.status }
       : { operation, code: error._tag };
-  if (error._tag === "HttpError" && error.status === 404) {
-    return ConvexNotFound.make(fields);
+  switch (error._tag) {
+    case "NotFound":
+      return ConvexNotFound.make(fields);
+    case "Conflict":
+      return ConvexConflict.make(fields);
+    default:
+      return ConvexApiError.make(fields);
   }
-  if (error._tag === "HttpError" && error.status === 409) {
-    return ConvexConflict.make(fields);
-  }
-  return ConvexApiError.make(fields);
 };
 
 /**
