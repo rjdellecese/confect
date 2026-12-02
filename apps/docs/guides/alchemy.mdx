@@ -116,7 +116,7 @@ Effect.gen(function* () {
 
 Using `token.url` makes the code push wait for the variable write. Pass `backend.url` to your frontend resource's build environment, such as `VITE_CONVEX_URL`, to make the frontend wait for the backend. Never pass the deploy key to the frontend.
 
-Each kind of ID has its own branded type, so a project's ID can't be passed where a team ID is expected. Resource outputs such as `project.projectId` and `deployment.name` are already branded; `PlatformId.TeamId` brands the team ID that only configuration supplies.
+Each kind of ID, slug, and deployment reference has its own branded type, so a project's ID can't be passed where a team ID is expected. Resource outputs such as `project.projectId`, `project.slug`, and `deployment.reference` are already branded, while a `reference` you choose for `Convex.Deployment` stays a plain string; `PlatformId.TeamId` brands the team ID that only configuration supplies.
 
 Pass resource outputs such as `deployment.name` directly to other resources. If a field comes from an ordinary Effect, `yield*` it in the stack first; Alchemy does not run a bare Effect nested inside a props object. For a lookup that must run at plan time and cannot fail, use `Output.fromEffect` from `alchemy/Output`.
 

@@ -1,6 +1,6 @@
 import * as Project from "@confect/alchemy/Project";
 import * as Api from "@confect/alchemy/ConvexClient";
-import { it, expect } from "@effect/vitest";
+import { it, expect, expectTypeOf } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -11,8 +11,8 @@ const item = (id: number, name: string, teamId = 7) => ({
   id: PlatformId.ProjectId.make(id),
   teamId: PlatformId.TeamId.make(teamId),
   name,
-  slug: `project-${id}`,
-  teamSlug: "team",
+  slug: PlatformId.ProjectSlug.make(`project-${id}`),
+  teamSlug: PlatformId.TeamSlug.make("team"),
   createTime: 1,
 });
 
@@ -92,3 +92,9 @@ it.effect(
       expect(cursors).toEqual([]);
     }),
 );
+
+it("outputs the project's branded slug", () => {
+  expectTypeOf<
+    Project.ProjectAttributes["slug"]
+  >().toEqualTypeOf<PlatformId.ProjectSlug>();
+});

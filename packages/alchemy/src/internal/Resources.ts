@@ -77,7 +77,7 @@ export interface ProjectAttributes {
    *
    * @category Models
    */
-  readonly slug: string;
+  readonly slug: PlatformId.ProjectSlug;
 }
 /**
  * Desired state of a `Convex.Deployment`.
@@ -144,7 +144,7 @@ export interface DeploymentAttributes {
    *
    * @category Models
    */
-  readonly reference: string;
+  readonly reference: PlatformId.DeploymentReference;
   /**
    * The reference this resource applied. A later deploy restores it if the
    * reference was changed outside the stack.

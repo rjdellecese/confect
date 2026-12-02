@@ -121,8 +121,8 @@ it.effect(
                 teamId,
                 id: PlatformId.ProjectId.make(9),
                 name: p.projectName,
-                slug: "project",
-                teamSlug: "team",
+                slug: PlatformId.ProjectSlug.make("project"),
+                teamSlug: PlatformId.TeamSlug.make("team"),
                 createTime: 1,
               });
               return yield* Api.ConvexApiError.make({
@@ -168,11 +168,15 @@ it.effect(
                 id,
                 teamId,
                 name: p.projectName,
-                slug: p.projectName,
-                teamSlug: "t",
+                slug: PlatformId.ProjectSlug.make(p.projectName),
+                teamSlug: PlatformId.TeamSlug.make("t"),
                 createTime: 1,
               });
-              return { id, projectId: id, slug: p.projectName };
+              return {
+                id,
+                projectId: id,
+                slug: PlatformId.ProjectSlug.make(p.projectName),
+              };
             }),
         }),
       });

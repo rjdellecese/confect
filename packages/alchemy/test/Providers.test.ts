@@ -66,8 +66,8 @@ it.effect(
               id: PlatformId.ProjectId.make(id),
               teamId,
               name: "Notes",
-              slug: "notes",
-              teamSlug: "team",
+              slug: PlatformId.ProjectSlug.make("notes"),
+              teamSlug: PlatformId.TeamSlug.make("team"),
               createTime: 1,
             }));
           }),

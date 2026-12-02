@@ -6,7 +6,8 @@ import * as Order from "effect/Order";
 import * as Option from "effect/Option";
 import * as String from "effect/String";
 
-import type { ManagementApi, PlatformId } from "@confect/platform";
+import { PlatformId } from "@confect/platform";
+import type { ManagementApi } from "@confect/platform";
 import type { DeployKey as KeyMetadata } from "../ConvexClient.js";
 import { Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
@@ -473,7 +474,10 @@ export const deployments = Effect.gen(function* () {
         }
         yield* access(owner);
         yield* client.updateDeployment(output.name, { reference });
-        return { ...attrs, reference };
+        return {
+          ...attrs,
+          reference: PlatformId.DeploymentReference.make(reference),
+        };
       }
       const found = yield* findDeployment(client, news.projectId, reference);
       if (found !== undefined) {

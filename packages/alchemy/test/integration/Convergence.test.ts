@@ -43,8 +43,8 @@ it.effect(
                 id: PlatformId.ProjectId.make(created),
                 name: projectName,
                 teamId,
-                slug: "first",
-                teamSlug: "team",
+                slug: PlatformId.ProjectSlug.make("first"),
+                teamSlug: PlatformId.TeamSlug.make("team"),
                 createTime: 1,
               };
               return {
@@ -60,8 +60,8 @@ it.effect(
                 id,
                 name: name ?? "invalid",
                 teamId: PlatformId.TeamId.make(1),
-                slug: "updated",
-                teamSlug: "team",
+                slug: PlatformId.ProjectSlug.make("updated"),
+                teamSlug: PlatformId.TeamSlug.make("team"),
                 createTime: 1,
               };
               return project;
@@ -75,9 +75,9 @@ it.effect(
       yield* fixture.deploy(declared);
       const seed: Api.Project = {
         name: "Managed",
-        slug: "externally-edited",
+        slug: PlatformId.ProjectSlug.make("externally-edited"),
         teamId: PlatformId.TeamId.make(1),
-        teamSlug: "team",
+        teamSlug: PlatformId.TeamSlug.make("team"),
         createTime: 1,
         id: PlatformId.ProjectId.make(1),
       };
@@ -101,7 +101,7 @@ it.effect(
         kind: "cloud",
         name: deployment.name,
         deploymentUrl: deployment.url,
-        reference: "notes",
+        reference: PlatformId.DeploymentReference.make("notes"),
         region: "aws-us-east-1",
         deploymentType: "prod",
         class: "s16",
@@ -117,7 +117,12 @@ it.effect(
           getDeployment: () => Effect.sync(() => live),
           updateDeployment: (_name, { reference }) =>
             Effect.sync(() => {
-              live = { ...live, reference: reference ?? "missing" };
+              live = {
+                ...live,
+                reference: PlatformId.DeploymentReference.make(
+                  reference ?? "missing",
+                ),
+              };
             }),
         }),
       });
@@ -130,7 +135,10 @@ it.effect(
         Effect.map((r) => r.url),
       );
       yield* fixture.deploy(d);
-      live = { ...live, reference: "changed" };
+      live = {
+        ...live,
+        reference: PlatformId.DeploymentReference.make("changed"),
+      };
       let plan = yield* fixture.plan(d);
       expect(plan.resources.D.action).toBe("update");
       yield* fixture.deploy(d);
@@ -156,9 +164,9 @@ it.effect(
       const foreign = {
         id: PlatformId.ProjectId.make(5),
         teamId: PlatformId.TeamId.make(9),
-        teamSlug: "team",
+        teamSlug: PlatformId.TeamSlug.make("team"),
         name: "Found",
-        slug: "found",
+        slug: PlatformId.ProjectSlug.make("found"),
         createTime: 1,
       };
       for (const allowed of [false, true]) {
@@ -174,7 +182,7 @@ it.effect(
                 return {
                   id: PlatformId.ProjectId.make(6),
                   projectId: PlatformId.ProjectId.make(6),
-                  slug: "new",
+                  slug: PlatformId.ProjectSlug.make("new"),
                 };
               }),
           }),
