@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -53,7 +53,7 @@ export const normalizeBaseUrl = (value: string): string | undefined => {
   ) {
     return undefined;
   }
-  return url.origin + Str.replace(/\/+$/, "")(url.pathname);
+  return url.origin + String.replace(/\/+$/, "")(url.pathname);
 };
 
 /**
@@ -138,7 +138,7 @@ const rejected = (
   operation: string,
   response: HttpClientResponse.HttpClientResponse,
 ) =>
-  (Str.startsWith("application/json")(response.headers["content-type"] ?? "")
+  (String.startsWith("application/json")(response.headers["content-type"] ?? "")
     ? response.json.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(ErrorBody)),
         Effect.option,

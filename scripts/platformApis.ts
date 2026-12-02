@@ -19,7 +19,7 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 
 /**
  * The get-convex/convex-backend commit that published {@link release}. Moving
@@ -143,13 +143,13 @@ const logStreamTypes = [
   "s3Export",
 ] as const;
 
-const logStreamId = (type: string) => `${Str.capitalize(type)}LogStreamId`;
+const logStreamId = (type: string) => `${String.capitalize(type)}LogStreamId`;
 
 const logStreamIds: ReadonlyArray<Adjustment> = [
   ...Array.flatMap(logStreamTypes, (type) => [
     idComponent(logStreamId(type), `The \`id\` of a \`${type}\` log stream.`),
     referToId(
-      `/components/schemas/${Str.capitalize(type)}LogStreamConfig/properties/id`,
+      `/components/schemas/${String.capitalize(type)}LogStreamConfig/properties/id`,
       logStreamId(type),
     ),
   ]),
@@ -384,7 +384,10 @@ const isJsonObject = (json: Schema.Json): json is Schema.JsonObject =>
 
 const valueAt = (json: Schema.Json, path: string): Option.Option<Schema.Json> =>
   Array.reduce(
-    Array.map(Array.drop(Str.split("/")(path), 1), JsonPointer.unescapeToken),
+    Array.map(
+      Array.drop(String.split("/")(path), 1),
+      JsonPointer.unescapeToken,
+    ),
     Option.some(json),
     (current, token) =>
       Option.flatMap(current, (value) => {
@@ -495,7 +498,7 @@ export const mergeAllOf = (
     const target =
       ref === undefined
         ? Option.some(json)
-        : Record.get(schemas, Str.slice(componentPrefix.length)(ref));
+        : Record.get(schemas, String.slice(componentPrefix.length)(ref));
     return Option.isSome(target) && Schema.is(Part)(target.value)
       ? Result.succeed(target.value)
       : Result.fail(
@@ -587,7 +590,7 @@ export const brand = (
           );
           return definition.test(module)
             ? Result.succeed(
-                Str.replace(
+                String.replace(
                   definition,
                   `export type ${name} = typeof ${name}.Type\nexport const ${name} = $1.pipe(Schema.brand("@confect/platform/${name}"))`,
                 )(module),
@@ -595,7 +598,7 @@ export const brand = (
             : Result.fail(`${name} is not a generated number or string schema`);
         }),
     ),
-    Str.replaceAll(
+    String.replaceAll(
       /Schema\.suspend\(\(\): Schema\.Codec<(\w+)> => \1\)/g,
       "Schema.suspend((): Schema.Codec<$1, typeof $1.Encoded> => $1)",
     ),
@@ -700,7 +703,7 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
     }),
     ...(api.unchecked === true ? ["// @ts-nocheck"] : []),
     "",
-    Str.replaceAll(/ +$/gm, "")(branded),
+    String.replaceAll(/ +$/gm, "")(branded),
   ];
   return Array.join(lines, "\n");
 });
