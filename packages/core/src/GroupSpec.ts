@@ -77,17 +77,12 @@ export interface GroupSpec<
    *
    * @category Models
    */
-  readonly functions: string extends FunctionSpec.Name<Functions_>
-    ? {
-        [
-          FunctionName in FunctionSpec.Name<
-            FunctionSpec.AnyWithRuntime<Runtime>
-          >
-        ]: FunctionSpec.WithName<Functions_, FunctionName>;
-      }
-    : {
-        [Function_ in Functions_ as FunctionSpec.Name<Function_>]: Function_;
-      };
+  readonly functions: {
+    [FunctionName in FunctionSpec.Name<Functions_>]: FunctionSpec.WithName<
+      Functions_,
+      FunctionName
+    >;
+  };
   /**
    * Codegen-assembled child groups; each child may use a different runtime.
    *

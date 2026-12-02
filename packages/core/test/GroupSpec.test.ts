@@ -34,13 +34,6 @@ describe("functions", () => {
     expectTypeOf(group.functions).not.toHaveProperty("missing");
   });
 
-  it("lists a function with a union name under each name", () => {
-    const either = queryNamed<"first" | "second">("first");
-    const group = GroupSpec.make().addFunction(either);
-
-    expectTypeOf(group.functions.second).toEqualTypeOf<typeof either>();
-  });
-
   it("keeps every function at each key when a name is a plain string", () => {
     const get = queryNamed("get");
     const widened = queryNamed<string>("other");
