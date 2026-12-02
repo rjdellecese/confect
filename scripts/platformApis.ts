@@ -1,0 +1,532 @@
+import * as OpenApiGenerator from "@effect/openapi-generator/OpenApiGenerator";
+import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import * as BunServices from "@effect/platform-bun/BunServices";
+import * as Array from "effect/Array";
+import * as Console from "effect/Console";
+import * as Digest from "effect/crypto/Digest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import type { OpenAPISpec } from "effect/http-api/OpenApi";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as JsonPatch from "effect/JsonPatch";
+import * as JsonPointer from "effect/JsonPointer";
+import type * as JsonSchema from "effect/JsonSchema";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as Str from "effect/String";
+
+/**
+ * The get-convex/convex-backend commit that published {@link release}. Moving
+ * the pin means updating both and every document's `sha256`.
+ */
+const revision = "4a3f005d9bcfc402c9619d07c2c3d03bfa59ee8f";
+const release = "@convex-dev/platform@0.1.11";
+
+const licenseTerms: Readonly<Record<string, string>> = {
+  "LicenseRef-FSL-1.1-Apache-2.0":
+    "https://fsl.software/FSL-1.1-Apache-2.0.txt",
+};
+
+/**
+ * A change to a document before generation. The value at `path` must match
+ * `expected`, so that moving the pin fails here rather than silently changing
+ * what the change applies to. Without a `replacement`, the value is removed.
+ */
+interface Adjustment {
+  readonly path: string;
+  readonly expected: Schema.Top;
+  readonly replacement?: Schema.Json;
+}
+
+interface Api {
+  readonly document: "management" | "deployment" | "log-stream";
+  readonly module: string;
+  readonly version: string;
+  readonly sha256: string;
+  readonly adjustments: ReadonlyArray<Adjustment>;
+  /**
+   * Component schemas to generate even though no operation uses them.
+   */
+  readonly includeSchemas?: ReadonlyArray<string>;
+  /**
+   * Skips typechecking the module, whose request helpers go unused when the
+   * document has no operations.
+   */
+  readonly unchecked?: true;
+}
+
+const Choice = Schema.Struct({ $ref: Schema.String });
+
+const apis: ReadonlyArray<Api> = [
+  {
+    document: "management",
+    module: "ManagementApi",
+    version: "1.0.0",
+    sha256: "2ded7dd7ebcf5b68c324e11e685e32d02939cfa35889b122dcf360fa5461a320",
+    adjustments: [
+      {
+        // A key issued by a newer Convex release may report actions this
+        // document does not list. Only the metadata read accepts them;
+        // creating a key still takes the listed actions.
+        path: "/components/schemas/PlatformDeployKeyResponse/properties/allowedActions/items",
+        expected: Schema.Struct({
+          type: Schema.Literal("string"),
+          enum: Schema.Array(Schema.String),
+        }),
+        replacement: { type: "string" },
+      },
+    ],
+  },
+  {
+    document: "deployment",
+    module: "DeploymentApi",
+    version: "1.0.0",
+    sha256: "2f6ab217f52cdb21c4ce4d086f52c0a317a88028af3ad31c467c31b4106c6fe6",
+    adjustments: [
+      {
+        // A selection maps names to choices beside a fixed `_other` key. Effect
+        // index signatures also apply to declared keys, so the generator
+        // rejects that shape. packages/platform/src/internal/Selection.ts
+        // validates and converts selections; here they are JSON objects.
+        path: "/components/schemas/Selection",
+        expected: Schema.Struct({
+          required: Schema.Tuple([Schema.Literal("_other")]),
+          additionalProperties: Choice,
+        }),
+        replacement: { type: "object", additionalProperties: {} },
+      },
+      ...Array.map(
+        ["ComponentSelection", "TableSelection", "ColumnSelection"],
+        (name) => ({
+          path: `/components/schemas/${name}`,
+          expected: Schema.Json,
+        }),
+      ),
+    ],
+  },
+  {
+    document: "log-stream",
+    module: "LogStreamApi",
+    version: "2.0.0",
+    sha256: "5fb2ee8a416168883703bc3641c4e501d75a8f87e62286e86577b3c195411f76",
+    adjustments: [],
+    includeSchemas: ["LogStreamEvent"],
+    unchecked: true,
+  },
+];
+
+const open = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+  Schema.StructWithRest(Schema.Struct(fields), [
+    Schema.Record(Schema.String, Schema.Json),
+  ]);
+
+const Operation = open({
+  responses: Schema.Record(
+    Schema.String,
+    open({ content: Schema.optionalKey(Schema.Json) }),
+  ),
+});
+
+/**
+ * The parts of an OpenAPI document this script reads. Everything else passes
+ * through to the generator unchanged.
+ *
+ * @internal
+ */
+export const Document = open({
+  openapi: Schema.Literal("3.1.0"),
+  info: open({
+    version: Schema.String,
+    license: open({ identifier: Schema.String }),
+  }),
+  paths: Schema.Record(Schema.String, Schema.Record(Schema.String, Operation)),
+  components: open({ schemas: Schema.Record(Schema.String, Schema.Json) }),
+});
+
+/**
+ * @internal
+ */
+export type Document = typeof Document.Type;
+
+/**
+ * An object schema that an `allOf` can merge: it lists its properties and
+ * leaves `additionalProperties` unspecified.
+ */
+const Part = Schema.Struct({
+  type: Schema.Literal("object"),
+  properties: Schema.Record(Schema.String, Schema.Json),
+  required: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  additionalProperties: Schema.optionalKey(Schema.Never),
+});
+
+const Composition = open({ allOf: Schema.Array(Schema.Json) });
+
+const componentPrefix = "#/components/schemas/";
+
+const Reference = Schema.Struct({
+  $ref: Schema.TemplateLiteral([componentPrefix, Schema.String]),
+});
+
+/**
+ * A pinned document that no longer has the shape this script relies on.
+ */
+export class UnexpectedDocument extends Schema.TaggedError<
+  UnexpectedDocument,
+  { readonly brand: unique symbol }
+>()("UnexpectedDocument", { document: Schema.String, reason: Schema.String }) {
+  override get message(): string {
+    return `${this.document}-openapi.json: ${this.reason}`;
+  }
+}
+
+/**
+ * A checked-in module that differs from what the pinned document generates.
+ */
+export class StaleModule extends Schema.TaggedError<
+  StaleModule,
+  { readonly brand: unique symbol }
+>()("StaleModule", { path: Schema.String }) {
+  override get message(): string {
+    return `${this.path} is stale; run bun scripts/platformApis.ts`;
+  }
+}
+
+/**
+ * An argument other than `--check`.
+ */
+export class UnknownArgument extends Schema.TaggedError<
+  UnknownArgument,
+  { readonly brand: unique symbol }
+>()("UnknownArgument", { argument: Schema.String }) {
+  override get message(): string {
+    return `Unknown argument ${this.argument}. Usage: bun scripts/platformApis.ts [--check]`;
+  }
+}
+
+const isJsonArray = (json: Schema.Json): json is Schema.JsonArray =>
+  Array.isArray(json);
+
+const isJsonObject = (json: Schema.Json): json is Schema.JsonObject =>
+  typeof json === "object" && json !== null && !isJsonArray(json);
+
+const valueAt = (json: Schema.Json, path: string): Option.Option<Schema.Json> =>
+  Array.reduce(
+    Array.map(Array.drop(Str.split("/")(path), 1), JsonPointer.unescapeToken),
+    Option.some(json),
+    (current, token) =>
+      Option.flatMap(current, (value) =>
+        isJsonObject(value) && Predicate.hasProperty(value, token)
+          ? Option.fromUndefinedOr(value[token])
+          : Option.none(),
+      ),
+  );
+
+/**
+ * Applies each adjustment whose value still matches what it expects.
+ *
+ * @internal
+ */
+export const adjust = (
+  document: Schema.Json,
+  adjustments: ReadonlyArray<Adjustment>,
+): Result.Result<Schema.Json, string> =>
+  Result.gen(function* () {
+    for (const { path, expected } of adjustments) {
+      const value = valueAt(document, path);
+      if (Option.isNone(value) || !Schema.is(expected)(value.value)) {
+        return yield* Result.fail(`${path} no longer has the expected shape`);
+      }
+    }
+    return JsonPatch.apply(
+      Array.map(adjustments, ({ path, replacement }) =>
+        replacement === undefined
+          ? { op: "remove", path }
+          : { op: "replace", path, value: replacement },
+      ),
+      document,
+    );
+  });
+
+/**
+ * Declares each bodiless success response as the `2XX` range. The generator
+ * accepts any 2xx status for an operation whose success has a body, but only
+ * the documented status for one without, so this treats both alike.
+ *
+ * @internal
+ */
+export const acceptAnySuccess = (
+  document: Document,
+): Result.Result<Document, string> =>
+  Result.map(
+    Result.all(
+      Record.map(document.paths, (item, path) =>
+        Result.all(
+          Record.map(item, (operation, method) => {
+            const successes = Array.filter(
+              Record.toEntries(operation.responses),
+              ([status]) => /^2\d\d$/.test(status),
+            );
+            if (!Array.isArrayNonEmpty(successes) || successes.length > 1) {
+              return Result.fail(
+                `${method} ${path} documents ${successes.length} success responses`,
+              );
+            }
+            const [status, response] = successes[0];
+            return Result.succeed(
+              response.content === undefined
+                ? {
+                    ...operation,
+                    responses: {
+                      ...Record.remove(operation.responses, status),
+                      "2XX": response,
+                    },
+                  }
+                : operation,
+            );
+          }),
+        ),
+      ),
+    ),
+    (paths) => ({ ...document, paths }),
+  );
+
+/**
+ * Replaces each `allOf` with one object schema holding the properties of all
+ * its parts. Read literally, each part accepts any other key, which the
+ * generator types as an index signature; a merged object names exactly the
+ * documented fields once {@link closeObject} closes it.
+ *
+ * @internal
+ */
+export const mergeAllOf = (
+  document: Document,
+): Result.Result<Schema.Json, string> => {
+  const { schemas } = document.components;
+  const part = (json: Schema.Json) => {
+    const ref = Schema.is(Reference)(json) ? json.$ref : undefined;
+    const target =
+      ref === undefined
+        ? Option.some(json)
+        : Record.get(schemas, Str.slice(componentPrefix.length)(ref));
+    return Option.isSome(target) && Schema.is(Part)(target.value)
+      ? Result.succeed(target.value)
+      : Result.fail(
+          `${ref ?? "an inline allOf part"} is not an object schema that lists its properties and leaves additionalProperties unspecified`,
+        );
+  };
+  const merge = (node: typeof Composition.Type) =>
+    Result.flatMap(Result.all(Array.map(node.allOf, part)), (parts) => {
+      const keys = Array.flatMap(parts, (each) => Record.keys(each.properties));
+      const repeated = Array.findFirst(
+        keys,
+        (key, index) => keys.indexOf(key) !== index,
+      );
+      if (Option.isSome(repeated)) {
+        return Result.fail(`allOf parts both declare ${repeated.value}`);
+      }
+      const { allOf: _, ...rest } = node;
+      return Result.succeed({
+        ...rest,
+        type: "object",
+        properties: Array.reduce(parts, {}, (properties, each) => ({
+          ...properties,
+          ...each.properties,
+        })),
+        required: Array.flatMap(parts, (each) => each.required ?? []),
+      });
+    });
+  const visit = (json: Schema.Json): Result.Result<Schema.Json, string> => {
+    if (isJsonArray(json)) {
+      return Result.all(Array.map(json, visit));
+    }
+    if (!isJsonObject(json)) {
+      return Result.succeed(json);
+    }
+    const merged = Schema.is(Composition)(json)
+      ? merge(json)
+      : Result.succeed(json);
+    return Result.flatMap(merged, (object) =>
+      Result.all(Record.map(object, visit)),
+    );
+  };
+  return visit(document);
+};
+
+/**
+ * Closes an object schema that lists its properties but leaves
+ * `additionalProperties` unspecified. The generator calls it for every schema.
+ *
+ * @internal
+ */
+export const closeObject = (
+  schema: JsonSchema.JsonSchema,
+): JsonSchema.JsonSchema =>
+  schema.type === "object" &&
+  schema.properties !== undefined &&
+  schema.additionalProperties === undefined
+    ? { ...schema, additionalProperties: false }
+    : schema;
+
+/**
+ * Prepares a pinned document for the generator.
+ *
+ * @internal
+ */
+export const prepare = (
+  api: Api,
+  json: Schema.Json,
+): Result.Result<Schema.Json, UnexpectedDocument> =>
+  Result.mapError(
+    Result.gen(function* () {
+      const adjusted = yield* adjust(json, api.adjustments);
+      const document = yield* Result.mapError(
+        Schema.decodeUnknownResult(Document)(adjusted),
+        (error) => error.message,
+      );
+      if (document.info.version !== api.version) {
+        return yield* Result.fail(
+          `expected version ${api.version}, found ${document.info.version}`,
+        );
+      }
+      const accepted = yield* acceptAnySuccess(document);
+      return yield* mergeAllOf(accepted);
+    }),
+    (reason) => UnexpectedDocument.make({ document: api.document, reason }),
+  );
+
+const fetchDocument = Effect.fn("PlatformApis.fetchDocument")(function* (
+  api: Api,
+) {
+  const response = yield* HttpClient.get(
+    `https://raw.githubusercontent.com/get-convex/convex-backend/${revision}/npm-packages/@convex-dev/platform/${api.document}-openapi.json`,
+  ).pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
+  const buffer = yield* response.arrayBuffer;
+  const bytes = new Uint8Array(buffer);
+  const digest = yield* Digest.Digest;
+  const sha256 = yield* digest.digestHex(Digest.sha256, bytes);
+  if (sha256 !== api.sha256) {
+    return yield* UnexpectedDocument.make({
+      document: api.document,
+      reason: `sha256 is ${sha256}, expected ${api.sha256}`,
+    });
+  }
+  return yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Json))(
+    new TextDecoder().decode(bytes),
+  ).pipe(
+    Effect.mapError((error) =>
+      UnexpectedDocument.make({
+        document: api.document,
+        reason: error.message,
+      }),
+    ),
+  );
+});
+
+const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
+  const json = yield* fetchDocument(api);
+  const spec: unknown = yield* Effect.fromResult(prepare(api, json));
+  const generator = yield* OpenApiGenerator.OpenApiGenerator;
+  const warnings: Array<string> = [];
+  const source = yield* generator.generate(spec as OpenAPISpec, {
+    name: api.module,
+    format: "httpclient",
+    includeSchemas: api.includeSchemas,
+    onEnter: closeObject,
+    onWarning: (warning) =>
+      warnings.push(OpenApiGenerator.formatWarning(warning)),
+  });
+  if (Array.isArrayNonEmpty(warnings)) {
+    return yield* UnexpectedDocument.make({
+      document: api.document,
+      reason: Array.join(warnings, "\n"),
+    });
+  }
+  const { info } = yield* Effect.fromResult(
+    Result.mapError(Schema.decodeUnknownResult(Document)(json), (error) =>
+      UnexpectedDocument.make({
+        document: api.document,
+        reason: error.message,
+      }),
+    ),
+  );
+  const terms = Record.get(licenseTerms, info.license.identifier);
+  const lines = [
+    "// Generated by bun scripts/platformApis.ts (pass --check to verify). Do not edit.",
+    `// Derived from ${api.document}-openapi.json (OpenAPI document v${info.version}) at`,
+    `// get-convex/convex-backend@${revision}, the ${release} release.`,
+    `// Source: Convex, Inc.; specification license: ${info.license.identifier}.`,
+    ...Option.match(terms, {
+      onNone: () => [],
+      onSome: (url) => [`// License terms: ${url}`],
+    }),
+    ...(api.unchecked === true ? ["// @ts-nocheck"] : []),
+    "",
+    Str.replaceAll(/ +$/gm, "")(source),
+  ];
+  return Array.join(lines, "\n");
+});
+
+/**
+ * Generates every module, or with `check`, fails when a checked-in module
+ * differs from what its pinned document generates.
+ *
+ * @internal
+ */
+export const platformApis = Effect.fn("PlatformApis.run")(function* (options: {
+  readonly check: boolean;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* path.fromFileUrl(
+    new URL("../packages/platform/src/internal/_generated/", import.meta.url),
+  );
+  const modules = yield* Effect.forEach(apis, generate, {
+    concurrency: "unbounded",
+  });
+  for (const [api, module] of Array.zip(apis, modules)) {
+    const file = path.join(directory, `${api.module}.ts`);
+    if (!options.check) {
+      yield* fs.writeFileString(file, module);
+    } else if ((yield* fs.readFileString(file)) !== module) {
+      return yield* StaleModule.make({
+        path: path.relative(process.cwd(), file),
+      });
+    }
+  }
+  yield* Console.log(
+    options.check
+      ? "platform API modules are current"
+      : "generated platform API modules",
+  );
+});
+
+/**
+ * @internal
+ */
+export const platformApisMain = Effect.fn("PlatformApis.main")(function* (
+  args: ReadonlyArray<string>,
+) {
+  const unknown = Array.findFirst(args, (argument) => argument !== "--check");
+  if (Option.isSome(unknown)) {
+    return yield* UnknownArgument.make({ argument: unknown.value });
+  }
+  yield* platformApis({ check: Array.contains(args, "--check") });
+});
+
+if (import.meta.main) {
+  platformApisMain(Bun.argv.slice(2)).pipe(
+    Effect.provide([
+      OpenApiGenerator.layerTransformerSchema,
+      FetchHttpClient.layer,
+      Digest.layerWebCrypto,
+      BunServices.layer,
+    ]),
+    BunRuntime.runMain,
+  );
+}
