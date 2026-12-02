@@ -11,6 +11,25 @@ import * as Code from "./Code.js";
 import * as EnvironmentVariables from "./EnvironmentVariables.js";
 import * as AuthoritativeEnvironmentVariable from "./AuthoritativeEnvironmentVariable.js";
 export { Providers };
+/**
+ * Creates the layer that supplies every Convex resource provider to an Alchemy
+ * stack. Pass it as the stack's `providers`.
+ *
+ * **Details**
+ *
+ * The layer uses a `ConvexClient` that is already provided and otherwise builds
+ * one from `options`. Management resources read the access token from
+ * `options.token` or the `CONVEX_ACCESS_TOKEN` config. A stack that only
+ * declares `Convex.Code`, `Confect.Backend`, or environment resources needs no
+ * access token.
+ *
+ * @category Layers
+ *
+ * @param options - An access token that takes precedence over
+ *   `CONVEX_ACCESS_TOKEN`.
+ *
+ * @returns A layer providing {@link Providers}.
+ */
 export const providers = (options?: Parameters<typeof ConvexClient.layer>[0]) =>
   Layer.effect(
     Providers,

@@ -157,6 +157,18 @@ const listed = (
   names.length > 0
     ? client.listEnvironmentVariables(url, deployKey)
     : Effect.succeed<Values>({});
+/**
+ * Effect that builds the Alchemy provider for `Convex.EnvironmentVariables`
+ * from the `ConvexClient` in context. The resource's module re-exports it as
+ * `provider`.
+ *
+ * **When to use**
+ *
+ * Use to assemble a custom provider layer. `Convex.providers()` already
+ * installs it.
+ *
+ * @category Providers
+ */
 export const environment = Effect.gen(function* () {
   const client = yield* ConvexClient;
   const platform = yield* Platform.forFacade(client);
@@ -353,6 +365,18 @@ export const environment = Effect.gen(function* () {
   } satisfies ProviderServiceInput<EnvironmentVariables>;
 });
 
+/**
+ * Effect that builds the Alchemy provider for
+ * `Convex.AuthoritativeEnvironmentVariable` from the `ConvexClient` in context.
+ * The resource's module re-exports it as `provider`.
+ *
+ * **When to use**
+ *
+ * Use to assemble a custom provider layer. `Convex.providers()` already
+ * installs it.
+ *
+ * @category Providers
+ */
 export const writer = Effect.gen(function* () {
   const client = yield* ConvexClient;
   return {

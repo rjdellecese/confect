@@ -3,6 +3,9 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
+/**
+ * @internal
+ */
 export class InvalidTarget extends Schema.TaggedError<
   InvalidTarget,
   { readonly brand: unique symbol }
@@ -16,12 +19,18 @@ export class InvalidTarget extends Schema.TaggedError<
 
 const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const hostnameLabel = new RegExp(`^${label}$`, "u");
+/**
+ * @internal
+ */
 export const isDeploymentName = (name: string) => hostnameLabel.test(name);
 const cloud = new RegExp(
   `^https://(${label})(?:\\.[a-z]{2}(?:-[a-z]+)+-[0-9]+)?\\.convex\\.cloud/?$`,
   "u",
 );
 
+/**
+ * @internal
+ */
 export const cloudOrigin = (url: string, expectedName?: string) => {
   const matches = cloud.exec(url);
   if (matches === null || matches[0] !== url) {
@@ -33,6 +42,9 @@ export const cloudOrigin = (url: string, expectedName?: string) => {
   return Result.succeed(Str.replace(/\/$/u, "")(url));
 };
 
+/**
+ * @internal
+ */
 export const usableKey = (deployKey: Redacted.Redacted<string>) =>
   Result.try({
     try: () => Redacted.value(deployKey),
@@ -45,6 +57,9 @@ export const usableKey = (deployKey: Redacted.Redacted<string>) =>
     ),
   );
 
+/**
+ * @internal
+ */
 export const keyFor = (
   deployKey: Redacted.Redacted<string>,
   name: string,
@@ -79,6 +94,9 @@ export const keyFor = (
     }),
   );
 
+/**
+ * @internal
+ */
 export const authorize = (
   url: string,
   name: string | undefined,

@@ -126,6 +126,18 @@ const projectState = (
   managedName,
 });
 
+/**
+ * Effect that builds the Alchemy provider for `Convex.Project` from the
+ * `ConvexClient` in context. The resource's module re-exports it as
+ * `provider`.
+ *
+ * **When to use**
+ *
+ * Use to assemble a custom provider layer. `Convex.providers()` already
+ * installs it.
+ *
+ * @category Providers
+ */
 export const projects = Effect.gen(function* () {
   const client = yield* ConvexClient;
   const platform = yield* Platform.forFacade(client);
@@ -358,6 +370,18 @@ const sameDeployment = (
     }
   });
 
+/**
+ * Effect that builds the Alchemy provider for `Convex.Deployment` from the
+ * `ConvexClient` in context. The resource's module re-exports it as
+ * `provider`.
+ *
+ * **When to use**
+ *
+ * Use to assemble a custom provider layer. `Convex.providers()` already
+ * installs it.
+ *
+ * @category Providers
+ */
 export const deployments = Effect.gen(function* () {
   const client = yield* ConvexClient;
   return {
@@ -599,6 +623,18 @@ const keyLabel = (requested: string, actual: string) =>
   actual === requested ||
   (Str.startsWith(requested)(actual) &&
     /^[ _(-]/u.test(Str.slice(requested.length)(actual)));
+/**
+ * Effect that builds the Alchemy provider for `Convex.DeployKey` from the
+ * `ConvexClient` in context. The resource's module re-exports it as
+ * `provider`.
+ *
+ * **When to use**
+ *
+ * Use to assemble a custom provider layer. `Convex.providers()` already
+ * installs it.
+ *
+ * @category Providers
+ */
 export const deployKeys = Effect.gen(function* () {
   const client = yield* ConvexClient;
   return {

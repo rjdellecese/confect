@@ -94,6 +94,18 @@ const run = Effect.fn("Convex.runCommand")(function* (
   }
 });
 
+/**
+ * Effect that builds the Alchemy provider for `Convex.Code`, which runs the
+ * prepare and deploy commands as child processes. The resource's module
+ * re-exports it as `provider`.
+ *
+ * **When to use**
+ *
+ * Use to assemble a custom provider layer. `Convex.providers()` already
+ * installs it.
+ *
+ * @category Providers
+ */
 export const pushes = Effect.succeed({
   list: () => Effect.succeed([]),
   diff: () => Effect.succeed({ action: "update" as const }),

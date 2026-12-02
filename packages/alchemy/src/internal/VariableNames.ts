@@ -11,6 +11,9 @@ import {
 } from "./DomainErrors.js";
 
 type NameError = ConflictingEnvironmentNames | ReservedEnvironmentVariableName;
+/**
+ * @internal
+ */
 export const checkNames = (
   names: ReadonlyArray<string>,
 ): Result.Result<void, NameError> => {
@@ -29,6 +32,9 @@ export const checkNames = (
   return Result.succeed(undefined);
 };
 
+/**
+ * @internal
+ */
 export const declarationNames = (
   props: unknown,
 ): Result.Result<void, NameError | UnresolvedEnvironmentVariableNames> => {

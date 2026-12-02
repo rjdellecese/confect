@@ -10,6 +10,9 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { ConvexClientError } from "../ConvexClient.js";
 
+/**
+ * @internal
+ */
 export interface Owner {
   readonly fqn: string;
   readonly instanceId: string;
@@ -19,6 +22,9 @@ type Row = Extract<
   ResourceState,
   { status: "creating" | "updating" | "created" | "updated" | "deleting" }
 >;
+/**
+ * @internal
+ */
 export class RecoveryUnavailable extends Schema.TaggedError<
   RecoveryUnavailable,
   { readonly brand: unique symbol }
@@ -55,6 +61,9 @@ const ownedRow = (
   return Result.succeed(row);
 };
 
+/**
+ * @internal
+ */
 export const access = Effect.fn("Convex.recoveryAccess")(function* (
   owner: Owner,
   deleting: boolean = false,
@@ -115,10 +124,16 @@ export const access = Effect.fn("Convex.recoveryAccess")(function* (
   return { row, checkpoint };
 });
 
+/**
+ * @internal
+ */
 export interface Snapshot {
   readonly props: Props;
   readonly attr: Attr | undefined;
 }
+/**
+ * @internal
+ */
 export type Ownership =
   | { readonly _tag: "Unclaimed"; readonly desired: Snapshot }
   | { readonly _tag: "Managed"; readonly previous: Snapshot };
@@ -131,6 +146,9 @@ const rejected = (e: ConvexClientError) =>
     e.status !== undefined &&
     [400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 429].includes(e.status));
 
+/**
+ * @internal
+ */
 export const attempt = Effect.fn("Convex.attempt")(function* <A>(
   owner: Owner,
   before: Ownership,
@@ -150,6 +168,9 @@ export const attempt = Effect.fn("Convex.attempt")(function* <A>(
   );
 });
 
+/**
+ * @internal
+ */
 export const allowDiscovery = Effect.fn("Convex.allowDiscovery")(function* (
   owner: Owner,
 ) {

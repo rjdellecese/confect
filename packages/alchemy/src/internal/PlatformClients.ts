@@ -27,6 +27,18 @@ const failure = {
     "InvalidConfiguration",
   ]),
 };
+/**
+ * A failed {@link ConvexClient} operation that is neither a missing resource
+ * nor a conflict.
+ *
+ * **Details**
+ *
+ * `code` is the tag of the underlying `@confect/platform` error, or
+ * `"InvalidConfiguration"` when no access token is configured. `status` is
+ * present for an HTTP response. The error carries no server message.
+ *
+ * @category Errors
+ */
 export class ConvexApiError extends Schema.TaggedError<
   ConvexApiError,
   { readonly brand: unique symbol }
@@ -35,6 +47,12 @@ export class ConvexApiError extends Schema.TaggedError<
     return `${this.operation} failed: ${this.code}${this.status === undefined ? "" : ` (${this.status})`}`;
   }
 }
+/**
+ * A {@link ConvexClient} operation that Convex answered with status 404, which
+ * the providers treat as a missing resource.
+ *
+ * @category Errors
+ */
 export class ConvexNotFound extends Schema.TaggedError<
   ConvexNotFound,
   { readonly brand: unique symbol }
@@ -43,6 +61,11 @@ export class ConvexNotFound extends Schema.TaggedError<
     return `${this.operation} failed: ${this.code}${this.status === undefined ? "" : ` (${this.status})`}`;
   }
 }
+/**
+ * A {@link ConvexClient} operation that Convex answered with status 409,.
+ *
+ * @category Errors
+ */
 export class ConvexConflict extends Schema.TaggedError<
   ConvexConflict,
   { readonly brand: unique symbol }
@@ -51,11 +74,19 @@ export class ConvexConflict extends Schema.TaggedError<
     return `${this.operation} failed: ${this.code}${this.status === undefined ? "" : ` (${this.status})`}`;
   }
 }
+/**
+ * Every failure a {@link ConvexClient} operation can produce.
+ *
+ * @category Errors
+ */
 export type ConvexClientError =
   | ConvexApiError
   | ConvexNotFound
   | ConvexConflict;
 
+/**
+ * @internal
+ */
 export const apiFailure = (
   operation: keyof Service,
   error: PlatformError.RequestFailure | PlatformError.InvalidPagination,
@@ -73,6 +104,9 @@ export const apiFailure = (
   return ConvexApiError.make(fields);
 };
 
+/**
+ * @internal
+ */
 export class PlatformClients extends Context.Service<
   PlatformClients,
   {
@@ -88,6 +122,9 @@ export class PlatformClients extends Context.Service<
   }
 >()("@confect/alchemy/internal/PlatformClients") {}
 
+/**
+ * @internal
+ */
 export const forFacade = (facade: Service) =>
   Effect.serviceOption(PlatformClients).pipe(
     Effect.map((access) =>
@@ -97,6 +134,9 @@ export const forFacade = (facade: Service) =>
     ),
   );
 
+/**
+ * @internal
+ */
 export const streamProjects = (
   acquire: Effect.Effect<ManagementClient.Service, ConvexApiError>,
   teamId: number,
@@ -110,6 +150,9 @@ export const streamProjects = (
     Stream.unwrap,
   );
 
+/**
+ * @internal
+ */
 export const environment = (client: DeploymentClient.Service) => ({
   list: client.listEnvironmentVariables.pipe(
     Effect.mapBoth({
