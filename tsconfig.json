@@ -21,6 +21,8 @@
       "@confect/server/*": ["./packages/server/src/*"],
       "@confect/js": ["./packages/js/src/index.ts"],
       "@confect/js/*": ["./packages/js/src/*"],
+      "@confect/ui": ["./packages/ui/src/index.ts"],
+      "@confect/ui/*": ["./packages/ui/src/*"],
       "@confect/react": ["./packages/react/src/index.ts"],
       "@confect/react/*": ["./packages/react/src/*"],
       "@confect/cli": ["./packages/cli/src/index.ts"],

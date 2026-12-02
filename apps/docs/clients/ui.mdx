@@ -1,0 +1,241 @@
+---
+icon: "component"
+title: "Effect UI"
+description: "Use Confect's Effect UI bindings to call your functions from an Effect UI app."
+---
+
+`@confect/ui` connects Confect to Effect UI, the frontend framework in `effect/ui`. A reactive query becomes an Effect UI stream query that components list in `queries`, and a mutation or action becomes a Command service that a component runs from `update`. Args and return values are encoded and decoded through the [Effect Schemas](/concepts/schema-restrictions) in your [function specs](/concepts/spec-impl-model).
+
+Functions are referenced via `refs` (from `confect/_generated/refs`) instead of Convex's `api` object, the same as with the other Confect clients. The bindings work with Confect functions only. Refs for [plain Convex functions](/server/plain-convex-functions) carry no schemas, so they aren't accepted.
+
+## Installation
+
+```bash
+pnpm add @confect/ui @confect/js @confect/core effect@~4.2.0
+```
+
+<Note>
+  Every `effect/ui` module is marked unstable, so its API can change in an
+  Effect minor release. `@confect/ui` therefore accepts Effect 4.2.x only. The
+  same range satisfies Confect's server and CLI.
+</Note>
+
+## Define queries and Commands
+
+Define one class for each function your app calls. Each class takes a name and a ref. The name identifies the query or Command in the cache and the message log, so it must be unique among the app's queries or Commands.
+
+```ts src/notes.ts
+import { Command, Query } from "@confect/ui";
+import * as Layer from "effect/Layer";
+
+import refs from "../confect/_generated/refs";
+
+export class ListNotes extends Query.Service<ListNotes>()(
+  "notes/list",
+  refs.public.notes.list,
+) {}
+
+export class InsertNote extends Command.Mutation<InsertNote>()(
+  "notes/insert",
+  refs.public.notes.insert,
+) {}
+
+export class DeleteNote extends Command.Mutation<DeleteNote>()(
+  "notes/delete",
+  refs.public.notes.delete_,
+) {}
+
+export class GetRandomNumber extends Command.Action<GetRandomNumber>()(
+  "random/getNumber",
+  refs.public.random.getNumber,
+) {}
+
+export const layer = Layer.mergeAll(
+  ListNotes.layer,
+  InsertNote.layer,
+  DeleteNote.layer,
+  GetRandomNumber.layer,
+);
+```
+
+Each class is an ordinary Effect UI `Query.StreamService` or `Command.Service`, so everything Effect UI documents for those applies. `@confect/ui` adds the schemas from the ref and a `layer` that calls Convex through [`WebSocketClient`](/clients/js/websocket).
+
+## Setup
+
+Provide the classes' layers to the components that use them, and provide one `WebSocketClient` layer where you mount the app. That client holds the app's single WebSocket connection and closes it when the app unmounts.
+
+```ts src/main.ts
+import * as WebSocketClient from "@confect/js/WebSocketClient";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as BrowserHost from "effect/ui/html/BrowserHost";
+
+import { Notes } from "./Notes";
+
+const Main = Layer.suspend(() =>
+  BrowserHost.mount(Notes, {}, document.getElementById("root")!),
+).pipe(Layer.provide(WebSocketClient.layer(import.meta.env.VITE_CONVEX_URL)));
+
+Layer.launch(Main).pipe(Effect.runFork);
+```
+
+## Reactive queries
+
+A component lists the queries it shows in `queries` and reads their results from `h.queries` in its view. The result is an `AsyncResult`, which is `Initial` until Convex sends the first value.
+
+```ts src/Notes.ts
+import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+import * as Html from "effect/ui/html/Html";
+
+import { layer, ListNotes } from "./notes";
+
+export const Notes = Html.component({
+  name: "Notes",
+  model: Schema.Null,
+  message: Schema.Never,
+  queries: { notes: { query: ListNotes, args: () => ({}) } },
+})
+  .make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      AsyncResult.match(h.queries.notes, {
+        onInitial: () => h.p("Loading…"),
+        onFailure: () => h.p("Could not load notes."),
+        onSuccess: ({ value }) =>
+          h.ul(value.map((note) => h.li.key(note._id).children(note.text))),
+      }),
+  })
+  .pipe(Component.provide(layer));
+```
+
+Effect UI's query cache opens one Convex subscription for each set of args and shares it between every component that watches it. Each value Convex pushes replaces the entry, so a view always sees the whole current result. The subscription closes once nothing has asked for the entry for the query's `idleTimeToLive`, which is 5 minutes unless you set it:
+
+```ts
+export class ListNotes extends Query.Service<ListNotes>()(
+  "notes/list",
+  refs.public.notes.list,
+  { idleTimeToLive: "30 seconds" },
+) {}
+```
+
+<Warning>
+  A failure closes the subscription and stays in the entry. A later successful
+  result on the server does not replace it. The entry loads again when a
+  component that watches it mounts, or when a Command lists the query in
+  `invalidates`.
+</Warning>
+
+## Mutations and actions
+
+`Command.Mutation` and `Command.Action` define Command services. A run can always fail, so `make` returns a Command that `$.run` rejects until `Command.match` from `effect/ui` maps its result and its failure to your component's messages.
+
+```ts src/Notes.ts
+import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Command_ from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+
+import { InsertNote, layer, ListNotes } from "./notes";
+
+const Message = UiSchema.TaggedEnum({
+  ClickedAdd: {},
+  SucceededInsertNote: {},
+  FailedInsertNote: { reason: Schema.String },
+});
+
+export const Notes = Html.component({
+  name: "Notes",
+  model: Schema.String,
+  message: Message,
+  queries: { notes: { query: ListNotes, args: () => ({}) } },
+})
+  .make({
+    init: () => "",
+    update: ($, message) =>
+      Message.match(message, {
+        ClickedAdd: () =>
+          $.run(
+            Command_.match(InsertNote.make({ text: "New note" }), {
+              onSuccess: () => Message.SucceededInsertNote(),
+              onFailure: (error) =>
+                Message.FailedInsertNote({ reason: error._tag }),
+            }),
+          ),
+        SucceededInsertNote: () => "",
+        FailedInsertNote: ({ reason }) => `Could not add the note: ${reason}`,
+      }),
+    view: (h, status) =>
+      h.section(
+        h.button.on("click", Message.ClickedAdd()).children("Add note"),
+        AsyncResult.match(h.queries.notes, {
+          onInitial: () => h.p("Loading…"),
+          onFailure: () => h.p("Could not load notes."),
+          onSuccess: ({ value }) =>
+            h.ul(value.map((note) => h.li.key(note._id).children(note.text))),
+        }),
+        h.output(status),
+      ),
+  })
+  .pipe(Component.provide(layer));
+```
+
+You don't need to refresh a query after a mutation. Convex pushes the new result over the open subscription, and the component re-renders.
+
+### Optimistic updates
+
+List patches in a Command's `optimistic` option to show a change before the server confirms it. Effect UI shows the patch from the moment the Command is issued. A failed run drops it, and after a successful run the query's next result replaces it.
+
+```ts src/notes.ts
+export class DeleteNote extends Command.Mutation<DeleteNote>()(
+  "notes/delete",
+  refs.public.notes.delete_,
+  {
+    optimistic: ({ noteId }) => [
+      ListNotes.patch({}, (notes) =>
+        notes.filter((note) => note._id !== noteId),
+      ),
+    ],
+  },
+) {}
+```
+
+The options also accept Effect UI's `mode`, `group`, `invalidates`, and `writes`.
+
+## Errors
+
+A query entry or a Command can fail with:
+
+- an error your function or its middleware declares, decoded through its `error` schema
+- a `WebSocketClientError` from `@confect/js`, for any other failure of the request
+- a `Schema.SchemaError`, when args don't encode or a result doesn't decode
+
+All three have a `_tag`, so you can match on it in `onFailure`. `Query.Error` and `Command.Error` give you the union for a ref:
+
+```ts
+import type { Query } from "@confect/ui";
+
+type ListNotesError = Query.Error<typeof refs.public.notes.list>;
+```
+
+## Testing
+
+Each class also has Effect UI's `toLayer`, which supplies results without Convex. Use it in place of `layer` to test a component against fixed data:
+
+```ts
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+
+const TestListNotes = ListNotes.toLayer(
+  Effect.succeed(() => Stream.make([{ _id: "1", text: "First" }])),
+);
+```
+
+## Limitations
+
+- Paginated queries have no binding yet. Use `@confect/js` or `@confect/react` for them.
+- An exported class is typed by the ref's args, result, and errors. In a project that emits declarations, `@confect/js` must be a direct dependency so TypeScript can name `WebSocketClientError`.

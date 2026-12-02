@@ -28,6 +28,11 @@ export const profiles = {
     hosts: { react: "^19.0.0" },
     baseline: { react: "19.3.0" },
   },
+  ui: {
+    packages: ["core", "server", "cli", "js", "ui"],
+    hosts: {},
+    baseline: {},
+  },
 } as const;
 export type Profile = keyof typeof profiles;
 export type Lane = "baseline" | "fresh";
