@@ -16,27 +16,29 @@ Read an access token from your server or CI secret store. Call a named method on
 Both clients send their requests through Effect's `HttpClient`. Provide `FetchHttpClient.layer`, or another implementation such as one from `@effect/platform-node`.
 
 ```ts
-import { ManagementClient } from "@confect/platform";
+import { ManagementClient, PlatformId } from "@confect/platform";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
 const firstPage = Effect.gen(function* () {
   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
-  const teamId = yield* Config.Number("CONVEX_TEAM_ID");
+  const teamId = yield* Config.schema(PlatformId.TeamId, "CONVEX_TEAM_ID");
   const client = yield* ManagementClient.make(token);
   return yield* client.listProjects(teamId, { limit: 20 });
 }).pipe(Effect.provide(FetchHttpClient.layer));
 ```
 
+Each kind of ID has its own branded type, so a team ID can't be passed where a project ID is expected, and `rotateWebhookSecret` accepts only a webhook log stream's ID. IDs in responses are already branded. To brand an ID from elsewhere, use its `PlatformId` schema: `Config.schema(PlatformId.TeamId, "CONVEX_TEAM_ID")` reads one from configuration, as above, and `PlatformId.ProjectId.make(42)` checks and brands a value in code.
+
 Use `listProjects` when you want one page and its continuation cursor. Use `streamProjects` when you want projects rather than pages. The stream requests another page only when the consumer needs it:
 
 ```ts
-import { ManagementClient } from "@confect/platform";
+import { ManagementClient, type PlatformId } from "@confect/platform";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
-const firstTenNames = (teamId: number) =>
+const firstTenNames = (teamId: PlatformId.TeamId) =>
   Effect.gen(function* () {
     const client = yield* ManagementClient.ManagementClient;
     return yield* client.streamProjects(teamId).pipe(
@@ -104,13 +106,13 @@ Pass `{ selection: posts }` to `syncData`, or use the same `selection` when crea
 Yield the client's service tag instead of constructing a client in each operation. Provide its layer, and the `HttpClient` it uses, once at the boundary of your program:
 
 ```ts
-import { ManagementClient } from "@confect/platform";
+import { ManagementClient, PlatformId } from "@confect/platform";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 
-const projectById = (projectId: number) =>
+const projectById = (projectId: PlatformId.ProjectId) =>
   Effect.gen(function* () {
     const client = yield* ManagementClient.ManagementClient;
     return yield* client.getProject(projectId);
@@ -118,7 +120,7 @@ const projectById = (projectId: number) =>
 
 const program = Effect.gen(function* () {
   const token = yield* Config.Redacted("CONVEX_ACCESS_TOKEN");
-  return yield* projectById(42).pipe(
+  return yield* projectById(PlatformId.ProjectId.make(42)).pipe(
     Effect.provide(
       ManagementClient.layer(token).pipe(Layer.provide(FetchHttpClient.layer)),
     ),

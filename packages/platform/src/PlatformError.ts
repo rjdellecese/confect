@@ -110,11 +110,11 @@ export class Forbidden extends Schema.TaggedError<
  * **Example** (Treating a missing project as absent)
  *
  * ```ts
- * import { ManagementClient } from "@confect/platform";
+ * import { ManagementClient, type PlatformId } from "@confect/platform";
  * import * as Effect from "effect/Effect";
  * import * as Option from "effect/Option";
  *
- * const findProject = (projectId: number) =>
+ * const findProject = (projectId: PlatformId.ProjectId) =>
  *   Effect.gen(function* () {
  *     const client = yield* ManagementClient.ManagementClient;
  *     return yield* client.getProject(projectId).pipe(
