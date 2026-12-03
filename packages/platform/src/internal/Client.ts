@@ -243,6 +243,49 @@ export const forCreateTeam = (error: PlatformError.RequestFailure) => {
   }
 };
 
+const codedFields = (error: PlatformError.RequestFailure) =>
+  "code" in error && error.code !== undefined && error.message !== undefined
+    ? {
+        operation: error.operation,
+        status: error.status,
+        code: error.code,
+        message: error.message,
+      }
+    : undefined;
+
+/**
+ * Names the codes that Convex's CLI expects after a project lookup by slug.
+ *
+ * @internal
+ */
+export const forProjectLookup = (error: PlatformError.RequestFailure) => {
+  const fields = codedFields(error);
+  switch (fields?.code) {
+    case "TeamNotFound":
+      return PlatformError.TeamNotFound.make({ ...fields, code: fields.code });
+    case "ProjectNotFound":
+      return PlatformError.ProjectNotFound.make({
+        ...fields,
+        code: fields.code,
+      });
+    default:
+      return error;
+  }
+};
+
+/**
+ * Names the code that Convex's CLI expects after a deployment lookup within a
+ * project.
+ *
+ * @internal
+ */
+export const forDeploymentLookup = (error: PlatformError.RequestFailure) => {
+  const fields = codedFields(error);
+  return fields?.code === "DeploymentNotFound"
+    ? PlatformError.DeploymentNotFound.make({ ...fields, code: fields.code })
+    : error;
+};
+
 /**
  * @internal
  */

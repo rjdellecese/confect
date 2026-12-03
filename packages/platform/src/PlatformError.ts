@@ -11,9 +11,9 @@ const operation = {
 const body = {
   /**
    * Convex's error code from the response body, such as `"ProjectNotFound"`. It
-   * is absent when the body isn't Convex's JSON error shape. Convex doesn't
-   * document its codes or promise to keep them, so compare it as an open
-   * string.
+   * is absent when the body isn't Convex's JSON error shape. Convex keeps a
+   * code stable when a message's wording changes, but doesn't document the set
+   * of codes, so compare it as an open string.
    *
    * @category Errors
    */
@@ -306,6 +306,107 @@ export class TeamAccessTokenForbidden extends Schema.TaggedError<
   operation: Schema.Literal("createTeamAccessToken"),
 }) {}
 
+const coded = <const Code extends string>(code: Code) => ({
+  ...operation,
+  /**
+   * The HTTP status code of the response, usually 404.
+   *
+   * @category Errors
+   */
+  status: Schema.Int,
+  /**
+   * Convex's error code from the response body.
+   *
+   * @category Errors
+   */
+  code: Schema.Literal(code),
+  /**
+   * Convex's explanation from the response body, which also becomes the error's
+   * `message`.
+   *
+   * @category Errors
+   */
+  message: Schema.String,
+});
+
+/**
+ * A response with Convex's `TeamNotFound` code, which `getProjectBySlug`
+ * returns for a team that doesn't exist or that the caller can't access.
+ *
+ * **Details**
+ *
+ * Convex's documents don't list error codes, but Convex's own CLI relies on
+ * this one after the same lookup, so the client names it there. Other
+ * operations report the code on their status-named error.
+ *
+ * @category Errors
+ */
+export class TeamNotFound extends Schema.TaggedError<
+  TeamNotFound,
+  { readonly brand: unique symbol }
+>()("TeamNotFound", coded("TeamNotFound")) {}
+
+/**
+ * A response with Convex's `ProjectNotFound` code, which `getProjectBySlug`
+ * returns for a project that doesn't exist or that the caller can't access.
+ *
+ * **Details**
+ *
+ * Convex's documents don't list error codes, but Convex's own CLI relies on
+ * this one after the same lookup, so the client names it there. Other
+ * operations report the code on their status-named error.
+ *
+ * **Example** (Treating a missing project as absent)
+ *
+ * ```ts
+ * import {
+ *   ManagementClient,
+ *   type ProjectSlug,
+ *   type TeamSlug,
+ * } from "@confect/platform";
+ * import * as Effect from "effect/Effect";
+ *
+ * const findProject = (
+ *   team: TeamSlug.TeamSlug,
+ *   project: ProjectSlug.ProjectSlug,
+ * ) =>
+ *   Effect.gen(function* () {
+ *     const client = yield* ManagementClient.ManagementClient;
+ *     return yield* client
+ *       .getProjectBySlug(team, project)
+ *       .pipe(
+ *         Effect.catchTag(["TeamNotFound", "ProjectNotFound"], () =>
+ *           Effect.succeed(null),
+ *         ),
+ *       );
+ *   });
+ * ```
+ *
+ * @category Errors
+ */
+export class ProjectNotFound extends Schema.TaggedError<
+  ProjectNotFound,
+  { readonly brand: unique symbol }
+>()("ProjectNotFound", coded("ProjectNotFound")) {}
+
+/**
+ * A response with Convex's `DeploymentNotFound` code, which
+ * `getProjectDeployment` and `getProjectDeploymentBySlug` return when no
+ * deployment in the project has the requested reference or default.
+ *
+ * **Details**
+ *
+ * Convex's documents don't list error codes, but Convex's own CLI relies on
+ * this one after the same lookup, so the client names it there. Other
+ * operations report the code on their status-named error.
+ *
+ * @category Errors
+ */
+export class DeploymentNotFound extends Schema.TaggedError<
+  DeploymentNotFound,
+  { readonly brand: unique symbol }
+>()("DeploymentNotFound", coded("DeploymentNotFound")) {}
+
 /**
  * A response with a non-success status, named by its status when Convex uses it
  * deliberately and `HttpError` otherwise.
@@ -354,4 +455,7 @@ export type PlatformError =
   | InvalidPagination
   | InvalidTeamConfiguration
   | TeamCreationForbidden
-  | TeamAccessTokenForbidden;
+  | TeamAccessTokenForbidden
+  | TeamNotFound
+  | ProjectNotFound
+  | DeploymentNotFound;
