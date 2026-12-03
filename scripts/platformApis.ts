@@ -354,8 +354,6 @@ const Operation = open({
 /**
  * The parts of an OpenAPI document this script reads. Everything else passes
  * through to the generator unchanged.
- *
- * @internal
  */
 export const Document = open({
   openapi: Schema.Literal("3.1.0"),
@@ -367,9 +365,6 @@ export const Document = open({
   components: open({ schemas: Schema.Record(Schema.String, Schema.Json) }),
 });
 
-/**
- * @internal
- */
 export type Document = typeof Document.Type;
 
 /**
@@ -453,8 +448,6 @@ const valueAt = (json: Schema.Json, path: string): Option.Option<Schema.Json> =>
 
 /**
  * Applies each adjustment whose value still matches what it expects.
- *
- * @internal
  */
 export const adjust = (
   document: Schema.Json,
@@ -491,8 +484,6 @@ export const adjust = (
  * Declares each bodiless success response as the `2XX` range. The generator
  * accepts any 2xx status for an operation whose success has a body, but only
  * the documented status for one without, so this treats both alike.
- *
- * @internal
  */
 export const acceptAnySuccess = (
   document: Document,
@@ -583,8 +574,6 @@ const omitNull = (parameter: Schema.Json): Schema.Json =>
  * Removes `null` from each query parameter's schema. Convex's documents mark
  * some optional query parameters as nullable, but a query string can only omit
  * a parameter: a `null` value would be sent as the string `"null"`.
- *
- * @internal
  */
 export const omitNullQueryValues = (document: Document): Document => ({
   ...document,
@@ -605,8 +594,6 @@ export const omitNullQueryValues = (document: Document): Document => ({
  * its parts. Read literally, each part accepts any other key, which the
  * generator types as an index signature; a merged object names exactly the
  * documented fields once {@link closeObject} closes it.
- *
- * @internal
  */
 export const mergeAllOf = (
   document: Document,
@@ -665,8 +652,6 @@ export const mergeAllOf = (
 /**
  * Closes an object schema that lists its properties but leaves
  * `additionalProperties` unspecified. The generator calls it for every schema.
- *
- * @internal
  */
 export const closeObject = (
   schema: JsonSchema.JsonSchema,
@@ -690,8 +675,6 @@ export const closeObject = (
  * schema's. The generator wraps some references in `Schema.suspend`, annotated
  * as a codec whose encoded type equals its decoded type; a brand makes them
  * differ, so each such reference takes its encoded type from its target.
- *
- * @internal
  */
 export const brand = (
   source: string,
@@ -725,8 +708,6 @@ export const brand = (
 
 /**
  * Prepares a pinned document for the generator.
- *
- * @internal
  */
 export const prepare = (
   api: Api,
@@ -830,8 +811,6 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
 /**
  * Generates every module, or with `check`, fails when a checked-in module
  * differs from what its pinned document generates.
- *
- * @internal
  */
 export const platformApis = Effect.fn("PlatformApis.run")(function* (options: {
   readonly check: boolean;
@@ -861,9 +840,6 @@ export const platformApis = Effect.fn("PlatformApis.run")(function* (options: {
   );
 });
 
-/**
- * @internal
- */
 export const platformApisMain = Effect.fn("PlatformApis.main")(function* (
   args: ReadonlyArray<string>,
 ) {
