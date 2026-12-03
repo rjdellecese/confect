@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
@@ -222,40 +223,35 @@ type LogStreamOutput<T> = {
  */
 export type LogStream = LogStreamOutput<WithSelection<Api.LogStreamConfig>>;
 
-const redactLogStream = (stream: Api.LogStreamConfig) => {
-  switch (stream.logStreamType) {
-    case "webhook":
-      return Effect.succeed<LogStream>({
+const redactLogStream = Match.type<Api.LogStreamConfig>().pipe(
+  Match.discriminatorsExhaustive("logStreamType")({
+    webhook: (stream) =>
+      Effect.succeed<LogStream>({
         ...stream,
         url: Redacted.make(stream.url),
         hmacSecret: Redacted.make(stream.hmacSecret),
-      });
-    case "s3Export":
-      return Effect.map(
+      }),
+    s3Export: (stream) =>
+      Effect.map(
         Selections.decode(stream.selection),
         (selection): LogStream => ({
           ...stream,
           accessKeyId: Redacted.make(stream.accessKeyId),
           selection,
         }),
-      );
-    case "axiom":
-      return Effect.succeed<LogStream>(
+      ),
+    axiom: (stream) =>
+      Effect.succeed<LogStream>(
         Struct.evolve(stream, { ingestUrl: redactUrl }),
-      );
-    case "postHogLogs":
-      return Effect.succeed<LogStream>(
-        Struct.evolve(stream, { host: redactUrl }),
-      );
-    case "postHogErrorTracking":
-      return Effect.succeed<LogStream>(
-        Struct.evolve(stream, { host: redactUrl }),
-      );
-    case "datadog":
-    case "sentry":
-      return Effect.succeed<LogStream>(stream);
-  }
-};
+      ),
+    postHogLogs: (stream) =>
+      Effect.succeed<LogStream>(Struct.evolve(stream, { host: redactUrl })),
+    postHogErrorTracking: (stream) =>
+      Effect.succeed<LogStream>(Struct.evolve(stream, { host: redactUrl })),
+    datadog: (stream) => Effect.succeed<LogStream>(stream),
+    sentry: (stream) => Effect.succeed<LogStream>(stream),
+  }),
+);
 
 type AuditLogQuery = Api.ListAuditLogEventsParams;
 type ActiveSyncsQuery = Api.ListActiveSyncsParams;

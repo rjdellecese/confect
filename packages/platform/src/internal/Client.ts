@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -106,31 +107,37 @@ export const errorResponse = (
   operation: string,
   status: number,
   body?: typeof ErrorBody.Type,
-): PlatformError.ErrorResponse => {
-  const fields = { operation, ...body };
-  switch (status) {
-    case 400:
-      return PlatformError.BadRequest.make({ ...fields, status });
-    case 401:
-      return PlatformError.Unauthorized.make({ ...fields, status });
-    case 403:
-      return PlatformError.Forbidden.make({ ...fields, status });
-    case 404:
-      return PlatformError.NotFound.make({ ...fields, status });
-    case 408:
-      return PlatformError.RequestTimeout.make({ ...fields, status });
-    case 409:
-      return PlatformError.Conflict.make({ ...fields, status });
-    case 429:
-      return PlatformError.TooManyRequests.make({ ...fields, status });
-    case 500:
-      return PlatformError.InternalServerError.make({ ...fields, status });
-    case 503:
-      return PlatformError.ServiceUnavailable.make({ ...fields, status });
-    default:
-      return PlatformError.HttpError.make({ ...fields, status });
-  }
-};
+): PlatformError.ErrorResponse =>
+  Match.value({ operation, ...body, status }).pipe(
+    Match.when({ status: 400 }, (fields) =>
+      PlatformError.BadRequest.make(fields),
+    ),
+    Match.when({ status: 401 }, (fields) =>
+      PlatformError.Unauthorized.make(fields),
+    ),
+    Match.when({ status: 403 }, (fields) =>
+      PlatformError.Forbidden.make(fields),
+    ),
+    Match.when({ status: 404 }, (fields) =>
+      PlatformError.NotFound.make(fields),
+    ),
+    Match.when({ status: 408 }, (fields) =>
+      PlatformError.RequestTimeout.make(fields),
+    ),
+    Match.when({ status: 409 }, (fields) =>
+      PlatformError.Conflict.make(fields),
+    ),
+    Match.when({ status: 429 }, (fields) =>
+      PlatformError.TooManyRequests.make(fields),
+    ),
+    Match.when({ status: 500 }, (fields) =>
+      PlatformError.InternalServerError.make(fields),
+    ),
+    Match.when({ status: 503 }, (fields) =>
+      PlatformError.ServiceUnavailable.make(fields),
+    ),
+    Match.orElse((fields) => PlatformError.HttpError.make(fields)),
+  );
 
 // Only a JSON body is read: Convex sends its errors as JSON, and a body of
 // another type, such as a proxy's, could otherwise hold the operation open.
@@ -167,18 +174,21 @@ export const toFailure =
     if (error._tag !== "HttpClientError") {
       return rejected(operation, error.response);
     }
-    switch (error.reason._tag) {
-      case "TransportError":
-        return Effect.fail(PlatformError.TransportError.make({ operation }));
-      case "StatusCodeError":
-        return rejected(operation, error.reason.response);
-      case "DecodeError":
-      case "EmptyBodyError":
-        return Effect.fail(PlatformError.InvalidResponse.make({ operation }));
-      case "EncodeError":
-      case "InvalidUrlError":
-        return Effect.fail(PlatformError.InvalidRequest.make({ operation }));
-    }
+    return Match.value(error.reason).pipe(
+      Match.tag("TransportError", () =>
+        Effect.fail(PlatformError.TransportError.make({ operation })),
+      ),
+      Match.tag("StatusCodeError", (reason) =>
+        rejected(operation, reason.response),
+      ),
+      Match.tag("DecodeError", "EmptyBodyError", () =>
+        Effect.fail(PlatformError.InvalidResponse.make({ operation })),
+      ),
+      Match.tag("EncodeError", "InvalidUrlError", () =>
+        Effect.fail(PlatformError.InvalidRequest.make({ operation })),
+      ),
+      Match.exhaustive,
+    );
   };
 
 /**
@@ -224,24 +234,23 @@ const bodyOf = (error: PlatformError.ErrorResponse) =>
 /**
  * @internal
  */
-export const forCreateTeam = (error: PlatformError.RequestFailure) => {
-  switch (error._tag) {
-    case "BadRequest":
-      return PlatformError.InvalidTeamConfiguration.make({
-        ...bodyOf(error),
-        operation: "createTeam",
-        status: 400,
-      });
-    case "Forbidden":
-      return PlatformError.TeamCreationForbidden.make({
-        ...bodyOf(error),
-        operation: "createTeam",
-        status: 403,
-      });
-    default:
-      return error;
-  }
-};
+export const forCreateTeam = Match.type<PlatformError.RequestFailure>().pipe(
+  Match.tag("BadRequest", (error) =>
+    PlatformError.InvalidTeamConfiguration.make({
+      ...bodyOf(error),
+      operation: "createTeam",
+      status: 400,
+    }),
+  ),
+  Match.tag("Forbidden", (error) =>
+    PlatformError.TeamCreationForbidden.make({
+      ...bodyOf(error),
+      operation: "createTeam",
+      status: 403,
+    }),
+  ),
+  Match.orElse((error) => error),
+);
 
 const codedFields = (error: PlatformError.RequestFailure) =>
   "code" in error && error.code !== undefined && error.message !== undefined
@@ -259,18 +268,16 @@ const codedFields = (error: PlatformError.RequestFailure) =>
  * @internal
  */
 export const forProjectLookup = (error: PlatformError.RequestFailure) => {
-  const fields = codedFields(error);
-  switch (fields?.code) {
-    case "TeamNotFound":
-      return PlatformError.TeamNotFound.make({ ...fields, code: fields.code });
-    case "ProjectNotFound":
-      return PlatformError.ProjectNotFound.make({
-        ...fields,
-        code: fields.code,
-      });
-    default:
-      return error;
-  }
+  const coded = codedFields(error);
+  return Match.value(coded).pipe(
+    Match.when({ code: "TeamNotFound" }, (fields) =>
+      PlatformError.TeamNotFound.make(fields),
+    ),
+    Match.when({ code: "ProjectNotFound" }, (fields) =>
+      PlatformError.ProjectNotFound.make(fields),
+    ),
+    Match.orElse(() => error),
+  );
 };
 
 /**
@@ -280,20 +287,26 @@ export const forProjectLookup = (error: PlatformError.RequestFailure) => {
  * @internal
  */
 export const forDeploymentLookup = (error: PlatformError.RequestFailure) => {
-  const fields = codedFields(error);
-  return fields?.code === "DeploymentNotFound"
-    ? PlatformError.DeploymentNotFound.make({ ...fields, code: fields.code })
-    : error;
+  const coded = codedFields(error);
+  return Match.value(coded).pipe(
+    Match.when({ code: "DeploymentNotFound" }, (fields) =>
+      PlatformError.DeploymentNotFound.make(fields),
+    ),
+    Match.orElse(() => error),
+  );
 };
 
 /**
  * @internal
  */
-export const forCreateTeamAccessToken = (error: PlatformError.RequestFailure) =>
-  error._tag === "Forbidden"
-    ? PlatformError.TeamAccessTokenForbidden.make({
+export const forCreateTeamAccessToken =
+  Match.type<PlatformError.RequestFailure>().pipe(
+    Match.tag("Forbidden", (error) =>
+      PlatformError.TeamAccessTokenForbidden.make({
         ...bodyOf(error),
         operation: "createTeamAccessToken",
         status: 403,
-      })
-    : error;
+      }),
+    ),
+    Match.orElse((error) => error),
+  );
