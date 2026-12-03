@@ -36,6 +36,7 @@
   },
   "include": [
     "*.ts",
+    ".changeset/*.mts",
     "scripts/**/*.ts",
     "packages/*/*.ts",
     "packages/*/test/**/*",
