@@ -66,7 +66,6 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
       "keeps atomic spec replacements incremental",
       () =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
           yield* project.write(
@@ -83,7 +82,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
               "confect/notes.spec.ts.tmp",
               `${Project.spec}\nimport { mark } from "../probe";\nmark("${marker}");\n`,
             );
-            yield* fs.rename(
+            yield* Project.rename(
               path.join(project.root, "confect/notes.spec.ts.tmp"),
               path.join(project.root, "confect/notes.spec.ts"),
             );

@@ -1,4 +1,5 @@
 import * as Str from "effect/String";
+import * as Array from "effect/Array";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ConvexHttpClient } from "convex/browser";
 import * as Context from "effect/Context";
@@ -85,19 +86,24 @@ const start = Effect.gen(function* () {
     const attemptScope = yield* Scope.fork(parentScope);
     return yield* Effect.gen(function* () {
       const handle = yield* spawner.spawn(command);
-      const { readySeen, versionLookupFailed } = yield* Stream.merge(
+      const { readySeen, versionLookupFailed, output } = yield* Stream.merge(
         handle.stdout.pipe(Stream.decodeText(), Stream.splitLines),
         handle.stderr.pipe(Stream.decodeText(), Stream.splitLines),
       ).pipe(
         Stream.takeUntil((line) => Str.includes(READY_LINE)(line)),
         Stream.runFold(
-          () => ({ readySeen: false, versionLookupFailed: false }),
+          () => ({
+            readySeen: false,
+            versionLookupFailed: false,
+            output: Array.empty<string>(),
+          }),
           (state, line) => ({
             readySeen: Str.includes(READY_LINE)(line),
             versionLookupFailed:
               state.versionLookupFailed ||
               Str.includes("Failed to fetch latest backend version")(line) ||
               /version\.convex\.dev returned (?:429|5\d{2}):/.test(line),
+            output: Array.append(state.output, line),
           }),
         ),
       );
@@ -113,7 +119,7 @@ const start = Effect.gen(function* () {
         });
       }
       return yield* BackendNotReadyError.make({
-        message: `convex dev exited with code ${exitCode} before printing "${READY_LINE}"`,
+        message: `convex dev exited with code ${exitCode} before printing "${READY_LINE}":\n${Array.join(output, "\n")}`,
       });
     }).pipe(
       Scope.provide(attemptScope),
