@@ -410,10 +410,10 @@ const Reference = Schema.Struct({
 /**
  * A pinned document that no longer has the shape this script relies on.
  */
-export class UnexpectedDocument extends Schema.TaggedError<
-  UnexpectedDocument,
-  { readonly brand: unique symbol }
->()("UnexpectedDocument", { document: Schema.String, reason: Schema.String }) {
+export class UnexpectedDocument extends Schema.TaggedError<UnexpectedDocument>()(
+  "UnexpectedDocument",
+  { document: Schema.String, reason: Schema.String },
+) {
   override get message(): string {
     return `${this.document}-openapi.json: ${this.reason}`;
   }
@@ -422,10 +422,10 @@ export class UnexpectedDocument extends Schema.TaggedError<
 /**
  * A checked-in module that differs from what the pinned document generates.
  */
-export class StaleModule extends Schema.TaggedError<
-  StaleModule,
-  { readonly brand: unique symbol }
->()("StaleModule", { path: Schema.String }) {
+export class StaleModule extends Schema.TaggedError<StaleModule>()(
+  "StaleModule",
+  { path: Schema.String },
+) {
   override get message(): string {
     return `${this.path} is stale; run bun scripts/platformApis.ts`;
   }
@@ -434,10 +434,10 @@ export class StaleModule extends Schema.TaggedError<
 /**
  * An argument other than `--check`.
  */
-export class UnknownArgument extends Schema.TaggedError<
-  UnknownArgument,
-  { readonly brand: unique symbol }
->()("UnknownArgument", { argument: Schema.String }) {
+export class UnknownArgument extends Schema.TaggedError<UnknownArgument>()(
+  "UnknownArgument",
+  { argument: Schema.String },
+) {
   override get message(): string {
     return `Unknown argument ${this.argument}. Usage: bun scripts/platformApis.ts [--check]`;
   }
