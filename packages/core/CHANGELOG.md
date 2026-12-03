@@ -1,5 +1,67 @@
 # @confect/core
 
+## 11.0.0
+
+### Major Changes
+
+- a4c945c: Make Confect’s tagged error classes nominal, and give each one a runtime marker with a static `is` guard. A separately declared error with the same tag and fields is no longer assignable to a Confect error such as `HttpClientError`, `WebSocketClientError`, or `GetByIdFailure`.
+
+  The guard recognizes an error by its marker instead of by class identity, so it also works for an error from another copy of the package or another realm, where `instanceof` fails:
+
+  ```ts
+  import { HttpClient } from "@confect/js";
+
+  if (HttpClient.HttpClientError.is(error)) {
+    // error: HttpClient.HttpClientError
+  }
+  ```
+
+  ### Breaking Changes
+  - A structurally identical error no longer type-checks where a Confect error is expected.
+  - Every Confect error instance has one more own property: its marker, a string such as `"~@confect/js/HttpClient/HttpClientError"` used as both key and value. The marker appears in `JSON.stringify(error)`, `error.toJSON()`, and inspected console output, and a deep-equality assertion against a plain object of the error’s fields no longer passes.
+
+  Schema-encoded error data is unchanged, including the errors your functions return to clients. So are `_tag`, `name`, `message`, and matching with `Effect.catchTag`. Application-defined errors need no marker.
+
+  To migrate, construct the exported error where you supplied a substitute, for example with `HttpClient.HttpClientError.make({ cause })`. Compare errors with a constructed error or a partial matcher such as `toMatchObject` rather than with a plain object.
+
+- 5939f23: Remove the `FunctionSpec.Builder` type. `FunctionSpec.FunctionSpec` is now the type of the value every function constructor returns, including its `.middleware()` method.
+
+  ### Breaking Changes
+  - `FunctionSpec.Builder` is removed.
+  - `FunctionSpec.FunctionSpec` now requires `.middleware()`, so an object that supplies only a spec's data fields no longer satisfies it.
+
+  To migrate, replace `FunctionSpec.Builder<...>` in your own annotations with `FunctionSpec.FunctionSpec<...>`; the type parameters are the same. Specs created with constructors such as `FunctionSpec.publicQuery` need no change.
+
+### Patch Changes
+
+- f3f7e40: Return `never` instead of a type-argument error when a type-level group lookup finds no matching name. Generated refs still expose only declared groups.
+- 03b5e56: Compile object schemas into Convex validators without repeatedly copying the fields already processed.
+- f8315d4: Add API documentation for public functions, service methods, result types, and generated helpers.
+- 67443b3: Type the `functions` property of a group spec by the names of the functions added to it. Reading a function by its name now gives that function's own spec, and reading a name the group doesn't have is a type error. Previously every name, declared or not, gave a union of all the group's function specs.
+
+  ```ts
+  const group = GroupSpec.make()
+    .addFunction(
+      FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }),
+    )
+    .addFunction(
+      FunctionSpec.publicMutation({
+        name: "remove",
+        returns: () => Schema.Null,
+      }),
+    );
+
+  group.functions.get; // the spec of the "get" query
+  group.functions.remove; // the spec of the "remove" mutation
+  group.functions.missing; // type error
+  ```
+
+- 4aa2d12: Fix paginated-query type checks to reject query refs without pagination arguments or paginated results.
+- ce0ab39: Type the `returns` and `error` codecs on generated function refs as the function’s declared codecs instead of `Schema.Codec<any, any>`. Encoding a result with `returns` now keeps its wire type, and decoding with `error` yields the function’s own declared error, which excludes middleware failures.
+- fb05236: Stop listing methods when a `for...in` loop walks a function spec, group spec, cron job, `CronJobs` collection, `QueryResult`, or `PaginatedQueryResult`. Methods such as `.middleware()`, `.addFunction()`, `.add()`, and `.pipe()` are no longer enumerable, so the loop visits only the value's own data fields.
+
+  `Object.keys`, object spread, and the methods themselves are unchanged. `console.log` now prints these values with a class name instead of as plain objects.
+
 ## 10.6.0
 
 ### Minor Changes
