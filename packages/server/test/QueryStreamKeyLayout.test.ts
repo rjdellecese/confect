@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import * as RuntimeMarker from "./RuntimeMarker";
 import { identity } from "effect/Function";
 import { QueryStreamKeyLayout as PublicKeyLayout } from "@confect/server";
 import * as QueryStreamKeyLabels from "@confect/server/QueryStreamKeyLabels";
@@ -460,3 +462,62 @@ describe("QueryStreamKeyLayout", () => {
     ).toEqual([]);
   });
 });
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/server/QueryStreamKeyLayout"),
+      );
+      const keyLayout = Result.getOrThrow(
+        QueryStreamKeyLayout.fromIndex(["text"]),
+      );
+      const keyLabels = QueryStreamKeyLabels.make(["text"]);
+      yield* RuntimeMarker.verify({
+        original: QueryStreamKeyLayout.InvalidEqualityPrefixError,
+        copy: copy.InvalidEqualityPrefixError,
+        typeId:
+          "~@confect/server/QueryStreamKeyLayout/InvalidEqualityPrefixError",
+        fields: { fieldPaths: ["text"], eqCount: 2 },
+        wire: {
+          _tag: "InvalidEqualityPrefixError",
+          fieldPaths: ["text"],
+          eqCount: 2,
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStreamKeyLayout.InvalidLabelPrefixError,
+        copy: copy.InvalidLabelPrefixError,
+        typeId: "~@confect/server/QueryStreamKeyLayout/InvalidLabelPrefixError",
+        fields: { keyLabels, prefixKeyLabels: keyLabels },
+        wire: {
+          _tag: "InvalidLabelPrefixError",
+          keyLabels,
+          prefixKeyLabels: keyLabels,
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStreamKeyLayout.LabelCountMismatchError,
+        copy: copy.LabelCountMismatchError,
+        typeId: "~@confect/server/QueryStreamKeyLayout/LabelCountMismatchError",
+        fields: { keyLabels, replacementKeyLabels: keyLabels },
+        wire: {
+          _tag: "LabelCountMismatchError",
+          keyLabels,
+          replacementKeyLabels: keyLabels,
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStreamKeyLayout.KeyLayoutMismatchError,
+        copy: copy.KeyLayoutMismatchError,
+        typeId: "~@confect/server/QueryStreamKeyLayout/KeyLayoutMismatchError",
+        fields: { expectedKeyLayout: keyLayout, actualKeyLayout: keyLayout },
+        wire: {
+          _tag: "KeyLayoutMismatchError",
+          expectedKeyLayout: keyLayout,
+          actualKeyLayout: keyLayout,
+        },
+      });
+    }),
+);

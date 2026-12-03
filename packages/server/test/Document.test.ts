@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import { GenericId } from "@confect/core/GenericId";
 import * as Table from "@confect/server/Table";
 import * as SystemFields from "@confect/core/SystemFields";
@@ -215,3 +216,45 @@ describe("Document.Document", () => {
     >();
   });
 });
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/server/Document"),
+      );
+      yield* RuntimeMarker.verify({
+        original: Document.DocumentDecodeError,
+        copy: copy.DocumentDecodeError,
+        typeId: "~@confect/server/Document/DocumentDecodeError",
+        fields: {
+          tableName: "notes",
+          id: "note-id",
+          parseError: "Expected string",
+        },
+        wire: {
+          _tag: "DocumentDecodeError",
+          tableName: "notes",
+          id: "note-id",
+          parseError: "Expected string",
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: Document.DocumentEncodeError,
+        copy: copy.DocumentEncodeError,
+        typeId: "~@confect/server/Document/DocumentEncodeError",
+        fields: {
+          tableName: "notes",
+          id: "note-id",
+          parseError: "Expected string",
+        },
+        wire: {
+          _tag: "DocumentEncodeError",
+          tableName: "notes",
+          id: "note-id",
+          parseError: "Expected string",
+        },
+      });
+    }),
+);

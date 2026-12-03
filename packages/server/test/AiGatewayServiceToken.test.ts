@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import * as Result from "effect/Result";
 import { AiGatewayLanguageClient } from "@confect/server";
 import { assert, describe, it } from "@effect/vitest";
@@ -209,3 +210,29 @@ const nodeActionCallbackError = (
   new Error(
     `${prefix}: ${Schema.encodeResult(Schema.fromJsonString(Schema.Unknown))({ code, message }).pipe(Result.getOrThrow)}`,
   );
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("../src/internal/AiGatewayServiceToken"),
+      );
+      yield* RuntimeMarker.verify({
+        original: AiGatewayServiceToken.AiGatewayDisabled,
+        copy: copy.AiGatewayDisabled,
+        typeId:
+          "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled",
+        fields: {},
+        wire: { _tag: "AiGatewayDisabled" },
+      });
+      yield* RuntimeMarker.verify({
+        original: AiGatewayServiceToken.AiGatewayUnavailable,
+        copy: copy.AiGatewayUnavailable,
+        typeId:
+          "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable",
+        fields: {},
+        wire: { _tag: "AiGatewayUnavailable" },
+      });
+    }),
+);
