@@ -1,5 +1,49 @@
 # @confect/react
 
+## 11.0.0
+
+### Major Changes
+
+- 927173f: Reject promise-returning callbacks passed to `useMutation(ref).withOptimisticUpdate(...)` at compile time.
+
+  ### Breaking Changes
+  - Optimistic callbacks with an inferred or declared `Promise` return type no longer typecheck. Synchronous callbacks remain supported, including callbacks typed as returning `void`.
+
+  To migrate, perform asynchronous preparation before invoking the mutation and keep the optimistic update synchronous. Removing `async` is sufficient when the callback does no asynchronous work.
+
+  **Before:**
+
+  ```ts
+  const mutate = useMutation(ref).withOptimisticUpdate(async (store, args) => {
+    updateCache(store, args);
+  });
+  ```
+
+  **After:**
+
+  ```ts
+  const mutate = useMutation(ref).withOptimisticUpdate((store, args) => {
+    updateCache(store, args);
+  });
+  ```
+
+  This is a type-level check, not runtime validation: it cannot detect a promise return already erased to `void` by a caller's annotation.
+
+### Minor Changes
+
+- 417617c: Add `optimisticallyUpdateValueInPaginatedQuery`, `insertAtTop`, `insertAtBottomIfLoaded`, and `insertAtPosition` for optimistic pagination updates with Confect query refs, decoded arguments, and decoded items.
+
+### Patch Changes
+
+- f8315d4: Add API documentation for public functions, service methods, result types, and generated helpers.
+- 276a57f: Keep `useQuery` subscribed when a declared failure becomes a successful result, without calling a hook inside an error handler. Ignore repeated `useStreamPaginatedQuery` load requests for a page that has already advanced.
+- fb05236: Stop listing methods when a `for...in` loop walks a function spec, group spec, cron job, `CronJobs` collection, `QueryResult`, or `PaginatedQueryResult`. Methods such as `.middleware()`, `.addFunction()`, `.add()`, and `.pipe()` are no longer enumerable, so the loop visits only the value's own data fields.
+
+  `Object.keys`, object spread, and the methods themselves are unchanged. `console.log` now prints these values with a class name instead of as plain objects.
+
+- Updated dependencies
+  - @confect/core@11.0.0
+
 ## 10.6.0
 
 No changes in this release.
