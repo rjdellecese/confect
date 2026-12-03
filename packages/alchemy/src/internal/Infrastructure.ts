@@ -419,9 +419,15 @@ export const deployments = Effect.gen(function* () {
       if (d === undefined) {
         return undefined;
       }
-      const attrs = yield* Effect.fromResult(
-        deploymentState(d, olds, reference, output?.name),
-      );
+      const state = deploymentState(d, olds, reference, output?.name);
+      if (
+        output === undefined &&
+        Result.isFailure(state) &&
+        DeploymentIdentityChange.is(state.failure)
+      ) {
+        return undefined;
+      }
+      const attrs = yield* Effect.fromResult(state);
       return output !== undefined ? attrs : Unowned(attrs);
     }),
     diff: Effect.fn("Convex.Deployment.diff")(function* ({
@@ -677,14 +683,15 @@ export const deployKeys = Effect.gen(function* () {
         Predicate.hasProperty(olds, "_confectKeyIssue") &&
         olds._confectKeyIssue === true
       ) {
+        const related = Array.filter(keys, (k) => keyLabel(name, k.name));
+        if (related.length === 0) {
+          return undefined;
+        }
         return yield* recovery(
           "issuance uncertain",
           olds.deploymentName,
           name,
-          Array.map(
-            Array.filter(keys, (k) => keyLabel(name, k.name)),
-            (k) => k.id,
-          ),
+          Array.map(related, (k) => k.id),
         );
       }
       return yield* Effect.fromResult(
@@ -759,17 +766,6 @@ export const deployKeys = Effect.gen(function* () {
         return saved;
       }
       const journal = yield* access(owner);
-      if (
-        journal.row.props?._confectKeyIssue === true &&
-        journal.row.attr === undefined
-      ) {
-        return yield* recovery(
-          "issuance uncertain",
-          news.deploymentName,
-          name,
-          [],
-        );
-      }
       const fresh = { props: { ...news }, attr: undefined };
       const { deployKey } = yield* attempt(
         owner,

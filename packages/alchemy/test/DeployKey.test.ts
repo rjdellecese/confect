@@ -119,7 +119,7 @@ it.effect(
 );
 
 it.effect(
-  "distinguishes uncertain issuance from ambiguous metadata and unexpectedly granted permissions",
+  "retries an uncertain issuance that left no key and distinguishes ambiguous metadata and unexpectedly granted permissions",
   () =>
     Effect.gen(function* () {
       for (const scenario of [
@@ -159,10 +159,13 @@ it.effect(
                 Effect.gen(function* () {
                   issues++;
                   if (scenario === "lost response") {
-                    return yield* Client.ConvexApiError.make({
-                      operation: "createDeployKey",
-                      code: "TransportError",
-                    });
+                    if (issues === 1) {
+                      return yield* Client.ConvexApiError.make({
+                        operation: "createDeployKey",
+                        code: "TransportError",
+                      });
+                    }
+                    remote.push(metadata);
                   }
                   if (scenario === "ambiguous metadata") {
                     remote.push(metadata, {
@@ -196,18 +199,28 @@ it.effect(
             session: noopSession,
             bindings: [],
           })
-          .pipe(Effect.provide(ctx), Effect.flip);
-        const first = yield* issue;
+          .pipe(Effect.provide(ctx));
+        const first = yield* Effect.flip(issue);
         if (scenario === "lost response") {
           expect(first).toMatchObject({
             _tag: "ConvexApiError",
             code: "TransportError",
           });
+          const uncertain = { ...props, _confectKeyIssue: true };
+          const recover = provider.read({
+            ...input,
+            olds: uncertain,
+            output: undefined,
+          });
+          const absent = yield* recover;
+          expect(absent).toBeUndefined();
           const retry = yield* issue;
+          expect(retry).toMatchObject({ keyId: 41, name: props.name });
+          const uncertainKey = yield* Effect.flip(recover);
           expectedRecovery(
-            retry,
+            uncertainKey,
             "issuance uncertain",
-            [],
+            [41],
             "Check the deployment's keys",
           );
           expect(revoked).toEqual([]);
@@ -229,7 +242,7 @@ it.effect(
           }
           expect(revoked).toEqual([issued]);
         }
-        expect(issues).toBe(1);
+        expect(issues).toBe(scenario === "lost response" ? 2 : 1);
       }
     }),
 );

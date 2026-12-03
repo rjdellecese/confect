@@ -11,7 +11,9 @@ import * as Redacted from "effect/Redacted";
 import * as Record from "effect/Record";
 import { failureOf, stackFixture } from "./StackFixture.js";
 import * as AccessTokenId from "@confect/platform/AccessTokenId";
+import * as DeploymentId from "@confect/platform/DeploymentId";
 import * as DeploymentName from "@confect/platform/DeploymentName";
+import * as DeploymentReference from "@confect/platform/DeploymentReference";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
@@ -64,6 +66,165 @@ it.effect(
       const destroy = yield* Effect.exit(fixture.deploy(Effect.void));
       expect(destroy._tag).toBe("Failure");
       expect([creates, revokes]).toEqual([1, 0]);
+    }),
+);
+
+it.effect(
+  "retries or destroys a deploy key whose unavailable create left no key",
+  () =>
+    Effect.gen(function* () {
+      for (const next of ["retry", "destroy"] as const) {
+        const keys: Array<Api.DeployKey> = [];
+        let creates = 0,
+          revokes = 0;
+        const fixture = stackFixture({
+          client: Layer.mock(Api.ConvexClient)({
+            listDeployKeys: () => Effect.succeed([...keys]),
+            createDeployKey: (_deployment, input) =>
+              Effect.gen(function* () {
+                creates++;
+                if (creates === 1) {
+                  return yield* Api.ConvexApiError.make({
+                    operation: "createDeployKey",
+                    code: "HttpError",
+                    status: 503,
+                  });
+                }
+                keys.push({
+                  id: AccessTokenId.AccessTokenId.make(8),
+                  name: input.name,
+                  creationTime: 1,
+                  allowedActions: ["deployment:deploy"],
+                });
+                return { deployKey: key };
+              }),
+            deleteDeployKey: () =>
+              Effect.sync(() => {
+                revokes++;
+                keys.length = 0;
+              }),
+          }),
+        });
+        const declared = Convex.DeployKey("Key", {
+          deploymentName: deployment.name,
+        }).pipe(Effect.asVoid);
+        const unavailable = yield* failureOf(fixture.deploy(declared));
+        expect(unavailable).toContain("503");
+        if (next === "retry") {
+          yield* fixture.deploy(declared);
+        }
+        yield* fixture.deploy(Effect.void);
+        expect([creates, revokes]).toEqual(next === "retry" ? [2, 1] : [1, 0]);
+      }
+    }),
+);
+
+const cloudDeployment = {
+  kind: "cloud",
+  name: deployment.name,
+  deploymentUrl: url,
+  reference: DeploymentReference.DeploymentReference.make("notes"),
+  region: "aws-us-east-1",
+  deploymentType: "prod",
+  class: "s16",
+  id: DeploymentId.DeploymentId.make(21),
+  projectId: ProjectId.ProjectId.make(12),
+  createTime: 1,
+  isDefault: false,
+} as const;
+
+it.effect("destroys after refusing to adopt a deployment of another type", () =>
+  Effect.gen(function* () {
+    let mutations = 0;
+    const project: Api.Project = {
+      id: cloudDeployment.projectId,
+      teamId: TeamId.TeamId.make(5),
+      name: "Notes",
+      slug: ProjectSlug.ProjectSlug.make("notes"),
+      teamSlug: TeamSlug.TeamSlug.make("team"),
+      createTime: 1,
+      tags: [],
+    };
+    const fixture = stackFixture({
+      client: Layer.mock(Api.ConvexClient)({
+        listProjects: () => Effect.succeed([project]),
+        getProject: () => Effect.succeed(project),
+        listDeployments: () => Effect.succeed([cloudDeployment]),
+        getDeployment: () => Effect.succeed(cloudDeployment),
+        createDeployment: () =>
+          Effect.sync(() => {
+            mutations++;
+            return cloudDeployment;
+          }),
+        deleteDeployment: () =>
+          Effect.sync(() => {
+            mutations++;
+          }),
+      }),
+    });
+    const declared = Effect.gen(function* () {
+      const p = yield* Convex.Project("Project", {
+        teamId: project.teamId,
+        name: project.name,
+      });
+      yield* Convex.Deployment("Deployment", {
+        projectId: p.projectId,
+        type: "dev",
+        reference: "notes",
+      }).pipe(RemovalPolicy.destroy());
+    }).pipe(adopt());
+    const mismatch = yield* failureOf(fixture.deploy(declared));
+    expect(mismatch).toContain("DeploymentIdentityChange");
+    yield* fixture.deploy(Effect.void);
+    expect(mutations).toBe(0);
+  }),
+);
+
+it.effect(
+  "destroys a new deployment after refusing variables it does not have",
+  () =>
+    Effect.gen(function* () {
+      let exists = false,
+        deletes = 0,
+        writes = 0;
+      const fixture = stackFixture({
+        client: Layer.mock(Api.ConvexClient)({
+          listDeployments: () =>
+            Effect.sync(() => (exists ? [cloudDeployment] : [])),
+          getDeployment: () => Effect.succeed(cloudDeployment),
+          createDeployment: () =>
+            Effect.sync(() => {
+              exists = true;
+              return cloudDeployment;
+            }),
+          deleteDeployment: () =>
+            Effect.sync(() => {
+              exists = false;
+              deletes++;
+            }),
+          listEnvironmentVariables: () => Effect.succeed({}),
+          updateEnvironmentVariables: () =>
+            Effect.sync(() => {
+              writes++;
+            }),
+        }),
+      });
+      const declared = Effect.gen(function* () {
+        const d = yield* Convex.Deployment("Deployment", {
+          projectId: cloudDeployment.projectId,
+          type: "prod",
+          reference: "notes",
+        }).pipe(RemovalPolicy.destroy());
+        yield* Convex.EnvironmentVariables("Variables", {
+          url: d.url,
+          deployKey: key,
+          variables: { A: "new" },
+        }).pipe(adopt());
+      });
+      const missing = yield* failureOf(fixture.deploy(declared));
+      expect(missing).toContain("unreadable name");
+      yield* fixture.deploy(Effect.void);
+      expect([exists, deletes, writes]).toEqual([false, 1, 0]);
     }),
 );
 

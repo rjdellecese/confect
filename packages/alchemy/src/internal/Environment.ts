@@ -201,9 +201,15 @@ export const environment = Effect.gen(function* () {
         return undefined;
       }
       const live = yield* listed(client, target.url, olds.deployKey, names);
-      const attrs = yield* Effect.fromResult(
-        observe({ ...olds, url: target.url }, live, output),
-      );
+      const observed = observe({ ...olds, url: target.url }, live, output);
+      if (
+        output === undefined &&
+        Result.isFailure(observed) &&
+        UnreadableEnvironmentVariable.is(observed.failure)
+      ) {
+        return undefined;
+      }
+      const attrs = yield* Effect.fromResult(observed);
       return output !== undefined
         ? attrs
         : Unowned({ ...attrs, ownedNames: [] });
@@ -277,9 +283,6 @@ export const environment = Effect.gen(function* () {
           (output.ownedNames.length === 0 &&
             Rec.keys(output.originals).length > 0))
       ) {
-        if (output === undefined && !(yield* allowDiscovery(owner))) {
-          return yield* issue("adopt in a separate resource", names);
-        }
         if (
           output !== undefined &&
           Array.some(names, (name) => !Rec.has(output.originals, name))
@@ -289,6 +292,9 @@ export const environment = Effect.gen(function* () {
         basis = yield* Effect.fromResult(
           observe({ ...news, url: target.url }, live),
         );
+        if (output === undefined && !(yield* allowDiscovery(owner))) {
+          return yield* issue("adopt in a separate resource", names);
+        }
       }
       const { changes, attributes } = yield* Effect.fromResult(
         editBatch({ ...news, url: target.url }, live, basis),
