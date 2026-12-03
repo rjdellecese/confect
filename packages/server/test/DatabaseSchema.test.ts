@@ -2,7 +2,9 @@ import * as DatabaseSchema from "@confect/server/DatabaseSchema";
 import * as Table from "@confect/server/Table";
 import * as IdScope from "@confect/core/IdScope";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as RuntimeMarker from "./RuntimeMarker";
 
 describe("DatabaseSchema", () => {
   it("stores the precise table record without evaluating table schemas", () => {
@@ -139,4 +141,38 @@ describe("DatabaseSchema", () => {
       }),
     );
   });
+
+  it.effect(
+    "recognizes target and table binding errors by their runtime markers across module copies",
+    () =>
+      Effect.gen(function* () {
+        const copy = yield* RuntimeMarker.reimport(
+          () => import("@confect/server/DatabaseSchema"),
+        );
+        yield* RuntimeMarker.verify({
+          original: DatabaseSchema.InvalidDatabaseTargetError,
+          copy: copy.InvalidDatabaseTargetError,
+          typeId: "~@confect/server/DatabaseSchema/InvalidDatabaseTargetError",
+          fields: { kind: "component", scope: "" },
+          wire: {
+            _tag: "InvalidDatabaseTargetError",
+            kind: "component",
+            scope: "",
+          },
+        });
+        const binding = {
+          recordKey: "other",
+          tableName: "notes",
+          tableScope: "notes-component",
+          targetScope: "notes-component",
+        };
+        yield* RuntimeMarker.verify({
+          original: DatabaseSchema.InvalidTableBindingError,
+          copy: copy.InvalidTableBindingError,
+          typeId: "~@confect/server/DatabaseSchema/InvalidTableBindingError",
+          fields: binding,
+          wire: { _tag: "InvalidTableBindingError", ...binding },
+        });
+      }),
+  );
 });

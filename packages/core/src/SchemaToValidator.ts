@@ -681,13 +681,28 @@ const handlePropertySignatures = (
 
 // Errors
 
+const TopLevelMustBeObjectErrorTypeId =
+  "~@confect/core/SchemaToValidator/TopLevelMustBeObjectError";
+
 /**
  * @internal
  */
-export class TopLevelMustBeObjectError extends Schema.TaggedError<
-  TopLevelMustBeObjectError,
-  { readonly brand: unique symbol }
->()("TopLevelMustBeObjectError", {}) {
+export class TopLevelMustBeObjectError extends Schema.TaggedError<TopLevelMustBeObjectError>()(
+  "TopLevelMustBeObjectError",
+  {},
+) {
+  /**
+   * Marks this value as a non-object top-level schema error for runtime guards.
+   */
+  readonly [TopLevelMustBeObjectErrorTypeId] = TopLevelMustBeObjectErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `TopLevelMustBeObjectError`.
+   */
+  static is(u: unknown): u is TopLevelMustBeObjectError {
+    return Predicate.hasProperty(u, TopLevelMustBeObjectErrorTypeId);
+  }
+
   /* v8 ignore start */
   override get message() {
     return "Top level schema must be an object";
@@ -695,13 +710,30 @@ export class TopLevelMustBeObjectError extends Schema.TaggedError<
   /* v8 ignore stop */
 }
 
+const TopLevelMustBeObjectOrUnionErrorTypeId =
+  "~@confect/core/SchemaToValidator/TopLevelMustBeObjectOrUnionError";
+
 /**
  * @internal
  */
-export class TopLevelMustBeObjectOrUnionError extends Schema.TaggedError<
-  TopLevelMustBeObjectOrUnionError,
-  { readonly brand: unique symbol }
->()("TopLevelMustBeObjectOrUnionError", {}) {
+export class TopLevelMustBeObjectOrUnionError extends Schema.TaggedError<TopLevelMustBeObjectOrUnionError>()(
+  "TopLevelMustBeObjectOrUnionError",
+  {},
+) {
+  /**
+   * Marks this value as a non-object, non-union top-level schema error for
+   * runtime guards.
+   */
+  readonly [TopLevelMustBeObjectOrUnionErrorTypeId] =
+    TopLevelMustBeObjectOrUnionErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `TopLevelMustBeObjectOrUnionError`.
+   */
+  static is(u: unknown): u is TopLevelMustBeObjectOrUnionError {
+    return Predicate.hasProperty(u, TopLevelMustBeObjectOrUnionErrorTypeId);
+  }
+
   /* v8 ignore start */
   override get message() {
     return "Top level schema must be an object or a union";
@@ -709,18 +741,38 @@ export class TopLevelMustBeObjectOrUnionError extends Schema.TaggedError<
   /* v8 ignore stop */
 }
 
+const UnsupportedPropertySignatureKeyTypeErrorTypeId =
+  "~@confect/core/SchemaToValidator/UnsupportedPropertySignatureKeyTypeError";
+
 /**
  * @internal
  */
-export class UnsupportedPropertySignatureKeyTypeError extends Schema.TaggedError<
-  UnsupportedPropertySignatureKeyTypeError,
-  { readonly brand: unique symbol }
->()("UnsupportedPropertySignatureKeyTypeError", {
-  propertyKey: Schema.declare<number | symbol>(
-    (input): input is number | symbol =>
-      typeof input === "number" || typeof input === "symbol",
-  ),
-}) {
+export class UnsupportedPropertySignatureKeyTypeError extends Schema.TaggedError<UnsupportedPropertySignatureKeyTypeError>()(
+  "UnsupportedPropertySignatureKeyTypeError",
+  {
+    propertyKey: Schema.declare<number | symbol>(
+      (input): input is number | symbol =>
+        typeof input === "number" || typeof input === "symbol",
+    ),
+  },
+) {
+  /**
+   * Marks this value as an unsupported property key error for runtime guards.
+   */
+  readonly [UnsupportedPropertySignatureKeyTypeErrorTypeId] =
+    UnsupportedPropertySignatureKeyTypeErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an
+   * `UnsupportedPropertySignatureKeyTypeError`.
+   */
+  static is(u: unknown): u is UnsupportedPropertySignatureKeyTypeError {
+    return Predicate.hasProperty(
+      u,
+      UnsupportedPropertySignatureKeyTypeErrorTypeId,
+    );
+  }
+
   /* v8 ignore start */
   override get message() {
     return `Unsupported property signature '${this.propertyKey.toString()}'. Property is of type '${typeof this.propertyKey}' but only 'string' properties are supported.`;
@@ -728,13 +780,29 @@ export class UnsupportedPropertySignatureKeyTypeError extends Schema.TaggedError
   /* v8 ignore stop */
 }
 
+const EmptyTupleIsNotSupportedErrorTypeId =
+  "~@confect/core/SchemaToValidator/EmptyTupleIsNotSupportedError";
+
 /**
  * @internal
  */
-export class EmptyTupleIsNotSupportedError extends Schema.TaggedError<
-  EmptyTupleIsNotSupportedError,
-  { readonly brand: unique symbol }
->()("EmptyTupleIsNotSupportedError", {}) {
+export class EmptyTupleIsNotSupportedError extends Schema.TaggedError<EmptyTupleIsNotSupportedError>()(
+  "EmptyTupleIsNotSupportedError",
+  {},
+) {
+  /**
+   * Marks this value as an empty tuple error for runtime guards.
+   */
+  readonly [EmptyTupleIsNotSupportedErrorTypeId] =
+    EmptyTupleIsNotSupportedErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `EmptyTupleIsNotSupportedError`.
+   */
+  static is(u: unknown): u is EmptyTupleIsNotSupportedError {
+    return Predicate.hasProperty(u, EmptyTupleIsNotSupportedErrorTypeId);
+  }
+
   /* v8 ignore start */
   override get message() {
     return "Tuple must have at least one element";
@@ -742,13 +810,29 @@ export class EmptyTupleIsNotSupportedError extends Schema.TaggedError<
   /* v8 ignore stop */
 }
 
+const EmptyUnionIsNotSupportedErrorTypeId =
+  "~@confect/core/SchemaToValidator/EmptyUnionIsNotSupportedError";
+
 /**
  * @internal
  */
-export class EmptyUnionIsNotSupportedError extends Schema.TaggedError<
-  EmptyUnionIsNotSupportedError,
-  { readonly brand: unique symbol }
->()("EmptyUnionIsNotSupportedError", {}) {
+export class EmptyUnionIsNotSupportedError extends Schema.TaggedError<EmptyUnionIsNotSupportedError>()(
+  "EmptyUnionIsNotSupportedError",
+  {},
+) {
+  /**
+   * Marks this value as an empty union error for runtime guards.
+   */
+  readonly [EmptyUnionIsNotSupportedErrorTypeId] =
+    EmptyUnionIsNotSupportedErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `EmptyUnionIsNotSupportedError`.
+   */
+  static is(u: unknown): u is EmptyUnionIsNotSupportedError {
+    return Predicate.hasProperty(u, EmptyUnionIsNotSupportedErrorTypeId);
+  }
+
   /* v8 ignore start */
   override get message() {
     return "Union must have at least one member that compiles to a validator";
@@ -756,37 +840,53 @@ export class EmptyUnionIsNotSupportedError extends Schema.TaggedError<
   /* v8 ignore stop */
 }
 
+const UnsupportedSchemaTypeErrorTypeId =
+  "~@confect/core/SchemaToValidator/UnsupportedSchemaTypeError";
+
 /**
  * @internal
  */
-export class UnsupportedSchemaTypeError extends Schema.TaggedError<
-  UnsupportedSchemaTypeError,
-  { readonly brand: unique symbol }
->()("UnsupportedSchemaTypeError", {
-  schemaType: Schema.Literals([
-    "Declaration",
-    "Null",
-    "Undefined",
-    "Void",
-    "Never",
-    "Unknown",
-    "Any",
-    "String",
-    "Number",
-    "Boolean",
-    "BigInt",
-    "Symbol",
-    "Literal",
-    "UniqueSymbol",
-    "ObjectKeyword",
-    "Enum",
-    "TemplateLiteral",
-    "Arrays",
-    "Objects",
-    "Union",
-    "Suspend",
-  ]),
-}) {
+export class UnsupportedSchemaTypeError extends Schema.TaggedError<UnsupportedSchemaTypeError>()(
+  "UnsupportedSchemaTypeError",
+  {
+    schemaType: Schema.Literals([
+      "Declaration",
+      "Null",
+      "Undefined",
+      "Void",
+      "Never",
+      "Unknown",
+      "Any",
+      "String",
+      "Number",
+      "Boolean",
+      "BigInt",
+      "Symbol",
+      "Literal",
+      "UniqueSymbol",
+      "ObjectKeyword",
+      "Enum",
+      "TemplateLiteral",
+      "Arrays",
+      "Objects",
+      "Union",
+      "Suspend",
+    ]),
+  },
+) {
+  /**
+   * Marks this value as an unsupported schema type error for runtime guards.
+   */
+  readonly [UnsupportedSchemaTypeErrorTypeId] =
+    UnsupportedSchemaTypeErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `UnsupportedSchemaTypeError`.
+   */
+  static is(u: unknown): u is UnsupportedSchemaTypeError {
+    return Predicate.hasProperty(u, UnsupportedSchemaTypeErrorTypeId);
+  }
+
   /* v8 ignore start */
   override get message() {
     return `Unsupported schema type '${this.schemaType}'`;
@@ -794,13 +894,30 @@ export class UnsupportedSchemaTypeError extends Schema.TaggedError<
   /* v8 ignore stop */
 }
 
+const IndexSignaturesAreNotSupportedErrorTypeId =
+  "~@confect/core/SchemaToValidator/IndexSignaturesAreNotSupportedError";
+
 /**
  * @internal
  */
-export class IndexSignaturesAreNotSupportedError extends Schema.TaggedError<
-  IndexSignaturesAreNotSupportedError,
-  { readonly brand: unique symbol }
->()("IndexSignaturesAreNotSupportedError", {}) {
+export class IndexSignaturesAreNotSupportedError extends Schema.TaggedError<IndexSignaturesAreNotSupportedError>()(
+  "IndexSignaturesAreNotSupportedError",
+  {},
+) {
+  /**
+   * Marks this value as an unsupported index signature error for runtime
+   * guards.
+   */
+  readonly [IndexSignaturesAreNotSupportedErrorTypeId] =
+    IndexSignaturesAreNotSupportedErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `IndexSignaturesAreNotSupportedError`.
+   */
+  static is(u: unknown): u is IndexSignaturesAreNotSupportedError {
+    return Predicate.hasProperty(u, IndexSignaturesAreNotSupportedErrorTypeId);
+  }
+
   /* v8 ignore start */
   override get message() {
     return "Index signatures are not supported";
@@ -808,13 +925,36 @@ export class IndexSignaturesAreNotSupportedError extends Schema.TaggedError<
   /* v8 ignore stop */
 }
 
+const MixedIndexAndPropertySignaturesAreNotSupportedErrorTypeId =
+  "~@confect/core/SchemaToValidator/MixedIndexAndPropertySignaturesAreNotSupportedError";
+
 /**
  * @internal
  */
-export class MixedIndexAndPropertySignaturesAreNotSupportedError extends Schema.TaggedError<
-  MixedIndexAndPropertySignaturesAreNotSupportedError,
-  { readonly brand: unique symbol }
->()("MixedIndexAndPropertySignaturesAreNotSupportedError", {}) {
+export class MixedIndexAndPropertySignaturesAreNotSupportedError extends Schema.TaggedError<MixedIndexAndPropertySignaturesAreNotSupportedError>()(
+  "MixedIndexAndPropertySignaturesAreNotSupportedError",
+  {},
+) {
+  /**
+   * Marks this value as a mixed index and property signature error for runtime
+   * guards.
+   */
+  readonly [MixedIndexAndPropertySignaturesAreNotSupportedErrorTypeId] =
+    MixedIndexAndPropertySignaturesAreNotSupportedErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a
+   * `MixedIndexAndPropertySignaturesAreNotSupportedError`.
+   */
+  static is(
+    u: unknown,
+  ): u is MixedIndexAndPropertySignaturesAreNotSupportedError {
+    return Predicate.hasProperty(
+      u,
+      MixedIndexAndPropertySignaturesAreNotSupportedErrorTypeId,
+    );
+  }
+
   /* v8 ignore start */
   override get message() {
     return "Mixed index and property signatures are not supported";
@@ -822,13 +962,33 @@ export class MixedIndexAndPropertySignaturesAreNotSupportedError extends Schema.
   /* v8 ignore stop */
 }
 
+const OptionalTupleElementsAreNotSupportedErrorTypeId =
+  "~@confect/core/SchemaToValidator/OptionalTupleElementsAreNotSupportedError";
+
 /**
  * @internal
  */
-export class OptionalTupleElementsAreNotSupportedError extends Schema.TaggedError<
-  OptionalTupleElementsAreNotSupportedError,
-  { readonly brand: unique symbol }
->()("OptionalTupleElementsAreNotSupportedError", {}) {
+export class OptionalTupleElementsAreNotSupportedError extends Schema.TaggedError<OptionalTupleElementsAreNotSupportedError>()(
+  "OptionalTupleElementsAreNotSupportedError",
+  {},
+) {
+  /**
+   * Marks this value as an optional tuple element error for runtime guards.
+   */
+  readonly [OptionalTupleElementsAreNotSupportedErrorTypeId] =
+    OptionalTupleElementsAreNotSupportedErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an
+   * `OptionalTupleElementsAreNotSupportedError`.
+   */
+  static is(u: unknown): u is OptionalTupleElementsAreNotSupportedError {
+    return Predicate.hasProperty(
+      u,
+      OptionalTupleElementsAreNotSupportedErrorTypeId,
+    );
+  }
+
   /* v8 ignore start */
   override get message() {
     return "Optional tuple elements are not supported";

@@ -26,6 +26,7 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as BundleRequire from "bundle-require";
@@ -107,19 +108,33 @@ export const isRefreshSuccessful = (outcome: RefreshOutcome): boolean =>
       }),
   });
 
-export class OperationError extends Schema.TaggedError<
-  OperationError,
-  { readonly brand: unique symbol }
->()("WatcherOperationError", {
-  operation: Schema.Literals([
-    "create",
-    "watch",
-    "rebuild",
-    "dispose",
-    "refresh",
-  ]),
-  cause: Schema.Unknown,
-}) {}
+const OperationErrorTypeId = "~@confect/cli/Watcher/OperationError";
+
+export class OperationError extends Schema.TaggedError<OperationError>()(
+  "WatcherOperationError",
+  {
+    operation: Schema.Literals([
+      "create",
+      "watch",
+      "rebuild",
+      "dispose",
+      "refresh",
+    ]),
+    cause: Schema.Unknown,
+  },
+) {
+  /**
+   * Marks this value as a watcher operation error for runtime guards.
+   */
+  readonly [OperationErrorTypeId] = OperationErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `OperationError`.
+   */
+  static is(u: unknown): u is OperationError {
+    return Predicate.hasProperty(u, OperationErrorTypeId);
+  }
+}
 
 export const ReportedBuildFailure = Schema.Struct({
   errors: Schema.NonEmptyArray(Schema.Struct({ text: Schema.String })),

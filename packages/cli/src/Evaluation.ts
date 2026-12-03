@@ -10,6 +10,7 @@ import * as LogLevel from "effect/LogLevel";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as References from "effect/References";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcClient from "effect/rpc/RpcClient";
@@ -44,10 +45,24 @@ export const RequestContext = Schema.Struct({
 });
 export type RequestContext = typeof RequestContext.Type;
 
-export class EvaluationError extends Schema.TaggedError<
-  EvaluationError,
-  { readonly brand: unique symbol }
->()("EvaluationError", { diagnostic: Schema.String }) {}
+const EvaluationErrorTypeId = "~@confect/cli/Evaluation/EvaluationError";
+
+export class EvaluationError extends Schema.TaggedError<EvaluationError>()(
+  "EvaluationError",
+  { diagnostic: Schema.String },
+) {
+  /**
+   * Marks this value as an evaluation error for runtime guards.
+   */
+  readonly [EvaluationErrorTypeId] = EvaluationErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `EvaluationError`.
+   */
+  static is(u: unknown): u is EvaluationError {
+    return Predicate.hasProperty(u, EvaluationErrorTypeId);
+  }
+}
 
 /**
  * @internal

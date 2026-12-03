@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import * as RuntimeMarker from "./RuntimeMarker";
 import * as QueryStreamIndexPrefix from "@confect/server/QueryStreamIndexPrefix";
 import * as Key from "@confect/server/QueryStreamKey";
 import * as Layout from "@confect/server/QueryStreamKeyLayout";
@@ -96,3 +98,25 @@ describe("QueryStreamKey", () => {
     expect(Result.isFailure(Key.prefix(zero, [undefined]))).toBe(true);
   });
 });
+
+it.effect(
+  "recognizes KeyWidthMismatchError by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/server/QueryStreamKey"),
+      );
+      yield* RuntimeMarker.verify({
+        original: Key.KeyWidthMismatchError,
+        copy: copy.KeyWidthMismatchError,
+        typeId: "~@confect/server/QueryStreamKey/KeyWidthMismatchError",
+        fields: { kind: "complete", width: 1, actual: 2 },
+        wire: {
+          _tag: "KeyWidthMismatchError",
+          kind: "complete",
+          width: 1,
+          actual: 2,
+        },
+      });
+    }),
+);

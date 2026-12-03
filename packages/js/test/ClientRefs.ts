@@ -1,10 +1,7 @@
 import { FunctionSpec, GroupSpec, Refs, Spec } from "@confect/core";
 import * as Schema from "effect/Schema";
 
-export class NotFound extends Schema.TaggedError<
-  NotFound,
-  { readonly brand: unique symbol }
->()("NotFound", {
+export class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   id: Schema.String,
 }) {}
 

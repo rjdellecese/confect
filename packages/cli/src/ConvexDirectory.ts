@@ -30,10 +30,26 @@ export class ConvexDirectory extends Context.Service<
   );
 }
 
-export class ConvexDirectoryNotFoundError extends Schema.TaggedError<
-  ConvexDirectoryNotFoundError,
-  { readonly brand: unique symbol }
->()("ConvexDirectoryNotFoundError", {}) {
+const ConvexDirectoryNotFoundErrorTypeId =
+  "~@confect/cli/ConvexDirectory/ConvexDirectoryNotFoundError";
+
+export class ConvexDirectoryNotFoundError extends Schema.TaggedError<ConvexDirectoryNotFoundError>()(
+  "ConvexDirectoryNotFoundError",
+  {},
+) {
+  /**
+   * Marks this value as a missing Convex directory error for runtime guards.
+   */
+  readonly [ConvexDirectoryNotFoundErrorTypeId] =
+    ConvexDirectoryNotFoundErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConvexDirectoryNotFoundError`.
+   */
+  static is(u: unknown): u is ConvexDirectoryNotFoundError {
+    return Predicate.hasProperty(u, ConvexDirectoryNotFoundErrorTypeId);
+  }
+
   override get message(): string {
     return "Could not find Convex directory";
   }
@@ -50,12 +66,27 @@ const ConvexJsonConfig = Schema.fromJsonString(
   }),
 );
 
-export class InvalidConvexJsonError extends Schema.TaggedError<
-  InvalidConvexJsonError,
-  { readonly brand: unique symbol }
->()("InvalidConvexJsonError", {
-  cause: Schema.Unknown,
-}) {
+const InvalidConvexJsonErrorTypeId =
+  "~@confect/cli/ConvexDirectory/InvalidConvexJsonError";
+
+export class InvalidConvexJsonError extends Schema.TaggedError<InvalidConvexJsonError>()(
+  "InvalidConvexJsonError",
+  {
+    cause: Schema.Unknown,
+  },
+) {
+  /**
+   * Marks this value as an invalid Convex JSON error for runtime guards.
+   */
+  readonly [InvalidConvexJsonErrorTypeId] = InvalidConvexJsonErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidConvexJsonError`.
+   */
+  static is(u: unknown): u is InvalidConvexJsonError {
+    return Predicate.hasProperty(u, InvalidConvexJsonErrorTypeId);
+  }
+
   override get message(): string {
     const detail = Predicate.isError(this.cause)
       ? `: ${this.cause.message}`

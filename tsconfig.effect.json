@@ -3,7 +3,8 @@
     "plugins": [
       {
         "name": "@effect/language-service",
-        "diagnostics": false
+        "diagnostics": false,
+        "brandedSchemaClasses": ["Class", "TaggedClass", "Opaque"]
       }
     ]
   }

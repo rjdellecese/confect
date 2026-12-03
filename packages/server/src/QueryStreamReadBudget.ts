@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import type * as Pull from "effect/Pull";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import * as SynchronizedRef from "effect/SynchronizedRef";
 import * as Tuple from "effect/Tuple";
@@ -52,6 +53,9 @@ export const Limits = Schema.Struct({
  */
 export type Limits = typeof Limits.Type;
 
+const InvalidReadLimitErrorTypeId =
+  "~@confect/server/QueryStreamReadBudget/InvalidReadLimitError";
+
 /**
  * Defect from `QueryStream.paginate` when `maximumRowsRead` or
  * `maximumBytesRead` is not a nonnegative integer. The `cause` describes the
@@ -61,17 +65,38 @@ export type Limits = typeof Limits.Type;
  *
  * @experimental
  */
-export class InvalidReadLimitError extends Schema.TaggedError<
-  InvalidReadLimitError,
-  { readonly brand: unique symbol }
->()("InvalidReadLimitError", {
+export class InvalidReadLimitError extends Schema.TaggedError<InvalidReadLimitError>()(
+  "InvalidReadLimitError",
+  {
+    /**
+     * SchemaError describing the invalid limit options.
+     *
+     * @category Getters
+     */
+    cause: Schema.declare<Schema.SchemaError>(Schema.isSchemaError),
+  },
+) {
   /**
-   * SchemaError describing the invalid limit options.
+   * Marks this value as an invalid read limit error for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  cause: Schema.declare<Schema.SchemaError>(Schema.isSchemaError),
-}) {
+  readonly [InvalidReadLimitErrorTypeId] = InvalidReadLimitErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidReadLimitError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidReadLimitError {
+    return Predicate.hasProperty(u, InvalidReadLimitErrorTypeId);
+  }
+
   /**
    * Returns a message describing the invalid read limit.
    *

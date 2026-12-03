@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
@@ -353,5 +354,22 @@ if (globalThis.__confectEvaluationCount !== 1) throw new Error("Evaluation leake
         expectWorkersExited();
       }).pipe(Effect.scoped),
     { timeout: 30_000 },
+  );
+
+  it.effect(
+    "recognizes EvaluationError by its runtime marker across module copies",
+    () =>
+      Effect.gen(function* () {
+        const copy = yield* RuntimeMarker.reimport(
+          () => import("@confect/cli/Evaluation"),
+        );
+        yield* RuntimeMarker.verify({
+          original: Evaluation.EvaluationError,
+          copy: copy.EvaluationError,
+          typeId: "~@confect/cli/Evaluation/EvaluationError",
+          fields: { diagnostic: "boom" },
+          wire: { _tag: "EvaluationError", diagnostic: "boom" },
+        });
+      }),
   );
 });

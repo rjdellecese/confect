@@ -71,6 +71,16 @@ it("disables compiler diagnostics without per-export unstable API grants", () =>
   }
 });
 
+it("requires brands on schema classes but not on errors, which carry runtime markers", () => {
+  for (const plugin of effectPolicy.compilerOptions.plugins) {
+    expect(plugin.brandedSchemaClasses).toEqual([
+      "Class",
+      "TaggedClass",
+      "Opaque",
+    ]);
+  }
+});
+
 layer(NodeServices.layer)("effectLint", (test) => {
   test.effect("allows unstable APIs without per-export grants", () =>
     Effect.gen(function* () {

@@ -67,6 +67,9 @@ export type TargetArgs<Target_ extends Target> =
   | [target: Target_]
   | (AppTarget extends Target_ ? [target?: undefined] : never);
 
+const InvalidDatabaseTargetErrorTypeId =
+  "~@confect/server/DatabaseSchema/InvalidDatabaseTargetError";
+
 /**
  * Error raised when the target kind and ID scope disagree. An application
  * requires the empty app scope; a component requires a nonempty scope. The
@@ -74,13 +77,35 @@ export type TargetArgs<Target_ extends Target> =
  *
  * @category Errors
  */
-export class InvalidDatabaseTargetError extends Schema.TaggedError<
-  InvalidDatabaseTargetError,
-  { readonly brand: unique symbol }
->()("InvalidDatabaseTargetError", {
-  kind: Schema.String,
-  scope: Schema.String,
-}) {
+export class InvalidDatabaseTargetError extends Schema.TaggedError<InvalidDatabaseTargetError>()(
+  "InvalidDatabaseTargetError",
+  {
+    kind: Schema.String,
+    scope: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an invalid database target error for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [InvalidDatabaseTargetErrorTypeId] =
+    InvalidDatabaseTargetErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidDatabaseTargetError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidDatabaseTargetError {
+    return Predicate.hasProperty(u, InvalidDatabaseTargetErrorTypeId);
+  }
+
   override get message(): string {
     return this.kind === "app"
       ? "An application database schema requires the application ID scope."
@@ -251,6 +276,9 @@ export type TableWithName<
   TableName extends TableNames<DatabaseSchema_>,
 > = Extract<Tables<DatabaseSchema_>, { readonly tableName: TableName }>;
 
+const InvalidTableBindingErrorTypeId =
+  "~@confect/server/DatabaseSchema/InvalidTableBindingError";
+
 /**
  * Error raised when a table's bound name or ID scope does not match the
  * registry. Compare `recordKey` with `tableName` and `targetScope` with
@@ -258,15 +286,36 @@ export type TableWithName<
  *
  * @category Errors
  */
-export class InvalidTableBindingError extends Schema.TaggedError<
-  InvalidTableBindingError,
-  { readonly brand: unique symbol }
->()("InvalidTableBindingError", {
-  recordKey: Schema.String,
-  tableName: Schema.String,
-  tableScope: Schema.String,
-  targetScope: Schema.String,
-}) {
+export class InvalidTableBindingError extends Schema.TaggedError<InvalidTableBindingError>()(
+  "InvalidTableBindingError",
+  {
+    recordKey: Schema.String,
+    tableName: Schema.String,
+    tableScope: Schema.String,
+    targetScope: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an invalid table binding error for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [InvalidTableBindingErrorTypeId] = InvalidTableBindingErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidTableBindingError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidTableBindingError {
+    return Predicate.hasProperty(u, InvalidTableBindingErrorTypeId);
+  }
+
   override get message(): string {
     return `Table '${this.recordKey}' must be bound to its database schema's name and ID scope.`;
   }

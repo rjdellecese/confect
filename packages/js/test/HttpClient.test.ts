@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import { FunctionSpec, Ref } from "@confect/core";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as HttpClient from "@confect/js/HttpClient";
@@ -181,10 +182,10 @@ it.effect(
   "retains the HTTP error wire format without accepting structural substitutes",
   () =>
     Effect.gen(function* () {
-      class OtherError extends Schema.TaggedError<
-        OtherError,
-        { readonly brand: unique symbol }
-      >()("HttpClientError", { cause: Schema.Unknown }) {}
+      class OtherError extends Schema.TaggedError<OtherError>()(
+        "HttpClientError",
+        { cause: Schema.Unknown },
+      ) {}
       expectTypeOf<OtherError>().not.toExtend<HttpClient.HttpClientError>();
 
       const wire = {
@@ -200,5 +201,22 @@ it.effect(
       );
       expect(encoded).toEqual(wire);
       expect(decoded).toBeInstanceOf(HttpClient.HttpClientError);
+    }),
+);
+
+it.effect(
+  "recognizes HttpClientError by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/js/HttpClient"),
+      );
+      yield* RuntimeMarker.verify({
+        original: HttpClient.HttpClientError,
+        copy: copy.HttpClientError,
+        typeId: "~@confect/js/HttpClient/HttpClientError",
+        fields: { cause: "connection closed" },
+        wire: { _tag: "HttpClientError", cause: "connection closed" },
+      });
     }),
 );

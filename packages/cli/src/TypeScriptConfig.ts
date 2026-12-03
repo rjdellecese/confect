@@ -9,6 +9,7 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as RegExp from "effect/RegExp";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as String from "effect/String";
 import * as Jsonc from "jsonc-parser";
 import * as Exsolve from "exsolve";
@@ -21,13 +22,29 @@ export const TypeScriptConfig = Schema.Struct({
 });
 export type TypeScriptConfig = typeof TypeScriptConfig.Type;
 
-class DiscoveryRejected extends Schema.TaggedError<
-  DiscoveryRejected,
-  { readonly brand: unique symbol }
->()("TypeScriptConfigDiscoveryRejected", {
-  path: Schema.String,
-  reason: Schema.Literals(["ForbiddenFile", "NotRegularFile"]),
-}) {}
+const DiscoveryRejectedTypeId =
+  "~@confect/cli/TypeScriptConfig/DiscoveryRejected";
+
+class DiscoveryRejected extends Schema.TaggedError<DiscoveryRejected>()(
+  "TypeScriptConfigDiscoveryRejected",
+  {
+    path: Schema.String,
+    reason: Schema.Literals(["ForbiddenFile", "NotRegularFile"]),
+  },
+) {
+  /**
+   * Marks this value as a rejected TypeScript config discovery error for
+   * runtime guards.
+   */
+  readonly [DiscoveryRejectedTypeId] = DiscoveryRejectedTypeId;
+
+  /**
+   * Returns `true` when the value is a `DiscoveryRejected`.
+   */
+  static is(u: unknown): u is DiscoveryRejected {
+    return Predicate.hasProperty(u, DiscoveryRejectedTypeId);
+  }
+}
 
 interface InheritedConfig {
   readonly aliases: Option.Option<ReadonlyArray<string>>;

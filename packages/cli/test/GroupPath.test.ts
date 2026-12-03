@@ -1,5 +1,7 @@
+import * as Effect from "effect/Effect";
+import * as RuntimeMarker from "./RuntimeMarker";
 import { GroupSpec, Spec } from "@confect/core";
-import { describe, expect, test } from "@effect/vitest";
+import { describe, expect, test, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 import * as GroupPath from "@confect/cli/GroupPath";
 
@@ -42,3 +44,24 @@ describe("GroupPath.getGroupSpec", () => {
     ).toEqual(Option.none());
   });
 });
+
+it.effect(
+  "recognizes GroupModulePathIsNotATypeScriptFileError by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/cli/GroupPath"),
+      );
+      yield* RuntimeMarker.verify({
+        original: GroupPath.GroupModulePathIsNotATypeScriptFileError,
+        copy: copy.GroupModulePathIsNotATypeScriptFileError,
+        typeId:
+          "~@confect/cli/GroupPath/GroupModulePathIsNotATypeScriptFileError",
+        fields: { path: "notes.js" },
+        wire: {
+          _tag: "GroupModulePathIsNotATypeScriptFileError",
+          path: "notes.js",
+        },
+      });
+    }),
+);

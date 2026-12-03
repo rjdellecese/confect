@@ -41,19 +41,34 @@ export type Complete = Data.TaggedEnum.Value<QueryStreamKey, "Complete">;
  */
 export type Prefix = Data.TaggedEnum.Value<QueryStreamKey, "Prefix">;
 
+const KeyWidthMismatchErrorTypeId =
+  "~@confect/server/QueryStreamKey/KeyWidthMismatchError";
+
 /**
  * @experimental
  *
  * @internal
  */
-export class KeyWidthMismatchError extends Schema.TaggedError<
-  KeyWidthMismatchError,
-  { readonly brand: unique symbol }
->()("KeyWidthMismatchError", {
-  kind: Schema.Literals(["complete", "prefix"]),
-  width: NumberValue,
-  actual: NumberValue,
-}) {
+export class KeyWidthMismatchError extends Schema.TaggedError<KeyWidthMismatchError>()(
+  "KeyWidthMismatchError",
+  {
+    kind: Schema.Literals(["complete", "prefix"]),
+    width: NumberValue,
+    actual: NumberValue,
+  },
+) {
+  /**
+   * Marks this value as a key width mismatch error for runtime guards.
+   */
+  readonly [KeyWidthMismatchErrorTypeId] = KeyWidthMismatchErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `KeyWidthMismatchError`.
+   */
+  static is(u: unknown): u is KeyWidthMismatchError {
+    return Predicate.hasProperty(u, KeyWidthMismatchErrorTypeId);
+  }
+
   override get message(): string {
     return `Invalid ${this.kind} key width (${this.actual}); expected ${this.kind === "complete" ? "exactly" : "at most"} ${this.width}`;
   }

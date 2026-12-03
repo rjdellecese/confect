@@ -1,3 +1,5 @@
+import * as SchemaToValidator from "@confect/core/SchemaToValidator";
+import * as RuntimeMarker from "./RuntimeMarker";
 import {
   compileArgsSchema,
   compileReturnsSchema,
@@ -1397,3 +1399,87 @@ describe("compiler preprocessing", () => {
       }),
   );
 });
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/core/SchemaToValidator"),
+      );
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.TopLevelMustBeObjectError,
+        copy: copy.TopLevelMustBeObjectError,
+        typeId: "~@confect/core/SchemaToValidator/TopLevelMustBeObjectError",
+        fields: {},
+        wire: { _tag: "TopLevelMustBeObjectError" },
+      });
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.TopLevelMustBeObjectOrUnionError,
+        copy: copy.TopLevelMustBeObjectOrUnionError,
+        typeId:
+          "~@confect/core/SchemaToValidator/TopLevelMustBeObjectOrUnionError",
+        fields: {},
+        wire: { _tag: "TopLevelMustBeObjectOrUnionError" },
+      });
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.UnsupportedPropertySignatureKeyTypeError,
+        copy: copy.UnsupportedPropertySignatureKeyTypeError,
+        typeId:
+          "~@confect/core/SchemaToValidator/UnsupportedPropertySignatureKeyTypeError",
+        fields: { propertyKey: 1 },
+        wire: {
+          _tag: "UnsupportedPropertySignatureKeyTypeError",
+          propertyKey: 1,
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.EmptyTupleIsNotSupportedError,
+        copy: copy.EmptyTupleIsNotSupportedError,
+        typeId:
+          "~@confect/core/SchemaToValidator/EmptyTupleIsNotSupportedError",
+        fields: {},
+        wire: { _tag: "EmptyTupleIsNotSupportedError" },
+      });
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.EmptyUnionIsNotSupportedError,
+        copy: copy.EmptyUnionIsNotSupportedError,
+        typeId:
+          "~@confect/core/SchemaToValidator/EmptyUnionIsNotSupportedError",
+        fields: {},
+        wire: { _tag: "EmptyUnionIsNotSupportedError" },
+      });
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.UnsupportedSchemaTypeError,
+        copy: copy.UnsupportedSchemaTypeError,
+        typeId: "~@confect/core/SchemaToValidator/UnsupportedSchemaTypeError",
+        fields: { schemaType: "Never" },
+        wire: { _tag: "UnsupportedSchemaTypeError", schemaType: "Never" },
+      });
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.IndexSignaturesAreNotSupportedError,
+        copy: copy.IndexSignaturesAreNotSupportedError,
+        typeId:
+          "~@confect/core/SchemaToValidator/IndexSignaturesAreNotSupportedError",
+        fields: {},
+        wire: { _tag: "IndexSignaturesAreNotSupportedError" },
+      });
+      yield* RuntimeMarker.verify({
+        original:
+          SchemaToValidator.MixedIndexAndPropertySignaturesAreNotSupportedError,
+        copy: copy.MixedIndexAndPropertySignaturesAreNotSupportedError,
+        typeId:
+          "~@confect/core/SchemaToValidator/MixedIndexAndPropertySignaturesAreNotSupportedError",
+        fields: {},
+        wire: { _tag: "MixedIndexAndPropertySignaturesAreNotSupportedError" },
+      });
+      yield* RuntimeMarker.verify({
+        original: SchemaToValidator.OptionalTupleElementsAreNotSupportedError,
+        copy: copy.OptionalTupleElementsAreNotSupportedError,
+        typeId:
+          "~@confect/core/SchemaToValidator/OptionalTupleElementsAreNotSupportedError",
+        fields: {},
+        wire: { _tag: "OptionalTupleElementsAreNotSupportedError" },
+      });
+    }),
+);

@@ -5,6 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as ConvexDirectory from "./ConvexDirectory";
 
 export class ConfectDirectory extends Context.Service<
@@ -17,10 +18,26 @@ export class ConfectDirectory extends Context.Service<
   );
 }
 
-export class ConfectDirectoryNotFoundError extends Schema.TaggedError<
-  ConfectDirectoryNotFoundError,
-  { readonly brand: unique symbol }
->()("ConfectDirectoryNotFoundError", {}) {
+const ConfectDirectoryNotFoundErrorTypeId =
+  "~@confect/cli/ConfectDirectory/ConfectDirectoryNotFoundError";
+
+export class ConfectDirectoryNotFoundError extends Schema.TaggedError<ConfectDirectoryNotFoundError>()(
+  "ConfectDirectoryNotFoundError",
+  {},
+) {
+  /**
+   * Marks this value as a missing Confect directory error for runtime guards.
+   */
+  readonly [ConfectDirectoryNotFoundErrorTypeId] =
+    ConfectDirectoryNotFoundErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConfectDirectoryNotFoundError`.
+   */
+  static is(u: unknown): u is ConfectDirectoryNotFoundError {
+    return Predicate.hasProperty(u, ConfectDirectoryNotFoundErrorTypeId);
+  }
+
   override get message(): string {
     return "Could not find Confect directory";
   }
