@@ -1,5 +1,8 @@
 import * as Client from "@confect/alchemy/ConvexClient";
 import * as Key from "@confect/alchemy/DeployKey";
+import * as KeyModule from "../src/DeployKey";
+import * as Journal from "../src/internal/Journal";
+import * as RuntimeMarker from "./RuntimeMarker";
 import { assert, expect, it } from "@effect/vitest";
 import { noopSession } from "alchemy/Report";
 import { Stack } from "alchemy/Stack";
@@ -9,14 +12,33 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as String from "effect/String";
 import * as AccessTokenId from "@confect/platform/AccessTokenId";
+import * as DeploymentId from "@confect/platform/DeploymentId";
 import * as DeploymentName from "@confect/platform/DeploymentName";
+import * as DeploymentReference from "@confect/platform/DeploymentReference";
+import * as ProjectId from "@confect/platform/ProjectId";
 
+const deploymentName = DeploymentName.DeploymentName.make("test-37");
 const props = {
-  deploymentName: DeploymentName.DeploymentName.make("test-37"),
+  deployment: { name: deploymentName },
   name: "writer",
   allowedActions: ["deployment:deploy"],
 } satisfies Key.DeployKeyProps;
+const projectId = ProjectId.ProjectId.make(12);
+const deployment: Client.Deployment = {
+  kind: "cloud",
+  id: DeploymentId.DeploymentId.make(21),
+  name: deploymentName,
+  deploymentUrl: "https://test-37.convex.cloud",
+  reference: DeploymentReference.DeploymentReference.make("notes"),
+  region: "aws-us-east-1",
+  deploymentType: "prod",
+  class: "s16",
+  projectId,
+  createTime: 1,
+  isDefault: false,
+};
 const input = { id: "Key", fqn: "Key", instanceId: "first" };
 const material = "private-test-deploy-key";
 const metadata = {
@@ -26,7 +48,8 @@ const metadata = {
   allowedActions: props.allowedActions,
 };
 const output = {
-  deploymentName: props.deploymentName,
+  deploymentName,
+  projectId,
   name: props.name,
   keyId: metadata.id,
   deployKey: Redacted.make(material),
@@ -41,7 +64,7 @@ const expectedRecovery = (
   assert.instanceOf(error, Key.DeployKeyRecoveryRequired);
   expect(error).toMatchObject({
     _tag: "DeployKeyRecoveryRequired",
-    deploymentName: props.deploymentName,
+    deploymentName,
     keyName: props.name,
     keyIds,
     reason,
@@ -111,7 +134,7 @@ it.effect(
       assert.instanceOf(error, Key.DeployKeyChangeRequiresNewResource);
       expect(error).toMatchObject({
         keyId: AccessTokenId.AccessTokenId.make(41),
-        deploymentName: props.deploymentName,
+        deploymentName,
         field: "allowedActions",
       });
       expect(Cause.pretty(Cause.fail(error))).not.toContain(material);
@@ -155,6 +178,7 @@ it.effect(
             inMemoryState({ fixture: { test: { Key: row } } }),
             Layer.mock(Client.ConvexClient)({
               listDeployKeys: () => Effect.succeed([...remote]),
+              getDeployment: () => Effect.succeed(deployment),
               createDeployKey: () =>
                 Effect.gen(function* () {
                   issues++;
@@ -206,10 +230,10 @@ it.effect(
             _tag: "ConvexApiError",
             code: "TransportError",
           });
-          const uncertain = { ...props, _confectKeyIssue: true };
+          const uncertain = Journal.issuing(props);
           const recover = provider.read({
             ...input,
-            olds: uncertain,
+            olds: { ...props, ...uncertain },
             output: undefined,
           });
           const absent = yield* recover;
@@ -246,3 +270,77 @@ it.effect(
       }
     }),
 );
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("../src/DeployKey"),
+      );
+      yield* RuntimeMarker.verify({
+        original: KeyModule.DeployKeyRecoveryRequired,
+        copy: copy.DeployKeyRecoveryRequired,
+        typeId: "~@confect/alchemy/DeployKey/DeployKeyRecoveryRequired",
+        fields: {
+          deploymentName: "happy-otter-123",
+          keyName: "ci",
+          keyIds: [7],
+          reason: "key not found",
+        },
+        wire: {
+          _tag: "DeployKeyRecoveryRequired",
+          deploymentName: "happy-otter-123",
+          keyName: "ci",
+          keyIds: [7],
+          reason: "key not found",
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: KeyModule.DeployKeyChangeRequiresNewResource,
+        copy: copy.DeployKeyChangeRequiresNewResource,
+        typeId:
+          "~@confect/alchemy/DeployKey/DeployKeyChangeRequiresNewResource",
+        fields: { deploymentName: "happy-otter-123", keyId: 7, field: "name" },
+        wire: {
+          _tag: "DeployKeyChangeRequiresNewResource",
+          deploymentName: "happy-otter-123",
+          keyId: 7,
+          field: "name",
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: KeyModule.EmptyAllowedActions,
+        copy: copy.EmptyAllowedActions,
+        typeId: "~@confect/alchemy/DeployKey/EmptyAllowedActions",
+        fields: { deploymentName: "happy-otter-123" },
+        wire: {
+          _tag: "EmptyAllowedActions",
+          deploymentName: "happy-otter-123",
+        },
+      });
+    }),
+);
+
+it("matches only Convex's uniqueness suffix on a requested key name", () => {
+  const suffix = " (0b7e2f4c-5d1a-4c3e-9f80-2a6b1c9d7e35)";
+  expect(Key.keyLabel("writer", "writer")).toBe(true);
+  expect(Key.keyLabel("writer", `writer${suffix}`)).toBe(true);
+  expect(Key.keyLabel("writer", "writer (copy)")).toBe(false);
+  expect(Key.keyLabel("writer", `writer-ci${suffix}`)).toBe(false);
+  expect(Key.keyLabel("writer", `writer${String.toUpperCase(suffix)}`)).toBe(
+    false,
+  );
+});
+
+it("refuses an empty action list or a malformed deployment name before calling Convex", () => {
+  const none: ReadonlyArray<Key.DeployKeyAction> = [];
+  const empty = Key.targetOf({
+    deployment: { name: "test-37" },
+    allowedActions: none as NonNullable<Key.DeployKeyProps["allowedActions"]>,
+  });
+  expect(empty).toMatchObject({ failure: { _tag: "EmptyAllowedActions" } });
+  expect(Key.targetOf({ deployment: { name: "Not A Name" } })).toMatchObject({
+    failure: { _tag: "InvalidTarget", field: "deploymentName" },
+  });
+});

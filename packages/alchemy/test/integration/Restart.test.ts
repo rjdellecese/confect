@@ -41,7 +41,7 @@ const reopen = (dir: string, client: Layer.Layer<Api.ConvexClient>) =>
     ),
   });
 const writer = (key: Redacted.Redacted<string>) =>
-  Convex.AuthoritativeEnvironmentVariable("Write", {
+  Convex.EnvironmentVariable("Write", {
     deployment: target,
     deployKey: key,
     name: "SECRET",
@@ -118,8 +118,8 @@ it.effect(
         const declare = (key: Redacted.Redacted<string>) =>
           kind === "writer"
             ? writer(key)
-            : Convex.EnvironmentVariables("Borrow", {
-                url: target.url,
+            : Convex.BorrowedEnvironmentVariables("Borrow", {
+                deployment: target,
                 deployKey: key,
                 variables: {
                   SECRET:
@@ -170,8 +170,8 @@ it.effect(
                 }
               }),
           });
-        const declaration = Convex.EnvironmentVariables("Borrow", {
-          url: target.url,
+        const declaration = Convex.BorrowedEnvironmentVariables("Borrow", {
+          deployment: target,
           deployKey: oldKey,
           variables: { BORROWED: "managed" },
         }).pipe(adopt(), Effect.asVoid);

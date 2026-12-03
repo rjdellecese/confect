@@ -76,13 +76,13 @@ it.effect(
         "__date__",
         "__bytes__",
       ]) {
-        const declaration = Convex.EnvironmentVariables("Reserved", {
-          url,
+        const declaration = Convex.BorrowedEnvironmentVariables("Reserved", {
+          deployment,
           deployKey,
           variables: { [reserved]: Redacted.make(secret) },
         }).pipe(adopt());
         const diagnostic = yield* failureOf(fixture.plan(declaration));
-        expect(diagnostic).toContain("unsafe state key");
+        expect(diagnostic).toContain("ReservedEnvironmentVariableName");
         expect(diagnostic).not.toContain(secret);
       }
       expect(log).toEqual([]);
@@ -156,11 +156,10 @@ it.effect(
 );
 
 const declareVariables = (
-  variables: Convex.EnvironmentVariablesProps["variables"],
+  variables: Convex.BorrowedEnvironmentVariablesProps["variables"],
 ) =>
-  Convex.EnvironmentVariables("Env", {
-    deploymentName: name,
-    url,
+  Convex.BorrowedEnvironmentVariables("Env", {
+    deployment,
     deployKey,
     variables,
   }).pipe(adopt(), Effect.asVoid);
@@ -180,21 +179,21 @@ it.effect(
           declareVariables({ A: "new", SECRET: Redacted.make(secret) }),
         ),
       );
-      expect(hidden).toContain("unreadable name");
+      expect(hidden).toContain("UnreadableEnvironmentVariable");
       expect(hidden).not.toContain(secret);
       expect(log).not.toContain("write");
       yield* fixture.deploy(declareVariables({ A: "new" }));
       const added = yield* failureOf(
         fixture.deploy(declareVariables({ A: "next", B: "new-b" })),
       );
-      expect(added).toContain("adopt in a separate resource");
+      expect(added).toContain("BorrowedNameAdded");
       expect([...live]).toEqual([
         ["A", "new"],
         ["B", "old-b"],
       ]);
       live.delete("A");
       const released = yield* failureOf(fixture.deploy(declareVariables({})));
-      expect(released).toContain("unreadable name");
+      expect(released).toContain("UnreadableEnvironmentVariable");
       expect(live.has("A")).toBe(false);
       live.set("A", "restorable");
       yield* fixture.deploy(Effect.void);
@@ -209,7 +208,7 @@ it.effect(
       const log: Array<string> = [];
       const live = new Map([["__redacted__", "old"]]);
       const fixture = stackFixture({ fetch: mockEnvironment(live, log) });
-      const stack = Convex.AuthoritativeEnvironmentVariable("Write", {
+      const stack = Convex.EnvironmentVariable("Write", {
         deployment,
         deployKey,
         name: "__redacted__",

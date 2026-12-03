@@ -1,7 +1,11 @@
 import * as Project from "@confect/alchemy/Project";
+import * as ProjectModule from "../src/Project";
+import * as RuntimeMarker from "./RuntimeMarker";
 import * as Api from "@confect/alchemy/ConvexClient";
 import { it, expect, expectTypeOf } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -104,4 +108,75 @@ it("outputs the project's branded slug", () => {
   expectTypeOf<
     Project.ProjectAttributes["slug"]
   >().toEqualTypeOf<ProjectSlug.ProjectSlug>();
+});
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("../src/Project"),
+      );
+      yield* RuntimeMarker.verify({
+        original: ProjectModule.ProjectTeamChange,
+        copy: copy.ProjectTeamChange,
+        typeId: "~@confect/alchemy/Project/ProjectTeamChange",
+        fields: { projectId: 1, teamId: 2, requestedTeamId: 3 },
+        wire: ({
+	_tag: 'ProjectTeamChange',
+	projectId: 1,
+	teamId: 2,
+	requestedTeamId: 3
+}),
+      });
+      yield* RuntimeMarker.verify({
+        original: ProjectModule.AmbiguousProject,
+        copy: copy.AmbiguousProject,
+        typeId: "~@confect/alchemy/Project/AmbiguousProject",
+        fields: { teamId: 2, projectName: "notes", projectIds: [1, 4] },
+        wire: ({
+	_tag: 'AmbiguousProject',
+	teamId: 2,
+	projectName: 'notes',
+	projectIds: [1, 4]
+}),
+      });
+    }),
+);
+
+const outcome = <A, E>(result: Result.Result<A, E>) =>
+  Result.isSuccess(result) ? result.success : result.failure;
+
+it("keeps, renames, adopts, or creates a project, and refuses a hidden one or another team's", () => {
+  const { decide, Observation, Plan } = Project;
+  const desired = { teamId: TeamId.TeamId.make(7), name: "Notes" };
+  const notes = item(1, "Notes");
+  const hidden = Api.ConvexNotFound.make({
+    operation: "getProject",
+    convexCode: "TeamNotFound",
+  });
+  expect(
+    outcome(decide(desired, Observation.Tracked({ project: notes }))),
+  ).toEqual(Plan.Keep({ project: notes }));
+  expect(
+    outcome(decide(desired, Observation.Tracked({ project: item(1, "Old") }))),
+  ).toEqual(Plan.Rename({ project: item(1, "Old"), name: "Notes" }));
+  expect(
+    outcome(
+      decide(desired, Observation.Tracked({ project: item(1, "Notes", 8) })),
+    ),
+  ).toMatchObject({ _tag: "ProjectTeamChange", teamId: 8, requestedTeamId: 7 });
+  expect(
+    outcome(
+      decide(desired, Observation.Untracked({ candidate: Option.some(notes) })),
+    ),
+  ).toEqual(Plan.Adopt({ project: notes }));
+  expect(
+    outcome(
+      decide(desired, Observation.Untracked({ candidate: Option.none() })),
+    ),
+  ).toEqual(Plan.Create({ name: "Notes" }));
+  expect(outcome(decide(desired, Observation.Hidden({ error: hidden })))).toBe(
+    hidden,
+  );
 });

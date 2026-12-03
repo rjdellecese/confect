@@ -21,7 +21,7 @@ it("accepts the documented plan-time inputs without accepting arbitrary effects 
   >();
   expectTypeOf<Effect.Success<ReturnType<typeof Backend>>>().toEqualTypeOf<{
     code: Convex.Code;
-    environment: Convex.EnvironmentVariables | undefined;
+    environment: Convex.BorrowedEnvironmentVariables | undefined;
     name: Output.Output<string, never>;
     url: Output.Output<string, never>;
   }>();
@@ -30,14 +30,14 @@ it("accepts the documented plan-time inputs without accepting arbitrary effects 
     Convex.Deployment.Type,
     Convex.DeployKey.Type,
     Convex.Code.Type,
-    Convex.EnvironmentVariables.Type,
-    Convex.AuthoritativeEnvironmentVariable.Type,
+    Convex.EnvironmentVariable.Type,
+    Convex.BorrowedEnvironmentVariables.Type,
   ]).toEqual([
     "Convex.Project",
     "Convex.Deployment",
     "Convex.DeployKey",
     "Convex.Code",
-    "Convex.EnvironmentVariables",
-    "Convex.AuthoritativeEnvironmentVariable",
+    "Convex.EnvironmentVariable",
+    "Convex.BorrowedEnvironmentVariables",
   ]);
 });

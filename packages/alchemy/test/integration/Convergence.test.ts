@@ -22,6 +22,19 @@ const deployment = {
   url: "https://convergence-12.convex.cloud",
 };
 const opaque = Redacted.make("opaque-issued-key");
+const hosting: Api.Deployment = {
+  kind: "cloud",
+  name: deployment.name,
+  deploymentUrl: deployment.url,
+  reference: DeploymentReference.DeploymentReference.make("notes"),
+  region: "aws-us-east-1",
+  deploymentType: "prod",
+  class: "s16",
+  id: DeploymentId.DeploymentId.make(21),
+  projectId: ProjectId.ProjectId.make(12),
+  createTime: 1,
+  isDefault: false,
+};
 
 it.effect(
   "refreshes project output drift and an externally deleted project",
@@ -255,8 +268,8 @@ it.effect(
           }),
       });
       const declared = Effect.gen(function* () {
-        const map = yield* Convex.EnvironmentVariables("Map", {
-          url: deployment.url,
+        const map = yield* Convex.BorrowedEnvironmentVariables("Map", {
+          deployment,
           deployKey: opaque,
           variables: { MANAGED: "desired" },
         }).pipe(adopt());
@@ -293,6 +306,7 @@ it.effect(
         const fixture = stackFixture({
           client: Layer.mock(Api.ConvexClient)({
             listDeployKeys: () => Effect.sync(() => [...metadata]),
+            getDeployment: () => Effect.succeed(hosting),
             createDeployKey: () =>
               Effect.sync(() => {
                 metadata.push({
@@ -319,7 +333,7 @@ it.effect(
         });
         const declared = Convex.DeployKey("K", {
           name: "writer",
-          deploymentName: deployment.name,
+          deployment,
           allowedActions: ["deployment:deploy"],
         }).pipe(Effect.map((k) => k.name));
         if (ambiguous) {
@@ -349,7 +363,7 @@ const keysNamed = (names: ReadonlyArray<string>) =>
     (name) =>
       Convex.DeployKey(name, {
         name,
-        deploymentName: deployment.name,
+        deployment,
         allowedActions: ["deployment:deploy"],
       }),
     { concurrency: 1 },
@@ -361,6 +375,7 @@ it.effect("issues keys whose names share a prefix on one deployment", () =>
     const fixture = stackFixture({
       client: Layer.mock(Api.ConvexClient)({
         listDeployKeys: () => Effect.sync(() => [...keys]),
+        getDeployment: () => Effect.succeed(hosting),
         createDeployKey: (_deployment, input) =>
           Effect.sync(() => {
             keys.push({

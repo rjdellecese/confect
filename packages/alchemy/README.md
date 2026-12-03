@@ -12,7 +12,7 @@ The resources use [`@confect/platform`](https://confect.dev/clients/platform) fo
 
 See the [deployment guide](https://confect.dev/guides/alchemy) for complete examples, credentials, ownership, and deletion policies.
 
-Use `Confect.Backend`'s `env` option to adopt existing readable environment variables and restore them on removal. To create or overwrite a name, including a hidden secret, declare a `Convex.AuthoritativeEnvironmentVariable`. It retains the value by default and cannot restore the previous one.
+Use `Confect.Backend`'s `env` option or `Convex.BorrowedEnvironmentVariables` to adopt existing readable environment variables and restore them on removal. To create or overwrite a name, including a hidden secret, declare a `Convex.EnvironmentVariable`. It retains the value by default and cannot restore the previous one.
 
 Alchemy state can contain deploy keys and environment values. Keep local `.alchemy/` state out of Git. For shared deployments, use an access-controlled, encrypted [state backend](https://alchemy.run/state-store/) and protect its backups.
 

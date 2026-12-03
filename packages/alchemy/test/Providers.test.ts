@@ -4,8 +4,8 @@ import * as Project from "@confect/alchemy/Project";
 import * as Deployment from "@confect/alchemy/Deployment";
 import * as DeployKey from "@confect/alchemy/DeployKey";
 import * as Code from "@confect/alchemy/Code";
-import * as EnvironmentVariables from "@confect/alchemy/EnvironmentVariables";
-import * as Writer from "@confect/alchemy/AuthoritativeEnvironmentVariable";
+import * as BorrowedEnvironmentVariables from "@confect/alchemy/BorrowedEnvironmentVariables";
+import * as Writer from "@confect/alchemy/EnvironmentVariable";
 import * as Providers from "@confect/alchemy/Providers";
 import * as Client from "@confect/alchemy/ConvexClient";
 import { expect, it } from "@effect/vitest";
@@ -35,19 +35,16 @@ it.effect(
         [DeployKey.DeployKey, Convex.DeployKey],
         [Code.Code, Convex.Code],
         [
-          EnvironmentVariables.EnvironmentVariables,
-          Convex.EnvironmentVariables,
+          BorrowedEnvironmentVariables.BorrowedEnvironmentVariables,
+          Convex.BorrowedEnvironmentVariables,
         ],
-        [
-          Writer.AuthoritativeEnvironmentVariable,
-          Convex.AuthoritativeEnvironmentVariable,
-        ],
+        [Writer.EnvironmentVariable, Convex.EnvironmentVariable],
       ]) {
         expect(direct).toBe(ns);
       }
       expect(Backend.Backend).toBe(Confect.Backend);
       expect(Backend.ConflictingEnvironmentNames).toBe(
-        EnvironmentVariables.ConflictingEnvironmentNames,
+        BorrowedEnvironmentVariables.ConflictingEnvironmentNames,
       );
       expect(Providers.Providers.key).toBe("@confect/alchemy/Providers");
       for (const module of [
@@ -55,7 +52,7 @@ it.effect(
         Deployment,
         DeployKey,
         Code,
-        EnvironmentVariables,
+        BorrowedEnvironmentVariables,
         Writer,
       ]) {
         expect(Effect.isEffect(module.provider)).toBe(true);
@@ -119,7 +116,7 @@ it.effect(
       };
       const row: ResourceState = {
         status: "creating",
-        resourceType: Writer.AuthoritativeEnvironmentVariable.Type,
+        resourceType: Writer.EnvironmentVariable.Type,
         instanceId: input.instanceId,
         fqn: input.fqn,
         logicalId: input.id,
@@ -160,7 +157,7 @@ it.effect(
         Writer.layer.pipe(Layer.provide(client)),
       );
       const registered = yield* Effect.provide(
-        Writer.AuthoritativeEnvironmentVariable.Provider,
+        Writer.EnvironmentVariable.Provider,
         register,
       );
       expect(registered).toHaveProperty("reconcile");

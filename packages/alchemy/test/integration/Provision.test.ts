@@ -183,7 +183,7 @@ const provision = (destroy = false) =>
       region: "aws-ca-central-1",
     }).pipe(removal);
     yield* Convex.DeployKey("Key", {
-      deploymentName: d.name,
+      deployment: d,
       name: "writer",
       allowedActions: ["deployment:deploy"],
     });
@@ -337,7 +337,7 @@ it.effect(
       });
       const declare = (scope: "deployment:deploy" | "deployment:env:write") =>
         Convex.DeployKey("Key", {
-          deploymentName: name,
+          deployment: { name },
           name: "writer",
           allowedActions: [scope],
         }).pipe(Effect.asVoid);
@@ -361,7 +361,7 @@ it.effect(
           token: Redacted.make(token),
         });
         const declared = Convex.DeployKey("Key", {
-          deploymentName: name,
+          deployment: { name },
           name: "writer",
         }).pipe(Effect.asVoid);
         yield* fixture.deploy(declared);

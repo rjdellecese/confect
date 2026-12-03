@@ -95,11 +95,11 @@ Effect.gen(function* () {
   });
 
   const key = yield* Convex.DeployKey("DeployKey", {
-    deploymentName: deployment.name,
+    deployment,
     allowedActions: ["deployment:deploy", "deployment:env:write"],
   });
 
-  const token = yield* Convex.AuthoritativeEnvironmentVariable("ServiceToken", {
+  const token = yield* Convex.EnvironmentVariable("ServiceToken", {
     deployment,
     deployKey: key.deployKey,
     name: "SERVICE_TOKEN",
@@ -120,17 +120,17 @@ Using `token.url` makes the code push wait for the variable write. Pass `backend
 
 Each kind of ID, slug, and deployment reference has its own branded type, so a project's ID can't be passed where a team ID is expected. Resource outputs such as `project.projectId`, `project.slug`, and `deployment.reference` are already branded, while a `reference` you choose for `Convex.Deployment` stays a plain string; `TeamId.TeamId` brands the team ID that only configuration supplies.
 
-Pass resource outputs such as `deployment.name` directly to other resources. If a field comes from an ordinary Effect, `yield*` it in the stack first; Alchemy does not run a bare Effect nested inside a props object. For a lookup that must run at plan time and cannot fail, use `Output.fromEffect` from `alchemy/Output`.
+Pass resources such as `deployment`, and outputs such as `key.deployKey`, directly to other resources. Every resource that acts on a deployment takes it as `deployment`: a `Convex.Deployment`, or an object with the deployment's `name` and `url`. If a field comes from an ordinary Effect, `yield*` it in the stack first; Alchemy does not run a bare Effect nested inside a props object. For a lookup that must run at plan time and cannot fail, use `Output.fromEffect` from `alchemy/Output`.
 
 One stack should own each project and deployment. For a project shared by several stages, pass its project ID to each stage's deployment rather than declaring the same project in every stage. Deployment references must be unique within the project.
 
 ## Choose who owns an environment value
 
-**To create or overwrite a name**, use `Convex.AuthoritativeEnvironmentVariable`, as above. Each deploy writes the declared value to that one name, even if it already holds a write-only secret. The resource needs `deployment:env:write`, but not `deployment:env:view` or `--adopt`. It never reads or restores the old value. Passing a `Redacted` value does **not** make the variable write-only in Convex.
+**To create or overwrite a name**, use `Convex.EnvironmentVariable`, as above. Each deploy writes the declared value to that one name, even if it already holds a write-only secret. The resource needs `deployment:env:write`, but not `deployment:env:view` or `--adopt`. It never reads or restores the old value. Passing a `Redacted` value does **not** make the variable write-only in Convex.
 
 Removing the resource leaves the value in Convex. To unset it instead, apply `RemovalPolicy.destroy()` to the declaration. Don't let another resource or stack manage the same name: Convex does not offer a conditional environment write.
 
-**To borrow and later restore existing values**, use `Confect.Backend`'s `env` map or a standalone `Convex.EnvironmentVariables`. The deploy key needs both `deployment:env:view` and `deployment:env:write`. For example, if `PUBLIC_ORIGIN` already exists and is readable, authorize adoption on this declaration:
+**To borrow and later restore existing values**, use `Confect.Backend`'s `env` map or a standalone `Convex.BorrowedEnvironmentVariables`. The deploy key needs both `deployment:env:view` and `deployment:env:write`. For example, if `PUBLIC_ORIGIN` already exists and is readable, authorize adoption on this declaration:
 
 ```ts
 import { adopt } from "alchemy/AdoptPolicy";
@@ -144,9 +144,9 @@ Effect.gen(function* () {
 });
 ```
 
-The map restores the original values when you release them. To adopt another readable name after the first deploy, use a separate `Convex.EnvironmentVariables` declaration; adoption applies to a new resource, not to names added to a resource the stack already owns.
+The map restores the original values when you release them. To adopt another readable name after the first deploy, use a separate `Convex.BorrowedEnvironmentVariables` declaration; adoption applies to a new resource, not to names added to a resource the stack already owns.
 
-If a requested or previously managed name is missing from the [Convex list API](https://docs.convex.dev/deployment-api/list-environment-variables), it may be absent or it may be a hidden secret. The map refuses the entire batch, even with `adopt(true)` or `--adopt`. Use the per-name writer when you intend to overwrite either way.
+If a requested or previously managed name is missing from the [Convex list API](https://docs.convex.dev/deployment-api/list-environment-variables), it may be absent or it may be a hidden secret. The map refuses the entire batch, even with `adopt(true)` or `--adopt`. Use `Convex.EnvironmentVariable` when you intend to overwrite either way.
 
 ## Use plain Convex
 
@@ -175,27 +175,31 @@ const prepare = {
 } satisfies Convex.PrepareCommand;
 ```
 
-You can also declare `Convex.EnvironmentVariables` separately. A standalone code resource must depend on its outputs if those variables need to be applied first; declaring resources in source order alone does not establish a dependency. `Confect.Backend` handles this ordering for its `env` option.
+You can also declare `Convex.EnvironmentVariable` or `Convex.BorrowedEnvironmentVariables` separately. A standalone code resource must depend on its outputs if those variables need to be applied first; declaring resources in source order alone does not establish a dependency. `Confect.Backend` handles this ordering for its `env` option.
 
 ## Understand updates and deletion
 
 Code is pushed on every Alchemy deployment, including when resource props have not changed. This deliberately catches source-only edits, workspace dependency changes, and out-of-band code pushes without relying on an incomplete file hash. Convex still performs its normal validation and deployment checks. Removing `Code` or `Backend` does not erase deployed functions or data.
 
-`alchemy drift` skips code and authoritative environment variables: the providers cannot verify the deployed code or a write-only value. Run `alchemy deploy` to reapply both.
+`alchemy drift` skips `Convex.Code`, `Confect.Backend`, and `Convex.EnvironmentVariable`: the providers cannot verify the deployed code or a write-only value. Run `alchemy deploy` to reapply both.
 
 Projects and deployments **retain their cloud objects by default** when removed or destroyed. Alchemy drops the state entry, so managing a retained object again requires explicit adoption. To authorize deletion, use Alchemy's `RemovalPolicy.destroy()` on the resource. Deleting a project also deletes its deployments and data, even if an individual deployment was retained. Back up data before opting into deletion.
 
 The provider refuses project-team changes and deployment identity changes that could move or replace data. Create a separate resource and plan a migration instead. Existing resources found by name or reference require explicit Alchemy adoption; ambiguous matches fail. Project discovery stops at the second project with the same team and name: `AmbiguousProject.projectIds` identifies those two matches, not every project with that name.
 
-Convex answers 404 both for a deleted resource and for one that another team owns. So the providers recreate a missing project or deployment only when its identity is unchanged, and they stop without creating anything when they can't list the team or project. If a project is deleted outside the stack, the next deploy stops: deploy keys fail during planning with `DeployKeyRecoveryRequired` (`"key not found"`), the deployment fails with `DeploymentIdentityChange` once the project is recreated, and environment resources that keep their old logical ID fail once the deployment is replaced. Give the deployment and every resource that used it a new logical ID; for `Confect.Backend`, rename the backend. The next deploy provisions replacements and drops the old entries because their cloud objects no longer exist. For a minute or so after a deletion, Convex can answer requests to the old deployment with 503. If dropping an old entry fails that way, deploy again.
+If a project or deployment is deleted outside the stack, the next deploy recreates it from the same declaration. Each `Convex.DeployKey` for a recreated deployment gets a new key, and `Convex.EnvironmentVariable`, `Convex.Code`, and `Confect.Backend` write to the new deployment. The deleted deployment's data is gone; recreating it does not restore anything.
 
-If your deployment uses variables named both `Type` and `FQN`, put them in separate `Convex.EnvironmentVariables` resources. Alchemy interprets a map with both keys as a resource reference. The map also rejects `__proto__`, `__redacted__`, `__date__`, and `__bytes__` because Alchemy cannot reliably preserve those keys in state. For one of those names, manage it directly in Convex or use `Convex.AuthoritativeEnvironmentVariable` if you intend to overwrite it without restoring the old value.
+Convex answers 404 both for a deleted resource and for one that the access token can't see, such as another team's. So the providers recreate a project or deployment only after Convex confirms the deletion: the project lookup reports that the project no longer exists, or the project's deployment list no longer includes the deployment. Otherwise the deploy stops with `ConvexNotFound` and creates nothing. Check the access token and team before you deploy again.
+
+A `Convex.BorrowedEnvironmentVariables` map, including `Confect.Backend`'s `env`, can't follow a recreated deployment: the values it would restore were deleted with the old one, and the new deployment has no values to borrow. It stops with `EnvironmentTargetChange`. Remove the map, or move its names to `Convex.EnvironmentVariable` declarations. For a minute or so after a deletion, Convex can answer requests to the old deployment with 503. If dropping the old map fails that way, deploy again.
+
+If your deployment uses variables named both `Type` and `FQN`, put them in separate `Convex.BorrowedEnvironmentVariables` resources. Alchemy interprets a map with both keys as a resource reference. The map also rejects `__proto__`, `__redacted__`, `__date__`, and `__bytes__` because Alchemy cannot reliably preserve those keys in state. For one of those names, manage it directly in Convex or use `Convex.EnvironmentVariable` if you intend to overwrite it without restoring the old value.
 
 Set `env: {}` to release all adopted variables and restore their original values before the next code push. Removing the `env` option removes the environment resource instead, so its cleanup follows Alchemy's resource-deletion ordering.
 
 If the deployed `convex.config.ts` declares a variable as required, drop the requirement in a code deployment before unsetting that variable. Otherwise Convex rejects the unset.
 
-Deploy-key secrets are only available when created. If deployment stops with `DeployKeyRecoveryRequired`, use its `reason` and matching `keyIds` to decide what to do. For `"missing saved secret"`, restore protected state; for `"key not found"`, verify the deployment and key ID before provisioning a replacement. If `reason` is `"issuance uncertain"`, inspect the deployment's keys before creating another: Convex may have issued one even though its response was lost. The resource never silently rotates the credential. Deploy keys are revoked when their resource is destroyed.
+Deploy-key secrets are only available when created. If deployment stops with `DeployKeyRecoveryRequired`, use its `reason` and matching `keyIds` to decide what to do. For `"missing saved secret"`, restore protected state; for `"key not found"`, verify the deployment and key ID before provisioning a replacement. If `reason` is `"issuance uncertain"`, inspect the deployment's keys before creating another: Convex may have issued one even though its response was lost. The resource never silently rotates a key that may still work. Deploy keys are revoked when their resource is destroyed.
 
 ## Troubleshoot a failed push
 

@@ -3,7 +3,8 @@ import type * as Output from "alchemy/Output";
 import type * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
-import { Code, EnvironmentVariables } from "./internal/Resources.js";
+import { BorrowedEnvironmentVariables } from "./BorrowedEnvironmentVariables.js";
+import { Code } from "./Code.js";
 
 type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
 /**
@@ -58,8 +59,8 @@ export interface BackendProps {
  * **Details**
  *
  * The backend is a namespace named `id` that holds a `Convex.Code` resource
- * and, when `env` is given, a `Convex.EnvironmentVariables` resource that is
- * applied before the push. A codegen failure prevents the push.
+ * and, when `env` is given, a `Convex.BorrowedEnvironmentVariables` resource
+ * that is applied before the push. A codegen failure prevents the push.
  *
  * **Gotchas**
  *
@@ -68,7 +69,7 @@ export interface BackendProps {
  * - Removing the backend does not erase the deployed functions or data.
  * - `env` borrows variables that already exist and must be authorized with
  *   Alchemy adoption, such as `adopt(true)`. To create or overwrite a variable,
- *   declare a `Convex.AuthoritativeEnvironmentVariable`.
+ *   declare a `Convex.EnvironmentVariable`.
  * - The environment update and the push are separate operations. The variables
  *   may have changed even when the push fails.
  *
@@ -118,9 +119,8 @@ export const Backend = (id: string, props: BackendProps) =>
       const environment =
         props.env === undefined
           ? undefined
-          : yield* EnvironmentVariables("Environment", {
-              deploymentName: props.deployment.name,
-              url: props.deployment.url,
+          : yield* BorrowedEnvironmentVariables("Environment", {
+              deployment: props.deployment,
               deployKey: props.deployKey,
               variables: props.env,
             });
@@ -141,4 +141,4 @@ export const Backend = (id: string, props: BackendProps) =>
     }),
   );
 
-export { ConflictingEnvironmentNames } from "./internal/DomainErrors.js";
+export { ConflictingEnvironmentNames } from "./BorrowedEnvironmentVariables.js";
