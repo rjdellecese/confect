@@ -1,0 +1,891 @@
+import * as Array from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Record from "effect/Record";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import type * as Stream from "effect/Stream";
+import * as Struct from "effect/Struct";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Api from "./internal/_generated/DeploymentApi.js";
+import * as Client from "./internal/Client.js";
+import * as Pagination from "./internal/Pagination.js";
+import * as Selections from "./internal/Selection.js";
+import * as SyncResponse from "./internal/SyncResponse.js";
+import { InvalidRequest } from "./PlatformError.js";
+import type { InvalidPagination, RequestFailure } from "./PlatformError.js";
+import type { LogStreamId, LogStreamType } from "./LogStreamId.js";
+
+type Secret = Redacted.Redacted<string>;
+type WithSecretFields<T, Keys extends string> = {
+  [K in keyof T]: K extends Keys ? T[K] | Secret : T[K];
+};
+
+/**
+ * Selection of the components, tables, and columns that `syncData` or an S3
+ * export includes.
+ *
+ * **Details**
+ *
+ * At each level, `default` applies to every name that is not listed, and
+ * `components`, `tables`, or `columns` hold the overrides. The empty component
+ * name `""` is the root component. A component or table is either `"excluded"`
+ * or a nested selection; a column is `"included"` or `"excluded"`.
+ *
+ * **Gotchas**
+ *
+ * - A malformed selection, including one with an unknown key or the reserved name
+ *   `_other`, fails the operation with `InvalidRequest` before a request is
+ *   sent.
+ * - Convex always exports a document's `_id`, so the `_id` column cannot be
+ *   `"excluded"`.
+ * - An S3 export writes whole documents, so Convex rejects a selection that lists
+ *   `columns` for it.
+ *
+ * **Example** (Exporting one table without a private column)
+ *
+ * ```ts
+ * import type { DeploymentClient } from "@confect/platform";
+ *
+ * const posts = {
+ *   default: "excluded",
+ *   components: {
+ *     "": {
+ *       default: "excluded",
+ *       tables: {
+ *         posts: {
+ *           default: "included",
+ *           columns: { draftNotes: "excluded" },
+ *         },
+ *       },
+ *     },
+ *   },
+ * } satisfies DeploymentClient.Selection;
+ * ```
+ *
+ * @category Models
+ */
+export type Selection = Selections.Selection;
+type WithSelection<T> = {
+  [K in keyof T]: K extends "selection"
+    ? Exclude<T[K], Api.Selection> | Selection
+    : T[K];
+};
+
+/**
+ * One page of a data sync, returned by `syncData`.
+ *
+ * **Details**
+ *
+ * Apply `truncates` before `values`: each entry names a table whose previously
+ * synced documents must be dropped. Each `values[].value` holds a document's
+ * fields, or only its `_id` when `deleted` is true, as a JSON object. The
+ * revision timestamps `status.snapshotTs` and `values[].ts` are `bigint`
+ * values, so consecutive revisions compare without losing precision.
+ *
+ * @category Models
+ */
+export type DataSyncPage = typeof SyncResponse.DataSyncResponse.Type;
+/**
+ * Progress of one active data sync, with the revision timestamp
+ * `status.syncedTs` as a `bigint`. Convex considers a sync active for three
+ * days after its most recent `syncData` call.
+ *
+ * @category Models
+ */
+export type ActiveDataSync = typeof SyncResponse.ActiveDataSync.Type;
+/**
+ * One page of active data syncs and its pagination metadata, returned by
+ * `listActiveSyncs`.
+ *
+ * @category Models
+ */
+export type ActiveSyncsPage = typeof SyncResponse.ListActiveSyncsResponse.Type;
+
+const text = Effect.flatMap(
+  (response: HttpClientResponse.HttpClientResponse) => response.text,
+);
+const decodeDataSync = SyncResponse.decode(
+  "page",
+  SyncResponse.DataSyncResponse,
+);
+const decodeActiveSync = SyncResponse.decode(
+  "active",
+  SyncResponse.ActiveDataSync,
+);
+const decodeActiveSyncs = SyncResponse.decode(
+  "list",
+  SyncResponse.ListActiveSyncsResponse,
+);
+
+/**
+ * Changes that `updateEnvironmentVariables` applies in one request, keyed by
+ * variable name. A string or `Redacted` value sets the variable, including to
+ * the empty string, and `null` deletes it.
+ *
+ * @category Models
+ */
+export type UpdateEnvironmentVariablesInput = Readonly<
+  Record<string, string | Secret | null>
+>;
+
+type LogStreamTopics = Array.NonEmptyReadonlyArray<
+  Exclude<Api.LogTopic, "verification" | "exception">
+>;
+type WithTopics<T> = {
+  [K in keyof T]: K extends "topics" ? LogStreamTopics | null : T[K];
+};
+type ClearableLogStreamField =
+  | "service"
+  | "topics"
+  | "ingestUrl"
+  | "tags"
+  | "host"
+  | "serviceName";
+type WithoutKeepingNull<T> = {
+  [K in keyof T]: K extends ClearableLogStreamField
+    ? T[K]
+    : Exclude<T[K], null>;
+};
+type LogStreamCredential =
+  | "apiKey"
+  | "ddApiKey"
+  | "dsn"
+  | "url"
+  | "ingestUrl"
+  | "host";
+/**
+ * Configuration for a new integration, a log stream or an S3 export,
+ * discriminated by `logStreamType`. Credential and destination fields such as
+ * `apiKey`, `dsn`, and a webhook `url` accept a plain string or a `Redacted`
+ * value, and an `s3Export` accepts a {@link Selection}.
+ *
+ * **Details**
+ *
+ * `topics` lists the topics the stream delivers and cannot be empty. Omit it,
+ * or pass `null`, to deliver every topic, including topics Convex adds later.
+ * The `verification` and `exception` topics cannot be subscribed to.
+ *
+ * @category Models
+ */
+export type CreateLogStreamInput = WithSecretFields<
+  WithSelection<WithTopics<Api.CreateLogStreamArgs>>,
+  LogStreamCredential
+>;
+/**
+ * Changes to an existing integration, discriminated by `logStreamType`, which
+ * must match the integration's type. Omit a field to keep its current value.
+ * Credential and destination fields accept a plain string or a `Redacted`
+ * value.
+ *
+ * **Details**
+ *
+ * Only optional settings accept `null`, which unsets them: `service`,
+ * `ingestUrl`, `tags`, `host`, and `serviceName`. A `null` `topics` subscribes
+ * the stream to every topic, including topics Convex adds later.
+ *
+ * @category Models
+ */
+export type UpdateLogStreamInput = WithSecretFields<
+  WithSelection<WithTopics<WithoutKeepingNull<Api.UpdateLogStreamArgs>>>,
+  LogStreamCredential
+>;
+
+type Revealed<A> = A extends Redacted.Redacted<infer V> ? V : A;
+interface Reveal extends Struct.Lambda {
+  <A>(value: A): Revealed<A>;
+  readonly "~lambda.out": Revealed<this["~lambda.in"]>;
+}
+const reveal = Struct.lambda<Reveal>((value) =>
+  Redacted.isRedacted(value) ? Redacted.value(value) : value,
+);
+
+const redactUrl = (url: string | null | undefined) =>
+  typeof url === "string" ? Redacted.make(url) : null;
+
+type LogStreamOutput<T> = {
+  [K in keyof T]: K extends LogStreamCredential | "hmacSecret"
+    ? Exclude<T[K], string> | Secret
+    : T[K];
+};
+/**
+ * An integration's configuration as the client returns it, discriminated by
+ * `logStreamType`. Credential and destination fields that Convex returns, such
+ * as a webhook's `url` and `hmacSecret`, are `Redacted`, and an S3 export's
+ * `selection` is a {@link Selection}.
+ *
+ * @category Models
+ */
+export type LogStream = LogStreamOutput<WithSelection<Api.LogStreamConfig>>;
+
+const redactLogStream = Match.type<Api.LogStreamConfig>().pipe(
+  Match.discriminatorsExhaustive("logStreamType")({
+    webhook: (stream) =>
+      Effect.succeed<LogStream>({
+        ...stream,
+        url: Redacted.make(stream.url),
+        hmacSecret: Redacted.make(stream.hmacSecret),
+      }),
+    s3Export: (stream) =>
+      Effect.map(
+        Selections.decode(stream.selection),
+        (selection): LogStream => ({ ...stream, selection }),
+      ),
+    axiom: (stream) =>
+      Effect.succeed<LogStream>(
+        Struct.evolve(stream, { ingestUrl: redactUrl }),
+      ),
+    postHogLogs: (stream) =>
+      Effect.succeed<LogStream>(Struct.evolve(stream, { host: redactUrl })),
+    postHogErrorTracking: (stream) =>
+      Effect.succeed<LogStream>(Struct.evolve(stream, { host: redactUrl })),
+    datadog: (stream) => Effect.succeed<LogStream>(stream),
+    sentry: (stream) => Effect.succeed<LogStream>(stream),
+  }),
+);
+
+type AuditLogQuery = Api.ListAuditLogEventsParams;
+type ActiveSyncsQuery = Api.ListActiveSyncsParams;
+type Operation<A> = Effect.Effect<A, RequestFailure>;
+type ItemStream<A> = Stream.Stream<A, RequestFailure | InvalidPagination>;
+
+const encodeSelection = (selection: Selection) =>
+  Result.getOrThrow(Selections.encode(selection));
+
+function logStreamBody(
+  input: CreateLogStreamInput,
+  operation: "createIntegration",
+): Api.CreateLogStreamArgs;
+function logStreamBody(
+  input: UpdateLogStreamInput,
+  operation: "updateIntegration",
+): Api.UpdateLogStreamArgs;
+function logStreamBody(
+  input: CreateLogStreamInput | UpdateLogStreamInput,
+  operation: string,
+): Api.CreateLogStreamArgs | Api.UpdateLogStreamArgs {
+  if (input.logStreamType !== "s3Export") {
+    if (
+      "selection" in input &&
+      input.selection !== null &&
+      input.selection !== undefined
+    ) {
+      throw InvalidRequest.make({ operation });
+    }
+    return Struct.map(input, reveal);
+  }
+  const { selection, ...rest } = input;
+  const body = Struct.map(rest, reveal);
+  return selection === undefined
+    ? body
+    : {
+        ...body,
+        selection: selection === null ? null : encodeSelection(selection),
+      };
+}
+
+/**
+ * Operations of the Convex deployment API for one deployment.
+ *
+ * **Details**
+ *
+ * Each operation is an Effect that sends one request when it runs, inside a
+ * span named `ConvexPlatform.<operation>`, and validates a success response
+ * against the schema generated from the pinned deployment API document.
+ * Operations without inputs, such as `getDeploymentInfo`, are Effect values and
+ * not methods; running one again sends another request. Interrupting the fiber
+ * aborts the request. The client does not retry, and it tells `fetch` not to
+ * follow redirects.
+ *
+ * Every operation can fail with the errors in `PlatformError.RequestFailure`.
+ * The `stream*` operations can also fail with `InvalidPagination`.
+ *
+ * @category Services
+ *
+ * @see {@link make} to create a client directly.
+ * @see {@link layer} to provide a client as the {@link DeploymentClient} service.
+ */
+export interface Service {
+  /**
+   * Effect that reads every environment variable of the deployment, with each
+   * value `Redacted`.
+   *
+   * @category Environment variables
+   */
+  readonly listEnvironmentVariables: Operation<{
+    environmentVariables: Record<string, Secret>;
+  }>;
+  /**
+   * Sets and deletes environment variables in one request.
+   *
+   * **Gotchas**
+   *
+   * Convex invalidates every query subscription of the deployment, because a
+   * query result can depend on an environment variable.
+   *
+   * @category Environment variables
+   *
+   * @param changes - The variables to set or delete. `Redacted` values are
+   *   revealed only when the Effect runs.
+   */
+  readonly updateEnvironmentVariables: (
+    changes: UpdateEnvironmentVariablesInput,
+  ) => Operation<void>;
+  /**
+   * Lists one page of the deployment's audit log events at or after
+   * `query.from`, from least to most recent.
+   *
+   * @category Audit logs
+   *
+   * @param query - The start time `from` in milliseconds since the epoch, an
+   *   optional page size `limit`, and the `cursor` of a previous page. Pass the
+   *   same `from` for every page.
+   *
+   * @returns An Effect of the page's `items` and `pagination` metadata.
+   */
+  readonly listAuditLogEvents: (
+    query: AuditLogQuery,
+  ) => Operation<Api.ListDeploymentAuditLogEventsResponse>;
+  /**
+   * Streams the deployment's audit log events at or after `query.from` across
+   * pages, requesting each page only when the consumer needs it.
+   *
+   * @category Audit logs
+   *
+   * @param query - The same query as `listAuditLogEvents`. A `cursor` starts
+   *   the stream at that page, and `limit` sets the size of each request.
+   *
+   * @returns A stream of events that also fails with `InvalidPagination` when a
+   *   page repeats a cursor the stream already followed.
+   */
+  readonly streamAuditLogEvents: (
+    query: AuditLogQuery,
+  ) => ItemStream<Api.DeploymentAuditLogEventResponse>;
+  /**
+   * Effect that reads the deployment's identity. A cloud deployment reports its
+   * team, project, deployment type, and reference; a self-hosted deployment
+   * reports only its `kind`.
+   *
+   * @category Deployment
+   */
+  readonly getDeploymentInfo: Operation<Api.DeploymentInfoResponse>;
+  /**
+   * Effect that reads each usage metric's value for the current UTC day and
+   * month.
+   *
+   * **Gotchas**
+   *
+   * The values cover the whole window only when `seedStatus` is `"complete"`.
+   * With `"pending"` or `"partial"`, Convex is still backfilling and the values
+   * may understate usage.
+   *
+   * @category Usage
+   */
+  readonly getCurrentUsage: Operation<Api.GetCurrentUsageResponse>;
+  /**
+   * Effect that reads every usage limit configured for the deployment.
+   *
+   * @category Usage
+   */
+  readonly listUsageLimits: Operation<Api.ListUsageLimitsResponse>;
+  /**
+   * Creates a usage limit for the deployment.
+   *
+   * @category Usage
+   *
+   * @param body - The metric, window, limit type, limit, and whether the limit
+   *   is enabled.
+   *
+   * @returns An Effect of the created limit, including its `id`.
+   */
+  readonly createUsageLimit: (
+    body: Api.UsageLimitConfigRequest,
+  ) => Operation<Api.UsageLimitResponse>;
+  /**
+   * Replaces an existing usage limit with a new configuration.
+   *
+   * @category Usage
+   *
+   * @param id - The `id` of the limit to replace.
+   * @param body - The complete replacement configuration.
+   *
+   * @returns An Effect of the updated limit.
+   */
+  readonly updateUsageLimit: (
+    id: Api.UsageLimitId,
+    body: Api.UsageLimitConfigRequest,
+  ) => Operation<Api.UsageLimitResponse>;
+  /**
+   * Deletes a usage limit.
+   *
+   * @category Usage
+   *
+   * @param id - The `id` of the limit to delete.
+   */
+  readonly deleteUsageLimit: (id: Api.UsageLimitId) => Operation<void>;
+  /**
+   * Sets or resets the canonical URL of the deployment's `convex.cloud` or
+   * `convex.site` domain, which is the value its functions read from
+   * `CONVEX_CLOUD_URL` or `CONVEX_SITE_URL`.
+   *
+   * @category Canonical URLs
+   *
+   * @param body - The domain to change in `requestDestination` and the new
+   *   `url`. Omit `url` to restore the default.
+   */
+  readonly updateCanonicalUrl: (
+    body: Api.UpdateCanonicalUrlRequest,
+  ) => Operation<void>;
+  /**
+   * Effect that reads the deployment's canonical `convex.cloud` and
+   * `convex.site` URLs.
+   *
+   * @category Canonical URLs
+   */
+  readonly getCanonicalUrls: Operation<Api.GetCanonicalUrlsResponse>;
+  /**
+   * Effect that reads the configuration of every integration in the deployment:
+   * its log streams and S3 exports.
+   *
+   * @category Integrations
+   */
+  readonly listIntegrations: Operation<ReadonlyArray<LogStream>>;
+  /**
+   * Reads the configuration of one integration.
+   *
+   * @category Integrations
+   *
+   * @param id - The integration's `id`.
+   */
+  readonly getIntegration: (id: LogStreamId) => Operation<LogStream>;
+  /**
+   * Creates an integration that streams the deployment's logs, or exports its
+   * data, to an external destination.
+   *
+   * **Gotchas**
+   *
+   * - Convex rejects a second integration of a type the deployment already has.
+   * - Only an `s3Export` accepts a `selection`. On any other type a `selection`
+   *   fails the operation with `InvalidRequest` before a request is sent.
+   * - An `s3Export` writes through an IAM role that Convex assumes. Without a
+   *   `roleArn`, the export waits until `updateIntegration` sets one, so you
+   *   can create the role from the returned `roleExternalId` first.
+   *
+   * @category Integrations
+   *
+   * @param input - The destination's configuration.
+   *
+   * @returns An Effect of the new integration's `id` and `logStreamType`. A
+   *   webhook also returns its `hmacSecret` as a `Redacted` value, and an S3
+   *   export returns the `roleExternalId` that its role's name and trust policy
+   *   use.
+   */
+  readonly createIntegration: (
+    input: CreateLogStreamInput,
+  ) => Operation<LogStreamOutput<Api.CreateLogStreamResponse>>;
+  /**
+   * Updates an existing integration, keeping the fields that `input` omits.
+   *
+   * @category Integrations
+   *
+   * @param id - The integration's `id`, which must belong to an integration of
+   *   the `logStreamType` that `input` names.
+   * @param input - The fields to change.
+   */
+  readonly updateIntegration: <Type extends LogStreamType>(
+    id: LogStreamId<Type>,
+    input: UpdateLogStreamInput & { readonly logStreamType: Type },
+  ) => Operation<void>;
+  /**
+   * Deletes an integration.
+   *
+   * @category Integrations
+   *
+   * @param id - The integration's `id`.
+   */
+  readonly deleteIntegration: (id: LogStreamId) => Operation<void>;
+  /**
+   * Replaces the HMAC secret of a webhook integration.
+   *
+   * @category Integrations
+   *
+   * @param id - The webhook's `id`.
+   *
+   * @returns An Effect of the new `hmacSecret` as a `Redacted` value.
+   */
+  readonly rotateWebhookSecret: (
+    id: LogStreamId<"webhook">,
+  ) => Operation<LogStreamOutput<Api.RotateLogStreamSecretResponse>>;
+  /**
+   * Effect that disables the deployment without deleting its data.
+   *
+   * **Details**
+   *
+   * While the deployment is paused, function calls return an error, scheduled
+   * functions queue until it is unpaused, and cron jobs are skipped.
+   *
+   * @category Deployment
+   */
+  readonly pauseDeployment: Operation<void>;
+  /**
+   * Effect that re-enables a paused deployment, which then runs the scheduled
+   * functions that queued while it was paused.
+   *
+   * @category Deployment
+   */
+  readonly unpauseDeployment: Operation<void>;
+  /**
+   * Requests one page of a data sync: a paginated export of some or all of the
+   * deployment's documents.
+   *
+   * **Details**
+   *
+   * Omit `cursor` on the first call, then pass each page's
+   * `pagination.nextCursor` as the next `cursor`. For a one-time export,
+   * continue until a page's `status.type` is `"upToDate"`. For a continuous
+   * export, keep requesting pages and wait between `"upToDate"` pages.
+   *
+   * **Gotchas**
+   *
+   * - The operation returns one page and never polls. Decide from the returned
+   *   status and cursor when to request the next page.
+   * - Decoding needs a runtime whose `JSON.parse` reviver receives each number's
+   *   source text, such as Node.js 24 or later. Without it the operation fails
+   *   with `InvalidResponse`.
+   * - The credential needs the `deployment:data:view` permission.
+   *
+   * @category Data sync
+   *
+   * @param body - The `cursor` of the previous page and an optional `selection`
+   *   that limits the export. The selection may change between calls of one
+   *   sync.
+   *
+   * @returns An Effect of the page's documents, truncated tables, sync status,
+   *   and pagination metadata.
+   */
+  readonly syncData: (
+    body: WithSelection<Api.DataSyncArgs>,
+  ) => Operation<DataSyncPage>;
+  /**
+   * Lists one page of the deployment's active data syncs with their progress.
+   *
+   * @category Data sync
+   *
+   * @param query - An optional page size `limit` and the `cursor` of a previous
+   *   page.
+   */
+  readonly listActiveSyncs: (
+    query?: ActiveSyncsQuery,
+  ) => Operation<ActiveSyncsPage>;
+  /**
+   * Streams the deployment's active data syncs across pages, requesting each
+   * page only when the consumer needs it.
+   *
+   * @category Data sync
+   *
+   * @param query - The same query as `listActiveSyncs`. A `cursor` starts the
+   *   stream at that page.
+   *
+   * @returns A stream of syncs that also fails with `InvalidPagination` when a
+   *   page repeats a cursor the stream already followed.
+   */
+  readonly streamActiveSyncs: (
+    query?: ActiveSyncsQuery,
+  ) => ItemStream<ActiveDataSync>;
+  /**
+   * Reads the progress of one active data sync.
+   *
+   * **Gotchas**
+   *
+   * A sync that is unknown or no longer active fails with `NotFound`.
+   *
+   * @category Data sync
+   *
+   * @param syncId - The `syncId` that `syncData` returned.
+   */
+  readonly getActiveSync: (syncId: Api.SyncId) => Operation<ActiveDataSync>;
+}
+
+/**
+ * Creates a client for one deployment's API without sending a request.
+ *
+ * **Details**
+ *
+ * A bare deployment name such as `happy-animal-123` selects
+ * `https://happy-animal-123.convex.cloud`. For a deployment in another region,
+ * pass the full URL that Convex reports for it. The client sends every request
+ * through the `HttpClient` in context when `make` runs.
+ *
+ * **Gotchas**
+ *
+ * An unusable `nameOrUrl` does not throw. Every operation of the returned
+ * client then fails with `InvalidRequest`. A URL must use `http` or `https` and
+ * have no credentials, query, or fragment.
+ *
+ * **Example** (Reading a deployment's identity with a deploy key)
+ *
+ * ```ts
+ * import { DeploymentClient } from "@confect/platform";
+ * import * as Config from "effect/Config";
+ * import * as Effect from "effect/Effect";
+ * import * as FetchHttpClient from "effect/http/FetchHttpClient";
+ *
+ * const deploymentInfo = Effect.gen(function* () {
+ *   const url = yield* Config.String("CONVEX_URL");
+ *   const key = yield* Config.Redacted("CONVEX_DEPLOY_KEY");
+ *   const client = yield* DeploymentClient.make(url, key);
+ *   return yield* client.getDeploymentInfo;
+ * }).pipe(Effect.provide(FetchHttpClient.layer));
+ * ```
+ *
+ * @category Constructors
+ *
+ * @param nameOrUrl - A deployment name or the deployment's full URL.
+ * @param token - A deploy key or other deployment credential that permits the
+ *   operations you call. Don't put an administrative credential in browser
+ *   code.
+ *
+ * @returns An Effect that yields the deployment's operations.
+ *
+ * @see {@link layer} to provide the client to Effects that require {@link DeploymentClient}.
+ */
+export const make = (
+  nameOrUrl: string,
+  token: Redacted.Redacted<string>,
+): Effect.Effect<Service, never, HttpClient.HttpClient> =>
+  Effect.map(Effect.service(HttpClient.HttpClient), (httpClient) => {
+    const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
+      ? `https://${nameOrUrl}.convex.cloud`
+      : Client.normalizeBaseUrl(nameOrUrl);
+    const request = Client.make(
+      address === undefined ? undefined : `${address}/api/v1`,
+      (baseUrl) =>
+        Api.make(Client.authorize(httpClient, baseUrl, "Convex", token)),
+    );
+    const listAuditLogEvents = (query: AuditLogQuery) =>
+      request("listAuditLogEvents", (api) =>
+        api.listAuditLogEvents({ params: query }),
+      );
+    // The sync operations read the response text themselves to keep each
+    // int64 timestamp exact.
+    const listActiveSyncs = (query: ActiveSyncsQuery = {}) =>
+      request("listActiveSyncs", (api) =>
+        api.httpClient
+          .get("/data/list_active_syncs", { urlParams: query })
+          .pipe(text, Effect.flatMap(decodeActiveSyncs)),
+      );
+    return {
+      listEnvironmentVariables: request("listEnvironmentVariables", (api) =>
+        api.listEnvironmentVariables(undefined),
+      ).pipe(
+        Effect.map(({ environmentVariables }) => ({
+          environmentVariables: Record.map(environmentVariables, (value) =>
+            Redacted.make(value),
+          ),
+        })),
+      ),
+      updateEnvironmentVariables: (changes) =>
+        request("updateEnvironmentVariables", (api) =>
+          api.updateEnvironmentVariables({
+            payload: {
+              changes: Array.map(
+                Record.toEntries(changes),
+                ([name, value]) => ({
+                  name,
+                  value: reveal(value),
+                }),
+              ),
+            },
+          }),
+        ),
+      listAuditLogEvents,
+      streamAuditLogEvents: (query) =>
+        Pagination.stream(
+          "streamAuditLogEvents",
+          query.cursor ?? undefined,
+          (cursor) =>
+            listAuditLogEvents(
+              cursor === undefined ? query : { ...query, cursor },
+            ),
+          (page) => page.items,
+        ),
+      getDeploymentInfo: request("getDeploymentInfo", (api) =>
+        api.getDeploymentInfo(undefined),
+      ),
+      getCurrentUsage: request("getCurrentUsage", (api) =>
+        api.getCurrentUsage(undefined),
+      ),
+      listUsageLimits: request("listUsageLimits", (api) =>
+        api.listUsageLimits(undefined),
+      ),
+      createUsageLimit: (body) =>
+        request("createUsageLimit", (api) =>
+          api.createUsageLimit({ payload: body }),
+        ),
+      updateUsageLimit: (id, body) =>
+        request("updateUsageLimit", (api) =>
+          api.updateUsageLimit(id, { payload: body }),
+        ),
+      deleteUsageLimit: (id) =>
+        request("deleteUsageLimit", (api) =>
+          api.deleteUsageLimit(id, undefined),
+        ),
+      updateCanonicalUrl: (body) =>
+        request("updateCanonicalUrl", (api) =>
+          api.updateCanonicalUrl({ payload: body }),
+        ),
+      getCanonicalUrls: request("getCanonicalUrls", (api) =>
+        api.getCanonicalUrls(undefined),
+      ),
+      listIntegrations: request("listIntegrations", (api) =>
+        api
+          .listIntegrations(undefined)
+          .pipe(
+            Effect.flatMap(
+              Effect.forEach(redactLogStream, { concurrency: "unbounded" }),
+            ),
+          ),
+      ),
+      getIntegration: (id) =>
+        request("getIntegration", (api) =>
+          api
+            .getIntegration(id, undefined)
+            .pipe(Effect.flatMap(redactLogStream)),
+        ),
+      createIntegration: (input) =>
+        request("createIntegration", (api) =>
+          api.createIntegration({
+            payload: logStreamBody(input, "createIntegration"),
+          }),
+        ).pipe(
+          Effect.map((stream) =>
+            stream.logStreamType === "webhook"
+              ? { ...stream, hmacSecret: Redacted.make(stream.hmacSecret) }
+              : stream,
+          ),
+        ),
+      updateIntegration: (id, input) =>
+        request("updateIntegration", (api) =>
+          api.updateIntegration(id, {
+            payload: logStreamBody(input, "updateIntegration"),
+          }),
+        ),
+      deleteIntegration: (id) =>
+        request("deleteIntegration", (api) =>
+          api.deleteIntegration(id, undefined),
+        ),
+      rotateWebhookSecret: (id) =>
+        request("rotateWebhookSecret", (api) =>
+          api.rotateIntegrationWebhookSecret(id, undefined),
+        ).pipe(
+          Effect.map(({ logStreamType, hmacSecret }) => ({
+            logStreamType,
+            hmacSecret: Redacted.make(hmacSecret),
+          })),
+        ),
+      pauseDeployment: request("pauseDeployment", (api) =>
+        api.pauseDeployment(undefined),
+      ),
+      unpauseDeployment: request("unpauseDeployment", (api) =>
+        api.unpauseDeployment(undefined),
+      ),
+      syncData: ({ selection, ...rest }) =>
+        request("syncData", (api) =>
+          api.httpClient
+            .execute(
+              HttpClientRequest.post("/data/sync").pipe(
+                HttpClientRequest.bodyJsonUnsafe(
+                  selection === undefined
+                    ? rest
+                    : { ...rest, selection: encodeSelection(selection) },
+                ),
+              ),
+            )
+            .pipe(text, Effect.flatMap(decodeDataSync)),
+        ),
+      listActiveSyncs,
+      streamActiveSyncs: (query = {}) =>
+        Pagination.stream(
+          "streamActiveSyncs",
+          query.cursor ?? undefined,
+          (cursor) =>
+            listActiveSyncs(
+              cursor === undefined ? query : { ...query, cursor },
+            ),
+          (page) => page.syncs,
+        ),
+      getActiveSync: (syncId) =>
+        request("getActiveSync", (api) =>
+          // A sync ID that is empty or a dot segment would address another
+          // route.
+          /^\.{0,2}$/.test(syncId)
+            ? Effect.fail(InvalidRequest.make({ operation: "getActiveSync" }))
+            : api.httpClient
+                .get(`/data/sync/${encodeURIComponent(syncId)}`)
+                .pipe(text, Effect.flatMap(decodeActiveSync)),
+        ),
+    };
+  });
+
+/**
+ * Service tag for the deployment API client of one deployment. Yield it to use
+ * the operations in {@link Service}, and supply it with {@link layer}.
+ *
+ * @category Tags
+ */
+export class DeploymentClient extends Context.Service<
+  DeploymentClient,
+  Service
+>()("@confect/platform/DeploymentClient") {}
+
+/**
+ * Creates a layer that provides a {@link DeploymentClient} for one deployment.
+ *
+ * **Details**
+ *
+ * Building the layer constructs the client with {@link make}, over the
+ * `HttpClient` the layer is given. It sends no request and has no finalizer.
+ *
+ * **Example** (Pausing a deployment through the service)
+ *
+ * ```ts
+ * import { DeploymentClient } from "@confect/platform";
+ * import * as Config from "effect/Config";
+ * import * as Effect from "effect/Effect";
+ * import * as Layer from "effect/Layer";
+ * import * as FetchHttpClient from "effect/http/FetchHttpClient";
+ *
+ * const pause = Effect.gen(function* () {
+ *   const client = yield* DeploymentClient.DeploymentClient;
+ *   yield* client.pauseDeployment;
+ * });
+ *
+ * const program = Effect.gen(function* () {
+ *   const url = yield* Config.String("CONVEX_URL");
+ *   const key = yield* Config.Redacted("CONVEX_DEPLOY_KEY");
+ *   yield* pause.pipe(
+ *     Effect.provide(
+ *       DeploymentClient.layer(url, key).pipe(
+ *         Layer.provide(FetchHttpClient.layer),
+ *       ),
+ *     ),
+ *   );
+ * });
+ * ```
+ *
+ * @category Layers
+ *
+ * @param nameOrUrl - A deployment name or the deployment's full URL.
+ * @param token - A deploy key or other deployment credential.
+ *
+ * @returns A layer providing {@link DeploymentClient}.
+ */
+export const layer = (
+  nameOrUrl: string,
+  token: Redacted.Redacted<string>,
+): Layer.Layer<DeploymentClient, never, HttpClient.HttpClient> =>
+  Layer.effect(DeploymentClient, make(nameOrUrl, token));

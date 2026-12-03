@@ -1,0 +1,1102 @@
+import type { ManagementApi } from "@confect/platform";
+import * as ManagementClient from "@confect/platform/ManagementClient";
+import * as PlatformError from "@confect/platform/PlatformError";
+import * as CustomRoleId from "@confect/platform/CustomRoleId";
+import * as DeploymentId from "@confect/platform/DeploymentId";
+import * as DeploymentName from "@confect/platform/DeploymentName";
+import * as DeploymentReference from "@confect/platform/DeploymentReference";
+import * as MemberId from "@confect/platform/MemberId";
+import * as ProjectId from "@confect/platform/ProjectId";
+import * as ProjectSlug from "@confect/platform/ProjectSlug";
+import * as TeamId from "@confect/platform/TeamId";
+import * as TeamSlug from "@confect/platform/TeamSlug";
+import { expect, expectTypeOf, it } from "@effect/vitest";
+import * as Array from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Inspectable from "effect/Inspectable";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Record from "effect/Record";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
+import { vi } from "vitest";
+import * as FetchStub from "./FetchStub";
+
+type Fetch = FetchStub.Fetch;
+
+const JsonBody = Schema.fromJsonString(Schema.Json);
+
+const token = Redacted.make("test-management-token");
+
+const connect = (
+  fetch: FetchStub.Fetch,
+  options?: ManagementClient.Options,
+  credential = token,
+) =>
+  ManagementClient.make(credential, options).pipe(
+    Effect.provideServiceEffect(HttpClient.HttpClient, FetchStub.make(fetch)),
+  );
+
+it.effect("sends a typed team audit query with management credentials", () =>
+  Effect.gen(function* () {
+    const page = { items: [], pagination: { hasMore: false } };
+    const fetch = vi.fn<Fetch>((_request: Request) =>
+      Promise.resolve(Response.json(page)),
+    );
+    const context = yield* Layer.build(
+      ManagementClient.layer(token, {
+        baseUrl: "https://management.example.test/v1",
+      }).pipe(Layer.provide(FetchStub.layer(fetch))),
+    );
+    const client = Context.get(context, ManagementClient.ManagementClient);
+    const audit = client.listAuditLogEvents(TeamId.TeamId.make(17), {
+      from: 1,
+      to: 2,
+      cursor: "a&b=c",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expectTypeOf(audit).toEqualTypeOf<
+      Effect.Effect<
+        ManagementApi.ListAuditLogEventsResponse,
+        PlatformError.RequestFailure
+      >
+    >();
+    const result = yield* audit;
+    expect(result).toEqual(page);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [[request]] = fetch.mock.calls;
+    const url = new URL(request.url);
+    expect(url.origin + url.pathname).toBe(
+      "https://management.example.test/v1/teams/17/list_audit_log_events",
+    );
+    expect(Record.fromEntries(url.searchParams)).toEqual({
+      from: "1",
+      to: "2",
+      cursor: "a&b=c",
+    });
+    expect(request.method).toBe("GET");
+    expect(request.headers.get("Authorization")).toBe(
+      "Bearer test-management-token",
+    );
+    expect(request.redirect).not.toBe("follow");
+  }),
+);
+
+const privateDetail = "synthetic-private-detail";
+
+it.effect.each(["", "not-a-url", "https://example.test/v1?token=private"])(
+  "never falls back to another host for an invalid explicit base URL: %s",
+  (baseUrl) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
+      const client = yield* connect(fetch, { baseUrl });
+      const error = yield* Effect.flip(client.getTokenDetails);
+      expect(error).toMatchObject({
+        _tag: "InvalidRequest",
+        operation: "getTokenDetails",
+      });
+      expect(fetch).not.toHaveBeenCalled();
+    }),
+);
+
+it.effect("keeps a wiped access token in the request error channel", () =>
+  Effect.gen(function* () {
+    const credential = Redacted.make("test-forgotten-token");
+    Redacted.wipeUnsafe(credential);
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
+    const client = yield* connect(fetch, undefined, credential);
+    const error = yield* Effect.flip(client.getTokenDetails);
+    expect(error).toMatchObject({
+      _tag: "InvalidRequest",
+      operation: "getTokenDetails",
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  }),
+);
+
+it.effect.each([
+  {
+    name: "empty 404",
+    fetch: () => Promise.resolve(new Response(null, { status: 404 })),
+    failure: PlatformError.NotFound,
+    status: 404,
+  },
+  {
+    name: "non-JSON 429",
+    fetch: () => Promise.resolve(new Response(privateDetail, { status: 429 })),
+    failure: PlatformError.TooManyRequests,
+    status: 429,
+  },
+  {
+    name: "503 with an unreadable body",
+    fetch: () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            start: (controller) =>
+              controller.error(new TypeError(privateDetail)),
+          }),
+          { status: 503 },
+        ),
+      ),
+    failure: PlatformError.ServiceUnavailable,
+    status: 503,
+  },
+  {
+    name: "malformed success",
+    fetch: () => Promise.resolve(new Response(privateDetail, { status: 200 })),
+    failure: PlatformError.InvalidResponse,
+    status: undefined,
+  },
+  {
+    name: "well-formed JSON with an invalid page shape",
+    fetch: () =>
+      Promise.resolve(
+        Response.json({
+          items: [{ action: privateDetail }],
+          pagination: { hasMore: false },
+        }),
+      ),
+    failure: PlatformError.InvalidResponse,
+    status: undefined,
+  },
+  {
+    name: "transport rejection",
+    fetch: () => Promise.reject(new TypeError(privateDetail)),
+    failure: PlatformError.TransportError,
+    status: undefined,
+  },
+] as const)(
+  "classifies $name without exposing private data",
+  ({ fetch, failure, status }) =>
+    Effect.gen(function* () {
+      const client = yield* connect(fetch);
+      const error = yield* client
+        .listAuditLogEvents(TeamId.TeamId.make(17), {
+          from: 1,
+          to: 2,
+          cursor: privateDetail,
+        })
+        .pipe(Effect.flip);
+      expect(error).toBeInstanceOf(failure);
+      expect(error.operation).toBe("listAuditLogEvents");
+      expect("status" in error ? error.status : undefined).toBe(status);
+      const json = yield* Schema.encodeEffect(
+        Schema.fromJsonString(Schema.Unknown),
+      )(error);
+      const diagnostic = `${json} ${error.message} ${error.stack} ${String(error.cause)}`;
+      expect(diagnostic).not.toContain(privateDetail);
+      expect(diagnostic).not.toContain(Redacted.value(token));
+    }),
+);
+
+it.effect(
+  "returns the HTTP status without reading a stalled body, then aborts the request",
+  () =>
+    Effect.gen(function* () {
+      const stalled = Promise.withResolvers<void>().promise;
+      const pull = vi.fn<() => Promise<void>>(() => stalled);
+      const body = new ReadableStream<Uint8Array>(
+        { pull },
+        { highWaterMark: 0 },
+      );
+      const fetch = vi.fn<Fetch>((_request: Request) =>
+        Promise.resolve(new Response(body, { status: 504 })),
+      );
+      const client = yield* connect(fetch);
+      const error = yield* client.getTokenDetails.pipe(Effect.flip);
+      expect(error).toMatchObject({ _tag: "HttpError", status: 504 });
+      expect(pull).not.toHaveBeenCalled();
+      const [[request]] = fetch.mock.calls;
+      expect(request.signal.aborted).toBe(true);
+    }),
+);
+
+it.effect(
+  "does not send a request when its credential cannot form a header",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() => Promise.resolve(Response.json({})));
+      const client = yield* connect(
+        fetch,
+        undefined,
+        Redacted.make("invalid\n" + privateDetail),
+      );
+      const error = yield* client.getTokenDetails.pipe(Effect.flip);
+      expect(fetch).not.toHaveBeenCalled();
+      expect(error).toBeInstanceOf(PlatformError.InvalidRequest);
+      expect(error).not.toHaveProperty("status");
+      expect(String(error)).not.toContain(privateDetail);
+    }),
+);
+
+const project = {
+  id: ProjectId.ProjectId.make(7),
+  slug: ProjectSlug.ProjectSlug.make("project-a"),
+  name: "Project A",
+  teamId: TeamId.TeamId.make(17),
+  teamSlug: TeamSlug.TeamSlug.make("team-a"),
+  createTime: 100,
+  tags: ["billing"],
+} satisfies ManagementApi.ProjectResponse;
+
+it.effect(
+  "sends positional slug parameters and the typed project update body",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>((_request: Request) =>
+        Promise.resolve(Response.json(project)),
+      );
+      const client = yield* connect(fetch);
+      const bySlug = yield* client.getProjectBySlug(
+        project.teamSlug,
+        project.slug,
+      );
+      expect(bySlug).toEqual(project);
+      yield* client.getProjectBySlug(project.teamId, project.slug);
+      const updates = { name: project.name, slug: project.slug, tags: [] };
+      const updated = yield* client.updateProject(
+        ProjectId.ProjectId.make(7),
+        updates,
+      );
+      expect(updated).toEqual(project);
+      const [[lookup], [lookupByTeamId], [patch]] = fetch.mock.calls;
+      expect(new URL(lookup.url).pathname).toBe(
+        "/v1/teams/team-a/projects/project-a",
+      );
+      expect(new URL(lookupByTeamId.url).pathname).toBe(
+        "/v1/teams/17/projects/project-a",
+      );
+      expect(lookup.method).toBe("GET");
+      expect(new URL(patch.url).pathname).toBe("/v1/projects/7");
+      expect(patch.method).toBe("PATCH");
+      const body: unknown = yield* Effect.promise(() => patch.json());
+      expect(body).toEqual(updates);
+    }),
+);
+
+it.effect(
+  "streams one item at a time and retains filters when advancing the cursor",
+  () =>
+    Effect.gen(function* () {
+      const second = { ...project, id: 6 };
+      const query = { cursor: "initial", limit: 1, q: "a & b" };
+      const fetch = vi.fn<Fetch>((request: Request) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        return Promise.resolve(
+          Response.json(
+            cursor === query.cursor
+              ? {
+                  items: [project],
+                  pagination: { hasMore: true, nextCursor: "next&=page" },
+                }
+              : { items: [second], pagination: { hasMore: false } },
+          ),
+        );
+      });
+      const client = yield* connect(fetch);
+      const stream = client.streamProjects(TeamId.TeamId.make(17), query);
+      expectTypeOf(stream).toEqualTypeOf<
+        Stream.Stream<
+          ManagementApi.ProjectResponse,
+          PlatformError.RequestFailure | PlatformError.InvalidPagination
+        >
+      >();
+      expect(fetch).not.toHaveBeenCalled();
+      const firstOnly = yield* stream.pipe(Stream.take(1), Stream.runCollect);
+      expect(firstOnly).toEqual([project]);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      const all = yield* Stream.runCollect(stream);
+      expect(all).toEqual([project, second]);
+      expect(fetch).toHaveBeenCalledTimes(3);
+      for (const [index, [request]] of fetch.mock.calls.entries()) {
+        expect(Record.fromEntries(new URL(request.url).searchParams)).toEqual({
+          q: query.q,
+          limit: "1",
+          cursor: index < 2 ? query.cursor : "next&=page",
+        });
+      }
+      expect(query.cursor).toBe("initial");
+    }),
+);
+
+it.effect(
+  "lists project tags and deleted projects, recovers a project, and repeats the tag filter",
+  () =>
+    Effect.gen(function* () {
+      const deleted = {
+        id: project.id,
+        name: project.name,
+        slug: project.slug,
+        deletedAt: 200,
+        recoverableUntil: 300,
+      } satisfies ManagementApi.DeletedProject;
+      const pages: Record<string, ReadonlyArray<unknown>> = {
+        "/v1/teams/17/list_project_tags": [{ name: "billing" }],
+        "/v1/teams/17/list_deleted_projects": [deleted],
+        "/v1/teams/17/projects": [project],
+      };
+      const fetch = vi.fn<Fetch>((request: Request) =>
+        Promise.resolve(
+          Option.match(Record.get(pages, new URL(request.url).pathname), {
+            onNone: () => new Response(null),
+            onSome: (items) =>
+              Response.json({ items, pagination: { hasMore: false } }),
+          }),
+        ),
+      );
+      const client = yield* connect(fetch);
+      const teamId = TeamId.TeamId.make(17);
+      const tags = yield* Stream.runCollect(
+        client.streamProjectTags(teamId, { limit: 5 }),
+      );
+      expect(tags).toEqual([{ name: "billing" }]);
+      const deletedProjects = yield* Stream.runCollect(
+        client.streamDeletedProjects(teamId),
+      );
+      expect(deletedProjects).toEqual([deleted]);
+      yield* client.recoverProject(teamId, project.id);
+      const page = yield* client.listProjects(teamId, {
+        tag: ["billing", "prod"],
+      });
+      expect(page.items).toEqual([project]);
+      const requests = Array.map(fetch.mock.calls, ([request]) => {
+        const url = new URL(request.url);
+        return `${request.method} ${url.pathname}${url.search}`;
+      });
+      expect(requests).toEqual([
+        "GET /v1/teams/17/list_project_tags?limit=5",
+        "GET /v1/teams/17/list_deleted_projects",
+        "POST /v1/teams/17/projects/7/recover",
+        "GET /v1/teams/17/projects?tag=billing&tag=prod",
+      ]);
+    }),
+);
+
+it.effect.each([
+  { metadata: { nextCursor: privateDetail }, tag: "InvalidPagination" },
+  { metadata: { nextCursor: "" }, tag: "InvalidResponse" },
+  { metadata: { nextCursor: null }, tag: "InvalidResponse" },
+  { metadata: {}, tag: "InvalidResponse" },
+] as const)(
+  "rejects a continuing page that lacks a fresh cursor ($tag)",
+  ({ metadata, tag }) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(
+          Response.json({
+            items: [],
+            pagination: { hasMore: true, ...metadata },
+          }),
+        ),
+      );
+      const client = yield* connect(fetch);
+      const error = yield* client
+        .streamCustomRoles(TeamId.TeamId.make(17), {
+          cursor: privateDetail,
+        })
+        .pipe(Stream.runDrain, Effect.flip);
+      expect(error._tag).toBe(tag);
+      expect(error.operation).toBe("listCustomRoles");
+      expect(String(error)).not.toContain(privateDetail);
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }),
+);
+
+it.effect(
+  "redacts every minted credential and revokes keys and tokens without manual unwrapping",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi
+        .fn<Fetch>(() => Promise.resolve(new Response(null)))
+        .mockResolvedValueOnce(Response.json({ token: privateDetail }))
+        .mockResolvedValueOnce(Response.json({ deployKey: privateDetail }))
+        .mockResolvedValueOnce(
+          Response.json({ previewDeployKey: privateDetail }),
+        )
+        .mockResolvedValueOnce(Response.json({ accessToken: privateDetail }))
+        .mockResolvedValueOnce(
+          Response.json(
+            { accessToken: privateDetail, tokenType: "team" },
+            { status: 201 },
+          ),
+        );
+      const client = yield* connect(fetch);
+      const jwt = yield* client.mintAiGatewayJwt(
+        DeploymentName.DeploymentName.make("test-deployment"),
+        {
+          attribution: {},
+        },
+      );
+      const key = yield* client.createDeployKey(
+        DeploymentName.DeploymentName.make("test-deployment"),
+        {
+          name: "ci",
+        },
+      );
+      const preview = yield* client.createPreviewDeployKey(
+        ProjectId.ProjectId.make(7),
+        {
+          name: "preview",
+        },
+      );
+      const personal = yield* client.createPersonalAccessToken({ name: "ci" });
+      const team = yield* client.createTeamAccessToken(TeamId.TeamId.make(17));
+      expect(team.tokenType).toBe("team");
+      const [
+        [mint],
+        [create],
+        [createPreview],
+        [createPersonal],
+        [createTeamToken],
+      ] = fetch.mock.calls;
+      expect(new URL(mint.url).pathname).toBe(
+        "/v1/deployments/test-deployment/mint_ai_gateway_jwt",
+      );
+      expect(new URL(create.url).pathname).toBe(
+        "/v1/deployments/test-deployment/create_deploy_key",
+      );
+      expect(new URL(createPreview.url).pathname).toBe(
+        "/v1/projects/7/create_preview_deploy_key",
+      );
+      expect(new URL(createPersonal.url).pathname).toBe(
+        "/v1/create_personal_access_token",
+      );
+      expect(new URL(createTeamToken.url).pathname).toBe(
+        "/v1/teams/17/create_access_token",
+      );
+      const tokenBody: unknown = yield* Effect.promise(() =>
+        createTeamToken.json(),
+      );
+      expect(tokenBody).toBeNull();
+      for (const secret of [
+        jwt.token,
+        key.deployKey,
+        preview.previewDeployKey,
+        personal.accessToken,
+        team.accessToken,
+      ]) {
+        expect(Redacted.value(secret)).toBe(privateDetail);
+        expect(Inspectable.toStringUnknown(secret)).not.toContain(
+          privateDetail,
+        );
+      }
+      yield* client.deleteDeployKey(
+        DeploymentName.DeploymentName.make("test-deployment"),
+        { id: key.deployKey },
+      );
+      yield* client.deletePreviewDeployKey(ProjectId.ProjectId.make(7), {
+        id: preview.previewDeployKey,
+      });
+      yield* client.deletePersonalAccessToken({ id: personal.accessToken });
+      yield* client.deleteTeamAccessToken(TeamId.TeamId.make(17), {
+        id: team.accessToken,
+      });
+      yield* client.deleteDeployKey(
+        DeploymentName.DeploymentName.make("test-deployment"),
+        { id: "ci" },
+      );
+      expect(fetch).toHaveBeenCalledTimes(10);
+      for (const [index, [request]] of fetch.mock.calls.slice(5).entries()) {
+        const body: unknown = yield* Effect.promise(() => request.json());
+        expect(body).toEqual({ id: index < 4 ? privateDetail : "ci" });
+      }
+    }),
+);
+
+it.effect("reveals revocation credentials only when the request executes", () =>
+  Effect.gen(function* () {
+    const fetch = vi.fn<Fetch>(() => Promise.resolve(new Response(null)));
+    const client = yield* connect(fetch);
+    const id = Redacted.make(privateDetail);
+    const deletion = client.deleteDeployKey(
+      DeploymentName.DeploymentName.make("example"),
+      { id },
+    );
+    Redacted.wipeUnsafe(id);
+    const error = yield* deletion.pipe(Effect.flip);
+    expect(error).toBeInstanceOf(PlatformError.InvalidRequest);
+    expect(fetch).not.toHaveBeenCalled();
+  }),
+);
+
+it.effect(
+  "writes redacted and plain default variables without changing the inputs or deletion semantics",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>((_request: Request) =>
+        Promise.resolve(new Response(null)),
+      );
+      const client = yield* connect(fetch);
+      const value = Redacted.make(privateDetail);
+      const changes = {
+        SECRET: { prod: value },
+        PLAIN: { dev: "" },
+        DELETE: { custom: null, preview: null },
+      };
+      yield* client.updateDefaultEnvironmentVariables(
+        ProjectId.ProjectId.make(7),
+        changes,
+      );
+      yield* client.updateDefaultEnvironmentVariables(
+        ProjectId.ProjectId.make(7),
+        { PLAIN: { prod: "everywhere" } },
+        { applyToExistingDeployments: true },
+      );
+      const [[request], [applied]] = fetch.mock.calls;
+      const body: unknown = yield* Effect.promise(() => request.json());
+      expect(body).toEqual({
+        changes: [
+          { name: "SECRET", deploymentType: "prod", value: privateDetail },
+          { name: "PLAIN", deploymentType: "dev", value: "" },
+          { name: "DELETE", deploymentType: "preview", value: null },
+          { name: "DELETE", deploymentType: "custom", value: null },
+        ],
+      });
+      const appliedBody: unknown = yield* Effect.promise(() => applied.json());
+      expect(appliedBody).toEqual({
+        changes: [
+          {
+            name: "PLAIN",
+            deploymentType: "prod",
+            value: "everywhere",
+            applyToExistingDeployments: true,
+          },
+        ],
+      });
+      expect(changes.SECRET.prod).toBe(value);
+    }),
+);
+
+it.effect(
+  "reads new deploy-key permissions without relaxing permission writes",
+  () =>
+    Effect.gen(function* () {
+      const metadata = {
+        id: 4,
+        name: "ci",
+        creationTime: 42,
+        allowedActions: ["deployment:future-read-action"],
+      };
+      const fetch = vi
+        .fn<Fetch>()
+        .mockResolvedValueOnce(Response.json([metadata]))
+        .mockResolvedValueOnce(Response.json({ items: [metadata] }))
+        .mockResolvedValueOnce(
+          Response.json([{ ...metadata, allowedActions: [12] }]),
+        );
+      const client = yield* connect(fetch);
+      const keys = yield* client.listDeployKeys(
+        DeploymentName.DeploymentName.make("example"),
+      );
+      expectTypeOf(keys[0].allowedActions).toEqualTypeOf<
+        ReadonlyArray<string>
+      >();
+      expect(keys).toEqual([metadata]);
+      const previews = yield* client.listPreviewDeployKeys(
+        ProjectId.ProjectId.make(7),
+      );
+      expect(previews.items).toEqual(keys);
+      const invalid = yield* client
+        .listDeployKeys(DeploymentName.DeploymentName.make("example"))
+        .pipe(Effect.flip);
+      expect(invalid).toMatchObject({
+        _tag: "InvalidResponse",
+        operation: "listDeployKeys",
+      });
+    }),
+);
+
+it.effect(
+  "redacts project default environment variables without inventing cursor support",
+  () =>
+    Effect.gen(function* () {
+      const pagination = { hasMore: false };
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(
+          Response.json({
+            items: [
+              {
+                name: "API_KEY",
+                value: privateDetail,
+                deploymentTypes: ["prod"],
+              },
+            ],
+            pagination,
+          }),
+        ),
+      );
+      const client = yield* connect(fetch);
+      const page = yield* client.listDefaultEnvironmentVariables(
+        ProjectId.ProjectId.make(7),
+        {
+          deploymentType: "prod",
+        },
+      );
+      expect(page.pagination).toEqual(pagination);
+      const [item] = page.items;
+      expect(item.name).toBe("API_KEY");
+      expect(item.deploymentTypes).toEqual(["prod"]);
+      expect(Redacted.value(item.value)).toBe(privateDetail);
+      expect(Inspectable.toStringUnknown(item.value)).not.toContain(
+        privateDetail,
+      );
+      expect(client).not.toHaveProperty("streamDefaultEnvironmentVariables");
+    }),
+);
+
+it.effect.each([
+  { status: 400, failure: PlatformError.BadRequest },
+  { status: 401, failure: PlatformError.Unauthorized },
+  { status: 403, failure: PlatformError.Forbidden },
+  { status: 404, failure: PlatformError.NotFound },
+  { status: 408, failure: PlatformError.RequestTimeout },
+  { status: 409, failure: PlatformError.Conflict },
+  { status: 429, failure: PlatformError.TooManyRequests },
+  { status: 500, failure: PlatformError.InternalServerError },
+  { status: 503, failure: PlatformError.ServiceUnavailable },
+  { status: 502, failure: PlatformError.HttpError },
+] as const)(
+  "names a $status response and keeps Convex's error code and message",
+  ({ status, failure }) =>
+    Effect.gen(function* () {
+      const client = yield* connect(() =>
+        Promise.resolve(
+          Response.json(
+            { code: "ExampleCode", message: "Example explanation" },
+            { status },
+          ),
+        ),
+      );
+      const error = yield* client
+        .getProject(ProjectId.ProjectId.make(1))
+        .pipe(Effect.flip);
+      expect(error).toBeInstanceOf(failure);
+      expect(error).toMatchObject({
+        operation: "getProject",
+        status,
+        code: "ExampleCode",
+      });
+      expect(error.message).toBe("Example explanation");
+    }),
+);
+
+it.effect("keeps no details from a JSON error body of another shape", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(() =>
+      Promise.resolve(Response.json({ error: privateDetail }, { status: 404 })),
+    );
+    const error = yield* client
+      .getProject(ProjectId.ProjectId.make(1))
+      .pipe(Effect.flip);
+    expect(error._tag).toBe("NotFound");
+    expect(error).not.toHaveProperty("code");
+    expect(error.message).toBe("");
+    const json = yield* Schema.encodeEffect(
+      Schema.fromJsonString(Schema.Unknown),
+    )(error);
+    expect(json).not.toContain(privateDetail);
+  }),
+);
+
+it.effect("keeps Convex's code and message on documented creation errors", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(() =>
+      Promise.resolve(
+        Response.json(
+          { code: "ExampleCode", message: "Example explanation" },
+          { status: 400 },
+        ),
+      ),
+    );
+    const error = yield* client
+      .createTeam({ name: "team", defaultRegion: "aws-us-east-1" })
+      .pipe(Effect.flip);
+    expect(error).toBeInstanceOf(PlatformError.InvalidTeamConfiguration);
+    expect(error).toMatchObject({ status: 400, code: "ExampleCode" });
+    expect(error.message).toBe("Example explanation");
+  }),
+);
+
+it.effect(
+  "names the not-found codes Convex's CLI relies on, only on the lookups that return them",
+  () =>
+    Effect.gen(function* () {
+      let code = "TeamNotFound";
+      const client = yield* connect(() =>
+        Promise.resolve(
+          Response.json(
+            { code, message: "Example explanation" },
+            { status: 404 },
+          ),
+        ),
+      );
+      const teamSlug = TeamSlug.TeamSlug.make("team");
+      const projectSlug = ProjectSlug.ProjectSlug.make("project");
+      const team = yield* client
+        .getProjectBySlug(teamSlug, projectSlug)
+        .pipe(Effect.flip);
+      expect(team).toBeInstanceOf(PlatformError.TeamNotFound);
+      expect(team).toMatchObject({
+        operation: "getProjectBySlug",
+        status: 404,
+        code: "TeamNotFound",
+      });
+      expect(team.message).toBe("Example explanation");
+      code = "ProjectNotFound";
+      const missingProject = yield* client
+        .getProjectBySlug(teamSlug, projectSlug)
+        .pipe(Effect.flip);
+      expect(missingProject).toBeInstanceOf(PlatformError.ProjectNotFound);
+      const byId = yield* client
+        .getProject(ProjectId.ProjectId.make(1))
+        .pipe(Effect.flip);
+      expect(byId).toBeInstanceOf(PlatformError.NotFound);
+      expect(byId).toMatchObject({ code: "ProjectNotFound" });
+      code = "DeploymentNotFound";
+      const reference = DeploymentReference.DeploymentReference.make("staging");
+      const deployment = yield* client
+        .getProjectDeployment(ProjectId.ProjectId.make(1), { reference })
+        .pipe(Effect.flip);
+      expect(deployment).toBeInstanceOf(PlatformError.DeploymentNotFound);
+      const bySlug = yield* client
+        .getProjectDeploymentBySlug(teamSlug, projectSlug, { defaultDev: true })
+        .pipe(Effect.flip);
+      expect(bySlug).toBeInstanceOf(PlatformError.DeploymentNotFound);
+      const byName = yield* client
+        .getDeployment(DeploymentName.DeploymentName.make("happy-otter-123"))
+        .pipe(Effect.flip);
+      expect(byName).toBeInstanceOf(PlatformError.NotFound);
+      code = "ExampleCode";
+      const other = yield* client
+        .getProjectBySlug(teamSlug, projectSlug)
+        .pipe(Effect.flip);
+      expect(other).toBeInstanceOf(PlatformError.NotFound);
+    }),
+);
+
+it.effect.each([400, 403, 500])(
+  "classifies documented creation errors only on their own operations (%i)",
+  (status) =>
+    Effect.gen(function* () {
+      const client = yield* connect(() =>
+        Promise.resolve(new Response(privateDetail, { status })),
+      );
+      const team = yield* client
+        .createTeam({ name: "team", defaultRegion: "aws-us-east-1" })
+        .pipe(Effect.flip);
+      expect(team).toMatchObject({
+        operation: "createTeam",
+        status,
+        _tag:
+          status === 400
+            ? "InvalidTeamConfiguration"
+            : status === 403
+              ? "TeamCreationForbidden"
+              : "InternalServerError",
+      });
+      const accessToken = yield* client
+        .createTeamAccessToken(TeamId.TeamId.make(17))
+        .pipe(Effect.flip);
+      expect(accessToken).toMatchObject({
+        operation: "createTeamAccessToken",
+        status,
+        _tag:
+          status === 400
+            ? "BadRequest"
+            : status === 403
+              ? "TeamAccessTokenForbidden"
+              : "InternalServerError",
+      });
+      const projectError = yield* client
+        .createProject(TeamId.TeamId.make(17), { projectName: "project" })
+        .pipe(Effect.flip);
+      expect(projectError).toMatchObject({
+        operation: "createProject",
+        status,
+        _tag: {
+          400: "BadRequest",
+          403: "Forbidden",
+          500: "InternalServerError",
+        }[status],
+      });
+    }),
+);
+
+it.effect(
+  "sends built-in and custom role assignments in their distinct wire forms",
+  () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>((_request: Request) =>
+        Promise.resolve(new Response(null)),
+      );
+      const client = yield* connect(fetch);
+      const customRoles = [
+        CustomRoleId.CustomRoleId.make(41),
+        CustomRoleId.CustomRoleId.make(42),
+      ] as const;
+      const memberId = MemberId.MemberId.make(7);
+      const email = "member@example.test";
+      yield* client.inviteTeamMember(TeamId.TeamId.make(1), {
+        email,
+        role: "custom",
+        customRoles,
+      });
+      yield* client.inviteTeamMember(TeamId.TeamId.make(1), {
+        email,
+        role: "developer",
+      });
+      yield* client.updateTeamMemberRole(TeamId.TeamId.make(1), {
+        memberId,
+        customRoles,
+      });
+      yield* client.updateTeamMemberRole(TeamId.TeamId.make(1), {
+        memberId,
+        role: "admin",
+      });
+      const bodies = yield* Effect.forEach(
+        fetch.mock.calls,
+        ([request]) =>
+          Effect.promise(() => request.text()).pipe(
+            Effect.flatMap(Schema.decodeEffect(JsonBody)),
+          ),
+        { concurrency: 1 },
+      );
+      expect(bodies).toEqual([
+        { email, role: "custom", customRoles: [41, 42] },
+        { email, role: "developer" },
+        { memberId: 7, customRoles: [41, 42] },
+        { memberId: 7, role: "admin" },
+      ]);
+    }),
+);
+
+it("rules out conflicting roles and non-defaultable deployment types", () => {
+  type Invite = Parameters<ManagementClient.Service["inviteTeamMember"]>[1];
+  type Update = Parameters<ManagementClient.Service["updateTeamMemberRole"]>[1];
+  type Create = Parameters<ManagementClient.Service["createDeployment"]>[1];
+  const email = "member@example.test";
+  const memberId = 7;
+  expectTypeOf({ email, role: "custom" } as const).not.toExtend<Invite>();
+  expectTypeOf({
+    email,
+    role: "custom",
+    customRoles: [],
+  } as const).not.toExtend<Invite>();
+  expectTypeOf({
+    email,
+    role: "admin",
+    customRoles: [1],
+  } as const).not.toExtend<Invite>();
+  expectTypeOf({
+    memberId,
+    role: "developer",
+    customRoles: [1],
+  } as const).not.toExtend<Update>();
+  expectTypeOf({ memberId, role: "custom" } as const).not.toExtend<Update>();
+  expectTypeOf({ memberId, customRoles: [] } as const).not.toExtend<Update>();
+  expectTypeOf({ memberId }).not.toExtend<Update>();
+  expectTypeOf({
+    type: "preview",
+    isDefault: false,
+  } as const).not.toExtend<Create>();
+  expectTypeOf({
+    type: "custom",
+    isDefault: true,
+  } as const).not.toExtend<Create>();
+  expectTypeOf({ type: "dev", isDefault: true } as const).toExtend<Create>();
+  expectTypeOf({ type: "prod", isDefault: false } as const).toExtend<Create>();
+  expectTypeOf<{
+    type: ManagementApi.CreateDeploymentType;
+    reference: string;
+  }>().toExtend<Create>();
+});
+
+const checkManagementRequestTypes = (client: ManagementClient.Service) => {
+  const teamId = TeamId.TeamId.make(17);
+  const projectId = ProjectId.ProjectId.make(7);
+  const deploymentName = DeploymentName.DeploymentName.make("example");
+  const teamSlug = TeamSlug.TeamSlug.make("team");
+  const projectSlug = ProjectSlug.ProjectSlug.make("project");
+  const reference = DeploymentReference.DeploymentReference.make("staging");
+  const tokenRequest = client.createTeamAccessToken(teamId);
+  expectTypeOf<Effect.Success<typeof tokenRequest>>().toEqualTypeOf<{
+    readonly accessToken: Redacted.Redacted<string>;
+    readonly tokenType: string;
+  }>();
+  expectTypeOf<Effect.Error<typeof tokenRequest>>().toEqualTypeOf<
+    PlatformError.RequestFailure | PlatformError.TeamAccessTokenForbidden
+  >();
+  expectTypeOf(client.createTeamAccessToken(teamId, null)).toEqualTypeOf<
+    typeof tokenRequest
+  >();
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.createTeam>>
+  >().toEqualTypeOf<
+    | PlatformError.RequestFailure
+    | PlatformError.InvalidTeamConfiguration
+    | PlatformError.TeamCreationForbidden
+  >();
+  // @ts-expect-error An audit query needs both its path and query parameters.
+  void client.listAuditLogEvents(teamId);
+  // @ts-expect-error The end of the time range is required.
+  void client.streamAuditLogEvents(teamId, { from: 1 });
+  // @ts-expect-error The audit operation expects a numeric team ID.
+  void client.listAuditLogEvents("17", { from: 1, to: 2 });
+  // @ts-expect-error An ID read from elsewhere is branded by its module's schema.
+  void client.listProjects(17);
+  // @ts-expect-error A project's ID doesn't identify a team.
+  void client.listProjects(projectId);
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.getProjectBySlug>>
+  >().toEqualTypeOf<
+    | PlatformError.RequestFailure
+    | PlatformError.TeamNotFound
+    | PlatformError.ProjectNotFound
+  >();
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.getProjectDeploymentBySlug>>
+  >().toEqualTypeOf<
+    PlatformError.RequestFailure | PlatformError.DeploymentNotFound
+  >();
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.getProject>>
+  >().toEqualTypeOf<PlatformError.RequestFailure>();
+  // @ts-expect-error A query string can't carry null, so an unused filter is omitted.
+  void client.listDeployments(projectId, { deploymentType: null });
+  // @ts-expect-error A deployment is addressed by its name, not its numeric ID.
+  void client.getDeployment(DeploymentId.DeploymentId.make(3));
+  void client.getProjectBySlug(teamId, projectSlug);
+  // @ts-expect-error A project's slug doesn't identify a team.
+  void client.getProjectBySlug(projectSlug, projectSlug);
+  // @ts-expect-error A team's slug doesn't identify a project.
+  void client.getProjectBySlug(teamSlug, teamSlug);
+  // @ts-expect-error A slug read from elsewhere is branded by its module's schema.
+  void client.getProjectBySlug(teamSlug, "project");
+  // @ts-expect-error A deployment's name is not its reference.
+  void client.getProjectDeployment(projectId, { reference: deploymentName });
+  void client.updateDeployment(deploymentName, { reference: "renamed" });
+  void client.updateProject(projectId, { slug: "renamed" });
+  // @ts-expect-error Selecting a project for creation requires a body.
+  void client.createProject(teamId);
+  void client.createProject(teamId, { projectName: "project", tags: ["a"] });
+  // @ts-expect-error Omitting `tags` already leaves a new project untagged.
+  void client.createProject(teamId, { projectName: "project", tags: null });
+  void client.createDeployKey(deploymentName, {
+    name: "ci",
+    // @ts-expect-error Unknown scopes may appear in metadata but aren't accepted in writes.
+    allowedActions: ["deployment:future-read-action"],
+  });
+  void client.createProject(teamId, {
+    projectName: "project",
+    // @ts-expect-error Provisioning accepts only deployment types known to the SDK.
+    deploymentType: "other",
+  });
+  void client.createProject(teamId, {
+    projectName: "project",
+    deploymentType: "prod",
+    deploymentRegion: "aws-eu-west-1",
+  });
+  void client.createProject(teamId, {
+    projectName: "project",
+    // @ts-expect-error Creating a project provisions only a dev or prod deployment.
+    deploymentType: "preview",
+  });
+  // @ts-expect-error A region applies only to a deployment that is provisioned.
+  void client.createProject(teamId, {
+    projectName: "project",
+    deploymentRegion: "aws-eu-west-1",
+  });
+  // @ts-expect-error A project name cannot be unset.
+  void client.updateProject(projectId, { name: null });
+  void client.updateDeployment(deploymentName, {
+    expiresAt: null,
+  });
+  // @ts-expect-error A deployment's reference cannot be unset.
+  void client.updateDeployment(deploymentName, { reference: null });
+  void client.getProjectDeployment(projectId, {
+    defaultProd: true,
+  });
+  // @ts-expect-error A deployment is selected by one reference or default.
+  void client.getProjectDeployment(projectId);
+  void client.getProjectDeployment(projectId, {
+    reference,
+    // @ts-expect-error A deployment is selected by one reference or default.
+    defaultProd: true,
+  });
+  void client.getProjectDeploymentBySlug(teamSlug, projectSlug, {
+    // @ts-expect-error A default is selected with true.
+    defaultDev: false,
+  });
+  void client.listTeamDeployments(teamId, {
+    sortBy: "lastDeployTime",
+    sortOrder: "desc",
+    deploymentType: "prod",
+  });
+  // @ts-expect-error Convex sorts only in ascending or descending order.
+  void client.listTeamDeployments(teamId, { sortOrder: "up" });
+  void client.mintAiGatewayJwt(deploymentName, {
+    attribution: { functionName: "chat:send", functionType: "action" },
+  });
+  void client.mintAiGatewayJwt(deploymentName, {
+    // @ts-expect-error A function name needs its function type.
+    attribution: { functionName: "chat:send" },
+  });
+  void client.mintAiGatewayJwt(deploymentName, {
+    // @ts-expect-error A component path needs the function it contains.
+    attribution: { componentPath: "agent" },
+  });
+  type ProjectsPage = Effect.Success<ReturnType<typeof client.listProjects>>;
+  expectTypeOf<
+    Extract<
+      ProjectsPage["pagination"],
+      { readonly hasMore: true }
+    >["nextCursor"]
+  >().toEqualTypeOf<string>();
+  expectTypeOf(client).not.toHaveProperty("getDeploymentInfo");
+  expectTypeOf(client).not.toHaveProperty("request");
+  void (
+    // @ts-expect-error This endpoint returns pagination metadata but accepts no cursor.
+    client.listDefaultEnvironmentVariables(projectId, { cursor: "start" })
+  );
+};
+
+it("requires each named operation's inputs and exposes only its own error types", () => {
+  type Documented<Operation extends "createTeam" | "createTeamAccessToken"> =
+    Extract<
+      Effect.Error<ReturnType<ManagementApi.ManagementApi[Operation]>>,
+      { readonly _tag: `${number}` }
+    >;
+  expectTypeOf<Documented<"createTeam">["_tag"]>().toEqualTypeOf<
+    "400" | "403"
+  >();
+  expectTypeOf<
+    Documented<"createTeamAccessToken">["_tag"]
+  >().toEqualTypeOf<"403">();
+  expectTypeOf<Documented<"createTeam">["cause"]>().toBeUndefined();
+  expectTypeOf<Documented<"createTeamAccessToken">["cause"]>().toBeUndefined();
+  expectTypeOf(checkManagementRequestTypes).toBeFunction();
+});
+
+it("carries branded IDs and slugs in responses", () => {
+  expectTypeOf<
+    ManagementApi.ProjectResponse["teamId"]
+  >().toEqualTypeOf<TeamId.TeamId>();
+  expectTypeOf<
+    ManagementApi.ProjectResponse["prodDeploymentName"]
+  >().toEqualTypeOf<DeploymentName.DeploymentName | null | undefined>();
+  expectTypeOf<
+    ManagementApi.ProjectResponse["teamSlug"]
+  >().toEqualTypeOf<TeamSlug.TeamSlug>();
+  expectTypeOf<
+    ManagementApi.ProjectResponse["prodDeploymentReference"]
+  >().toEqualTypeOf<
+    DeploymentReference.DeploymentReference | null | undefined
+  >();
+  expectTypeOf<
+    ManagementApi.DeletedProject["id"]
+  >().toEqualTypeOf<ProjectId.ProjectId>();
+});
