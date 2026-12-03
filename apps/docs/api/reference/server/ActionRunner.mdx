@@ -1,0 +1,113 @@
+---
+title: "ActionRunner"
+description: "API reference for @confect/server/ActionRunner."
+---
+
+Import path: `@confect/server/ActionRunner`.
+
+Action invocation through the generated `ActionRunner` service.
+
+## Context
+
+<span id="api-actionrunner"></span>
+
+### ActionRunner (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type ActionRunner = typeof ActionRunner.Identifier;
+```
+
+Defined in: [packages/server/src/ActionRunner.ts:50](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ActionRunner.ts#L50)
+
+Effect environment requirement for an operation that calls another action
+through the generated `ActionRunner` service.
+
+---
+
+## Running
+
+<span id="api-operationactionrunnerrunaction"></span>
+
+### ActionRunner.runAction
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+runAction: <Action>(action, ...args) =>
+  Effect<Returns<Action>, SchemaError | Error<Action>>;
+```
+
+Defined in: [packages/server/src/ActionRunner.ts:26](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ActionRunner.ts#L26)
+
+Runs a generated action with decoded arguments from another action or an
+HTTP handler. Action calls have no transaction-options argument.
+
+**Type Parameters**
+
+| Type Parameter                 |
+| ------------------------------ |
+| `Action` _extends_ `AnyAction` |
+
+**Parameters**
+
+| Parameter | Type                       | Description                                       |
+| --------- | -------------------------- | ------------------------------------------------- |
+| `action`  | `Action`                   | Generated public or internal action ref.          |
+| ...`args` | `OptionalArgs`\<`Action`\> | Decoded arguments; omit for an argument-free ref. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Action`\>, `SchemaError` \| `Error`\<`Action`\>\>
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+---
+
+## Tags
+
+<span id="api-actionrunner-1"></span>
+
+### ActionRunner (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const ActionRunner: Service<
+  {
+    runAction: <Action>(
+      action,
+      ...args
+    ) => Effect<Returns<Action>, SchemaError | Error<Action>>;
+  },
+  {
+    runAction: <Action>(
+      action,
+      ...args
+    ) => Effect<Returns<Action>, SchemaError | Error<Action>>;
+  }
+>;
+```
+
+Defined in: [packages/server/src/ActionRunner.ts:50](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ActionRunner.ts#L50)
+
+Tag for running other actions from an action or HTTP handler. Yield the
+generated `ActionRunner` tag and pass an action ref to its `runAction`
+method.
+
+**Service operations**
+
+**Running**
+
+See [ActionRunner.runAction](#api-operationactionrunnerrunaction).
+
+---

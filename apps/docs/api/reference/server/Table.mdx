@@ -1,0 +1,203 @@
+---
+title: "Table"
+description: "API reference for @confect/server/Table."
+---
+
+Import path: `@confect/server/Table`.
+
+Convex system-table handles and re-exports of core table types. Define
+application tables with `@confect/core/Table`.
+
+## Constructors
+
+<span id="api-make"></span>
+
+### make
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+Re-exports [make](/api/reference/core/Table#api-make)
+
+---
+
+## Models
+
+<span id="api-table"></span>
+
+### Table
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Re-exports [Table](/api/reference/core/Table#api-table)
+
+---
+
+<span id="api-unnamedtable"></span>
+
+### UnnamedTable
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Re-exports [UnnamedTable](/api/reference/core/Table#api-unnamedtable)
+
+---
+
+## System tables
+
+<span id="api-_scheduled_functions"></span>
+
+### \_scheduled_functions
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const _scheduled_functions: Table<
+  "_scheduled_functions",
+  Struct<{
+    args: $Array<Any>;
+    completedTime: optionalKey<Finite>;
+    name: String;
+    scheduledTime: Finite;
+    state: Union<
+      readonly [
+        Struct<{
+          kind: Literal<"pending">;
+        }>,
+        Struct<{
+          kind: Literal<"inProgress">;
+        }>,
+        Struct<{
+          kind: Literal<"success">;
+        }>,
+        Struct<{
+          error: String;
+          kind: Literal<"failed">;
+        }>,
+        Struct<{
+          kind: Literal<"canceled">;
+        }>,
+      ]
+    >;
+  }>,
+  VObject<
+    {
+      args: any[];
+      completedTime?: number;
+      name: string;
+      scheduledTime: number;
+      state:
+        | {
+            kind: "pending";
+          }
+        | {
+            kind: "inProgress";
+          }
+        | {
+            kind: "success";
+          }
+        | {
+            error: string;
+            kind: "failed";
+          }
+        | {
+            kind: "canceled";
+          };
+    },
+    ObjectFieldsToValidators<{
+      args: readonly any[];
+      completedTime?: number;
+      name: string;
+      scheduledTime: number;
+      state:
+        | {
+            kind: "pending";
+          }
+        | {
+            kind: "inProgress";
+          }
+        | {
+            kind: "success";
+          }
+        | {
+            error: string;
+            kind: "failed";
+          }
+        | {
+            kind: "canceled";
+          };
+    }>,
+    "required",
+    | "args"
+    | "name"
+    | "completedTime"
+    | "state"
+    | "scheduledTime"
+    | "state.error"
+    | "state.kind"
+  >,
+  NoIndexes,
+  NoIndexes,
+  NoIndexes
+>;
+```
+
+Defined in: [packages/server/src/Table.ts:133](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Table.ts#L133)
+
+Read-only system table for scheduled calls, including the function name,
+arguments, scheduled time, and execution state. Pass this handle to
+`reader.table` to query or look up a scheduled call. Use the scheduler to
+schedule or cancel calls.
+
+---
+
+<span id="api-_storage"></span>
+
+### \_storage
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const _storage: Table<
+  "_storage",
+  Struct<{
+    contentType: optionalKey<String>;
+    sha256: String;
+    size: Finite;
+  }>,
+  VObject<
+    {
+      contentType?: string;
+      sha256: string;
+      size: number;
+    },
+    ObjectFieldsToValidators<{
+      contentType?: string;
+      sha256: string;
+      size: number;
+    }>,
+    "required",
+    "contentType" | "sha256" | "size"
+  >,
+  NoIndexes,
+  NoIndexes,
+  NoIndexes
+>;
+```
+
+Defined in: [packages/server/src/Table.ts:159](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Table.ts#L159)
+
+Read-only system table for stored file metadata. Pass this handle to
+`reader.table` to look up a storage ID's SHA-256 hash, size in bytes, and
+optional content type. Use a storage service to access the file contents.
+
+---

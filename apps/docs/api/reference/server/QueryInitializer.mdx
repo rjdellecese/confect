@@ -1,0 +1,604 @@
+---
+title: "QueryInitializer"
+description: "API reference for @confect/server/QueryInitializer."
+---
+
+Import path: `@confect/server/QueryInitializer`.
+
+Per-table operations for ID lookups, index scans, searches, and composable
+query streams.
+
+## Errors
+
+<span id="api-getbyidfailure"></span>
+
+### GetByIdFailure
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryInitializer.ts:519](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L519)
+
+Typed failure from `get(id)` or the initial read in `patch` when the selected
+table contains no document with that ID. Validating the ID's format does not
+establish that the document exists.
+
+**Extends**
+
+- \{
+  `_tag`: `"GetByIdFailure"`;
+  `id`: `string`;
+  `tableName`: `string`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new GetByIdFailure(...args): GetByIdFailure;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                                                              |
+| --------- | ----------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"GetByIdFailure"`; `id`: `string`; `tableName`: `string`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`GetByIdFailure`](/api/reference/server/QueryInitializer#api-getbyidfailure)
+
+**Inherited from**
+
+`Schema.TaggedError<GetByIdFailure>()( "GetByIdFailure", { /** * The requested document ID. * * @category Getters */ id: Schema.String, /** * The selected table's name. * * @category Getters */ tableName: Schema.String, }, ).constructor`
+
+**Getters**
+
+<span id="api-id"></span>
+
+**id**
+
+```ts
+readonly id: string = Schema.String;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:527](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L527)
+
+The requested document ID.
+
+**Inherited from**
+
+`Schema.TaggedError<GetByIdFailure>()( "GetByIdFailure", { /** * The requested document ID. * * @category Getters */ id: Schema.String, /** * The selected table's name. * * @category Getters */ tableName: Schema.String, }, ).id`
+
+<span id="api-tablename"></span>
+
+**tableName**
+
+```ts
+readonly tableName: string = Schema.String;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:533](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L533)
+
+The selected table's name.
+
+**Inherited from**
+
+`Schema.TaggedError<GetByIdFailure>()( "GetByIdFailure", { /** * The requested document ID. * * @category Getters */ id: Schema.String, /** * The selected table's name. * * @category Getters */ tableName: Schema.String, }, ).tableName`
+
+<span id="api-message"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:562](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L562)
+
+Returns a message identifying the table and missing document ID.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<GetByIdFailure>()( "GetByIdFailure", { /** * The requested document ID. * * @category Getters */ id: Schema.String, /** * The selected table's name. * * @category Getters */ tableName: Schema.String, }, ).message`
+
+**Guards**
+
+See [GetByIdFailure.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectserverqueryinitializergetbyidfailure"></span>
+
+**~@confect/server/QueryInitializer/GetByIdFailure**
+
+```ts
+readonly "~@confect/server/QueryInitializer/GetByIdFailure": "~@confect/server/QueryInitializer/GetByIdFailure" = GetByIdFailureTypeId;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:541](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L541)
+
+Marks this value as a failed ID lookup for runtime guards.
+
+---
+
+<span id="api-getbyindexfailure"></span>
+
+### GetByIndexFailure
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryInitializer.ts:581](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L581)
+
+Typed failure from `get(indexName, ...indexFieldValues)` when no document
+matches the indexed values. If several documents match, the native uniqueness
+check produces a defect instead.
+
+**Extends**
+
+- \{
+  `_tag`: `"GetByIndexFailure"`;
+  `indexFieldValues`: readonly `unknown`[];
+  `indexName`: `string`;
+  `tableName`: `string`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new GetByIndexFailure(...args): GetByIndexFailure;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"GetByIndexFailure"`; `indexFieldValues`: readonly `unknown`[]; `indexName`: `string`; `tableName`: `string`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`GetByIndexFailure`](/api/reference/server/QueryInitializer#api-getbyindexfailure)
+
+**Inherited from**
+
+`Schema.TaggedError<GetByIndexFailure>()( "GetByIndexFailure", { /** * The selected table's name. * * @category Getters */ tableName: Schema.String, /** * The standard index used for lookup. * * @category Getters */ indexName: Schema.String, /** * Requested values in index-field order, before any document decoding. * * @category Getters */ indexFieldValues: Schema.Array(Schema.Unknown), }, ).constructor`
+
+**Getters**
+
+<span id="api-indexfieldvalues"></span>
+
+**indexFieldValues**
+
+```ts
+readonly indexFieldValues: readonly unknown[];
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:601](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L601)
+
+Requested values in index-field order, before any document decoding.
+
+**Inherited from**
+
+`Schema.TaggedError<GetByIndexFailure>()( "GetByIndexFailure", { /** * The selected table's name. * * @category Getters */ tableName: Schema.String, /** * The standard index used for lookup. * * @category Getters */ indexName: Schema.String, /** * Requested values in index-field order, before any document decoding. * * @category Getters */ indexFieldValues: Schema.Array(Schema.Unknown), }, ).indexFieldValues`
+
+<span id="api-indexname"></span>
+
+**indexName**
+
+```ts
+readonly indexName: string = Schema.String;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:595](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L595)
+
+The standard index used for lookup.
+
+**Inherited from**
+
+`Schema.TaggedError<GetByIndexFailure>()( "GetByIndexFailure", { /** * The selected table's name. * * @category Getters */ tableName: Schema.String, /** * The standard index used for lookup. * * @category Getters */ indexName: Schema.String, /** * Requested values in index-field order, before any document decoding. * * @category Getters */ indexFieldValues: Schema.Array(Schema.Unknown), }, ).indexName`
+
+<span id="api-tablename-1"></span>
+
+**tableName**
+
+```ts
+readonly tableName: string = Schema.String;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:589](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L589)
+
+The selected table's name.
+
+**Inherited from**
+
+`Schema.TaggedError<GetByIndexFailure>()( "GetByIndexFailure", { /** * The selected table's name. * * @category Getters */ tableName: Schema.String, /** * The standard index used for lookup. * * @category Getters */ indexName: Schema.String, /** * Requested values in index-field order, before any document decoding. * * @category Getters */ indexFieldValues: Schema.Array(Schema.Unknown), }, ).tableName`
+
+<span id="api-message-1"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:631](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L631)
+
+Returns a message identifying the table, index, and values that had no
+match.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<GetByIndexFailure>()( "GetByIndexFailure", { /** * The selected table's name. * * @category Getters */ tableName: Schema.String, /** * The standard index used for lookup. * * @category Getters */ indexName: Schema.String, /** * Requested values in index-field order, before any document decoding. * * @category Getters */ indexFieldValues: Schema.Array(Schema.Unknown), }, ).message`
+
+**Guards**
+
+See [GetByIndexFailure.is](#api-is-1).
+
+**Type IDs**
+
+<span id="api-confectserverqueryinitializergetbyindexfailure"></span>
+
+**~@confect/server/QueryInitializer/GetByIndexFailure**
+
+```ts
+readonly "~@confect/server/QueryInitializer/GetByIndexFailure": "~@confect/server/QueryInitializer/GetByIndexFailure" = GetByIndexFailureTypeId;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:609](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L609)
+
+Marks this value as a failed index lookup for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### GetByIdFailure.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is GetByIdFailure;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:553](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L553)
+
+Returns `true` when the value is a `GetByIdFailure`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is GetByIdFailure`
+
+---
+
+<span id="api-is-1"></span>
+
+### GetByIndexFailure.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is GetByIndexFailure;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:621](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L621)
+
+Returns `true` when the value is a `GetByIndexFailure`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is GetByIndexFailure`
+
+---
+
+## Models
+
+<span id="api-queryinitializer"></span>
+
+### QueryInitializer
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/QueryInitializer.ts:49](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L49)
+
+Lookup and query builders for the table selected by `reader.table(handle)`.
+Lookups return decoded documents; index and search callbacks compare the
+stored field values.
+
+**Type Parameters**
+
+| Type Parameter                                                                                               | Default type                                              |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| <span id="api-type-parameter-datamodel_"></span> `DataModel_` _extends_ `DataModel.AnyWithProps`             | -                                                         |
+| <span id="api-type-parameter-tablename"></span> `TableName` _extends_ `DataModel.TableNames`\<`DataModel_`\> | -                                                         |
+| <span id="api-type-parameter-doc"></span> `Doc`                                                              | `DataModel.DocumentWithName`\<`DataModel_`, `TableName`\> |
+
+**Reading**
+
+See [QueryInitializer.get](#api-get).
+
+See [QueryInitializer.index](#api-index).
+
+See [QueryInitializer.search](#api-search).
+
+See [QueryInitializer.stream](#api-stream).
+
+---
+
+## Reading
+
+<span id="api-get"></span>
+
+### QueryInitializer.get
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly get: {
+  (id): Effect<Doc,
+  | DocumentDecodeError
+  | GetByIdFailure>;
+  <IndexName>(indexName, ...indexFieldValues): Effect<Doc,
+  | DocumentDecodeError
+  | GetByIndexFailure>;
+};
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:66](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L66)
+
+Reads one decoded document by ID or by its unique combination of index
+field values. A missing document is a typed failure, not `None`.
+
+**Gotchas**
+
+A call with a single argument always looks up a document ID, even if the
+argument is a built-in index name. Use `get(id)` for an ID and
+`index("by_creation_time", range)` to query by creation time.
+
+**Call Signature**
+
+```ts
+(id): Effect<Doc,
+  | DocumentDecodeError
+| GetByIdFailure>;
+```
+
+Reads the document with the supplied ID.
+
+**Parameters**
+
+| Parameter | Type                | Description              |
+| --------- | ------------------- | ------------------------ |
+| `id`      | `Id`\<`TableName`\> | Table-typed document ID. |
+
+**Returns**
+
+`Effect`\<`Doc`,
+\| [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)
+\| [`GetByIdFailure`](/api/reference/server/QueryInitializer#api-getbyidfailure)\>
+
+An effect yielding the document, or failing with
+`GetByIdFailure` when absent or `DocumentDecodeError` when decoding
+fails.
+
+**Call Signature**
+
+```ts
+<IndexName>(indexName, ...indexFieldValues): Effect<Doc,
+  | DocumentDecodeError
+| GetByIndexFailure>;
+```
+
+Reads the unique document matching the supplied index values.
+
+**Type Parameters**
+
+| Type Parameter                                         |
+| ------------------------------------------------------ |
+| `IndexName` _extends_ `string` \| `number` \| `symbol` |
+
+**Parameters**
+
+| Parameter             | Type                                                                                                                                                                         | Description                                    |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `indexName`           | `IndexName`                                                                                                                                                                  | Standard index used for an exact lookup.       |
+| ...`indexFieldValues` | `IndexFieldTypesForEq`\<`ToConvexDataModel`\<`DataModel_`\>, `TableName`, `TableInfo`\<`WithName`\<`Tables`\<`DataModel_`\>, `TableName`\>\>\[`"indexes"`\]\[`IndexName`\]\> | Positional stored values in index-field order. |
+
+**Returns**
+
+`Effect`\<`Doc`,
+\| [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)
+\| [`GetByIndexFailure`](/api/reference/server/QueryInitializer#api-getbyindexfailure)\>
+
+An effect yielding the unique matching document, or failing with
+`GetByIndexFailure` when absent or `DocumentDecodeError` when decoding
+fails. More than one match is a native uniqueness defect.
+
+---
+
+<span id="api-index"></span>
+
+### QueryInitializer.index
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly index: (<IndexName>(indexName, indexRange?, order?) => OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>) & (<Index>(indexName, order?) => OrderedQuery<TableInfo<WithName<Tables<DataModel_>, TableName>>, Doc>);
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:115](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L115)
+
+Creates an ordered standard-index query without fetching documents. Use
+`index(name)` to scan the whole index ascending or `index(name, "desc")` to
+scan descending. Every table has `by_creation_time` and `by_id` indexes.
+
+**See**
+
+[QueryInitializer.stream](/api/reference/server/QueryInitializer#api-stream) for queries that need ordered composition.
+
+---
+
+<span id="api-search"></span>
+
+### QueryInitializer.search
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly search: <IndexName>(indexName, searchFilter) => OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>;
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:159](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L159)
+
+Creates a full-text search query ordered by descending relevance.
+
+**Type Parameters**
+
+| Type Parameter                                         |
+| ------------------------------------------------------ |
+| `IndexName` _extends_ `string` \| `number` \| `symbol` |
+
+**Parameters**
+
+| Parameter      | Type                    | Description                                                                                                                                                                                   |
+| -------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `indexName`    | `IndexName`             | Search index declared on the table.                                                                                                                                                           |
+| `searchFilter` | (`q`) => `SearchFilter` | Native Convex callback: call `search(field, text)` on the configured search field, then `eq(field, value)` for equality filters permitted by the index. Values use the stored representation. |
+
+**Returns**
+
+[`OrderedQuery`](/api/reference/server/OrderedQuery#api-orderedquery)\<`TableInfoWithName`\<`DataModel_`, `TableName`\>, `Doc`\>
+
+An OrderedQuery whose consumers decode the matching documents.
+
+---
+
+<span id="api-stream"></span>
+
+### QueryInitializer.stream
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly stream: {
+  <IndexName, Range>(indexName, indexRange): QueryStream<Doc, QueryStreamKeyLabels<Remaining<Range>>, "asc", DocumentDecodeError, never>;
+  <IndexName, Range, Direction>(indexName, indexRange, order): QueryStream<Doc, QueryStreamKeyLabels<Remaining<Range>>, Direction, DocumentDecodeError, never>;
+} & {
+  <Index>(indexName): QueryStream<Doc, QueryStreamKeyLabels<TableInfo<WithName<Tables<DataModel_>, TableName>>["indexes"][Index]>, "asc", DocumentDecodeError, never>;
+  <Index, Direction>(indexName, order): QueryStream<Doc, QueryStreamKeyLabels<TableInfo<WithName<Tables<DataModel_>, TableName>>["indexes"][Index]>, Direction, DocumentDecodeError, never>;
+};
+```
+
+Defined in: [packages/server/src/QueryInitializer.ts:211](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L211)
+
+**`Experimental`**
+
+Creates a reusable [QueryStream.QueryStream](/api/reference/server/QueryStream#api-querystream) over a standard index.
+Each run reads and decodes documents in index order; constructing or
+composing the stream does not read them.
+
+**When to use**
+
+Use to merge index ranges, join documents, or paginate the result after
+filtering or mapping it.
+
+**Details**
+
+Apply `eq` to successive leading index fields. Each equality removes that
+field from the stream's visible ordering labels. Finish with `gt` or `gte`,
+`lt` or `lte`, or a lower then an upper bound on the same field; these
+bounds keep the field in the key. The arguments are stored field values,
+not decoded values. The type tracks the remaining labels and the order
+(`"asc"` by default).
+
+**Param**
+
+**indexName**
+
+Standard index name, not a full-text search index.
+
+**Param**
+
+**indexRange**
+
+Optional typed range callback; omit it for the full
+index.
+
+**Param**
+
+**order**
+
+Optional direction, defaulting to `"asc"`. Without a range
+callback, supply the direction as the second argument.
+
+**Returns**
+
+A reusable QueryStream of decoded documents, with
+`DocumentDecodeError` in its error channel and no additional service
+requirements. Keep callback effects deterministic and read-only when
+composing.
+
+**See**
+
+[QueryInitializer.index](/api/reference/server/QueryInitializer#api-index) for a native ordered query.
+
+---

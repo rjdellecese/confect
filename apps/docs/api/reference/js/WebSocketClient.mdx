@@ -1,0 +1,672 @@
+---
+title: "WebSocketClient"
+description: "API reference for @confect/js/WebSocketClient."
+---
+
+Import path: `@confect/js/WebSocketClient`.
+
+Client service, layer, and error type for scoped WebSocket calls and reactive
+queries.
+
+## Authentication
+
+<span id="api-operationwebsocketclientsetauth"></span>
+
+### WebSocketClient.setAuth
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+setAuth: <R1, R2>(fetchToken, onChange?) => Effect<void, never, R1 | R2>;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:272](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L272)
+
+Installs an Effect-based token provider and optional
+authentication-change callback on the shared client.
+
+**Details**
+
+Running this Effect captures the services that the callbacks need
+later. Installation does not wait for Convex to accept the token.
+
+**Gotchas**
+
+All callers using this client share the registration. Provide separate
+client instances for independent sessions.
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `R1`           | `never`      |
+| `R2`           | `never`      |
+
+**Parameters**
+
+| Parameter    | Type                                                                     | Description                                                                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fetchToken` | (`args`) => `Effect`\<`string` \| `null` \| `undefined`, `never`, `R1`\> | Called when Convex needs a token. Honor `forceRefreshToken` by bypassing a cached token; return `null` or `undefined` when no token is available. The Effect must not have typed failures; handle recoverable token-fetch failures inside it. |
+| `onChange?`  | (`isAuthenticated`) => `Effect`\<`void`, `never`, `R2`\>                 | Optional callback receiving whether Convex accepted authentication. Runs in a forked Effect using the captured services; it must not have typed failures either.                                                                              |
+
+**Returns**
+
+`Effect`\<`void`, `never`, `R1` \| `R2`\>
+
+An Effect requiring both callbacks' services that installs the
+callbacks without a typed failure.
+
+---
+
+## Errors
+
+<span id="api-websocketclienterror"></span>
+
+### WebSocketClientError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/js/src/WebSocketClient.ts:29](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L29)
+
+A WebSocket request or subscription failure that could not be decoded as one
+of the ref's declared errors. The client preserves the original failure in
+`cause`.
+
+**Details**
+
+`reactiveQueryResult` emits this error inside a failed `Result`; one-shot
+requests and `reactiveQuery` fail in their error channels. Argument encoding
+and result decoding use `Schema.SchemaError` instead.
+
+**Extends**
+
+- \{
+  `_tag`: `"WebSocketClientError"`;
+  `cause`: `unknown`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new WebSocketClientError(...args): WebSocketClientError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                                                 |
+| --------- | ---------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"WebSocketClientError"`; `cause`: `unknown`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`WebSocketClientError`](/api/reference/js/WebSocketClient#api-websocketclienterror)
+
+**Inherited from**
+
+`Schema.TaggedError<WebSocketClientError>()( "WebSocketClientError", { /** * The original failure, encoded with Effect's defect schema when * serialized. * * @category Errors */ cause: Schema.Defect(), }, ).constructor`
+
+**Errors**
+
+<span id="api-cause"></span>
+
+**cause**
+
+```ts
+cause: unknown;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:38](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L38)
+
+The original failure, encoded with Effect's defect schema when
+serialized.
+
+**Inherited from**
+
+`Schema.TaggedError<WebSocketClientError>()( "WebSocketClientError", { /** * The original failure, encoded with Effect's defect schema when * serialized. * * @category Errors */ cause: Schema.Defect(), }, ).cause`
+
+**Guards**
+
+See [WebSocketClientError.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectjswebsocketclientwebsocketclienterror"></span>
+
+**~@confect/js/WebSocketClient/WebSocketClientError**
+
+```ts
+readonly "~@confect/js/WebSocketClient/WebSocketClientError": "~@confect/js/WebSocketClient/WebSocketClientError" = WebSocketClientErrorTypeId;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:46](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L46)
+
+Marks this value as a WebSocket client error for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### WebSocketClientError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is WebSocketClientError;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:58](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L58)
+
+Returns `true` when the value is a `WebSocketClientError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/js` or another
+realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is WebSocketClientError`
+
+---
+
+## Layers
+
+<span id="api-layer"></span>
+
+### layer()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function layer(
+  address,
+  options?,
+): Layer<
+  {
+    action: <Action>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Action>,
+      SchemaError | WebSocketClientError | Error<Action>
+    >;
+    mutation: <Mutation>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Mutation>,
+      SchemaError | WebSocketClientError | Error<Mutation>
+    >;
+    query: <Query>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Query>,
+      SchemaError | WebSocketClientError | Error<Query>
+    >;
+    reactiveQuery: <Query>(
+      ref,
+      ...rest
+    ) => Stream<Returns<Query>, ReactiveQueryError<Query>>;
+    reactiveQueryResult: <Query>(
+      ref,
+      ...rest
+    ) => Stream<Result<Returns<Query>, ReactiveQueryError<Query>>>;
+    setAuth: <R1, R2>(fetchToken, onChange?) => Effect<void, never, R1 | R2>;
+    url: string;
+  },
+  never,
+  never
+>;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:419](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L419)
+
+Creates a layer that constructs a WebSocket client when built and closes it
+when the layer's scope ends.
+
+**Gotchas**
+
+Consume reactive query streams inside that scope. Exceptions from opening or
+closing the connection are defects rather than `WebSocketClientError`
+failures.
+
+**Example** (Reading the address of a scoped WebSocket client)
+
+```ts
+import { WebSocketClient } from "@confect/js";
+import * as Effect from "effect/Effect";
+
+const deploymentUrl = Effect.gen(function* () {
+  const client = yield* WebSocketClient.WebSocketClient;
+  return client.url;
+}).pipe(Effect.provide(WebSocketClient.layer("https://example.convex.cloud")));
+```
+
+**Parameters**
+
+| Parameter  | Type                  | Description                                                        |
+| ---------- | --------------------- | ------------------------------------------------------------------ |
+| `address`  | `string`              | The Convex deployment URL, such as `https://example.convex.cloud`. |
+| `options?` | `ConvexClientOptions` | Options forwarded to Convex's `ConvexClient` constructor.          |
+
+**Returns**
+
+`Layer`\<\{
+`action`: \<`Action`\>(`ref`, ...`rest`) => `Effect`\<`Returns`\<`Action`\>,
+\| `SchemaError`
+\| [`WebSocketClientError`](/api/reference/js/WebSocketClient#api-websocketclienterror)
+\| `Error`\<`Action`\>\>;
+`mutation`: \<`Mutation`\>(`ref`, ...`rest`) => `Effect`\<`Returns`\<`Mutation`\>,
+\| `SchemaError`
+\| [`WebSocketClientError`](/api/reference/js/WebSocketClient#api-websocketclienterror)
+\| `Error`\<`Mutation`\>\>;
+`query`: \<`Query`\>(`ref`, ...`rest`) => `Effect`\<`Returns`\<`Query`\>,
+\| `SchemaError`
+\| [`WebSocketClientError`](/api/reference/js/WebSocketClient#api-websocketclienterror)
+\| `Error`\<`Query`\>\>;
+`reactiveQuery`: \<`Query`\>(`ref`, ...`rest`) => `Stream`\<`Returns`\<`Query`\>, `ReactiveQueryError`\<`Query`\>\>;
+`reactiveQueryResult`: \<`Query`\>(`ref`, ...`rest`) => `Stream`\<`Result`\<`Returns`\<`Query`\>, `ReactiveQueryError`\<`Query`\>\>\>;
+`setAuth`: \<`R1`, `R2`\>(`fetchToken`, `onChange?`) => `Effect`\<`void`, `never`, `R1` \| `R2`\>;
+`url`: `string`;
+\}, `never`, `never`\>
+
+A layer providing [WebSocketClient](/api/reference/js/WebSocketClient#api-websocketclient-1) for the lifetime of the
+connection.
+
+---
+
+## Running
+
+<span id="api-operationwebsocketclientaction"></span>
+
+### WebSocketClient.action
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+action: <Action>(ref, ...rest) =>
+  Effect<Returns<Action>, SchemaError | WebSocketClientError | Error<Action>>;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:314](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L314)
+
+Runs a public action, encoding its arguments and decoding its result.
+
+**Type Parameters**
+
+| Type Parameter                       |
+| ------------------------------------ |
+| `Action` _extends_ `AnyPublicAction` |
+
+**Parameters**
+
+| Parameter | Type                       | Description                                                 |
+| --------- | -------------------------- | ----------------------------------------------------------- |
+| `ref`     | `Action`                   | The public action ref.                                      |
+| ...`rest` | `OptionalArgs`\<`Action`\> | Decoded arguments; omit them only for an argument-free ref. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Action`\>,
+\| `SchemaError`
+\| [`WebSocketClientError`](/api/reference/js/WebSocketClient#api-websocketclienterror)
+\| `Error`\<`Action`\>\>
+
+An Effect of the decoded result, failing with the ref's typed
+error, `WebSocketClientError` for other request failures, or
+`Schema.SchemaError` for argument/result codec failures.
+
+---
+
+<span id="api-operationwebsocketclientmutation"></span>
+
+### WebSocketClient.mutation
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+mutation: <Mutation>(ref, ...rest) =>
+  Effect<
+    Returns<Mutation>,
+    SchemaError | WebSocketClientError | Error<Mutation>
+  >;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:300](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L300)
+
+Runs a public mutation, encoding its arguments and decoding its result.
+
+**Type Parameters**
+
+| Type Parameter                           |
+| ---------------------------------------- |
+| `Mutation` _extends_ `AnyPublicMutation` |
+
+**Parameters**
+
+| Parameter | Type                         | Description                                                 |
+| --------- | ---------------------------- | ----------------------------------------------------------- |
+| `ref`     | `Mutation`                   | The public mutation ref.                                    |
+| ...`rest` | `OptionalArgs`\<`Mutation`\> | Decoded arguments; omit them only for an argument-free ref. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Mutation`\>,
+\| `SchemaError`
+\| [`WebSocketClientError`](/api/reference/js/WebSocketClient#api-websocketclienterror)
+\| `Error`\<`Mutation`\>\>
+
+An Effect of the decoded result, failing with the ref's typed
+error, `WebSocketClientError` for other request failures, or
+`Schema.SchemaError` for argument/result codec failures.
+
+---
+
+<span id="api-operationwebsocketclientquery"></span>
+
+### WebSocketClient.query
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+query: <Query>(ref, ...rest) =>
+  Effect<Returns<Query>, SchemaError | WebSocketClientError | Error<Query>>;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:286](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L286)
+
+Runs a public query once; use `reactiveQuery` to observe later updates.
+
+**Type Parameters**
+
+| Type Parameter                     |
+| ---------------------------------- |
+| `Query` _extends_ `AnyPublicQuery` |
+
+**Parameters**
+
+| Parameter | Type                      | Description                                                 |
+| --------- | ------------------------- | ----------------------------------------------------------- |
+| `ref`     | `Query`                   | The public query ref.                                       |
+| ...`rest` | `OptionalArgs`\<`Query`\> | Decoded arguments; omit them only for an argument-free ref. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Query`\>,
+\| `SchemaError`
+\| [`WebSocketClientError`](/api/reference/js/WebSocketClient#api-websocketclienterror)
+\| `Error`\<`Query`\>\>
+
+An Effect of the decoded result. Failures are the ref's typed
+error, `WebSocketClientError` for other request failures, or
+`Schema.SchemaError` for argument/result codec failures.
+
+---
+
+## Services
+
+<span id="api-websocketclient"></span>
+
+### WebSocketClient (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type WebSocketClient = typeof WebSocketClient.Identifier;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:372](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L372)
+
+Service requirement for Effects that use [WebSocketClient](/api/reference/js/WebSocketClient#api-websocketclient-1); [layer](/api/reference/js/WebSocketClient#api-layer)
+supplies the client.
+
+---
+
+## Subscriptions
+
+<span id="api-operationwebsocketclientreactivequery"></span>
+
+### WebSocketClient.reactiveQuery
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+reactiveQuery: <Query>(ref, ...rest) =>
+  Stream<Returns<Query>, ReactiveQueryError<Query>>;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:335](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L335)
+
+Subscribes to decoded query updates and fails the stream on the first
+query or codec error.
+
+**Details**
+
+Each consumption opens its own listener and releases it when the stream
+ends or is interrupted. Consume the stream while the client layer is in
+scope.
+
+**Type Parameters**
+
+| Type Parameter                     |
+| ---------------------------------- |
+| `Query` _extends_ `AnyPublicQuery` |
+
+**Parameters**
+
+| Parameter | Type                      | Description                                                 |
+| --------- | ------------------------- | ----------------------------------------------------------- |
+| `ref`     | `Query`                   | The public query ref to observe.                            |
+| ...`rest` | `OptionalArgs`\<`Query`\> | Decoded arguments; omit them only for an argument-free ref. |
+
+**Returns**
+
+`Stream`\<`Returns`\<`Query`\>, `ReactiveQueryError`\<`Query`\>\>
+
+A stream that terminates on the ref's typed error,
+`WebSocketClientError`, or an argument/result `Schema.SchemaError`.
+Use `reactiveQueryResult` to keep listening after a query failure.
+
+---
+
+<span id="api-operationwebsocketclientreactivequeryresult"></span>
+
+### WebSocketClient.reactiveQueryResult
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+reactiveQueryResult: <Query>(ref, ...rest) =>
+  Stream<Result<Returns<Query>, ReactiveQueryError<Query>>>;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:361](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L361)
+
+Subscribes to query updates as `Result` values so a later success can
+follow a query or decoding failure.
+
+**Details**
+
+Each consumption owns a listener that stays open after failed updates
+and is removed when the stream ends or is interrupted. Keep the client
+layer in scope while consuming it.
+
+**Gotchas**
+
+An argument encoding failure emits one failed `Result` and completes
+without subscribing.
+
+**Type Parameters**
+
+| Type Parameter                     |
+| ---------------------------------- |
+| `Query` _extends_ `AnyPublicQuery` |
+
+**Parameters**
+
+| Parameter | Type                      | Description                                                 |
+| --------- | ------------------------- | ----------------------------------------------------------- |
+| `ref`     | `Query`                   | The public query ref to observe.                            |
+| ...`rest` | `OptionalArgs`\<`Query`\> | Decoded arguments; omit them only for an argument-free ref. |
+
+**Returns**
+
+`Stream`\<`Result`\<`Returns`\<`Query`\>, `ReactiveQueryError`\<`Query`\>\>\>
+
+A stream with no typed error channel. Each element is a
+`Result` containing a decoded value, the ref's typed error,
+`WebSocketClientError`, or `Schema.SchemaError`.
+
+---
+
+## Tags
+
+<span id="api-websocketclient-1"></span>
+
+### WebSocketClient (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const WebSocketClient: Service<
+  {
+    action: <Action>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Action>,
+      SchemaError | WebSocketClientError | Error<Action>
+    >;
+    mutation: <Mutation>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Mutation>,
+      SchemaError | WebSocketClientError | Error<Mutation>
+    >;
+    query: <Query>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Query>,
+      SchemaError | WebSocketClientError | Error<Query>
+    >;
+    reactiveQuery: <Query>(
+      ref,
+      ...rest
+    ) => Stream<Returns<Query>, ReactiveQueryError<Query>>;
+    reactiveQueryResult: <Query>(
+      ref,
+      ...rest
+    ) => Stream<Result<Returns<Query>, ReactiveQueryError<Query>>>;
+    setAuth: <R1, R2>(fetchToken, onChange?) => Effect<void, never, R1 | R2>;
+    url: string;
+  },
+  {
+    action: <Action>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Action>,
+      SchemaError | WebSocketClientError | Error<Action>
+    >;
+    mutation: <Mutation>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Mutation>,
+      SchemaError | WebSocketClientError | Error<Mutation>
+    >;
+    query: <Query>(
+      ref,
+      ...rest
+    ) => Effect<
+      Returns<Query>,
+      SchemaError | WebSocketClientError | Error<Query>
+    >;
+    reactiveQuery: <Query>(
+      ref,
+      ...rest
+    ) => Stream<Returns<Query>, ReactiveQueryError<Query>>;
+    reactiveQueryResult: <Query>(
+      ref,
+      ...rest
+    ) => Stream<Result<Returns<Query>, ReactiveQueryError<Query>>>;
+    setAuth: <R1, R2>(fetchToken, onChange?) => Effect<void, never, R1 | R2>;
+    url: string;
+  }
+>;
+```
+
+Defined in: [packages/js/src/WebSocketClient.ts:372](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L372)
+
+Service tag for one-shot function calls and reactive queries over a shared
+WebSocket connection. Provide [layer](/api/reference/js/WebSocketClient#api-layer) to use Confect refs with
+[ConvexClient](https://docs.convex.dev/api/classes/browser.ConvexClient).
+
+**Service operations**
+
+**Authentication**
+
+See [WebSocketClient.setAuth](#api-operationwebsocketclientsetauth).
+
+**Getters**
+
+**url**
+
+```ts
+url: string = address;
+```
+
+The deployment address passed to the layer.
+
+**Running**
+
+See [WebSocketClient.action](#api-operationwebsocketclientaction).
+
+See [WebSocketClient.mutation](#api-operationwebsocketclientmutation).
+
+See [WebSocketClient.query](#api-operationwebsocketclientquery).
+
+**Subscriptions**
+
+See [WebSocketClient.reactiveQuery](#api-operationwebsocketclientreactivequery).
+
+See [WebSocketClient.reactiveQueryResult](#api-operationwebsocketclientreactivequeryresult).
+
+---

@@ -1,0 +1,90 @@
+---
+title: "SystemFields"
+description: "API reference for @confect/core/SystemFields."
+---
+
+Import path: `@confect/core/SystemFields`.
+
+Document and codec types extended with Convex's `_id` and `_creationTime`
+fields.
+
+## Schemas
+
+<span id="api-extendwithsystemfields"></span>
+
+### ExtendWithSystemFields
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type ExtendWithSystemFields<TableName, TableSchema> =
+  TableSchema extends Schema.Union<infer Members>
+    ? Schema.Union<
+        Struct.Simplify<
+          Readonly<{
+            [K in keyof Members]: ExtendWithSystemFields<TableName, Members[K]>;
+          }>
+        >
+      >
+    : ApplySystemFields<TableName, TableSchema>;
+```
+
+Defined in: [packages/core/src/SystemFields.ts:262](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/SystemFields.ts#L262)
+
+The codec type of a bound table's `Doc` field. Both decoded and encoded
+documents include an `_id` branded for `TableName` and a numeric
+`_creationTime` in milliseconds since the Unix epoch.
+
+**Details**
+
+A struct retains its field map with the system fields added. A union extends
+each member separately and preserves the union. Other codecs expose the
+extended decoded and encoded document types without promising a struct or
+union API.
+
+**Type Parameters**
+
+| Type Parameter                                                                         |
+| -------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-tablename"></span> `TableName` _extends_ `string`         |
+| <span id="api-type-parameter-tableschema"></span> `TableSchema` _extends_ `Schema.Top` |
+
+**See**
+
+[WithSystemFields](/api/reference/core/SystemFields#api-withsystemfields) for the corresponding document value type.
+
+---
+
+## Utility types
+
+<span id="api-withsystemfields"></span>
+
+### WithSystemFields
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type WithSystemFields<TableName, Document> = Document extends unknown
+  ? IdField<TableName> & NonIdSystemFields & Document
+  : never;
+```
+
+Defined in: [packages/core/src/SystemFields.ts:286](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/SystemFields.ts#L286)
+
+A document value with the table's fields plus Convex's system fields.
+`TableName` brands the `_id` string for that table; `_creationTime` is a
+number of milliseconds since the Unix epoch. Apply the type to either a
+decoded or encoded document shape. Union members retain their own fields.
+
+**Type Parameters**
+
+| Type Parameter                                                                   |
+| -------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-tablename-1"></span> `TableName` _extends_ `string` |
+| <span id="api-type-parameter-document"></span> `Document`                        |
+
+---

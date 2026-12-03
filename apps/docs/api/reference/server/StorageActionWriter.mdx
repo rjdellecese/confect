@@ -1,0 +1,140 @@
+---
+title: "StorageActionWriter"
+description: "API reference for @confect/server/StorageActionWriter."
+---
+
+Import path: `@confect/server/StorageActionWriter`.
+
+Compatibility service for reading and storing blob contents. Prefer the
+generated `Storage` tag in application code.
+
+## Reading
+
+<span id="api-operationstorageactionwriterget"></span>
+
+### StorageActionWriter.get
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+get: (storageId) => Effect<Blob, BlobNotFoundError, never>;
+```
+
+Defined in: [packages/server/src/StorageActionWriter.ts:22](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageActionWriter.ts#L22)
+
+Reads a stored blob's contents in a mutation, action, or HTTP handler.
+
+**Parameters**
+
+| Parameter   | Type                 | Description             |
+| ----------- | -------------------- | ----------------------- |
+| `storageId` | `Id`\<`"_storage"`\> | ID of the blob to read. |
+
+**Returns**
+
+`Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>
+
+An Effect producing a `Blob`, or failing with
+[BlobNotFoundError](/api/reference/server/BlobNotFoundError#api-blobnotfounderror) if none exists. A Convex rejection is a
+defect.
+
+---
+
+## Tags
+
+<span id="api-storageactionwriter"></span>
+
+### StorageActionWriter
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/StorageActionWriter.ts:58](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageActionWriter.ts#L58)
+
+Compatibility tag for reading and storing blob contents. Despite the name,
+Confect supplies the service in mutations as well as actions and HTTP
+handlers. Use the generated `Storage` tag in new code.
+
+**Extends**
+
+- `Shape`\<`"@confect/server/StorageActionWriter"`, \{
+  `get`: (`storageId`) => `Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>;
+  `store`: (`blob`, `options?`) => `Effect`\<`Id`\<`"_storage"`\>, `never`, `never`\>;
+  \}, `this`\>
+
+**Constructors**
+
+<span id="api-constructor"></span>
+
+**Constructor**
+
+```ts
+new StorageActionWriter(_): StorageActionWriter;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+
+**Parameters**
+
+| Parameter | Type    |
+| --------- | ------- |
+| `_`       | `never` |
+
+**Returns**
+
+[`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)
+
+**Inherited from**
+
+`Context.Service<StorageActionWriter, ReturnType<typeof make>>()("@confect/server/StorageActionWriter").constructor`
+
+**Service operations**
+
+**Reading**
+
+See [StorageActionWriter.get](#api-operationstorageactionwriterget).
+
+**Writing**
+
+See [StorageActionWriter.store](#api-operationstorageactionwriterstore).
+
+---
+
+## Writing
+
+<span id="api-operationstorageactionwriterstore"></span>
+
+### StorageActionWriter.store
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+store: (blob, options?) => Effect<Id<"_storage">, never, never>;
+```
+
+Defined in: [packages/server/src/StorageActionWriter.ts:47](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageActionWriter.ts#L47)
+
+Stores a blob in a mutation, action, or HTTP handler and returns its
+storage ID.
+
+**Parameters**
+
+| Parameter         | Type                       | Description                                      |
+| ----------------- | -------------------------- | ------------------------------------------------ |
+| `blob`            | `Blob`                     | Contents and media type to store.                |
+| `options?`        | \{ `sha256?`: `string`; \} | Optional `sha256` checksum for Convex to verify. |
+| `options.sha256?` | `string`                   | -                                                |
+
+**Returns**
+
+`Effect`\<`Id`\<`"_storage"`\>, `never`, `never`\>
+
+An Effect producing an ID in `_storage`. A Convex rejection is a
+defect.
+
+---

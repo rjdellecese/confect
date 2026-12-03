@@ -1,0 +1,58 @@
+---
+title: "ConvexLogger"
+description: "API reference for @confect/server/ConvexLogger."
+---
+
+Import path: `@confect/server/ConvexLogger`.
+
+Effect logger and layer for sending structured logs to the Convex console.
+
+## Layers
+
+<span id="api-layer"></span>
+
+### layer
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const layer: Layer.Layer<never>;
+```
+
+Defined in: [packages/server/src/ConvexLogger.ts:40](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ConvexLogger.ts#L40)
+
+Layer that replaces Effect's default console logger with [logger](/api/reference/server/ConvexLogger#api-logger) for
+Convex function handlers and HTTP routes. Confect installs it automatically
+and leaves custom loggers, tracing, and the minimum log level unchanged.
+
+---
+
+## Logging
+
+<span id="api-logger"></span>
+
+### logger
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const logger: Logger.Logger<unknown, void>;
+```
+
+Defined in: [packages/server/src/ConvexLogger.ts:20](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ConvexLogger.ts#L20)
+
+Logger that sends structured Effect entries to Convex's console at the
+corresponding severity, retaining the Effect level, cause, annotations,
+spans, timestamp, and fiber ID.
+
+**Details**
+
+Trace and Debug use `console.debug`, Info uses `console.info`, Warn uses
+`console.warn`, and Error and Fatal use `console.error`. All and None use
+`console.log`.
+
+---

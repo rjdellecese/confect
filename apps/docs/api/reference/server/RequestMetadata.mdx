@@ -1,0 +1,200 @@
+---
+title: "RequestMetadata"
+description: "API reference for @confect/server/RequestMetadata."
+---
+
+Import path: `@confect/server/RequestMetadata`.
+
+Metadata for the request that triggered a mutation, action, or HTTP handler.
+
+## Getters
+
+<span id="api-operationrequestmetadataget"></span>
+
+### RequestMetadata.get
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+get: (...args) => Effect<Metadata, never, never>;
+```
+
+Defined in: [packages/server/src/RequestMetadata.ts:30](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/RequestMetadata.ts#L30)
+
+Reads the metadata of the originating request, including its request ID,
+even in a nested mutation or action.
+
+**Gotchas**
+
+The `authToken` field can contain a raw authentication token. Select the
+fields you need instead of logging or returning the entire object.
+
+**Parameters**
+
+| Parameter | Type |
+| --------- | ---- |
+| ...`args` | \[\] |
+
+**Returns**
+
+`Effect`\<[`Metadata`](/api/reference/server/RequestMetadata#api-metadata), `never`, `never`\>
+
+An Effect producing native request metadata. A Convex rejection is
+a defect.
+
+---
+
+## Models
+
+<span id="api-metadata"></span>
+
+### Metadata
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Metadata = {
+  authToken: string | null;
+  ip: string | null;
+  requestId: string;
+  scheduledFunctionId: string | null;
+  userAgent: string | null;
+};
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:106
+
+Metadata about the HTTP request that triggered the current function execution.
+
+`ip` and `userAgent` are `null` when the function was not triggered by an
+HTTP request (e.g. scheduled jobs or cron jobs).
+
+Functions called from within a function (i.e. using `runMutation` or
+`runAction`) will have the same request metadata as the parent function.
+
+**Properties**
+
+<span id="api-authtoken"></span>
+
+**authToken**
+
+```ts
+authToken: string | null;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:127
+
+The raw auth token (a JWT) the request was authenticated with, or `null`
+when the request was unauthenticated or authenticated with an admin key.
+
+This is the same token that `ctx.auth.getUserIdentity()` derives its
+attributes from.
+
+<span id="api-ip"></span>
+
+**ip**
+
+```ts
+ip: string | null;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:107
+
+<span id="api-requestid"></span>
+
+**requestId**
+
+```ts
+requestId: string;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:109
+
+<span id="api-scheduledfunctionid"></span>
+
+**scheduledFunctionId**
+
+```ts
+scheduledFunctionId: string | null;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:119
+
+The ID of the scheduled function document (in `_scheduled_functions`) that
+this execution belongs to, or `null` otherwise.
+
+This is set for the scheduled function itself and for any functions it
+calls (e.g. a mutation invoked via `runMutation` by a scheduled action),
+propagating the top-level scheduled function's ID down the call tree. It is
+`null` when the function was not scheduled.
+
+<span id="api-useragent"></span>
+
+**userAgent**
+
+```ts
+userAgent: string | null;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:108
+
+---
+
+## Tags
+
+<span id="api-requestmetadata"></span>
+
+### RequestMetadata
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/RequestMetadata.ts:41](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/RequestMetadata.ts#L41)
+
+Tag for the service that reads the originating request's metadata. Yield the
+generated `RequestMetadata` tag in a mutation, action, or HTTP handler.
+
+**Extends**
+
+- `Shape`\<`"@confect/server/RequestMetadata"`, \{
+  `get`: (...`args`) => `Effect`\<[`Metadata`](/api/reference/server/RequestMetadata#api-metadata), `never`, `never`\>;
+  \}, `this`\>
+
+**Constructors**
+
+<span id="api-constructor"></span>
+
+**Constructor**
+
+```ts
+new RequestMetadata(_): RequestMetadata;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+
+**Parameters**
+
+| Parameter | Type    |
+| --------- | ------- |
+| `_`       | `never` |
+
+**Returns**
+
+[`RequestMetadata`](/api/reference/server/RequestMetadata#api-requestmetadata)
+
+**Inherited from**
+
+`Context.Service<RequestMetadata, ReturnType<typeof make>>()("@confect/server/RequestMetadata").constructor`
+
+**Service operations**
+
+**Getters**
+
+See [RequestMetadata.get](#api-operationrequestmetadataget).
+
+---

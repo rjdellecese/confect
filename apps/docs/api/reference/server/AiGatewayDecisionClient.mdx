@@ -1,0 +1,381 @@
+---
+title: "AiGatewayDecisionClient"
+description: "API reference for @confect/server/AiGatewayDecisionClient."
+---
+
+Import path: `@confect/server/AiGatewayDecisionClient`.
+
+Client layer that authenticates Effect AI decision requests with the Convex
+AI gateway, and the errors it can return when built.
+
+## Errors
+
+<span id="api-aigatewaydisabled"></span>
+
+### AiGatewayDisabled
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:22](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L22)
+
+Tagged error indicating that the team's plan or settings disable the Convex
+AI gateway. Check that the team has a paid plan, or contact Convex support if
+access should be enabled.
+
+**Extends**
+
+- \{
+  `_tag`: `"AiGatewayDisabled"`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new AiGatewayDisabled(...args): AiGatewayDisabled;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                           |
+| --------- | ------------------------------------------------------------------------------ |
+| ...`args` | \[`props?`: \{ `_tag?`: `"AiGatewayDisabled"`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`AiGatewayDisabled`](/api/reference/server/AiGatewayDecisionClient#api-aigatewaydisabled)
+
+**Inherited from**
+
+`Schema.TaggedError<AiGatewayDisabled>()( "AiGatewayDisabled", {}, ).constructor`
+
+**Getters**
+
+<span id="api-message"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:52](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L52)
+
+Returns guidance for restoring the team's gateway access.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<AiGatewayDisabled>()( "AiGatewayDisabled", {}, ).message`
+
+**Guards**
+
+See [AiGatewayDisabled.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectserverinternalaigatewayservicetokenaigatewaydisabled"></span>
+
+**~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled**
+
+```ts
+readonly "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled": "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled" = AiGatewayDisabledTypeId;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:31](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L31)
+
+Marks this value as a disabled AI gateway error for runtime guards.
+
+---
+
+<span id="api-aigatewayerror"></span>
+
+### AiGatewayError (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type AiGatewayError = typeof AiGatewayError.Type;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:110](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L110)
+
+Union of the tagged errors that a gateway client layer can return when
+checking access. Unexpected token-service rejections are defects, not members
+of this union.
+
+---
+
+<span id="api-aigatewayunavailable"></span>
+
+### AiGatewayUnavailable
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:68](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L68)
+
+Tagged error indicating that the deployment cannot use the Convex AI gateway.
+For local development, log in, link the deployment to a project, and update
+the CLI and backend. Anonymous and self-hosted deployments cannot use the
+gateway.
+
+**Extends**
+
+- \{
+  `_tag`: `"AiGatewayUnavailable"`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new AiGatewayUnavailable(...args): AiGatewayUnavailable;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                              |
+| --------- | --------------------------------------------------------------------------------- |
+| ...`args` | \[`props?`: \{ `_tag?`: `"AiGatewayUnavailable"`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`AiGatewayUnavailable`](/api/reference/server/AiGatewayDecisionClient#api-aigatewayunavailable)
+
+**Inherited from**
+
+`Schema.TaggedError<AiGatewayUnavailable>()( "AiGatewayUnavailable", {}, ).constructor`
+
+**Getters**
+
+<span id="api-message-1"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:99](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L99)
+
+Returns the local deployment requirements and an alternative for
+unsupported deployments.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<AiGatewayUnavailable>()( "AiGatewayUnavailable", {}, ).message`
+
+**Guards**
+
+See [AiGatewayUnavailable.is](#api-is-1).
+
+**Type IDs**
+
+<span id="api-confectserverinternalaigatewayservicetokenaigatewayunavailable"></span>
+
+**~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable**
+
+```ts
+readonly "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable": "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable" = AiGatewayUnavailableTypeId;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:77](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L77)
+
+Marks this value as an unavailable AI gateway error for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### AiGatewayDisabled.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is AiGatewayDisabled;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:43](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L43)
+
+Returns `true` when the value is an `AiGatewayDisabled`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is AiGatewayDisabled`
+
+---
+
+<span id="api-is-1"></span>
+
+### AiGatewayUnavailable.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is AiGatewayUnavailable;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:89](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L89)
+
+Returns `true` when the value is an `AiGatewayUnavailable`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is AiGatewayUnavailable`
+
+---
+
+## Layers
+
+<span id="api-layer"></span>
+
+### layer
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const layer: Layer.Layer<
+  AiGatewayDecisionClient,
+  AiGatewayError,
+  HttpClient.HttpClient
+>;
+```
+
+Defined in: [packages/server/src/AiGatewayDecisionClient.ts:71](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionClient.ts#L71)
+
+Layer that provides the OpenRouter client for `AiGatewayDecisionModel` using
+an Effect `HttpClient` in a running Convex action.
+
+**Details**
+
+The layer checks gateway access when built and obtains a bearer token for
+each outgoing request. Provide an HTTP client such as `FetchHttpClient.layer`
+for transport.
+
+**Gotchas**
+
+Building the layer can fail with `AiGatewayDisabled` or
+`AiGatewayUnavailable`. If token acquisition fails with either error later,
+the request is not sent: the HTTP client reports a transport error, and model
+operations report an AI network error.
+
+---
+
+## Schemas
+
+<span id="api-aigatewayerror-1"></span>
+
+### AiGatewayError (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const AiGatewayError: Union<
+  readonly [typeof AiGatewayDisabled, typeof AiGatewayUnavailable]
+>;
+```
+
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:110](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/internal/AiGatewayServiceToken.ts#L110)
+
+Schema for the two gateway availability errors: [AiGatewayDisabled](/api/reference/server/AiGatewayDecisionClient#api-aigatewaydisabled) and
+[AiGatewayUnavailable](/api/reference/server/AiGatewayDecisionClient#api-aigatewayunavailable).
+
+---
+
+## Services
+
+<span id="api-aigatewaydecisionclient"></span>
+
+### AiGatewayDecisionClient (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type AiGatewayDecisionClient = OpenRouterClient.OpenRouterClient;
+```
+
+Defined in: [packages/server/src/AiGatewayDecisionClient.ts:28](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionClient.ts#L28)
+
+Client requirement of a gateway decision model, satisfied by [layer](/api/reference/server/AiGatewayDecisionClient#api-layer).
+
+---
+
+## Tags
+
+<span id="api-aigatewaydecisionclient-1"></span>
+
+### AiGatewayDecisionClient (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const AiGatewayDecisionClient: typeof OpenRouterClient =
+  OpenRouterClient.OpenRouterClient;
+```
+
+Defined in: [packages/server/src/AiGatewayDecisionClient.ts:28](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionClient.ts#L28)
+
+Service tag for the OpenRouter client used by gateway decision models.
+Provide [layer](/api/reference/server/AiGatewayDecisionClient#api-layer) to authenticate requests with the current Convex
+deployment.
+
+---

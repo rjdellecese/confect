@@ -1,0 +1,589 @@
+---
+title: "@confect/react"
+description: "API reference for @confect/react."
+---
+
+Import path: `@confect/react`.
+
+## Configuration
+
+<span id="api-paginatedqueryoptions"></span>
+
+### PaginatedQueryOptions
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type PaginatedQueryOptions = Parameters<typeof useConvexPaginatedQuery>[2];
+```
+
+Defined in: [packages/react/src/index.ts:249](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L249)
+
+Options for [usePaginatedQuery](/api/reference/react/index#api-usepaginatedquery). Set `initialNumItems` to the number of
+items to request for the first page; `loadMore(numItems)` sets the target for
+each later page.
+
+---
+
+## Hooks
+
+<span id="api-useaction"></span>
+
+### useAction()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function useAction<Action>(ref): (...args) => InvokeReturn<Action>;
+```
+
+Defined in: [packages/react/src/index.ts:913](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L913)
+
+Returns a memoized function that invokes a public action with decoded
+arguments through the surrounding Convex React provider.
+
+**Details**
+
+Calling the function resolves to a decoded value if the ref has no declared
+error. If the action or its middleware declares an error, the promise
+resolves to a `Result` containing the decoded value or declared failure.
+
+**Gotchas**
+
+Codec failures and undeclared failures reject the promise. Actions cannot
+attach optimistic updates.
+
+**Type Parameters**
+
+| Type Parameter                                                                    |
+| --------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-action"></span> `Action` _extends_ `AnyPublicAction` |
+
+**Parameters**
+
+| Parameter | Type     | Description                                                                                                                                                           |
+| --------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ref`     | `Action` | The public action ref to invoke through the surrounding Convex provider. The returned function accepts decoded arguments; omit them only for an argument-free action. |
+
+**Returns**
+
+An invocation function that follows [InvokeReturn](/api/reference/react/index#api-invokereturn).
+
+(...`args`) => [`InvokeReturn`](/api/reference/react/index#api-invokereturn)\<`Action`\>
+
+**Throws**
+
+During render if the Convex provider is missing.
+
+**See**
+
+[useMutation](/api/reference/react/index#api-usemutation) to invoke a mutation with an optimistic update.
+
+---
+
+<span id="api-usemutation"></span>
+
+### useMutation()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function useMutation<Mutation>(ref): ReactMutation<Mutation>;
+```
+
+Defined in: [packages/react/src/index.ts:869](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L869)
+
+Returns a memoized [ReactMutation](/api/reference/react/index#api-reactmutation) for invoking a public mutation with
+decoded arguments and optionally applying an optimistic update.
+
+**Details**
+
+Calling the handle resolves to a decoded value if the ref has no declared
+error. If the function or its middleware declares an error, the promise
+resolves to a `Result` containing the decoded value or declared failure.
+
+**Gotchas**
+
+Codec failures and undeclared failures reject the promise. They do not become
+`Result` values.
+
+**Type Parameters**
+
+| Type Parameter                                                                            |
+| ----------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-mutation-2"></span> `Mutation` _extends_ `AnyPublicMutation` |
+
+**Parameters**
+
+| Parameter | Type       | Description                                                                                                                                                             |
+| --------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ref`     | `Mutation` | The public mutation ref to invoke through the surrounding Convex provider. The returned handle accepts decoded arguments; omit them only for an argument-free mutation. |
+
+**Returns**
+
+[`ReactMutation`](/api/reference/react/index#api-reactmutation)\<`Mutation`\>
+
+A callable handle, stable while the ref and underlying Convex handle
+are unchanged.
+
+**Throws**
+
+During render if the Convex provider is missing.
+
+**See**
+
+[OptimisticUpdate](/api/reference/react/index#api-optimisticupdate) for the synchronous cache callback accepted by the handle.
+
+---
+
+<span id="api-usepaginatedquery"></span>
+
+### usePaginatedQuery()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function usePaginatedQuery<Query>(
+  ref,
+  args,
+  options,
+): PaginatedQueryResult<PaginatedItem<Query>, Error<Query>>;
+```
+
+Defined in: [packages/react/src/index.ts:357](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L357)
+
+Subscribes to a paginated query through the Convex React provider and returns
+its decoded items and loading state as a
+[PaginatedQueryResult.PaginatedQueryResult](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1).
+
+**Details**
+
+The hook manages `paginationOpts` and decodes each item with the ref. Only
+`CanLoadMore` exposes `loadMore`. A declared failure retains the items loaded
+before the error.
+
+**Gotchas**
+
+This hook requires Convex 1.36.0 or newer, including when the query is
+skipped.
+
+**Type Parameters**
+
+| Type Parameter                                                                            |
+| ----------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-1"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
+
+**Parameters**
+
+| Parameter                 | Type                                                                                       | Description                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ref`                     | `Query`                                                                                    | A public paginated query ref; Confect refs must originate from `FunctionSpec.publicPaginatedQuery` to carry the user-args and item schemas. |
+| `args`                    | [`UsePaginatedQueryArgs`](/api/reference/react/index#api-usepaginatedqueryargs)\<`Query`\> | Decoded user arguments without `paginationOpts`, or `"skip"` to disable subscriptions and return a skipped `LoadingFirstPage`.              |
+| `options`                 | \{ `initialNumItems`: `number`; \}                                                         | The initial page size (`initialNumItems`).                                                                                                  |
+| `options.initialNumItems` | `number`                                                                                   | -                                                                                                                                           |
+
+**Returns**
+
+[`PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)\<`PaginatedItem`\<`Query`\>, `Error`\<`Query`\>\>
+
+The reactive pagination state and decoded items in query order.
+
+**Throws**
+
+During render for codec failures, undeclared query failures, invalid
+pagination options/refs, a missing Convex provider, or Convex older than
+1.36.0.
+
+**See**
+
+[useStreamPaginatedQuery](/api/reference/react/index#api-usestreampaginatedquery) for queries that use `QueryStream.paginate`.
+
+---
+
+<span id="api-usequery"></span>
+
+### useQuery()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function useQuery<Query>(
+  ref,
+  ...rest
+): QueryResult<Returns<Query>, Error<Query>>;
+```
+
+Defined in: [packages/react/src/index.ts:182](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L182)
+
+Subscribes to a public query through the surrounding Convex React provider.
+The result distinguishes a pending or skipped query from a decoded value or a
+declared failure.
+
+**Details**
+
+The result keeps its identity across renders while the ref, underlying value
+or error, and skipped state stay unchanged.
+
+**Type Parameters**
+
+| Type Parameter                                                                   |
+| -------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-2"></span> `Query` _extends_ `AnyPublicQuery` |
+
+**Parameters**
+
+| Parameter | Type                      | Description                                                                                                           |
+| --------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `ref`     | `Query`                   | The public query ref, usually from generated `refs`.                                                                  |
+| ...`rest` | `UseQueryArgs`\<`Query`\> | Decoded arguments, or `"skip"` to disable the subscription. Arguments may be omitted only for an argument-free query. |
+
+**Returns**
+
+[`QueryResult`](/api/reference/react/QueryResult#api-queryresult-1)\<`Returns`\<`Query`\>, `Error`\<`Query`\>\>
+
+`Loading` until a value is available, `Success` with the decoded
+value, or `Failure` with a decoded declared error. A skipped query returns
+`Loading` with `skipped: true`, not a network request.
+
+**Throws**
+
+During render for argument/result codec failures, undeclared query
+failures, or missing Convex provider context. Handle these with an error
+boundary.
+
+---
+
+<span id="api-usestreampaginatedquery"></span>
+
+### useStreamPaginatedQuery()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function useStreamPaginatedQuery<Query>(
+  ref,
+  args,
+  options,
+): PaginatedQueryResult<PaginatedItem<Query>, Error<Query>>;
+```
+
+Defined in: [packages/react/src/index.ts:520](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L520)
+
+Subscribes to a paginated query using fixed cursor ranges so adjacent pages
+stay contiguous as their contents change. This hook is experimental.
+
+**When to use**
+
+Use with `QueryStream.paginate`, which does not write Convex's pagination
+journal, or another query that honors `paginationOpts.endCursor`.
+
+**Details**
+
+The hook pins a loaded page by passing its `continueCursor` back as the end
+of its range. It can split a page when the server supplies a split cursor and
+the page exceeds the target size or the server requests a split.
+
+**Gotchas**
+
+Changing the query, encoded arguments, skipped state, initial page size, or
+read budgets restarts at the first page. An `InvalidCursor` response also
+restarts pagination instead of returning `Failure`. A server
+`ReadBudgetExceededError` cannot be resolved by splitting; increase the
+budget or reduce the reads.
+
+**Type Parameters**
+
+| Type Parameter                                                                            |
+| ----------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-3"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
+
+**Parameters**
+
+| Parameter                   | Type                                                                                            | Description                                                                                                                                                                                                                                                  |
+| --------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ref`                       | `Query`                                                                                         | A public paginated ref honoring `endCursor`; Confect refs must originate from `FunctionSpec.publicPaginatedQuery`.                                                                                                                                           |
+| `args`                      | [`UsePaginatedQueryArgs`](/api/reference/react/index#api-usepaginatedqueryargs)\<`Query`\>      | Decoded user arguments without `paginationOpts`, or `"skip"` to disable page subscriptions.                                                                                                                                                                  |
+| `options`                   | \{ `initialNumItems`: `number`; `maximumBytesRead?`: `number`; `maximumRowsRead?`: `number`; \} | The initial page size and optional per-page read budgets.                                                                                                                                                                                                    |
+| `options.initialNumItems`   | `number`                                                                                        | Target item count for the first page and threshold for splitting growing pages.                                                                                                                                                                              |
+| `options.maximumBytesRead?` | `number`                                                                                        | Per-page byte-read budget forwarded as `paginationOpts.maximumBytesRead`. Like the row budget, it can trigger a split or a `ReadBudgetExceededError`; it does not guarantee that all Convex execution limits are respected.                                  |
+| `options.maximumRowsRead?`  | `number`                                                                                        | Per-page row budget sent as `paginationOpts.maximumRowsRead`. A stream query can return `SplitRequired` at a safe boundary or fail with `ReadBudgetExceededError` if it cannot make progress. The budget does not bound arbitrary reads in server callbacks. |
+
+**Returns**
+
+[`PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)\<`PaginatedItem`\<`Query`\>, `Error`\<`Query`\>\>
+
+Reactive decoded items and pagination state. Declared query errors
+produce `Failure` with items retained from preceding pages. Each loaded
+page has its own subscription, released by the underlying hook when no
+longer used.
+
+**Throws**
+
+During render for codec failures, undeclared query failures, invalid
+refs, or a missing Convex provider.
+
+**See**
+
+[usePaginatedQuery](/api/reference/react/index#api-usepaginatedquery) for Convex's journal-backed pagination.
+
+---
+
+## Models
+
+<span id="api-reactmutation"></span>
+
+### ReactMutation()
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/index.ts:782](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L782)
+
+Callable mutation handle returned by [useMutation](/api/reference/react/index#api-usemutation). Call it with decoded
+arguments, or use `withOptimisticUpdate` to create a handle that also changes
+the local cache.
+
+**Type Parameters**
+
+| Type Parameter                                                                              |
+| ------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-mutation"></span> `Mutation` _extends_ `Ref.AnyPublicMutation` |
+
+```ts
+ReactMutation(...args): InvokeReturn<Mutation>;
+```
+
+Defined in: [packages/react/src/index.ts:790](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L790)
+
+Invokes the mutation with decoded arguments. Omit them only for an
+argument-free ref. The promise follows [InvokeReturn](/api/reference/react/index#api-invokereturn): undeclared and
+codec failures reject it.
+
+**Parameters**
+
+| Parameter | Type                         |
+| --------- | ---------------------------- |
+| ...`args` | `OptionalArgs`\<`Mutation`\> |
+
+**Returns**
+
+[`InvokeReturn`](/api/reference/react/index#api-invokereturn)\<`Mutation`\>
+
+**Optimistic updates**
+
+See [ReactMutation.withOptimisticUpdate](#api-withoptimisticupdate).
+
+---
+
+## Optimistic updates
+
+<span id="api-optimisticupdate"></span>
+
+### OptimisticUpdate
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type OptimisticUpdate<Mutation> = (localStore, args) => void;
+```
+
+Defined in: [packages/react/src/index.ts:770](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L770)
+
+Callback that applies temporary changes to an
+[OptimisticLocalStore.OptimisticLocalStore](/api/reference/react/OptimisticLocalStore#api-optimisticlocalstore) using the mutation's
+decoded arguments.
+
+**Gotchas**
+
+The callback must be synchronous. Convex may replay it when new query data
+arrives, so avoid external side effects and do not retain the store for later
+use.
+
+**Type Parameters**
+
+| Type Parameter                                                                                |
+| --------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-mutation-1"></span> `Mutation` _extends_ `Ref.AnyPublicMutation` |
+
+**Parameters**
+
+| Parameter    | Type                                                                                         | Description                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `localStore` | [`OptimisticLocalStore`](/api/reference/react/OptimisticLocalStore#api-optimisticlocalstore) | The temporary client cache view; read decoded values and write replacements rather than mutating values obtained from the store. |
+| `args`       | `Ref.Args`\<`Mutation`\>                                                                     | The mutation's decoded arguments, not its wire representation.                                                                   |
+
+**Returns**
+
+`void`
+
+Nothing. Convex rolls back temporary changes once the mutation
+completes.
+
+---
+
+<span id="api-withoptimisticupdate"></span>
+
+### ReactMutation.withOptimisticUpdate()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+withOptimisticUpdate<T>(optimisticUpdate): ReactMutation<Mutation>;
+```
+
+Defined in: [packages/react/src/index.ts:806](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L806)
+
+Returns a new mutation handle with a synchronous optimistic callback. Call
+the new handle to apply the update; the original handle stays unchanged.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-t"></span> `T` _extends_ [`OptimisticUpdate`](/api/reference/react/index#api-optimisticupdate)\<`Mutation`\> |
+
+**Parameters**
+
+| Parameter          | Type                                                                                                                                                  | Description                                                                                                               |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `optimisticUpdate` | `T` & (`ReturnType`\<`T`\> _extends_ `Promise`\<`unknown`\> ? `TypeError`\<`"Optimistic update handlers must be synchronous"`, `never`\> : `unknown`) | Receives a decoded cache view and decoded mutation arguments. May run more than once as Convex replays pending mutations. |
+
+**Returns**
+
+[`ReactMutation`](/api/reference/react/index#api-reactmutation)\<`Mutation`\>
+
+A handle with the same invocation and failure contract. Temporary
+cache changes are rolled back when the mutation and query sync complete.
+
+**Throws**
+
+If an optimistic update is already configured on this handle.
+
+---
+
+## Re-exports
+
+<span id="api-insertatbottomifloaded"></span>
+
+### insertAtBottomIfLoaded
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+Re-exports [insertAtBottomIfLoaded](/api/reference/react/OptimisticLocalStore#api-insertatbottomifloaded)
+
+---
+
+<span id="api-insertatposition"></span>
+
+### insertAtPosition
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+Re-exports [insertAtPosition](/api/reference/react/OptimisticLocalStore#api-insertatposition)
+
+---
+
+<span id="api-insertattop"></span>
+
+### insertAtTop
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+Re-exports [insertAtTop](/api/reference/react/OptimisticLocalStore#api-insertattop)
+
+---
+
+<span id="api-optimisticallyupdatevalueinpaginatedquery"></span>
+
+### optimisticallyUpdateValueInPaginatedQuery
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+Re-exports [optimisticallyUpdateValueInPaginatedQuery](/api/reference/react/OptimisticLocalStore#api-optimisticallyupdatevalueinpaginatedquery)
+
+---
+
+## Utility types
+
+<span id="api-invokereturn"></span>
+
+### InvokeReturn
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type InvokeReturn<Ref_> = [Ref.Error<Ref_>] extends [never]
+  ? Promise<Ref.Returns<Ref_>>
+  : Promise<Result.Result<Ref.Returns<Ref_>, Ref.Error<Ref_>>>;
+```
+
+Defined in: [packages/react/src/index.ts:135](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L135)
+
+The promise returned by a mutation or action handle. It resolves directly to
+the decoded value for a ref without a typed error, or to an Effect `Result`
+when the function or its middleware declares an error.
+
+**Gotchas**
+
+Argument encoding, result decoding, and undeclared failures reject the
+promise rather than producing a failed `Result`.
+
+**Type Parameters**
+
+| Type Parameter                                                        |
+| --------------------------------------------------------------------- |
+| <span id="api-type-parameter-ref_"></span> `Ref_` _extends_ `Ref.Any` |
+
+---
+
+<span id="api-usepaginatedqueryargs"></span>
+
+### UsePaginatedQueryArgs
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type UsePaginatedQueryArgs<Query> = PaginatedQueryArgs<Query> | "skip";
+```
+
+Defined in: [packages/react/src/index.ts:238](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L238)
+
+Decoded user arguments for [usePaginatedQuery](/api/reference/react/index#api-usepaginatedquery), or `"skip"` to leave the
+query unsubscribed. The hook supplies `paginationOpts`.
+
+**Type Parameters**
+
+| Type Parameter                                                                              |
+| ------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query"></span> `Query` _extends_ `Ref.AnyPublicPaginatedQuery` |
+
+---

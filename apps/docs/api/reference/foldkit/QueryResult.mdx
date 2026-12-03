@@ -1,0 +1,610 @@
+---
+title: "QueryResult"
+description: "API reference for @confect/foldkit/QueryResult."
+---
+
+Import path: `@confect/foldkit/QueryResult`.
+
+Reactive query state, codecs, constructors and exhaustive matching.
+
+## Constructors
+
+<span id="api-fail"></span>
+
+### fail()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function fail<E>(error): Failure<E>;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:165](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L165)
+
+Creates a failure result that retains the supplied error unchanged.
+
+**Type Parameters**
+
+| Type Parameter                                |
+| --------------------------------------------- |
+| <span id="api-type-parameter-e-2"></span> `E` |
+
+**Parameters**
+
+| Parameter | Type |
+| --------- | ---- |
+| `error`   | `E`  |
+
+**Returns**
+
+[`Failure`](/api/reference/foldkit/QueryResult#api-failure)\<`E`\>
+
+---
+
+<span id="api-load"></span>
+
+### load()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function load(): Loading;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:146](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L146)
+
+Creates a loading result for a Model field. It does not open or restart the
+query subscription.
+
+**Returns**
+
+[`Loading`](/api/reference/foldkit/QueryResult#api-loading)
+
+---
+
+<span id="api-succeed"></span>
+
+### succeed()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function succeed<A>(value): Success<A>;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:154](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L154)
+
+Creates a success result that retains the supplied value unchanged.
+
+**Type Parameters**
+
+| Type Parameter                                |
+| --------------------------------------------- |
+| <span id="api-type-parameter-a-5"></span> `A` |
+
+**Parameters**
+
+| Parameter | Type |
+| --------- | ---- |
+| `value`   | `A`  |
+
+**Returns**
+
+[`Success`](/api/reference/foldkit/QueryResult#api-success)\<`A`\>
+
+---
+
+## Guards
+
+<span id="api-isfailure"></span>
+
+### isFailure()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isFailure<A, E>(self): self is Failure<E>;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:278](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L278)
+
+Narrows a query result to its failure variant.
+
+**Type Parameters**
+
+| Type Parameter                                |
+| --------------------------------------------- |
+| <span id="api-type-parameter-a-2"></span> `A` |
+| <span id="api-type-parameter-e-3"></span> `E` |
+
+**Parameters**
+
+| Parameter | Type                                                                            |
+| --------- | ------------------------------------------------------------------------------- |
+| `self`    | [`QueryResult`](/api/reference/foldkit/QueryResult#api-queryresult)\<`A`, `E`\> |
+
+**Returns**
+
+`self is Failure<E>`
+
+---
+
+<span id="api-isloading"></span>
+
+### isLoading()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isLoading<A, E>(self): self is Loading;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:262](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L262)
+
+Narrows a query result to its loading variant.
+
+**Type Parameters**
+
+| Type Parameter                                |
+| --------------------------------------------- |
+| <span id="api-type-parameter-a-3"></span> `A` |
+| <span id="api-type-parameter-e-4"></span> `E` |
+
+**Parameters**
+
+| Parameter | Type                                                                            |
+| --------- | ------------------------------------------------------------------------------- |
+| `self`    | [`QueryResult`](/api/reference/foldkit/QueryResult#api-queryresult)\<`A`, `E`\> |
+
+**Returns**
+
+`self is Loading`
+
+---
+
+<span id="api-issuccess"></span>
+
+### isSuccess()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isSuccess<A, E>(self): self is Success<A>;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:270](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L270)
+
+Narrows a query result to its success variant.
+
+**Type Parameters**
+
+| Type Parameter                                |
+| --------------------------------------------- |
+| <span id="api-type-parameter-a-4"></span> `A` |
+| <span id="api-type-parameter-e-5"></span> `E` |
+
+**Parameters**
+
+| Parameter | Type                                                                            |
+| --------- | ------------------------------------------------------------------------------- |
+| `self`    | [`QueryResult`](/api/reference/foldkit/QueryResult#api-queryresult)\<`A`, `E`\> |
+
+**Returns**
+
+`self is Success<A>`
+
+---
+
+## Models
+
+<span id="api-failure"></span>
+
+### Failure
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/foldkit/src/QueryResult.ts:61](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L61)
+
+The latest query error, which does not imply the subscription has ended.
+
+**Extends**
+
+- `Proto`
+
+**Type Parameters**
+
+| Type Parameter                              |
+| ------------------------------------------- |
+| <span id="api-type-parameter-e"></span> `E` |
+
+**Models**
+
+<span id="api-_tag"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "Failure";
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:67](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L67)
+
+Discriminant for a failed result.
+
+<span id="api-confectfoldkitqueryresult"></span>
+
+**~@confect/foldkit/QueryResult**
+
+```ts
+readonly "~@confect/foldkit/QueryResult": "~@confect/foldkit/QueryResult";
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:18](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L18)
+
+Brand shared by query results constructed or decoded by this module.
+
+**Inherited from**
+
+`Proto.~@confect/foldkit/QueryResult`
+
+<span id="api-error"></span>
+
+**error**
+
+```ts
+readonly error: E;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:73](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L73)
+
+Failure value stored by the application; a later success can replace it.
+
+---
+
+<span id="api-loading"></span>
+
+### Loading
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/foldkit/src/QueryResult.ts:26](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L26)
+
+A query awaiting its first result for the current arguments.
+
+**Extends**
+
+- `Proto`
+
+**Models**
+
+<span id="api-_tag-1"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "Loading";
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:32](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L32)
+
+Discriminant for a result waiting on an application-scheduled query.
+
+<span id="api-confectfoldkitqueryresult-1"></span>
+
+**~@confect/foldkit/QueryResult**
+
+```ts
+readonly "~@confect/foldkit/QueryResult": "~@confect/foldkit/QueryResult";
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:18](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L18)
+
+Brand shared by query results constructed or decoded by this module.
+
+**Inherited from**
+
+`Proto.~@confect/foldkit/QueryResult`
+
+---
+
+<span id="api-queryresult"></span>
+
+### QueryResult (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type QueryResult<A, E> = Loading | Success<A> | Failure<E>;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:89](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L89)
+
+The latest result of a reactive query in a Foldkit Model. Each success or
+failure replaces the previous result without an intermediate refreshing
+state. The Model's subscription dependencies, not this value, decide whether
+to listen.
+
+**Details**
+
+Results support piping, equality, and hashing. Equality compares the variant
+and delegates value or error comparison to Effect.
+
+**Type Parameters**
+
+| Type Parameter                                | Default type |
+| --------------------------------------------- | ------------ |
+| <span id="api-type-parameter-a-1"></span> `A` | -            |
+| <span id="api-type-parameter-e-1"></span> `E` | `never`      |
+
+---
+
+<span id="api-success"></span>
+
+### Success
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/foldkit/src/QueryResult.ts:40](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L40)
+
+The latest successful query result.
+
+**Extends**
+
+- `Proto`
+
+**Type Parameters**
+
+| Type Parameter                              |
+| ------------------------------------------- |
+| <span id="api-type-parameter-a"></span> `A` |
+
+**Models**
+
+<span id="api-_tag-2"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "Success";
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:46](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L46)
+
+Discriminant for a successful result.
+
+<span id="api-confectfoldkitqueryresult-2"></span>
+
+**~@confect/foldkit/QueryResult**
+
+```ts
+readonly "~@confect/foldkit/QueryResult": "~@confect/foldkit/QueryResult";
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:18](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L18)
+
+Brand shared by query results constructed or decoded by this module.
+
+**Inherited from**
+
+`Proto.~@confect/foldkit/QueryResult`
+
+<span id="api-value"></span>
+
+**value**
+
+```ts
+readonly value: A;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L53)
+
+Decoded value, or the value mapped into the Model by the application's
+handler.
+
+---
+
+## Pattern matching
+
+<span id="api-match"></span>
+
+### match
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const match: {
+  <A, E, X, Y, Z>(handlers): (self) => X | Y | Z;
+  <A, E, X, Y, Z>(self, handlers): X | Y | Z;
+};
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:294](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L294)
+
+Returns the result of the handler for the current variant. `onLoading` takes
+no arguments; `onSuccess` and `onFailure` receive the stored value and error
+respectively. Supports both `match(self, handlers)` and pipeable
+`match(handlers)(self)`.
+
+**Gotchas**
+
+All three handlers are required, even when the error type is `never`.
+Exceptions thrown by a handler propagate.
+
+**Call Signature**
+
+```ts
+<A, E, X, Y, Z>(handlers): (self) => X | Y | Z;
+```
+
+**Type Parameters**
+
+| Type Parameter                                    |
+| ------------------------------------------------- |
+| <span id="api-type-parameter-__typea"></span> `A` |
+| <span id="api-type-parameter-__typee"></span> `E` |
+| <span id="api-type-parameter-__typex"></span> `X` |
+| <span id="api-type-parameter-__typey"></span> `Y` |
+| <span id="api-type-parameter-__typez"></span> `Z` |
+
+**Parameters**
+
+| Parameter            | Type                                                                                        | Description                              |
+| -------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `handlers`           | \{ `onFailure`: (`error`) => `Z`; `onLoading`: () => `X`; `onSuccess`: (`value`) => `Y`; \} | -                                        |
+| `handlers.onFailure` | (`error`) => `Z`                                                                            | Handles Failure using its stored error.  |
+| `handlers.onLoading` | () => `X`                                                                                   | Handles Loading; no payload is supplied. |
+| `handlers.onSuccess` | (`value`) => `Y`                                                                            | Handles Success using its stored value.  |
+
+**Returns**
+
+(`self`) => `X` \| `Y` \| `Z`
+
+**Call Signature**
+
+```ts
+<A, E, X, Y, Z>(self, handlers): X | Y | Z;
+```
+
+**Type Parameters**
+
+| Type Parameter                                      |
+| --------------------------------------------------- |
+| <span id="api-type-parameter-__typea-1"></span> `A` |
+| <span id="api-type-parameter-__typee-1"></span> `E` |
+| <span id="api-type-parameter-__typex-1"></span> `X` |
+| <span id="api-type-parameter-__typey-1"></span> `Y` |
+| <span id="api-type-parameter-__typez-1"></span> `Z` |
+
+**Parameters**
+
+| Parameter            | Type                                                                                        | Description                              |
+| -------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `self`               | [`QueryResult`](/api/reference/foldkit/QueryResult#api-queryresult)\<`A`, `E`\>             | -                                        |
+| `handlers`           | \{ `onFailure`: (`error`) => `Z`; `onLoading`: () => `X`; `onSuccess`: (`value`) => `Y`; \} | -                                        |
+| `handlers.onFailure` | (`error`) => `Z`                                                                            | Handles Failure using its stored error.  |
+| `handlers.onLoading` | () => `X`                                                                                   | Handles Loading; no payload is supplied. |
+| `handlers.onSuccess` | (`value`) => `Y`                                                                            | Handles Success using its stored value.  |
+
+**Returns**
+
+`X` \| `Y` \| `Z`
+
+---
+
+## Schemas
+
+<span id="api-queryresult-1"></span>
+
+### QueryResult (function)
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+QueryResult: <A, AI, E, EI, RD, RE, ERD, ERE>(valueSchema, errorSchema) =>
+  decodeTo<
+    declare<QueryResult<A, E>, QueryResult<A, E>>,
+    TaggedUnion<{
+      Failure: TaggedStruct<
+        "Failure",
+        {
+          error: Codec<E, EI, ERD, ERE>;
+        }
+      >;
+      Loading: TaggedStruct<"Loading", {}>;
+      Success: TaggedStruct<
+        "Success",
+        {
+          value: Codec<A, AI, RD, RE>;
+        }
+      >;
+    }>,
+    never,
+    never
+  >;
+```
+
+Defined in: [packages/foldkit/src/QueryResult.ts:89](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/foldkit/src/QueryResult.ts#L89)
+
+Creates a codec for a query result stored in the Model. It encodes tagged
+records with the supplied payload codecs and restores piping, equality, and
+hashing when decoding.
+
+**Gotchas**
+
+The error codec defaults to `Schema.Never`. Supply an error codec if the
+Model stores failed results.
+
+**Example** (Initializing a Model field for a list of notes)
+
+```ts
+import * as QueryResult from "@confect/foldkit/QueryResult";
+import * as Schema from "effect/Schema";
+
+const Notes = QueryResult.QueryResult(
+  Schema.Array(Schema.String),
+  Schema.String,
+);
+export const initial: typeof Notes.Type = QueryResult.load();
+```
+
+**Type Parameters**
+
+| Type Parameter                                        | Default type |
+| ----------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-__typea-2"></span> `A`   | -            |
+| <span id="api-type-parameter-__typeai"></span> `AI`   | -            |
+| <span id="api-type-parameter-__typee-2"></span> `E`   | `never`      |
+| <span id="api-type-parameter-__typeei"></span> `EI`   | `never`      |
+| <span id="api-type-parameter-__typerd"></span> `RD`   | `never`      |
+| <span id="api-type-parameter-__typere"></span> `RE`   | `never`      |
+| <span id="api-type-parameter-__typeerd"></span> `ERD` | `never`      |
+| <span id="api-type-parameter-__typeere"></span> `ERE` | `never`      |
+
+**Parameters**
+
+| Parameter      | Type                               | Default value  | Description                                                       |
+| -------------- | ---------------------------------- | -------------- | ----------------------------------------------------------------- |
+| `valueSchema`  | `Codec`\<`A`, `AI`, `RD`, `RE`\>   | `undefined`    | Codec for Success.value, including its encoded form and services. |
+| `errorSchema?` | `Codec`\<`E`, `EI`, `ERD`, `ERE`\> | `Schema.Never` | Codec for Failure.error; omit when failures are not stored here.  |
+
+**Returns**
+
+`decodeTo`\<`declare`\<[`QueryResult`](/api/reference/foldkit/QueryResult#api-queryresult)\<`A`, `E`\>, [`QueryResult`](/api/reference/foldkit/QueryResult#api-queryresult)\<`A`, `E`\>\>, `TaggedUnion`\<\{
+`Failure`: `TaggedStruct`\<`"Failure"`, \{
+`error`: `Codec`\<`E`, `EI`, `ERD`, `ERE`\>;
+\}\>;
+`Loading`: `TaggedStruct`\<`"Loading"`, \{
+\}\>;
+`Success`: `TaggedStruct`\<`"Success"`, \{
+`value`: `Codec`\<`A`, `AI`, `RD`, `RE`\>;
+\}\>;
+\}\>, `never`, `never`\>
+
+A codec for Loading, Success and Failure records. Schema failures
+and service requirements follow the supplied codecs.
+
+---

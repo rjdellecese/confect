@@ -1,0 +1,129 @@
+---
+title: "CronJob"
+description: "API reference for @confect/server/CronJob."
+---
+
+Import path: `@confect/server/CronJob`.
+
+Job descriptions that pair a recurring schedule with a mutation or action and
+its arguments.
+
+## Constructors
+
+<span id="api-make"></span>
+
+### make()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function make<R>(identifier, schedule, ref, ...args): CronJob;
+```
+
+Defined in: [packages/server/src/CronJob.ts:90](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronJob.ts#L90)
+
+Creates a description of a recurring mutation or action without registering
+it or evaluating its argument schema.
+
+**Details**
+
+`CronJobs.add` encodes Confect function arguments and checks the schedule
+when you add the description to a collection.
+
+**Type Parameters**
+
+| Type Parameter                                                                     |
+| ---------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-r"></span> `R` _extends_ `AnyMutation` \| `AnyAction` |
+
+**Parameters**
+
+| Parameter    | Type                                                                                       | Description                                                                                                   |
+| ------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `identifier` | `string`                                                                                   | Unique name within the cron collection.                                                                       |
+| `schedule`   | \| `Duration` \| [`CronWindow`](/api/reference/server/CronWindow#api-cronwindow) \| `Cron` | UTC cron expression, positive interval in whole seconds, or recurring UTC hour window.                        |
+| `ref`        | `R`                                                                                        | Generated reference to a mutation or action; use an internal reference for jobs that need no public endpoint. |
+| ...`args`    | `OptionalArgs`\<`R`\>                                                                      | Decoded arguments. Omit this argument only for a reference with no argument keys.                             |
+
+**Returns**
+
+[`CronJob`](/api/reference/server/CronJob#api-cronjob)
+
+A job description ready to add to a cron collection.
+
+---
+
+## Models
+
+<span id="api-cronjob"></span>
+
+### CronJob
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/CronJob.ts:21](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronJob.ts#L21)
+
+Description of a recurring mutation or action, created by [make](/api/reference/server/CronJob#api-make). Add it
+to a `CronJobs` collection to register the schedule and arguments together.
+
+**Models**
+
+<span id="api-args"></span>
+
+**args**
+
+```ts
+readonly args: Record<string, unknown>;
+```
+
+Defined in: [packages/server/src/CronJob.ts:54](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronJob.ts#L54)
+
+Arguments in the function's decoded form. Adding the job to a collection
+encodes them for Convex.
+
+<span id="api-identifier"></span>
+
+**identifier**
+
+```ts
+readonly identifier: string;
+```
+
+Defined in: [packages/server/src/CronJob.ts:32](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronJob.ts#L32)
+
+Name that identifies this job within its cron collection.
+
+<span id="api-ref"></span>
+
+**ref**
+
+```ts
+readonly ref: AnyMutation | AnyAction;
+```
+
+Defined in: [packages/server/src/CronJob.ts:46](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronJob.ts#L46)
+
+Reference to the mutation or action to invoke. Use an internal reference
+when the function should not be callable by clients.
+
+<span id="api-schedule"></span>
+
+**schedule**
+
+```ts
+readonly schedule:
+  | Duration
+  | CronWindow
+  | Cron;
+```
+
+Defined in: [packages/server/src/CronJob.ts:39](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronJob.ts#L39)
+
+UTC cron expression, fixed interval, or recurring window in which Convex
+chooses the minute.
+
+---

@@ -1,0 +1,426 @@
+---
+title: "Document"
+description: "API reference for @confect/server/Document."
+---
+
+Import path: `@confect/server/Document`.
+
+Decoded document types and errors that identify failures to encode or decode
+database documents.
+
+## Errors
+
+<span id="api-documentdecodeerror"></span>
+
+### DocumentDecodeError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/Document.ts:146](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L146)
+
+Typed failure from reading a stored document that its table's `Doc` codec
+cannot decode. It identifies the table and document ID and carries the schema
+diagnostic as text rather than the original document or `SchemaError`.
+
+**Extends**
+
+- \{
+  `_tag`: `"DocumentDecodeError"`;
+  `id`: `string`;
+  `parseError`: `string`;
+  `tableName`: `string`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new DocumentDecodeError(...args): DocumentDecodeError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"DocumentDecodeError"`; `id`: `string`; `parseError`: `string`; `tableName`: `string`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentDecodeError>()( "DocumentDecodeError", { /** * Name of the table whose document codec rejected the stored value. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the stored document. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).constructor``
+
+**Getters**
+
+<span id="api-id"></span>
+
+**id**
+
+```ts
+readonly id: string = Schema.String;
+```
+
+Defined in: [packages/server/src/Document.ts:160](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L160)
+
+`_id` copied from the stored document.
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentDecodeError>()( "DocumentDecodeError", { /** * Name of the table whose document codec rejected the stored value. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the stored document. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).id``
+
+<span id="api-parseerror"></span>
+
+**parseError**
+
+```ts
+readonly parseError: string = Schema.String;
+```
+
+Defined in: [packages/server/src/Document.ts:166](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L166)
+
+Diagnostic message from the underlying schema error.
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentDecodeError>()( "DocumentDecodeError", { /** * Name of the table whose document codec rejected the stored value. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the stored document. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).parseError``
+
+<span id="api-tablename"></span>
+
+**tableName**
+
+```ts
+readonly tableName: string = Schema.String;
+```
+
+Defined in: [packages/server/src/Document.ts:154](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L154)
+
+Name of the table whose document codec rejected the stored value.
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentDecodeError>()( "DocumentDecodeError", { /** * Name of the table whose document codec rejected the stored value. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the stored document. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).tableName``
+
+<span id="api-message"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/Document.ts:195](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L195)
+
+Returns the table, document ID, and decoding diagnostic in one message.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+``Schema.TaggedError<DocumentDecodeError>()( "DocumentDecodeError", { /** * Name of the table whose document codec rejected the stored value. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the stored document. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).message``
+
+**Guards**
+
+See [DocumentDecodeError.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectserverdocumentdocumentdecodeerror"></span>
+
+**~@confect/server/Document/DocumentDecodeError**
+
+```ts
+readonly "~@confect/server/Document/DocumentDecodeError": "~@confect/server/Document/DocumentDecodeError" = DocumentDecodeErrorTypeId;
+```
+
+Defined in: [packages/server/src/Document.ts:174](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L174)
+
+Marks this value as a document decoding error for runtime guards.
+
+---
+
+<span id="api-documentencodeerror"></span>
+
+### DocumentEncodeError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/Document.ts:220](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L220)
+
+Typed failure declared by writes when decoded user fields cannot be encoded
+by the table's `Fields` codec. `parseError` contains the schema diagnostic as
+text.
+
+**Gotchas**
+
+The error requires the input's `_id`. If encoding an insert or replacement
+without `_id` fails, the effect dies while constructing this error instead of
+returning it as a typed failure.
+
+**Extends**
+
+- \{
+  `_tag`: `"DocumentEncodeError"`;
+  `id`: `string`;
+  `parseError`: `string`;
+  `tableName`: `string`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new DocumentEncodeError(...args): DocumentEncodeError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                           |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"DocumentEncodeError"`; `id`: `string`; `parseError`: `string`; `tableName`: `string`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`DocumentEncodeError`](/api/reference/server/Document#api-documentencodeerror)
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentEncodeError>()( "DocumentEncodeError", { /** * Name of the table whose field codec rejected the decoded input. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the input; required when constructing this error. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).constructor``
+
+**Getters**
+
+<span id="api-id-1"></span>
+
+**id**
+
+```ts
+readonly id: string = Schema.String;
+```
+
+Defined in: [packages/server/src/Document.ts:234](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L234)
+
+`_id` copied from the input; required when constructing this error.
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentEncodeError>()( "DocumentEncodeError", { /** * Name of the table whose field codec rejected the decoded input. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the input; required when constructing this error. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).id``
+
+<span id="api-parseerror-1"></span>
+
+**parseError**
+
+```ts
+readonly parseError: string = Schema.String;
+```
+
+Defined in: [packages/server/src/Document.ts:240](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L240)
+
+Diagnostic message from the underlying schema error.
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentEncodeError>()( "DocumentEncodeError", { /** * Name of the table whose field codec rejected the decoded input. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the input; required when constructing this error. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).parseError``
+
+<span id="api-tablename-1"></span>
+
+**tableName**
+
+```ts
+readonly tableName: string = Schema.String;
+```
+
+Defined in: [packages/server/src/Document.ts:228](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L228)
+
+Name of the table whose field codec rejected the decoded input.
+
+**Inherited from**
+
+``Schema.TaggedError<DocumentEncodeError>()( "DocumentEncodeError", { /** * Name of the table whose field codec rejected the decoded input. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the input; required when constructing this error. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).tableName``
+
+<span id="api-message-1"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/Document.ts:269](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L269)
+
+Returns the table, input ID, and encoding diagnostic in one message.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+``Schema.TaggedError<DocumentEncodeError>()( "DocumentEncodeError", { /** * Name of the table whose field codec rejected the decoded input. * * @category Getters */ tableName: Schema.String, /** * `_id` copied from the input; required when constructing this error. * * @category Getters */ id: Schema.String, /** * Diagnostic message from the underlying schema error. * * @category Getters */ parseError: Schema.String, }, ).message``
+
+**Guards**
+
+See [DocumentEncodeError.is](#api-is-1).
+
+**Type IDs**
+
+<span id="api-confectserverdocumentdocumentencodeerror"></span>
+
+**~@confect/server/Document/DocumentEncodeError**
+
+```ts
+readonly "~@confect/server/Document/DocumentEncodeError": "~@confect/server/Document/DocumentEncodeError" = DocumentEncodeErrorTypeId;
+```
+
+Defined in: [packages/server/src/Document.ts:248](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L248)
+
+Marks this value as a document encoding error for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### DocumentDecodeError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is DocumentDecodeError;
+```
+
+Defined in: [packages/server/src/Document.ts:186](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L186)
+
+Returns `true` when the value is a `DocumentDecodeError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is DocumentDecodeError`
+
+---
+
+<span id="api-is-1"></span>
+
+### DocumentEncodeError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is DocumentEncodeError;
+```
+
+Defined in: [packages/server/src/Document.ts:260](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L260)
+
+Returns `true` when the value is a `DocumentEncodeError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is DocumentEncodeError`
+
+---
+
+## Models
+
+<span id="api-document"></span>
+
+### Document
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Document<DatabaseSchema_, TableName> = DataModel.DocumentWithName<
+  DataModel.FromDatabaseSchema<DatabaseSchema_>,
+  TableName
+>;
+```
+
+Defined in: [packages/server/src/Document.ts:22](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L22)
+
+Decoded document type for one application table, including `_id` and
+`_creationTime`. Use the generated named types from `confect/_generated/docs`
+when available, or select a table in an annotation such as `Document<typeof
+schema, "notes">`.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps`        |
+| <span id="api-type-parameter-tablename"></span> `TableName` _extends_ `DatabaseSchema.TableNames`\<`DatabaseSchema_`\> |
+
+---
+
+## Utility types
+
+<span id="api-withoutsystemfields"></span>
+
+### WithoutSystemFields
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type WithoutSystemFields<Doc> = Doc extends unknown
+  ? Omit<Doc, "_creationTime" | "_id">
+  : never;
+```
+
+Defined in: [packages/server/src/Document.ts:37](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Document.ts#L37)
+
+Decoded user fields for an insert or a full replacement. This type omits
+`_id` and `_creationTime` from each union member and preserves the
+optionality of all other fields.
+
+**Type Parameters**
+
+| Type Parameter                                  |
+| ----------------------------------------------- |
+| <span id="api-type-parameter-doc"></span> `Doc` |
+
+---

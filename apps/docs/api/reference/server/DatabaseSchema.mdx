@@ -1,0 +1,103 @@
+---
+title: "DatabaseSchema"
+description: "API reference for @confect/server/DatabaseSchema."
+---
+
+Import path: `@confect/server/DatabaseSchema`.
+
+Database schema and access to its full registry of application table handles.
+
+## Getters
+
+<span id="api-tables"></span>
+
+### tables()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function tables<DatabaseSchema_>(
+  self,
+): DatabaseSchema_["~@confect/server/DatabaseSchema"];
+```
+
+Defined in: [packages/server/src/DatabaseSchema.ts:95](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseSchema.ts#L95)
+
+Returns the registry's bound application tables by name without evaluating
+their codecs.
+
+**When to use**
+
+Use when inspecting the handles for all application tables. For a list of
+names alone, default-import `_generated/tableNames` to avoid loading the
+table modules.
+
+**Type Parameters**
+
+| Type Parameter                                                                                   |
+| ------------------------------------------------------------------------------------------------ |
+| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `AnyWithProps` |
+
+**Parameters**
+
+| Parameter | Type              | Description                                        |
+| --------- | ----------------- | -------------------------------------------------- |
+| `self`    | `DatabaseSchema_` | The application registry from `_generated/schema`. |
+
+**Returns**
+
+`DatabaseSchema_`\[`"~@confect/server/DatabaseSchema"`\]
+
+A readonly record keyed by application table name. The system tables
+are not part of this record.
+
+---
+
+## Models
+
+<span id="api-databaseschema"></span>
+
+### DatabaseSchema
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/DatabaseSchema.ts:45](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseSchema.ts#L45)
+
+Registry of bound application tables, default-exported from
+`_generated/schema`. Assembling it does not evaluate table codecs or
+construct Convex deployment validators.
+
+For an application-wide annotation, use `typeof schema` with a type-only
+default import from `confect/_generated/schema`. Use an explicit table record
+when describing a subset.
+
+**Gotchas**
+
+A value import loads every application table module. Use a type-only import
+for a model annotation and import individual handles from
+`_generated/tables/<name>` in handlers. `_generated/convexSchema` supplies
+the separate Convex schema for deployment and test setup.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                             | Default type                              |
+| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| <span id="api-type-parameter-tables_"></span> `Tables_` _extends_ `Readonly`\<`Record`\<`string`, `Table.AnyWithProps`\>\> | `Record`\<`never`, `Table.AnyWithProps`\> |
+
+**Properties**
+
+<span id="api-confectserverdatabaseschema"></span>
+
+**~@confect/server/DatabaseSchema**
+
+```ts
+readonly "~@confect/server/DatabaseSchema": Readonly<Tables_>;
+```
+
+Defined in: [packages/server/src/DatabaseSchema.ts:51](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseSchema.ts#L51)
+
+---

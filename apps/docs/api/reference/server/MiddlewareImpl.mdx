@@ -1,0 +1,341 @@
+---
+title: "MiddlewareImpl"
+description: "API reference for @confect/server/MiddlewareImpl."
+---
+
+Import path: `@confect/server/MiddlewareImpl`.
+
+Layers that implement declared middleware with a shared wrapper or a wrapper
+for each function type.
+
+## Layers
+
+<span id="api-make"></span>
+
+### Builders.make
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly make: <MiddlewareSpec_>(middlewareSpec, impl) => Layer<MiddlewareImpl<Key<MiddlewareSpec_>>>;
+```
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:207](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L207)
+
+Creates a middleware layer that uses the same wrapper for every function
+type declared in the spec.
+
+**Details**
+
+A shared wrapper can use services common to all of those function types,
+plus requirements declared by the spec and provided by earlier middleware.
+
+**Type Parameters**
+
+| Type Parameter                                  |
+| ----------------------------------------------- |
+| `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
+
+**Parameters**
+
+| Parameter        | Type                                                                                                                                                                                                                                                                                          | Description                                                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `middlewareSpec` | `MiddlewareSpec_`                                                                                                                                                                                                                                                                             | Middleware declaration to implement.                                                                                                                                                     |
+| `impl`           | [`MiddlewareImpl`](/api/reference/core/MiddlewareSpec#api-middlewareimpl)\<`Provides`\<`MiddlewareSpec_`\>, `Error`\<`MiddlewareSpec_`\>, \| `CommonServices`\<`DatabaseSchema_`, `FunctionTypes`\<`MiddlewareSpec_`\>\> \| `Requires`\<`MiddlewareSpec_`\>, `Options`\<`MiddlewareSpec_`\>\> | Function that wraps the downstream Effect. It receives invocation metadata and, if declared, the attachment options. It may provide the spec's service and fail with its declared error. |
+
+**Returns**
+
+`Layer`\<[`MiddlewareImpl`](/api/reference/server/MiddlewareImpl#api-middlewareimpl)\<`Key`\<`MiddlewareSpec_`\>\>\>
+
+A layer to provide to each group that uses the middleware.
+
+**See**
+
+`MiddlewareImpl.makeByFunctionType` for wrappers that need services specific to one function type.
+
+---
+
+<span id="api-makebyfunctiontype"></span>
+
+### Builders.makeByFunctionType
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly makeByFunctionType: <MiddlewareSpec_>(middlewareSpec, impls) => Layer<MiddlewareImpl<Key<MiddlewareSpec_>>>;
+```
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:239](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L239)
+
+Creates a middleware layer from a separate wrapper for each function type
+declared in the spec.
+
+**When to use**
+
+Use when the wrapper needs different services in different runtimes, such
+as a database reader in a query and a query runner in an action.
+
+**Type Parameters**
+
+| Type Parameter                                  |
+| ----------------------------------------------- |
+| `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
+
+**Parameters**
+
+| Parameter        | Type                                                                                                                                                                                                                                                | Description                                                                                                                             |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `middlewareSpec` | `MiddlewareSpec_`                                                                                                                                                                                                                                   | Middleware declaration to implement.                                                                                                    |
+| `impls`          | \{ readonly \[FunctionType\_ in FunctionType\]: MiddlewareImpl\<Provides\<MiddlewareSpec\_\>, Error\<MiddlewareSpec\_\>, FunctionTypeServices\<DatabaseSchema\_, FunctionType\_\> \| Requires\<MiddlewareSpec\_\>, Options\<MiddlewareSpec\_\>\> \} | One wrapper per declared function type, each receiving the downstream Effect, invocation metadata, and any declared attachment options. |
+
+**Returns**
+
+`Layer`\<[`MiddlewareImpl`](/api/reference/server/MiddlewareImpl#api-middlewareimpl)\<`Key`\<`MiddlewareSpec_`\>\>\>
+
+A layer to provide to each group that uses the middleware.
+
+---
+
+<span id="api-provides"></span>
+
+### Builders.provides
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly provides: <MiddlewareSpec_, Shape>(middlewareSpec, tag, effect) => Layer<MiddlewareImpl<Key<MiddlewareSpec_>>>;
+```
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:273](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L273)
+
+Creates a middleware layer that runs an Effect at invocation time and
+provides its result as a service to the downstream handler.
+
+**Type Parameters**
+
+| Type Parameter                                  |
+| ----------------------------------------------- |
+| `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
+| `Shape`                                         |
+
+**Parameters**
+
+| Parameter        | Type                                                                                                                                                                 | Description                                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `middlewareSpec` | `MiddlewareSpec_`                                                                                                                                                    | Middleware declaration to implement.                                                                                                      |
+| `tag`            | `Key`\<`Provides`\<`MiddlewareSpec_`\>, `Shape`\>                                                                                                                    | Service tag for the spec's declared service.                                                                                              |
+| `effect`         | `Effect`\<`Shape`, `Error`\<`MiddlewareSpec_`\>, \| `CommonServices`\<`DatabaseSchema_`, `FunctionTypes`\<`MiddlewareSpec_`\>\> \| `Requires`\<`MiddlewareSpec_`\>\> | Effect that computes the service using dependencies available to a shared wrapper. Its failures must fit the middleware's declared error. |
+
+**Returns**
+
+`Layer`\<[`MiddlewareImpl`](/api/reference/server/MiddlewareImpl#api-middlewareimpl)\<`Key`\<`MiddlewareSpec_`\>\>\>
+
+An implementation layer to provide to each group that uses the
+middleware.
+
+**See**
+
+`MiddlewareImpl.make` when computing the service requires attachment options or invocation metadata.
+
+---
+
+<span id="api-make-1"></span>
+
+### make
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+make: <MiddlewareSpec_>(middlewareSpec, impl) =>
+  Layer<MiddlewareImpl<Key<MiddlewareSpec_>>>;
+```
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:346](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L346)
+
+Creates a middleware layer with one wrapper shared across the spec's
+function types, without specializing its database services. Import
+`MiddlewareImpl` from `_generated/server` for the application-typed `make`
+method.
+
+**Type Parameters**
+
+| Type Parameter                                                                                              |
+| ----------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-__typemiddlewarespec_"></span> `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
+
+**Parameters**
+
+| Parameter        | Type                                                                                                                                                                                                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `middlewareSpec` | `MiddlewareSpec_`                                                                                                                                                                                                                                                                          |
+| `impl`           | [`MiddlewareImpl`](/api/reference/core/MiddlewareSpec#api-middlewareimpl)\<`Provides`\<`MiddlewareSpec_`\>, `Error`\<`MiddlewareSpec_`\>, \| `CommonServices`\<`AnyWithProps`, `FunctionTypes`\<`MiddlewareSpec_`\>\> \| `Requires`\<`MiddlewareSpec_`\>, `Options`\<`MiddlewareSpec_`\>\> |
+
+**Returns**
+
+`Layer`\<[`MiddlewareImpl`](/api/reference/server/MiddlewareImpl#api-middlewareimpl)\<`Key`\<`MiddlewareSpec_`\>\>\>
+
+---
+
+<span id="api-makebyfunctiontype-1"></span>
+
+### makeByFunctionType
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+makeByFunctionType: <MiddlewareSpec_>(middlewareSpec, impls) =>
+  Layer<MiddlewareImpl<Key<MiddlewareSpec_>>>;
+```
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:355](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L355)
+
+Creates a middleware layer with one wrapper per declared function type,
+without specializing its database services. The generated `MiddlewareImpl`
+exposes `MiddlewareImpl.makeByFunctionType` with application-typed
+services.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-__typemiddlewarespec_-1"></span> `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
+
+**Parameters**
+
+| Parameter        | Type                                                                                                                                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `middlewareSpec` | `MiddlewareSpec_`                                                                                                                                                                                                                               |
+| `impls`          | \{ readonly \[FunctionType\_ in FunctionType\]: MiddlewareImpl\<Provides\<MiddlewareSpec\_\>, Error\<MiddlewareSpec\_\>, FunctionTypeServices\<AnyWithProps, FunctionType\_\> \| Requires\<MiddlewareSpec\_\>, Options\<MiddlewareSpec\_\>\> \} |
+
+**Returns**
+
+`Layer`\<[`MiddlewareImpl`](/api/reference/server/MiddlewareImpl#api-middlewareimpl)\<`Key`\<`MiddlewareSpec_`\>\>\>
+
+---
+
+<span id="api-provides-1"></span>
+
+### provides
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+provides: <MiddlewareSpec_, Shape>(middlewareSpec, tag, effect) =>
+  Layer<MiddlewareImpl<Key<MiddlewareSpec_>>>;
+```
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:363](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L363)
+
+Creates a middleware layer that supplies a service to the downstream
+handler without specializing database services. The generated
+`MiddlewareImpl` exposes `provides` with application-typed services.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                |
+| ------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-__typemiddlewarespec_-2"></span> `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
+| <span id="api-type-parameter-__typeshape"></span> `Shape`                                                     |
+
+**Parameters**
+
+| Parameter        | Type                                                                                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `middlewareSpec` | `MiddlewareSpec_`                                                                                                                                                 |
+| `tag`            | `Key`\<`Provides`\<`MiddlewareSpec_`\>, `Shape`\>                                                                                                                 |
+| `effect`         | `Effect`\<`Shape`, `Error`\<`MiddlewareSpec_`\>, \| `CommonServices`\<`AnyWithProps`, `FunctionTypes`\<`MiddlewareSpec_`\>\> \| `Requires`\<`MiddlewareSpec_`\>\> |
+
+**Returns**
+
+`Layer`\<[`MiddlewareImpl`](/api/reference/server/MiddlewareImpl#api-middlewareimpl)\<`Key`\<`MiddlewareSpec_`\>\>\>
+
+---
+
+## Models
+
+<span id="api-builders"></span>
+
+### Builders
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:186](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L186)
+
+Application-typed middleware builders exported as `MiddlewareImpl` by
+`_generated/server`. They type each wrapper's database services against the
+application's schema.
+
+**Remarks**
+
+Codegen support: this interface names the generated builder shape; do not
+import it directly. Import `MiddlewareImpl` from
+`confect/_generated/server` for `make`, `makeByFunctionType`, and
+`provides`. For the builder's type, use `typeof MiddlewareImpl`.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
+
+**Layers**
+
+See [Builders.make](#api-make).
+
+See [Builders.makeByFunctionType](#api-makebyfunctiontype).
+
+See [Builders.provides](#api-provides).
+
+---
+
+## Services
+
+<span id="api-middlewareimpl"></span>
+
+### MiddlewareImpl
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:38](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L38)
+
+Service that marks a middleware spec as implemented. A group needs an
+implementation for each middleware attached to the group or to any of its
+functions before `GroupImpl.finalize` accepts the layer.
+
+**Type Parameters**
+
+| Type Parameter                                                                         |
+| -------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-middlewarekey"></span> `MiddlewareKey` _extends_ `string` |
+
+**Models**
+
+<span id="api-middlewarekey"></span>
+
+**middlewareKey**
+
+```ts
+readonly middlewareKey: MiddlewareKey;
+```
+
+Defined in: [packages/server/src/MiddlewareImpl.ts:44](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MiddlewareImpl.ts#L44)
+
+Key of the middleware spec implemented by this layer.
+
+---

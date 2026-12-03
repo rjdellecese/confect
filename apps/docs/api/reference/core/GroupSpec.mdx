@@ -1,0 +1,356 @@
+---
+title: "GroupSpec"
+description: "API reference for @confect/core/GroupSpec."
+---
+
+Import path: `@confect/core/GroupSpec`.
+
+Immutable groups of function declarations that share a runtime and group-wide
+middleware.
+
+## Combinators
+
+<span id="api-addfunction"></span>
+
+### GroupSpec.addFunction()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+addFunction<Function>(function_): GroupSpec<Runtime, Name_, Functions_ | Function, Groups_, MiddlewareSpecs_>;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:135](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L135)
+
+Adds a function to the group without changing the original group. The
+function must use the same runtime and have a kind covered by every group
+middleware. Plain Convex functions cannot use Confect middleware.
+
+**Type Parameters**
+
+| Type Parameter                                                                                    |
+| ------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-function"></span> `Function` _extends_ `AnyWithRuntime`\<`Runtime`\> |
+
+**Parameters**
+
+| Parameter   | Type                                              | Description                      |
+| ----------- | ------------------------------------------------- | -------------------------------- |
+| `function_` | `AddedFunction`\<`Function`, `MiddlewareSpecs_`\> | The function declaration to add. |
+
+**Returns**
+
+[`GroupSpec`](/api/reference/core/GroupSpec#api-groupspec)\<`Runtime`, `Name_`, `Functions_` \| `Function`, `Groups_`, `MiddlewareSpecs_`\>
+
+A new group with the function; this group is unchanged.
+
+**Throws**
+
+If an optionless middleware key is attached to both the group and
+function.
+
+---
+
+<span id="api-middleware"></span>
+
+### GroupSpec.middleware()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+middleware<MiddlewareSpec_>(middlewareSpec, ...options): GroupSpec<Runtime, Name_, Functions_, Groups_, MiddlewareSpecs_ | MiddlewareSpec_>;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:163](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L163)
+
+Attaches middleware to this group's functions, not its child groups. Group
+middleware runs in attachment order before function-level middleware. If a
+group attachment requires a service, attach its provider earlier in the
+group chain.
+
+**Type Parameters**
+
+| Type Parameter                                                                                        |
+| ----------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-middlewarespec_"></span> `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
+
+**Parameters**
+
+| Parameter        | Type                                                                                        | Description                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `middlewareSpec` | `MiddlewareSpec_` & `ValidateAttach`\<`MiddlewareSpec_`, `Functions_`, `MiddlewareSpecs_`\> | A policy covering all function kinds in the group.                         |
+| ...`options`     | `Args`\<`NoInfer`\<`MiddlewareSpec_`\>\>                                                    | Its options schema's decoded value, required only when that schema exists. |
+
+**Returns**
+
+[`GroupSpec`](/api/reference/core/GroupSpec#api-groupspec)\<`Runtime`, `Name_`, `Functions_`, `Groups_`, `MiddlewareSpecs_` \| `MiddlewareSpec_`\>
+
+A new group with the attachment; this group is unchanged.
+
+**Throws**
+
+For duplicate optionless keys within the group or across the
+group/function boundary. Options are checked without coercion during
+codegen and registration; equivalent repeated options are rejected then.
+
+---
+
+## Constructors
+
+<span id="api-make"></span>
+
+### make()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function make(options?): GroupSpec<"Convex", "">;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:484](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L484)
+
+Creates an empty group for queries, mutations, and actions in the Convex
+runtime. Default-export the completed builder from a `*.spec.ts` module.
+
+**Gotchas**
+
+With experimental context reuse enabled, the same V8 context may serve
+different users. Never retain request-specific data in module state. The name
+`experimental_reuseContext` is reserved for the generated flag in an opted-in
+group.
+
+**Example** (Grouping a public query in a spec module)
+
+```ts
+import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+
+export default GroupSpec.make().addFunction(
+  FunctionSpec.publicQuery({
+    name: "count",
+    returns: () => Schema.Number,
+  }),
+);
+```
+
+**Parameters**
+
+| Parameter                            | Type                                           | Description                                                                                                                                  |
+| ------------------------------------ | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options?`                           | \{ `experimental_reuseContext?`: `boolean`; \} | Optional group configuration.                                                                                                                |
+| `options.experimental_reuseContext?` | `boolean`                                      | Enables experimental V8 context reuse for this group's queries and mutations. Defaults to false and does not affect actions or child groups. |
+
+**Returns**
+
+[`GroupSpec`](/api/reference/core/GroupSpec#api-groupspec)\<`"Convex"`, `""`\>
+
+A new unnamed group; codegen assigns the module's name.
+
+**See**
+
+[makeNode](/api/reference/core/GroupSpec#api-makenode) for a group of Node.js actions.
+
+---
+
+<span id="api-makenode"></span>
+
+### makeNode()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function makeNode(): GroupSpec<"Node", "">;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:508](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L508)
+
+Creates an empty group for Node.js actions. Add `publicNodeAction`,
+`internalNodeAction`, or their plain Convex counterparts and default-export
+the result from a Node spec module. Node groups do not support context
+reuse.
+
+**Returns**
+
+[`GroupSpec`](/api/reference/core/GroupSpec#api-groupspec)\<`"Node"`, `""`\>
+
+A new unnamed Node group; codegen assigns the module's name.
+
+**See**
+
+[make](/api/reference/core/GroupSpec#api-make) for a Convex-runtime group.
+
+---
+
+## Models
+
+<span id="api-groupspec"></span>
+
+### GroupSpec
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/GroupSpec.ts:40](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L40)
+
+An immutable group of function declarations sharing one runtime. Build a
+Convex group with [make](/api/reference/core/GroupSpec#api-make) or a Node.js action group with
+[makeNode](/api/reference/core/GroupSpec#api-makenode), then default-export it from a spec module.
+
+**Details**
+
+Codegen assigns the group a filename-derived name and assembles child groups
+without evaluating schema factories. Each child keeps its own runtime and
+middleware; the parent's middleware covers only its own functions.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                         | Default type |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-runtime"></span> `Runtime` _extends_ `RuntimeAndFunctionType.Runtime`                     | -            |
+| <span id="api-type-parameter-name_"></span> `Name_` _extends_ `string`                                                 | -            |
+| <span id="api-type-parameter-functions_"></span> `Functions_` _extends_ `FunctionSpec.AnyWithRuntime`\<`Runtime`\>     | `never`      |
+| <span id="api-type-parameter-groups_"></span> `Groups_` _extends_ `AnyWithProps`                                       | `never`      |
+| <span id="api-type-parameter-middlewarespecs_"></span> `MiddlewareSpecs_` _extends_ `MiddlewareSpec.AnyMiddlewareSpec` | `never`      |
+
+**Combinators**
+
+See [GroupSpec.addFunction](#api-addfunction).
+
+See [GroupSpec.middleware](#api-middleware).
+
+**Middleware**
+
+<span id="api-middlewareattachments"></span>
+
+**middlewareAttachments**
+
+```ts
+readonly middlewareAttachments: readonly MiddlewareAttachment<MiddlewareSpecs_>[];
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:105](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L105)
+
+Group-level middleware declarations paired with their attachment options.
+
+<span id="api-middlewarespecs"></span>
+
+**middlewareSpecs**
+
+```ts
+readonly middlewareSpecs: readonly MiddlewareSpecs_[];
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:99](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L99)
+
+Group-level middleware declarations in attachment order.
+
+**Models**
+
+<span id="api-confectcoregroupspec"></span>
+
+**~@confect/core/GroupSpec**
+
+```ts
+readonly "~@confect/core/GroupSpec": "~@confect/core/GroupSpec";
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:56](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L56)
+
+Identifies a Confect group declaration.
+
+<span id="api-functions"></span>
+
+**~Functions**
+
+```ts
+readonly "~Functions": Functions_;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:113](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L113)
+
+The union of this group's function types; not a runtime property.
+
+<span id="api-groups"></span>
+
+**~Groups**
+
+```ts
+readonly "~Groups": Groups_;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:119](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L119)
+
+The union of child-group types; not a runtime property.
+
+<span id="api-functions-1"></span>
+
+**functions**
+
+```ts
+readonly functions: { [FunctionName in string]: Extract<Functions_, { name: FunctionName }> };
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:80](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L80)
+
+This group's own function declarations, keyed by local function name.
+
+<span id="api-groups-1"></span>
+
+**groups**
+
+```ts
+readonly groups: { [GroupName in string]: Extract<Groups_, { name: GroupName }> };
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:91](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L91)
+
+Codegen-assembled child groups; each child may use a different runtime.
+
+<span id="api-name"></span>
+
+**name**
+
+```ts
+readonly name: Name_;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:74](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L74)
+
+The codegen-assigned group segment; empty on a newly created group.
+
+<span id="api-runtime"></span>
+
+**runtime**
+
+```ts
+readonly runtime: Runtime;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:62](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L62)
+
+The runtime required by this group's own functions.
+
+**Options**
+
+<span id="api-experimental_reusecontext"></span>
+
+**experimental_reuseContext**
+
+```ts
+readonly experimental_reuseContext: boolean;
+```
+
+Defined in: [packages/core/src/GroupSpec.ts:68](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/GroupSpec.ts#L68)
+
+Whether this group's Convex queries and mutations opt into context reuse.
+
+---

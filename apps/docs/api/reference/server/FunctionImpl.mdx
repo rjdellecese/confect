@@ -1,0 +1,169 @@
+---
+title: "FunctionImpl"
+description: "API reference for @confect/server/FunctionImpl."
+---
+
+Import path: `@confect/server/FunctionImpl`.
+
+Layers that implement individual group functions. Use the builder from
+`_generated/server` to type handlers against the application schema.
+
+## Layers
+
+<span id="api-make"></span>
+
+### Builder.make
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly make: <Group, Name_>(group, name, handler) => Layer<FunctionImpl<Name_>>;
+```
+
+Defined in: [packages/server/src/FunctionImpl.ts:68](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/FunctionImpl.ts#L68)
+
+Creates an implementation layer for one named function in a group spec.
+
+**Details**
+
+A Confect handler accepts decoded arguments and returns an Effect with the
+spec's declared result and error types. It can use the services available
+in its runtime and those provided by middleware attached to the group or
+function.
+
+**Type Parameters**
+
+| Type Parameter                   |
+| -------------------------------- |
+| `Group` _extends_ `AnyWithProps` |
+| `Name_` _extends_ `string`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                                                                                         | Description                                                                                           |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `group`   | `Group`                                                                                                                                                                                                                                      | Group declaration from the sibling `.spec.ts` module.                                                 |
+| `name`    | `Name_`                                                                                                                                                                                                                                      | Name of the function to implement within the group.                                                   |
+| `handler` | `Handler`\<`DatabaseSchema_`, `Extract`\<`Functions`\<`Group`\>, \{ `name`: `Name_`; \}\>, \| `Provides`\<`MiddlewareSpecs`\<`Group`\>\> \| `Provides`\<`MiddlewareSpecs`\<`Extract`\<`Functions`\<`Group`\>, \{ `name`: `Name_`; \}\>\>\>\> | Effect handler for a Confect function, or the native registered function for a plain Convex function. |
+
+**Returns**
+
+`Layer`\<[`FunctionImpl`](/api/reference/server/FunctionImpl#api-functionimpl)\<`Name_`\>\>
+
+A layer to provide to `GroupImpl.make(group)` before finalization.
+
+---
+
+<span id="api-make-1"></span>
+
+### make
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+make: <Group, Name_>(group, name, handler) => Layer<FunctionImpl<Name_>>;
+```
+
+Defined in: [packages/server/src/FunctionImpl.ts:133](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/FunctionImpl.ts#L133)
+
+Creates a function implementation layer without specializing its database
+services to an application schema. Import `FunctionImpl` from
+`_generated/server` to use its schema-typed `FunctionImpl.make` method with
+the same arguments.
+
+**Type Parameters**
+
+| Type Parameter                                                                     |
+| ---------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-__typegroup"></span> `Group` _extends_ `AnyWithProps` |
+| <span id="api-type-parameter-__typename_"></span> `Name_` _extends_ `string`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                                                                                      |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `group`   | `Group`                                                                                                                                                                                                                                   |
+| `name`    | `Name_`                                                                                                                                                                                                                                   |
+| `handler` | `Handler`\<`AnyWithProps`, `Extract`\<`Functions`\<`Group`\>, \{ `name`: `Name_`; \}\>, \| `Provides`\<`MiddlewareSpecs`\<`Group`\>\> \| `Provides`\<`MiddlewareSpecs`\<`Extract`\<`Functions`\<`Group`\>, \{ `name`: `Name_`; \}\>\>\>\> |
+
+**Returns**
+
+`Layer`\<[`FunctionImpl`](/api/reference/server/FunctionImpl#api-functionimpl)\<`Name_`\>\>
+
+---
+
+## Models
+
+<span id="api-builder"></span>
+
+### Builder
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/FunctionImpl.ts:48](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/FunctionImpl.ts#L48)
+
+Application-typed function builder exported as `FunctionImpl` by
+`_generated/server`. Its handlers see the database services for the
+application's schema.
+
+**Remarks**
+
+Codegen support: this interface names the generated builder shape; do not
+import it directly. Use `FunctionImpl.make` from
+`confect/_generated/server`; to name the builder's type, use `typeof
+  FunctionImpl`.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
+
+**Layers**
+
+See [Builder.make](#api-make).
+
+---
+
+## Services
+
+<span id="api-functionimpl"></span>
+
+### FunctionImpl
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/FunctionImpl.ts:20](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/FunctionImpl.ts#L20)
+
+Service that marks a named function in a group as implemented. A group's
+layer requires one such service for each function in its spec.
+
+**Type Parameters**
+
+| Type Parameter                                                         |
+| ---------------------------------------------------------------------- |
+| <span id="api-type-parameter-name_"></span> `Name_` _extends_ `string` |
+
+**Models**
+
+<span id="api-name"></span>
+
+**name**
+
+```ts
+readonly name: Name_;
+```
+
+Defined in: [packages/server/src/FunctionImpl.ts:26](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/FunctionImpl.ts#L26)
+
+Name of the implemented function within its group.
+
+---

@@ -1,0 +1,221 @@
+---
+title: "CronWindow"
+description: "API reference for @confect/server/CronWindow."
+---
+
+Import path: `@confect/server/CronWindow`.
+
+Recurring UTC windows for jobs that can run at any minute within the chosen
+hour.
+
+## Constructors
+
+<span id="api-daily"></span>
+
+### daily()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function daily(options): CronWindow;
+```
+
+Defined in: [packages/server/src/CronWindow.ts:84](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronWindow.ts#L84)
+
+Creates a window that recurs during the specified UTC hour each day.
+
+**Example** (Running a daily job between 17:00 and 18:00 UTC)
+
+```ts
+import * as CronWindow from "@confect/server/CronWindow";
+
+CronWindow.daily({ hourUtc: 17 });
+```
+
+**Parameters**
+
+| Parameter         | Type                       | Description                                                                                      |
+| ----------------- | -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `options`         | \{ `hourUtc`: `number`; \} | UTC hour as an integer from 0 through 23. Convex checks it when you add the job to a collection. |
+| `options.hourUtc` | `number`                   | -                                                                                                |
+
+**Returns**
+
+[`CronWindow`](/api/reference/server/CronWindow#api-cronwindow)
+
+A daily window whose minute is chosen by Convex.
+
+---
+
+<span id="api-hourly"></span>
+
+### hourly()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function hourly(): CronWindow;
+```
+
+Defined in: [packages/server/src/CronWindow.ts:63](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronWindow.ts#L63)
+
+Creates a window that recurs every hour at a minute chosen by Convex.
+
+**Returns**
+
+[`CronWindow`](/api/reference/server/CronWindow#api-cronwindow)
+
+An hourly window to pass to `CronJob.make`.
+
+---
+
+<span id="api-monthly"></span>
+
+### monthly()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function monthly(options): CronWindow;
+```
+
+Defined in: [packages/server/src/CronWindow.ts:144](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronWindow.ts#L144)
+
+Creates a window that recurs during a UTC hour on the selected day of the
+month.
+
+**Gotchas**
+
+Convex skips months that do not contain the selected day, so a job scheduled
+for the 30th does not run in February.
+
+**Example** (Scheduling a job for the first day of each month)
+
+```ts
+import * as CronWindow from "@confect/server/CronWindow";
+
+CronWindow.monthly({ day: 1, hourUtc: 9 });
+```
+
+**Parameters**
+
+| Parameter         | Type                                        | Description                                                                                                                                                     |
+| ----------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`         | \{ `day`: `number`; `hourUtc`: `number`; \} | Day of the month as an integer from 1 through 31 and UTC hour as an integer from 0 through 23. Convex checks these fields when you add the job to a collection. |
+| `options.day`     | `number`                                    | -                                                                                                                                                               |
+| `options.hourUtc` | `number`                                    | -                                                                                                                                                               |
+
+**Returns**
+
+[`CronWindow`](/api/reference/server/CronWindow#api-cronwindow)
+
+A monthly window whose minute is chosen by Convex.
+
+---
+
+<span id="api-weekly"></span>
+
+### weekly()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function weekly(options): CronWindow;
+```
+
+Defined in: [packages/server/src/CronWindow.ts:109](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronWindow.ts#L109)
+
+Creates a window that recurs during a UTC hour on the selected weekday.
+
+**Example** (Scheduling a job for Monday mornings in UTC)
+
+```ts
+import * as CronWindow from "@confect/server/CronWindow";
+
+CronWindow.weekly({ dayOfWeek: "monday", hourUtc: 9 });
+```
+
+**Parameters**
+
+| Parameter           | Type                                                                                                                                               | Description                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options`           | \{ `dayOfWeek`: \| `"sunday"` \| `"monday"` \| `"tuesday"` \| `"wednesday"` \| `"thursday"` \| `"friday"` \| `"saturday"`; `hourUtc`: `number`; \} | Lowercase weekday such as `"monday"` and UTC hour as an integer from 0 through 23. Convex checks these fields when you add the job to a collection. |
+| `options.dayOfWeek` | \| `"sunday"` \| `"monday"` \| `"tuesday"` \| `"wednesday"` \| `"thursday"` \| `"friday"` \| `"saturday"`                                          | -                                                                                                                                                   |
+| `options.hourUtc`   | `number`                                                                                                                                           | -                                                                                                                                                   |
+
+**Returns**
+
+[`CronWindow`](/api/reference/server/CronWindow#api-cronwindow)
+
+A weekly window whose minute is chosen by Convex.
+
+---
+
+## Models
+
+<span id="api-cronwindow"></span>
+
+### CronWindow
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type CronWindow = {
+  "~@confect/server/CronWindow": TypeId;
+} & (
+  | {
+      _tag: "Hourly";
+    }
+  | {
+      _tag: "Daily";
+      hourUtc: number;
+    }
+  | {
+      _tag: "Weekly";
+      dayOfWeek: DayOfWeek;
+      hourUtc: number;
+    }
+  | {
+      _tag: "Monthly";
+      day: number;
+      hourUtc: number;
+    }
+);
+```
+
+Defined in: [packages/server/src/CronWindow.ts:33](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/CronWindow.ts#L33)
+
+Recurring UTC window that lets Convex choose the execution minute within an
+hour.
+
+**When to use**
+
+Use to spread recurring work across the hour, such as sending daily reminders
+that do not need to go out at an exact minute.
+
+**Details**
+
+The `_tag` identifies the cadence. Daily, weekly, and monthly windows carry
+`hourUtc`; weekly windows also carry `dayOfWeek`, and monthly windows carry
+`day`. Convex validates the calendar fields when you add the job to the
+collection.
+
+**Type Declaration**
+
+**~@confect/server/CronWindow**
+
+```ts
+readonly "~@confect/server/CronWindow": TypeId;
+```
+
+---

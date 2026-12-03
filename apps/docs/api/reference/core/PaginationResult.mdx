@@ -1,0 +1,43 @@
+---
+title: "PaginationResult"
+description: "API reference for @confect/core/PaginationResult."
+---
+
+Import path: `@confect/core/PaginationResult`.
+
+The composed page-result codec type used by paginated function declarations.
+
+## Schemas
+
+<span id="api-paginationresult"></span>
+
+### PaginationResult
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type PaginationResult<Doc> = ReturnType<typeof PaginationResult>;
+```
+
+Defined in: [packages/core/src/PaginationResult.ts:17](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationResult.ts#L17)
+
+The result codec type that paginated function declarations derive from their
+`item` codec. Its `page` is a mutable array of decoded items; encoding the
+page uses each item's Convex representation.
+
+**Details**
+
+`isDone` marks the last page; otherwise, pass `continueCursor` to resume the
+query. The optional `splitCursor` (a string or null) and `pageStatus`
+(`"SplitRecommended"`, `"SplitRequired"`, or null) describe how the page may
+be split.
+
+**Type Parameters**
+
+| Type Parameter                                                                           |
+| ---------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-doc"></span> `Doc` _extends_ `Schema.Codec`\<`any`, `any`\> |
+
+---

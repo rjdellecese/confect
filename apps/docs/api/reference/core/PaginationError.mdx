@@ -1,0 +1,129 @@
+---
+title: "PaginationError"
+description: "API reference for @confect/core/PaginationError."
+---
+
+Import path: `@confect/core/PaginationError`.
+
+The named invalid-cursor failure exposed by pagination clients.
+
+## Errors
+
+<span id="api-invalidcursor"></span>
+
+### InvalidCursor
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/core/src/PaginationError.ts:19](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L19)
+
+A pagination failure that Foldkit reports when Convex rejects a cursor for
+the current query. Match on `_tag: "InvalidCursor"` and restart pagination
+rather than retrying the rejected cursor. The `cause` field retains the
+original failure or error data.
+
+**Extends**
+
+- \{
+  `_tag`: `"InvalidCursor"`;
+  `cause`: `unknown`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new InvalidCursor(...args): InvalidCursor;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"InvalidCursor"`; `cause`: `unknown`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`InvalidCursor`](/api/reference/core/PaginationError#api-invalidcursor)
+
+**Inherited from**
+
+`Schema.TaggedError<InvalidCursor>()( "InvalidCursor", { /** * The original Convex failure or error data, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).constructor`
+
+**Errors**
+
+<span id="api-cause"></span>
+
+**cause**
+
+```ts
+cause: unknown;
+```
+
+Defined in: [packages/core/src/PaginationError.ts:27](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L27)
+
+The original Convex failure or error data, retained for diagnosis.
+
+**Inherited from**
+
+`Schema.TaggedError<InvalidCursor>()( "InvalidCursor", { /** * The original Convex failure or error data, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).cause`
+
+**Guards**
+
+See [InvalidCursor.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectcorepaginationerrorinvalidcursor"></span>
+
+**~@confect/core/PaginationError/InvalidCursor**
+
+```ts
+readonly "~@confect/core/PaginationError/InvalidCursor": "~@confect/core/PaginationError/InvalidCursor" = InvalidCursorTypeId;
+```
+
+Defined in: [packages/core/src/PaginationError.ts:35](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L35)
+
+Marks this value as an invalid cursor error for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### InvalidCursor.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is InvalidCursor;
+```
+
+Defined in: [packages/core/src/PaginationError.ts:47](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L47)
+
+Returns `true` when the value is an `InvalidCursor`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/core` or another
+realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is InvalidCursor`
+
+---

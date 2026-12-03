@@ -40,17 +40,17 @@ Given this spec:
 import { FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 
-import notes from "./_generated/tables/notes";
+import notesTable from "./_generated/tables/notes";
 
 export default GroupSpec.make().addFunction(
   FunctionSpec.publicQuery({
     name: "list",
-    returns: () => Schema.Array(notes.Doc),
+    returns: () => Schema.Array(notesTable.Doc),
   }),
 );
 ```
 
-The hook accepts `{}` (the `Type` of `Schema.Struct({})`) as args and returns a `QueryResult<readonly notes.Doc["Type"][]>`. Match it with `QueryResult.match`:
+The hook accepts `{}` (the `Type` of `Schema.Struct({})`) as args and returns a `QueryResult<ReadonlyArray<typeof notesTable.Doc.Type>>`. Match it with `QueryResult.match`:
 
 ```tsx
 import { QueryResult, useQuery } from "@confect/react";
@@ -303,6 +303,27 @@ const DeleteNote = ({ noteId }: { noteId: string }) => {
   return <button onClick={handleClick}>Delete</button>;
 };
 ```
+
+### Optimistic updates
+
+The callback passed to `useMutation(ref).withOptimisticUpdate(...)` receives
+decoded mutation arguments, rather than Convex's encoded values. Its local store
+accepts Confect query refs and decoded arguments/results; query values use
+`Option`, with `Option.none()` representing a query missing from the store.
+
+Import `optimisticallyUpdateValueInPaginatedQuery`, `insertAtTop`,
+`insertAtBottomIfLoaded`, and `insertAtPosition` from `@confect/react` for
+paginated updates. They take Confect query refs and the callback's Confect
+local store. Pass decoded arguments and items; update and sort-key callbacks
+also receive decoded items. The helpers handle `Option` values and encode
+updated pages for Convex's cache.
+
+Argument matching uses encoded values, so separately constructed decoded
+objects can match the same query. For `insertAtPosition`, return Convex values
+from `sortKeyFromItem` whose ordering matches your server query; a decoded
+`Date`, for example, is not itself a Convex sort key. See the
+[Convex helper reference](https://docs.convex.dev/api/modules/react#optimisticallyupdatevalueinpaginatedquery)
+for insertion and loaded-page boundary semantics.
 
 ## `useAction`
 

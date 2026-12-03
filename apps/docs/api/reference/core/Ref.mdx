@@ -1,0 +1,378 @@
+---
+title: "Ref"
+description: "API reference for @confect/core/Ref."
+---
+
+Import path: `@confect/core/Ref`.
+
+Generated function-ref contracts consumed by clients, runners, and
+schedulers.
+
+## Models
+
+<span id="api-base"></span>
+
+### Base
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/Ref.ts:32](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L32)
+
+The common contract of a generated function ref. Its generic parameters track
+runtime, visibility, decoded args, decoded returns, and typed failures. Only
+`convexFunctionName` is runtime data here; the `~` fields carry types.
+
+**Extended by**
+
+- [`ConvexRef`](/api/reference/core/Ref#api-convexref)
+
+**Type Parameters**
+
+| Type Parameter                                                                                                                                       | Default type |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-runtimeandfunctiontype__"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
+| <span id="api-type-parameter-functionvisibility_"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
+| <span id="api-type-parameter-args_"></span> `Args_` _extends_ `DefaultFunctionArgs`                                                                  | -            |
+| <span id="api-type-parameter-returns_"></span> `Returns_`                                                                                            | -            |
+| <span id="api-type-parameter-error_"></span> `Error_`                                                                                                | `never`      |
+
+**Models**
+
+<span id="api-args"></span>
+
+**~Args**
+
+```ts
+readonly "~Args": Args_;
+```
+
+Defined in: [packages/core/src/Ref.ts:57](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L57)
+
+Decoded call-argument types; not a runtime property.
+
+<span id="api-error"></span>
+
+**~Error**
+
+```ts
+readonly "~Error": Error_;
+```
+
+Defined in: [packages/core/src/Ref.ts:70](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L70)
+
+The union of declared function and covering middleware failures; not a
+runtime property.
+
+<span id="api-functionvisibility"></span>
+
+**~FunctionVisibility**
+
+```ts
+readonly "~FunctionVisibility": FunctionVisibility_;
+```
+
+Defined in: [packages/core/src/Ref.ts:51](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L51)
+
+The function visibility carried only at the type level.
+
+<span id="api-returns"></span>
+
+**~Returns**
+
+```ts
+readonly "~Returns": Returns_;
+```
+
+Defined in: [packages/core/src/Ref.ts:63](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L63)
+
+Decoded result type; not a runtime property.
+
+<span id="api-runtimeandfunctiontype"></span>
+
+**~RuntimeAndFunctionType**
+
+```ts
+readonly "~RuntimeAndFunctionType": RuntimeAndFunctionType__;
+```
+
+Defined in: [packages/core/src/Ref.ts:45](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L45)
+
+The runtime and function kind carried only at the type level.
+
+<span id="api-convexfunctionname"></span>
+
+**convexFunctionName**
+
+```ts
+readonly convexFunctionName: string;
+```
+
+Defined in: [packages/core/src/Ref.ts:76](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L76)
+
+The Convex wire name, such as `notes:list` or `team/notes:list`.
+
+---
+
+<span id="api-confectref"></span>
+
+### ConfectRef
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type ConfectRef<
+  RuntimeAndFunctionType__,
+  FunctionVisibility_,
+  ArgsFields_,
+  ReturnsSchema_,
+  ErrorSchema_,
+  MiddlewareError_,
+> = ConfectRefWithTypes<
+  RuntimeAndFunctionType__,
+  FunctionVisibility_,
+  ArgsFields_,
+  Schema.Struct.Type<ArgsFields_>,
+  ReturnsSchema_,
+  ErrorSchema_,
+  MiddlewareError_
+>;
+```
+
+Defined in: [packages/core/src/Ref.ts:135](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L135)
+
+A generated reference to a function declared with Effect codecs. Its argument
+type comes from the field map, its result type from the return codec, and its
+failure type from both the function and its middleware.
+
+**Details**
+
+The `args`, `returns`, and optional `error` codecs are lazy. The `error`
+field contains only the function's own failure codec; the middleware
+declarations carry their failure codecs separately.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                                                         | Default type |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| <span id="api-type-parameter-runtimeandfunctiontype__-2"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
+| <span id="api-type-parameter-functionvisibility_-2"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
+| <span id="api-type-parameter-argsfields_"></span> `ArgsFields_` _extends_ `FunctionProvenance.ArgsFields`                                              | -            |
+| <span id="api-type-parameter-returnsschema_"></span> `ReturnsSchema_` _extends_ `Schema.Codec`\<`any`, `any`\>                                         | -            |
+| <span id="api-type-parameter-errorschema_"></span> `ErrorSchema_` _extends_ `Schema.Codec`\<`any`, `any`\>                                             | `never`      |
+| <span id="api-type-parameter-middlewareerror_"></span> `MiddlewareError_`                                                                              | `never`      |
+
+**See**
+
+[ConvexRef](/api/reference/core/Ref#api-convexref) for a registered Convex function without Confect codecs.
+
+---
+
+<span id="api-convexref"></span>
+
+### ConvexRef
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/Ref.ts:233](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L233)
+
+A generated ref for a plain Convex function. It carries the function name and
+inferred call types, but no Effect argument, return, or error codecs. Confect
+callers pass its args and results through without codec conversion.
+
+**See**
+
+[ConfectRef](/api/reference/core/Ref#api-confectref) for a function declared with Effect codecs.
+
+**Extends**
+
+- [`Base`](/api/reference/core/Ref#api-base)\<`RuntimeAndFunctionType__`, `FunctionVisibility_`, `Args_`, `Returns_`, `Error_`\>
+
+**Type Parameters**
+
+| Type Parameter                                                                                                                                         | Default type |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| <span id="api-type-parameter-runtimeandfunctiontype__-1"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
+| <span id="api-type-parameter-functionvisibility_-1"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
+| <span id="api-type-parameter-args_-1"></span> `Args_` _extends_ `DefaultFunctionArgs`                                                                  | -            |
+| <span id="api-type-parameter-returns_-1"></span> `Returns_`                                                                                            | -            |
+| <span id="api-type-parameter-error_-1"></span> `Error_`                                                                                                | `never`      |
+
+**Models**
+
+<span id="api-_tag"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "Convex";
+```
+
+Defined in: [packages/core/src/Ref.ts:252](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L252)
+
+Identifies a plain Convex ref with no Effect codec conversion.
+
+<span id="api-args-1"></span>
+
+**~Args**
+
+```ts
+readonly "~Args": Args_;
+```
+
+Defined in: [packages/core/src/Ref.ts:57](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L57)
+
+Decoded call-argument types; not a runtime property.
+
+**Inherited from**
+
+[`Base`](/api/reference/core/Ref#api-base).[`~Args`](/api/reference/core/Ref#api-args)
+
+<span id="api-error-1"></span>
+
+**~Error**
+
+```ts
+readonly "~Error": Error_;
+```
+
+Defined in: [packages/core/src/Ref.ts:70](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L70)
+
+The union of declared function and covering middleware failures; not a
+runtime property.
+
+**Inherited from**
+
+[`Base`](/api/reference/core/Ref#api-base).[`~Error`](/api/reference/core/Ref#api-error)
+
+<span id="api-functionvisibility-1"></span>
+
+**~FunctionVisibility**
+
+```ts
+readonly "~FunctionVisibility": FunctionVisibility_;
+```
+
+Defined in: [packages/core/src/Ref.ts:51](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L51)
+
+The function visibility carried only at the type level.
+
+**Inherited from**
+
+[`Base`](/api/reference/core/Ref#api-base).[`~FunctionVisibility`](/api/reference/core/Ref#api-functionvisibility)
+
+<span id="api-returns-1"></span>
+
+**~Returns**
+
+```ts
+readonly "~Returns": Returns_;
+```
+
+Defined in: [packages/core/src/Ref.ts:63](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L63)
+
+Decoded result type; not a runtime property.
+
+**Inherited from**
+
+[`Base`](/api/reference/core/Ref#api-base).[`~Returns`](/api/reference/core/Ref#api-returns)
+
+<span id="api-runtimeandfunctiontype-1"></span>
+
+**~RuntimeAndFunctionType**
+
+```ts
+readonly "~RuntimeAndFunctionType": RuntimeAndFunctionType__;
+```
+
+Defined in: [packages/core/src/Ref.ts:45](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L45)
+
+The runtime and function kind carried only at the type level.
+
+**Inherited from**
+
+[`Base`](/api/reference/core/Ref#api-base).[`~RuntimeAndFunctionType`](/api/reference/core/Ref#api-runtimeandfunctiontype)
+
+<span id="api-convexfunctionname-1"></span>
+
+**convexFunctionName**
+
+```ts
+readonly convexFunctionName: string;
+```
+
+Defined in: [packages/core/src/Ref.ts:76](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L76)
+
+The Convex wire name, such as `notes:list` or `team/notes:list`.
+
+**Inherited from**
+
+[`Base`](/api/reference/core/Ref#api-base).[`convexFunctionName`](/api/reference/core/Ref#api-convexfunctionname)
+
+---
+
+<span id="api-ref"></span>
+
+### Ref
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Ref<
+  RuntimeAndFunctionType__,
+  FunctionVisibility_,
+  Args_,
+  Returns_,
+  Error_,
+> =
+  | ConfectRefWithTypes<
+      RuntimeAndFunctionType__,
+      FunctionVisibility_,
+      FunctionProvenance.ArgsFields,
+      Args_,
+      Schema.Codec<Returns_, unknown>,
+      Schema.Codec<Error_, unknown>
+    >
+  | ConvexRef<
+      RuntimeAndFunctionType__,
+      FunctionVisibility_,
+      Args_,
+      Returns_,
+      Error_
+    >;
+```
+
+Defined in: [packages/core/src/Ref.ts:96](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Ref.ts#L96)
+
+A generated reference that identifies one Convex function by its wire name.
+Its type parameters describe the arguments callers supply, the result they
+receive, and any declared failures.
+
+**When to use**
+
+Use with a client, function runner, or scheduler: pass a leaf from the
+generated `refs` module rather than calling the ref as a function.
+
+**Details**
+
+A `Confect` ref carries codecs for its arguments, result, and declared
+failures. A `Convex` ref passes arguments and results through unchanged.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                                                         | Default type |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| <span id="api-type-parameter-runtimeandfunctiontype__-3"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
+| <span id="api-type-parameter-functionvisibility_-3"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
+| <span id="api-type-parameter-args_-2"></span> `Args_` _extends_ `DefaultFunctionArgs`                                                                  | -            |
+| <span id="api-type-parameter-returns_-2"></span> `Returns_`                                                                                            | -            |
+| <span id="api-type-parameter-error_-2"></span> `Error_`                                                                                                | `never`      |
+
+---

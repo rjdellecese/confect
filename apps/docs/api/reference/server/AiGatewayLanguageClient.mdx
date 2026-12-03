@@ -1,0 +1,127 @@
+---
+title: "AiGatewayLanguageClient"
+description: "API reference for @confect/server/AiGatewayLanguageClient."
+---
+
+Import path: `@confect/server/AiGatewayLanguageClient`.
+
+Client layer that authenticates Effect AI language-model requests with the
+Convex AI gateway, and the errors it can return when built.
+
+## Errors
+
+<span id="api-aigatewaydisabled"></span>
+
+### AiGatewayDisabled
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Re-exports [AiGatewayDisabled](/api/reference/server/AiGatewayDecisionClient#api-aigatewaydisabled)
+
+---
+
+<span id="api-aigatewayerror"></span>
+
+### AiGatewayError
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+Re-exports [AiGatewayError](/api/reference/server/AiGatewayDecisionClient#api-aigatewayerror-1)
+
+---
+
+<span id="api-aigatewayunavailable"></span>
+
+### AiGatewayUnavailable
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Re-exports [AiGatewayUnavailable](/api/reference/server/AiGatewayDecisionClient#api-aigatewayunavailable)
+
+---
+
+## Layers
+
+<span id="api-layer"></span>
+
+### layer
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const layer: Layer.Layer<
+  AiGatewayLanguageClient,
+  AiGatewayError,
+  HttpClient.HttpClient
+>;
+```
+
+Defined in: [packages/server/src/AiGatewayLanguageClient.ts:71](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayLanguageClient.ts#L71)
+
+Layer that provides the OpenAI-compatible client for `AiGatewayLanguageModel`
+using an Effect `HttpClient` in a running Convex action.
+
+**Details**
+
+The layer checks gateway access when built and obtains a bearer token for
+each outgoing request. Provide an HTTP client such as `FetchHttpClient.layer`
+for transport.
+
+**Gotchas**
+
+Building the layer can fail with `AiGatewayDisabled` or
+`AiGatewayUnavailable`. If token acquisition fails with either error later,
+the request is not sent: the HTTP client reports a transport error, and model
+operations report an AI network error.
+
+---
+
+## Services
+
+<span id="api-aigatewaylanguageclient"></span>
+
+### AiGatewayLanguageClient (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type AiGatewayLanguageClient = OpenAiClient.OpenAiClient;
+```
+
+Defined in: [packages/server/src/AiGatewayLanguageClient.ts:28](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayLanguageClient.ts#L28)
+
+Client requirement of a gateway language model, satisfied by [layer](/api/reference/server/AiGatewayLanguageClient#api-layer).
+
+---
+
+## Tags
+
+<span id="api-aigatewaylanguageclient-1"></span>
+
+### AiGatewayLanguageClient (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const AiGatewayLanguageClient: typeof OpenAiClient = OpenAiClient.OpenAiClient;
+```
+
+Defined in: [packages/server/src/AiGatewayLanguageClient.ts:28](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayLanguageClient.ts#L28)
+
+Service tag for the OpenAI-compatible client used by gateway language models.
+Provide [layer](/api/reference/server/AiGatewayLanguageClient#api-layer) to authenticate requests with the current Convex
+deployment.
+
+---

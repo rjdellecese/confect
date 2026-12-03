@@ -1,0 +1,237 @@
+---
+title: "MutationRunner"
+description: "API reference for @confect/server/MutationRunner."
+---
+
+Import path: `@confect/server/MutationRunner`.
+
+Mutation invocation and nested transaction-limit options through the
+generated `MutationRunner` service.
+
+## Configuration
+
+<span id="api-options"></span>
+
+### Options
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Options = MutationTransactionContext.MutationOptions;
+```
+
+Defined in: [packages/server/src/MutationRunner.ts:20](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationRunner.ts#L20)
+
+Resource limits for a mutation invoked from another mutation. They apply to
+the nested call rather than the whole handler.
+
+**Gotchas**
+
+Actions and HTTP handlers must omit the options object, even when it is
+empty.
+
+---
+
+## Context
+
+<span id="api-mutationrunner"></span>
+
+### MutationRunner (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type MutationRunner = typeof MutationRunner.Identifier;
+```
+
+Defined in: [packages/server/src/MutationRunner.ts:129](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationRunner.ts#L129)
+
+Effect environment requirement for an operation that calls a mutation through
+the generated `MutationRunner` service.
+
+---
+
+## Running
+
+<span id="api-operationmutationrunnerrunmutation"></span>
+
+### MutationRunner.runMutation
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+runMutation: {
+  <Mutation>(mutation, ...args): Effect<Returns<Mutation>, SchemaError | Error<Mutation>>;
+  <Mutation>(mutation, args, options): Effect<Returns<Mutation>, SchemaError | Error<Mutation>, MutationTransactionContext>;
+};
+```
+
+Defined in: [packages/server/src/MutationRunner.ts:119](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationRunner.ts#L119)
+
+Runs a generated mutation with decoded arguments and returns its decoded
+result. Inside a mutation, pass `transactionLimits` to bound the nested
+call.
+
+**Gotchas**
+
+In an action or HTTP handler, omit the options object rather than passing
+`{}`.
+
+**Call Signature**
+
+```ts
+<Mutation>(mutation, ...args): Effect<Returns<Mutation>, SchemaError | Error<Mutation>>;
+```
+
+Runs a mutation with decoded arguments and no transaction overrides,
+including from an action or HTTP handler.
+
+**Type Parameters**
+
+| Type Parameter                     |
+| ---------------------------------- |
+| `Mutation` _extends_ `AnyMutation` |
+
+**Parameters**
+
+| Parameter  | Type                                                       | Description                                       |
+| ---------- | ---------------------------------------------------------- | ------------------------------------------------- |
+| `mutation` | `Mutation`                                                 | Generated public or internal mutation ref.        |
+| ...`args`  | \[`...OptionalArgs<Mutation>[]`, `options?`: `undefined`\] | Decoded arguments; omit for an argument-free ref. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Mutation`\>, `SchemaError` \| `Error`\<`Mutation`\>\>
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+**Call Signature**
+
+```ts
+<Mutation>(
+   mutation,
+   args,
+   options
+): Effect<Returns<Mutation>, SchemaError | Error<Mutation>, MutationTransactionContext>;
+```
+
+Runs a nested mutation with resource limits set by the enclosing mutation.
+
+**Type Parameters**
+
+| Type Parameter                     |
+| ---------------------------------- |
+| `Mutation` _extends_ `AnyMutation` |
+
+**Parameters**
+
+| Parameter  | Type                     | Description                                                  |
+| ---------- | ------------------------ | ------------------------------------------------------------ |
+| `mutation` | `Mutation`               | Generated public or internal mutation ref.                   |
+| `args`     | `Args`\<`Mutation`\>     | Decoded arguments; pass `{}` for an argument-free ref.       |
+| `options`  | `Options` \| `undefined` | Limits for this call, capped by Convex's transaction limits. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Mutation`\>, `SchemaError` \| `Error`\<`Mutation`\>, `MutationTransactionContext`\>
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+**Param**
+
+**mutation**
+
+Generated public or internal mutation ref.
+
+**Param**
+
+**args**
+
+Decoded arguments; omit for an argument-free ref, or pass
+`{}` before options.
+
+**Param**
+
+**options**
+
+Resource limits for this nested mutation.
+
+**Returns**
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+---
+
+## Tags
+
+<span id="api-mutationrunner-1"></span>
+
+### MutationRunner (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const MutationRunner: Service<
+  {
+    runMutation: {
+      <Mutation>(
+        mutation,
+        ...args
+      ): Effect<Returns<Mutation>, SchemaError | Error<Mutation>>;
+      <Mutation>(
+        mutation,
+        args,
+        options,
+      ): Effect<
+        Returns<Mutation>,
+        SchemaError | Error<Mutation>,
+        MutationTransactionContext
+      >;
+    };
+  },
+  {
+    runMutation: {
+      <Mutation>(
+        mutation,
+        ...args
+      ): Effect<Returns<Mutation>, SchemaError | Error<Mutation>>;
+      <Mutation>(
+        mutation,
+        args,
+        options,
+      ): Effect<
+        Returns<Mutation>,
+        SchemaError | Error<Mutation>,
+        MutationTransactionContext
+      >;
+    };
+  }
+>;
+```
+
+Defined in: [packages/server/src/MutationRunner.ts:129](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationRunner.ts#L129)
+
+Tag for running mutations from mutations, actions, and HTTP handlers. Yield
+the generated `MutationRunner` tag and pass a mutation ref to `runMutation`.
+
+**Service operations**
+
+**Running**
+
+See [MutationRunner.runMutation](#api-operationmutationrunnerrunmutation).
+
+---

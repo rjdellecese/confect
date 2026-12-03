@@ -1,0 +1,195 @@
+---
+title: "DocumentIds"
+description: "API reference for @confect/server/DocumentIds."
+---
+
+Import path: `@confect/server/DocumentIds`.
+
+ID parsing and table identification against the application's schema.
+
+## Decoding
+
+<span id="api-identify"></span>
+
+### DocumentIdsService.identify
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly identify: (input) => Effect<Option<
+  | {
+  id: Id<"_scheduled_functions">;
+  table: "_scheduled_functions";
+}
+  | {
+  id: Id<"_storage">;
+  table: "_storage";
+}
+| IdentifiedId<AppTableName>>>;
+```
+
+Defined in: [packages/server/src/DocumentIds.ts:94](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L94)
+
+Identifies the first known table for which the input is a current-format
+ID. It checks the application's generated table names, then the system
+tables, without loading codecs or fetching documents.
+
+**Parameters**
+
+| Parameter | Type     | Description                                                         |
+| --------- | -------- | ------------------------------------------------------------------- |
+| `input`   | `string` | Untrusted ID string to check against application and system tables. |
+
+**Returns**
+
+`Effect`\<`Option`\<
+\| \{
+`id`: `Id`\<`"_scheduled_functions"`\>;
+`table`: `"_scheduled_functions"`;
+\}
+\| \{
+`id`: `Id`\<`"_storage"`\>;
+`table`: `"_storage"`;
+\}
+\| `IdentifiedId`\<`AppTableName`\>\>\>
+
+An effect yielding `Some({ table, id })` for the first matching
+table, or `None` when none matches. Both fields are readonly and
+correlated: narrowing `table` also narrows the ID's table type. This uses
+runtime ID lookups, not document scans, and cannot discover other
+components' tables.
+
+**See**
+
+`ids.parse` when the table name is known.
+
+---
+
+<span id="api-parse"></span>
+
+### DocumentIdsService.parse
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly parse: <Name>(table, input) => Effect<Option<Id<Name>>>;
+```
+
+Defined in: [packages/server/src/DocumentIds.ts:70](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L70)
+
+Checks whether the input is already a current-format ID for the named
+table. A string that would normalize to a different ID is not accepted.
+
+**Type Parameters**
+
+| Type Parameter            |
+| ------------------------- |
+| `Name` _extends_ `string` |
+
+**Parameters**
+
+| Parameter | Type     | Description                                                                                                                           |
+| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `table`   | `Name`   | An application table name, `"_storage"`, or `"_scheduled_functions"`. Unlike `reader.table`, this takes a string, not a table handle. |
+| `input`   | `string` | The string to validate without modification.                                                                                          |
+
+**Returns**
+
+`Effect`\<`Option`\<`Id`\<`Name`\>\>\>
+
+An effect yielding `Some(id)` if Convex normalizes the input for
+this table to exactly the same string, or `None` otherwise.
+
+**See**
+
+`ids.identify` when the table name is unknown.
+
+---
+
+## Services
+
+<span id="api-documentids"></span>
+
+### DocumentIds
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type DocumentIds<DatabaseSchema_> = DocumentIdsService<
+  DatabaseSchema.TableNames<DatabaseSchema_>
+>;
+```
+
+Defined in: [packages/server/src/DocumentIds.ts:109](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L109)
+
+Service requirement for validating IDs against the tables of a particular
+database schema. Import the `DocumentIds` type from
+`confect/_generated/services` to describe that requirement for your
+application.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
+
+---
+
+<span id="api-documentidsservice"></span>
+
+### DocumentIdsService
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/DocumentIds.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L53)
+
+Service for checking untrusted ID strings against application and system
+table names without reading documents. Yield the generated `DocumentIds` tag
+in a query, mutation, or middleware restricted to those contexts. Actions and
+HTTP handlers can call a query to check an ID.
+
+**Gotchas**
+
+A valid ID does not prove the document exists, the caller can read it, or it
+came from this deployment. Native runtime failures are defects, not `None`.
+
+**Example** (Checking an untrusted note ID)
+
+```ts
+import * as Effect from "effect/Effect";
+import { DocumentIds } from "confect/_generated/services";
+
+export const parseNoteId = (input: string) =>
+  Effect.gen(function* () {
+    const ids = yield* DocumentIds;
+    return yield* ids.parse("notes", input);
+  });
+```
+
+**Remarks**
+
+Codegen support: this interface names the generated service shape; do not
+import it directly. Yield `DocumentIds` from `confect/_generated/services`
+and call `ids.parse` or `ids.identify`.
+
+**Type Parameters**
+
+| Type Parameter                                                                       |
+| ------------------------------------------------------------------------------------ |
+| <span id="api-type-parameter-apptablename"></span> `AppTableName` _extends_ `string` |
+
+**Decoding**
+
+See [DocumentIdsService.identify](#api-identify).
+
+See [DocumentIdsService.parse](#api-parse).
+
+---

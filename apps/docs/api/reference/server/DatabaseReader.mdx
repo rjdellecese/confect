@@ -1,0 +1,137 @@
+---
+title: "DatabaseReader"
+description: "API reference for @confect/server/DatabaseReader."
+---
+
+Import path: `@confect/server/DatabaseReader`.
+
+Schema-typed table reads through the generated `DatabaseReader` service in
+queries and mutations.
+
+## Reading
+
+<span id="api-table"></span>
+
+### DatabaseReaderService.table
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly table: <Table_>(table) => TableReader<WithName<IncludedTables<DatabaseSchema_>, Name<Table_>>, Docs>;
+```
+
+Defined in: [packages/server/src/DatabaseReader.ts:116](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseReader.ts#L116)
+
+Selects a bound application or system table for lookups and queries without
+reading any documents.
+
+**Gotchas**
+
+If the handle can refer to several tables, `index(name, order?)` accepts
+shared index names, but `stream(name, order?)` also requires identical
+fields in the same order. Narrow the handle by `tableName` before using a
+table-specific index, range callback, or ID.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Table_` _extends_ \| `AnyWithProps` \| [`Table`](/api/reference/core/Table#api-table)\<`"_scheduled_functions"`, `Struct`\<\{ `args`: `$Array`\<`Any`\>; `completedTime`: `optionalKey`\<`Finite`\>; `name`: `String`; `scheduledTime`: `Finite`; `state`: `Union`\<readonly \[`Struct`\<\{ `kind`: `Literal`\<`"pending"`\>; \}\>, `Struct`\<\{ `kind`: `Literal`\<`"inProgress"`\>; \}\>, `Struct`\<\{ `kind`: `Literal`\<`"success"`\>; \}\>, `Struct`\<\{ `error`: `String`; `kind`: `Literal`\<`"failed"`\>; \}\>, `Struct`\<\{ `kind`: `Literal`\<`"canceled"`\>; \}\>\]\>; \}\>, `VObject`\<\{ `args`: `any`[]; `completedTime?`: `number`; `name`: `string`; `scheduledTime`: `number`; `state`: \| \{ `kind`: `"pending"`; \} \| \{ `kind`: `"inProgress"`; \} \| \{ `kind`: `"success"`; \} \| \{ `error`: `string`; `kind`: `"failed"`; \} \| \{ `kind`: `"canceled"`; \}; \}, `ObjectFieldsToValidators`\<\{ `args`: readonly `any`[]; `completedTime?`: `number`; `name`: `string`; `scheduledTime`: `number`; `state`: \| \{ `kind`: `"pending"`; \} \| \{ `kind`: `"inProgress"`; \} \| \{ `kind`: `"success"`; \} \| \{ `error`: `string`; `kind`: `"failed"`; \} \| \{ `kind`: `"canceled"`; \}; \}\>, `"required"`, \| `"args"` \| `"name"` \| `"completedTime"` \| `"state"` \| `"scheduledTime"` \| `"state.error"` \| `"state.kind"`\>, `NoIndexes`, `NoIndexes`, `NoIndexes`\> \| [`Table`](/api/reference/core/Table#api-table)\<`"_storage"`, `Struct`\<\{ `contentType`: `optionalKey`\<`String`\>; `sha256`: `String`; `size`: `Finite`; \}\>, `VObject`\<\{ `contentType?`: `string`; `sha256`: `string`; `size`: `number`; \}, `ObjectFieldsToValidators`\<\{ `contentType?`: `string`; `sha256`: `string`; `size`: `number`; \}\>, `"required"`, `"contentType"` \| `"sha256"` \| `"size"`\>, `NoIndexes`, `NoIndexes`, `NoIndexes`\> |
+
+**Parameters**
+
+| Parameter | Type     | Description                                                                                                                                                 |
+| --------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `table`   | `Table_` | A bound application table from `_generated/tables/<name>`, or a read-only system handle from `@confect/server/Table`: `_storage` or `_scheduled_functions`. |
+
+**Returns**
+
+`TableReader`\<`WithName`\<`IncludedTables`\<`DatabaseSchema_`\>, `Name`\<`Table_`\>\>, `Docs`\>
+
+The lookup and query operations available on the selected handle.
+
+**See**
+
+[QueryInitializer.QueryInitializer](/api/reference/server/QueryInitializer#api-queryinitializer) for lookups and queries on a single table.
+
+---
+
+## Services
+
+<span id="api-databasereader"></span>
+
+### DatabaseReader
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type DatabaseReader<DatabaseSchema_> = DatabaseReaderService<DatabaseSchema_>;
+```
+
+Defined in: [packages/server/src/DatabaseReader.ts:194](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseReader.ts#L194)
+
+Service requirement for effects that read from this database schema. Yield
+`DatabaseReader` from `confect/_generated/services` and call
+`reader.table(handle)` to read the application's named document types.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-databaseschema_-1"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
+
+---
+
+<span id="api-databasereaderservice"></span>
+
+### DatabaseReaderService
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/DatabaseReader.ts:91](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseReader.ts#L91)
+
+Service for reading decoded documents in queries and mutations. Yield the
+generated `DatabaseReader` tag and pass a bound table handle to `table`; the
+handle supplies the codec, and `Docs` optionally supplies named document
+types.
+
+**Example** (Reading the ten newest notes)
+
+```ts
+import * as Effect from "effect/Effect";
+import { DatabaseReader } from "confect/_generated/services";
+import notesTable from "confect/_generated/tables/notes";
+
+export const latestNotes = Effect.gen(function* () {
+  const reader = yield* DatabaseReader;
+  return yield* reader
+    .table(notesTable)
+    .index("by_creation_time", "desc")
+    .take(10);
+});
+```
+
+**Remarks**
+
+Codegen support: this interface names the generated service shape; do not
+import it directly. Yield `DatabaseReader` from
+`confect/_generated/services` and call `reader.table(handle)`.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                  | Default type |
+| --------------------------------------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` | -            |
+| <span id="api-type-parameter-docs"></span> `Docs`                                                               | `unknown`    |
+
+**Reading**
+
+See [DatabaseReaderService.table](#api-table).
+
+---

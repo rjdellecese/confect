@@ -1,0 +1,471 @@
+---
+title: "MiddlewareSpec"
+description: "API reference for @confect/core/MiddlewareSpec."
+---
+
+Import path: `@confect/core/MiddlewareSpec`.
+
+Client-safe middleware declarations, attachment options, and invocation
+contracts.
+
+## Configuration
+
+<span id="api-supportedfunctiontypes"></span>
+
+### SupportedFunctionTypes
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:43](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L43)
+
+The function kinds a middleware may cover. Supply all three flags as literal
+`true` or `false`, with at least one enabled. A group attachment must cover
+every function in that group; Node.js actions use the `action` flag.
+
+**Options**
+
+<span id="api-action"></span>
+
+**action**
+
+```ts
+readonly action: boolean;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:61](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L61)
+
+Whether the middleware may cover actions in either runtime.
+
+<span id="api-mutation"></span>
+
+**mutation**
+
+```ts
+readonly mutation: boolean;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:55](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L55)
+
+Whether the middleware may cover mutations.
+
+<span id="api-query"></span>
+
+**query**
+
+```ts
+readonly query: boolean;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:49](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L49)
+
+Whether the middleware may cover queries.
+
+---
+
+## Constructors
+
+<span id="api-middlewarespec-1"></span>
+
+### MiddlewareSpec (function)
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+MiddlewareSpec: <Self, Config>() =>
+  <Key_, FunctionTypesConfig_, ErrorSchema_, OptionsSchema_>(key, options) =>
+    MiddlewareSpec<
+      Self,
+      Key_,
+      "provides" extends keyof Config ? Config["provides"] : never,
+      "requires" extends keyof Config ? Config["requires"] : never,
+      ErrorSchema_,
+      FunctionTypesFromConfig<FunctionTypesConfig_>,
+      OptionsSchema_
+    >;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:184](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L184)
+
+Declares a client-safe middleware policy by key, supported function kinds,
+and optional failure and attachment-options schemas. Extend the returned
+class to give the policy a distinct identity.
+
+**Details**
+
+Supply the server implementation separately through `MiddlewareImpl.make`,
+`makeByFunctionType`, or `provides` from the application's
+`_generated/server` module. The optional `Config.provides` and
+`Config.requires` slots describe service types, not runtime service tags.
+
+**Example** (Declaring a signed-in user policy)
+
+```ts
+import { MiddlewareSpec } from "@confect/core";
+import * as Context from "effect/Context";
+import * as Schema from "effect/Schema";
+
+class CurrentUser extends Context.Service<CurrentUser, { name: string }>()(
+  "CurrentUser",
+) {}
+class NotSignedIn extends Schema.TaggedError<NotSignedIn>()(
+  "NotSignedIn",
+  {},
+) {}
+
+class RequireUser extends MiddlewareSpec.MiddlewareSpec<
+  RequireUser,
+  {
+    provides: CurrentUser;
+  }
+>()("RequireUser", {
+  error: () => NotSignedIn,
+  functionTypes: { query: true, mutation: true, action: false },
+}) {}
+```
+
+**Type Parameters**
+
+| Type Parameter                                                                                                      | Default type                 |
+| ------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| <span id="api-type-parameter-__typeself"></span> `Self`                                                             | -                            |
+| <span id="api-type-parameter-__typeconfig"></span> `Config` _extends_ \{ `provides?`: `any`; `requires?`: `any`; \} | `Record`\<`never`, `never`\> |
+
+**Returns**
+
+A class to extend for the declaration; schema factories stay lazy.
+
+\<`Key_`, `FunctionTypesConfig_`, `ErrorSchema_`, `OptionsSchema_`\>(`key`, `options`) => [`MiddlewareSpec`](/api/reference/core/MiddlewareSpec#api-middlewarespec)\<`Self`, `Key_`, `"provides"` _extends_ keyof `Config` ? `Config`\[`"provides"`\] : `never`, `"requires"` _extends_ keyof `Config` ? `Config`\[`"requires"`\] : `never`, `ErrorSchema_`, `FunctionTypesFromConfig`\<`FunctionTypesConfig_`\>, `OptionsSchema_`\>
+
+**Throws**
+
+If no function kind is enabled.
+
+---
+
+## Models
+
+<span id="api-middlewareimpl"></span>
+
+### MiddlewareImpl()
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:90](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L90)
+
+A middleware implementation that wraps the remaining middleware and function
+handler. It receives the downstream effect and invocation metadata and
+returns the effect to run in their place.
+
+**Details**
+
+Provide the downstream effect's `Provides_` services before running it, or
+short-circuit with a declared failure. Preserve the downstream effect's
+opaque success value and unhandled failures. `R` describes the services the
+wrapper itself requires.
+
+**Type Parameters**
+
+| Type Parameter                                              | Default type |
+| ----------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-provides_"></span> `Provides_` | -            |
+| <span id="api-type-parameter-e"></span> `E`                 | -            |
+| <span id="api-type-parameter-r"></span> `R`                 | -            |
+| <span id="api-type-parameter-options_"></span> `Options_`   | `never`      |
+
+```ts
+MiddlewareImpl(effect, context): Effect<SuccessValue, E | unhandled, R>;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:103](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L103)
+
+Wraps the remaining middleware and handler for one invocation.
+
+**Parameters**
+
+| Parameter | Type                                                                                          | Description                                                   |
+| --------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `effect`  | `Effect`\<`SuccessValue`, `E` \| `unhandled`, `Provides_`\>                                   | The downstream middleware and handler, with an opaque result. |
+| `context` | [`MiddlewareOptions`](/api/reference/core/MiddlewareSpec#api-middlewareoptions)\<`Options_`\> | The decoded invocation and this attachment's options.         |
+
+**Returns**
+
+`Effect`\<`SuccessValue`, `E` \| `unhandled`, `R`\>
+
+The replacement effect, preserving downstream success and
+failures.
+
+---
+
+<span id="api-middlewareoptions"></span>
+
+### MiddlewareOptions
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type MiddlewareOptions<Options_> = {
+  invocation: {
+    args: unknown;
+    functionType: FunctionType;
+    functionVisibility: FunctionVisibility;
+    name: string;
+  };
+} & ([Options_] extends [never]
+  ? unknown
+  : {
+      options: Options_;
+    });
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:125](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L125)
+
+The context passed to middleware for one function invocation. It contains
+metadata about the function and its decoded arguments.
+
+**Gotchas**
+
+The `options` field is absent when the policy declares no options schema.
+With a schema, the field is present even when its value is `undefined`.
+Confect validates the supplied value against the schema's decoded type
+without decoding or coercing it.
+
+**Type Parameters**
+
+| Type Parameter                                              | Default type |
+| ----------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-options_-1"></span> `Options_` | `never`      |
+
+**Type Declaration**
+
+**invocation**
+
+```ts
+readonly invocation: {
+  args: unknown;
+  functionType: FunctionType;
+  functionVisibility: FunctionVisibility;
+  name: string;
+};
+```
+
+Metadata for the function call being wrapped.
+
+**invocation.args**
+
+```ts
+readonly args: unknown;
+```
+
+Decoded handler arguments, typed as unknown because a policy may cover
+many functions.
+
+**invocation.functionType**
+
+```ts
+readonly functionType: FunctionType;
+```
+
+The invoked function's kind; Node.js actions also report `action`.
+
+**invocation.functionVisibility**
+
+```ts
+readonly functionVisibility: FunctionVisibility;
+```
+
+Whether the function is public or restricted to server-side calls.
+
+**invocation.name**
+
+```ts
+readonly name: string;
+```
+
+The function's local spec name.
+
+---
+
+<span id="api-middlewarespec"></span>
+
+### MiddlewareSpec (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:184](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L184)
+
+The static contract of a middleware declaration created with
+[MiddlewareSpec](/api/reference/core/MiddlewareSpec#api-middlewarespec-1). The class carries the key, supported function kinds,
+lazy failure and options schemas, and the types of services it provides and
+requires.
+
+**Details**
+
+Pass the class itself when attaching middleware. It is not an Effect service
+tag: register its implementation with the group rather than looking up the
+declaration in the Effect context.
+
+**Type Parameters**
+
+| Type Parameter                                                                                             | Default type |
+| ---------------------------------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-self"></span> `Self`                                                          | -            |
+| <span id="api-type-parameter-key_"></span> `Key_` _extends_ `string`                                       | -            |
+| <span id="api-type-parameter-provides_-1"></span> `Provides_`                                              | -            |
+| <span id="api-type-parameter-requires_"></span> `Requires_`                                                | -            |
+| <span id="api-type-parameter-errorschema_"></span> `ErrorSchema_` _extends_ `Schema.Codec`\<`any`, `any`\> | -            |
+| <span id="api-type-parameter-functiontypes_"></span> `FunctionTypes_` _extends_ `FunctionType`             | -            |
+| <span id="api-type-parameter-optionsschema_"></span> `OptionsSchema_` _extends_ `Schema.Schema`\<`any`\>   | `never`      |
+
+**Models**
+
+<span id="api-confectcoremiddlewarespec"></span>
+
+**~@confect/core/MiddlewareSpec**
+
+```ts
+readonly "~@confect/core/MiddlewareSpec": "~@confect/core/MiddlewareSpec";
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:218](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L218)
+
+Identifies a middleware declaration.
+
+<span id="api-error"></span>
+
+**~Error**
+
+```ts
+readonly "~Error": ErrorSchema_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:264](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L264)
+
+The declared error codec's type; not a runtime property.
+
+<span id="api-functiontypes"></span>
+
+**~FunctionTypes**
+
+```ts
+readonly "~FunctionTypes": FunctionTypes_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:270](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L270)
+
+The union of covered function kinds; not a runtime property.
+
+<span id="api-options"></span>
+
+**~Options**
+
+```ts
+readonly "~Options": OptionsSchema_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:282](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L282)
+
+The attachment-options schema's type; not a runtime property.
+
+<span id="api-provides"></span>
+
+**~Provides**
+
+```ts
+readonly "~Provides": Provides_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:251](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L251)
+
+The type-only services provided downstream; not a runtime property.
+
+<span id="api-requires"></span>
+
+**~Requires**
+
+```ts
+readonly "~Requires": Requires_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:258](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L258)
+
+The type-only services required from earlier middleware; not a runtime
+property.
+
+<span id="api-self"></span>
+
+**~Self**
+
+```ts
+readonly "~Self": Self;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:276](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L276)
+
+The middleware subclass identity; not a runtime property.
+
+<span id="api-key"></span>
+
+**key**
+
+```ts
+readonly key: Key_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:225](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L225)
+
+The unique key shared by this declaration and its registered
+implementation.
+
+**Options**
+
+<span id="api-functiontypes-1"></span>
+
+**functionTypes**
+
+```ts
+readonly functionTypes: SupportedFunctionTypes;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:231](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L231)
+
+The function kinds this middleware may cover.
+
+**Schemas**
+
+<span id="api-error-1"></span>
+
+**error?**
+
+```ts
+readonly error?: ErrorSchema_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:238](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L238)
+
+The lazy codec for declared middleware failures; absent when none is
+declared.
+
+<span id="api-options-1"></span>
+
+**options?**
+
+```ts
+readonly options?: OptionsSchema_;
+```
+
+Defined in: [packages/core/src/MiddlewareSpec.ts:245](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L245)
+
+The lazy schema used to validate attachment values and compare their
+equivalence.
+
+---

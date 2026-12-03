@@ -1,0 +1,42 @@
+---
+title: "MutationCtx"
+description: "API reference for @confect/server/MutationCtx."
+---
+
+Import path: `@confect/server/MutationCtx`.
+
+Native Convex mutation context available through the generated `MutationCtx`
+tag.
+
+## Services
+
+<span id="api-mutationctx"></span>
+
+### MutationCtx
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type MutationCtx<DataModel> = GenericMutationCtx<DataModel>;
+```
+
+Defined in: [packages/server/src/MutationCtx.ts:21](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationCtx.ts#L21)
+
+Native Convex context obtained by yielding the generated `MutationCtx` tag
+inside a mutation.
+
+**When to use**
+
+Use with code that expects a Convex mutation context. Its database methods
+work with encoded documents and native promises rather than Confect's decoded
+values and Effects.
+
+**Type Parameters**
+
+| Type Parameter                                                                           |
+| ---------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-datamodel"></span> `DataModel` _extends_ `GenericDataModel` |
+
+---

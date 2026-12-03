@@ -1,0 +1,130 @@
+---
+title: "GroupImpl"
+description: "API reference for @confect/server/GroupImpl."
+---
+
+Import path: `@confect/server/GroupImpl`.
+
+Layers that assemble function and middleware implementations into a finalized
+group for code generation.
+
+## Combinators
+
+<span id="api-finalize"></span>
+
+### finalize()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function finalize(group): Layer<GroupImpl<"Finalized">>;
+```
+
+Defined in: [packages/server/src/GroupImpl.ts:190](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/GroupImpl.ts#L190)
+
+Returns the finalized group layer to default-export from the group's
+`.impl.ts` module.
+
+**Gotchas**
+
+The input type rejects groups with outstanding function or middleware
+implementations. If a layer supplied outside that type contract builds a
+context with no unfinalized group service, building the finalized layer dies
+with a defect.
+
+**Parameters**
+
+| Parameter | Type                                                                                       | Description                                             |
+| --------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `group`   | `Layer`\<[`GroupImpl`](/api/reference/server/GroupImpl#api-groupimpl)\<`"Unfinalized"`\>\> | Unfinalized group layer with no remaining requirements. |
+
+**Returns**
+
+`Layer`\<[`GroupImpl`](/api/reference/server/GroupImpl#api-groupimpl)\<`"Finalized"`\>\>
+
+A layer whose finalized group records the registered function names
+and middleware keys.
+
+**See**
+
+[make](/api/reference/server/GroupImpl#api-make) to start a group implementation.
+
+---
+
+## Layers
+
+<span id="api-make"></span>
+
+### make()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function make<Group>(
+  _group,
+): Layer<
+  GroupImpl<"Unfinalized">,
+  never,
+  FromGroupSpec<Group> | FromGroupSpec<Group>
+>;
+```
+
+Defined in: [packages/server/src/GroupImpl.ts:140](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/GroupImpl.ts#L140)
+
+Creates an unfinalized layer for a group that requires the implementations of
+its declared functions and attached middleware.
+
+**Details**
+
+Import `GroupImpl` from `_generated/server` and supply each implementation
+using `Layer.provide`. If a function's middleware requires a service, the
+group or function must have middleware that provides it.
+
+**Type Parameters**
+
+| Type Parameter                                                               |
+| ---------------------------------------------------------------------------- |
+| <span id="api-type-parameter-group"></span> `Group` _extends_ `AnyWithProps` |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Description                                           |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `_group`  | `Group` & `ValidationResult`\<`Functions`\<`Group`\> _extends_ `any` ? \[`Exclude`\<`Requires`\<`MiddlewareSpecs`\<`Functions`\<`Group`\>\>\>, \| `Provides`\<`MiddlewareSpecs`\<`Group`\>\> \| `Provides`\<`MiddlewareSpecs`\<`Functions`\<`Group`\>\>\>\>\] _extends_ \[`never`\] ? `never` : `AttachmentError`\<`` `Function "${Functions<Group>["name"]}" has middleware requiring services that no middleware covering it provides` ``\> : `never`\> | Group declaration from the sibling `.spec.ts` module. |
+
+**Returns**
+
+`Layer`\<[`GroupImpl`](/api/reference/server/GroupImpl#api-groupimpl)\<`"Unfinalized"`\>, `never`, `FromGroupSpec`\<`Group`\> \| `FromGroupSpec`\<`Group`\>\>
+
+An unfinalized layer to pass to [finalize](/api/reference/server/GroupImpl#api-finalize) after supplying all
+implementations.
+
+---
+
+## Services
+
+<span id="api-groupimpl"></span>
+
+### GroupImpl
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/GroupImpl.ts:36](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/GroupImpl.ts#L36)
+
+Service that distinguishes a group still awaiting implementations from one
+ready for code generation. Build the group with [make](/api/reference/server/GroupImpl#api-make), provide its
+implementation layers, and pass the result to [finalize](/api/reference/server/GroupImpl#api-finalize).
+
+**Type Parameters**
+
+| Type Parameter                                                                                                 | Default type    |
+| -------------------------------------------------------------------------------------------------------------- | --------------- |
+| <span id="api-type-parameter-finalizationstatus_"></span> `FinalizationStatus_` _extends_ `FinalizationStatus` | `"Unfinalized"` |
+
+---

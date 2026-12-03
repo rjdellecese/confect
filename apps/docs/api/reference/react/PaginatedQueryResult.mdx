@@ -1,0 +1,1202 @@
+---
+title: "PaginatedQueryResult"
+description: "API reference for @confect/react/PaginatedQueryResult."
+---
+
+Import path: `@confect/react/PaginatedQueryResult`.
+
+States and helpers for rendering a reactive list one page at a time.
+
+## Folding
+
+<span id="api-match"></span>
+
+### match
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const match: {
+  <Item, E, V, W, X, Y, Z>(options): (self) => MatchReturns<E, V, W, X, Y, Z>;
+  <Item, E, V, W, X, Y, Z>(self, options): MatchReturns<E, V, W, X, Y, Z>;
+};
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:533](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L533)
+
+Returns the value of the handler for the current [PaginatedQueryResult](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)
+state. Only a query that declares an error needs an `onFailure` handler.
+
+**Call Signature**
+
+```ts
+<Item, E, V, W, X, Y, Z>(options): (self) => MatchReturns<E, V, W, X, Y, Z>;
+```
+
+**Type Parameters**
+
+| Type Parameter                                          | Default type |
+| ------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-__typeitem"></span> `Item` | -            |
+| <span id="api-type-parameter-__typee"></span> `E`       | -            |
+| <span id="api-type-parameter-__typev"></span> `V`       | -            |
+| <span id="api-type-parameter-__typew"></span> `W`       | -            |
+| <span id="api-type-parameter-__typex"></span> `X`       | -            |
+| <span id="api-type-parameter-__typey"></span> `Y`       | -            |
+| <span id="api-type-parameter-__typez"></span> `Z`       | `never`      |
+
+**Parameters**
+
+| Parameter | Type                                                   |
+| --------- | ------------------------------------------------------ |
+| `options` | `MatchOptions`\<`Item`, `E`, `V`, `W`, `X`, `Y`, `Z`\> |
+
+**Returns**
+
+(`self`) => `MatchReturns`\<`E`, `V`, `W`, `X`, `Y`, `Z`\>
+
+**Call Signature**
+
+```ts
+<Item, E, V, W, X, Y, Z>(self, options): MatchReturns<E, V, W, X, Y, Z>;
+```
+
+**Type Parameters**
+
+| Type Parameter                                            | Default type |
+| --------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-__typeitem-1"></span> `Item` | -            |
+| <span id="api-type-parameter-__typee-1"></span> `E`       | -            |
+| <span id="api-type-parameter-__typev-1"></span> `V`       | -            |
+| <span id="api-type-parameter-__typew-1"></span> `W`       | -            |
+| <span id="api-type-parameter-__typex-1"></span> `X`       | -            |
+| <span id="api-type-parameter-__typey-1"></span> `Y`       | -            |
+| <span id="api-type-parameter-__typez-1"></span> `Z`       | `never`      |
+
+**Parameters**
+
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `self`    | [`Variants`](/api/reference/react/PaginatedQueryResult#api-variants)\<`Item`, `E`\> |
+| `options` | `MatchOptions`\<`Item`, `E`, `V`, `W`, `X`, `Y`, `Z`\>                              |
+
+**Returns**
+
+`MatchReturns`\<`E`, `V`, `W`, `X`, `Y`, `Z`\>
+
+**Param**
+
+**self**
+
+The result to inspect, or supply it later in the curried form.
+
+**Param**
+
+**options**
+
+Handlers for every possible state. `onCanLoadMore` receives
+the decoded items and `loadMore`; `onFailure` receives the error and
+retained items. Other loaded-state handlers receive items; initial loading
+receives the `skipped` flag.
+
+**Returns**
+
+The selected handler's return value. Supports both `match(result,
+  handlers)` and `result.pipe(match(handlers))`.
+
+**Throws**
+
+If a runtime `Failure` reaches a handler set without `onFailure`, or
+if the selected callback throws.
+
+---
+
+## Guards
+
+<span id="api-iscanloadmore"></span>
+
+### isCanLoadMore()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isCanLoadMore<Item, E>(result): result is CanLoadMore<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:437](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L437)
+
+Narrows `result` to the only variant exposing an actionable `loadMore`
+callback.
+
+**Type Parameters**
+
+| Type Parameter                                      |
+| --------------------------------------------------- |
+| <span id="api-type-parameter-item-7"></span> `Item` |
+| <span id="api-type-parameter-e-7"></span> `E`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `result`  | [`Variants`](/api/reference/react/PaginatedQueryResult#api-variants)\<`Item`, `E`\> |
+
+**Returns**
+
+`result is CanLoadMore<Item, E>`
+
+---
+
+<span id="api-isexhausted"></span>
+
+### isExhausted()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isExhausted<Item, E>(result): result is Exhausted<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:446](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L446)
+
+Narrows `result` to the state with all current pages loaded.
+
+**Type Parameters**
+
+| Type Parameter                                      |
+| --------------------------------------------------- |
+| <span id="api-type-parameter-item-8"></span> `Item` |
+| <span id="api-type-parameter-e-8"></span> `E`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `result`  | [`Variants`](/api/reference/react/PaginatedQueryResult#api-variants)\<`Item`, `E`\> |
+
+**Returns**
+
+`result is Exhausted<Item, E>`
+
+---
+
+<span id="api-isfailure"></span>
+
+### isFailure()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isFailure<Item, E>(result): result is Failure<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:456](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L456)
+
+Narrows `result` to a declared page failure, exposing `error` and retained
+`results`.
+
+**Type Parameters**
+
+| Type Parameter                                      |
+| --------------------------------------------------- |
+| <span id="api-type-parameter-item-9"></span> `Item` |
+| <span id="api-type-parameter-e-9"></span> `E`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `result`  | [`Variants`](/api/reference/react/PaginatedQueryResult#api-variants)\<`Item`, `E`\> |
+
+**Returns**
+
+`result is Failure<Item, E>`
+
+---
+
+<span id="api-isloading-4"></span>
+
+### isLoading()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isLoading<Item, E>(
+  result,
+): result is LoadingFirstPage<Item, E> | LoadingMore<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:467](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L467)
+
+Narrows the result to `LoadingFirstPage` or `LoadingMore`. A skipped query
+still counts as loading; check `skipped` on `LoadingFirstPage` to distinguish
+it.
+
+**Type Parameters**
+
+| Type Parameter                                       |
+| ---------------------------------------------------- |
+| <span id="api-type-parameter-item-10"></span> `Item` |
+| <span id="api-type-parameter-e-10"></span> `E`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `result`  | [`Variants`](/api/reference/react/PaginatedQueryResult#api-variants)\<`Item`, `E`\> |
+
+**Returns**
+
+result is LoadingFirstPage\<Item, E\> \| LoadingMore\<Item, E\>
+
+---
+
+<span id="api-isloadingfirstpage"></span>
+
+### isLoadingFirstPage()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isLoadingFirstPage<Item, E>(
+  result,
+): result is LoadingFirstPage<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:417](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L417)
+
+Narrows `result` to initial loading or skipped state; inspect `skipped` to
+distinguish them.
+
+**Type Parameters**
+
+| Type Parameter                                       |
+| ---------------------------------------------------- |
+| <span id="api-type-parameter-item-11"></span> `Item` |
+| <span id="api-type-parameter-e-11"></span> `E`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `result`  | [`Variants`](/api/reference/react/PaginatedQueryResult#api-variants)\<`Item`, `E`\> |
+
+**Returns**
+
+`result is LoadingFirstPage<Item, E>`
+
+---
+
+<span id="api-isloadingmore"></span>
+
+### isLoadingMore()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isLoadingMore<Item, E>(result): result is LoadingMore<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:427](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L427)
+
+Narrows `result` to loading more pages while retaining already available
+items.
+
+**Type Parameters**
+
+| Type Parameter                                       |
+| ---------------------------------------------------- |
+| <span id="api-type-parameter-item-12"></span> `Item` |
+| <span id="api-type-parameter-e-12"></span> `E`       |
+
+**Parameters**
+
+| Parameter | Type                                                                                |
+| --------- | ----------------------------------------------------------------------------------- |
+| `result`  | [`Variants`](/api/reference/react/PaginatedQueryResult#api-variants)\<`Item`, `E`\> |
+
+**Returns**
+
+`result is LoadingMore<Item, E>`
+
+---
+
+## Models
+
+<span id="api-canloadmore"></span>
+
+### CanLoadMore
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:184](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L184)
+
+Loaded items are available and another page can be requested.
+
+**Extends**
+
+- [`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto)\<`Item`, `E`\>
+
+**Type Parameters**
+
+| Type Parameter                                    | Default type |
+| ------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-item"></span> `Item` | -            |
+| <span id="api-type-parameter-e"></span> `E`       | `never`      |
+
+**Models**
+
+<span id="api-_tag"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "CanLoadMore";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:193](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L193)
+
+Discriminant for the state in which `loadMore` can make progress.
+
+<span id="api-isloading"></span>
+
+**isLoading**
+
+```ts
+readonly isLoading: false;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:205](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L205)
+
+Always `false`; no next page is currently pending.
+
+<span id="api-results"></span>
+
+**results**
+
+```ts
+readonly results: readonly Item[];
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:199](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L199)
+
+Decoded items from all loaded pages, in query order.
+
+**Subscriptions**
+
+See [CanLoadMore.loadMore](#api-loadmore).
+
+**Type IDs**
+
+<span id="api-confectreactpaginatedqueryresult"></span>
+
+**~@confect/react/PaginatedQueryResult**
+
+```ts
+readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:81](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L81)
+
+Brand shared by all paginated result variants.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~@confect/react/PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoconfectreactpaginatedqueryresult)
+
+**Utility types**
+
+<span id="api-e"></span>
+
+**~E**
+
+```ts
+readonly "~E": E;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:93](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L93)
+
+Type-only witness for the decoded declared error.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~E`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoe)
+
+<span id="api-item"></span>
+
+**~Item**
+
+```ts
+readonly "~Item": Item;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:87](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L87)
+
+Type-only witness for a decoded page item.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~Item`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoitem)
+
+---
+
+<span id="api-exhausted"></span>
+
+### Exhausted
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:228](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L228)
+
+All currently available pages are loaded; subscriptions can still update
+their items.
+
+**Extends**
+
+- [`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto)\<`Item`, `E`\>
+
+**Type Parameters**
+
+| Type Parameter                                      | Default type |
+| --------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-item-1"></span> `Item` | -            |
+| <span id="api-type-parameter-e-1"></span> `E`       | `never`      |
+
+**Models**
+
+<span id="api-_tag-1"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "Exhausted";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:237](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L237)
+
+Discriminant for a fully loaded result.
+
+<span id="api-isloading-1"></span>
+
+**isLoading**
+
+```ts
+readonly isLoading: false;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:249](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L249)
+
+Always `false`; there is no further page to request.
+
+<span id="api-results-1"></span>
+
+**results**
+
+```ts
+readonly results: readonly Item[];
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:243](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L243)
+
+Decoded items from all loaded pages, in query order.
+
+**Type IDs**
+
+<span id="api-confectreactpaginatedqueryresult-1"></span>
+
+**~@confect/react/PaginatedQueryResult**
+
+```ts
+readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:81](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L81)
+
+Brand shared by all paginated result variants.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~@confect/react/PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoconfectreactpaginatedqueryresult)
+
+**Utility types**
+
+<span id="api-e-1"></span>
+
+**~E**
+
+```ts
+readonly "~E": E;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:93](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L93)
+
+Type-only witness for the decoded declared error.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~E`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoe)
+
+<span id="api-item-1"></span>
+
+**~Item**
+
+```ts
+readonly "~Item": Item;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:87](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L87)
+
+Type-only witness for a decoded page item.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~Item`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoitem)
+
+---
+
+<span id="api-failure"></span>
+
+### Failure
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:257](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L257)
+
+A declared page failure, retaining the items loaded before the error.
+
+**Extends**
+
+- [`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto)\<`Item`, `E`\>
+
+**Type Parameters**
+
+| Type Parameter                                      | Default type |
+| --------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-item-2"></span> `Item` | -            |
+| <span id="api-type-parameter-e-2"></span> `E`       | `never`      |
+
+**Models**
+
+<span id="api-_tag-2"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "Failure";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:266](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L266)
+
+Discriminant for a declared error; this state has no `loadMore` callback.
+
+<span id="api-error"></span>
+
+**error**
+
+```ts
+readonly error: E;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:272](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L272)
+
+The failure decoded through the ref's error schemas.
+
+<span id="api-results-2"></span>
+
+**results**
+
+```ts
+readonly results: readonly Item[];
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:278](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L278)
+
+The decoded items retained from pages loaded before the failure.
+
+**Type IDs**
+
+<span id="api-confectreactpaginatedqueryresult-2"></span>
+
+**~@confect/react/PaginatedQueryResult**
+
+```ts
+readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:81](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L81)
+
+Brand shared by all paginated result variants.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~@confect/react/PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoconfectreactpaginatedqueryresult)
+
+**Utility types**
+
+<span id="api-e-2"></span>
+
+**~E**
+
+```ts
+readonly "~E": E;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:93](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L93)
+
+Type-only witness for the decoded declared error.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~E`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoe)
+
+<span id="api-item-2"></span>
+
+**~Item**
+
+```ts
+readonly "~Item": Item;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:87](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L87)
+
+Type-only witness for a decoded page item.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~Item`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoitem)
+
+---
+
+<span id="api-loadingfirstpage"></span>
+
+### LoadingFirstPage
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:119](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L119)
+
+The first page is pending, or the hook was skipped and has no subscription.
+
+**Extends**
+
+- [`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto)\<`Item`, `E`\>
+
+**Type Parameters**
+
+| Type Parameter                                      | Default type |
+| --------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-item-3"></span> `Item` | -            |
+| <span id="api-type-parameter-e-3"></span> `E`       | `never`      |
+
+**Models**
+
+<span id="api-_tag-3"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "LoadingFirstPage";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:128](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L128)
+
+Discriminant for the initial loading/skipped state.
+
+<span id="api-isloading-2"></span>
+
+**isLoading**
+
+```ts
+readonly isLoading: true;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:147](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L147)
+
+Always `true`, even when skipped; inspect `skipped` before showing a
+spinner.
+
+<span id="api-results-3"></span>
+
+**results**
+
+```ts
+readonly results: readonly Item[];
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:140](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L140)
+
+An empty array until the first page is available.
+
+<span id="api-skipped"></span>
+
+**skipped**
+
+```ts
+readonly skipped: boolean;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:134](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L134)
+
+`true` when the hook received `"skip"`.
+
+**Type IDs**
+
+<span id="api-confectreactpaginatedqueryresult-3"></span>
+
+**~@confect/react/PaginatedQueryResult**
+
+```ts
+readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:81](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L81)
+
+Brand shared by all paginated result variants.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~@confect/react/PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoconfectreactpaginatedqueryresult)
+
+**Utility types**
+
+<span id="api-e-3"></span>
+
+**~E**
+
+```ts
+readonly "~E": E;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:93](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L93)
+
+Type-only witness for the decoded declared error.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~E`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoe)
+
+<span id="api-item-3"></span>
+
+**~Item**
+
+```ts
+readonly "~Item": Item;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:87](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L87)
+
+Type-only witness for a decoded page item.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~Item`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoitem)
+
+---
+
+<span id="api-loadingmore"></span>
+
+### LoadingMore
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:155](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L155)
+
+More pages are pending while previously loaded items remain available.
+
+**Extends**
+
+- [`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto)\<`Item`, `E`\>
+
+**Type Parameters**
+
+| Type Parameter                                      | Default type |
+| --------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-item-4"></span> `Item` | -            |
+| <span id="api-type-parameter-e-4"></span> `E`       | `never`      |
+
+**Models**
+
+<span id="api-_tag-4"></span>
+
+**\_tag**
+
+```ts
+readonly _tag: "LoadingMore";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:164](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L164)
+
+Discriminant for loading beyond the first page.
+
+<span id="api-isloading-3"></span>
+
+**isLoading**
+
+```ts
+readonly isLoading: true;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:176](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L176)
+
+Always `true` while more items or replacement pages are pending.
+
+<span id="api-results-4"></span>
+
+**results**
+
+```ts
+readonly results: readonly Item[];
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:170](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L170)
+
+Decoded items from the pages currently available, in query order.
+
+**Type IDs**
+
+<span id="api-confectreactpaginatedqueryresult-4"></span>
+
+**~@confect/react/PaginatedQueryResult**
+
+```ts
+readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:81](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L81)
+
+Brand shared by all paginated result variants.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~@confect/react/PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoconfectreactpaginatedqueryresult)
+
+**Utility types**
+
+<span id="api-e-4"></span>
+
+**~E**
+
+```ts
+readonly "~E": E;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:93](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L93)
+
+Type-only witness for the decoded declared error.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~E`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoe)
+
+<span id="api-item-4"></span>
+
+**~Item**
+
+```ts
+readonly "~Item": Item;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:87](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L87)
+
+Type-only witness for a decoded page item.
+
+**Inherited from**
+
+[`Proto`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultproto).[`~Item`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresultprotoitem)
+
+---
+
+<span id="api-paginatedqueryresult-1"></span>
+
+### PaginatedQueryResult (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type PaginatedQueryResult<Item, E> = [E] extends [never]
+  ? | LoadingFirstPage<Item, E>
+    | LoadingMore<Item, E>
+    | CanLoadMore<Item, E>
+    | Exhausted<Item, E>
+  : | LoadingFirstPage<Item, E>
+    | LoadingMore<Item, E>
+    | CanLoadMore<Item, E>
+    | Exhausted<Item, E>
+    | Failure<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:39](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L39)
+
+The state of a paginated query, including its decoded items in query order.
+Every variant carries `results`, so a later page failure can display the
+items already loaded alongside its decoded error.
+
+**Details**
+
+Narrow with [isCanLoadMore](/api/reference/react/PaginatedQueryResult#api-iscanloadmore) before calling `loadMore`, or use
+[match](/api/reference/react/PaginatedQueryResult#api-match) to handle every state. Only `CanLoadMore` can request another
+page. Every non-failure state exposes `isLoading`.
+
+**Gotchas**
+
+`Failure` has no `isLoading` flag. Check [isFailure](/api/reference/react/PaginatedQueryResult#api-isfailure) first if the query
+declares an error; otherwise the result type excludes `Failure`.
+
+**Type Parameters**
+
+| Type Parameter                                      | Default type | Description                                                   |
+| --------------------------------------------------- | ------------ | ------------------------------------------------------------- |
+| <span id="api-type-parameter-item-5"></span> `Item` | -            | The type of a decoded page item.                              |
+| <span id="api-type-parameter-e-5"></span> `E`       | `never`      | The type of the decoded typed error in the `Failure` variant. |
+
+---
+
+## Prototypes
+
+<span id="api-paginatedqueryresultproto"></span>
+
+### PaginatedQueryResult.Proto
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:75](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L75)
+
+Shared pipeable shape; the phantom fields describe types, not runtime data.
+
+**Extends**
+
+- `Pipeable`
+
+**Extended by**
+
+- [`LoadingFirstPage`](/api/reference/react/PaginatedQueryResult#api-loadingfirstpage)
+- [`LoadingMore`](/api/reference/react/PaginatedQueryResult#api-loadingmore)
+- [`CanLoadMore`](/api/reference/react/PaginatedQueryResult#api-canloadmore)
+- [`Exhausted`](/api/reference/react/PaginatedQueryResult#api-exhausted)
+- [`Failure`](/api/reference/react/PaginatedQueryResult#api-failure)
+
+**Type Parameters**
+
+| Type Parameter                                                             |
+| -------------------------------------------------------------------------- |
+| <span id="api-type-parameter-paginatedqueryresultprotoitem"></span> `Item` |
+| <span id="api-type-parameter-paginatedqueryresultprotoe"></span> `E`       |
+
+**Type IDs**
+
+<span id="api-paginatedqueryresultprotoconfectreactpaginatedqueryresult"></span>
+
+**~@confect/react/PaginatedQueryResult**
+
+```ts
+readonly "~@confect/react/PaginatedQueryResult": "~@confect/react/PaginatedQueryResult";
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:81](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L81)
+
+Brand shared by all paginated result variants.
+
+**Utility types**
+
+<span id="api-paginatedqueryresultprotoe"></span>
+
+**~E**
+
+```ts
+readonly "~E": E;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:93](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L93)
+
+Type-only witness for the decoded declared error.
+
+<span id="api-paginatedqueryresultprotoitem"></span>
+
+**~Item**
+
+```ts
+readonly "~Item": Item;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:87](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L87)
+
+Type-only witness for a decoded page item.
+
+---
+
+## Subscriptions
+
+<span id="api-loadmore"></span>
+
+### CanLoadMore.loadMore
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly loadMore: (numItems) => void;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:219](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L219)
+
+Requests the next page and returns immediately. Observe subsequent hook
+results for the new items or a failure.
+
+**Gotchas**
+
+Call `loadMore` on the current `CanLoadMore` result, not a callback saved
+from a previous render.
+
+**Parameters**
+
+| Parameter  | Type     | Description                                       |
+| ---------- | -------- | ------------------------------------------------- |
+| `numItems` | `number` | The target number of additional items to request. |
+
+**Returns**
+
+`void`
+
+---
+
+## Utility types
+
+<span id="api-paginatedqueryresult"></span>
+
+### PaginatedQueryResult (namespace)
+
+<Badge color="gray" size="sm">
+  namespace
+</Badge>
+
+Type utilities for extracting paginated item and declared error types.
+
+**Prototypes**
+
+See [PaginatedQueryResult.Proto](#api-paginatedqueryresultproto).
+
+**Utility types**
+
+See [PaginatedQueryResult.Failure](#api-paginatedqueryresultfailure).
+
+---
+
+See [PaginatedQueryResult.Item](#api-paginatedqueryresultitem).
+
+---
+
+<span id="api-paginatedqueryresultfailure"></span>
+
+### PaginatedQueryResult.Failure
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Failure<R> = R extends {
+  "~E": infer E;
+}
+  ? E
+  : never;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:111](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L111)
+
+Extracts the declared error type from a result type, or `never` otherwise.
+
+**Type Parameters**
+
+| Type Parameter                                                         |
+| ---------------------------------------------------------------------- |
+| <span id="api-type-parameter-paginatedqueryresultfailurer"></span> `R` |
+
+---
+
+<span id="api-paginatedqueryresultitem"></span>
+
+### PaginatedQueryResult.Item
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Item<R> = R extends {
+  "~Item": infer Item_;
+}
+  ? Item_
+  : never;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:101](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L101)
+
+Extracts the decoded item type from a result type, or `never` otherwise.
+
+**Type Parameters**
+
+| Type Parameter                                                      |
+| ------------------------------------------------------------------- |
+| <span id="api-type-parameter-paginatedqueryresultitemr"></span> `R` |
+
+---
+
+<span id="api-variants"></span>
+
+### Variants
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Variants<Item, E> =
+  | LoadingFirstPage<Item, E>
+  | LoadingMore<Item, E>
+  | CanLoadMore<Item, E>
+  | Exhausted<Item, E>
+  | Failure<Item, E>;
+```
+
+Defined in: [packages/react/src/PaginatedQueryResult.ts:56](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/PaginatedQueryResult.ts#L56)
+
+The union accepted by the guards and [match](/api/reference/react/PaginatedQueryResult#api-match), including the failure
+state even when `E` is `never`.
+
+**Type Parameters**
+
+| Type Parameter                                      | Default type |
+| --------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-item-6"></span> `Item` | -            |
+| <span id="api-type-parameter-e-6"></span> `E`       | `never`      |
+
+---

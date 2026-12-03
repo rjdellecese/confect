@@ -1,0 +1,3521 @@
+---
+title: "QueryStream"
+description: "API reference for @confect/server/QueryStream."
+---
+
+Import path: `@confect/server/QueryStream`.
+
+**`Experimental`**
+
+Experimental database streams that preserve index order and support
+composition and pagination.
+
+## Combinators
+
+<span id="api-pipe"></span>
+
+### QueryStream.pipe
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly pipe: {
+  <A>(this): A;
+  <A, B>(this, ab): B;
+  <A, B, C>(this, ab, bc): C;
+  <A, B, C, D>(this, ab, bc, cd): D;
+  <A, B, C, D, E>(this, ab, bc, cd, de): E;
+  <A, B, C, D, E, F>(this, ab, bc, cd, de, ef): F;
+  <A, B, C, D, E, F, G>(this, ab, bc, cd, de, ef, fg): G;
+  <A, B, C, D, E, F, G, H>(this, ab, bc, cd, de, ef, fg, gh): H;
+  <A, B, C, D, E, F, G, H, I>(this, ab, bc, cd, de, ef, fg, gh, hi): I;
+  <A, B, C, D, E, F, G, H, I, J>(this, ab, bc, cd, de, ef, fg, gh, hi, ij): J;
+  <A, B, C, D, E, F, G, H, I, J, K>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk): K;
+  <A, B, C, D, E, F, G, H, I, J, K, L>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl): L;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm): M;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn): N;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no): O;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no, op): P;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no, op, pq): Q;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no, op, pq, qr): R;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no, op, pq, qr, rs): S;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no, op, pq, qr, rs, st): T;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no, op, pq, qr, rs, st, tu): U;
+  <A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U>(this, ab, bc, cd, de, ef, fg, gh, hi, ij, jk, kl, lm, mn, no, op, pq, qr, rs, st, tu): U;
+};
+```
+
+Defined in: [packages/server/src/QueryStream.ts:515](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L515)
+
+**`Experimental`**
+
+Applies functions from left to right. Use query-stream combinators to
+retain ordered merging and pagination; a plain Effect `Stream` transform
+discards the query-stream metadata.
+
+**Call Signature**
+
+```ts
+<A>(this): A;
+```
+
+**Type Parameters**
+
+| Type Parameter |
+| -------------- |
+| `A`            |
+
+**Parameters**
+
+| Parameter | Type |
+| --------- | ---- |
+| `this`    | `A`  |
+
+**Returns**
+
+`A`
+
+**Call Signature**
+
+```ts
+<A, B>(this, ab): B;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+
+**Returns**
+
+`B`
+
+**Call Signature**
+
+```ts
+<A, B, C>(
+   this,
+   ab,
+   bc
+): C;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+
+**Returns**
+
+`C`
+
+**Call Signature**
+
+```ts
+<A, B, C, D>(
+   this,
+   ab,
+   bc,
+   cd
+): D;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+
+**Returns**
+
+`D`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E>(
+   this,
+   ab,
+   bc,
+   cd,
+   de
+): E;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+
+**Returns**
+
+`E`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef
+): F;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+
+**Returns**
+
+`F`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg
+): G;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+
+**Returns**
+
+`G`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh
+): H;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+
+**Returns**
+
+`H`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi
+): I;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+
+**Returns**
+
+`I`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij
+): J;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+
+**Returns**
+
+`J`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk
+): K;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+
+**Returns**
+
+`K`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl
+): L;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+
+**Returns**
+
+`L`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm
+): M;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+
+**Returns**
+
+`M`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn
+): N;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+
+**Returns**
+
+`N`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no
+): O;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+
+**Returns**
+
+`O`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no,
+   op
+): P;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+| `P`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+| `op`      | (`_`) => `P` |
+
+**Returns**
+
+`P`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no,
+   op,
+   pq
+): Q;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+| `P`            | `never`      |
+| `Q`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+| `op`      | (`_`) => `P` |
+| `pq`      | (`_`) => `Q` |
+
+**Returns**
+
+`Q`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no,
+   op,
+   pq,
+   qr
+): R;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+| `P`            | `never`      |
+| `Q`            | `never`      |
+| `R`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+| `op`      | (`_`) => `P` |
+| `pq`      | (`_`) => `Q` |
+| `qr`      | (`_`) => `R` |
+
+**Returns**
+
+`R`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no,
+   op,
+   pq,
+   qr,
+   rs
+): S;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+| `P`            | `never`      |
+| `Q`            | `never`      |
+| `R`            | `never`      |
+| `S`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+| `op`      | (`_`) => `P` |
+| `pq`      | (`_`) => `Q` |
+| `qr`      | (`_`) => `R` |
+| `rs`      | (`_`) => `S` |
+
+**Returns**
+
+`S`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no,
+   op,
+   pq,
+   qr,
+   rs,
+   st
+): T;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+| `P`            | `never`      |
+| `Q`            | `never`      |
+| `R`            | `never`      |
+| `S`            | `never`      |
+| `T`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+| `op`      | (`_`) => `P` |
+| `pq`      | (`_`) => `Q` |
+| `qr`      | (`_`) => `R` |
+| `rs`      | (`_`) => `S` |
+| `st`      | (`_`) => `T` |
+
+**Returns**
+
+`T`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no,
+   op,
+   pq,
+   qr,
+   rs,
+   st,
+   tu
+): U;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+| `P`            | `never`      |
+| `Q`            | `never`      |
+| `R`            | `never`      |
+| `S`            | `never`      |
+| `T`            | `never`      |
+| `U`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+| `op`      | (`_`) => `P` |
+| `pq`      | (`_`) => `Q` |
+| `qr`      | (`_`) => `R` |
+| `rs`      | (`_`) => `S` |
+| `st`      | (`_`) => `T` |
+| `tu`      | (`_`) => `U` |
+
+**Returns**
+
+`U`
+
+**Call Signature**
+
+```ts
+<A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U>(
+   this,
+   ab,
+   bc,
+   cd,
+   de,
+   ef,
+   fg,
+   gh,
+   hi,
+   ij,
+   jk,
+   kl,
+   lm,
+   mn,
+   no,
+   op,
+   pq,
+   qr,
+   rs,
+   st,
+   tu
+): U;
+```
+
+**Type Parameters**
+
+| Type Parameter | Default type |
+| -------------- | ------------ |
+| `A`            | -            |
+| `B`            | `never`      |
+| `C`            | `never`      |
+| `D`            | `never`      |
+| `E`            | `never`      |
+| `F`            | `never`      |
+| `G`            | `never`      |
+| `H`            | `never`      |
+| `I`            | `never`      |
+| `J`            | `never`      |
+| `K`            | `never`      |
+| `L`            | `never`      |
+| `M`            | `never`      |
+| `N`            | `never`      |
+| `O`            | `never`      |
+| `P`            | `never`      |
+| `Q`            | `never`      |
+| `R`            | `never`      |
+| `S`            | `never`      |
+| `T`            | `never`      |
+| `U`            | `never`      |
+
+**Parameters**
+
+| Parameter | Type         |
+| --------- | ------------ |
+| `this`    | `A`          |
+| `ab`      | (`_`) => `B` |
+| `bc`      | (`_`) => `C` |
+| `cd`      | (`_`) => `D` |
+| `de`      | (`_`) => `E` |
+| `ef`      | (`_`) => `F` |
+| `fg`      | (`_`) => `G` |
+| `gh`      | (`_`) => `H` |
+| `hi`      | (`_`) => `I` |
+| `ij`      | (`_`) => `J` |
+| `jk`      | (`_`) => `K` |
+| `kl`      | (`_`) => `L` |
+| `lm`      | (`_`) => `M` |
+| `mn`      | (`_`) => `N` |
+| `no`      | (`_`) => `O` |
+| `op`      | (`_`) => `P` |
+| `pq`      | (`_`) => `Q` |
+| `qr`      | (`_`) => `R` |
+| `rs`      | (`_`) => `S` |
+| `st`      | (`_`) => `T` |
+| `tu`      | (`_`) => `U` |
+
+**Returns**
+
+`U`
+
+**Implementation of**
+
+`Stream.Stream.pipe`
+
+---
+
+## Configuration
+
+<span id="api-effectoptions"></span>
+
+### EffectOptions
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/QueryStream.ts:1332](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1332)
+
+**`Experimental`**
+
+Concurrency options for the effectful callbacks in `filterEffect` and
+`mapEffect`. Concurrency changes when reads run, not the stream's output
+order.
+
+**Configuration**
+
+<span id="api-concurrency"></span>
+
+**concurrency?**
+
+```ts
+readonly concurrency?: number | "unbounded";
+```
+
+Defined in: [packages/server/src/QueryStream.ts:1340](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1340)
+
+**`Experimental`**
+
+Maximum number of document effects running at once, or `"unbounded"`.
+Defaults to one at a time. Results retain stream order regardless of
+completion order; callbacks must remain deterministic and read-only.
+
+---
+
+<span id="api-paginateoptions"></span>
+
+### PaginateOptions
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type PaginateOptions = ConvexPaginationOptions;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2712](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2712)
+
+**`Experimental`**
+
+Convex pagination options for reading a query stream by its stored keys. Pass
+a paginated query handler's `paginationOpts` directly to `paginate`.
+
+**Details**
+
+- `cursor` is an exclusive start boundary; `null` starts at the beginning.
+- `numItems` requests a number of emitted values, excluding filtered documents.
+  When `endCursor` pins a range, this size informs split recommendations
+  rather than limiting results.
+- `endCursor` is an optional inclusive boundary from a previous page. It pins
+  the page to the same key range even if the number of values changes.
+- `maximumRowsRead` limits physical index reads, including filtered documents
+  and repeated reads.
+- `maximumBytesRead` limits estimated document bytes, not Convex's exact billed
+  bytes. The last document can take the total over the limit because its size
+  is known only after the read.
+
+**Gotchas**
+
+With `numItems: 0`, a valid continuation cursor is returned unchanged with an
+empty page and `isDone: false`. A null cursor dies with
+`EmptyInitialPageError`.
+
+---
+
+## Constructors
+
+<span id="api-empty"></span>
+
+### empty()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function empty<Doc>(): {
+  <KeyLabels>(keyLayout): QueryStream<Doc, KeyLabels, "asc", never, never>;
+  <KeyLabels, OrderDirection>(
+    keyLayout,
+    orderDirection,
+  ): QueryStream<Doc, KeyLabels, OrderDirection, never, never>;
+};
+```
+
+Defined in: [packages/server/src/QueryStream.ts:714](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L714)
+
+**`Experimental`**
+
+**Type Parameters**
+
+| Type Parameter                                    |
+| ------------------------------------------------- |
+| <span id="api-type-parameter-doc-2"></span> `Doc` |
+
+**Returns**
+
+\{
+\<`KeyLabels`\>(`keyLayout`): [`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `"asc"`, `never`, `never`\>;
+\<`KeyLabels`, `OrderDirection`\>(`keyLayout`, `orderDirection`): [`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `OrderDirection`, `never`, `never`\>;
+\}
+
+---
+
+## Errors
+
+<span id="api-emptyinitialpageerror"></span>
+
+### EmptyInitialPageError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:86](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L86)
+
+**`Experimental`**
+
+Defect from `QueryStream.paginate` when `numItems` is zero and `cursor` is
+null. The first page needs a positive size to establish a boundary; a resumed
+request can use zero to keep its cursor unchanged.
+
+**Extends**
+
+- \{
+  `_tag`: `"EmptyInitialPageError"`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new EmptyInitialPageError(...args): EmptyInitialPageError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type                                                                               |
+| --------- | ---------------------------------------------------------------------------------- |
+| ...`args` | \[`props?`: \{ `_tag?`: `"EmptyInitialPageError"`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`EmptyInitialPageError`](/api/reference/server/QueryStream#api-emptyinitialpageerror)
+
+**Inherited from**
+
+`Schema.TaggedError<EmptyInitialPageError>()( "EmptyInitialPageError", {}, ).constructor`
+
+**Getters**
+
+<span id="api-message"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:116](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L116)
+
+**`Experimental`**
+
+Returns a message explaining why the first page cannot have size zero.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<EmptyInitialPageError>()( "EmptyInitialPageError", {}, ).message`
+
+**Guards**
+
+See [EmptyInitialPageError.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectserverquerystreampaginationemptyinitialpageerror"></span>
+
+**~@confect/server/QueryStreamPagination/EmptyInitialPageError**
+
+```ts
+readonly "~@confect/server/QueryStreamPagination/EmptyInitialPageError": "~@confect/server/QueryStreamPagination/EmptyInitialPageError" = EmptyInitialPageErrorTypeId;
+```
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:95](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L95)
+
+**`Experimental`**
+
+Marks this value as an empty initial page error for runtime guards.
+
+---
+
+<span id="api-incompatiblestreamserror"></span>
+
+### IncompatibleStreamsError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStream.ts:146](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L146)
+
+**`Experimental`**
+
+Error thrown by `merge` during composition when inputs differ in direction,
+visible key labels, or implicit ID positions. The first input supplies the
+expected order and layout.
+
+**See**
+
+[merge](/api/reference/server/QueryStream#api-merge)
+
+**Extends**
+
+- \{
+  `_tag`: `"IncompatibleStreamsError"`;
+  `actualKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>;
+  `actualOrderDirection`: `"asc"` \| `"desc"`;
+  `expectedKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>;
+  `expectedOrderDirection`: `"asc"` \| `"desc"`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new IncompatibleStreamsError(...args): IncompatibleStreamsError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                                                                                                                                                                                                                       |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"IncompatibleStreamsError"`; `actualKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>; `actualOrderDirection`: `"asc"` \| `"desc"`; `expectedKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>; `expectedOrderDirection`: `"asc"` \| `"desc"`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`IncompatibleStreamsError`](/api/reference/server/QueryStream#api-incompatiblestreamserror)
+
+**Inherited from**
+
+`Schema.TaggedError<IncompatibleStreamsError>()( "IncompatibleStreamsError", { /** * Direction of the first merge input, which defines the expected order. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction of an incompatible merge input. * * @category Getters */ actualOrderDirection: OrderDirection, /** * Layout of the first merge input, including implicit-ID positions. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of an incompatible merge input. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).constructor`
+
+**Getters**
+
+<span id="api-actualkeylayout"></span>
+
+**actualKeyLayout**
+
+```ts
+readonly actualKeyLayout: QueryStreamKeyLayout<QueryStreamKeyLabels<readonly string[]>> = QueryStreamKeyLayout.QueryStreamKeyLayout;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:172](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L172)
+
+**`Experimental`**
+
+Layout of an incompatible merge input.
+
+**Inherited from**
+
+`Schema.TaggedError<IncompatibleStreamsError>()( "IncompatibleStreamsError", { /** * Direction of the first merge input, which defines the expected order. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction of an incompatible merge input. * * @category Getters */ actualOrderDirection: OrderDirection, /** * Layout of the first merge input, including implicit-ID positions. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of an incompatible merge input. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).actualKeyLayout`
+
+<span id="api-actualorderdirection"></span>
+
+**actualOrderDirection**
+
+```ts
+readonly actualOrderDirection: "asc" | "desc" = OrderDirection;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:160](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L160)
+
+**`Experimental`**
+
+Direction of an incompatible merge input.
+
+**Inherited from**
+
+`Schema.TaggedError<IncompatibleStreamsError>()( "IncompatibleStreamsError", { /** * Direction of the first merge input, which defines the expected order. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction of an incompatible merge input. * * @category Getters */ actualOrderDirection: OrderDirection, /** * Layout of the first merge input, including implicit-ID positions. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of an incompatible merge input. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).actualOrderDirection`
+
+<span id="api-expectedkeylayout"></span>
+
+**expectedKeyLayout**
+
+```ts
+readonly expectedKeyLayout: QueryStreamKeyLayout<QueryStreamKeyLabels<readonly string[]>> = QueryStreamKeyLayout.QueryStreamKeyLayout;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:166](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L166)
+
+**`Experimental`**
+
+Layout of the first merge input, including implicit-ID positions.
+
+**Inherited from**
+
+`Schema.TaggedError<IncompatibleStreamsError>()( "IncompatibleStreamsError", { /** * Direction of the first merge input, which defines the expected order. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction of an incompatible merge input. * * @category Getters */ actualOrderDirection: OrderDirection, /** * Layout of the first merge input, including implicit-ID positions. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of an incompatible merge input. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).expectedKeyLayout`
+
+<span id="api-expectedorderdirection"></span>
+
+**expectedOrderDirection**
+
+```ts
+readonly expectedOrderDirection: "asc" | "desc" = OrderDirection;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:154](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L154)
+
+**`Experimental`**
+
+Direction of the first merge input, which defines the expected order.
+
+**Inherited from**
+
+`Schema.TaggedError<IncompatibleStreamsError>()( "IncompatibleStreamsError", { /** * Direction of the first merge input, which defines the expected order. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction of an incompatible merge input. * * @category Getters */ actualOrderDirection: OrderDirection, /** * Layout of the first merge input, including implicit-ID positions. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of an incompatible merge input. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).expectedOrderDirection`
+
+<span id="api-message-1"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:201](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L201)
+
+**`Experimental`**
+
+Returns a message comparing the incompatible directions and key layouts.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<IncompatibleStreamsError>()( "IncompatibleStreamsError", { /** * Direction of the first merge input, which defines the expected order. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction of an incompatible merge input. * * @category Getters */ actualOrderDirection: OrderDirection, /** * Layout of the first merge input, including implicit-ID positions. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of an incompatible merge input. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).message`
+
+**Guards**
+
+See [IncompatibleStreamsError.is](#api-is-1).
+
+**Type IDs**
+
+<span id="api-confectserverquerystreamincompatiblestreamserror"></span>
+
+**~@confect/server/QueryStream/IncompatibleStreamsError**
+
+```ts
+readonly "~@confect/server/QueryStream/IncompatibleStreamsError": "~@confect/server/QueryStream/IncompatibleStreamsError" = IncompatibleStreamsErrorTypeId;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:180](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L180)
+
+**`Experimental`**
+
+Marks this value as an incompatible streams error for runtime guards.
+
+---
+
+<span id="api-innerstreamlayoutmismatcherror"></span>
+
+### InnerStreamLayoutMismatchError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStream.ts:280](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L280)
+
+**`Experimental`**
+
+Defect from running `flatMap` when an inner stream's visible labels or
+implicit ID positions differ from the `innerKeyLayout` template. The payload
+identifies both layouts.
+
+**Extends**
+
+- \{
+  `_tag`: `"InnerStreamLayoutMismatchError"`;
+  `actualKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>;
+  `expectedKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new InnerStreamLayoutMismatchError(...args): InnerStreamLayoutMismatchError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                                                                                                                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| ...`args` | \[`props`: \{ `_tag?`: `"InnerStreamLayoutMismatchError"`; `actualKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>; `expectedKeyLayout`: `QueryStreamKeyLayout`\<`QueryStreamKeyLabels`\<readonly `string`[]\>\>; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`InnerStreamLayoutMismatchError`](/api/reference/server/QueryStream#api-innerstreamlayoutmismatcherror)
+
+**Inherited from**
+
+`Schema.TaggedError<InnerStreamLayoutMismatchError>()( "InnerStreamLayoutMismatchError", { /** * Layout supplied as flatMap's innerKeyLayout template. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of the stream returned by the callback. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).constructor`
+
+**Getters**
+
+<span id="api-actualkeylayout-1"></span>
+
+**actualKeyLayout**
+
+```ts
+readonly actualKeyLayout: QueryStreamKeyLayout<QueryStreamKeyLabels<readonly string[]>> = QueryStreamKeyLayout.QueryStreamKeyLayout;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:294](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L294)
+
+**`Experimental`**
+
+Layout of the stream returned by the callback.
+
+**Inherited from**
+
+`Schema.TaggedError<InnerStreamLayoutMismatchError>()( "InnerStreamLayoutMismatchError", { /** * Layout supplied as flatMap's innerKeyLayout template. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of the stream returned by the callback. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).actualKeyLayout`
+
+<span id="api-expectedkeylayout-1"></span>
+
+**expectedKeyLayout**
+
+```ts
+readonly expectedKeyLayout: QueryStreamKeyLayout<QueryStreamKeyLabels<readonly string[]>> = QueryStreamKeyLayout.QueryStreamKeyLayout;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:288](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L288)
+
+**`Experimental`**
+
+Layout supplied as flatMap's innerKeyLayout template.
+
+**Inherited from**
+
+`Schema.TaggedError<InnerStreamLayoutMismatchError>()( "InnerStreamLayoutMismatchError", { /** * Layout supplied as flatMap's innerKeyLayout template. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of the stream returned by the callback. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).expectedKeyLayout`
+
+<span id="api-message-2"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:325](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L325)
+
+**`Experimental`**
+
+Returns a message comparing the inner layout with the required template.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<InnerStreamLayoutMismatchError>()( "InnerStreamLayoutMismatchError", { /** * Layout supplied as flatMap's innerKeyLayout template. * * @category Getters */ expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, /** * Layout of the stream returned by the callback. * * @category Getters */ actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout, }, ).message`
+
+**Guards**
+
+See [InnerStreamLayoutMismatchError.is](#api-is-2).
+
+**Type IDs**
+
+<span id="api-confectserverquerystreaminnerstreamlayoutmismatcherror"></span>
+
+**~@confect/server/QueryStream/InnerStreamLayoutMismatchError**
+
+```ts
+readonly "~@confect/server/QueryStream/InnerStreamLayoutMismatchError": "~@confect/server/QueryStream/InnerStreamLayoutMismatchError" = InnerStreamLayoutMismatchErrorTypeId;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:303](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L303)
+
+**`Experimental`**
+
+Marks this value as an inner stream layout mismatch error for runtime
+guards.
+
+---
+
+<span id="api-innerstreamordermismatcherror"></span>
+
+### InnerStreamOrderMismatchError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStream.ts:218](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L218)
+
+**`Experimental`**
+
+Defect from running `flatMap` when an inner stream traverses its index in a
+different direction from the outer stream. The payload identifies both
+directions.
+
+**Extends**
+
+- \{
+  `_tag`: `"InnerStreamOrderMismatchError"`;
+  `actualOrderDirection`: `"asc"` \| `"desc"`;
+  `expectedOrderDirection`: `"asc"` \| `"desc"`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new InnerStreamOrderMismatchError(...args): InnerStreamOrderMismatchError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"InnerStreamOrderMismatchError"`; `actualOrderDirection`: `"asc"` \| `"desc"`; `expectedOrderDirection`: `"asc"` \| `"desc"`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`InnerStreamOrderMismatchError`](/api/reference/server/QueryStream#api-innerstreamordermismatcherror)
+
+**Inherited from**
+
+`Schema.TaggedError<InnerStreamOrderMismatchError>()( "InnerStreamOrderMismatchError", { /** * Direction required by the outer stream. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction returned by the inner-stream callback. * * @category Getters */ actualOrderDirection: OrderDirection, }, ).constructor`
+
+**Getters**
+
+<span id="api-actualorderdirection-1"></span>
+
+**actualOrderDirection**
+
+```ts
+readonly actualOrderDirection: "asc" | "desc" = OrderDirection;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:232](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L232)
+
+**`Experimental`**
+
+Direction returned by the inner-stream callback.
+
+**Inherited from**
+
+`Schema.TaggedError<InnerStreamOrderMismatchError>()( "InnerStreamOrderMismatchError", { /** * Direction required by the outer stream. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction returned by the inner-stream callback. * * @category Getters */ actualOrderDirection: OrderDirection, }, ).actualOrderDirection`
+
+<span id="api-expectedorderdirection-1"></span>
+
+**expectedOrderDirection**
+
+```ts
+readonly expectedOrderDirection: "asc" | "desc" = OrderDirection;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:226](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L226)
+
+**`Experimental`**
+
+Direction required by the outer stream.
+
+**Inherited from**
+
+`Schema.TaggedError<InnerStreamOrderMismatchError>()( "InnerStreamOrderMismatchError", { /** * Direction required by the outer stream. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction returned by the inner-stream callback. * * @category Getters */ actualOrderDirection: OrderDirection, }, ).expectedOrderDirection`
+
+<span id="api-message-3"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:263](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L263)
+
+**`Experimental`**
+
+Returns a message comparing the inner and outer directions.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<InnerStreamOrderMismatchError>()( "InnerStreamOrderMismatchError", { /** * Direction required by the outer stream. * * @category Getters */ expectedOrderDirection: OrderDirection, /** * Direction returned by the inner-stream callback. * * @category Getters */ actualOrderDirection: OrderDirection, }, ).message`
+
+**Guards**
+
+See [InnerStreamOrderMismatchError.is](#api-is-3).
+
+**Type IDs**
+
+<span id="api-confectserverquerystreaminnerstreamordermismatcherror"></span>
+
+**~@confect/server/QueryStream/InnerStreamOrderMismatchError**
+
+```ts
+readonly "~@confect/server/QueryStream/InnerStreamOrderMismatchError": "~@confect/server/QueryStream/InnerStreamOrderMismatchError" = InnerStreamOrderMismatchErrorTypeId;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:241](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L241)
+
+**`Experimental`**
+
+Marks this value as an inner stream order mismatch error for runtime
+guards.
+
+---
+
+<span id="api-invalidpagesizeerror"></span>
+
+### InvalidPageSizeError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:31](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L31)
+
+**`Experimental`**
+
+Defect from `QueryStream.paginate` when `numItems` is not a nonnegative
+integer. The payload records the rejected number.
+
+**Extends**
+
+- \{
+  `_tag`: `"InvalidPageSizeError"`;
+  `numItems`: `number`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new InvalidPageSizeError(...args): InvalidPageSizeError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------ |
+| ...`args` | \[`props`: \{ `_tag?`: `"InvalidPageSizeError"`; `numItems`: `number`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`InvalidPageSizeError`](/api/reference/server/QueryStream#api-invalidpagesizeerror)
+
+**Inherited from**
+
+``Schema.TaggedError<InvalidPageSizeError>()( "InvalidPageSizeError", { /** * Page size rejected by `QueryStream.paginate`. * * @category Getters */ numItems: NumberValue, }, ).constructor``
+
+**Getters**
+
+<span id="api-numitems"></span>
+
+**numItems**
+
+```ts
+readonly numItems: number = NumberValue;
+```
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:39](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L39)
+
+**`Experimental`**
+
+Page size rejected by `QueryStream.paginate`.
+
+**Inherited from**
+
+``Schema.TaggedError<InvalidPageSizeError>()( "InvalidPageSizeError", { /** * Page size rejected by `QueryStream.paginate`. * * @category Getters */ numItems: NumberValue, }, ).numItems``
+
+<span id="api-message-4"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:69](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L69)
+
+**`Experimental`**
+
+Returns a message identifying the rejected page size and the integer
+requirement.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+``Schema.TaggedError<InvalidPageSizeError>()( "InvalidPageSizeError", { /** * Page size rejected by `QueryStream.paginate`. * * @category Getters */ numItems: NumberValue, }, ).message``
+
+**Guards**
+
+See [InvalidPageSizeError.is](#api-is-4).
+
+**Type IDs**
+
+<span id="api-confectserverquerystreampaginationinvalidpagesizeerror"></span>
+
+**~@confect/server/QueryStreamPagination/InvalidPageSizeError**
+
+```ts
+readonly "~@confect/server/QueryStreamPagination/InvalidPageSizeError": "~@confect/server/QueryStreamPagination/InvalidPageSizeError" = InvalidPageSizeErrorTypeId;
+```
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:47](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L47)
+
+**`Experimental`**
+
+Marks this value as an invalid page size error for runtime guards.
+
+---
+
+<span id="api-notuniqueerror"></span>
+
+### NotUniqueError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStream.ts:2610](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2610)
+
+**`Experimental`**
+
+Typed failure from `unique` when the stream emits more than one value. Narrow
+the query if at most one match is expected, or choose a consumer that accepts
+multiple results.
+
+**Extends**
+
+- \{
+  `_tag`: `"NotUniqueError"`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new NotUniqueError(...args): NotUniqueError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type                                                                        |
+| --------- | --------------------------------------------------------------------------- |
+| ...`args` | \[`props?`: \{ `_tag?`: `"NotUniqueError"`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`NotUniqueError`](/api/reference/server/QueryStream#api-notuniqueerror)
+
+**Inherited from**
+
+`Schema.TaggedError<NotUniqueError>()( "NotUniqueError", {}, ).constructor`
+
+**Getters**
+
+<span id="api-message-5"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2640](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2640)
+
+**`Experimental`**
+
+Returns a message explaining the at-most-one expectation.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<NotUniqueError>()( "NotUniqueError", {}, ).message`
+
+**Guards**
+
+See [NotUniqueError.is](#api-is-5).
+
+**Type IDs**
+
+<span id="api-confectserverquerystreamnotuniqueerror"></span>
+
+**~@confect/server/QueryStream/NotUniqueError**
+
+```ts
+readonly "~@confect/server/QueryStream/NotUniqueError": "~@confect/server/QueryStream/NotUniqueError" = NotUniqueErrorTypeId;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2619](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2619)
+
+**`Experimental`**
+
+Marks this value as a uniqueness error for runtime guards.
+
+---
+
+<span id="api-readbudgetexceedederror"></span>
+
+### ReadBudgetExceededError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStream.ts:83](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L83)
+
+**`Experimental`**
+
+Typed pagination failure when a valid read budget runs out before the page
+can advance or split a pinned range at an interior key. Increase the budget
+or reduce the underlying reads; retrying the same split alone cannot make
+progress.
+
+**See**
+
+[paginate](/api/reference/server/QueryStream#api-paginate)
+
+**Extends**
+
+- \{
+  `_tag`: `"ReadBudgetExceededError"`;
+  `bytesRead`: `number`;
+  `rowsRead`: `number`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new ReadBudgetExceededError(...args): ReadBudgetExceededError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type                                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"ReadBudgetExceededError"`; `bytesRead`: `number`; `rowsRead`: `number`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`ReadBudgetExceededError`](/api/reference/server/QueryStream#api-readbudgetexceedederror)
+
+**Inherited from**
+
+`Schema.TaggedError<ReadBudgetExceededError>()( "ReadBudgetExceededError", { /** * Physical documents read, including filtered documents and repeated reads. * * @category Getters */ rowsRead: Schema.Natural, /** * Estimated bytes charged across those reads, not Convex's billed bytes. * * @category Getters */ bytesRead: Schema.Natural, }, ).constructor`
+
+**Getters**
+
+<span id="api-bytesread"></span>
+
+**bytesRead**
+
+```ts
+readonly bytesRead: number = Schema.Natural;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:97](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L97)
+
+**`Experimental`**
+
+Estimated bytes charged across those reads, not Convex's billed bytes.
+
+**Inherited from**
+
+`Schema.TaggedError<ReadBudgetExceededError>()( "ReadBudgetExceededError", { /** * Physical documents read, including filtered documents and repeated reads. * * @category Getters */ rowsRead: Schema.Natural, /** * Estimated bytes charged across those reads, not Convex's billed bytes. * * @category Getters */ bytesRead: Schema.Natural, }, ).bytesRead`
+
+<span id="api-rowsread"></span>
+
+**rowsRead**
+
+```ts
+readonly rowsRead: number = Schema.Natural;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:91](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L91)
+
+**`Experimental`**
+
+Physical documents read, including filtered documents and repeated reads.
+
+**Inherited from**
+
+`Schema.TaggedError<ReadBudgetExceededError>()( "ReadBudgetExceededError", { /** * Physical documents read, including filtered documents and repeated reads. * * @category Getters */ rowsRead: Schema.Natural, /** * Estimated bytes charged across those reads, not Convex's billed bytes. * * @category Getters */ bytesRead: Schema.Natural, }, ).rowsRead`
+
+<span id="api-message-6"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:127](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L127)
+
+**`Experimental`**
+
+Returns a message explaining how to make progress after exhausting the
+budget.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<ReadBudgetExceededError>()( "ReadBudgetExceededError", { /** * Physical documents read, including filtered documents and repeated reads. * * @category Getters */ rowsRead: Schema.Natural, /** * Estimated bytes charged across those reads, not Convex's billed bytes. * * @category Getters */ bytesRead: Schema.Natural, }, ).message`
+
+**Guards**
+
+See [ReadBudgetExceededError.is](#api-is-6).
+
+**Type IDs**
+
+<span id="api-confectserverquerystreamreadbudgetexceedederror"></span>
+
+**~@confect/server/QueryStream/ReadBudgetExceededError**
+
+```ts
+readonly "~@confect/server/QueryStream/ReadBudgetExceededError": "~@confect/server/QueryStream/ReadBudgetExceededError" = ReadBudgetExceededErrorTypeId;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:105](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L105)
+
+**`Experimental`**
+
+Marks this value as an exhausted read budget error for runtime guards.
+
+---
+
+## Filtering
+
+<span id="api-distinct"></span>
+
+### distinct
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const distinct: (<PrefixNames>(
+  prefixNames,
+) => <Doc, KeyLabels, E, R, OrderDirection>(
+  self,
+) => QueryStream<Doc, KeyLabels, OrderDirection, E, R>) &
+  (<PrefixNames, Doc, KeyLabels, E, R, OrderDirection>(
+    self,
+    prefixNames,
+  ) => QueryStream<Doc, KeyLabels, OrderDirection, E, R>);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2037](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2037)
+
+**`Experimental`**
+
+Keeps the first emitted document for each distinct value of a key prefix,
+seeking past the rest of each group. Pass leading visible labels in order,
+such as `["text"]` for an index on text followed by creation time.
+
+**Details**
+
+On a `flatMap` result, a prefix reaching into the inner key includes the
+outer document ID, so it groups within each outer document.
+
+**Gotchas**
+
+Filter or narrow before `distinct` to control which document represents each
+group. Filtering or narrowing afterward tests the original representatives
+without choosing replacements. Likewise, `reverse(distinct(q))` keeps the
+representatives, while `distinct(reverse(q))` chooses from the other
+direction. Preserving representatives can require extra reads outside the
+output bounds and repeated callbacks.
+
+**Param**
+
+**self**
+
+Input query stream in the data-first form.
+
+**Param**
+
+**prefixNames**
+
+Prefix of visible labels, in order, used to group keys.
+
+**Returns**
+
+A query stream (or pipeable function) retaining the first emitted
+value per group and the input's layout and direction. An invalid prefix
+throws during composition rather than becoming a typed stream failure.
+
+---
+
+<span id="api-filter"></span>
+
+### filter
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const filter: (<Doc>(
+  predicate,
+) => <KeyLabels, E, R, OrderDirection>(
+  self,
+) => QueryStream<Doc, KeyLabels, OrderDirection, E, R>) &
+  (<Doc, KeyLabels, E, R, OrderDirection>(
+    self,
+    predicate,
+  ) => QueryStream<Doc, KeyLabels, OrderDirection, E, R>);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:1365](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1365)
+
+**`Experimental`**
+
+Keeps documents that satisfy a pure predicate while preserving their stored
+keys for merging and pagination.
+
+**Gotchas**
+
+Rejected documents still count as reads and advance cursors. Filtering before
+`distinct` selects each group's first matching document; filtering afterward
+tests only the chosen representative.
+
+**Param**
+
+**self**
+
+Input query stream in the data-first form.
+
+**Param**
+
+**predicate**
+
+Pure, deterministic test of each emitted document.
+
+**Returns**
+
+A query stream, or a pipeable function when only the predicate is
+supplied; rejected documents do not change the stream's key layout.
+
+**See**
+
+[filterEffect](/api/reference/server/QueryStream#api-filtereffect) for a predicate that reads another table or uses a service.
+
+---
+
+<span id="api-filtereffect"></span>
+
+### filterEffect
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const filterEffect: (<Doc, E2, R2>(
+  predicate,
+  options?,
+) => <KeyLabels, E, R, OrderDirection>(
+  self,
+) => QueryStream<Doc, KeyLabels, OrderDirection, E2 | E, R2 | R>) &
+  (<Doc, KeyLabels, E, R, E2, R2, OrderDirection>(
+    self,
+    predicate,
+    options?,
+  ) => QueryStream<Doc, KeyLabels, OrderDirection, E | E2, R | R2>);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:1419](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1419)
+
+**`Experimental`**
+
+Keeps documents that satisfy an effectful predicate. The resulting stream
+preserves the original keys and order and requires any services used by the
+predicate.
+
+**Details**
+
+Callbacks run one at a time by default. Set `concurrency` to overlap
+independent reads without changing output order.
+
+**Gotchas**
+
+Keep the predicate deterministic and read-only: seeks and pagination can run
+it again. Separate database lookups inside the callback do not count toward
+the stream's pagination budget.
+
+**Param**
+
+**self**
+
+Input query stream in the data-first form.
+
+**Param**
+
+**predicate**
+
+Read-only effectful test of each emitted document.
+
+**Param**
+
+**options**
+
+Optional callback concurrency; output order is preserved.
+
+**Returns**
+
+A filtered query stream (or pipeable function) whose error and
+service requirements include those of the predicate.
+
+**See**
+
+[filter](/api/reference/server/QueryStream#api-filter) for a pure predicate.
+
+---
+
+<span id="api-narrow"></span>
+
+### narrow
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const narrow: ((
+  narrowBounds,
+) => <Doc, KeyLabels, E, R, OrderDirection>(
+  self,
+) => QueryStream<Doc, KeyLabels, OrderDirection, E, R>) &
+  (<Doc, KeyLabels, E, R, OrderDirection>(
+    self,
+    narrowBounds,
+  ) => QueryStream<Doc, KeyLabels, OrderDirection, E, R>);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2439](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2439)
+
+**`Experimental`**
+
+Restricts the stream to keys between a start and an end in traversal order.
+Supply either or both bounds and specify `inclusive` for each one. Repeated
+narrowing intersects the bounds.
+
+**Details**
+
+`start` is the lower key for ascending streams and the upper key for
+descending streams. A prefix such as `[startTime]` includes or excludes the
+whole group of keys extending it. Equal endpoints select that key or prefix
+group only when both are inclusive.
+
+**Gotchas**
+
+Narrowing after `distinct` tests the original representatives, which may
+require reads outside the output bounds. Narrow first to change which
+documents can represent a group. For pagination, pass the previous
+`continueCursor` unchanged to `paginate` rather than decoding it into
+bounds.
+
+**Param**
+
+**self**
+
+Input query stream in the data-first form.
+
+**Param**
+
+**narrowBounds**
+
+At least one of start/end; each contains keyValues and
+inclusive. Include intervening implicit IDs when specifying complete keys.
+
+**Returns**
+
+A query stream (or pipeable function) with intersected bounds and
+the same value, ordering, error, and service types. Invalid key widths
+throw during composition, not through the typed stream error channel.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### EmptyInitialPageError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is EmptyInitialPageError;
+```
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:107](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L107)
+
+**`Experimental`**
+
+Returns `true` when the value is an `EmptyInitialPageError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is EmptyInitialPageError`
+
+---
+
+<span id="api-is-1"></span>
+
+### IncompatibleStreamsError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is IncompatibleStreamsError;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:192](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L192)
+
+**`Experimental`**
+
+Returns `true` when the value is an `IncompatibleStreamsError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is IncompatibleStreamsError`
+
+---
+
+<span id="api-is-2"></span>
+
+### InnerStreamLayoutMismatchError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is InnerStreamLayoutMismatchError;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:316](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L316)
+
+**`Experimental`**
+
+Returns `true` when the value is an `InnerStreamLayoutMismatchError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is InnerStreamLayoutMismatchError`
+
+---
+
+<span id="api-is-3"></span>
+
+### InnerStreamOrderMismatchError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is InnerStreamOrderMismatchError;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:254](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L254)
+
+**`Experimental`**
+
+Returns `true` when the value is an `InnerStreamOrderMismatchError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is InnerStreamOrderMismatchError`
+
+---
+
+<span id="api-is-4"></span>
+
+### InvalidPageSizeError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is InvalidPageSizeError;
+```
+
+Defined in: [packages/server/src/QueryStreamPagination.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStreamPagination.ts#L59)
+
+**`Experimental`**
+
+Returns `true` when the value is an `InvalidPageSizeError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is InvalidPageSizeError`
+
+---
+
+<span id="api-isquerystream"></span>
+
+### isQueryStream()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function isQueryStream(u): u is Any;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:691](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L691)
+
+**`Experimental`**
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is Any`
+
+---
+
+<span id="api-is-5"></span>
+
+### NotUniqueError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is NotUniqueError;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2631](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2631)
+
+**`Experimental`**
+
+Returns `true` when the value is a `NotUniqueError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is NotUniqueError`
+
+---
+
+<span id="api-is-6"></span>
+
+### ReadBudgetExceededError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is ReadBudgetExceededError;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:117](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L117)
+
+**`Experimental`**
+
+Returns `true` when the value is a `ReadBudgetExceededError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is ReadBudgetExceededError`
+
+---
+
+## Mapping
+
+<span id="api-map"></span>
+
+### map
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const map: (<Doc, Doc2>(
+  f,
+) => <KeyLabels, E, R, OrderDirection>(
+  self,
+) => QueryStream<Doc2, KeyLabels, OrderDirection, E, R>) &
+  (<Doc, KeyLabels, E, R, Doc2, OrderDirection>(
+    self,
+    f,
+  ) => QueryStream<Doc2, KeyLabels, OrderDirection, E, R>);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:1481](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1481)
+
+**`Experimental`**
+
+Maps emitted values with a pure function while retaining the original keys
+for merging and pagination.
+
+**Gotchas**
+
+Changing an indexed field does not re-sort the stream. For example, mapping
+text to its length still orders by the original index key, not by length.
+Return a new value rather than mutating the input.
+
+**Param**
+
+**self**
+
+Input query stream in the data-first form.
+
+**Param**
+
+**f**
+
+Pure, deterministic function from a decoded value to its
+replacement.
+
+**Returns**
+
+A mapped query stream, or a pipeable function when only f is
+supplied. Keys, ordering, error types, and service requirements remain
+unchanged.
+
+**See**
+
+[mapEffect](/api/reference/server/QueryStream#api-mapeffect) for a mapper that performs an effect.
+
+---
+
+<span id="api-mapeffect"></span>
+
+### mapEffect
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const mapEffect: (<Doc, Doc2, E2, R2>(
+  f,
+  options?,
+) => <KeyLabels, E, R, OrderDirection>(
+  self,
+) => QueryStream<Doc2, KeyLabels, OrderDirection, E2 | E, R2 | R>) &
+  (<Doc, KeyLabels, E, R, Doc2, E2, R2, OrderDirection>(
+    self,
+    f,
+    options?,
+  ) => QueryStream<Doc2, KeyLabels, OrderDirection, E | E2, R | R2>);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:1534](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1534)
+
+**`Experimental`**
+
+Maps each emitted value with an effect, retaining the original index keys and
+output order. The stream inherits any errors or service requirements of the
+mapper.
+
+**Details**
+
+Callbacks run one at a time by default. Set `concurrency` to overlap
+independent reads without changing output order.
+
+**Gotchas**
+
+Keep the mapper deterministic and read-only: seeks, reversal, and pagination
+can run it again. Separate database lookups inside the callback do not count
+toward the stream's pagination budget.
+
+**Param**
+
+**self**
+
+Input query stream in the data-first form.
+
+**Param**
+
+**f**
+
+Read-only effect producing each replacement value.
+
+**Param**
+
+**options**
+
+Optional callback concurrency; output order is preserved.
+
+**Returns**
+
+A mapped query stream (or pipeable function), adding the mapper's
+error and service types while preserving stored keys.
+
+**See**
+
+[map](/api/reference/server/QueryStream#api-map) for a pure mapper.
+
+---
+
+## Merging
+
+<span id="api-merge"></span>
+
+### merge()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function merge<Doc, KeyLabels, E, R, OrderDirection>(
+  streams,
+): QueryStream<Doc, KeyLabels, OrderDirection, E, R>;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:1158](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1158)
+
+**`Experimental`**
+
+**Type Parameters**
+
+| Type Parameter                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-doc-3"></span> `Doc`                                                                     |
+| <span id="api-type-parameter-keylabels-1"></span> `KeyLabels` _extends_ `QueryStreamKeyLabels`\<readonly `string`[]\> |
+| <span id="api-type-parameter-e-1"></span> `E`                                                                         |
+| <span id="api-type-parameter-r-1"></span> `R`                                                                         |
+| <span id="api-type-parameter-orderdirection-1"></span> `OrderDirection` _extends_ `QueryStreamOrderDirection`         |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                                                                                                                                                 |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `streams` | readonly \[[`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `OrderDirection`, `E`, `R`\>, [`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `NoInfer`\<`OrderDirection`\>, `E`, `R`\>\] |
+
+**Returns**
+
+[`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `OrderDirection`, `E`, `R`\>
+
+---
+
+## Models
+
+<span id="api-paginationresult"></span>
+
+### PaginationResult
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type PaginationResult<Doc> = ConvexPaginationResult<Doc>;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2739](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2739)
+
+**`Experimental`**
+
+One query-stream page in Convex's pagination result shape. Return the whole
+result to a reactive client so it can pin and split loaded pages; a one-shot
+consumer can use `page` alone.
+
+**Details**
+
+- `page` contains emitted values. It can be empty even when the scan progressed
+  past filtered keys.
+- `continueCursor` is the next page's exclusive start. Pass it back unchanged
+  as `cursor` while `isDone` is false.
+- `splitCursor` divides a range. Use it as the left page's inclusive
+  `endCursor` and the right page's exclusive `cursor`, retaining the original
+  end on the right.
+- `pageStatus` is `"SplitRequired"` when a read budget stops a page at a safe
+  boundary, or `"SplitRecommended"` when a pinned page grows large or a scan
+  covers many keys. Both statuses include a `splitCursor`.
+- `isDone: true` confirms the end of the stream, not just a pinned boundary. A
+  split recommendation can still report false at the end; handle splitting
+  before requesting another page.
+
+**Type Parameters**
+
+| Type Parameter                                    |
+| ------------------------------------------------- |
+| <span id="api-type-parameter-doc-1"></span> `Doc` |
+
+---
+
+<span id="api-querystream"></span>
+
+### QueryStream
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/QueryStream.ts:476](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L476)
+
+**`Experimental`**
+
+An Effect `Stream` that retains its index keys for ordered merges and
+pagination, independently of the values it emits. Start with the table
+reader's `stream` method; TypeScript infers the document type and ordering
+from the table and index range.
+
+**Details**
+
+- `Doc` is the decoded document or the output of a mapping or join.
+- `KeyLabels` is the tuple of visible ordering names. It omits fields pinned by
+  `eq` and implicit document IDs. `keyLayout` retains the positions of those
+  IDs; reuse it with `empty` or as `flatMap`'s `innerKeyLayout`.
+- `OrderDirection` is `"asc"` or `"desc"`. Merge requires matching directions
+  and layouts, including implicit ID positions.
+- `E` contains typed read or callback failures. `never` does not rule out
+  defects.
+- `R` contains the services needed to run callbacks. The stream retains the
+  database access supplied at creation.
+
+**Gotchas**
+
+Effect consumers such as `Stream.runHead` can read a query stream directly.
+Plain transforms such as `Stream.take` return ordinary streams, so you cannot
+merge or paginate their results with this module.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                                        | Default type                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| <span id="api-type-parameter-doc"></span> `Doc`                                                                                       | -                                                     |
+| <span id="api-type-parameter-keylabels"></span> `KeyLabels` _extends_ `QueryStreamKeyLabels.QueryStreamKeyLabels`                     | `QueryStreamKeyLabels.QueryStreamKeyLabels`           |
+| <span id="api-type-parameter-orderdirection"></span> `OrderDirection` _extends_ `QueryStreamOrderDirection.QueryStreamOrderDirection` | `QueryStreamOrderDirection.QueryStreamOrderDirection` |
+| <span id="api-type-parameter-e"></span> `E`                                                                                           | `never`                                               |
+| <span id="api-type-parameter-r"></span> `R`                                                                                           | `never`                                               |
+
+**Implements**
+
+- `Stream`\<`Doc`, `E`, `R`\>
+
+**Combinators**
+
+See [QueryStream.pipe](#api-pipe).
+
+**Getters**
+
+<span id="api-keylayout"></span>
+
+**keyLayout**
+
+```ts
+readonly keyLayout: QueryStreamKeyLayout<KeyLabels>;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:551](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L551)
+
+Layout of the stream's visible key labels and implicit ID positions.
+Reuse it with `empty` or `flatMap`'s `innerKeyLayout` without reading
+documents. Direction is stored separately in `orderDirection`.
+
+<span id="api-orderdirection"></span>
+
+**orderDirection**
+
+```ts
+readonly orderDirection: OrderDirection;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:541](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L541)
+
+Traversal direction, `"asc"` or `"desc"`. Reversal flips the direction
+without changing the key layout.
+
+---
+
+## Ordering
+
+<span id="api-renamekey"></span>
+
+### renameKey
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const renameKey: (<ReplacementNames>(
+  replacementNames,
+) => <Doc, KeyLabels, E, R, OrderDirection>(
+  self,
+) => QueryStream<
+  Doc,
+  QueryStreamKeyLabels<ReplacementNames>,
+  OrderDirection,
+  E,
+  R
+>) &
+  (<ReplacementNames, Doc, KeyLabels, E, R, OrderDirection>(
+    self,
+    replacementNames,
+  ) => QueryStream<
+    Doc,
+    QueryStreamKeyLabels<ReplacementNames>,
+    OrderDirection,
+    E,
+    R
+  >);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2110](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2110)
+
+**`Experimental`**
+
+Renames the visible key positions without changing the emitted documents,
+stored key values, traversal order, or positions of implicit IDs.
+
+**When to use**
+
+Use to merge indexes that order comparable values under different field
+names. For example, rename `body` to `text` in a comments index before
+merging it with a notes index ordered by text; map their document types to a
+common shape.
+
+**Gotchas**
+
+Supply one name per visible position, outer labels first for a joined stream.
+Matching names do not make the underlying values semantically comparable.
+
+**Param**
+
+**self**
+
+Input query stream in the data-first form.
+
+**Param**
+
+**replacementNames**
+
+One new name for each visible label, in order.
+
+**Returns**
+
+A query stream (or pipeable function) with new label types and
+layout, but the same stored values, direction, errors, and service
+requirements. A label-count mismatch throws during composition.
+
+**See**
+
+[merge](/api/reference/server/QueryStream#api-merge) to combine streams after aligning their keys.
+
+---
+
+<span id="api-reverse"></span>
+
+### reverse()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function reverse<Doc, KeyLabels, E, R, OrderDirection>(
+  self,
+): QueryStream<Doc, KeyLabels, Flip<OrderDirection>, E, R>;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2386](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2386)
+
+**`Experimental`**
+
+**Type Parameters**
+
+| Type Parameter                                                                                                        |
+| --------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-doc-4"></span> `Doc`                                                                     |
+| <span id="api-type-parameter-keylabels-2"></span> `KeyLabels` _extends_ `QueryStreamKeyLabels`\<readonly `string`[]\> |
+| <span id="api-type-parameter-e-2"></span> `E`                                                                         |
+| <span id="api-type-parameter-r-2"></span> `R`                                                                         |
+| <span id="api-type-parameter-orderdirection-2"></span> `OrderDirection` _extends_ `QueryStreamOrderDirection`         |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                 |
+| --------- | -------------------------------------------------------------------------------------------------------------------- |
+| `self`    | [`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `OrderDirection`, `E`, `R`\> |
+
+**Returns**
+
+[`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `Flip`\<`OrderDirection`\>, `E`, `R`\>
+
+---
+
+## Pagination
+
+<span id="api-paginate"></span>
+
+### paginate
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const paginate: {
+  (
+    options,
+  ): <Doc, KeyLabels, E, R>(
+    self,
+  ) => Effect<PaginationResult<Doc>, ReadBudgetExceededError | E, R>;
+  <Doc, KeyLabels, E, R>(
+    self,
+    options,
+  ): Effect<PaginationResult<Doc>, ReadBudgetExceededError | E, R>;
+};
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2794](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2794)
+
+**`Experimental`**
+
+Reads a page of emitted values from a composed query stream. Start with
+`cursor: null`, then pass each returned `continueCursor` back unchanged. A
+cursor marks a key boundary, so filtering can advance it without emitting a
+document.
+
+**Details**
+
+Without an end boundary, `numItems` limits emitted values. With `endCursor`,
+the page covers the range after `cursor` through that inclusive end, even as
+the number of matching documents changes. Return the whole result to reactive
+clients. React's `useStreamPaginatedQuery` handles pinned ranges, splitting,
+and invalid-cursor resets; `usePaginatedQuery` does not support stream pages.
+Foldkit's `PaginatedQuery` also supports them.
+
+Budgets count underlying index reads, including filtered rows, repeated
+seeks, merge prefetch, and both sides of a join. They do not count separate
+lookups in callbacks. A budget-limited page requests a split at a safe
+boundary. If it cannot advance safely or split a pinned range at an interior
+key, the effect fails with `ReadBudgetExceededError`; increase the budget or
+reduce the reads needed for progress.
+
+**Gotchas**
+
+- Malformed cursors or cursors incompatible with the key layout die with a
+  `ConvexError` carrying `{ paginationError: "InvalidCursor" }`. Restart
+  pagination after changing the filters, ordering, or other semantics even
+  when the old cursor is accepted.
+- Cursors are unsigned and expose key labels and values, including document
+  IDs. Do not paginate over sensitive indexed values that remain in the key.
+  Pass cursors back unchanged rather than constructing them from documents or
+  decoding them into bounds.
+- Invalid `numItems` dies with `InvalidPageSizeError`; a zero-sized initial
+  page dies with `EmptyInitialPageError`. Invalid read limits die with
+  `InvalidReadLimitError`. These are defects rather than typed budget
+  failures.
+
+**Call Signature**
+
+```ts
+(options): <Doc, KeyLabels, E, R>(self) => Effect<PaginationResult<Doc>,
+  | ReadBudgetExceededError
+| E, R>;
+```
+
+**Parameters**
+
+| Parameter | Type                |
+| --------- | ------------------- |
+| `options` | `PaginationOptions` |
+
+**Returns**
+
+\<`Doc`, `KeyLabels`, `E`, `R`\>(`self`) => `Effect`\<[`PaginationResult`](/api/reference/server/QueryStream#api-paginationresult)\<`Doc`\>,
+\| [`ReadBudgetExceededError`](/api/reference/server/QueryStream#api-readbudgetexceedederror)
+\| `E`, `R`\>
+
+**Call Signature**
+
+```ts
+<Doc, KeyLabels, E, R>(self, options): Effect<PaginationResult<Doc>,
+  | ReadBudgetExceededError
+| E, R>;
+```
+
+**Type Parameters**
+
+| Type Parameter                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-__typedoc"></span> `Doc`                                                                     |
+| <span id="api-type-parameter-__typekeylabels"></span> `KeyLabels` _extends_ `QueryStreamKeyLabels`\<readonly `string`[]\> |
+| <span id="api-type-parameter-__typee"></span> `E`                                                                         |
+| <span id="api-type-parameter-__typer"></span> `R`                                                                         |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `self`    | [`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `QueryStreamOrderDirection`, `E`, `R`\> |
+| `options` | `PaginationOptions`                                                                                                             |
+
+**Returns**
+
+`Effect`\<[`PaginationResult`](/api/reference/server/QueryStream#api-paginationresult)\<`Doc`\>,
+\| [`ReadBudgetExceededError`](/api/reference/server/QueryStream#api-readbudgetexceedederror)
+\| `E`, `R`\>
+
+**Param**
+
+**self**
+
+Query stream in the data-first form.
+
+**Param**
+
+**options**
+
+Pagination boundaries, requested size, and optional read
+budgets.
+
+**Returns**
+
+An effect yielding the pagination result, or a pipeable function
+when only options are supplied. The effect retains the stream's failures
+and service requirements and adds `ReadBudgetExceededError` as a typed
+failure.
+
+**See**
+
+- [PaginateOptions](/api/reference/server/QueryStream#api-paginateoptions) for cursor boundaries and read limits.
+- [PaginationResult](/api/reference/server/QueryStream#api-paginationresult) for handling split and completion signals.
+
+---
+
+## Running
+
+<span id="api-unique"></span>
+
+### unique
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const unique: <Doc, KeyLabels, E, R>(
+  ...args
+) => Effect<Option<Doc>, NotUniqueError | E, R>;
+```
+
+Defined in: [packages/server/src/QueryStream.ts:2659](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L2659)
+
+**`Experimental`**
+
+Reads up to two emitted values to check uniqueness. Returns `None` for no
+match or `Some(value)` for one, and fails with `NotUniqueError` for two.
+Finding those values may require reading additional filtered documents.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-__typedoc-1"></span> `Doc`                                                                     |
+| <span id="api-type-parameter-__typekeylabels-1"></span> `KeyLabels` _extends_ `QueryStreamKeyLabels`\<readonly `string`[]\> |
+| <span id="api-type-parameter-__typee-1"></span> `E`                                                                         |
+| <span id="api-type-parameter-__typer-1"></span> `R`                                                                         |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                                        |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| ...`args` | \[`self`: [`QueryStream`](/api/reference/server/QueryStream#api-querystream)\<`Doc`, `KeyLabels`, `QueryStreamOrderDirection`, `E`, `R`\>\] |
+
+**Returns**
+
+`Effect`\<`Option`\<`Doc`\>,
+\| [`NotUniqueError`](/api/reference/server/QueryStream#api-notuniqueerror)
+\| `E`, `R`\>
+
+An effect yielding an `Option`, retaining the stream's failures and
+services and adding `NotUniqueError`.
+
+---
+
+## Sequencing
+
+<span id="api-flatmap"></span>
+
+### flatMap
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const flatMap: (<Doc, Doc2, InnerKeyLabels, E2, R2, OrderDirection, Doc3>(
+  f,
+  options,
+) => <KeyLabels, E, R>(
+  self,
+) => QueryStream<
+  Doc2 | Doc3,
+  Concat<KeyLabels, InnerKeyLabels>,
+  OrderDirection,
+  E2 | E,
+  R2 | R
+>) &
+  (<Doc, KeyLabels, E, R, Doc2, InnerKeyLabels, E2, R2, OrderDirection, Doc3>(
+    self,
+    f,
+    options,
+  ) => QueryStream<
+    Doc2 | Doc3,
+    Concat<KeyLabels, InnerKeyLabels>,
+    OrderDirection,
+    E | E2,
+    R | R2
+  >);
+```
+
+Defined in: [packages/server/src/QueryStream.ts:1606](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryStream.ts#L1606)
+
+**`Experimental`**
+
+Joins each outer document to an inner query stream and emits the inner
+results before advancing to the next outer document. Joined keys concatenate
+the outer and inner keys, including their ID tiebreakers.
+
+**Details**
+
+Supply a compatible stream's `keyLayout` as `innerKeyLayout` so the joined
+key is known even when the outer stream is empty. Creating this template does
+not read documents. For a nested join or a renamed stream, apply the same
+composition or renaming to the template.
+
+An empty inner stream normally emits nothing but advances the cursor past its
+outer document. Supply `onEmpty` to emit a placeholder keyed by the outer key
+followed by null inner components. An outer document filtered out before the
+join remains absent.
+
+**Gotchas**
+
+Every inner stream must match both the template layout and the outer
+direction. A mismatch dies with `InnerStreamLayoutMismatchError` or
+`InnerStreamOrderMismatchError` when the join runs. Pagination, narrowing,
+and reversal can rerun `f` and `onEmpty`, so keep both deterministic and
+read-only. Both outer and inner index reads count toward pagination budgets.
+
+**Param**
+
+**self**
+
+Outer query stream in the data-first form.
+
+**Param**
+
+**f**
+
+Deterministic callback returning an inner QueryStream per outer
+value.
+
+**Param**
+
+**options**
+
+Required innerKeyLayout template and optional onEmpty
+callback.
+
+**Returns**
+
+A query stream (or pipeable function) with concatenated outer/inner
+keys and the union of their errors and requirements. onEmpty adds its
+return type to the emitted values; layout/direction mismatches are
+defects.
+
+---

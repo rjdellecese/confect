@@ -1,0 +1,191 @@
+---
+title: "MutationAuth"
+description: "API reference for @confect/server/MutationAuth."
+---
+
+Import path: `@confect/server/MutationAuth`.
+
+JWT signing with the deployment's signing key through the mutation-only
+`MutationAuth` service.
+
+## Authentication
+
+<span id="api-operationmutationauthsignjwt"></span>
+
+### MutationAuth.signJwt
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+signJwt: (...args) => Effect<string, never, never>;
+```
+
+Defined in: [packages/server/src/MutationAuth.ts:28](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationAuth.ts#L28)
+
+Signs a JWT with the deployment's signing key when the returned Effect
+runs.
+
+**Parameters**
+
+| Parameter | Type                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------- |
+| ...`args` | \[`options`: [`SignJwtOptions`](/api/reference/server/MutationAuth#api-signjwtoptions)\] |
+
+**Returns**
+
+`Effect`\<`string`, `never`, `never`\>
+
+An Effect producing the signed token. A Convex rejection is a
+defect.
+
+---
+
+## Models
+
+<span id="api-signjwtclaims"></span>
+
+### SignJwtClaims
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type SignJwtClaims = Record<string, JSONValue> & {
+  [K in ReservedJwtClaim]?: never;
+} & {
+  aud: string | string[];
+  jti?: string;
+} & ReservedPrefixJwtClaims;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:262
+
+The claims a caller passes to MutationAuth.signJwt: any JSON value,
+except for the ReservedJwtClaims and names starting with a
+ReservedJwtClaimPrefix.
+
+**Type Declaration**
+
+**aud**
+
+```ts
+aud: string | string[];
+```
+
+The audience that verifies the token, e.g. the `applicationID` of a
+`customJwt` provider. Must be a non-empty string or a non-empty array of
+non-empty strings.
+
+**jti?**
+
+```ts
+jti?: string;
+```
+
+The token's ID. Defaults to a random string.
+
+---
+
+<span id="api-signjwtoptions"></span>
+
+### SignJwtOptions
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type SignJwtOptions = {
+  claims: SignJwtClaims;
+  expiresInSeconds: number;
+};
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:274
+
+Native Convex JWT claims and signing options accepted by `signJwt`.
+
+**Properties**
+
+<span id="api-claims"></span>
+
+**claims**
+
+```ts
+claims: SignJwtClaims;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:275
+
+<span id="api-expiresinseconds"></span>
+
+**expiresInSeconds**
+
+```ts
+expiresInSeconds: number;
+```
+
+Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:277
+
+How long the token stays valid, at least 1 second and at most 1 hour.
+
+---
+
+## Tags
+
+<span id="api-mutationauth"></span>
+
+### MutationAuth
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/MutationAuth.ts:40](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationAuth.ts#L40)
+
+Tag for the deployment's JWT signing service. Yield the generated
+`MutationAuth` tag in a mutation or mutation-only middleware to sign a
+token.
+
+**Extends**
+
+- `Shape`\<`"@confect/server/MutationAuth"`, \{
+  `signJwt`: (...`args`) => `Effect`\<`string`, `never`, `never`\>;
+  \}, `this`\>
+
+**Constructors**
+
+<span id="api-constructor"></span>
+
+**Constructor**
+
+```ts
+new MutationAuth(_): MutationAuth;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+
+**Parameters**
+
+| Parameter | Type    |
+| --------- | ------- |
+| `_`       | `never` |
+
+**Returns**
+
+[`MutationAuth`](/api/reference/server/MutationAuth#api-mutationauth)
+
+**Inherited from**
+
+`Context.Service<MutationAuth, ReturnType<typeof make>>()("@confect/server/MutationAuth").constructor`
+
+**Service operations**
+
+**Authentication**
+
+See [MutationAuth.signJwt](#api-operationmutationauthsignjwt).
+
+---

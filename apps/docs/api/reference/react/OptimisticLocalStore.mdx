@@ -1,0 +1,392 @@
+---
+title: "OptimisticLocalStore"
+description: "API reference for @confect/react/OptimisticLocalStore."
+---
+
+Import path: `@confect/react/OptimisticLocalStore`.
+
+Reads and updates decoded query values in a mutation's optimistic cache,
+including cached pages of a paginated query.
+
+## Getters
+
+<span id="api-getallqueries"></span>
+
+### OptimisticLocalStore.getAllQueries()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+getAllQueries<Query>(queryRef): QueryEntry<Query>[];
+```
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:75](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L75)
+
+Reads every cached argument set for the query, including entries that are
+still loading.
+
+**Type Parameters**
+
+| Type Parameter                                                                 |
+| ------------------------------------------------------------------------------ |
+| <span id="api-type-parameter-query"></span> `Query` _extends_ `AnyPublicQuery` |
+
+**Parameters**
+
+| Parameter  | Type    |
+| ---------- | ------- |
+| `queryRef` | `Query` |
+
+**Returns**
+
+`QueryEntry`\<`Query`\>[]
+
+Entries with decoded `args` and an optional decoded `value`. An
+empty array means no matching queries are in the local store.
+
+**Throws**
+
+When cached argument or result decoding fails.
+
+---
+
+<span id="api-getquery"></span>
+
+### OptimisticLocalStore.getQuery()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+getQuery<Query>(queryRef, ...args): Option<Returns<Query>>;
+```
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L59)
+
+Reads the cached result for one query and argument set, using the ref to
+encode the cache key and decode the value.
+
+**Type Parameters**
+
+| Type Parameter                                                                   |
+| -------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-1"></span> `Query` _extends_ `AnyPublicQuery` |
+
+**Parameters**
+
+| Parameter  | Type                      | Description                                                 |
+| ---------- | ------------------------- | ----------------------------------------------------------- |
+| `queryRef` | `Query`                   | The public query ref to read.                               |
+| ...`args`  | `OptionalArgs`\<`Query`\> | Decoded arguments; omit them only for an argument-free ref. |
+
+**Returns**
+
+`Option`\<`Returns`\<`Query`\>\>
+
+`Some` of the decoded result, or `None` when no value is cached
+(including a query that is still loading).
+
+**Throws**
+
+When argument encoding or cached-result decoding fails.
+
+**See**
+
+[OptimisticLocalStore.getAllQueries](/api/reference/react/OptimisticLocalStore#api-getallqueries) to read every cached argument set for the ref.
+
+---
+
+## Models
+
+<span id="api-optimisticlocalstore"></span>
+
+### OptimisticLocalStore
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:42](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L42)
+
+A mutation callback's temporary view of the Convex cache. Its methods accept
+Confect query refs, decoded arguments, and decoded results.
+
+**Details**
+
+`Option.none()` means no value is loaded for those arguments;
+`Option.some(value)` carries the decoded query result.
+
+**Gotchas**
+
+Use the store only during the synchronous callback. Treat values you read as
+immutable and pass replacements to `setQuery`.
+
+**Getters**
+
+See [OptimisticLocalStore.getAllQueries](#api-getallqueries).
+
+See [OptimisticLocalStore.getQuery](#api-getquery).
+
+**Optimistic updates**
+
+See [OptimisticLocalStore.setQuery](#api-setquery).
+
+---
+
+## Optimistic updates
+
+<span id="api-insertatbottomifloaded"></span>
+
+### insertAtBottomIfLoaded()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function insertAtBottomIfLoaded<Query>(options): void;
+```
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:422](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L422)
+
+Appends a decoded item to the first loaded, matching page that reaches the
+end of the query.
+
+**Gotchas**
+
+The last page in the cache is not necessarily the end of the query. If no
+loaded page has `isDone: true`, the store stays unchanged.
+
+**Type Parameters**
+
+| Type Parameter                                                                            |
+| ----------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-3"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
+
+**Parameters**
+
+| Parameter | Type                       | Description                                                                                                    |
+| --------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `options` | `InsertOptions`\<`Query`\> | The query, optional argument filter, callback store, and decoded item. A completed page has `isDone === true`. |
+
+**Returns**
+
+`void`
+
+Nothing. Updates at most one page, even when several pagination
+instances match.
+
+**Throws**
+
+When argument matching, a codec, or a store operation fails.
+
+**See**
+
+[insertAtTop](/api/reference/react/OptimisticLocalStore#api-insertattop) to prepend to the initial page instead.
+
+---
+
+<span id="api-insertatposition"></span>
+
+### insertAtPosition()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function insertAtPosition<Query>(options): void;
+```
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:544](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L544)
+
+Inserts a decoded item in sort order into each matching pagination instance,
+changing at most one page per instance.
+
+**When to use**
+
+Use when the server orders a paginated list by a key you can compute from the
+new item and existing items.
+
+**Gotchas**
+
+The sort key must reproduce the server's ordering. Empty and unloaded pages
+are skipped; inserting before or after the loaded range requires the initial
+or completed last page, respectively.
+
+**Type Parameters**
+
+| Type Parameter                                                                            |
+| ----------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-4"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
+
+**Parameters**
+
+| Parameter | Type                                                                                                                      | Description                                                                                                                                                                              |
+| --------- | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `options` | `InsertOptions`\<`Query`\> & \{ `sortKeyFromItem`: (`item`) => `Value` \| `Value`[]; `sortOrder`: `"asc"` \| `"desc"`; \} | The query, optional argument filter, callback store, decoded item, sort direction, and key callback. Pagination instances are grouped by encoded user arguments and `paginationOpts.id`. |
+
+**Returns**
+
+`void`
+
+Nothing; updates at most one loaded page per matching instance.
+
+**Throws**
+
+When argument matching, a codec, store operation, or sort callback
+fails.
+
+---
+
+<span id="api-insertattop"></span>
+
+### insertAtTop()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function insertAtTop<Query>(options): void;
+```
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:371](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L371)
+
+Prepends a decoded item to the first matching initial page if that page is
+loaded.
+
+**Gotchas**
+
+An unloaded first match prevents insertion, even if another matching initial
+page is already loaded.
+
+**Type Parameters**
+
+| Type Parameter                                                                            |
+| ----------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-5"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
+
+**Parameters**
+
+| Parameter | Type                       | Description                                                                                                                  |
+| --------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `options` | `InsertOptions`\<`Query`\> | The query, optional argument filter, callback store, and decoded item. An initial page has `paginationOpts.cursor === null`. |
+
+**Returns**
+
+`void`
+
+Nothing. Updates at most one page, even when several pagination
+instances match.
+
+**Throws**
+
+When argument matching, a codec, or a store operation fails.
+
+**See**
+
+[insertAtBottomIfLoaded](/api/reference/react/OptimisticLocalStore#api-insertatbottomifloaded) to append to a completed page instead.
+
+---
+
+<span id="api-optimisticallyupdatevalueinpaginatedquery"></span>
+
+### optimisticallyUpdateValueInPaginatedQuery()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function optimisticallyUpdateValueInPaginatedQuery<Query>(
+  localStore,
+  query,
+  args,
+  updateValue,
+): void;
+```
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:324](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L324)
+
+Replaces each decoded item in the loaded pages of a query that match the full
+set of user arguments.
+
+**Type Parameters**
+
+| Type Parameter                                                                            |
+| ----------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-6"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
+
+**Parameters**
+
+| Parameter     | Type                                                                                         | Description                                                                                                                |
+| ------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `localStore`  | [`OptimisticLocalStore`](/api/reference/react/OptimisticLocalStore#api-optimisticlocalstore) | The mutation callback's optimistic store.                                                                                  |
+| `query`       | `Query`                                                                                      | The public paginated query ref.                                                                                            |
+| `args`        | `PaginatedArgs`\<`Query`\>                                                                   | All decoded user arguments, excluding `paginationOpts`. Matching compares encoded values, not decoded object identities.   |
+| `updateValue` | (`currentValue`) => `PaginatedItem`\<`Query`\>                                               | Synchronously returns a replacement for each loaded item. Return the current item to leave it unchanged; do not mutate it. |
+
+**Returns**
+
+`void`
+
+Nothing; writes replacement pages to the local store. Missing or
+loading entries are ignored and no backend write is performed.
+
+**Throws**
+
+When a codec, argument serialization, store operation, or callback
+fails.
+
+---
+
+<span id="api-setquery"></span>
+
+### OptimisticLocalStore.setQuery()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+setQuery<Query>(
+   queryRef,
+   args,
+   value
+): void;
+```
+
+Defined in: [packages/react/src/OptimisticLocalStore.ts:96](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L96)
+
+Replaces the cached value for one argument set until Convex reconciles the
+optimistic mutation. It does not write to the backend.
+
+**Type Parameters**
+
+| Type Parameter                                                                   |
+| -------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-query-2"></span> `Query` _extends_ `AnyPublicQuery` |
+
+**Parameters**
+
+| Parameter  | Type                             | Description                                                                                                                             |
+| ---------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `queryRef` | `Query`                          | The public query ref to update.                                                                                                         |
+| `args`     | `Args`\<`Query`\>                | Decoded arguments identifying the entry, including `{}` for an argument-free query.                                                     |
+| `value`    | `Option`\<`Returns`\<`Query`\>\> | `Some` of a replacement decoded result, or `None` to remove the cached value and expose a loading state until Convex supplies a result. |
+
+**Returns**
+
+`void`
+
+Nothing; Convex manages rollback with the optimistic mutation.
+
+**Throws**
+
+When argument or result encoding fails.
+
+---

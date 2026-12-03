@@ -1,0 +1,157 @@
+---
+title: "HttpRouter"
+description: "API reference for @confect/server/HttpRouter."
+---
+
+Import path: `@confect/server/HttpRouter`.
+
+Router for mounting Effect HTTP routes on a native Convex HTTP router.
+
+## Constructors
+
+<span id="api-make"></span>
+
+### make()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function make<DatabaseSchema_>(routes): HttpRouter;
+```
+
+Defined in: [packages/server/src/HttpRouter.ts:133](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/HttpRouter.ts#L133)
+
+Creates a Convex HTTP router that serves Effect routes. It registers a
+catch-all HTTP action at `/` for every routable method; the Effect router
+matches the path and returns a 404 if no route matches.
+
+**Details**
+
+Use absolute route paths or `HttpApi.prefix` to mount an API under a prefix.
+Native Convex routes added to the returned router take precedence when they
+match an exact path or a longer prefix.
+
+**Type Parameters**
+
+| Type Parameter                                                                                     |
+| -------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-databaseschema_-2"></span> `DatabaseSchema_` _extends_ `AnyWithProps` |
+
+**Parameters**
+
+| Parameter | Type                                                                         | Description                                                                                                                                                                                 |
+| --------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `routes`  | [`Routes`](/api/reference/server/HttpRouter#api-routes)\<`DatabaseSchema_`\> | Layer that registers routes and supplies group handlers. Use `make<typeof schema>(routes)` with a type-only schema import when a handler or middleware requires schema-typed vector search. |
+
+**Returns**
+
+`HttpRouter`
+
+A native Convex router for the default export of `confect/http.ts`.
+
+**See**
+
+[Routes](/api/reference/server/HttpRouter#api-routes) for the layer requirements.
+
+---
+
+## Context
+
+<span id="api-services"></span>
+
+### Services
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Services<DatabaseSchema_> =
+  | QueryRunner
+  | MutationRunner
+  | ActionRunner
+  | Scheduler
+  | Auth
+  | ExecutionMetadata
+  | RequestMetadata
+  | Storage
+  | StorageReader
+  | StorageWriter
+  | StorageActionWriter
+  | IfSchemaProvided<
+      DatabaseSchema_,
+      VectorSearch<DataModel.FromDatabaseSchema<DatabaseSchema_>>
+    >;
+```
+
+Defined in: [packages/server/src/HttpRouter.ts:55](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/HttpRouter.ts#L55)
+
+Confect service requirements that an HTTP route handler or its middleware can
+leave to the router. The services come from the current request's Convex
+action context; supplying the application schema type includes its vector
+search service.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                    | Default type |
+| ----------------------------------------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-databaseschema_-1"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` | `never`      |
+
+---
+
+## Layers
+
+<span id="api-routes"></span>
+
+### Routes
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Routes<DatabaseSchema_> = Layer.Layer<
+  never,
+  never,
+  | HttpRouter.HttpRouter
+  | Etag.Generator
+  | FileSystem.FileSystem
+  | HttpPlatform.HttpPlatform
+  | Path.Path
+  | HttpRouter.Request<"Requires", Services<DatabaseSchema_>>
+  | HttpRouter.Request<"GlobalRequires", Services<DatabaseSchema_>>
+  | HttpRouter.Request<"Error", any>
+  | HttpRouter.Request<"GlobalError", any>
+>;
+```
+
+Defined in: [packages/server/src/HttpRouter.ts:96](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/HttpRouter.ts#L96)
+
+Route registration layer accepted by [make](/api/reference/server/HttpRouter#api-make). Handlers and middleware
+can require the Confect [Services](/api/reference/server/HttpRouter#api-services) that the router supplies per
+request.
+
+**Details**
+
+Compose route layers from `effect/http` and `effect/http-api` with
+`Layer.mergeAll`. Use `HttpApiBuilder.layer(api)` for an API,
+`HttpRouter.add` for plain routes, `HttpApiScalar.layer` for interactive
+documentation, and `HttpRouter.middleware(fn, { global: true })` for
+middleware shared by all routes. Convex environment configuration is
+available while these layers are built and while handlers run.
+
+**Gotchas**
+
+Supply each API group's handler layer with `Layer.provide` before mounting
+the API. A missing group leaves an unsatisfied requirement and the route
+layer fails to typecheck.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                  | Default type |
+| --------------------------------------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` | `never`      |
+
+---

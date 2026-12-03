@@ -1,0 +1,118 @@
+---
+title: "VectorSearch"
+description: "API reference for @confect/server/VectorSearch."
+---
+
+Import path: `@confect/server/VectorSearch`.
+
+Vector-index searches through the generated `VectorSearch` service in
+actions, returning ranked document IDs and scores.
+
+## Searching
+
+<span id="api-vectorsearchservice"></span>
+
+### VectorSearchService()
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/server/src/VectorSearch.ts:29](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/VectorSearch.ts#L29)
+
+Callable service for finding similar vectors in an application table. Yield
+the generated `VectorSearch` tag in an action or a schema-typed HTTP router
+to obtain the search function.
+
+**Remarks**
+
+Codegen support: this interface names the generated service shape; do not
+import it directly. Yield `VectorSearch` from `confect/_generated/services`
+and call the resulting search function.
+
+**Type Parameters**
+
+| Type Parameter                                                                                   |
+| ------------------------------------------------------------------------------------------------ |
+| <span id="api-type-parameter-datamodel_"></span> `DataModel_` _extends_ `DataModel.AnyWithProps` |
+
+```ts
+VectorSearchService<TableName, IndexName>(
+   tableName,
+   indexName,
+   query
+): Effect<{
+  _id: Id<TableName>;
+  _score: number;
+}[]>;
+```
+
+Defined in: [packages/server/src/VectorSearch.ts:51](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/VectorSearch.ts#L51)
+
+Searches a vector index for nearest neighbors and returns their document
+IDs and similarity scores.
+
+**Gotchas**
+
+The search does not return decoded documents. Fetch the documents in a
+query if you need their fields.
+
+**Type Parameters**
+
+| Type Parameter                                                                                         |
+| ------------------------------------------------------------------------------------------------------ |
+| <span id="api-type-parameter-tablename"></span> `TableName` _extends_ `any`                            |
+| <span id="api-type-parameter-indexname"></span> `IndexName` _extends_ `string` \| `number` \| `symbol` |
+
+**Parameters**
+
+| Parameter       | Type                                                                                                 | Description                                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tableName`     | `TableName`                                                                                          | Table containing the vector index.                                                                                                                                               |
+| `indexName`     | `IndexName`                                                                                          | Vector index defined on that table.                                                                                                                                              |
+| `query`         | \{ `filter?`: (`q`) => `FilterExpression`\<`boolean`\>; `limit?`: `number`; `vector`: `number`[]; \} | Search vector, optional result limit, and optional filter over the index's encoded field values.                                                                                 |
+| `query.filter?` | (`q`) => `FilterExpression`\<`boolean`\>                                                             | Optional filter expression made up of `q.or` and `q.eq` operating over the filter fields of the index. e.g. `filter: q => q.or(q.eq("genre", "comedy"), q.eq("genre", "drama"))` |
+| `query.limit?`  | `number`                                                                                             | The number of results to return. If specified, must be between 1 and 256 inclusive. **Default** `10`                                                                             |
+| `query.vector`  | `number`[]                                                                                           | The query vector. This must have the same length as the `dimensions` of the index. This vector search will return the IDs of the documents most similar to this vector.          |
+
+**Returns**
+
+`Effect`\<\{
+`_id`: `Id`\<`TableName`\>;
+`_score`: `number`;
+\}[]\>
+
+An Effect producing ranked `{ _id, _score }` matches. A Convex
+rejection is a defect.
+
+---
+
+## Services
+
+<span id="api-vectorsearch"></span>
+
+### VectorSearch
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type VectorSearch<DataModel_> = VectorSearchService<DataModel_>;
+```
+
+Defined in: [packages/server/src/VectorSearch.ts:98](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/VectorSearch.ts#L98)
+
+Callable vector search service specialized to the application's data model.
+Its table names, index names, and filter fields come from that model.
+
+Yield `VectorSearch` from `confect/_generated/services` and call the returned
+function to get ranked document IDs and scores.
+
+**Type Parameters**
+
+| Type Parameter                                                                                     |
+| -------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-datamodel_-1"></span> `DataModel_` _extends_ `DataModel.AnyWithProps` |
+
+---

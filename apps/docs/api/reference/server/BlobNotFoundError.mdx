@@ -1,0 +1,157 @@
+---
+title: "BlobNotFoundError"
+description: "API reference for @confect/server/BlobNotFoundError."
+---
+
+Import path: `@confect/server/BlobNotFoundError`.
+
+Tagged error identifying the blob that a read could not find or a delete
+could not remove.
+
+## Errors
+
+<span id="api-blobnotfounderror"></span>
+
+### BlobNotFoundError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/BlobNotFoundError.ts:18](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L18)
+
+Tagged failure of a storage operation that could not read a blob or its
+download URL. The `id` identifies the requested storage object.
+
+**Gotchas**
+
+Deletion also fails with `BlobNotFoundError` for any Convex rejection, so
+catching this tag after a delete does not prove the blob was missing.
+
+**Extends**
+
+- \{
+  `_tag`: `"BlobNotFoundError"`;
+  `id`: `string`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new BlobNotFoundError(...args): BlobNotFoundError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+
+**Parameters**
+
+| Parameter | Type                                                                                          |
+| --------- | --------------------------------------------------------------------------------------------- |
+| ...`args` | \[`props`: \{ `_tag?`: `"BlobNotFoundError"`; `id`: `string`; \}, `options?`: `MakeOptions`\] |
+
+**Returns**
+
+[`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror)
+
+**Inherited from**
+
+`Schema.TaggedError<BlobNotFoundError>()( "BlobNotFoundError", { /** * Storage ID supplied to the operation that failed. * * @category Errors */ id: Schema.String, }, ).constructor`
+
+**Errors**
+
+<span id="api-id"></span>
+
+**id**
+
+```ts
+readonly id: string = Schema.String;
+```
+
+Defined in: [packages/server/src/BlobNotFoundError.ts:26](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L26)
+
+Storage ID supplied to the operation that failed.
+
+**Inherited from**
+
+`Schema.TaggedError<BlobNotFoundError>()( "BlobNotFoundError", { /** * Storage ID supplied to the operation that failed. * * @category Errors */ id: Schema.String, }, ).id`
+
+**Getters**
+
+<span id="api-message"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/server/src/BlobNotFoundError.ts:55](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L55)
+
+Returns a message containing the requested storage ID.
+
+**Returns**
+
+`string`
+
+**Overrides**
+
+`Schema.TaggedError<BlobNotFoundError>()( "BlobNotFoundError", { /** * Storage ID supplied to the operation that failed. * * @category Errors */ id: Schema.String, }, ).message`
+
+**Guards**
+
+See [BlobNotFoundError.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectserverblobnotfounderrorblobnotfounderror"></span>
+
+**~@confect/server/BlobNotFoundError/BlobNotFoundError**
+
+```ts
+readonly "~@confect/server/BlobNotFoundError/BlobNotFoundError": "~@confect/server/BlobNotFoundError/BlobNotFoundError" = BlobNotFoundErrorTypeId;
+```
+
+Defined in: [packages/server/src/BlobNotFoundError.ts:34](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L34)
+
+Marks this value as a missing blob error for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### BlobNotFoundError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u): u is BlobNotFoundError;
+```
+
+Defined in: [packages/server/src/BlobNotFoundError.ts:46](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L46)
+
+Returns `true` when the value is a `BlobNotFoundError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/server` or
+another realm, where `instanceof` does not recognize it.
+
+**Parameters**
+
+| Parameter | Type      |
+| --------- | --------- |
+| `u`       | `unknown` |
+
+**Returns**
+
+`u is BlobNotFoundError`
+
+---

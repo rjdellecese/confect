@@ -1,0 +1,316 @@
+---
+title: "Table"
+description: "API reference for @confect/core/Table."
+---
+
+Import path: `@confect/core/Table`.
+
+Table definitions, document codecs, and index declarations used by generated
+table handles.
+
+## Constructors
+
+<span id="api-make"></span>
+
+### make()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function make<TableSchema_>(
+  lazyFields,
+): UnnamedTable<TableSchema_, TableSchemaToTableValidator<TableSchema_>>;
+```
+
+Defined in: [packages/core/src/Table.ts:599](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L599)
+
+Creates an unnamed table definition from a lazy codec for its user fields.
+Chain index declarations before default-exporting it from your table module.
+
+**Example** (Defining a table indexed by text)
+
+```ts
+import { Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+
+export default Table.make(() => Schema.Struct({ text: Schema.String })).index(
+  "by_text",
+  ["text"],
+);
+```
+
+**Type Parameters**
+
+| Type Parameter                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-tableschema_-2"></span> `TableSchema_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> |
+
+**Parameters**
+
+| Parameter    | Type                 | Description                                                                                                                                                                                                                                                                                    |
+| ------------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lazyFields` | () => `TableSchema_` | Callback constructing the field codec. It runs only when a bound table's `Fields` or `Doc` is first accessed, not during definition, index chaining, or generated name binding. Decoding and encoding must require no Effect services, and the encoded fields must be representable in Convex. |
+
+**Returns**
+
+[`UnnamedTable`](/api/reference/core/Table#api-unnamedtable)\<`TableSchema_`, `TableSchemaToTableValidator`\<`TableSchema_`\>\>
+
+An unnamed definition to default-export from
+`confect/tables/<name>.ts`. Codegen binds the filename as its table name.
+
+---
+
+## Indexes
+
+<span id="api-index"></span>
+
+### UnnamedTable.index()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+index<IndexName, FirstFieldPath, RestFieldPaths>(name, fields): UnnamedTable<TableSchema_, TableValidator_, Expand<Indexes_ & Record<IndexName, [FirstFieldPath, ...RestFieldPaths[], "_creationTime"]>>, SearchIndexes_, VectorIndexes_>;
+```
+
+Defined in: [packages/core/src/Table.ts:242](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L242)
+
+Adds an ordered index for looking up documents by the specified field
+paths.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                             |
+| -------------------------------------------------------------------------------------------------------------------------- |
+| <span id="api-type-parameter-indexname"></span> `IndexName` _extends_ `string`                                             |
+| <span id="api-type-parameter-firstfieldpath"></span> `FirstFieldPath` _extends_ `any`                                      |
+| <span id="api-type-parameter-restfieldpaths"></span> `RestFieldPaths` _extends_ `ExtractFieldPaths`\<`TableValidator_`\>[] |
+
+**Parameters**
+
+| Parameter | Type                                        | Description                                                                                                                 |
+| --------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `name`    | `IndexName`                                 | Index name used by the table reader's `index`, `get`, or `stream`.                                                          |
+| `fields`  | \[`FirstFieldPath`, `...RestFieldPaths[]`\] | Nonempty field-path tuple in index order, including nested paths when needed. Convex supplies the creation-time tiebreaker. |
+
+**Returns**
+
+[`UnnamedTable`](/api/reference/core/Table#api-unnamedtable)\<`TableSchema_`, `TableValidator_`, `Expand`\<`Indexes_` & `Record`\<`IndexName`, \[`FirstFieldPath`, `...RestFieldPaths[]`, `"_creationTime"`\]\>\>, `SearchIndexes_`, `VectorIndexes_`\>
+
+A new definition with the index added; the original is unchanged.
+
+---
+
+<span id="api-searchindex"></span>
+
+### UnnamedTable.searchIndex()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+searchIndex<IndexName, SearchField, FilterFields>(name, indexConfig): UnnamedTable<TableSchema_, TableValidator_, Indexes_, Expand<SearchIndexes_ & Record<IndexName, {
+  filterFields: FilterFields;
+  searchField: SearchField;
+}>>, VectorIndexes_>;
+```
+
+Defined in: [packages/core/src/Table.ts:274](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L274)
+
+Adds a full-text index for the table reader's `search` method.
+
+**Type Parameters**
+
+| Type Parameter                                                                    | Default type |
+| --------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-indexname-1"></span> `IndexName` _extends_ `string`  | -            |
+| <span id="api-type-parameter-searchfield"></span> `SearchField` _extends_ `any`   | -            |
+| <span id="api-type-parameter-filterfields"></span> `FilterFields` _extends_ `any` | `never`      |
+
+**Parameters**
+
+| Parameter                   | Type                                                                   | Description                                                                                                              |
+| --------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `name`                      | `IndexName`                                                            | Search index name.                                                                                                       |
+| `indexConfig`               | \{ `filterFields?`: `FilterFields`[]; `searchField`: `SearchField`; \} | `searchField` selects the text field; `filterFields` lists fields available for equality filtering in a search callback. |
+| `indexConfig.filterFields?` | `FilterFields`[]                                                       | Additional fields to index for fast filtering when running search queries.                                               |
+| `indexConfig.searchField`   | `SearchField`                                                          | The field to index for full text search. This must be a field of type `string`.                                          |
+
+**Returns**
+
+[`UnnamedTable`](/api/reference/core/Table#api-unnamedtable)\<`TableSchema_`, `TableValidator_`, `Indexes_`, `Expand`\<`SearchIndexes_` & `Record`\<`IndexName`, \{
+`filterFields`: `FilterFields`;
+`searchField`: `SearchField`;
+\}\>\>, `VectorIndexes_`\>
+
+A new definition with the search index added.
+
+---
+
+<span id="api-vectorindex"></span>
+
+### UnnamedTable.vectorIndex()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+vectorIndex<IndexName, VectorField, FilterFields>(name, indexConfig): UnnamedTable<TableSchema_, TableValidator_, Indexes_, SearchIndexes_, Expand<VectorIndexes_ & Record<IndexName, {
+  dimensions: number;
+  filterFields: FilterFields;
+  vectorField: VectorField;
+}>>>;
+```
+
+Defined in: [packages/core/src/Table.ts:310](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L310)
+
+Adds an index for finding similar vectors with the generated `VectorSearch`
+service.
+
+**Type Parameters**
+
+| Type Parameter                                                                      | Default type |
+| ----------------------------------------------------------------------------------- | ------------ |
+| <span id="api-type-parameter-indexname-2"></span> `IndexName` _extends_ `string`    | -            |
+| <span id="api-type-parameter-vectorfield"></span> `VectorField` _extends_ `any`     | -            |
+| <span id="api-type-parameter-filterfields-1"></span> `FilterFields` _extends_ `any` | `never`      |
+
+**Parameters**
+
+| Parameter                   | Type                                                                                           | Description                                                                                                                     |
+| --------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `name`                      | `IndexName`                                                                                    | Vector index name.                                                                                                              |
+| `indexConfig`               | \{ `dimensions`: `number`; `filterFields?`: `FilterFields`[]; `vectorField`: `VectorField`; \} | `vectorField` selects the embedding, `dimensions` sets its length, and `filterFields` lists fields available to search filters. |
+| `indexConfig.dimensions`    | `number`                                                                                       | The length of the vectors indexed. This must be between 2 and 2048 inclusive.                                                   |
+| `indexConfig.filterFields?` | `FilterFields`[]                                                                               | Additional fields to index for fast filtering when running vector searches.                                                     |
+| `indexConfig.vectorField`   | `VectorField`                                                                                  | The field to index for vector search. This must be a field of type `v.array(v.float64())` (or a union)                          |
+
+**Returns**
+
+[`UnnamedTable`](/api/reference/core/Table#api-unnamedtable)\<`TableSchema_`, `TableValidator_`, `Indexes_`, `SearchIndexes_`, `Expand`\<`VectorIndexes_` & `Record`\<`IndexName`, \{
+`dimensions`: `number`;
+`filterFields`: `FilterFields`;
+`vectorField`: `VectorField`;
+\}\>\>\>
+
+A new definition with the vector index added.
+
+---
+
+## Models
+
+<span id="api-table"></span>
+
+### Table
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/Table.ts:88](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L88)
+
+A named table with document codecs and index metadata. Default-import it from
+`confect/_generated/tables/<name>`. Pass the handle to `reader.table` or
+`writer.table` in a handler, or use its `Doc` and `Fields` codecs in a spec.
+Author the unnamed definition with [make](/api/reference/core/Table#api-make).
+
+**Details**
+
+`Name_` is the filename-derived table name, and `TableSchema_` describes the
+decoded user fields and their stored representation. Importing the handle
+does not construct either schema: the first access builds and caches it.
+
+**Type Parameters**
+
+| Type Parameter                                                                                              | Default type                                    |
+| ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| <span id="api-type-parameter-name_"></span> `Name_` _extends_ `string`                                      | -                                               |
+| <span id="api-type-parameter-tableschema_"></span> `TableSchema_` _extends_ `Schema.Codec`\<`any`, `any`\>  | -                                               |
+| <span id="api-type-parameter-tablevalidator_"></span> `TableValidator_` _extends_ `GenericValidator`        | `TableSchemaToTableValidator`\<`TableSchema_`\> |
+| <span id="api-type-parameter-indexes_"></span> `Indexes_` _extends_ `GenericTableIndexes`                   | `NoIndexes`                                     |
+| <span id="api-type-parameter-searchindexes_"></span> `SearchIndexes_` _extends_ `GenericTableSearchIndexes` | `NoIndexes`                                     |
+| <span id="api-type-parameter-vectorindexes_"></span> `VectorIndexes_` _extends_ `GenericTableVectorIndexes` | `NoIndexes`                                     |
+
+**Getters**
+
+<span id="api-doc"></span>
+
+**Doc**
+
+```ts
+readonly Doc: ExtendWithSystemFields<Name_, TableSchema_>;
+```
+
+Defined in: [packages/core/src/Table.ts:122](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L122)
+
+The user-field codec extended with `_id` and `_creationTime`, evaluated on
+first access. Use it for document returns and `typeof table.Doc.Type` for
+the decoded document type.
+
+<span id="api-fields"></span>
+
+**Fields**
+
+```ts
+readonly Fields: TableSchema_;
+```
+
+Defined in: [packages/core/src/Table.ts:114](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L114)
+
+The user-field codec, evaluated on first access. Use `typeof
+table.Fields.Type` for its decoded TypeScript type; system fields are not
+included.
+
+<span id="api-tablename"></span>
+
+**tableName**
+
+```ts
+readonly tableName: Name_;
+```
+
+Defined in: [packages/core/src/Table.ts:106](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L106)
+
+The table name assigned by the generated wrapper from its filename.
+
+---
+
+<span id="api-unnamedtable"></span>
+
+### UnnamedTable
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/core/src/Table.ts:182](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L182)
+
+An immutable table definition returned by [make](/api/reference/core/Table#api-make), before codegen
+assigns its filename-derived name. Default-export it from
+`confect/tables/<name>.ts`. Chain index builders to return new definitions
+without evaluating the schema callback or changing earlier definitions.
+
+**Type Parameters**
+
+| Type Parameter                                                                                                | Default type                                    |
+| ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| <span id="api-type-parameter-tableschema_-1"></span> `TableSchema_` _extends_ `Schema.Codec`\<`any`, `any`\>  | -                                               |
+| <span id="api-type-parameter-tablevalidator_-1"></span> `TableValidator_` _extends_ `GenericValidator`        | `TableSchemaToTableValidator`\<`TableSchema_`\> |
+| <span id="api-type-parameter-indexes_-1"></span> `Indexes_` _extends_ `GenericTableIndexes`                   | `NoIndexes`                                     |
+| <span id="api-type-parameter-searchindexes_-1"></span> `SearchIndexes_` _extends_ `GenericTableSearchIndexes` | `NoIndexes`                                     |
+| <span id="api-type-parameter-vectorindexes_-1"></span> `VectorIndexes_` _extends_ `GenericTableVectorIndexes` | `NoIndexes`                                     |
+
+**Indexes**
+
+See [UnnamedTable.index](#api-index).
+
+See [UnnamedTable.searchIndex](#api-searchindex).
+
+See [UnnamedTable.vectorIndex](#api-vectorindex).
+
+---

@@ -1,0 +1,108 @@
+---
+title: "StorageWriter"
+description: "API reference for @confect/server/StorageWriter."
+---
+
+Import path: `@confect/server/StorageWriter`.
+
+Compatibility service for creating upload URLs and deleting blobs. Prefer the
+generated `Storage` tag in application code.
+
+## Tags
+
+<span id="api-storagewriter"></span>
+
+### StorageWriter
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/StorageWriter.ts:52](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageWriter.ts#L52)
+
+Compatibility tag for creating upload URLs and deleting blobs in mutations,
+actions, and HTTP handlers. Use the generated `Storage` tag in new code.
+
+**Extends**
+
+- `Shape`\<`"@confect/server/StorageWriter"`, \{
+  `delete`: (`storageId`) => `Effect`\<`void`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>;
+  `generateUploadUrl`: `Effect`\<`URL`, `never`, `never`\>;
+  \}, `this`\>
+
+**Constructors**
+
+<span id="api-constructor"></span>
+
+**Constructor**
+
+```ts
+new StorageWriter(_): StorageWriter;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+
+**Parameters**
+
+| Parameter | Type    |
+| --------- | ------- |
+| `_`       | `never` |
+
+**Returns**
+
+[`StorageWriter`](/api/reference/server/StorageWriter#api-storagewriter)
+
+**Inherited from**
+
+`Context.Service<StorageWriter, ReturnType<typeof make>>()("@confect/server/StorageWriter").constructor`
+
+**Service operations**
+
+**Writing**
+
+See [StorageWriter.delete](#api-operationstoragewriterdelete).
+
+**generateUploadUrl**
+
+```ts
+generateUploadUrl: Effect<URL, never, never>;
+```
+
+Effect that creates a temporary upload URL in a mutation, action, or HTTP
+handler. Yield `generateUploadUrl` without calling it. An invalid URL or
+Convex failure is a defect.
+
+---
+
+## Writing
+
+<span id="api-operationstoragewriterdelete"></span>
+
+### StorageWriter.delete
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+delete: (storageId) => Effect<void, BlobNotFoundError, never>;
+```
+
+Defined in: [packages/server/src/StorageWriter.ts:39](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageWriter.ts#L39)
+
+Deletes a stored blob in a mutation, action, or HTTP handler.
+
+**Parameters**
+
+| Parameter   | Type                 | Description               |
+| ----------- | -------------------- | ------------------------- |
+| `storageId` | `Id`\<`"_storage"`\> | ID of the blob to delete. |
+
+**Returns**
+
+`Effect`\<`void`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>
+
+An Effect that completes without a value. Any Convex rejection
+becomes [BlobNotFoundError](/api/reference/server/BlobNotFoundError#api-blobnotfounderror).
+
+---

@@ -1,0 +1,348 @@
+---
+title: "QueryRunner"
+description: "API reference for @confect/server/QueryRunner."
+---
+
+Import path: `@confect/server/QueryRunner`.
+
+Query invocation and nested transaction controls through the generated
+`QueryRunner` service.
+
+## Configuration
+
+<span id="api-options"></span>
+
+### Options
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Options = MutationTransactionContext.QueryOptions;
+```
+
+Defined in: [packages/server/src/QueryRunner.ts:22](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryRunner.ts#L22)
+
+Transaction controls for a nested query: `transactionLimits` bounds resource
+use, and `useStaleSnapshot` lets a mutation opt into an older read.
+
+**Gotchas**
+
+Limits require a query or mutation. Setting `useStaleSnapshot`, even to
+`false`, requires a mutation. In actions and HTTP handlers, omit the options
+object rather than passing `{}`.
+
+---
+
+## Context
+
+<span id="api-queryrunner"></span>
+
+### QueryRunner (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type QueryRunner = typeof QueryRunner.Identifier;
+```
+
+Defined in: [packages/server/src/QueryRunner.ts:186](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryRunner.ts#L186)
+
+Effect environment requirement for an operation that calls a query through
+the generated `QueryRunner` service.
+
+---
+
+## Running
+
+<span id="api-operationqueryrunnerrunquery"></span>
+
+### QueryRunner.runQuery
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+runQuery: {
+  <Query>(query, ...args): Effect<Returns<Query>, SchemaError | Error<Query>>;
+  <Query>(query, args, options): Effect<Returns<Query>, SchemaError | Error<Query>, QueryTransactionContext>;
+  <Query>(query, args, options): Effect<Returns<Query>, SchemaError | Error<Query>, MutationTransactionContext>;
+  <Query>(query, args, options): Effect<Returns<Query>, SchemaError | Error<Query>, QueryTransactionContext | MutationTransactionContext>;
+};
+```
+
+Defined in: [packages/server/src/QueryRunner.ts:176](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryRunner.ts#L176)
+
+Runs a generated query with decoded arguments and returns its decoded
+result. Queries and mutations can bound the nested call with
+`transactionLimits`.
+
+**Gotchas**
+
+Passing `useStaleSnapshot`, even `false`, requires a mutation. Setting it
+to `true` permits stale reads. In actions and HTTP handlers, omit the
+options object rather than passing `{}`.
+
+**Call Signature**
+
+```ts
+<Query>(query, ...args): Effect<Returns<Query>, SchemaError | Error<Query>>;
+```
+
+Runs a query with decoded arguments and no transaction overrides in any
+function context.
+
+**Type Parameters**
+
+| Type Parameter               |
+| ---------------------------- |
+| `Query` _extends_ `AnyQuery` |
+
+**Parameters**
+
+| Parameter | Type                                                    | Description                                       |
+| --------- | ------------------------------------------------------- | ------------------------------------------------- |
+| `query`   | `Query`                                                 | Generated public or internal query ref.           |
+| ...`args` | \[`...OptionalArgs<Query>[]`, `options?`: `undefined`\] | Decoded arguments; omit for an argument-free ref. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Query`\>, `SchemaError` \| `Error`\<`Query`\>\>
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+**Call Signature**
+
+```ts
+<Query>(
+   query,
+   args,
+   options
+): Effect<Returns<Query>, SchemaError | Error<Query>, QueryTransactionContext>;
+```
+
+Runs a nested query with resource limits set by the enclosing query or
+mutation.
+
+**Type Parameters**
+
+| Type Parameter               |
+| ---------------------------- |
+| `Query` _extends_ `AnyQuery` |
+
+**Parameters**
+
+| Parameter | Type                                                                  | Description                                            |
+| --------- | --------------------------------------------------------------------- | ------------------------------------------------------ |
+| `query`   | `Query`                                                               | Generated public or internal query ref.                |
+| `args`    | `Args`\<`Query`\>                                                     | Decoded arguments; pass `{}` for an argument-free ref. |
+| `options` | \| `Options` & \{ `useStaleSnapshot?`: `undefined`; \} \| `undefined` | Limits for the nested call, not the entire handler.    |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Query`\>, `SchemaError` \| `Error`\<`Query`\>, `QueryTransactionContext`\>
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+**Call Signature**
+
+```ts
+<Query>(
+   query,
+   args,
+   options
+): Effect<Returns<Query>, SchemaError | Error<Query>, MutationTransactionContext>;
+```
+
+Runs a query from a mutation with an explicit snapshot choice. Setting
+`useStaleSnapshot` to `true` permits data older than the enclosing
+transaction.
+
+**Type Parameters**
+
+| Type Parameter               |
+| ---------------------------- |
+| `Query` _extends_ `AnyQuery` |
+
+**Parameters**
+
+| Parameter | Type                                                             | Description                                               |
+| --------- | ---------------------------------------------------------------- | --------------------------------------------------------- |
+| `query`   | `Query`                                                          | Generated public or internal query ref.                   |
+| `args`    | `Args`\<`Query`\>                                                | Decoded arguments; pass `{}` for an argument-free ref.    |
+| `options` | `AdvancedRunQueryOptions` & \{ `useStaleSnapshot`: `boolean`; \} | The `useStaleSnapshot` flag and optional resource limits. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Query`\>, `SchemaError` \| `Error`\<`Query`\>, `MutationTransactionContext`\>
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+**Call Signature**
+
+```ts
+<Query>(
+   query,
+   args,
+   options
+): Effect<Returns<Query>, SchemaError | Error<Query>, QueryTransactionContext | MutationTransactionContext>;
+```
+
+Runs a query with transaction options selected at runtime.
+
+**Type Parameters**
+
+| Type Parameter               |
+| ---------------------------- |
+| `Query` _extends_ `AnyQuery` |
+
+**Parameters**
+
+| Parameter | Type                                     | Description                                                                                                                                              |
+| --------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`   | `Query`                                  | Generated public or internal query ref.                                                                                                                  |
+| `args`    | `Args`\<`Query`\>                        | Decoded arguments; pass `{}` for an argument-free ref.                                                                                                   |
+| `options` | `AdvancedRunQueryOptions` \| `undefined` | Transaction controls. If the type permits both limits and a stale-snapshot choice, the Effect requires both the query and mutation transaction services. |
+
+**Returns**
+
+`Effect`\<`Returns`\<`Query`\>, `SchemaError` \| `Error`\<`Query`\>, `QueryTransactionContext` \| `MutationTransactionContext`\>
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+**Param**
+
+**query**
+
+Generated public or internal query ref.
+
+**Param**
+
+**args**
+
+Decoded arguments; omit for an argument-free ref, or pass
+`{}` before options.
+
+**Param**
+
+**options**
+
+Transaction limits or snapshot choice for this query.
+
+**Returns**
+
+An Effect producing the decoded result. Declared errors and
+`SchemaError` are typed failures; unexpected Convex failures are
+defects.
+
+---
+
+## Tags
+
+<span id="api-queryrunner-1"></span>
+
+### QueryRunner (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const QueryRunner: Service<
+  {
+    runQuery: {
+      <Query>(
+        query,
+        ...args
+      ): Effect<Returns<Query>, SchemaError | Error<Query>>;
+      <Query>(
+        query,
+        args,
+        options,
+      ): Effect<
+        Returns<Query>,
+        SchemaError | Error<Query>,
+        QueryTransactionContext
+      >;
+      <Query>(
+        query,
+        args,
+        options,
+      ): Effect<
+        Returns<Query>,
+        SchemaError | Error<Query>,
+        MutationTransactionContext
+      >;
+      <Query>(
+        query,
+        args,
+        options,
+      ): Effect<
+        Returns<Query>,
+        SchemaError | Error<Query>,
+        QueryTransactionContext | MutationTransactionContext
+      >;
+    };
+  },
+  {
+    runQuery: {
+      <Query>(
+        query,
+        ...args
+      ): Effect<Returns<Query>, SchemaError | Error<Query>>;
+      <Query>(
+        query,
+        args,
+        options,
+      ): Effect<
+        Returns<Query>,
+        SchemaError | Error<Query>,
+        QueryTransactionContext
+      >;
+      <Query>(
+        query,
+        args,
+        options,
+      ): Effect<
+        Returns<Query>,
+        SchemaError | Error<Query>,
+        MutationTransactionContext
+      >;
+      <Query>(
+        query,
+        args,
+        options,
+      ): Effect<
+        Returns<Query>,
+        SchemaError | Error<Query>,
+        QueryTransactionContext | MutationTransactionContext
+      >;
+    };
+  }
+>;
+```
+
+Defined in: [packages/server/src/QueryRunner.ts:186](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryRunner.ts#L186)
+
+Tag for running queries from queries, mutations, actions, and HTTP handlers.
+Yield the generated `QueryRunner` tag and pass a query ref to `runQuery`.
+
+**Service operations**
+
+**Running**
+
+See [QueryRunner.runQuery](#api-operationqueryrunnerrunquery).
+
+---

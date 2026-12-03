@@ -1,0 +1,49 @@
+---
+title: "ConvexConfigProvider"
+description: "API reference for @confect/server/ConvexConfigProvider."
+---
+
+Import path: `@confect/server/ConvexConfigProvider`.
+
+Configuration provider for exact environment-key lookups in the Convex
+runtime.
+
+## Constructors
+
+<span id="api-make"></span>
+
+### make()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function make(): ConfigProvider;
+```
+
+Defined in: [packages/server/src/ConvexConfigProvider.ts:30](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ConvexConfigProvider.ts#L30)
+
+Creates an Effect configuration provider that looks up Convex environment
+variables by exact key. Confect already supplies it to function handlers and
+HTTP routes.
+
+**Details**
+
+The provider joins path segments with `_`, so a nested path such as
+`DATABASE`, `HOST` reads `DATABASE_HOST`. An empty string counts as missing,
+allowing `Config.withDefault` and `Config.option` to recover.
+
+**Gotchas**
+
+Convex does not expose an enumerable `process.env`. Configuration that needs
+to discover child keys cannot use this provider.
+
+**Returns**
+
+`ConfigProvider`
+
+A provider that resolves exact configuration paths against
+`process.env`.
+
+---

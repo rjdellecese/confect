@@ -1,0 +1,98 @@
+---
+title: "StorageReader"
+description: "API reference for @confect/server/StorageReader."
+---
+
+Import path: `@confect/server/StorageReader`.
+
+Compatibility service for looking up download URLs. Prefer the generated
+`Storage` tag in application code.
+
+## Reading
+
+<span id="api-operationstoragereadergeturl"></span>
+
+### StorageReader.getUrl
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+getUrl: (storageId) => Effect<URL, BlobNotFoundError, never>;
+```
+
+Defined in: [packages/server/src/StorageReader.ts:23](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageReader.ts#L23)
+
+Reads a stored blob's download URL without fetching its contents.
+
+**Parameters**
+
+| Parameter   | Type                 | Description                 |
+| ----------- | -------------------- | --------------------------- |
+| `storageId` | `Id`\<`"_storage"`\> | ID in the `_storage` table. |
+
+**Returns**
+
+`Effect`\<`URL`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>
+
+An Effect producing a `URL`, or failing with
+[BlobNotFoundError](/api/reference/server/BlobNotFoundError#api-blobnotfounderror) if no URL exists. An invalid URL or Convex
+rejection is a defect.
+
+---
+
+## Tags
+
+<span id="api-storagereader"></span>
+
+### StorageReader
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/server/src/StorageReader.ts:49](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageReader.ts#L49)
+
+Compatibility tag for reading blob download URLs in any function context. Use
+the generated `Storage` tag in new code.
+
+**Extends**
+
+- `Shape`\<`"@confect/server/StorageReader"`, \{
+  `getUrl`: (`storageId`) => `Effect`\<`URL`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>;
+  \}, `this`\>
+
+**Constructors**
+
+<span id="api-constructor"></span>
+
+**Constructor**
+
+```ts
+new StorageReader(_): StorageReader;
+```
+
+Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+
+**Parameters**
+
+| Parameter | Type    |
+| --------- | ------- |
+| `_`       | `never` |
+
+**Returns**
+
+[`StorageReader`](/api/reference/server/StorageReader#api-storagereader)
+
+**Inherited from**
+
+`Context.Service<StorageReader, ReturnType<typeof make>>()("@confect/server/StorageReader").constructor`
+
+**Service operations**
+
+**Reading**
+
+See [StorageReader.getUrl](#api-operationstoragereadergeturl).
+
+---
