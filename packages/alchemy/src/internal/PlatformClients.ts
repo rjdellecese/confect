@@ -6,6 +6,7 @@ import type {
 } from "@confect/platform";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -98,14 +99,11 @@ export const apiFailure = (
     "status" in error
       ? { operation, code: "HttpError" as const, status: error.status }
       : { operation, code: error._tag };
-  switch (error._tag) {
-    case "NotFound":
-      return ConvexNotFound.make(fields);
-    case "Conflict":
-      return ConvexConflict.make(fields);
-    default:
-      return ConvexApiError.make(fields);
-  }
+  return Match.value(error).pipe(
+    Match.tag("NotFound", () => ConvexNotFound.make(fields)),
+    Match.tag("Conflict", () => ConvexConflict.make(fields)),
+    Match.orElse(() => ConvexApiError.make(fields)),
+  );
 };
 
 /**

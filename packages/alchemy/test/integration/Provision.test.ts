@@ -6,6 +6,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { identity } from "effect/Function";
 import * as Exit from "effect/Exit";
+import * as Match from "effect/Match";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { stackFixture, failureOf } from "./StackFixture.js";
@@ -62,73 +63,99 @@ const api = () => {
     if (request.method !== "GET") {
       log.push(target.pathname);
     }
-    switch (target.pathname) {
-      case "/v1/teams/5/projects":
-        return Response.json({
-          items: projects,
-          pagination: { hasMore: false },
-        });
-      case "/v1/teams/5/create_project": {
-        const text = yield* Effect.promise(() => request.text());
-        expect(text).toContain('"projectName":"Notes"');
-        projects.push(project);
-        return Response.json({
-          projectId: ProjectId.ProjectId.make(12),
-          id: 12,
-          slug: "notes",
-        });
-      }
-      case "/v1/projects/12":
-        return projects.length > 0
-          ? Response.json(project)
-          : new Response(null, { status: 404 });
-      case "/v1/projects/12/list_deployments":
-        return Response.json(deployments);
-      case "/v1/projects/12/create_deployment": {
-        const body: unknown = yield* Effect.promise(() => request.json());
-        expect(body).toEqual({
-          type: "prod",
-          reference: "production-notes",
-          region: "aws-ca-central-1",
-        });
-        deployments.push(deployment);
-        return Response.json(deployment);
-      }
-      case `/v1/deployments/${name}`:
-        return deployments.length > 0
-          ? Response.json(deployment)
-          : new Response(null, { status: 404 });
-      case `/v1/deployments/${name}/list_deploy_keys`:
-        return Response.json(keys);
-      case `/v1/deployments/${name}/create_deploy_key`: {
-        const { name: keyName, allowedActions } = yield* Effect.promise(() =>
-          request.text(),
-        ).pipe(Effect.flatMap(Schema.decodeEffect(KeyRequest)));
-        keys = [
-          {
-            id: 61,
-            name: keyName,
-            allowedActions: allowedActions ?? [],
-            creationTime: 12,
-          },
-        ];
-        return Response.json({ deployKey: key });
-      }
-      case `/v1/deployments/${name}/delete_deploy_key`: {
-        const body: unknown = yield* Effect.promise(() => request.json());
-        expect(body).toEqual({ id: key });
-        keys = [];
-        return new Response(null);
-      }
-      case `/v1/deployments/${name}/delete`:
-        deployments.length = 0;
-        return new Response(null);
-      case "/v1/projects/12/delete":
-        projects.length = 0;
-        return new Response(null);
-      default:
-        return new Response("private response body", { status: 500 });
-    }
+    return yield* Match.value(target.pathname).pipe(
+      Match.when("/v1/teams/5/projects", () =>
+        Effect.succeed(
+          Response.json({
+            items: projects,
+            pagination: { hasMore: false },
+          }),
+        ),
+      ),
+      Match.when("/v1/teams/5/create_project", () =>
+        Effect.gen(function* () {
+          const text = yield* Effect.promise(() => request.text());
+          expect(text).toContain('"projectName":"Notes"');
+          projects.push(project);
+          return Response.json({
+            projectId: ProjectId.ProjectId.make(12),
+            id: 12,
+            slug: "notes",
+          });
+        }),
+      ),
+      Match.when("/v1/projects/12", () =>
+        Effect.succeed(
+          projects.length > 0
+            ? Response.json(project)
+            : new Response(null, { status: 404 }),
+        ),
+      ),
+      Match.when("/v1/projects/12/list_deployments", () =>
+        Effect.succeed(Response.json(deployments)),
+      ),
+      Match.when("/v1/projects/12/create_deployment", () =>
+        Effect.gen(function* () {
+          const body: unknown = yield* Effect.promise(() => request.json());
+          expect(body).toEqual({
+            type: "prod",
+            reference: "production-notes",
+            region: "aws-ca-central-1",
+          });
+          deployments.push(deployment);
+          return Response.json(deployment);
+        }),
+      ),
+      Match.when(`/v1/deployments/${name}`, () =>
+        Effect.succeed(
+          deployments.length > 0
+            ? Response.json(deployment)
+            : new Response(null, { status: 404 }),
+        ),
+      ),
+      Match.when(`/v1/deployments/${name}/list_deploy_keys`, () =>
+        Effect.succeed(Response.json(keys)),
+      ),
+      Match.when(`/v1/deployments/${name}/create_deploy_key`, () =>
+        Effect.gen(function* () {
+          const { name: keyName, allowedActions } = yield* Effect.promise(() =>
+            request.text(),
+          ).pipe(Effect.flatMap(Schema.decodeEffect(KeyRequest)));
+          keys = [
+            {
+              id: 61,
+              name: keyName,
+              allowedActions: allowedActions ?? [],
+              creationTime: 12,
+            },
+          ];
+          return Response.json({ deployKey: key });
+        }),
+      ),
+      Match.when(`/v1/deployments/${name}/delete_deploy_key`, () =>
+        Effect.gen(function* () {
+          const body: unknown = yield* Effect.promise(() => request.json());
+          expect(body).toEqual({ id: key });
+          keys = [];
+          return new Response(null);
+        }),
+      ),
+      Match.when(`/v1/deployments/${name}/delete`, () =>
+        Effect.sync(() => {
+          deployments.length = 0;
+          return new Response(null);
+        }),
+      ),
+      Match.when("/v1/projects/12/delete", () =>
+        Effect.sync(() => {
+          projects.length = 0;
+          return new Response(null);
+        }),
+      ),
+      Match.orElse(() =>
+        Effect.succeed(new Response("private response body", { status: 500 })),
+      ),
+    );
   });
   return {
     projects,

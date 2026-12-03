@@ -1,3 +1,4 @@
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 /**
  * A `Convex.Project` whose `teamId` no longer matches the team that owns the
@@ -139,20 +140,22 @@ export class DeployKeyRecoveryRequired extends Schema.TaggedError<
   ]),
 }) {
   override get message(): string {
-    switch (this.reason) {
-      case "missing saved secret":
-        return "Cannot recover the deploy key: missing saved secret. Restore its protected state or provision a replacement.";
-      case "key not found":
-        return "Tracked deploy key not found in Convex. Verify the deployment and key ID before provisioning a replacement.";
-      case "key name already exists":
-        return "A matching deploy-key name already exists. Restore its protected state to manage it, or choose a different name for a new key.";
-      case "issuance uncertain":
-        return "Convex may have issued a deploy key before its secret was saved. Check the deployment's keys and restore the state or revoke the untracked key before provisioning a replacement.";
-      case "unverifiable issuance metadata":
-        return "The key list did not identify the newly issued deploy key unambiguously. Check for matching key names before retrying.";
-      case "issued permissions differ":
-        return "The newly issued deploy key did not have the requested permissions. Verify the requested actions and the issuing token's permissions before retrying.";
-    }
+    return Match.value(this.reason).pipe(
+      Match.literalsExhaustive({
+        "missing saved secret": () =>
+          "Cannot recover the deploy key: missing saved secret. Restore its protected state or provision a replacement.",
+        "key not found": () =>
+          "Tracked deploy key not found in Convex. Verify the deployment and key ID before provisioning a replacement.",
+        "key name already exists": () =>
+          "A matching deploy-key name already exists. Restore its protected state to manage it, or choose a different name for a new key.",
+        "issuance uncertain": () =>
+          "Convex may have issued a deploy key before its secret was saved. Check the deployment's keys and restore the state or revoke the untracked key before provisioning a replacement.",
+        "unverifiable issuance metadata": () =>
+          "The key list did not identify the newly issued deploy key unambiguously. Check for matching key names before retrying.",
+        "issued permissions differ": () =>
+          "The newly issued deploy key did not have the requested permissions. Verify the requested actions and the issuing token's permissions before retrying.",
+      }),
+    );
   }
 }
 
