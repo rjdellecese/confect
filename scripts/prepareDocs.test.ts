@@ -10,6 +10,8 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import docsConfig from "../apps/docs/docs.json";
 
+const subprocessTimeout = 20_000;
+
 const fixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const { join, resolve } = yield* Path.Path;
@@ -155,6 +157,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const status = yield* git("-C", destination, "status", "--porcelain");
         expect(status).toBe("");
       }),
+    subprocessTimeout,
   );
 
   it.effect(
@@ -179,6 +182,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const status = yield* git("-C", destination, "status", "--porcelain");
         expect(status).toBe("");
       }),
+    subprocessTimeout,
   );
 
   it.effect(
@@ -201,6 +205,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         yield* git("-C", destination, "checkout", "--detach");
         yield* expectRejected();
       }),
+    subprocessTimeout,
   );
 
   it.effect(
@@ -278,6 +283,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const status = yield* git("-C", destination, "status", "--porcelain");
         expect(status).toBe("");
       }),
+    subprocessTimeout,
   );
 
   it.effect(
@@ -325,6 +331,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const status = yield* git("-C", destination, "status", "--porcelain");
         expect(status).toBe("");
       }),
+    subprocessTimeout,
   );
 
   it.effect(
@@ -360,6 +367,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const sourceStatus = yield* git("status", "--porcelain", "--ignored");
         expect(sourceStatus).toBe("");
       }),
+    subprocessTimeout,
   );
 
   it.effect(
@@ -386,6 +394,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         );
         expect(status).toBe("");
       }),
+    subprocessTimeout,
   );
 
   it.effect(
@@ -416,5 +425,6 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const status = yield* git("-C", destination, "status", "--porcelain");
         expect(status).toBe("");
       }),
+    subprocessTimeout,
   );
 });
