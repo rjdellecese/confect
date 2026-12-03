@@ -5,6 +5,7 @@ import { deepEqual } from "alchemy/Diff";
 import { State, isActionState } from "alchemy/State";
 import type { Attr, PersistedState, Props, ResourceState } from "alchemy/State";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -156,11 +157,19 @@ export type Ownership =
 const previous = (ownership: Ownership): Snapshot =>
   ownership._tag === "Managed" ? ownership.previous : ownership.desired;
 const rejected = (e: ConvexClientError) =>
-  e.code === "InvalidRequest" ||
-  e.code === "InvalidConfiguration" ||
-  (e.code === "HttpError" &&
-    e.status !== undefined &&
-    [400, 401, 403, 404, 405, 409, 410, 413, 415, 422, 429].includes(e.status));
+  Match.value(e).pipe(
+    Match.tag("ConvexNotFound", "ConvexConflict", () => true),
+    Match.tag(
+      "ConvexApiError",
+      (api) =>
+        api.code === "InvalidRequest" ||
+        api.code === "InvalidConfiguration" ||
+        (api.code === "HttpError" &&
+          api.status !== undefined &&
+          [400, 401, 403, 405, 410, 413, 415, 422, 429].includes(api.status)),
+    ),
+    Match.exhaustive,
+  );
 
 /**
  * @internal

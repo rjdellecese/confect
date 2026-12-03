@@ -2,6 +2,7 @@ import * as Project from "@confect/alchemy/Project";
 import * as Api from "@confect/alchemy/ConvexClient";
 import { it, expect, expectTypeOf } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { httpClient } from "./fixtures/Fetch.js";
@@ -21,7 +22,7 @@ const item = (id: number, name: string, teamId = 7) => ({
 });
 
 it.effect(
-  "stops discovery at the second matching project without truncating listProjects",
+  "stops discovery at the second matching project without truncating streamProjects",
   () =>
     Effect.gen(function* () {
       const cursors: Array<string | null> = [];
@@ -73,14 +74,16 @@ it.effect(
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
       const client = yield* Api.ConvexClient.pipe(Effect.provide(services));
-      const all = yield* client.listProjects(TeamId.TeamId.make(7));
+      const all = yield* Stream.runCollect(
+        client.streamProjects(TeamId.TeamId.make(7)),
+      );
       expect(all).toHaveLength(6);
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
       const override = yield* Project.provider.pipe(
         Effect.provideService(Api.ConvexClient, {
           ...client,
-          listProjects: () => Effect.succeed([item(99, "Custom")]),
+          streamProjects: () => Stream.fromIterable([item(99, "Custom")]),
         }),
         Effect.provide(services),
       );

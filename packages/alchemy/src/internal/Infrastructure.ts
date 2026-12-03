@@ -16,7 +16,6 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as Platform from "./PlatformClients.js";
 
 import { ConvexClient } from "../ConvexClient.js";
 import type { ConvexClientError } from "../ConvexClient.js";
@@ -151,13 +150,7 @@ const projectState = (
  */
 export const projects = Effect.gen(function* () {
   const client = yield* ConvexClient;
-  const platform = yield* Platform.forFacade(client);
-  const stream =
-    platform !== undefined
-      ? (teamId: TeamId.TeamId) =>
-          Platform.streamProjects(platform.management("listProjects"), teamId)
-      : (teamId: TeamId.TeamId) =>
-          Stream.fromIterableEffect(client.listProjects(teamId));
+  const stream = client.streamProjects;
   return {
     list: () => Effect.succeed([]),
     read: Effect.fn("Convex.Project.read")(function* ({

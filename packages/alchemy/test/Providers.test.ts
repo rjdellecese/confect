@@ -16,6 +16,7 @@ import { inMemoryState } from "alchemy/State";
 import type { ResourceState } from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -62,19 +63,21 @@ it.effect(
       }
       const calls: Array<string> = [];
       const client = Layer.mock(Client.ConvexClient)({
-        listProjects: (teamId) =>
-          Effect.sync(() => {
-            calls.push("projects");
-            return Array.map([1, 2], (id) => ({
-              id: ProjectId.ProjectId.make(id),
-              teamId,
-              name: "Notes",
-              slug: ProjectSlug.ProjectSlug.make("notes"),
-              teamSlug: TeamSlug.TeamSlug.make("team"),
-              createTime: 1,
-              tags: [],
-            }));
-          }),
+        streamProjects: (teamId) =>
+          Stream.fromIterableEffect(
+            Effect.sync(() => {
+              calls.push("projects");
+              return Array.map([1, 2], (id) => ({
+                id: ProjectId.ProjectId.make(id),
+                teamId,
+                name: "Notes",
+                slug: ProjectSlug.ProjectSlug.make("notes"),
+                teamSlug: TeamSlug.TeamSlug.make("team"),
+                createTime: 1,
+                tags: [],
+              }));
+            }),
+          ),
         updateEnvironmentVariables: (url, _key, changes) =>
           Effect.sync(() => {
             calls.push(url);

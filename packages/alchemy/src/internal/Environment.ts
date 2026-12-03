@@ -28,7 +28,6 @@ import { access, allowDiscovery, attempt, isRecorded } from "./Recovery.js";
 import type { Owner, Ownership } from "./Recovery.js";
 import type { ConvexClientError } from "../ConvexClient.js";
 import { authorize } from "./Target.js";
-import * as Platform from "./PlatformClients.js";
 
 type Secret = Redacted.Redacted<string>;
 type Values = Readonly<Record<string, Secret>>;
@@ -185,7 +184,6 @@ const listed = (
  */
 export const environment = Effect.gen(function* () {
   const client = yield* ConvexClient;
-  const platform = yield* Platform.forFacade(client);
   return {
     list: () => Effect.succeed([]),
     read: Effect.fn("Convex.EnvironmentVariables.read")(function* ({
@@ -266,21 +264,8 @@ export const environment = Effect.gen(function* () {
       yield* Effect.fromResult(checkNames(names));
       const needsRead =
         names.length > 0 || (output?.ownedNames.length ?? 0) > 0;
-      const deployment =
-        platform !== undefined && needsRead
-          ? yield* platform
-              .deployment(
-                "listEnvironmentVariables",
-                target.url,
-                news.deployKey,
-              )
-              .pipe(Effect.map(Platform.environment))
-          : undefined;
       const live = needsRead
-        ? yield* (
-            deployment?.list ??
-            client.listEnvironmentVariables(target.url, news.deployKey)
-          )
+        ? yield* client.listEnvironmentVariables(target.url, news.deployKey)
         : {};
       let basis = output;
       if (
@@ -338,17 +323,12 @@ export const environment = Effect.gen(function* () {
                 : news.deployKey,
           },
         };
-        yield* attempt(
-          owner,
-          before,
-          uncertain,
-          () =>
-            deployment?.update(changes) ??
-            client.updateEnvironmentVariables(
-              target.url,
-              news.deployKey,
-              changes,
-            ),
+        yield* attempt(owner, before, uncertain, () =>
+          client.updateEnvironmentVariables(
+            target.url,
+            news.deployKey,
+            changes,
+          ),
         );
       }
       return attributes;

@@ -7,6 +7,7 @@ import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -149,7 +150,7 @@ it.effect("destroys after refusing to adopt a deployment of another type", () =>
     };
     const fixture = stackFixture({
       client: Layer.mock(Api.ConvexClient)({
-        listProjects: () => Effect.succeed([project]),
+        streamProjects: () => Stream.fromIterable([project]),
         getProject: () => Effect.succeed(project),
         listDeployments: () => Effect.succeed([cloudDeployment]),
         getDeployment: () => Effect.succeed(cloudDeployment),
@@ -282,7 +283,7 @@ it.effect(
       const projects: Array<Api.Project> = [];
       const fixture = stackFixture({
         client: Layer.mock(Api.ConvexClient)({
-          listProjects: () => Effect.succeed(projects),
+          streamProjects: () => Stream.fromIterable(projects),
           createProject: (teamId, p) =>
             Effect.gen(function* () {
               projects.push({
@@ -328,7 +329,7 @@ it.effect(
       const projects: Array<Api.Project> = [];
       const fixture = stackFixture({
         client: Layer.mock(Api.ConvexClient)({
-          listProjects: () => Effect.succeed(projects),
+          streamProjects: () => Stream.fromIterable(projects),
           getProject: (id) => Effect.succeed(projects[id - 1]),
           createProject: (teamId, p) =>
             Effect.sync(() => {
@@ -623,7 +624,7 @@ it.effect("lets a rejected create request another team or region", () =>
   Effect.gen(function* () {
     const projects = stackFixture({
       client: Layer.mock(Api.ConvexClient)({
-        listProjects: () => Effect.succeed([]),
+        streamProjects: () => Stream.fromIterable([]),
         createProject: (teamId) =>
           teamId === TeamId.TeamId.make(99)
             ? Effect.fail(rejected("createProject"))
@@ -655,8 +656,7 @@ it.effect("lets a rejected create request another team or region", () =>
   }),
 );
 
-const missing = (operation: string) =>
-  Api.ConvexNotFound.make({ operation, code: "HttpError", status: 404 });
+const missing = (operation: string) => Api.ConvexNotFound.make({ operation });
 
 interface Cloud {
   projects: ReadonlyArray<Api.Project>;
@@ -687,8 +687,10 @@ const cloudRecords = () => {
       ),
     );
   const client = Layer.mock(Api.ConvexClient)({
-    listProjects: () =>
-      seen("listProjects", () => Effect.sync(() => [...cloud.projects])),
+    streamProjects: () =>
+      Stream.fromIterableEffect(
+        seen("streamProjects", () => Effect.sync(() => [...cloud.projects])),
+      ),
     getProject: (id) =>
       find("getProject", () =>
         Array.findFirst(cloud.projects, (p) => p.id === id),

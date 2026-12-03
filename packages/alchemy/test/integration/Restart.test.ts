@@ -202,8 +202,6 @@ it.effect(
                 ? Effect.fail(
                     Api.ConvexNotFound.make({
                       operation: "updateEnvironmentVariables",
-                      code: "HttpError",
-                      status,
                     }),
                   )
                 : Effect.fail(

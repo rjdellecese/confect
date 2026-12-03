@@ -2,6 +2,7 @@ import { Convex } from "@confect/alchemy";
 import * as Api from "@confect/alchemy/ConvexClient";
 import { it, expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
@@ -31,15 +32,14 @@ it.effect(
         renames = 0;
       const fixture = stackFixture({
         client: Layer.mock(Api.ConvexClient)({
-          listProjects: () =>
-            Effect.succeed(project === undefined ? [] : [project]),
+          streamProjects: () =>
+            Stream.fromIterable(project === undefined ? [] : [project]),
           getProject: () =>
             project === undefined
               ? Effect.fail(
                   Api.ConvexNotFound.make({
                     operation: "getProject",
-                    status: 404,
-                    code: "HttpError",
+                    convexCode: "ProjectNotFound",
                   }),
                 )
               : Effect.succeed(project),
@@ -185,8 +185,10 @@ it.effect(
           creates = 0;
         const fixture = stackFixture({
           client: Layer.mock(Api.ConvexClient)({
-            listProjects: () =>
-              Effect.sync(() => (++reads === 1 ? [] : [foreign])),
+            streamProjects: () =>
+              Stream.fromIterableEffect(
+                Effect.sync(() => (++reads === 1 ? [] : [foreign])),
+              ),
             createProject: () =>
               Effect.sync(() => {
                 creates++;

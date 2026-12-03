@@ -12,7 +12,6 @@ import * as Redacted from "effect/Redacted";
 import { httpClient, mockFetch } from "./fixtures/Fetch.js";
 import * as DeploymentName from "@confect/platform/DeploymentName";
 import * as ProjectId from "@confect/platform/ProjectId";
-import * as TeamId from "@confect/platform/TeamId";
 
 const opaque = Redacted.make("opaque-test-only-secret");
 const url = "https://sample-37.eu-west-1.convex.cloud";
@@ -42,14 +41,16 @@ it.effect(
         const failure = yield* client
           .listEnvironmentVariables(location, opaque)
           .pipe(Effect.flip);
-        expect(failure).toBeInstanceOf(ConvexClient.ConvexApiError);
-        expect(failure.code).toBe("InvalidRequest");
+        expect(failure).toMatchObject({
+          _tag: "ConvexApiError",
+          code: "InvalidRequest",
+        });
         expect(Cause.pretty(Cause.fail(failure))).not.toContain("private");
       }
       yield* client.listEnvironmentVariables(url + "/", opaque);
       expect(calls).toBe(1);
       const failure = yield* client
-        .listProjects(TeamId.TeamId.make(1))
+        .getProject(ProjectId.ProjectId.make(1))
         .pipe(
           Effect.provideService(
             ConfigProvider.ConfigProvider,
@@ -57,7 +58,10 @@ it.effect(
           ),
           Effect.flip,
         );
-      expect(failure.code).toBe("InvalidConfiguration");
+      expect(failure).toMatchObject({
+        _tag: "ConvexApiError",
+        code: "InvalidConfiguration",
+      });
       expect(calls).toBe(1);
     }),
 );
@@ -109,7 +113,7 @@ it.effect(
 );
 
 it.effect(
-  "reports 404 and 409 by status and keeps its request under scoped fetch options",
+  "reports 404 and 409 with Convex's code and keeps its request under scoped fetch options",
   () =>
     Effect.gen(function* () {
       let bound = 0;
@@ -119,7 +123,12 @@ it.effect(
             httpClient(() => {
               bound++;
               return Promise.resolve(
-                new Response("secret error body", { status: 404 }),
+                bound === 1
+                  ? new Response("secret error body", { status: 404 })
+                  : Response.json(
+                      { code: "TeamNotFound", message: "secret detail" },
+                      { status: 404 },
+                    ),
               );
             }),
           ),
@@ -130,11 +139,17 @@ it.effect(
         .getProject(ProjectId.ProjectId.make(1))
         .pipe(Effect.flip);
       expect(missing).toBeInstanceOf(ConvexClient.ConvexNotFound);
-      expect(missing).toMatchObject({
+      expect(missing).toMatchObject({ operation: "getProject" });
+      expect(missing).not.toHaveProperty("convexCode");
+      const hidden = yield* client
+        .getProject(ProjectId.ProjectId.make(2))
+        .pipe(Effect.flip);
+      expect(hidden).toMatchObject({
+        _tag: "ConvexNotFound",
         operation: "getProject",
-        status: 404,
-        code: "HttpError",
+        convexCode: "TeamNotFound",
       });
+      expect(hidden.message).not.toContain("secret");
       let scoped = 0;
 
       const conflict = yield* client
@@ -174,9 +189,8 @@ it.effect(
       expect(conflict).toBeInstanceOf(ConvexClient.ConvexConflict);
       expect(conflict).toMatchObject({
         operation: "updateEnvironmentVariables",
-        status: 409,
       });
       expect(conflict.message).not.toContain("secret");
-      expect([bound, scoped]).toEqual([1, 1]);
+      expect([bound, scoped]).toEqual([2, 1]);
     }),
 );

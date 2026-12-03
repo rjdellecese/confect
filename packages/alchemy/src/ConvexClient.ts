@@ -13,24 +13,13 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { cloudOrigin } from "./internal/Target.js";
-import {
-  PlatformClients,
-  ConvexApiError,
-  apiFailure,
-  streamProjects,
-  environment,
-} from "./internal/PlatformClients.js";
-import type { ConvexClientError } from "./internal/PlatformClients.js";
-export {
-  ConvexApiError,
-  ConvexNotFound,
-  ConvexConflict,
-  type ConvexClientError,
-} from "./internal/PlatformClients.js";
 
 /**
  * A Convex project as the management API returns it.
@@ -137,6 +126,179 @@ export type EnvironmentVariables = Readonly<
  * @category Models
  */
 export type CanonicalUrls = DeploymentApi.GetCanonicalUrlsResponse;
+const operationField = {
+  /**
+   * The {@link ConvexClient} operation that failed, such as `"getProject"`.
+   *
+   * @category Errors
+   */
+  operation: Schema.String,
+};
+const convexCodeField = {
+  /**
+   * Convex's error code from the response body, such as `"ProjectNotFound"`. It
+   * is absent when the response carried no Convex error body. Convex does not
+   * document its codes, so compare it as an open string.
+   *
+   * @category Errors
+   */
+  convexCode: Schema.String.pipe(Schema.optionalKey),
+};
+const ConvexApiErrorTypeId = "~@confect/alchemy/ConvexClient/ConvexApiError";
+
+/**
+ * A failed {@link ConvexClient} operation that is neither a missing resource
+ * nor a conflict.
+ *
+ * **Details**
+ *
+ * `code` is `"HttpError"` for a non-success response, whose `status` is then
+ * present, and `"InvalidConfiguration"` when no access token is configured.
+ * Otherwise it is the tag of the underlying `@confect/platform` error. The
+ * error carries Convex's error code but no server message.
+ *
+ * @category Errors
+ */
+export class ConvexApiError extends Schema.TaggedError<ConvexApiError>()(
+  "ConvexApiError",
+  {
+    ...operationField,
+    /**
+     * What kind of failure occurred.
+     *
+     * @category Errors
+     */
+    code: Schema.Literals([
+      "HttpError",
+      "TransportError",
+      "InvalidResponse",
+      "InvalidRequest",
+      "InvalidPagination",
+      "InvalidConfiguration",
+    ]),
+    /**
+     * The HTTP status of a non-success response.
+     *
+     * @category Errors
+     */
+    status: Schema.Int.pipe(Schema.optionalKey),
+    ...convexCodeField,
+  },
+) {
+  /**
+   * Marks this value as a `ConvexApiError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ConvexApiErrorTypeId] = ConvexApiErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConvexApiError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ConvexApiError {
+    return Predicate.hasProperty(u, ConvexApiErrorTypeId);
+  }
+
+  override get message() {
+    return `${this.operation} failed: ${this.code}${this.status === undefined ? "" : ` (${this.status})`}`;
+  }
+}
+const ConvexNotFoundTypeId = "~@confect/alchemy/ConvexClient/ConvexNotFound";
+
+/**
+ * A {@link ConvexClient} operation that Convex answered with status 404.
+ *
+ * **Details**
+ *
+ * `convexCode` says what Convex could not find. For example, a deleted project
+ * answers `"ProjectNotFound"`, while a project that belongs to a team the
+ * access token cannot see answers `"TeamNotFound"`. The providers recreate a
+ * resource only when the code proves it is gone.
+ *
+ * @category Errors
+ */
+export class ConvexNotFound extends Schema.TaggedError<ConvexNotFound>()(
+  "ConvexNotFound",
+  { ...operationField, ...convexCodeField },
+) {
+  /**
+   * Marks this value as a `ConvexNotFound` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ConvexNotFoundTypeId] = ConvexNotFoundTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConvexNotFound`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ConvexNotFound {
+    return Predicate.hasProperty(u, ConvexNotFoundTypeId);
+  }
+
+  override get message() {
+    return `${this.operation} failed: not found${this.convexCode === undefined ? "" : ` (${this.convexCode})`}`;
+  }
+}
+const ConvexConflictTypeId = "~@confect/alchemy/ConvexClient/ConvexConflict";
+
+/**
+ * A {@link ConvexClient} operation that Convex answered with status 409.
+ *
+ * @category Errors
+ */
+export class ConvexConflict extends Schema.TaggedError<ConvexConflict>()(
+  "ConvexConflict",
+  { ...operationField, ...convexCodeField },
+) {
+  /**
+   * Marks this value as a `ConvexConflict` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ConvexConflictTypeId] = ConvexConflictTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConvexConflict`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ConvexConflict {
+    return Predicate.hasProperty(u, ConvexConflictTypeId);
+  }
+
+  override get message() {
+    return `${this.operation} failed: conflict${this.convexCode === undefined ? "" : ` (${this.convexCode})`}`;
+  }
+}
+/**
+ * Every failure a {@link ConvexClient} operation can produce.
+ *
+ * @category Errors
+ */
+export type ConvexClientError =
+  | ConvexApiError
+  | ConvexNotFound
+  | ConvexConflict;
+
 interface Options {
   /**
    * The access token for management operations. When omitted, the client reads
@@ -152,11 +314,14 @@ type Operation<A> = Effect.Effect<A, ConvexClientError>;
 
 interface Service {
   /**
-   * Lists every project of a team, following pagination to the end.
+   * Streams a team's projects, requesting each page only when the stream needs
+   * it.
    *
    * @category Projects
    */
-  readonly listProjects: (teamId: TeamId.TeamId) => Operation<Array<Project>>;
+  readonly streamProjects: (
+    teamId: TeamId.TeamId,
+  ) => Stream.Stream<Project, ConvexClientError>;
   /**
    * Reads a project by ID, failing with `ConvexNotFound` when it does not
    * exist.
@@ -323,6 +488,46 @@ const credential = (
     ),
   );
 
+const coded = (convexCode: string | undefined) =>
+  convexCode === undefined ? {} : { convexCode };
+const apiFailure = (
+  operation: keyof Service,
+  error: PlatformError.RequestFailure | PlatformError.InvalidPagination,
+): ConvexClientError =>
+  Match.value(error).pipe(
+    Match.tag("NotFound", (e) =>
+      ConvexNotFound.make({ operation, ...coded(e.code) }),
+    ),
+    Match.tag("Conflict", (e) =>
+      ConvexConflict.make({ operation, ...coded(e.code) }),
+    ),
+    Match.tag(
+      "InvalidRequest",
+      "TransportError",
+      "InvalidResponse",
+      "InvalidPagination",
+      (e) => ConvexApiError.make({ operation, code: e._tag }),
+    ),
+    Match.tag(
+      "BadRequest",
+      "Unauthorized",
+      "Forbidden",
+      "RequestTimeout",
+      "TooManyRequests",
+      "InternalServerError",
+      "ServiceUnavailable",
+      "HttpError",
+      (e) =>
+        ConvexApiError.make({
+          operation,
+          code: "HttpError",
+          status: e.status,
+          ...coded(e.code),
+        }),
+    ),
+    Match.exhaustive,
+  );
+
 /**
  * Creates a layer that provides a {@link ConvexClient} backed by the
  * `@confect/platform` clients.
@@ -350,7 +555,8 @@ const credential = (
 export const layer = (
   options?: Options,
 ): Layer.Layer<ConvexClient, never, HttpClient.HttpClient> =>
-  Layer.effectContext(
+  Layer.effect(
+    ConvexClient,
     Effect.gen(function* () {
       const httpClient = yield* HttpClient.HttpClient;
       const fallbackConfig = yield* ConfigProvider.ConfigProvider;
@@ -379,22 +585,6 @@ export const layer = (
             Effect.provideService(HttpClient.HttpClient, httpClient),
           );
         });
-      const deploymentClient = (
-        operation: keyof Service,
-        url: string,
-        key: Redacted.Redacted<string>,
-      ) =>
-        Effect.gen(function* () {
-          const origin = yield* Effect.fromResult(cloudOrigin(url)).pipe(
-            Effect.mapError(() =>
-              ConvexApiError.make({ operation, code: "InvalidRequest" }),
-            ),
-          );
-          yield* Effect.fromResult(credential(key, operation));
-          return yield* DeploymentClient.make(origin, key).pipe(
-            Effect.provideService(HttpClient.HttpClient, httpClient),
-          );
-        });
       const management = <A>(
         operation: keyof Service,
         perform: (
@@ -408,10 +598,41 @@ export const layer = (
             ),
           ),
         );
-      const client = ConvexClient.of({
-        listProjects: (teamId) =>
-          Stream.runCollect(
-            streamProjects(managementClient("listProjects"), teamId),
+      const deployment = <A>(
+        operation: keyof Service,
+        url: string,
+        key: Redacted.Redacted<string>,
+        perform: (
+          c: DeploymentClient.Service,
+        ) => Effect.Effect<A, PlatformError.RequestFailure>,
+      ) =>
+        Effect.gen(function* () {
+          const origin = yield* Effect.fromResult(cloudOrigin(url)).pipe(
+            Effect.mapError(() =>
+              ConvexApiError.make({ operation, code: "InvalidRequest" }),
+            ),
+          );
+          yield* Effect.fromResult(credential(key, operation));
+          const client = yield* DeploymentClient.make(origin, key).pipe(
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+          );
+          return yield* perform(client).pipe(
+            Effect.mapError((error) => apiFailure(operation, error)),
+          );
+        });
+      return ConvexClient.of({
+        streamProjects: (teamId) =>
+          managementClient("streamProjects").pipe(
+            Effect.map((client) =>
+              client
+                .streamProjects(teamId)
+                .pipe(
+                  Stream.mapError((error) =>
+                    apiFailure("streamProjects", error),
+                  ),
+                ),
+            ),
+            Stream.unwrap,
           ),
         getProject: (id) => management("getProject", (c) => c.getProject(id)),
         deleteProject: (id) =>
@@ -439,30 +660,17 @@ export const layer = (
         deleteDeployKey: (name, id) =>
           management("deleteDeployKey", (c) => c.deleteDeployKey(name, { id })),
         listEnvironmentVariables: (url, key) =>
-          deploymentClient("listEnvironmentVariables", url, key).pipe(
-            Effect.flatMap((native) => environment(native).list),
-          ),
-        updateEnvironmentVariables: (url, key, changes) =>
-          deploymentClient("updateEnvironmentVariables", url, key).pipe(
-            Effect.flatMap((native) => environment(native).update(changes)),
-          ),
-        getCanonicalUrls: (url, key) =>
-          deploymentClient("getCanonicalUrls", url, key).pipe(
-            Effect.flatMap((native) =>
-              native.getCanonicalUrls.pipe(
-                Effect.mapError((error) =>
-                  apiFailure("getCanonicalUrls", error),
-                ),
-              ),
+          deployment("listEnvironmentVariables", url, key, (c) =>
+            c.listEnvironmentVariables.pipe(
+              Effect.map((r) => r.environmentVariables),
             ),
           ),
+        updateEnvironmentVariables: (url, key, changes) =>
+          deployment("updateEnvironmentVariables", url, key, (c) =>
+            c.updateEnvironmentVariables(changes),
+          ),
+        getCanonicalUrls: (url, key) =>
+          deployment("getCanonicalUrls", url, key, (c) => c.getCanonicalUrls),
       });
-      return Context.make(ConvexClient, client).pipe(
-        Context.add(PlatformClients, {
-          facade: client,
-          management: managementClient,
-          deployment: deploymentClient,
-        }),
-      );
     }),
   );
