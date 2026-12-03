@@ -101,6 +101,13 @@ const ErrorBody = Schema.Struct({
  * Names a non-success response by its status, keeping Convex's error code and
  * message when the body had them.
  *
+ * **Details**
+ *
+ * Only the statuses Convex uses deliberately get a name. Convex documents
+ * neither its codes nor which operations return them, so `code` stays an open
+ * string. The mappers below name a code only on the operations where Convex's
+ * published CLI branches on it, never from examples of server responses.
+ *
  * @internal
  */
 export const errorResponse = (
