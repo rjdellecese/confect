@@ -27,7 +27,7 @@ type WithSecretFields<T, Keys extends string> = {
 
 /**
  * Selection of the components, tables, and columns that `syncData` or an S3
- * export log stream includes.
+ * export includes.
  *
  * **Details**
  *
@@ -43,6 +43,8 @@ type WithSecretFields<T, Keys extends string> = {
  *   sent.
  * - Convex always exports a document's `_id`, so the `_id` column cannot be
  *   `"excluded"`.
+ * - An S3 export writes whole documents, so Convex rejects a selection that lists
+ *   `columns` for it.
  *
  * **Example** (Exporting one table without a private column)
  *
@@ -143,8 +145,7 @@ type ClearableLogStreamField =
   | "ingestUrl"
   | "tags"
   | "host"
-  | "serviceName"
-  | "prefix";
+  | "serviceName";
 type WithoutKeepingNull<T> = {
   [K in keyof T]: K extends ClearableLogStreamField
     ? T[K]
@@ -153,17 +154,15 @@ type WithoutKeepingNull<T> = {
 type LogStreamCredential =
   | "apiKey"
   | "ddApiKey"
-  | "accessKeyId"
-  | "secretAccessKey"
   | "dsn"
   | "url"
   | "ingestUrl"
   | "host";
 /**
- * Configuration for a new log stream, discriminated by `logStreamType`.
- * Credential and destination fields such as `apiKey`, `secretAccessKey`, and a
- * webhook `url` accept a plain string or a `Redacted` value, and an `s3Export`
- * stream accepts a {@link Selection}.
+ * Configuration for a new integration, a log stream or an S3 export,
+ * discriminated by `logStreamType`. Credential and destination fields such as
+ * `apiKey`, `dsn`, and a webhook `url` accept a plain string or a `Redacted`
+ * value, and an `s3Export` accepts a {@link Selection}.
  *
  * **Details**
  *
@@ -178,16 +177,16 @@ export type CreateLogStreamInput = WithSecretFields<
   LogStreamCredential
 >;
 /**
- * Changes to an existing log stream, discriminated by `logStreamType`, which
- * must match the stream's type. Omit a field to keep its current value.
+ * Changes to an existing integration, discriminated by `logStreamType`, which
+ * must match the integration's type. Omit a field to keep its current value.
  * Credential and destination fields accept a plain string or a `Redacted`
  * value.
  *
  * **Details**
  *
  * Only optional settings accept `null`, which unsets them: `service`,
- * `ingestUrl`, `tags`, `host`, `serviceName`, and `prefix`. A `null` `topics`
- * subscribes the stream to every topic, including topics Convex adds later.
+ * `ingestUrl`, `tags`, `host`, and `serviceName`. A `null` `topics` subscribes
+ * the stream to every topic, including topics Convex adds later.
  *
  * @category Models
  */
@@ -214,10 +213,10 @@ type LogStreamOutput<T> = {
     : T[K];
 };
 /**
- * A log stream's configuration as the client returns it, discriminated by
+ * An integration's configuration as the client returns it, discriminated by
  * `logStreamType`. Credential and destination fields that Convex returns, such
- * as a webhook's `url` and `hmacSecret` or an S3 export's `accessKeyId`, are
- * `Redacted`, and an S3 export's `selection` is a {@link Selection}.
+ * as a webhook's `url` and `hmacSecret`, are `Redacted`, and an S3 export's
+ * `selection` is a {@link Selection}.
  *
  * @category Models
  */
@@ -234,11 +233,7 @@ const redactLogStream = Match.type<Api.LogStreamConfig>().pipe(
     s3Export: (stream) =>
       Effect.map(
         Selections.decode(stream.selection),
-        (selection): LogStream => ({
-          ...stream,
-          accessKeyId: Redacted.make(stream.accessKeyId),
-          selection,
-        }),
+        (selection): LogStream => ({ ...stream, selection }),
       ),
     axiom: (stream) =>
       Effect.succeed<LogStream>(
@@ -263,11 +258,11 @@ const encodeSelection = (selection: Selection) =>
 
 function logStreamBody(
   input: CreateLogStreamInput,
-  operation: "createLogStream",
+  operation: "createIntegration",
 ): Api.CreateLogStreamArgs;
 function logStreamBody(
   input: UpdateLogStreamInput,
-  operation: "updateLogStream",
+  operation: "updateIntegration",
 ): Api.UpdateLogStreamArgs;
 function logStreamBody(
   input: CreateLogStreamInput | UpdateLogStreamInput,
@@ -453,67 +448,72 @@ export interface Service {
    */
   readonly getCanonicalUrls: Operation<Api.GetCanonicalUrlsResponse>;
   /**
-   * Effect that reads the configuration of every log stream in the deployment.
+   * Effect that reads the configuration of every integration in the deployment:
+   * its log streams and S3 exports.
    *
-   * @category Log streams
+   * @category Integrations
    */
-  readonly listLogStreams: Operation<ReadonlyArray<LogStream>>;
+  readonly listIntegrations: Operation<ReadonlyArray<LogStream>>;
   /**
-   * Reads the configuration of one log stream.
+   * Reads the configuration of one integration.
    *
-   * @category Log streams
+   * @category Integrations
    *
-   * @param id - The log stream's `id`.
+   * @param id - The integration's `id`.
    */
-  readonly getLogStream: (id: LogStreamId) => Operation<LogStream>;
+  readonly getIntegration: (id: LogStreamId) => Operation<LogStream>;
   /**
-   * Creates a log stream that delivers the deployment's logs to an external
-   * destination.
+   * Creates an integration that streams the deployment's logs, or exports its
+   * data, to an external destination.
    *
    * **Gotchas**
    *
-   * - Convex rejects a second log stream of a type the deployment already has.
-   * - Only an `s3Export` stream accepts a `selection`. On any other type a
-   *   `selection` fails the operation with `InvalidRequest` before a request is
-   *   sent.
+   * - Convex rejects a second integration of a type the deployment already has.
+   * - Only an `s3Export` accepts a `selection`. On any other type a `selection`
+   *   fails the operation with `InvalidRequest` before a request is sent.
+   * - An `s3Export` writes through an IAM role that Convex assumes. Without a
+   *   `roleArn`, the export waits until `updateIntegration` sets one, so you
+   *   can create the role from the returned `roleExternalId` first.
    *
-   * @category Log streams
+   * @category Integrations
    *
    * @param input - The destination's configuration.
    *
-   * @returns An Effect of the new stream's `id` and `logStreamType`. A webhook
-   *   stream also returns its `hmacSecret` as a `Redacted` value.
+   * @returns An Effect of the new integration's `id` and `logStreamType`. A
+   *   webhook also returns its `hmacSecret` as a `Redacted` value, and an S3
+   *   export returns the `roleExternalId` that its role's name and trust policy
+   *   use.
    */
-  readonly createLogStream: (
+  readonly createIntegration: (
     input: CreateLogStreamInput,
   ) => Operation<LogStreamOutput<Api.CreateLogStreamResponse>>;
   /**
-   * Updates an existing log stream, keeping the fields that `input` omits.
+   * Updates an existing integration, keeping the fields that `input` omits.
    *
-   * @category Log streams
+   * @category Integrations
    *
-   * @param id - The log stream's `id`, which must belong to a stream of the
-   *   `logStreamType` that `input` names.
+   * @param id - The integration's `id`, which must belong to an integration of
+   *   the `logStreamType` that `input` names.
    * @param input - The fields to change.
    */
-  readonly updateLogStream: <Type extends LogStreamType>(
+  readonly updateIntegration: <Type extends LogStreamType>(
     id: LogStreamId<Type>,
     input: UpdateLogStreamInput & { readonly logStreamType: Type },
   ) => Operation<void>;
   /**
-   * Deletes a log stream.
+   * Deletes an integration.
    *
-   * @category Log streams
+   * @category Integrations
    *
-   * @param id - The log stream's `id`.
+   * @param id - The integration's `id`.
    */
-  readonly deleteLogStream: (id: LogStreamId) => Operation<void>;
+  readonly deleteIntegration: (id: LogStreamId) => Operation<void>;
   /**
-   * Replaces the HMAC secret of a webhook log stream.
+   * Replaces the HMAC secret of a webhook integration.
    *
-   * @category Log streams
+   * @category Integrations
    *
-   * @param id - The webhook log stream's `id`.
+   * @param id - The webhook's `id`.
    *
    * @returns An Effect of the new `hmacSecret` as a `Redacted` value.
    */
@@ -741,23 +741,25 @@ export const make = (
       getCanonicalUrls: request("getCanonicalUrls", (api) =>
         api.getCanonicalUrls(undefined),
       ),
-      listLogStreams: request("listLogStreams", (api) =>
+      listIntegrations: request("listIntegrations", (api) =>
         api
-          .listLogStreams(undefined)
+          .listIntegrations(undefined)
           .pipe(
             Effect.flatMap(
               Effect.forEach(redactLogStream, { concurrency: "unbounded" }),
             ),
           ),
       ),
-      getLogStream: (id) =>
-        request("getLogStream", (api) =>
-          api.getLogStream(id, undefined).pipe(Effect.flatMap(redactLogStream)),
+      getIntegration: (id) =>
+        request("getIntegration", (api) =>
+          api
+            .getIntegration(id, undefined)
+            .pipe(Effect.flatMap(redactLogStream)),
         ),
-      createLogStream: (input) =>
-        request("createLogStream", (api) =>
-          api.createLogStream({
-            payload: logStreamBody(input, "createLogStream"),
+      createIntegration: (input) =>
+        request("createIntegration", (api) =>
+          api.createIntegration({
+            payload: logStreamBody(input, "createIntegration"),
           }),
         ).pipe(
           Effect.map((stream) =>
@@ -766,17 +768,19 @@ export const make = (
               : stream,
           ),
         ),
-      updateLogStream: (id, input) =>
-        request("updateLogStream", (api) =>
-          api.updateLogStream(id, {
-            payload: logStreamBody(input, "updateLogStream"),
+      updateIntegration: (id, input) =>
+        request("updateIntegration", (api) =>
+          api.updateIntegration(id, {
+            payload: logStreamBody(input, "updateIntegration"),
           }),
         ),
-      deleteLogStream: (id) =>
-        request("deleteLogStream", (api) => api.deleteLogStream(id, undefined)),
+      deleteIntegration: (id) =>
+        request("deleteIntegration", (api) =>
+          api.deleteIntegration(id, undefined),
+        ),
       rotateWebhookSecret: (id) =>
         request("rotateWebhookSecret", (api) =>
-          api.rotateWebhookSecret(id, undefined),
+          api.rotateIntegrationWebhookSecret(id, undefined),
         ).pipe(
           Effect.map(({ logStreamType, hmacSecret }) => ({
             logStreamType,

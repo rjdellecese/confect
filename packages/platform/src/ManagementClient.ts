@@ -99,15 +99,15 @@ type WithoutNull<T, Keys extends keyof T> = {
 };
 
 /**
- * Input for `createProject`: the `projectName`, and a `deploymentType` of
- * `"dev"` or `"prod"` to also provision that deployment, optionally with its
- * `deploymentClass` and `deploymentRegion`.
+ * Input for `createProject`: the `projectName`, optional `tags`, and a
+ * `deploymentType` of `"dev"` or `"prod"` to also provision that deployment,
+ * optionally with its `deploymentClass` and `deploymentRegion`.
  *
  * @category Models
  */
 export type CreateProjectInput = Pick<
-  Api.PlatformCreateProjectArgs,
-  "projectName"
+  WithoutNull<Api.PlatformCreateProjectArgs, "tags">,
+  "projectName" | "tags"
 > &
   (
     | {
@@ -115,20 +115,24 @@ export type CreateProjectInput = Pick<
         readonly deploymentClass?: never;
         readonly deploymentRegion?: never;
       }
-    | (Omit<Api.PlatformCreateProjectArgs, "projectName" | "deploymentType"> & {
+    | (Omit<
+        Api.PlatformCreateProjectArgs,
+        "projectName" | "tags" | "deploymentType"
+      > & {
         readonly deploymentType: "dev" | "prod";
       })
   );
 
 /**
- * Input for `updateProject`: a new `name`, `slug`, or both. Omit a field to
- * keep its current value.
+ * Input for `updateProject`: a new `name`, `slug`, or set of `tags`. Omit a
+ * field to keep its current value. `tags` replaces all of the project's tags,
+ * so `[]` clears them.
  *
  * @category Models
  */
 export type UpdateProjectInput = WithoutNull<
   Api.PlatformUpdateProjectArgs,
-  "name" | "slug"
+  "name" | "slug" | "tags"
 >;
 
 /**
@@ -294,8 +298,8 @@ export interface Service {
    * @category Projects
    *
    * @param teamId - The team that owns the project.
-   * @param body - The `projectName`, and a `deploymentType` with optional class
-   *   and region to also create that deployment.
+   * @param body - The `projectName`, optional `tags`, and a `deploymentType`
+   *   with optional class and region to also create that deployment.
    *
    * @returns An Effect of the project's `id` and `slug`. `deploymentName` and
    *   `deploymentUrl` are present only when a deployment was requested.
@@ -315,12 +319,12 @@ export interface Service {
     projectId: Api.ProjectId,
   ) => ResponseEffect<Api.ProjectResponse>;
   /**
-   * Updates a project's name, slug, or both.
+   * Updates a project's name, slug, tags, or any of them.
    *
    * @category Projects
    *
    * @param projectId - The project's ID.
-   * @param body - The new `name` and `slug`; omit a field to keep it.
+   * @param body - The new `name`, `slug`, and `tags`; omit a field to keep it.
    *
    * @returns An Effect of the updated project.
    */
@@ -335,7 +339,8 @@ export interface Service {
    *
    * @param teamId - The team whose projects to list.
    * @param query - An optional page size `limit`, the `cursor` of a previous
-   *   page, and a search `q` over names and slugs.
+   *   page, a search `q` over names and slugs, and `tag` to keep the projects
+   *   that have any of those tags.
    *
    * @returns An Effect of the page's `items` and `pagination` metadata.
    *
@@ -364,6 +369,42 @@ export interface Service {
     teamId: Api.TeamId,
     query?: Api.ListProjectsParams,
   ) => ItemStream<Api.ProjectResponse>;
+  /**
+   * Lists one page of the distinct tags on a team's projects, ordered by name.
+   *
+   * @category Projects
+   *
+   * @param teamId - The team whose project tags to list.
+   * @param query - An optional page size `limit` and the `cursor` of a previous
+   *   page.
+   *
+   * @returns An Effect of the page's `items` and `pagination` metadata.
+   *
+   * @see {@link Service.streamProjectTags} to consume tags without a pagination loop.
+   */
+  readonly listProjectTags: (
+    teamId: Api.TeamId,
+    query?: Api.ListProjectTagsParams,
+  ) => ResponseEffect<Api.ProjectTagsResponse>;
+  /**
+   * Streams the distinct tags on a team's projects across pages, requesting
+   * each page only when the consumer needs it.
+   *
+   * @category Projects
+   *
+   * @param teamId - The team whose project tags to stream.
+   * @param query - The same query as `listProjectTags`. A `cursor` starts the
+   *   stream at that page, and `limit` sets the size of each request.
+   *
+   * @returns A stream of items that also fails with `InvalidPagination` when a
+   *   page repeats a cursor the stream already followed.
+   *
+   * @see {@link Service.listProjectTags} for one page and its continuation cursor.
+   */
+  readonly streamProjectTags: (
+    teamId: Api.TeamId,
+    query?: Api.ListProjectTagsParams,
+  ) => ItemStream<Api.ProjectTagResponse>;
   /**
    * Lists a project's deployments in one response.
    *
@@ -423,6 +464,11 @@ export interface Service {
   /**
    * Deletes a project.
    *
+   * **Details**
+   *
+   * Convex keeps a deleted project recoverable for seven days. Find it with
+   * `listDeletedProjects` and restore it with `recoverProject`.
+   *
    * **Gotchas**
    *
    * Convex also deletes every deployment in the project.
@@ -432,6 +478,57 @@ export interface Service {
    * @param projectId - The project's ID.
    */
   readonly deleteProject: (projectId: Api.ProjectId) => ResponseEffect<void>;
+  /**
+   * Lists one page of a team's deleted projects that can still be recovered,
+   * newest first.
+   *
+   * @category Projects
+   *
+   * @param teamId - The team whose deleted projects to list.
+   * @param query - An optional page size `limit` and the `cursor` of a previous
+   *   page.
+   *
+   * @returns An Effect of the page's `items` and `pagination` metadata. Each
+   *   project's `recoverableUntil` is the last time `recoverProject` can
+   *   restore it.
+   *
+   * @see {@link Service.streamDeletedProjects} to consume deleted projects without a pagination loop.
+   */
+  readonly listDeletedProjects: (
+    teamId: Api.TeamId,
+    query?: Api.ListDeletedProjectsParams,
+  ) => ResponseEffect<Api.PaginatedDeletedProjectsResponse>;
+  /**
+   * Streams a team's recoverable deleted projects across pages, requesting each
+   * page only when the consumer needs it.
+   *
+   * @category Projects
+   *
+   * @param teamId - The team whose deleted projects to stream.
+   * @param query - The same query as `listDeletedProjects`. A `cursor` starts
+   *   the stream at that page, and `limit` sets the size of each request.
+   *
+   * @returns A stream of items that also fails with `InvalidPagination` when a
+   *   page repeats a cursor the stream already followed.
+   *
+   * @see {@link Service.listDeletedProjects} for one page and its continuation cursor.
+   */
+  readonly streamDeletedProjects: (
+    teamId: Api.TeamId,
+    query?: Api.ListDeletedProjectsParams,
+  ) => ItemStream<Api.DeletedProject>;
+  /**
+   * Recovers a deleted project and its eligible deployments.
+   *
+   * @category Projects
+   *
+   * @param teamId - The team the project belonged to.
+   * @param projectId - The deleted project's ID.
+   */
+  readonly recoverProject: (
+    teamId: Api.TeamId,
+    projectId: Api.ProjectId,
+  ) => ResponseEffect<void>;
   /**
    * Reads a project by its team and slug.
    *
@@ -989,10 +1086,14 @@ export interface Service {
    * @param projectId - The project's ID.
    * @param changes - The defaults to set or delete. `Redacted` values are
    *   revealed only when the Effect runs.
+   * @param options - `applyToExistingDeployments: true` also sets or deletes
+   *   each variable on every existing cloud deployment of its type. Convex
+   *   applies that part after the Effect succeeds.
    */
   readonly updateDefaultEnvironmentVariables: (
     projectId: Api.ProjectId,
     changes: UpdateDefaultEnvironmentVariablesInput,
+    options?: { readonly applyToExistingDeployments?: boolean },
   ) => ResponseEffect<void>;
   /**
    * Creates a custom role for a team.
@@ -1200,6 +1301,19 @@ export const make = (
         api.listAuditLogEvents(String(teamId), { params: query }),
       );
 
+    const listProjectTags: Service["listProjectTags"] = (teamId, query) =>
+      request("listProjectTags", (api) =>
+        api.listProjectTags(String(teamId), { params: query }),
+      );
+
+    const listDeletedProjects: Service["listDeletedProjects"] = (
+      teamId,
+      query,
+    ) =>
+      request("listDeletedProjects", (api) =>
+        api.listDeletedProjects(String(teamId), { params: query }),
+      );
+
     const listCustomRoles: Service["listCustomRoles"] = (teamId, query) =>
       request("listCustomRoles", (api) =>
         api.listCustomRoles(String(teamId), { params: query }),
@@ -1223,6 +1337,11 @@ export const make = (
         streamItems("listProjects", query, (next) =>
           listProjects(teamId, next),
         ),
+      listProjectTags,
+      streamProjectTags: (teamId, query = {}) =>
+        streamItems("listProjectTags", query, (next) =>
+          listProjectTags(teamId, next),
+        ),
       listDeployments: (projectId, query) =>
         request("listDeployments", (api) =>
           api.listDeployments(String(projectId), { params: query }),
@@ -1244,6 +1363,15 @@ export const make = (
       deleteProject: (projectId) =>
         request("deleteProject", (api) =>
           api.deleteProject(String(projectId), undefined),
+        ),
+      listDeletedProjects,
+      streamDeletedProjects: (teamId, query = {}) =>
+        streamItems("listDeletedProjects", query, (next) =>
+          listDeletedProjects(teamId, next),
+        ),
+      recoverProject: (teamId, projectId) =>
+        request("recoverProject", (api) =>
+          api.recoverProject(String(teamId), String(projectId), undefined),
         ),
       getProjectBySlug: (teamIdOrSlug, projectSlug) =>
         request("getProjectBySlug", (api) =>
@@ -1419,7 +1547,7 @@ export const make = (
             pagination,
           })),
         ),
-      updateDefaultEnvironmentVariables: (projectId, changes) =>
+      updateDefaultEnvironmentVariables: (projectId, changes, settings) =>
         request("updateDefaultEnvironmentVariables", (api) =>
           api.updateDefaultEnvironmentVariables(String(projectId), {
             payload: {
@@ -1434,6 +1562,7 @@ export const make = (
                         ? []
                         : [
                             {
+                              ...settings,
                               name,
                               deploymentType,
                               value: value === null ? null : reveal(value),

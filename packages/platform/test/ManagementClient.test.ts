@@ -11,10 +11,12 @@ import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
 import * as TeamSlug from "@confect/platform/TeamSlug";
 import { expect, expectTypeOf, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Inspectable from "effect/Inspectable";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -238,6 +240,7 @@ const project = {
   teamId: TeamId.TeamId.make(17),
   teamSlug: TeamSlug.TeamSlug.make("team-a"),
   createTime: 100,
+  tags: ["billing"],
 } satisfies ManagementApi.ProjectResponse;
 
 it.effect(
@@ -254,7 +257,7 @@ it.effect(
       );
       expect(bySlug).toEqual(project);
       yield* client.getProjectBySlug(project.teamId, project.slug);
-      const updates = { name: project.name, slug: project.slug };
+      const updates = { name: project.name, slug: project.slug, tags: [] };
       const updated = yield* client.updateProject(
         ProjectId.ProjectId.make(7),
         updates,
@@ -317,6 +320,59 @@ it.effect(
         });
       }
       expect(query.cursor).toBe("initial");
+    }),
+);
+
+it.effect(
+  "lists project tags and deleted projects, recovers a project, and repeats the tag filter",
+  () =>
+    Effect.gen(function* () {
+      const deleted = {
+        id: project.id,
+        name: project.name,
+        slug: project.slug,
+        deletedAt: 200,
+        recoverableUntil: 300,
+      } satisfies ManagementApi.DeletedProject;
+      const pages: Record<string, ReadonlyArray<unknown>> = {
+        "/v1/teams/17/list_project_tags": [{ name: "billing" }],
+        "/v1/teams/17/list_deleted_projects": [deleted],
+        "/v1/teams/17/projects": [project],
+      };
+      const fetch = vi.fn<Fetch>((request: Request) =>
+        Promise.resolve(
+          Option.match(Record.get(pages, new URL(request.url).pathname), {
+            onNone: () => new Response(null),
+            onSome: (items) =>
+              Response.json({ items, pagination: { hasMore: false } }),
+          }),
+        ),
+      );
+      const client = yield* connect(fetch);
+      const teamId = TeamId.TeamId.make(17);
+      const tags = yield* Stream.runCollect(
+        client.streamProjectTags(teamId, { limit: 5 }),
+      );
+      expect(tags).toEqual([{ name: "billing" }]);
+      const deletedProjects = yield* Stream.runCollect(
+        client.streamDeletedProjects(teamId),
+      );
+      expect(deletedProjects).toEqual([deleted]);
+      yield* client.recoverProject(teamId, project.id);
+      const page = yield* client.listProjects(teamId, {
+        tag: ["billing", "prod"],
+      });
+      expect(page.items).toEqual([project]);
+      const requests = Array.map(fetch.mock.calls, ([request]) => {
+        const url = new URL(request.url);
+        return `${request.method} ${url.pathname}${url.search}`;
+      });
+      expect(requests).toEqual([
+        "GET /v1/teams/17/list_project_tags?limit=5",
+        "GET /v1/teams/17/list_deleted_projects",
+        "POST /v1/teams/17/projects/7/recover",
+        "GET /v1/teams/17/projects?tag=billing&tag=prod",
+      ]);
     }),
 );
 
@@ -485,7 +541,12 @@ it.effect(
         ProjectId.ProjectId.make(7),
         changes,
       );
-      const [[request]] = fetch.mock.calls;
+      yield* client.updateDefaultEnvironmentVariables(
+        ProjectId.ProjectId.make(7),
+        { PLAIN: { prod: "everywhere" } },
+        { applyToExistingDeployments: true },
+      );
+      const [[request], [applied]] = fetch.mock.calls;
       const body: unknown = yield* Effect.promise(() => request.json());
       expect(body).toEqual({
         changes: [
@@ -493,6 +554,17 @@ it.effect(
           { name: "PLAIN", deploymentType: "dev", value: "" },
           { name: "DELETE", deploymentType: "preview", value: null },
           { name: "DELETE", deploymentType: "custom", value: null },
+        ],
+      });
+      const appliedBody: unknown = yield* Effect.promise(() => applied.json());
+      expect(appliedBody).toEqual({
+        changes: [
+          {
+            name: "PLAIN",
+            deploymentType: "prod",
+            value: "everywhere",
+            applyToExistingDeployments: true,
+          },
         ],
       });
       expect(changes.SECRET.prod).toBe(value);
@@ -910,6 +982,9 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   void client.updateProject(projectId, { slug: "renamed" });
   // @ts-expect-error Selecting a project for creation requires a body.
   void client.createProject(teamId);
+  void client.createProject(teamId, { projectName: "project", tags: ["a"] });
+  // @ts-expect-error Omitting `tags` already leaves a new project untagged.
+  void client.createProject(teamId, { projectName: "project", tags: null });
   void client.createDeployKey(deploymentName, {
     name: "ci",
     // @ts-expect-error Unknown scopes may appear in metadata but aren't accepted in writes.
@@ -1016,4 +1091,12 @@ it("carries branded IDs and slugs in responses", () => {
   expectTypeOf<
     ManagementApi.ProjectResponse["teamSlug"]
   >().toEqualTypeOf<TeamSlug.TeamSlug>();
+  expectTypeOf<
+    ManagementApi.ProjectResponse["prodDeploymentReference"]
+  >().toEqualTypeOf<
+    DeploymentReference.DeploymentReference | null | undefined
+  >();
+  expectTypeOf<
+    ManagementApi.DeletedProject["id"]
+  >().toEqualTypeOf<ProjectId.ProjectId>();
 });
