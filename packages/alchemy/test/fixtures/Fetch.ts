@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 
@@ -11,6 +12,17 @@ export const mockFetch = (run: Run) =>
  * caller provides another `FetchHttpClient.Fetch` around an operation.
  */
 export const httpClient = (run: Run) =>
-  FetchHttpClient.layer.pipe(
+  Layer.fresh(FetchHttpClient.layer).pipe(
     Layer.provide(Layer.succeed(FetchHttpClient.Fetch, mockFetch(run))),
+  );
+
+/**
+ * A fetch-backed `HttpClient` that answers every request with `fetch`. When
+ * `fetch` fails, the client sees `fetch` reject, as on a network failure.
+ */
+export const serve = <E>(
+  fetch: (request: Request) => Effect.Effect<Response, E>,
+) =>
+  httpClient((input, init) =>
+    Effect.runPromise(fetch(new Request(input, init))),
   );

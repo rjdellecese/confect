@@ -7,24 +7,18 @@ import * as Code from "@confect/alchemy/Code";
 import * as BorrowedEnvironmentVariables from "@confect/alchemy/BorrowedEnvironmentVariables";
 import * as Writer from "@confect/alchemy/EnvironmentVariable";
 import * as Providers from "@confect/alchemy/Providers";
-import * as Client from "@confect/alchemy/ConvexClient";
+import * as ConvexFake from "./fixtures/ConvexFake";
 import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { noopSession } from "alchemy/Report";
 import { Stack } from "alchemy/Stack";
 import { inMemoryState } from "alchemy/State";
 import type { ResourceState } from "alchemy/State";
-import * as Array from "effect/Array";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
-import * as ProjectId from "@confect/platform/ProjectId";
-import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
-import * as TeamSlug from "@confect/platform/TeamSlug";
 
 it.effect(
   "exports native resources and their provider hooks without building a stack",
@@ -59,35 +53,20 @@ it.effect(
         expect(Effect.isEffect(module.provider)).toBe(true);
         expect(Layer.isLayer(module.layer)).toBe(true);
       }
-      const calls: Array<string> = [];
-      const client = Layer.mock(Client.ConvexClient)({
-        streamProjects: (teamId) =>
-          Stream.fromIterableEffect(
-            Effect.sync(() => {
-              calls.push("projects");
-              return Array.map([1, 2], (id) => ({
-                id: ProjectId.ProjectId.make(id),
-                teamId,
-                name: "Notes",
-                slug: ProjectSlug.ProjectSlug.make("notes"),
-                teamSlug: TeamSlug.TeamSlug.make("team"),
-                createTime: 1,
-                tags: [],
-              }));
-            }),
-          ),
-        updateEnvironmentVariables: (url, _key, changes) =>
-          Effect.sync(() => {
-            calls.push(url);
-            expect(changes).toEqual({ A: "red" });
-          }),
-      });
-      const ctx = yield* Layer.build(client);
+      const fake = ConvexFake.make({ teamId: 7 });
+      const notes = [fake.addProject("Notes"), fake.addProject("Notes")];
+      const hosting = fake.addDeployment(notes[0].id, { reference: "notes" });
+      const writes: Array<unknown> = [];
+      fake.on("updateEnvironmentVariables", (proceed, origin, _key, changes) =>
+        Effect.sync(() => writes.push([origin, changes])).pipe(
+          Effect.andThen(proceed),
+        ),
+      );
+      const ctx = yield* Layer.build(fake.layer);
       const available = yield* Layer.build(
         Providers.providers().pipe(
-          Layer.provide(client),
+          Layer.provide(fake.layer),
           Layer.provide(NodeServices.layer),
-          Layer.provide(FetchHttpClient.layer),
         ),
       );
       const collection = yield* Effect.provide(Providers.Providers, available);
@@ -104,14 +83,14 @@ it.effect(
       expect(ambiguous).toBeInstanceOf(Project.AmbiguousProject);
       expect(ambiguous).toMatchObject({
         projectName: "Notes",
-        projectIds: [1, 2],
+        projectIds: [notes[0].id, notes[1].id],
         teamId: TeamId.TeamId.make(7),
       });
       const writer = yield* Effect.provide(Writer.provider, ctx);
-      const url = "https://flower-13.convex.cloud";
+      const url = `https://${hosting.name}.convex.cloud`;
       const news = {
-        deployment: { name: "flower-13", url },
-        deployKey: Redacted.make("dev:flower-13|mock"),
+        deployment: { name: hosting.name, url },
+        deployKey: fake.issueKey(hosting.name, "writer").deployKey,
         name: "A",
         value: "red",
       };
@@ -153,9 +132,13 @@ it.effect(
       rows.fixture.test.id = { ...row, instanceId: "replacement" };
       const stale = yield* write.pipe(Effect.provide(lifecycle), Effect.flip);
       expect(stale._tag).toBe("RecoveryUnavailable");
-      expect(calls).toEqual(["projects", url]);
+      expect(fake.calls).toEqual([
+        "streamProjects",
+        "updateEnvironmentVariables",
+      ]);
+      expect(writes).toEqual([[url, { A: "red" }]]);
       const register = yield* Layer.build(
-        Writer.layer.pipe(Layer.provide(client)),
+        Writer.layer.pipe(Layer.provide(fake.layer)),
       );
       const registered = yield* Effect.provide(
         Writer.EnvironmentVariable.Provider,

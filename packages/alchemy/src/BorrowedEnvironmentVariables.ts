@@ -15,10 +15,10 @@ import * as Rec from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { ConvexClient } from "./ConvexClient.js";
 import { AdoptionRequired } from "./Errors.js";
 import type { Providers } from "./internal/Collection.js";
 import * as Journal from "./internal/Journal.js";
+import * as Platform from "./internal/Platform.js";
 import { authorize } from "./internal/Target.js";
 
 type Secret = Redacted.Redacted<string>;
@@ -811,7 +811,8 @@ const desiredOf = (
 
 /**
  * Effect that builds the Alchemy provider for
- * `Convex.BorrowedEnvironmentVariables` from the `ConvexClient` in context.
+ * `Convex.BorrowedEnvironmentVariables`, which calls the Convex deployment API
+ * through the `HttpClient` in context.
  *
  * **When to use**
  *
@@ -821,14 +822,17 @@ const desiredOf = (
  * @category Providers
  */
 export const provider = Effect.gen(function* () {
-  const client = yield* ConvexClient;
+  const { deployment } = yield* Platform.make;
   const listed = (
     url: string,
     deployKey: Secret,
     names: ReadonlyArray<string>,
   ) =>
     names.length > 0
-      ? client.listEnvironmentVariables(url, deployKey)
+      ? deployment(url, deployKey).pipe(
+          Effect.flatMap((client) => client.listEnvironmentVariables),
+          Effect.map((listing): Values => listing.environmentVariables),
+        )
       : Effect.succeed<Values>({});
   return {
     list: () => Effect.succeed([]),
@@ -978,10 +982,10 @@ export const provider = Effect.gen(function* () {
           { props: { ...news }, attr: edit.during },
           rollback,
           () =>
-            client.updateEnvironmentVariables(
-              target.url,
-              news.deployKey,
-              edit.changes,
+            deployment(target.url, news.deployKey).pipe(
+              Effect.flatMap((client) =>
+                client.updateEnvironmentVariables(edit.changes),
+              ),
             ),
         );
         return edit.attributes;
@@ -1003,7 +1007,7 @@ export const provider = Effect.gen(function* () {
         target.url,
         deployKey,
         ownedNames(output.borrow),
-      ).pipe(Effect.catchTag("ConvexNotFound", () => Effect.undefined));
+      ).pipe(Effect.catchTag("NotFound", () => Effect.undefined));
       if (live === undefined) {
         return;
       }
@@ -1021,9 +1025,12 @@ export const provider = Effect.gen(function* () {
         { fqn, instanceId, type: BorrowedEnvironmentVariables.Type },
         "delete",
       );
-      yield* client
-        .updateEnvironmentVariables(target.url, deployKey, edit.changes)
-        .pipe(Effect.catchTag("ConvexNotFound", () => Effect.void));
+      yield* deployment(target.url, deployKey).pipe(
+        Effect.flatMap((client) =>
+          client.updateEnvironmentVariables(edit.changes),
+        ),
+        Effect.catchTag("NotFound", () => Effect.void),
+      );
     }),
   } satisfies ProviderServiceInput<BorrowedEnvironmentVariables>;
 });

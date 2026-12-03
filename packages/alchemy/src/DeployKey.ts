@@ -1,5 +1,9 @@
 import { DeploymentName, ProjectId } from "@confect/platform";
-import type { AccessTokenId, ManagementApi } from "@confect/platform";
+import type {
+  AccessTokenId,
+  ManagementApi,
+  ManagementClient,
+} from "@confect/platform";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import type { ProviderServiceInput } from "alchemy/Provider";
@@ -15,15 +19,16 @@ import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import { ConvexClient } from "./ConvexClient.js";
-import type { DeployKey as KeyMetadata } from "./ConvexClient.js";
 import { lookupDeployment } from "./Deployment.js";
 import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./internal/Collection.js";
 import * as Journal from "./internal/Journal.js";
 import { Lookup, lookup } from "./internal/Lookup.js";
 import { physicalName } from "./internal/PhysicalName.js";
+import * as Platform from "./internal/Platform.js";
 import { isDeploymentName, usableKey } from "./internal/Target.js";
+
+type KeyMetadata = ManagementClient.DeployKey;
 
 /**
  * An action that a deploy key can permit, such as `"deployment:deploy"`.
@@ -477,8 +482,8 @@ const update = { action: "update" } as const;
 const Hosted = Schema.Struct({ projectId: ProjectId.ProjectId });
 
 /**
- * Effect that builds the Alchemy provider for `Convex.DeployKey` from the
- * `ConvexClient` in context.
+ * Effect that builds the Alchemy provider for `Convex.DeployKey`, which calls
+ * the Convex management API through the `HttpClient` in context.
  *
  * **When to use**
  *
@@ -488,52 +493,61 @@ const Hosted = Schema.Struct({ projectId: ProjectId.ProjectId });
  * @category Providers
  */
 export const provider = Effect.gen(function* () {
-  const client = yield* ConvexClient;
+  const { management } = yield* Platform.make;
   const keysOf = (saved: DeployKeyAttributes) =>
-    lookup(client.listDeployKeys(saved.deploymentName), []).pipe(
-      Effect.filterOrElse(
-        (keys) => keys._tag !== "Inaccessible",
-        (keys) =>
-          lookupDeployment(client, {
-            name: saved.deploymentName,
-            projectId: saved.projectId,
-          }).pipe(
-            Effect.map((deployment): Lookup<ReadonlyArray<KeyMetadata>> =>
-              deployment._tag === "Missing" ? Lookup.Missing() : keys,
-            ),
+    management.pipe(
+      Effect.flatMap((client) =>
+        lookup(client.listDeployKeys(saved.deploymentName), []).pipe(
+          Effect.filterOrElse(
+            (keys) => keys._tag !== "Inaccessible",
+            (keys) =>
+              lookupDeployment(client, {
+                name: saved.deploymentName,
+                projectId: saved.projectId,
+              }).pipe(
+                Effect.map((deployment): Lookup<ReadonlyArray<KeyMetadata>> =>
+                  deployment._tag === "Missing" ? Lookup.Missing() : keys,
+                ),
+              ),
           ),
+        ),
       ),
     );
   const listed = (deploymentName: DeploymentName.DeploymentName) =>
-    client
-      .listDeployKeys(deploymentName)
-      .pipe(Effect.catchTag("ConvexNotFound", () => Effect.undefined));
+    management.pipe(
+      Effect.flatMap((client) => client.listDeployKeys(deploymentName)),
+      Effect.catchTag("NotFound", () => Effect.undefined),
+    );
   const issuedKeys = (
     deployment: DeployKeyProps["deployment"],
     deploymentName: DeploymentName.DeploymentName,
   ) =>
-    lookup(client.listDeployKeys(deploymentName), []).pipe(
-      Effect.flatMap((keys) =>
-        Match.valueTags(keys, {
-          Found: ({ value }) =>
-            Effect.succeed<ReadonlyArray<KeyMetadata> | undefined>(value),
-          Missing: () => Effect.undefined,
-          Inaccessible: ({ error }) =>
-            Option.match(Schema.decodeUnknownOption(Hosted)(deployment), {
-              onNone: () => Effect.fail(error),
-              onSome: ({ projectId }) =>
-                lookupDeployment(client, {
-                  name: deploymentName,
-                  projectId,
-                }).pipe(
-                  Effect.flatMap((found) =>
-                    found._tag === "Missing"
-                      ? Effect.undefined
-                      : Effect.fail(error),
-                  ),
-                ),
+    management.pipe(
+      Effect.flatMap((client) =>
+        lookup(client.listDeployKeys(deploymentName), []).pipe(
+          Effect.flatMap((keys) =>
+            Match.valueTags(keys, {
+              Found: ({ value }) =>
+                Effect.succeed<ReadonlyArray<KeyMetadata> | undefined>(value),
+              Missing: () => Effect.undefined,
+              Inaccessible: ({ error }) =>
+                Option.match(Schema.decodeUnknownOption(Hosted)(deployment), {
+                  onNone: () => Effect.fail(error),
+                  onSome: ({ projectId }) =>
+                    lookupDeployment(client, {
+                      name: deploymentName,
+                      projectId,
+                    }).pipe(
+                      Effect.flatMap((found) =>
+                        found._tag === "Missing"
+                          ? Effect.undefined
+                          : Effect.fail(error),
+                      ),
+                    ),
+                }),
             }),
-        }),
+          ),
+        ),
       ),
     );
   return {
@@ -649,6 +663,7 @@ export const provider = Effect.gen(function* () {
       if (output !== undefined && olds !== undefined) {
         yield* Effect.fromResult(unchanged(news, olds, output));
       }
+      const client = yield* management;
       let saved = output;
       if (output !== undefined && output.deploymentName !== deploymentName) {
         const previousDeployment = yield* lookupDeployment(client, {
@@ -739,8 +754,8 @@ export const provider = Effect.gen(function* () {
         return attributes;
       }).pipe(
         Effect.tapError(() =>
-          client.deleteDeployKey(deploymentName, deployKey).pipe(
-            Effect.catchTag("ConvexNotFound", () => Effect.void),
+          client.deleteDeployKey(deploymentName, { id: deployKey }).pipe(
+            Effect.catchTag("NotFound", () => Effect.void),
             Effect.andThen(journal.record(fresh)),
           ),
         ),
@@ -763,9 +778,10 @@ export const provider = Effect.gen(function* () {
       }
       yield* Effect.fromResult(savedKey(output));
       yield* Journal.open({ fqn, instanceId, type: DeployKey.Type }, "delete");
+      const client = yield* management;
       yield* client
-        .deleteDeployKey(output.deploymentName, output.deployKey)
-        .pipe(Effect.catchTag("ConvexNotFound", () => Effect.void));
+        .deleteDeployKey(output.deploymentName, { id: output.deployKey })
+        .pipe(Effect.catchTag("NotFound", () => Effect.void));
     }),
   } satisfies ProviderServiceInput<DeployKey>;
 });

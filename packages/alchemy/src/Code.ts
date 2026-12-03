@@ -11,10 +11,10 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import { ConvexClient } from "./ConvexClient.js";
 import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./internal/Collection.js";
 import * as Journal from "./internal/Journal.js";
+import * as Platform from "./internal/Platform.js";
 import { authorize } from "./internal/Target.js";
 
 /**
@@ -280,7 +280,7 @@ const run = Effect.fn("Convex.runCommand")(function* (
  * @category Providers
  */
 export const provider = Effect.gen(function* () {
-  const client = yield* ConvexClient;
+  const { deployment } = yield* Platform.make;
   return {
     list: () => Effect.succeed([]),
     diff: () => Effect.succeed({ action: "update" as const }),
@@ -359,9 +359,8 @@ export const provider = Effect.gen(function* () {
           flag: "wx",
         })
         .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
-      const canonical = yield* client.getCanonicalUrls(
-        target.url,
-        news.deployKey,
+      const canonical = yield* deployment(target.url, news.deployKey).pipe(
+        Effect.flatMap((client) => client.getCanonicalUrls),
       );
       yield* Journal.open({ fqn, instanceId, type: Code.Type }, "apply");
       yield* run(

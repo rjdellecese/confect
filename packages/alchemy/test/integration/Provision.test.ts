@@ -1,5 +1,4 @@
 import { Convex } from "@confect/alchemy";
-import * as Api from "@confect/alchemy/ConvexClient";
 import { it, expect, vi } from "@effect/vitest";
 import { adopt } from "alchemy/AdoptPolicy";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
@@ -10,7 +9,6 @@ import * as Effect from "effect/Effect";
 import { identity } from "effect/Function";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
 import { stackFixture, failureOf } from "./StackFixture.js";
@@ -240,7 +238,7 @@ it.effect(
     Effect.gen(function* () {
       const cursors: Array<string | null> = [];
       const fixture = stackFixture({
-        token: Redacted.make(token),
+        config: { CONVEX_ACCESS_TOKEN: token },
         fetch: (request) =>
           Effect.sync(() => {
             const cursor = new URL(request.url).searchParams.get("cursor");
@@ -291,7 +289,7 @@ it.effect(
     Effect.gen(function* () {
       const cloud = api();
       const fixture = stackFixture({
-        token: Redacted.make(token),
+        config: { CONVEX_ACCESS_TOKEN: token },
         fetch: cloud.fetch,
       });
       cloud.projects.push({ ...project, id: ProjectId.ProjectId.make(13) });
@@ -336,7 +334,7 @@ it.effect(
     Effect.gen(function* () {
       const cloud = api();
       const fixture = stackFixture({
-        token: Redacted.make(token),
+        config: { CONVEX_ACCESS_TOKEN: token },
         fetch: cloud.fetch,
       });
       const declare = (scope: "deployment:deploy" | "deployment:env:write") =>
@@ -362,7 +360,7 @@ it.effect(
         const cloud = api();
         const fixture = stackFixture({
           fetch: cloud.fetch,
-          token: Redacted.make(token),
+          config: { CONVEX_ACCESS_TOKEN: token },
         });
         const declared = Convex.DeployKey("Key", {
           deployment: { name },
@@ -388,8 +386,8 @@ it.effect(
     }),
 );
 
-const lostResponse = (operation: ConvexFake.Operation) =>
-  Api.ConvexApiError.make({ operation, code: "TransportError" });
+const loseResponse = <A>(proceed: Effect.Effect<A, ConvexFake.Failure>) =>
+  proceed.pipe(Effect.andThen(Effect.fail(ConvexFake.transportError())));
 
 const mutations = (fake: ConvexFake.ConvexFake) =>
   Array.filter(fake.calls, (op) => /^(create|update|delete)/u.test(op));
@@ -415,7 +413,7 @@ it.effect(
         type: "prod",
         reference: "notes",
       }).pipe(Effect.map((d) => d.name));
-      const fixture = stackFixture({ client: fake.layer });
+      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
       const unownedProject = yield* failureOf(fixture.plan(existingProject));
       expect(unownedProject).toContain("OwnedBySomeoneElse");
       const unownedDeployment = yield* failureOf(
@@ -430,7 +428,7 @@ it.effect(
       expect(adopted).toEqual([notes.id, live.name]);
       fake.addProject("Notes");
       fake.addDeployment(notes.id, { reference: "notes" });
-      const fresh = stackFixture({ client: fake.layer });
+      const fresh = stackFixture({ fetch: fake.fetch, config: fake.config });
       const projects = yield* failureOf(
         fresh.plan(existingProject.pipe(adopt())),
       );
@@ -456,15 +454,11 @@ it.effect.each(["createProject", "createDeployment"] as const)(
   (lost) =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
-      const fixture = stackFixture({ client: fake.layer });
+      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
       if (lost === "createProject") {
-        fake.on("createProject", (proceed) =>
-          proceed.pipe(Effect.andThen(lostResponse(lost))),
-        );
+        fake.on("createProject", loseResponse);
       } else {
-        fake.on("createDeployment", (proceed) =>
-          proceed.pipe(Effect.andThen(lostResponse(lost))),
-        );
+        fake.on("createDeployment", loseResponse);
       }
       const interrupted = yield* failureOf(fixture.deploy(generated));
       expect(interrupted).toContain("TransportError");
@@ -488,7 +482,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
-      const fixture = stackFixture({ client: fake.layer });
+      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
       yield* fixture.deploy(
         Effect.gen(function* () {
           const p = yield* Convex.Project("Project", {
@@ -502,12 +496,8 @@ it.effect(
           }).pipe(RemovalPolicy.destroy());
         }),
       );
-      fake.on("deleteDeployment", (proceed) =>
-        proceed.pipe(Effect.andThen(lostResponse("deleteDeployment"))),
-      );
-      fake.on("deleteProject", (proceed) =>
-        proceed.pipe(Effect.andThen(lostResponse("deleteProject"))),
-      );
+      fake.on("deleteDeployment", loseResponse);
+      fake.on("deleteProject", loseResponse);
       const first = yield* failureOf(fixture.deploy(Effect.void));
       const second = yield* failureOf(fixture.deploy(Effect.void));
       yield* fixture.deploy(Effect.void);
@@ -545,12 +535,14 @@ it.effect.each([undefined, "initial"])(
   (chosen) =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
-      const fixture = stackFixture({ client: fake.layer });
+      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
       yield* fixture.deploy(declareNotes(false, chosen));
       const [managedProject] = fake.projects();
       const [managedDeployment] = fake.deployments();
-      yield* fake.client.updateProject(managedProject.id, { name: "external" });
-      yield* fake.client.updateDeployment(managedDeployment.name, {
+      yield* fake.client.management.updateProject(managedProject.id, {
+        name: "external",
+      });
+      yield* fake.client.management.updateDeployment(managedDeployment.name, {
         reference: "external",
       });
       yield* fixture.deploy(declareNotes(true, undefined));
@@ -574,7 +566,7 @@ it.effect(
       const fake = ConvexFake.make();
       const owner = fake.addProject("Notes");
       const live = fake.addDeployment(owner.id, { reference: "notes" });
-      const fixture = stackFixture({ client: fake.layer });
+      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
       const refused = yield* failureOf(
         fixture.deploy(
           Convex.Deployment("Deployment", {
@@ -606,8 +598,12 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
-      yield* stackFixture({ client: fake.layer }).deploy(unnamed);
-      yield* stackFixture({ client: fake.layer }).deploy(unnamed);
+      yield* stackFixture({ fetch: fake.fetch, config: fake.config }).deploy(
+        unnamed,
+      );
+      yield* stackFixture({ fetch: fake.fetch, config: fake.config }).deploy(
+        unnamed,
+      );
       const names = [
         ...Array.map(fake.projects(), (p) => p.name),
         ...references(fake),
@@ -648,7 +644,7 @@ it.effect(
       );
       const fake = ConvexFake.make();
       const owner = fake.addProject("Notes");
-      yield* stackFixture({ client: fake.layer }).deploy(
+      yield* stackFixture({ fetch: fake.fetch, config: fake.config }).deploy(
         Convex.Deployment("Deployment", {
           projectId: owner.id,
           type: "prod",

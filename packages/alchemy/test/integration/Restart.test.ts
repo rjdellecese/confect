@@ -1,5 +1,4 @@
 import { Convex } from "@confect/alchemy";
-import * as Api from "@confect/alchemy/ConvexClient";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { it, expect } from "@effect/vitest";
 import { adopt } from "alchemy/AdoptPolicy";
@@ -15,23 +14,22 @@ import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Context from "effect/Context";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import { failureOf, stackFixture } from "./StackFixture.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
 import * as Array from "effect/Array";
 
-const target = { name: "disk-7", url: "https://disk-7.eu-west-1.convex.cloud" };
-const oldKey = Redacted.make("opaque-credential-one");
-const newKey = Redacted.make("opaque-credential-two");
 const storeDir = Effect.gen(function* () {
   const ctx = yield* Layer.build(NodeFileSystem.layer);
   const fs = Context.get(ctx, FileSystem);
   return yield* fs.makeTempDirectoryScoped();
 });
-const reopen = (dir: string, client: Layer.Layer<Api.ConvexClient>) =>
+const reopen = (dir: string, fake: ConvexFake.ConvexFake) =>
   stackFixture({
-    client,
+    fetch: fake.fetch,
+    config: fake.config,
     state: localState().pipe(
       Layer.provide(
         Layer.succeed(AlchemyContext, {
@@ -42,41 +40,70 @@ const reopen = (dir: string, client: Layer.Layer<Api.ConvexClient>) =>
       ),
     ),
   });
-const writer = (key: Redacted.Redacted<string>) =>
+
+const hosted = () => {
+  const fake = ConvexFake.make();
+  const { name } = fake.addDeployment(fake.addProject("Notes").id, {
+    reference: "notes",
+  });
+  return {
+    fake,
+    deployment: { name, url: `https://${name}.convex.cloud` },
+    deployKey: fake.issueKey(name, "ci").deployKey,
+  };
+};
+
+const writer = (
+  deployment: { readonly name: string; readonly url: string },
+  key: Redacted.Redacted<string>,
+) =>
   Convex.EnvironmentVariable("Write", {
-    deployment: target,
+    deployment,
     deployKey: key,
     name: "SECRET",
     value: Redacted.make("new-value"),
   }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
 
+const valueOf = (
+  fake: ConvexFake.ConvexFake,
+  deploymentName: string,
+  name: string,
+) =>
+  Record.get(fake.env(deploymentName), name).pipe(
+    Option.map(Redacted.value),
+    Option.getOrUndefined,
+  );
+
+const writes = (fake: ConvexFake.ConvexFake) =>
+  Array.filter(fake.calls, (op) => op === "updateEnvironmentVariables").length;
+
 it.effect(
   "only unsets possibly-applied first writes after recreating every service from disk",
   () =>
     Effect.gen(function* () {
-      for (const status of [401, 403, 503]) {
+      for (const [status, rejection] of [
+        [401, "Unauthorized"],
+        [403, "Forbidden"],
+        [503, "ServiceUnavailable"],
+      ] as const) {
         const dir = yield* storeDir;
+        const { fake, deployment, deployKey } = hosted();
         let unsets = 0;
-        const api = () =>
-          Layer.mock(Api.ConvexClient)({
-            updateEnvironmentVariables: (_url, key, changes) =>
-              Effect.gen(function* () {
-                expect(Redacted.value(key)).toBe(Redacted.value(oldKey));
-                if (Record.values(changes)[0] !== null) {
-                  return yield* Api.ConvexApiError.make({
-                    operation: "updateEnvironmentVariables",
-                    status,
-                    code: "HttpError",
-                  });
-                }
-                unsets++;
-              }),
-          });
-        const failed = yield* failureOf(
-          reopen(dir, api()).deploy(writer(oldKey)),
+        fake.on("updateEnvironmentVariables", (proceed, _url, key, changes) =>
+          Effect.gen(function* () {
+            expect(Redacted.value(key)).toBe(Redacted.value(deployKey));
+            if (Record.values(changes)[0] !== null) {
+              return yield* ConvexFake.httpError(status);
+            }
+            yield* proceed;
+            unsets++;
+          }),
         );
-        expect(failed).toContain("HttpError");
-        yield* reopen(dir, api()).deploy(Effect.void);
+        const failed = yield* failureOf(
+          reopen(dir, fake).deploy(writer(deployment, deployKey)),
+        );
+        expect(failed).toContain(rejection);
+        yield* reopen(dir, fake).deploy(Effect.void);
         expect(unsets).toBe(status === 503 ? 1 : 0);
       }
     }),
@@ -88,40 +115,29 @@ it.effect(
     Effect.gen(function* () {
       for (const kind of ["map", "writer"]) {
         const dir = yield* storeDir;
-        let value: string | undefined = "old";
+        const { fake, deployment, deployKey: oldKey } = hosted();
+        const { deployKey: newKey } = fake.issueKey(deployment.name, "viewer", [
+          "deployment:env:view",
+        ]);
+        fake.setEnv(deployment.name, "SECRET", "old");
+        const value = () => valueOf(fake, deployment.name, "SECRET");
         let cleanupKey: string | undefined;
-        const api = () =>
-          Layer.mock(Api.ConvexClient)({
-            listEnvironmentVariables: () =>
-              Effect.succeed<Api.EnvironmentVariables>(
-                value === undefined ? {} : { SECRET: Redacted.make(value) },
-              ),
-            updateEnvironmentVariables: (_url, key, changes) =>
-              Effect.gen(function* () {
-                if (Redacted.value(key) === Redacted.value(newKey)) {
-                  return yield* Api.ConvexApiError.make({
-                    operation: "updateEnvironmentVariables",
-                    status: 403,
-                    code: "HttpError",
-                  });
-                }
-                const [entry] = Record.values(changes);
-                value =
-                  entry === null || entry === undefined
-                    ? undefined
-                    : typeof entry === "string"
-                      ? entry
-                      : Redacted.value(entry);
-                if (value === "old" || value === undefined) {
-                  cleanupKey = Redacted.value(key);
-                }
-              }),
-          });
+        fake.on("updateEnvironmentVariables", (proceed, _url, key) =>
+          Effect.gen(function* () {
+            if (Redacted.value(key) === Redacted.value(newKey)) {
+              return yield* ConvexFake.httpError(403);
+            }
+            yield* proceed;
+            if (value() === "old" || value() === undefined) {
+              cleanupKey = Redacted.value(key);
+            }
+          }),
+        );
         const declare = (key: Redacted.Redacted<string>) =>
           kind === "writer"
-            ? writer(key)
+            ? writer(deployment, key)
             : Convex.BorrowedEnvironmentVariables("Borrow", {
-                deployment: target,
+                deployment,
                 deployKey: key,
                 variables: {
                   SECRET:
@@ -130,13 +146,13 @@ it.effect(
                       : "different",
                 },
               }).pipe(adopt(), Effect.asVoid);
-        yield* reopen(dir, api()).deploy(declare(oldKey));
+        yield* reopen(dir, fake).deploy(declare(oldKey));
         const failed = yield* failureOf(
-          reopen(dir, api()).deploy(declare(newKey)),
+          reopen(dir, fake).deploy(declare(newKey)),
         );
-        expect(failed).toContain("HttpError");
-        yield* reopen(dir, api()).deploy(Effect.void);
-        expect(value).toBe(kind === "map" ? "old" : undefined);
+        expect(failed).toContain("Forbidden");
+        yield* reopen(dir, fake).deploy(Effect.void);
+        expect(value()).toBe(kind === "map" ? "old" : undefined);
         expect(cleanupKey).toBe(Redacted.value(oldKey));
       }
     }),
@@ -148,43 +164,32 @@ it.effect(
     Effect.gen(function* () {
       for (const retry of [false, true]) {
         const dir = yield* storeDir;
-        let value = "original",
-          lose = true;
-        const api = () =>
-          Layer.mock(Api.ConvexClient)({
-            listEnvironmentVariables: () =>
-              Effect.succeed({ BORROWED: Redacted.make(value) }),
-            updateEnvironmentVariables: (_url, _key, changes) =>
-              Effect.gen(function* () {
-                const [entry] = Record.values(changes);
-                value =
-                  typeof entry === "string"
-                    ? entry
-                    : entry === null || entry === undefined
-                      ? ""
-                      : Redacted.value(entry);
-                if (lose) {
-                  lose = false;
-                  return yield* Api.ConvexApiError.make({
-                    operation: "updateEnvironmentVariables",
-                    code: "TransportError",
-                  });
-                }
-              }),
-          });
+        const { fake, deployment, deployKey } = hosted();
+        fake.setEnv(deployment.name, "BORROWED", "original");
+        const value = () => valueOf(fake, deployment.name, "BORROWED");
+        let lose = true;
+        fake.on("updateEnvironmentVariables", (proceed) =>
+          Effect.gen(function* () {
+            yield* proceed;
+            if (lose) {
+              lose = false;
+              return yield* ConvexFake.transportError();
+            }
+          }),
+        );
         const declaration = Convex.BorrowedEnvironmentVariables("Borrow", {
-          deployment: target,
-          deployKey: oldKey,
+          deployment,
+          deployKey,
           variables: { BORROWED: "managed" },
         }).pipe(adopt(), Effect.asVoid);
-        const failed = yield* failureOf(reopen(dir, api()).deploy(declaration));
+        const failed = yield* failureOf(reopen(dir, fake).deploy(declaration));
         expect(failed).toContain("TransportError");
-        expect(value).toBe("managed");
+        expect(value()).toBe("managed");
         if (retry) {
-          yield* reopen(dir, api()).deploy(declaration);
+          yield* reopen(dir, fake).deploy(declaration);
         }
-        yield* reopen(dir, api()).deploy(Effect.void);
-        expect(value).toBe("original");
+        yield* reopen(dir, fake).deploy(Effect.void);
+        expect(value()).toBe("original");
       }
     }),
 );
@@ -194,32 +199,18 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const dir = yield* storeDir;
-      let status = 0;
-      const api = () =>
-        Layer.mock(Api.ConvexClient)({
-          updateEnvironmentVariables: () =>
-            status === 0
-              ? Effect.void
-              : status === 404
-                ? Effect.fail(
-                    Api.ConvexNotFound.make({
-                      operation: "updateEnvironmentVariables",
-                    }),
-                  )
-                : Effect.fail(
-                    Api.ConvexApiError.make({
-                      operation: "updateEnvironmentVariables",
-                      code: "HttpError",
-                      status,
-                    }),
-                  ),
-        });
-      yield* reopen(dir, api()).deploy(writer(oldKey));
-      status = 403;
-      const denied = yield* failureOf(reopen(dir, api()).deploy(Effect.void));
-      expect(denied).toContain("403");
-      status = 404;
-      yield* reopen(dir, api()).deploy(Effect.void);
+      const { fake, deployment, deployKey } = hosted();
+      yield* reopen(dir, fake).deploy(writer(deployment, deployKey));
+      fake.on("updateEnvironmentVariables", () =>
+        Effect.fail(ConvexFake.httpError(403)),
+      );
+      const denied = yield* failureOf(reopen(dir, fake).deploy(Effect.void));
+      expect(denied).toContain("Forbidden");
+      fake.on("updateEnvironmentVariables", undefined);
+      fake.deleteDeployment(deployment.name);
+      fake.settle();
+      yield* reopen(dir, fake).deploy(Effect.void);
+      expect(writes(fake)).toBe(3);
     }),
 );
 
@@ -227,7 +218,6 @@ it.effect(
   "does not write when the state store rejects the cleanup receipt",
   () =>
     Effect.gen(function* () {
-      let mutations = 0;
       const state = Layer.succeed(
         State,
         InMemoryService({}).pipe(
@@ -242,46 +232,21 @@ it.effect(
           })),
         ),
       );
-      const client = Layer.mock(Api.ConvexClient)({
-        updateEnvironmentVariables: () =>
-          Effect.sync(() => {
-            mutations++;
-          }),
-      });
+      const { fake, deployment, deployKey } = hosted();
       const diagnostic = yield* failureOf(
-        stackFixture({ client, state }).deploy(writer(oldKey)),
+        stackFixture({ fetch: fake.fetch, config: fake.config, state }).deploy(
+          writer(deployment, deployKey),
+        ),
       );
       expect(diagnostic).toContain("checkpoint failed");
-      expect(mutations).toBe(0);
+      expect(writes(fake)).toBe(0);
     }),
 );
 
-const hosted = () => {
-  const fake = ConvexFake.make();
-  const { name } = fake.addDeployment(fake.addProject("Notes").id, {
-    reference: "notes",
-  });
-  return {
-    fake,
-    deployment: { name, url: `https://${name}.convex.cloud` },
-    deployKey: fake.issueKey(name, "ci").deployKey,
-  };
-};
-
 const loseWrites = (fake: ConvexFake.ConvexFake) =>
   fake.on("updateEnvironmentVariables", (proceed) =>
-    proceed.pipe(
-      Effect.andThen(
-        Api.ConvexApiError.make({
-          operation: "updateEnvironmentVariables",
-          code: "TransportError",
-        }),
-      ),
-    ),
+    proceed.pipe(Effect.andThen(Effect.fail(ConvexFake.transportError()))),
   );
-
-const writes = (fake: ConvexFake.ConvexFake) =>
-  Array.filter(fake.calls, (op) => op === "updateEnvironmentVariables").length;
 
 it.effect(
   "lets a new engine repeat an explicit unset whose response was lost, touching only the declared name",
@@ -290,7 +255,7 @@ it.effect(
       const dir = yield* storeDir;
       const { fake, deployment, deployKey } = hosted();
       fake.setEnv(deployment.name, "OTHER", "untouched");
-      yield* reopen(dir, fake.layer).deploy(
+      yield* reopen(dir, fake).deploy(
         Convex.EnvironmentVariable("Write", {
           deployment,
           deployKey,
@@ -299,13 +264,11 @@ it.effect(
         }).pipe(RemovalPolicy.destroy(), Effect.asVoid),
       );
       loseWrites(fake);
-      const lost = yield* failureOf(
-        reopen(dir, fake.layer).deploy(Effect.void),
-      );
+      const lost = yield* failureOf(reopen(dir, fake).deploy(Effect.void));
       expect(lost).toContain("TransportError");
       fake.on("updateEnvironmentVariables", undefined);
-      yield* reopen(dir, fake.layer).deploy(Effect.void);
-      yield* reopen(dir, fake.layer).deploy(Effect.void);
+      yield* reopen(dir, fake).deploy(Effect.void);
+      yield* reopen(dir, fake).deploy(Effect.void);
       expect(Record.map(fake.env(deployment.name), Redacted.value)).toEqual({
         OTHER: "untouched",
       });
@@ -322,7 +285,7 @@ it.effect(
       const { fake, deployment, deployKey } = hosted();
       fake.setEnv(deployment.name, "BORROWED", "original");
       fake.setEnv(deployment.name, "OTHER", "unrelated");
-      yield* reopen(dir, fake.layer).deploy(
+      yield* reopen(dir, fake).deploy(
         Convex.BorrowedEnvironmentVariables("Borrow", {
           deployment,
           deployKey,
@@ -330,12 +293,10 @@ it.effect(
         }).pipe(adopt(), Effect.asVoid),
       );
       loseWrites(fake);
-      const lost = yield* failureOf(
-        reopen(dir, fake.layer).deploy(Effect.void),
-      );
+      const lost = yield* failureOf(reopen(dir, fake).deploy(Effect.void));
       expect(lost).toContain("TransportError");
       fake.on("updateEnvironmentVariables", undefined);
-      yield* reopen(dir, fake.layer).deploy(Effect.void);
+      yield* reopen(dir, fake).deploy(Effect.void);
       expect(Record.map(fake.env(deployment.name), Redacted.value)).toEqual({
         BORROWED: "original",
         OTHER: "unrelated",

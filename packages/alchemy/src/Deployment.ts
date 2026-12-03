@@ -2,6 +2,8 @@ import { DeploymentReference } from "@confect/platform";
 import type {
   DeploymentName,
   ManagementApi,
+  ManagementClient,
+  PlatformError,
   ProjectId,
 } from "@confect/platform";
 import { Unowned } from "alchemy/AdoptPolicy";
@@ -17,18 +19,16 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { ConvexClient } from "./ConvexClient.js";
-import type {
-  ConvexNotFound,
-  Deployment as ConvexDeployment,
-} from "./ConvexClient.js";
 import { AdoptionRequired } from "./Errors.js";
 import type { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./internal/Collection.js";
 import * as Journal from "./internal/Journal.js";
 import { Lookup, lookup, unlessDeleted } from "./internal/Lookup.js";
 import { physicalName } from "./internal/PhysicalName.js";
+import * as Platform from "./internal/Platform.js";
 import { cloudOrigin } from "./internal/Target.js";
+
+type ConvexDeployment = ManagementApi.PlatformDeploymentResponse;
 
 /**
  * Desired state of a `Convex.Deployment`.
@@ -357,7 +357,7 @@ export interface Desired extends Identity {
 export type Observation = Data.TaggedEnum<{
   Tracked: { readonly deployment: ConvexDeployment };
   Untracked: { readonly candidate: Option.Option<ConvexDeployment> };
-  Hidden: { readonly error: ConvexNotFound };
+  Hidden: { readonly error: PlatformError.NotFound };
 }>;
 
 /**
@@ -463,7 +463,7 @@ export const decide = (
   desired: Desired,
   saved: DeploymentAttributes | undefined,
   observation: Observation,
-): Result.Result<Plan, DeploymentError | ConvexNotFound> =>
+): Result.Result<Plan, DeploymentError | PlatformError.NotFound> =>
   Observation.$match(observation, {
     Tracked: ({ deployment }) =>
       Result.gen(function* () {
@@ -497,7 +497,7 @@ export const decide = (
  * @internal
  */
 export const lookupDeployment = (
-  client: typeof ConvexClient.Service,
+  client: ManagementClient.Service,
   saved: {
     readonly name: DeploymentName.DeploymentName;
     readonly projectId: ProjectId.ProjectId;
@@ -531,8 +531,8 @@ export const lookupDeployment = (
 const update = { action: "update" } as const;
 
 /**
- * Effect that builds the Alchemy provider for `Convex.Deployment` from the
- * `ConvexClient` in context.
+ * Effect that builds the Alchemy provider for `Convex.Deployment`, which calls
+ * the Convex management API through the `HttpClient` in context.
  *
  * **When to use**
  *
@@ -542,11 +542,12 @@ const update = { action: "update" } as const;
  * @category Providers
  */
 export const provider = Effect.gen(function* () {
-  const client = yield* ConvexClient;
+  const { management } = yield* Platform.make;
   const find = Effect.fn("Convex.Deployment.find")(function* (
     projectId: ProjectId.ProjectId,
     reference: string,
   ) {
+    const client = yield* management;
     const deployments = yield* client.listDeployments(projectId);
     const matches = Array.filter(
       deployments,
@@ -557,10 +558,14 @@ export const provider = Effect.gen(function* () {
     }
     return Array.head(matches);
   });
+  const lookupSaved = (saved: DeploymentAttributes) =>
+    management.pipe(
+      Effect.flatMap((client) => lookupDeployment(client, saved)),
+    );
   const observe = (desired: Desired, saved: DeploymentAttributes | undefined) =>
     (saved === undefined
       ? Effect.succeed(Lookup.Missing<ConvexDeployment>())
-      : lookupDeployment(client, saved)
+      : lookupSaved(saved)
     ).pipe(
       Effect.flatMap((live) =>
         Match.valueTags(live, {
@@ -589,7 +594,7 @@ export const provider = Effect.gen(function* () {
         physicalName("deployment", fqn, instanceId);
       if (output === undefined) {
         const candidate = yield* find(olds.projectId, reference).pipe(
-          Effect.catchTag("ConvexNotFound", () => Effect.succeedNone),
+          Effect.catchTag("NotFound", () => Effect.succeedNone),
         );
         if (Option.isNone(candidate)) {
           return undefined;
@@ -604,7 +609,7 @@ export const provider = Effect.gen(function* () {
         const adoptable = yield* Effect.fromResult(attributes);
         return Unowned(adoptable);
       }
-      const live = yield* lookupDeployment(client, output);
+      const live = yield* lookupSaved(output);
       return yield* Match.valueTags(live, {
         Missing: () => Effect.undefined,
         Inaccessible: ({ error }) => Effect.fail(error),
@@ -620,7 +625,7 @@ export const provider = Effect.gen(function* () {
       if (output === undefined) {
         return;
       }
-      const live = yield* lookupDeployment(client, output);
+      const live = yield* lookupSaved(output);
       return yield* Match.valueTags(live, {
         Missing: () => Effect.succeed(update),
         Inaccessible: ({ error }) => Effect.fail(error),
@@ -666,7 +671,8 @@ export const provider = Effect.gen(function* () {
         Keep: ({ attributes }) => Effect.succeed(attributes),
         Rereference: ({ attributes }) =>
           Journal.open(owner, "apply").pipe(
-            Effect.andThen(
+            Effect.andThen(management),
+            Effect.flatMap((client) =>
               client.updateDeployment(attributes.name, {
                 reference: desired.reference,
               }),
@@ -695,6 +701,7 @@ export const provider = Effect.gen(function* () {
           Effect.gen(function* () {
             const journal = yield* Journal.open(owner, "apply");
             yield* journal.record({ props: { ...news }, attr: undefined });
+            const client = yield* management;
             const created = yield* client.createDeployment(
               news.projectId,
               news.region === undefined
@@ -716,7 +723,7 @@ export const provider = Effect.gen(function* () {
       fqn,
       instanceId,
     }) {
-      const live = yield* lookupDeployment(client, output);
+      const live = yield* lookupSaved(output);
       return yield* Match.valueTags(live, {
         Missing: () => Effect.void,
         Inaccessible: ({ error }) => Effect.fail(error),
@@ -729,6 +736,7 @@ export const provider = Effect.gen(function* () {
               { fqn, instanceId, type: Deployment.Type },
               "delete",
             );
+            const client = yield* management;
             yield* unlessDeleted(client.deleteDeployment(value.name), [
               "DeploymentNotFound",
             ]);

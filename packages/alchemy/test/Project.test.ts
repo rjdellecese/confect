@@ -1,8 +1,11 @@
 import * as Project from "@confect/alchemy/Project";
 import * as ProjectModule from "../src/Project";
 import * as RuntimeMarker from "./RuntimeMarker";
-import * as Api from "@confect/alchemy/ConvexClient";
+import type { ManagementApi } from "@confect/platform";
+import * as ManagementClient from "@confect/platform/ManagementClient";
+import * as PlatformError from "@confect/platform/PlatformError";
 import { it, expect, expectTypeOf } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
@@ -32,31 +35,31 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const cursors: Array<string | null> = [];
-      const cloud = Api.layer({ token: Redacted.make("test-token") }).pipe(
-        Layer.provide(
-          httpClient((input, init) => {
-            const url = new URL(new Request(input, init).url);
-            expect(url.pathname).toBe("/v1/teams/7/projects");
-            const cursor = url.searchParams.get("cursor");
-            cursors.push(cursor);
-            const page =
-              cursor === null
+      const token = { CONVEX_ACCESS_TOKEN: "test-token" };
+      const cloud = Layer.mergeAll(
+        ConfigProvider.layer(ConfigProvider.fromUnknown(token)),
+        httpClient((input, init) => {
+          const url = new URL(new Request(input, init).url);
+          expect(url.pathname).toBe("/v1/teams/7/projects");
+          const cursor = url.searchParams.get("cursor");
+          cursors.push(cursor);
+          const page =
+            cursor === null
+              ? {
+                  items: [item(1, "Notes", 8), item(2, "Notes")],
+                  pagination: { hasMore: true, nextCursor: "two" },
+                }
+              : cursor === "two"
                 ? {
-                    items: [item(1, "Notes", 8), item(2, "Notes")],
-                    pagination: { hasMore: true, nextCursor: "two" },
+                    items: [item(3, "Other"), item(4, "Notes")],
+                    pagination: { hasMore: true, nextCursor: "three" },
                   }
-                : cursor === "two"
-                  ? {
-                      items: [item(3, "Other"), item(4, "Notes")],
-                      pagination: { hasMore: true, nextCursor: "three" },
-                    }
-                  : {
-                      items: [item(5, "Unique"), item(6, "Notes")],
-                      pagination: { hasMore: false },
-                    };
-            return Promise.resolve(Response.json(page));
-          }),
-        ),
+                : {
+                    items: [item(5, "Unique"), item(6, "Notes")],
+                    pagination: { hasMore: false },
+                  };
+          return Promise.resolve(Response.json(page));
+        }),
       );
       const services = yield* Layer.build(cloud);
       const provider = yield* Project.provider.pipe(Effect.provide(services));
@@ -79,18 +82,27 @@ it.effect(
       expect(unique?.projectId).toBe(5);
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
-      const client = yield* Api.ConvexClient.pipe(Effect.provide(services));
+      const client = yield* ManagementClient.make(
+        Redacted.make(token.CONVEX_ACCESS_TOKEN),
+      ).pipe(Effect.provide(services));
       const all = yield* Stream.runCollect(
         client.streamProjects(TeamId.TeamId.make(7)),
       );
       expect(all).toHaveLength(6);
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
+      const custom = yield* Layer.build(
+        httpClient(() =>
+          Promise.resolve(
+            Response.json({
+              items: [item(99, "Custom")],
+              pagination: { hasMore: false },
+            }),
+          ),
+        ),
+      );
       const override = yield* Project.provider.pipe(
-        Effect.provideService(Api.ConvexClient, {
-          ...client,
-          streamProjects: () => Stream.fromIterable([item(99, "Custom")]),
-        }),
+        Effect.provide(custom),
         Effect.provide(services),
       );
       expect(
@@ -153,9 +165,11 @@ it("keeps, renames, adopts, or creates a project, and refuses a hidden one or an
   const { decide, Observation, Plan } = Project;
   const desired = { teamId: TeamId.TeamId.make(7), name: "Notes" };
   const notes = item(1, "Notes");
-  const hidden = Api.ConvexNotFound.make({
+  const hidden = PlatformError.NotFound.make({
     operation: "getProject",
-    convexCode: "TeamNotFound",
+    status: 404,
+    code: "TeamNotFound",
+    message: "TeamNotFound",
   });
   expect(
     outcome(decide(desired, Observation.Tracked({ project: notes }))),
@@ -185,7 +199,9 @@ it("keeps, renames, adopts, or creates a project, and refuses a hidden one or an
 
 const at = { id: "Project", fqn: "Project", instanceId: "01" };
 
-const tracked = (project: Api.Project): Project.ProjectAttributes => ({
+const tracked = (
+  project: ManagementApi.ProjectResponse,
+): Project.ProjectAttributes => ({
   projectId: project.id,
   teamId: project.teamId,
   name: project.name,
@@ -210,9 +226,8 @@ it.effect(
       const fake = ConvexFake.make();
       const notes = fake.addProject("Notes");
       fake.useTeam(6);
-      const provider = yield* Project.provider.pipe(
-        Effect.provideService(Api.ConvexClient, fake.client),
-      );
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(Project.provider, services);
       const recovered = yield* provider.read({
         ...at,
         olds: { teamId: notes.teamId, name: "Notes" },
@@ -223,14 +238,42 @@ it.effect(
     }),
 );
 
+it.effect(
+  "counts a saved project as deleted only when Convex says the project is not found",
+  () =>
+    Effect.gen(function* () {
+      const fake = ConvexFake.make();
+      const notes = fake.addProject("Notes");
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(Project.provider, services);
+      const read = provider.read({
+        ...at,
+        olds: { teamId: notes.teamId, name: "Notes" },
+        output: tracked(notes),
+      });
+      fake.on("getProject", () => Effect.fail(ConvexFake.httpError(404)));
+      const unexplained = yield* Effect.flip(read);
+      expect(unexplained).toMatchObject({
+        _tag: "NotFound",
+        operation: "getProject",
+        status: 404,
+      });
+      expect(unexplained).not.toHaveProperty("code");
+      fake.on("getProject", undefined);
+      fake.deleteProject(notes.id);
+      const deleted = yield* read;
+      expect(deleted).toBeUndefined();
+      expect(fake.calls).toEqual(["getProject", "getProject"]);
+    }),
+);
+
 it.effect("refuses to delete a project that moved to another team", () =>
   Effect.gen(function* () {
     const fake = ConvexFake.make();
     const notes = fake.addProject("Notes");
     movedToTeam(fake, 6);
-    const provider = yield* Project.provider.pipe(
-      Effect.provideService(Api.ConvexClient, fake.client),
-    );
+    const services = yield* Layer.build(fake.layer);
+    const provider = yield* Effect.provide(Project.provider, services);
     const error = yield* provider
       .delete({
         ...at,
@@ -257,9 +300,8 @@ it.effect(
     Effect.gen(function* () {
       const fake = ConvexFake.make();
       const notes = fake.addProject("Notes");
-      const provider = yield* Project.provider.pipe(
-        Effect.provideService(Api.ConvexClient, fake.client),
-      );
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(Project.provider, services);
       const props = { teamId: notes.teamId, name: "Notes" };
       const plan = () =>
         provider.diff({

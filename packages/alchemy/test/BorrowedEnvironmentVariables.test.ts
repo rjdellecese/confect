@@ -1,5 +1,4 @@
 import * as Borrowed from "../src/BorrowedEnvironmentVariables";
-import { ConvexClient } from "../src/ConvexClient";
 import { Providers } from "../src/Providers";
 import * as ConvexFake from "./fixtures/ConvexFake";
 import * as RuntimeMarker from "./RuntimeMarker";
@@ -11,6 +10,7 @@ import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
@@ -229,9 +229,8 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
-      const provider = yield* Borrowed.provider.pipe(
-        Effect.provideService(ConvexClient, fake.client),
-      );
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(Borrowed.provider, services);
       const olds = {
         deployment: target,
         deployKey: key,

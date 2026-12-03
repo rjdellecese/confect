@@ -7,10 +7,10 @@ import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { ConvexClient } from "./ConvexClient.js";
 import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./internal/Collection.js";
 import * as Journal from "./internal/Journal.js";
+import * as Platform from "./internal/Platform.js";
 import { authorize } from "./internal/Target.js";
 
 /**
@@ -187,8 +187,8 @@ const sameName = (
       );
 
 /**
- * Effect that builds the Alchemy provider for `Convex.EnvironmentVariable` from
- * the `ConvexClient` in context.
+ * Effect that builds the Alchemy provider for `Convex.EnvironmentVariable`,
+ * which calls the Convex deployment API through the `HttpClient` in context.
  *
  * **When to use**
  *
@@ -198,7 +198,7 @@ const sameName = (
  * @category Providers
  */
 export const provider = Effect.gen(function* () {
-  const client = yield* ConvexClient;
+  const { deployment } = yield* Platform.make;
   return {
     list: () => Effect.succeed([]),
     diff: Effect.fn("Convex.EnvironmentVariable.diff")(function* ({
@@ -264,9 +264,11 @@ export const provider = Effect.gen(function* () {
         { props: { ...news }, attr },
         rollback,
         () =>
-          client.updateEnvironmentVariables(target.url, news.deployKey, {
-            [news.name]: news.value,
-          }),
+          deployment(target.url, news.deployKey).pipe(
+            Effect.flatMap((client) =>
+              client.updateEnvironmentVariables({ [news.name]: news.value }),
+            ),
+          ),
       );
       return attr;
     }),
@@ -287,11 +289,12 @@ export const provider = Effect.gen(function* () {
         { fqn, instanceId, type: EnvironmentVariable.Type },
         "delete",
       );
-      yield* client
-        .updateEnvironmentVariables(target.url, olds.deployKey, {
-          [output.name]: null,
-        })
-        .pipe(Effect.catchTag("ConvexNotFound", () => Effect.void));
+      yield* deployment(target.url, olds.deployKey).pipe(
+        Effect.flatMap((client) =>
+          client.updateEnvironmentVariables({ [output.name]: null }),
+        ),
+        Effect.catchTag("NotFound", () => Effect.void),
+      );
     }),
   } satisfies ProviderServiceInput<EnvironmentVariable>;
 });

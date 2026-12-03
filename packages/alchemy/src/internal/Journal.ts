@@ -11,8 +11,9 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
-import type { ConvexClientError } from "../ConvexClient.js";
+import type { PlatformError } from "@confect/platform";
 import { RecoveryUnavailable } from "../Errors.js";
+import type { InvalidTarget } from "../Errors.js";
 
 /**
  * The resource whose state a journal reads and writes.
@@ -171,20 +172,37 @@ export const open = Effect.fn("Convex.Journal.open")(function* (
   return { row, record } satisfies Journal;
 });
 
-const rejected = (error: ConvexClientError) =>
+/**
+ * How a write can fail: Convex's response, or a target that the deployment
+ * client refused before sending anything.
+ *
+ * @internal
+ */
+export type WriteFailure = PlatformError.RequestFailure | InvalidTarget;
+
+const rejected = (error: WriteFailure) =>
   Match.value(error).pipe(
-    Match.tag("ConvexNotFound", "ConvexConflict", () => true),
     Match.tag(
-      "ConvexApiError",
-      (api) =>
-        api.code === "InvalidRequest" ||
-        api.code === "InvalidConfiguration" ||
-        (api.code === "HttpError" &&
-          api.status !== undefined &&
-          Array.contains(
-            [400, 401, 403, 405, 410, 413, 415, 422, 429],
-            api.status,
-          )),
+      "InvalidTarget",
+      "InvalidRequest",
+      "BadRequest",
+      "Unauthorized",
+      "Forbidden",
+      "NotFound",
+      "Conflict",
+      "TooManyRequests",
+      () => true,
+    ),
+    Match.tag("HttpError", ({ status }) =>
+      Array.contains([405, 410, 413, 415, 422], status),
+    ),
+    Match.tag(
+      "RequestTimeout",
+      "InternalServerError",
+      "ServiceUnavailable",
+      "TransportError",
+      "InvalidResponse",
+      () => false,
     ),
     Match.exhaustive,
   );
@@ -196,11 +214,14 @@ const rejected = (error: ConvexClientError) =>
  *
  * @internal
  */
-export const attempt = Effect.fn("Convex.Journal.attempt")(function* <A>(
+export const attempt = Effect.fn("Convex.Journal.attempt")(function* <
+  A,
+  E extends WriteFailure,
+>(
   journal: Journal,
   during: Snapshot,
   rollback: Snapshot,
-  write: () => Effect.Effect<A, ConvexClientError>,
+  write: () => Effect.Effect<A, E>,
 ) {
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {

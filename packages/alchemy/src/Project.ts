@@ -1,4 +1,10 @@
-import type { ProjectId, ProjectSlug, TeamId } from "@confect/platform";
+import type {
+  ManagementApi,
+  PlatformError,
+  ProjectId,
+  ProjectSlug,
+  TeamId,
+} from "@confect/platform";
 import { Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
@@ -13,16 +19,14 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { ConvexClient } from "./ConvexClient.js";
-import type {
-  ConvexNotFound,
-  Project as ConvexProject,
-} from "./ConvexClient.js";
 import { AdoptionRequired } from "./Errors.js";
 import type { Providers } from "./internal/Collection.js";
 import * as Journal from "./internal/Journal.js";
 import { Lookup, lookup, unlessDeleted } from "./internal/Lookup.js";
 import { physicalName } from "./internal/PhysicalName.js";
+import * as Platform from "./internal/Platform.js";
+
+type ConvexProject = ManagementApi.ProjectResponse;
 
 /**
  * Desired state of a `Convex.Project`.
@@ -241,7 +245,7 @@ export interface Desired {
 export type Observation = Data.TaggedEnum<{
   Tracked: { readonly project: ConvexProject };
   Untracked: { readonly candidate: Option.Option<ConvexProject> };
-  Hidden: { readonly error: ConvexNotFound };
+  Hidden: { readonly error: PlatformError.NotFound };
 }>;
 
 /**
@@ -289,7 +293,7 @@ const sameTeam = (
 export const decide = (
   desired: Desired,
   observation: Observation,
-): Result.Result<Plan, ProjectTeamChange | ConvexNotFound> =>
+): Result.Result<Plan, ProjectTeamChange | PlatformError.NotFound> =>
   Observation.$match(observation, {
     Tracked: ({ project }) =>
       sameTeam(project.id, project.teamId, desired.teamId).pipe(
@@ -322,8 +326,8 @@ const attributesOf = (
 });
 
 /**
- * Effect that builds the Alchemy provider for `Convex.Project` from the
- * `ConvexClient` in context.
+ * Effect that builds the Alchemy provider for `Convex.Project`, which calls the
+ * Convex management API through the `HttpClient` in context.
  *
  * **When to use**
  *
@@ -333,11 +337,12 @@ const attributesOf = (
  * @category Providers
  */
 export const provider = Effect.gen(function* () {
-  const client = yield* ConvexClient;
+  const { management } = yield* Platform.make;
   const find = Effect.fn("Convex.Project.find")(function* (
     teamId: TeamId.TeamId,
     name: string,
   ) {
+    const client = yield* management;
     const matches = yield* client.streamProjects(teamId).pipe(
       Stream.filter(
         (project) => project.teamId === teamId && project.name === name,
@@ -355,7 +360,11 @@ export const provider = Effect.gen(function* () {
     return Array.head(matches);
   });
   const saved = (output: ProjectAttributes) =>
-    lookup(client.getProject(output.projectId), ["ProjectNotFound"]);
+    management.pipe(
+      Effect.flatMap((client) =>
+        lookup(client.getProject(output.projectId), ["ProjectNotFound"]),
+      ),
+    );
   const observe = (desired: Desired, output: ProjectAttributes | undefined) =>
     (output === undefined
       ? Effect.succeed(Lookup.Missing())
@@ -388,7 +397,7 @@ export const provider = Effect.gen(function* () {
         physicalName("project", fqn, instanceId);
       if (output === undefined) {
         const candidate = yield* find(olds.teamId, name).pipe(
-          Effect.catchTag("ConvexNotFound", () => Effect.succeedNone),
+          Effect.catchTag("NotFound", () => Effect.succeedNone),
         );
         return Option.isSome(candidate)
           ? Unowned(attributesOf(candidate.value, name))
@@ -454,7 +463,10 @@ export const provider = Effect.gen(function* () {
           Effect.succeed(attributesOf(project, desired.name)),
         Rename: ({ project, name }) =>
           Journal.open(owner, "apply").pipe(
-            Effect.andThen(client.updateProject(project.id, { name })),
+            Effect.andThen(management),
+            Effect.flatMap((client) =>
+              client.updateProject(project.id, { name }),
+            ),
             Effect.map((renamed) => attributesOf(renamed, name)),
           ),
         Adopt: ({ project }) =>
@@ -474,6 +486,7 @@ export const provider = Effect.gen(function* () {
           Effect.gen(function* () {
             const journal = yield* Journal.open(owner, "apply");
             yield* journal.record({ props: { ...news }, attr: undefined });
+            const client = yield* management;
             const created = yield* client.createProject(news.teamId, {
               projectName: name,
             });
@@ -505,6 +518,7 @@ export const provider = Effect.gen(function* () {
               { fqn, instanceId, type: Project.Type },
               "delete",
             );
+            const client = yield* management;
             yield* unlessDeleted(client.deleteProject(value.id), [
               "ProjectNotFound",
             ]);

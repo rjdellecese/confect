@@ -272,7 +272,8 @@ it.effect(
       const target = CodeStack.hostedTarget();
       const runs: Array<ReadonlyArray<unknown>> = [];
       const fixture = stackFixture({
-        client: target.fake.layer,
+        fetch: target.fake.fetch,
+        config: target.fake.config,
         run: (command) =>
           Effect.sync(() => {
             runs.push([command.options.cwd, ...command.args.slice(0, 2)]);

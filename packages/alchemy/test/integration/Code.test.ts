@@ -1,5 +1,4 @@
 import { Convex } from "@confect/alchemy";
-import * as Api from "@confect/alchemy/ConvexClient";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -16,6 +15,7 @@ import * as Rec from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
 import * as CodeStack from "../fixtures/CodeStack.js";
+import * as ConvexFake from "../fixtures/ConvexFake.js";
 import { failureOf, stackFixture } from "./StackFixture.js";
 import { env as processEnv } from "node:process";
 
@@ -264,7 +264,11 @@ it.effect(
     Effect.gen(function* () {
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
       const log: Array<string> = [];
-      const fixture = stackFixture({ client: fake.layer, run: phases(log) });
+      const fixture = stackFixture({
+        fetch: fake.fetch,
+        config: fake.config,
+        run: phases(log),
+      });
       const code = Convex.Code("Push", {
         deployment,
         deployKey,
@@ -287,7 +291,8 @@ it.effect(
       const { fake, deployment } = CodeStack.hostedTarget();
       let runs = 0;
       const fixture = stackFixture({
-        client: fake.layer,
+        fetch: fake.fetch,
+        config: fake.config,
         run: () => Effect.sync(() => ++runs),
       });
       for (const rawKey of [
@@ -321,7 +326,11 @@ it.effect(
     Effect.gen(function* () {
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
       const log: Array<string> = [];
-      const fixture = stackFixture({ client: fake.layer, run: phases(log) });
+      const fixture = stackFixture({
+        fetch: fake.fetch,
+        config: fake.config,
+        run: phases(log),
+      });
       const push = (url: string, key: Redacted.Redacted<string>) =>
         Convex.Code("Push", {
           deployment: { name: deployment.name, url },
@@ -359,23 +368,19 @@ it.effect(
     Effect.gen(function* () {
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
       const log: Array<string> = [];
-      const fixture = stackFixture({ client: fake.layer, run: phases(log) });
+      const fixture = stackFixture({
+        fetch: fake.fetch,
+        config: fake.config,
+        run: phases(log),
+      });
       const code = Convex.Code("Push", {
         deployment,
         deployKey,
         cwd: import.meta.dirname,
       }).pipe(Effect.asVoid);
-      fake.on("getCanonicalUrls", () =>
-        Effect.fail(
-          Api.ConvexApiError.make({
-            operation: "getCanonicalUrls",
-            code: "HttpError",
-            status: 503,
-          }),
-        ),
-      );
+      fake.on("getCanonicalUrls", () => Effect.fail(ConvexFake.httpError(503)));
       const unavailable = yield* failureOf(fixture.deploy(code));
-      expect(unavailable).toContain("ConvexApiError");
+      expect(unavailable).toContain("ServiceUnavailable");
       expect(log).toEqual([]);
       fake.on("getCanonicalUrls", undefined);
       yield* fixture.deploy(code);
@@ -403,7 +408,8 @@ it.effect(
         const { fake, deployment, deployKey } = CodeStack.hostedTarget();
         const envs: Array<ChildProcess.CommandOptions["env"]> = [];
         const fixture = stackFixture({
-          client: fake.layer,
+          fetch: fake.fetch,
+          config: fake.config,
           run: (command) =>
             Effect.sync(() => {
               envs.push(command.options.env);
@@ -435,7 +441,8 @@ it.effect(
       const spawner = Context.get(ctx, ChildProcessSpawner);
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
       const fixture = stackFixture({
-        client: fake.layer,
+        fetch: fake.fetch,
+        config: fake.config,
         run: (command) => spawner.exitCode(command),
       });
       const prepared = (command: string, ...args: Array<string>) =>
@@ -492,7 +499,8 @@ it.effect(
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
       const runs: Array<ChildProcess.StandardCommand> = [];
       const fixture = stackFixture({
-        client: fake.layer,
+        fetch: fake.fetch,
+        config: fake.config,
         run: (command) =>
           Effect.sync(() => {
             runs.push(command);
@@ -550,7 +558,8 @@ it.effect("removes the private key file when the push is interrupted", () =>
     const { fake, deployment, deployKey } = CodeStack.hostedTarget();
     const started = yield* Deferred.make<string>();
     const fixture = stackFixture({
-      client: fake.layer,
+      fetch: fake.fetch,
+      config: fake.config,
       run: (command) =>
         Effect.gen(function* () {
           const envFile = command.args.at(-1);
@@ -590,7 +599,8 @@ it.effect(
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
       let runs = 0;
       const fixture = stackFixture({
-        client: fake.layer,
+        fetch: fake.fetch,
+        config: fake.config,
         run: () => Effect.sync(() => ++runs),
       });
       const diagnostic = yield* failureOf(

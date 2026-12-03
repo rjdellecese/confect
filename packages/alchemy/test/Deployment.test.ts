@@ -1,11 +1,13 @@
 import type * as Deployment from "@confect/alchemy/Deployment";
-import * as Api from "@confect/alchemy/ConvexClient";
 import * as DeploymentModule from "../src/Deployment";
+import type { ManagementApi } from "@confect/platform";
 import type * as DeploymentReference from "@confect/platform/DeploymentReference";
+import * as PlatformError from "@confect/platform/PlatformError";
 import * as ProjectId from "@confect/platform/ProjectId";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import { noopSession } from "alchemy/Report";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as ConvexFake from "./fixtures/ConvexFake";
@@ -127,7 +129,10 @@ it("keeps a deployment's identity while it exists and recreates it once Convex c
       ),
     ),
   ).toMatchObject({ _tag: "DeploymentIdentityChange", field: "type" });
-  const hidden = Api.ConvexNotFound.make({ operation: "getDeployment" });
+  const hidden = PlatformError.NotFound.make({
+    operation: "getDeployment",
+    status: 404,
+  });
   expect(
     outcome(decide(desired, saved, Observation.Hidden({ error: hidden }))),
   ).toBe(hidden);
@@ -139,8 +144,8 @@ it.effect(
     Effect.gen(function* () {
       const fake = ConvexFake.make();
       const project = fake.addProject("Notes");
-      const lookup = (deployment: Api.Deployment) =>
-        DeploymentModule.lookupDeployment(fake.client, {
+      const lookup = (deployment: ManagementApi.PlatformDeploymentResponse) =>
+        DeploymentModule.lookupDeployment(fake.client.management, {
           name: deployment.name,
           projectId: project.id,
         }).pipe(Effect.map((found) => found._tag));
@@ -152,12 +157,20 @@ it.effect(
       fake.deleteDeployment(first.name);
       const deleted = yield* lookup(first);
       const second = fake.addDeployment(project.id, { reference: "second" });
+      fake.on("getDeployment", () => Effect.fail(ConvexFake.httpError(404)));
+      const listed = yield* lookup(second);
+      fake.on("listDeployments", () => Effect.fail(ConvexFake.httpError(404)));
+      const unexplained = yield* lookup(second);
+      fake.on("getDeployment", undefined);
+      fake.on("listDeployments", undefined);
       fake.deleteProject(project.id);
       const cascaded = yield* lookup(second);
-      expect([found, hidden, deleted, cascaded]).toEqual([
+      expect([found, hidden, deleted, listed, unexplained, cascaded]).toEqual([
         "Found",
         "Inaccessible",
         "Missing",
+        "Found",
+        "Inaccessible",
         "Missing",
       ]);
     }),
@@ -194,8 +207,10 @@ it.effect(
       const fake = ConvexFake.make();
       const { project, props } = notesDeployment(fake);
       fake.deleteProject(project.id);
-      const provider = yield* DeploymentModule.provider.pipe(
-        Effect.provideService(Api.ConvexClient, fake.client),
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(
+        DeploymentModule.provider,
+        services,
       );
       const recovered = yield* provider.read({
         ...at,
@@ -213,9 +228,8 @@ it.effect("refuses to delete a deployment that moved to another project", () =>
     const { project, live, props, saved } = notesDeployment(fake);
     const other = fake.addProject("Other");
     movedToProject(fake, other.id);
-    const provider = yield* DeploymentModule.provider.pipe(
-      Effect.provideService(Api.ConvexClient, fake.client),
-    );
+    const services = yield* Layer.build(fake.layer);
+    const provider = yield* Effect.provide(DeploymentModule.provider, services);
     const error = yield* provider
       .delete({
         ...at,
@@ -244,8 +258,10 @@ it.effect(
       const fake = ConvexFake.make();
       const { live, props, saved } = notesDeployment(fake);
       const other = fake.addProject("Other");
-      const provider = yield* DeploymentModule.provider.pipe(
-        Effect.provideService(Api.ConvexClient, fake.client),
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(
+        DeploymentModule.provider,
+        services,
       );
       const plan = () =>
         provider.diff({

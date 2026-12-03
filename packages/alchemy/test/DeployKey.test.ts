@@ -1,4 +1,3 @@
-import * as Client from "@confect/alchemy/ConvexClient";
 import * as Key from "@confect/alchemy/DeployKey";
 import * as KeyModule from "../src/DeployKey";
 import * as Journal from "../src/internal/Journal";
@@ -16,9 +15,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
 import * as AccessTokenId from "@confect/platform/AccessTokenId";
-import * as DeploymentId from "@confect/platform/DeploymentId";
 import * as DeploymentName from "@confect/platform/DeploymentName";
-import * as DeploymentReference from "@confect/platform/DeploymentReference";
 import * as ProjectId from "@confect/platform/ProjectId";
 
 const deploymentName = DeploymentName.DeploymentName.make("test-37");
@@ -28,37 +25,19 @@ const props = {
   allowedActions: ["deployment:deploy"],
 } satisfies Key.DeployKeyProps;
 const projectId = ProjectId.ProjectId.make(12);
-const deployment: Client.Deployment = {
-  kind: "cloud",
-  id: DeploymentId.DeploymentId.make(21),
-  name: deploymentName,
-  deploymentUrl: "https://test-37.convex.cloud",
-  reference: DeploymentReference.DeploymentReference.make("notes"),
-  region: "aws-us-east-1",
-  deploymentType: "prod",
-  class: "s16",
-  projectId,
-  createTime: 1,
-  isDefault: false,
-};
 const input = { id: "Key", fqn: "Key", instanceId: "first" };
 const material = "private-test-deploy-key";
-const metadata = {
-  name: props.name,
-  id: AccessTokenId.AccessTokenId.make(41),
-  creationTime: 1,
-  allowedActions: props.allowedActions,
-};
 const output = {
   deploymentName,
   projectId,
   name: props.name,
-  keyId: metadata.id,
+  keyId: AccessTokenId.AccessTokenId.make(41),
   deployKey: Redacted.make(material),
   allowedActions: props.allowedActions,
 } satisfies Key.DeployKeyAttributes;
 const expectedRecovery = (
   error: unknown,
+  issued: { readonly deploymentName: string; readonly secret: string },
   reason: Key.DeployKeyRecoveryRequired["reason"],
   keyIds: ReadonlyArray<number>,
   advice: string,
@@ -66,52 +45,76 @@ const expectedRecovery = (
   assert.instanceOf(error, Key.DeployKeyRecoveryRequired);
   expect(error).toMatchObject({
     _tag: "DeployKeyRecoveryRequired",
-    deploymentName,
+    deploymentName: issued.deploymentName,
     keyName: props.name,
     keyIds,
     reason,
   });
   expect(error.message).toContain(advice);
-  expect(Cause.pretty(Cause.fail(error))).not.toContain(material);
+  expect(Cause.pretty(Cause.fail(error))).not.toContain(issued.secret);
+};
+
+const hosted = () => {
+  const fake = ConvexFake.make();
+  const project = fake.addProject("Notes");
+  const hosting = fake.addDeployment(project.id, { reference: "notes" });
+  return { fake, project, hosting };
 };
 
 it.effect(
   "distinguishes a missing saved secret, a missing remote key, and an existing unowned name",
   () =>
     Effect.gen(function* () {
-      let remote: Array<Client.DeployKey> = [metadata];
-      const ctx = yield* Layer.build(
-        Layer.mock(Client.ConvexClient)({
-          listDeployKeys: () => Effect.succeed(remote),
-        }),
+      const { fake, project, hosting } = hosted();
+      const olds = { ...props, deployment: { name: hosting.name } };
+      const { metadata, deployKey } = fake.issueKey(
+        hosting.name,
+        props.name,
+        props.allowedActions,
       );
-      const provider = yield* Effect.provide(Key.provider, ctx);
-      const missing = Redacted.make(material);
+      const issued = {
+        deploymentName: hosting.name,
+        secret: Redacted.value(deployKey),
+      };
+      const tracked = {
+        deploymentName: hosting.name,
+        projectId: project.id,
+        name: props.name,
+        keyId: metadata.id,
+        deployKey,
+        allowedActions: props.allowedActions,
+      } satisfies Key.DeployKeyAttributes;
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(Key.provider, services);
+      const missing = Redacted.make(issued.secret);
       Redacted.wipeUnsafe(missing);
       const read = (attributes: Key.DeployKeyAttributes | undefined) =>
-        provider
-          .read({ ...input, olds: props, output: attributes })
-          .pipe(Effect.flip);
-      const saved = yield* read({ ...output, deployKey: missing });
+        provider.read({ ...input, olds, output: attributes }).pipe(Effect.flip);
+      const saved = yield* read({ ...tracked, deployKey: missing });
       expectedRecovery(
         saved,
+        issued,
         "missing saved secret",
-        [41],
+        [metadata.id],
         "Restore its protected state",
       );
       const collision = yield* read(undefined);
       expectedRecovery(
         collision,
+        issued,
         "key name already exists",
-        [41],
+        [metadata.id],
         "choose a different name",
       );
-      remote = [];
-      const notFound = yield* read(output);
+      yield* fake.client.management.deleteDeployKey(hosting.name, {
+        id: deployKey,
+      });
+      const notFound = yield* read(tracked);
       expectedRecovery(
         notFound,
+        issued,
         "key not found",
-        [41],
+        [metadata.id],
         "Verify the deployment and key ID",
       );
     }),
@@ -121,8 +124,9 @@ it.effect(
   "requires a new resource for a requested change to an already tracked key's permissions",
   () =>
     Effect.gen(function* () {
-      const ctx = yield* Layer.build(Layer.mock(Client.ConvexClient)({}));
-      const provider = yield* Effect.provide(Key.provider, ctx);
+      const fake = ConvexFake.make();
+      const services = yield* Layer.build(fake.layer);
+      const provider = yield* Effect.provide(Key.provider, services);
       const error = yield* provider
         .diff({
           ...input,
@@ -140,6 +144,7 @@ it.effect(
         field: "allowedActions",
       });
       expect(Cause.pretty(Cause.fail(error))).not.toContain(material);
+      expect(fake.calls).toEqual([]);
     }),
 );
 
@@ -153,10 +158,49 @@ it.effect(
         "ambiguous metadata",
         "wrong permissions",
       ] as const) {
+        const { fake, hosting } = hosted();
+        const news = { ...props, deployment: { name: hosting.name } };
         let issues = 0;
-        const revoked: Array<string | Redacted.Redacted<string>> = [];
-        const issued = Redacted.make(material);
-        const remote: Array<Client.DeployKey> = [];
+        let issued = "";
+        let minted: ReadonlyArray<number> = [];
+        const revoked: Array<string> = [];
+        fake.on("createDeployKey", (proceed, name, request) => {
+          issues++;
+          const respond = (): Effect.Effect<
+            { readonly deployKey: Redacted.Redacted<string> },
+            ConvexFake.Failure
+          > => {
+            switch (scenario) {
+              case "lost response":
+                return issues === 1
+                  ? Effect.fail(ConvexFake.transportError())
+                  : proceed;
+              case "absent metadata":
+                return Effect.succeed({ deployKey: Redacted.make(material) });
+              case "ambiguous metadata":
+                return proceed.pipe(
+                  Effect.tap(() =>
+                    Effect.sync(() => fake.issueKey(name, request.name)),
+                  ),
+                );
+              case "wrong permissions":
+                return Effect.sync(() =>
+                  fake.issueKey(name, request.name, ["deployment:env:view"]),
+                );
+            }
+          };
+          return respond().pipe(
+            Effect.tap(({ deployKey }) =>
+              Effect.sync(() => {
+                issued = Redacted.value(deployKey);
+                minted = Array.map(fake.keys(name), (key) => key.id);
+              }),
+            ),
+          );
+        });
+        fake.on("deleteDeployKey", (proceed, _name, id) =>
+          Effect.sync(() => revoked.push(id)).pipe(Effect.andThen(proceed)),
+        );
         const row: ResourceState = {
           ...input,
           logicalId: input.id,
@@ -166,7 +210,7 @@ it.effect(
           downstream: [],
           bindings: [],
           providerVersion: 0,
-          props,
+          props: news,
         };
         const ctx = yield* Layer.build(
           Layer.mergeAll(
@@ -178,48 +222,14 @@ it.effect(
               bindings: {},
             }),
             inMemoryState({ fixture: { test: { Key: row } } }),
-            Layer.mock(Client.ConvexClient)({
-              listDeployKeys: () => Effect.succeed([...remote]),
-              getDeployment: () => Effect.succeed(deployment),
-              createDeployKey: () =>
-                Effect.gen(function* () {
-                  issues++;
-                  if (scenario === "lost response") {
-                    if (issues === 1) {
-                      return yield* Client.ConvexApiError.make({
-                        operation: "createDeployKey",
-                        code: "TransportError",
-                      });
-                    }
-                    remote.push(metadata);
-                  }
-                  if (scenario === "ambiguous metadata") {
-                    remote.push(metadata, {
-                      ...metadata,
-                      id: AccessTokenId.AccessTokenId.make(42),
-                      name: "writer (0b7e2f4c-5d1a-4c3e-9f80-2a6b1c9d7e35)",
-                    });
-                  }
-                  if (scenario === "wrong permissions") {
-                    remote.push({
-                      ...metadata,
-                      allowedActions: ["deployment:env:view"],
-                    });
-                  }
-                  return { deployKey: issued };
-                }),
-              deleteDeployKey: (_name, id) =>
-                Effect.sync(() => {
-                  revoked.push(id);
-                }),
-            }),
+            fake.layer,
           ),
         );
         const provider = yield* Effect.provide(Key.provider, ctx);
         const issue = provider
           .reconcile({
             ...input,
-            news: props,
+            news,
             olds: undefined,
             output: undefined,
             session: noopSession,
@@ -229,43 +239,55 @@ it.effect(
         const first = yield* Effect.flip(issue);
         if (scenario === "lost response") {
           expect(first).toMatchObject({
-            _tag: "ConvexApiError",
-            code: "TransportError",
+            _tag: "TransportError",
+            operation: "createDeployKey",
           });
-          const uncertain = Journal.issuing(props);
+          const uncertain = Journal.issuing(news);
           const recover = provider.read({
             ...input,
-            olds: { ...props, ...uncertain },
+            olds: { ...news, ...uncertain },
             output: undefined,
           });
           const absent = yield* recover;
           expect(absent).toBeUndefined();
           const retry = yield* issue;
-          expect(retry).toMatchObject({ keyId: 41, name: props.name });
+          expect(retry).toMatchObject({ name: props.name });
+          expect(minted).toEqual([retry.keyId]);
           const uncertainKey = yield* Effect.flip(recover);
           expectedRecovery(
             uncertainKey,
+            { deploymentName: hosting.name, secret: issued },
             "issuance uncertain",
-            [41],
+            [retry.keyId],
             "Check the deployment's keys",
           );
           expect(revoked).toEqual([]);
         } else {
+          const recovery = { deploymentName: hosting.name, secret: issued };
           if (scenario === "wrong permissions") {
             expectedRecovery(
               first,
+              recovery,
               "issued permissions differ",
-              [41],
+              minted,
               "Verify the requested actions",
             );
           } else {
             expectedRecovery(
               first,
+              recovery,
               "unverifiable issuance metadata",
-              scenario === "absent metadata" ? [] : [41, 42],
+              minted,
               "Check for matching key names",
             );
           }
+          expect(minted).toHaveLength(
+            {
+              "absent metadata": 0,
+              "ambiguous metadata": 2,
+              "wrong permissions": 1,
+            }[scenario],
+          );
           expect(revoked).toEqual([issued]);
         }
         expect(issues).toBe(scenario === "lost response" ? 2 : 1);
@@ -347,13 +369,6 @@ it("refuses an empty action list or a malformed deployment name before calling C
   });
 });
 
-const hosted = () => {
-  const fake = ConvexFake.make();
-  const project = fake.addProject("Notes");
-  const hosting = fake.addDeployment(project.id, { reference: "notes" });
-  return { fake, project, hosting };
-};
-
 const lifecycle = { ...input, session: noopSession, bindings: [] };
 
 const row = {
@@ -399,14 +414,7 @@ it.effect(
       } satisfies Key.DeployKeyProps;
       let lists = 0;
       fake.on("listDeployKeys", (proceed) =>
-        ++lists === 2
-          ? Effect.fail(
-              Client.ConvexApiError.make({
-                operation: "listDeployKeys",
-                code: "TransportError",
-              }),
-            )
-          : proceed,
+        ++lists === 2 ? Effect.fail(ConvexFake.transportError()) : proceed,
       );
       const ctx = yield* engine(fake, {
         ...row,
@@ -419,8 +427,8 @@ it.effect(
         .pipe(Effect.provide(ctx));
       const failure = yield* Effect.flip(issue);
       expect(failure).toMatchObject({
-        _tag: "ConvexApiError",
-        code: "TransportError",
+        _tag: "TransportError",
+        operation: "listDeployKeys",
       });
       expect(fake.keys(hosting.name)).toEqual([unrelated.metadata]);
       const attributes = yield* issue;
@@ -671,7 +679,9 @@ it.effect(
         keyIds: [attributes.keyId],
       });
       expect(issuedKeyOps(fake)).toEqual(["createDeployKey"]);
-      yield* fake.client.deleteDeployKey(hosting.name, attributes.deployKey);
+      yield* fake.client.management.deleteDeployKey(hosting.name, {
+        id: attributes.deployKey,
+      });
       yield* destroy;
       expect(fake.keys(hosting.name)).toEqual([lookalike.metadata]);
     }),

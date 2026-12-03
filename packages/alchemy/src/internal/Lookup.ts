@@ -1,6 +1,6 @@
+import type { PlatformError } from "@confect/platform";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import type { ConvexClientError, ConvexNotFound } from "../ConvexClient.js";
 
 /**
  * What Convex said about a resource the stack asked for.
@@ -17,7 +17,7 @@ import type { ConvexClientError, ConvexNotFound } from "../ConvexClient.js";
 export type Lookup<A> = Data.TaggedEnum<{
   Found: { readonly value: A };
   Missing: Record<never, never>;
-  Inaccessible: { readonly error: ConvexNotFound };
+  Inaccessible: { readonly error: PlatformError.NotFound };
 }>;
 
 interface LookupDefinition extends Data.TaggedEnum.WithGenerics<1> {
@@ -38,7 +38,7 @@ export const Lookup = Data.taggedEnum<LookupDefinition>();
  * @internal
  */
 export const unlessDeleted = (
-  request: Effect.Effect<unknown, ConvexClientError>,
+  request: Effect.Effect<unknown, PlatformError.RequestFailure>,
   deletedCodes: ReadonlyArray<string>,
 ) =>
   lookup(request, deletedCodes).pipe(
@@ -55,15 +55,14 @@ export const unlessDeleted = (
  * @internal
  */
 export const lookup = <A>(
-  request: Effect.Effect<A, ConvexClientError>,
+  request: Effect.Effect<A, PlatformError.RequestFailure>,
   deletedCodes: ReadonlyArray<string>,
 ) =>
   request.pipe(
     Effect.map((value): Lookup<A> => Lookup.Found({ value })),
-    Effect.catchTag("ConvexNotFound", (error) =>
+    Effect.catchTag("NotFound", (error) =>
       Effect.succeed<Lookup<A>>(
-        error.convexCode !== undefined &&
-          deletedCodes.includes(error.convexCode)
+        error.code !== undefined && deletedCodes.includes(error.code)
           ? Lookup.Missing()
           : Lookup.Inaccessible({ error }),
       ),

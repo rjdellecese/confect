@@ -1,47 +1,65 @@
-import * as Api from "@confect/alchemy/ConvexClient";
+import type { DeploymentApi, ManagementApi } from "@confect/platform";
 import * as AccessTokenId from "@confect/platform/AccessTokenId";
+import * as DeploymentClient from "@confect/platform/DeploymentClient";
 import * as DeploymentId from "@confect/platform/DeploymentId";
 import * as DeploymentName from "@confect/platform/DeploymentName";
 import * as DeploymentReference from "@confect/platform/DeploymentReference";
-import type { ManagementApi } from "@confect/platform";
+import * as ManagementClient from "@confect/platform/ManagementClient";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
 import * as TeamSlug from "@confect/platform/TeamSlug";
 import * as Array from "effect/Array";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
-import * as Stream from "effect/Stream";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import { expect } from "vitest";
+import { serve } from "./Fetch.js";
 
-type Service = typeof Api.ConvexClient.Service;
+type Project = ManagementApi.ProjectResponse;
+type Deployment = ManagementApi.PlatformDeploymentResponse;
+type DeployKey = ManagementClient.DeployKey;
+type Variables = Readonly<globalThis.Record<string, Redacted.Redacted<string>>>;
 
 /**
- * The name of one `ConvexClient` operation.
+ * A response with a non-success status. A \`code\` becomes Convex's JSON \`{
+ * code, message }\` error body; without one, the body is empty.
  */
-export type Operation = keyof Service;
+export class HttpFailure extends Schema.TaggedError<HttpFailure>()(
+  "HttpFailure",
+  { status: Schema.Int, code: Schema.String.pipe(Schema.optionalKey) },
+) {}
 
 /**
- * Replaces one operation. `proceed` is the fake's own result for the same call,
- * so a handler can let the call through and then lose its response.
+ * A request that never got a response: \`fetch\` rejects, as on a network
+ * failure.
  */
-export type Handler<Op extends Operation> = (
-  proceed: ReturnType<Service[Op]>,
-  ...args: Parameters<Service[Op]>
-) => ReturnType<Service[Op]>;
+export class TransportFailure extends Schema.TaggedError<TransportFailure>()(
+  "TransportFailure",
+  {},
+) {}
 
-interface IssuedKey {
-  readonly metadata: Api.DeployKey;
-  readonly secret: string;
-}
+/**
+ * How an operation of the fake fails.
+ */
+export type Failure = HttpFailure | TransportFailure;
 
-interface Hosted {
-  deployment: Api.Deployment;
-  readonly keys: Array<IssuedKey>;
-  readonly env: globalThis.Record<string, Redacted.Redacted<string>>;
-}
+/**
+ * Answers with \`status\` and, when \`code\` is given, Convex's error body.
+ */
+export const httpError = (status: number, code?: string): Failure =>
+  HttpFailure.make(code === undefined ? { status } : { status, code });
+
+/**
+ * Rejects the request without a response.
+ */
+export const transportError = (): Failure => TransportFailure.make({});
 
 interface DeploymentInput {
   readonly reference: string;
@@ -49,39 +67,151 @@ interface DeploymentInput {
   readonly region?: ManagementApi.RegionName | null | undefined;
 }
 
+interface Operations {
+  readonly streamProjects: (teamId: TeamId.TeamId) => ReadonlyArray<Project>;
+  readonly getProject: (id: ProjectId.ProjectId) => Project;
+  readonly createProject: (
+    teamId: TeamId.TeamId,
+    input: { readonly projectName: string },
+  ) => ManagementApi.PlatformCreateProjectResponse;
+  readonly updateProject: (
+    id: ProjectId.ProjectId,
+    input: { readonly name?: string | null | undefined },
+  ) => Project;
+  readonly deleteProject: (id: ProjectId.ProjectId) => void;
+  readonly listDeployments: (
+    projectId: ProjectId.ProjectId,
+  ) => ReadonlyArray<Deployment>;
+  readonly getDeployment: (name: DeploymentName.DeploymentName) => Deployment;
+  readonly createDeployment: (
+    projectId: ProjectId.ProjectId,
+    input: DeploymentInput,
+  ) => Deployment;
+  readonly updateDeployment: (
+    name: DeploymentName.DeploymentName,
+    input: { readonly reference?: string | null | undefined },
+  ) => void;
+  readonly deleteDeployment: (name: DeploymentName.DeploymentName) => void;
+  readonly createDeployKey: (
+    name: DeploymentName.DeploymentName,
+    input: {
+      readonly name: string;
+      readonly allowedActions?: ReadonlyArray<string> | undefined;
+    },
+  ) => { readonly deployKey: Redacted.Redacted<string> };
+  readonly listDeployKeys: (
+    name: DeploymentName.DeploymentName,
+  ) => ReadonlyArray<DeployKey>;
+  readonly deleteDeployKey: (
+    name: DeploymentName.DeploymentName,
+    id: string,
+  ) => void;
+  readonly listEnvironmentVariables: (
+    url: string,
+    deployKey: Redacted.Redacted<string>,
+  ) => Variables;
+  readonly updateEnvironmentVariables: (
+    url: string,
+    deployKey: Redacted.Redacted<string>,
+    changes: Readonly<globalThis.Record<string, string | null>>,
+  ) => void;
+  readonly getCanonicalUrls: (
+    url: string,
+    deployKey: Redacted.Redacted<string>,
+  ) => DeploymentApi.GetCanonicalUrlsResponse;
+}
+
+/**
+ * The name of one Convex API operation, as the platform client method that the
+ * providers call. \`streamProjects\` reads every project in one page.
+ */
+export type Operation = keyof Operations;
+
+type Outcome<Op extends Operation> = Effect.Effect<
+  ReturnType<Operations[Op]>,
+  Failure
+>;
+
+/**
+ * Replaces one operation. \`proceed\` is the fake's own outcome for the same
+ * request, decoded into model values, so a handler can let the request through
+ * and then lose its response.
+ */
+export type Handler<Op extends Operation> = (
+  proceed: Outcome<Op>,
+  ...args: Parameters<Operations[Op]>
+) => Outcome<Op>;
+
+type Handlers = { [Op in Operation]?: Handler<Op> };
+
+type Model = {
+  readonly [Op in Operation]: (
+    ...args: Parameters<Operations[Op]>
+  ) => Outcome<Op>;
+};
+
+interface IssuedKey {
+  readonly metadata: DeployKey;
+  readonly secret: string;
+}
+
+interface Hosted {
+  deployment: Deployment;
+  readonly keys: Array<IssuedKey>;
+  readonly env: globalThis.Record<string, Redacted.Redacted<string>>;
+}
+
 /**
  * The fake's handle for a test.
  */
 export interface ConvexFake {
   /**
-   * Provides the fake as the `ConvexClient`.
+   * Answers a request the way the Convex management and deployment APIs do.
+   * Pass it to \`stackFixture\` as \`fetch\`.
    */
-  readonly layer: Layer.Layer<Api.ConvexClient>;
+  readonly fetch: (request: Request) => Effect.Effect<Response, Failure>;
   /**
-   * The fake's `ConvexClient` service.
+   * Configuration that holds the access token the fake accepts as
+   * \`CONVEX_ACCESS_TOKEN\`. Pass it to \`stackFixture\` as \`config\`.
    */
-  readonly client: Service;
+  readonly config: Readonly<globalThis.Record<string, string>>;
   /**
-   * Every operation called, in order.
+   * An \`HttpClient\` served by {@link ConvexFake.fetch}, with
+   * {@link
+   * ConvexFake.config} as the \`ConfigProvider\`, for running a provider
+   * outside a stack.
+   */
+  readonly layer: Layer.Layer<HttpClient.HttpClient>;
+  /**
+   * Platform clients that reach the fake, for changes a test makes outside the
+   * stack.
+   */
+  readonly client: {
+    readonly management: ManagementClient.Service;
+    readonly deployment: (
+      url: string,
+      deployKey: Redacted.Redacted<string>,
+    ) => DeploymentClient.Service;
+  };
+  /**
+   * Every routed request's operation, in order.
    */
   readonly calls: ReadonlyArray<Operation>;
-  readonly projects: () => ReadonlyArray<Api.Project>;
-  readonly deployments: () => ReadonlyArray<Api.Deployment>;
-  readonly keys: (deploymentName: string) => ReadonlyArray<Api.DeployKey>;
-  readonly env: (
-    deploymentName: string,
-  ) => Readonly<globalThis.Record<string, Redacted.Redacted<string>>>;
-  readonly addProject: (name: string, teamId?: TeamId.TeamId) => Api.Project;
+  readonly projects: () => ReadonlyArray<Project>;
+  readonly deployments: () => ReadonlyArray<Deployment>;
+  readonly keys: (deploymentName: string) => ReadonlyArray<DeployKey>;
+  readonly env: (deploymentName: string) => Variables;
+  readonly addProject: (name: string, teamId?: TeamId.TeamId) => Project;
   readonly addDeployment: (
     projectId: ProjectId.ProjectId,
     input: DeploymentInput,
-  ) => Api.Deployment;
+  ) => Deployment;
   readonly issueKey: (
     deploymentName: string,
     name: string,
     allowedActions?: ReadonlyArray<string>,
   ) => {
-    readonly metadata: Api.DeployKey;
+    readonly metadata: DeployKey;
     readonly deployKey: Redacted.Redacted<string>;
   };
   readonly setEnv: (
@@ -106,13 +236,15 @@ export interface ConvexFake {
    */
   readonly useTeam: (...teamIds: Array.NonEmptyReadonlyArray<number>) => void;
   /**
-   * Replaces one operation, or restores it with `undefined`.
+   * Replaces one operation, or restores it with \`undefined\`.
    */
   readonly on: <Op extends Operation>(
     op: Op,
     handler: Handler<Op> | undefined,
   ) => void;
 }
+
+const accessToken = "convex-fake-access-token";
 
 const everyAction = [
   "deployment:deploy",
@@ -124,19 +256,89 @@ const everyAction = [
 const words = ["happy", "brave", "calm", "eager", "fancy", "grand"];
 const animals = ["otter", "llama", "guanaco", "lemur", "heron", "tapir"];
 
+const Body = {
+  createProject: Schema.Struct({ projectName: Schema.String }),
+  updateProject: Schema.Struct({
+    name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  }),
+  createDeployment: Schema.Struct({
+    reference: Schema.String,
+    type: Schema.Literals(["dev", "prod", "preview", "custom"]).pipe(
+      Schema.optionalKey,
+    ),
+    region: Schema.Literals([
+      "aws-us-east-1",
+      "aws-eu-west-1",
+      "aws-ca-central-1",
+      "aws-ap-southeast-2",
+    ]).pipe(Schema.NullOr, Schema.optionalKey),
+  }),
+  updateDeployment: Schema.Struct({
+    reference: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+  }),
+  createDeployKey: Schema.Struct({
+    name: Schema.String,
+    allowedActions: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  }),
+  deleteDeployKey: Schema.Struct({ id: Schema.String }),
+  updateEnvironmentVariables: Schema.Struct({
+    changes: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        value: Schema.String.pipe(Schema.NullOr),
+      }),
+    ),
+  }),
+};
+
+const body =
+  <S extends Schema.Top>(schema: S) =>
+  (request: Request) =>
+    Effect.promise(() => request.text()).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(schema))),
+      Effect.mapError(() => httpError(400)),
+    );
+
+const json = (value: unknown) => Response.json(value);
+const empty = () => new Response(null, { status: 200 });
+
+const failed = (failure: HttpFailure) =>
+  failure.code === undefined
+    ? new Response(null, { status: failure.status })
+    : Response.json(
+        { code: failure.code, message: failure.code },
+        { status: failure.status },
+      );
+
+const notFound = (code: string) => Effect.fail(httpError(404, code));
+
+const credential = (request: Request, scheme: string) =>
+  Option.fromNullishOr(request.headers.get("authorization")).pipe(
+    Option.filter(String.startsWith(`${scheme} `)),
+    Option.map(String.slice(scheme.length + 1)),
+  );
+
+const management =
+  /^\/v1\/(teams|projects|deployments)\/([^/]+)(?:\/([a-z_]+))?$/u;
+const deploymentHost = /^([a-z0-9-]+)(?:\.[a-z0-9-]+)?\.convex\.cloud$/u;
+
 /**
- * An in-memory Convex that answers the way the live service does.
+ * An in-memory Convex that answers HTTP requests the way the live service does,
+ * so the real platform clients encode every request and decode every response.
  *
- * - The access token belongs to some teams (`useTeam` switches them). Another
- *   team's project answers 404 `TeamNotFound`, a deleted or unknown project 404
- *   `ProjectNotFound`, and a deployment that is deleted, unknown, or hidden 404
- *   `DeploymentNotFound`.
- * - Deleting a project deletes its deployments, their keys, and their variables.
- * - A deleted deployment's URL answers 503 until `settle()`, then 404 without a
- *   code.
- * - A key name already used in the team comes back with a ` (<uuid>)` suffix.
- * - Deployment API calls need a key that Convex issued for that deployment, and
+ * - Management requests need the access token in {@link ConvexFake.config}, and
  *   otherwise answer 401.
+ * - The access token belongs to some teams (\`useTeam\` switches them). Another
+ *   team's project answers 404 \`TeamNotFound\`, a deleted or unknown project
+ *   404 \`ProjectNotFound\`, and a deployment that is deleted, unknown, or
+ *   hidden 404 \`DeploymentNotFound\`.
+ * - Deleting a project deletes its deployments, their keys, and their variables.
+ * - A deleted deployment's URL answers 503 until \`settle()\`, then 404 without a
+ *   code.
+ * - A key name already used in the team comes back with a \` (<uuid>)\` suffix.
+ * - Deployment API requests need a key that Convex issued for that deployment,
+ *   and otherwise answer 401.
+ * - A request the fake has no route for fails the test.
  */
 export const make = (
   options: { readonly teamId?: number } = {},
@@ -147,69 +349,49 @@ export const make = (
   const member = (teamId: number | undefined) =>
     Array.some(teams, (team) => team === teamId);
   let nextId = 12;
-  const projects = new Map<number, Api.Project>();
+  const projects = new Map<number, Project>();
   const hosted = new Map<string, Hosted>();
   const deleting = new Set<string>();
   const calls: Array<Operation> = [];
-  const handlers: { [Op in Operation]?: Handler<Op> } = {};
+  const handlers: Handlers = {};
 
-  const notFound = (operation: Operation, convexCode: string) =>
-    Api.ConvexNotFound.make({ operation, convexCode });
-  const visibleProject = (operation: Operation, id: number) =>
+  const visibleProject = (id: number) =>
     Effect.suspend(() => {
       const project = projects.get(id);
       if (project === undefined) {
-        return Effect.fail(notFound(operation, "ProjectNotFound"));
+        return notFound("ProjectNotFound");
       }
       return member(project.teamId)
         ? Effect.succeed(project)
-        : Effect.fail(notFound(operation, "TeamNotFound"));
+        : notFound("TeamNotFound");
     });
-  const visibleDeployment = (operation: Operation, name: string) =>
+  const visibleDeployment = (name: string) =>
     Effect.suspend(() => {
       const entry = hosted.get(name);
       return entry !== undefined &&
         member(projects.get(entry.deployment.projectId)?.teamId)
         ? Effect.succeed(entry)
-        : Effect.fail(notFound(operation, "DeploymentNotFound"));
+        : notFound("DeploymentNotFound");
     });
-  const hostedAt = (
-    operation: Operation,
-    url: string,
-    key: Redacted.Redacted<string>,
-  ) =>
-    Effect.suspend((): Effect.Effect<Hosted, Api.ConvexClientError> => {
-      const name = /^https:\/\/([a-z0-9-]+)\.convex\.cloud$/u.exec(url)?.[1];
+  const hostedAt = (url: string, key: Redacted.Redacted<string>) =>
+    Effect.suspend((): Effect.Effect<Hosted, Failure> => {
+      const name = deploymentHost.exec(new URL(url).hostname)?.[1];
       if (name === undefined) {
-        return Effect.fail(
-          Api.ConvexApiError.make({ operation, code: "InvalidRequest" }),
-        );
+        return Effect.fail(httpError(404));
       }
       if (deleting.has(name)) {
-        return Effect.fail(
-          Api.ConvexApiError.make({
-            operation,
-            code: "HttpError",
-            status: 503,
-          }),
-        );
+        return Effect.fail(httpError(503));
       }
       const entry = hosted.get(name);
       if (entry === undefined) {
-        return Effect.fail(Api.ConvexNotFound.make({ operation }));
+        return Effect.fail(httpError(404));
       }
       return Array.some(
         entry.keys,
         (issued) => issued.secret === Redacted.value(key),
       )
         ? Effect.succeed(entry)
-        : Effect.fail(
-            Api.ConvexApiError.make({
-              operation,
-              code: "HttpError",
-              status: 401,
-            }),
-          );
+        : Effect.fail(httpError(401));
     });
   const remove = (name: string) => {
     hosted.delete(name);
@@ -225,7 +407,7 @@ export const make = (
   };
   const addProject = (name: string, teamId: TeamId.TeamId = teams[0]) => {
     const id = ProjectId.ProjectId.make(nextId++);
-    const project: Api.Project = {
+    const project: Project = {
       id,
       teamId,
       name,
@@ -245,7 +427,7 @@ export const make = (
     const name = DeploymentName.DeploymentName.make(
       `${words[id % words.length]}-${animals[id % animals.length]}-${id}`,
     );
-    const deployment: Api.Deployment = {
+    const deployment: Deployment = {
       kind: "cloud",
       id: DeploymentId.DeploymentId.make(id),
       name,
@@ -275,7 +457,7 @@ export const make = (
     );
     const id = nextId++;
     const secret = `${entry.deployment.deploymentType}:${deploymentName}|fake-${id}`;
-    const metadata: Api.DeployKey = {
+    const metadata: DeployKey = {
       id: AccessTokenId.AccessTokenId.make(id),
       name: taken
         ? `${name} (00000000-0000-4000-8000-${String.padStart(12, "0")(id.toString(16))})`
@@ -287,20 +469,18 @@ export const make = (
     return { metadata, deployKey: Redacted.make(secret) };
   };
 
-  const real: Service = {
+  const model: Model = {
     streamProjects: (teamId) =>
       member(teamId)
-        ? Stream.fromIterableEffect(
-            Effect.sync(() =>
-              Array.filter([...projects.values()], (p) => p.teamId === teamId),
-            ),
+        ? Effect.sync(() =>
+            Array.filter([...projects.values()], (p) => p.teamId === teamId),
           )
-        : Stream.fail(notFound("streamProjects", "TeamNotFound")),
-    getProject: (id) => visibleProject("getProject", id),
+        : notFound("TeamNotFound"),
+    getProject: visibleProject,
     createProject: (teamId, { projectName }) =>
       Effect.suspend(() => {
         if (!member(teamId)) {
-          return Effect.fail(notFound("createProject", "TeamNotFound"));
+          return notFound("TeamNotFound");
         }
         const project = addProject(projectName, teamId);
         return Effect.succeed({
@@ -310,19 +490,20 @@ export const make = (
         });
       }),
     updateProject: (id, { name }) =>
-      visibleProject("updateProject", id).pipe(
+      visibleProject(id).pipe(
         Effect.map((project) => {
-          const renamed = name === undefined ? project : { ...project, name };
+          const renamed =
+            name === undefined || name === null
+              ? project
+              : { ...project, name };
           projects.set(id, renamed);
           return renamed;
         }),
       ),
     deleteProject: (id) =>
-      visibleProject("deleteProject", id).pipe(
-        Effect.map(() => removeProject(id)),
-      ),
+      visibleProject(id).pipe(Effect.map(() => removeProject(id))),
     listDeployments: (projectId) =>
-      visibleProject("listDeployments", projectId).pipe(
+      visibleProject(projectId).pipe(
         Effect.map(() =>
           Array.map(
             Array.filter(
@@ -334,11 +515,9 @@ export const make = (
         ),
       ),
     getDeployment: (name) =>
-      visibleDeployment("getDeployment", name).pipe(
-        Effect.map((entry) => entry.deployment),
-      ),
+      visibleDeployment(name).pipe(Effect.map((entry) => entry.deployment)),
     createDeployment: (projectId, input) =>
-      visibleProject("createDeployment", projectId).pipe(
+      visibleProject(projectId).pipe(
         Effect.flatMap(() =>
           Array.some(
             [...hosted.values()],
@@ -347,82 +526,72 @@ export const make = (
               entry.deployment.projectId === projectId &&
               entry.deployment.reference === input.reference,
           )
-            ? Effect.fail(
-                Api.ConvexConflict.make({ operation: "createDeployment" }),
-              )
+            ? Effect.fail(httpError(409))
             : Effect.sync(() => addDeployment(projectId, input)),
         ),
       ),
-    updateDeployment: (name, input) =>
-      visibleDeployment("updateDeployment", name).pipe(
+    updateDeployment: (name, { reference }) =>
+      visibleDeployment(name).pipe(
         Effect.flatMap((entry) =>
           Effect.sync(() => {
             if (
-              input.reference !== undefined &&
+              reference !== undefined &&
+              reference !== null &&
               entry.deployment.kind === "cloud"
             ) {
               entry.deployment = {
                 ...entry.deployment,
-                reference: DeploymentReference.DeploymentReference.make(
-                  input.reference,
-                ),
+                reference:
+                  DeploymentReference.DeploymentReference.make(reference),
               };
             }
           }),
         ),
       ),
     deleteDeployment: (name) =>
-      visibleDeployment("deleteDeployment", name).pipe(
-        Effect.map(() => remove(name)),
-      ),
+      visibleDeployment(name).pipe(Effect.map(() => remove(name))),
     createDeployKey: (name, input) =>
-      visibleDeployment("createDeployKey", name).pipe(
+      visibleDeployment(name).pipe(
         Effect.map(() => ({
           deployKey: issueKey(name, input.name, input.allowedActions).deployKey,
         })),
       ),
     listDeployKeys: (name) =>
-      visibleDeployment("listDeployKeys", name).pipe(
+      visibleDeployment(name).pipe(
         Effect.map((entry) => Array.map(entry.keys, (k) => k.metadata)),
       ),
     deleteDeployKey: (name, id) =>
-      visibleDeployment("deleteDeployKey", name).pipe(
+      visibleDeployment(name).pipe(
         Effect.flatMap((entry) => {
-          const index = Array.findFirstIndex(entry.keys, (issued) =>
-            typeof id === "string"
-              ? issued.metadata.name === id
-              : issued.secret === Redacted.value(id),
+          const index = Array.findFirstIndex(
+            entry.keys,
+            (issued) => issued.secret === id || issued.metadata.name === id,
           );
-          if (index._tag === "None") {
-            return Effect.fail(
-              notFound("deleteDeployKey", "DeployKeyNotFound"),
-            );
+          if (Option.isNone(index)) {
+            return notFound("DeployKeyNotFound");
           }
           entry.keys.splice(index.value, 1);
           return Effect.void;
         }),
       ),
     listEnvironmentVariables: (url, key) =>
-      hostedAt("listEnvironmentVariables", url, key).pipe(
-        Effect.map((entry) => ({ ...entry.env })),
-      ),
+      hostedAt(url, key).pipe(Effect.map((entry) => ({ ...entry.env }))),
     updateEnvironmentVariables: (url, key, changes) =>
-      hostedAt("updateEnvironmentVariables", url, key).pipe(
+      hostedAt(url, key).pipe(
         Effect.flatMap((entry) =>
           Effect.sync(() => {
             for (const [name, value] of Record.toEntries(changes)) {
               if (value === null) {
                 delete entry.env[name];
               } else {
-                entry.env[name] =
-                  typeof value === "string" ? Redacted.make(value) : value;
+                entry.env[name] = Redacted.make(value);
               }
             }
           }),
         ),
       ),
     getCanonicalUrls: (url, key) =>
-      hostedAt("getCanonicalUrls", url, key).pipe(
+      hostedAt(url, key).pipe(
         Effect.as({
           convexCloudUrl: url,
           convexSiteUrl: String.replace(
@@ -433,106 +602,256 @@ export const make = (
       ),
   };
 
-  const recorded =
-    <Args extends ReadonlyArray<unknown>, R>(
-      op: Operation,
-      implementation: (...args: Args) => R,
-      handler: () => ((proceed: R, ...args: Args) => R) | undefined,
-    ) =>
-    (...args: Args): R => {
+  const answer = <Op extends Operation>(
+    op: Op,
+    authorized: Effect.Effect<void, Failure>,
+    args: Effect.Effect<Parameters<Operations[Op]>, Failure>,
+    encode: (value: ReturnType<Operations[Op]>) => Response,
+  ) =>
+    Effect.gen(function* () {
       calls.push(op);
-      const proceed = implementation(...args);
-      const replacement = handler();
-      return replacement === undefined
-        ? proceed
-        : replacement(proceed, ...args);
-    };
-  const client = Api.ConvexClient.of({
-    streamProjects: recorded(
-      "streamProjects",
-      real.streamProjects,
-      () => handlers.streamProjects,
-    ),
-    getProject: recorded(
-      "getProject",
-      real.getProject,
-      () => handlers.getProject,
-    ),
-    createProject: recorded(
-      "createProject",
-      real.createProject,
-      () => handlers.createProject,
-    ),
-    updateProject: recorded(
-      "updateProject",
-      real.updateProject,
-      () => handlers.updateProject,
-    ),
-    deleteProject: recorded(
-      "deleteProject",
-      real.deleteProject,
-      () => handlers.deleteProject,
-    ),
-    listDeployments: recorded(
-      "listDeployments",
-      real.listDeployments,
-      () => handlers.listDeployments,
-    ),
-    getDeployment: recorded(
-      "getDeployment",
-      real.getDeployment,
-      () => handlers.getDeployment,
-    ),
-    createDeployment: recorded(
-      "createDeployment",
-      real.createDeployment,
-      () => handlers.createDeployment,
-    ),
-    updateDeployment: recorded(
-      "updateDeployment",
-      real.updateDeployment,
-      () => handlers.updateDeployment,
-    ),
-    deleteDeployment: recorded(
-      "deleteDeployment",
-      real.deleteDeployment,
-      () => handlers.deleteDeployment,
-    ),
-    createDeployKey: recorded(
-      "createDeployKey",
-      real.createDeployKey,
-      () => handlers.createDeployKey,
-    ),
-    listDeployKeys: recorded(
-      "listDeployKeys",
-      real.listDeployKeys,
-      () => handlers.listDeployKeys,
-    ),
-    deleteDeployKey: recorded(
-      "deleteDeployKey",
-      real.deleteDeployKey,
-      () => handlers.deleteDeployKey,
-    ),
-    listEnvironmentVariables: recorded(
-      "listEnvironmentVariables",
-      real.listEnvironmentVariables,
-      () => handlers.listEnvironmentVariables,
-    ),
-    updateEnvironmentVariables: recorded(
-      "updateEnvironmentVariables",
-      real.updateEnvironmentVariables,
-      () => handlers.updateEnvironmentVariables,
-    ),
-    getCanonicalUrls: recorded(
-      "getCanonicalUrls",
-      real.getCanonicalUrls,
-      () => handlers.getCanonicalUrls,
-    ),
-  });
+      const decoded = yield* args;
+      const run: (...args: Parameters<Operations[Op]>) => Outcome<Op> =
+        model[op];
+      const proceed = authorized.pipe(Effect.andThen(run(...decoded)));
+      const handler: Handler<Op> | undefined = handlers[op];
+      const outcome =
+        handler === undefined ? proceed : handler(proceed, ...decoded);
+      return yield* outcome.pipe(Effect.map(encode));
+    }).pipe(
+      Effect.catchTag("HttpFailure", (failure) =>
+        failure.pipe(failed, Effect.succeed),
+      ),
+    );
+
+  const manage = (request: Request, url: URL) => {
+    const route = management.exec(url.pathname);
+    if (route === null) {
+      return undefined;
+    }
+    const [, collection, rawId, action] = route;
+    const segment = decodeURIComponent(rawId);
+    const authorized = Option.match(credential(request, "Bearer"), {
+      onNone: () => Effect.fail(httpError(401)),
+      onSome: (token) =>
+        token === accessToken ? Effect.void : Effect.fail(httpError(401)),
+    });
+    const numeric = /^\d+$/u.test(segment) ? Number(segment) : undefined;
+    const name = DeploymentName.DeploymentName.make(segment);
+    const route2 = `${request.method} ${collection}/${action ?? ""}`;
+    if (collection === "teams" && numeric !== undefined) {
+      const teamId = TeamId.TeamId.make(numeric);
+      switch (route2) {
+        case "GET teams/projects":
+          return answer(
+            "streamProjects",
+            authorized,
+            Effect.succeed([teamId] as const),
+            (items) => json({ items, pagination: { hasMore: false } }),
+          );
+        case "POST teams/create_project":
+          return answer(
+            "createProject",
+            authorized,
+            body(Body.createProject)(request).pipe(
+              Effect.map((input) => [teamId, input] as const),
+            ),
+            json,
+          );
+      }
+    }
+    if (collection === "projects" && numeric !== undefined) {
+      const id = ProjectId.ProjectId.make(numeric);
+      switch (route2) {
+        case "GET projects/":
+          return answer(
+            "getProject",
+            authorized,
+            Effect.succeed([id] as const),
+            json,
+          );
+        case "PATCH projects/":
+          return answer(
+            "updateProject",
+            authorized,
+            body(Body.updateProject)(request).pipe(
+              Effect.map((input) => [id, input] as const),
+            ),
+            json,
+          );
+        case "POST projects/delete":
+          return answer(
+            "deleteProject",
+            authorized,
+            Effect.succeed([id] as const),
+            empty,
+          );
+        case "GET projects/list_deployments":
+          return answer(
+            "listDeployments",
+            authorized,
+            Effect.succeed([id] as const),
+            json,
+          );
+        case "POST projects/create_deployment":
+          return answer(
+            "createDeployment",
+            authorized,
+            body(Body.createDeployment)(request).pipe(
+              Effect.map((input) => [id, input] as const),
+            ),
+            json,
+          );
+      }
+    }
+    if (collection === "deployments") {
+      switch (route2) {
+        case "GET deployments/":
+          return answer(
+            "getDeployment",
+            authorized,
+            Effect.succeed([name] as const),
+            json,
+          );
+        case "PATCH deployments/":
+          return answer(
+            "updateDeployment",
+            authorized,
+            body(Body.updateDeployment)(request).pipe(
+              Effect.map((input) => [name, input] as const),
+            ),
+            empty,
+          );
+        case "POST deployments/delete":
+          return answer(
+            "deleteDeployment",
+            authorized,
+            Effect.succeed([name] as const),
+            empty,
+          );
+        case "POST deployments/create_deploy_key":
+          return answer(
+            "createDeployKey",
+            authorized,
+            body(Body.createDeployKey)(request).pipe(
+              Effect.map((input) => [name, input] as const),
+            ),
+            ({ deployKey }) => json({ deployKey: Redacted.value(deployKey) }),
+          );
+        case "GET deployments/list_deploy_keys":
+          return answer(
+            "listDeployKeys",
+            authorized,
+            Effect.succeed([name] as const),
+            json,
+          );
+        case "POST deployments/delete_deploy_key":
+          return answer(
+            "deleteDeployKey",
+            authorized,
+            body(Body.deleteDeployKey)(request).pipe(
+              Effect.map(({ id }) => [name, id] as const),
+            ),
+            empty,
+          );
+      }
+    }
+    return undefined;
+  };
+
+  const deploy = (request: Request, url: URL) => {
+    if (url.protocol !== "https:" || !deploymentHost.test(url.hostname)) {
+      return undefined;
+    }
+    const deployKey: Effect.Effect<
+      Redacted.Redacted<string>,
+      Failure
+    > = Option.match(credential(request, "Convex"), {
+      onNone: () => Effect.fail(httpError(403)),
+      onSome: (value) => Effect.succeed(Redacted.make(value)),
+    });
+    switch (`${request.method} ${url.pathname}`) {
+      case "GET /api/v1/list_environment_variables":
+        return answer(
+          "listEnvironmentVariables",
+          Effect.void,
+          deployKey.pipe(Effect.map((key) => [url.origin, key] as const)),
+          (variables) =>
+            json({
+              environmentVariables: Record.map(variables, Redacted.value),
+            }),
+        );
+      case "POST /api/v1/update_environment_variables":
+        return answer(
+          "updateEnvironmentVariables",
+          Effect.void,
+          Effect.all(
+            [deployKey, body(Body.updateEnvironmentVariables)(request)],
+            { concurrency: 1 },
+          ).pipe(
+            Effect.map(
+              ([key, { changes }]) =>
+                [
+                  url.origin,
+                  key,
+                  Record.fromEntries(
+                    Array.map(
+                      changes,
+                      ({ name, value }) => [name, value] as const,
+                    ),
+                  ),
+                ] as const,
+            ),
+          ),
+          empty,
+        );
+      case "GET /api/v1/get_canonical_urls":
+        return answer(
+          "getCanonicalUrls",
+          Effect.void,
+          deployKey.pipe(Effect.map((key) => [url.origin, key] as const)),
+          json,
+        );
+    }
+    return undefined;
+  };
+
+  const fetch = (request: Request): Effect.Effect<Response, Failure> =>
+    Effect.suspend(() => {
+      const url = new URL(request.url);
+      const routed =
+        url.origin === "https://api.convex.dev"
+          ? manage(request, url)
+          : deploy(request, url);
+      if (routed !== undefined) {
+        return routed;
+      }
+      expect
+        .soft(
+          `${request.method} ${request.url}`,
+          "The Convex fake has no route for this request",
+        )
+        .toBeUndefined();
+      return Effect.succeed(new Response(null, { status: 501 }));
+    });
+
+  const config = { CONVEX_ACCESS_TOKEN: accessToken };
+  const http = serve(fetch);
+  const run = <A>(effect: Effect.Effect<A, never, HttpClient.HttpClient>) =>
+    Effect.runSync(effect.pipe(Effect.provide(http)));
 
   return {
-    layer: Layer.succeed(Api.ConvexClient, client),
-    client,
+    fetch,
+    config,
+    layer: Layer.mergeAll(
+      http,
+      ConfigProvider.layer(ConfigProvider.fromUnknown(config)),
+    ),
+    client: {
+      management: run(Redacted.make(accessToken).pipe(ManagementClient.make)),
+      deployment: (url, deployKey) =>
+        run(DeploymentClient.make(url, deployKey)),
+    },
     calls,
     projects: () => [...projects.values()],
     deployments: () => Array.map([...hosted.values()], (e) => e.deployment),

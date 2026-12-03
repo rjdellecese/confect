@@ -1,8 +1,6 @@
 import * as Exit from "effect/Exit";
 import * as Cause from "effect/Cause";
-import type * as Schema from "effect/Schema";
 import { Convex } from "@confect/alchemy";
-import type { ConvexClient } from "@confect/alchemy/ConvexClient";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { apply } from "alchemy/Apply";
@@ -26,22 +24,17 @@ import {
 } from "effect/process/ChildProcessSpawner";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Digest from "effect/crypto/Digest";
-import type * as Redacted from "effect/Redacted";
 import type { PlatformError } from "effect/PlatformError";
 
-import { httpClient } from "../fixtures/Fetch.js";
+import { httpClient, serve } from "../fixtures/Fetch.js";
 
 export const stackFixture = (
   options: {
-    readonly fetch?: (
-      request: Request,
-    ) => Effect.Effect<Response, Schema.SchemaError>;
+    readonly fetch?: (request: Request) => Effect.Effect<Response, unknown>;
     readonly run?: (
       command: StandardCommand,
     ) => Effect.Effect<number, PlatformError>;
-    readonly token?: Redacted.Redacted<string>;
     readonly config?: Readonly<Record<string, string>>;
-    readonly client?: Layer.Layer<ConvexClient>;
     readonly state?: Layer.Layer<State, never, StackServices>;
     readonly fileSystem?: Layer.Layer<FileSystem>;
   } = {},
@@ -58,12 +51,11 @@ export const stackFixture = (
     Digest.layerWebCrypto,
     ConfigProvider.layer(ConfigProvider.fromUnknown(options.config ?? {})),
     Layer.succeed(Stage, "test"),
-    httpClient((input, init) => {
-      if (options.fetch === undefined) {
-        return Promise.reject(new Error("Unexpected HTTP request in test"));
-      }
-      return options.fetch(new Request(input, init)).pipe(Effect.runPromise);
-    }),
+    options.fetch === undefined
+      ? httpClient(() =>
+          Promise.reject(new Error("Unexpected HTTP request in test")),
+        )
+      : serve(options.fetch),
     Layer.mock(ChildProcessSpawner)({
       exitCode: (command) => {
         if (command._tag !== "StandardCommand" || options.run === undefined) {
@@ -80,9 +72,7 @@ export const stackFixture = (
       "Fixture",
       {
         state,
-        providers: Convex.providers(
-          options.token === undefined ? {} : { token: options.token },
-        ).pipe(Layer.provide(options.client ?? Layer.empty)),
+        providers: Convex.providers(),
       },
       body,
     );
