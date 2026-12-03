@@ -22,10 +22,7 @@ type NativeCall = (
   options?: QueryTransactionContext.Options,
 ) => Promise<string>;
 
-class NotFound extends Schema.TaggedError<
-  NotFound,
-  { readonly brand: unique symbol }
->()("NotFound", {
+class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   id: Schema.String,
 }) {}
 

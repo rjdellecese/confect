@@ -22,10 +22,10 @@ const GENERATED_COMMENT =
   "# Generated from skills-lock.json by `pnpm skills:sync-ignore`.";
 const JsonString = Schema.fromJsonString(Schema.String);
 
-export class SkillIgnoreError extends Schema.TaggedError<
-  SkillIgnoreError,
-  { readonly brand: unique symbol }
->()("SkillIgnoreError", { reason: Schema.String }) {
+export class SkillIgnoreError extends Schema.TaggedError<SkillIgnoreError>()(
+  "SkillIgnoreError",
+  { reason: Schema.String },
+) {
   readonly [Runtime.errorReported] = false;
 
   override get message(): string {

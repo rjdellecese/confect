@@ -181,10 +181,10 @@ it.effect(
   "retains the HTTP error wire format without accepting structural substitutes",
   () =>
     Effect.gen(function* () {
-      class OtherError extends Schema.TaggedError<
-        OtherError,
-        { readonly brand: unique symbol }
-      >()("HttpClientError", { cause: Schema.Unknown }) {}
+      class OtherError extends Schema.TaggedError<OtherError>()(
+        "HttpClientError",
+        { cause: Schema.Unknown },
+      ) {}
       expectTypeOf<OtherError>().not.toExtend<HttpClient.HttpClientError>();
 
       const wire = {

@@ -38,10 +38,9 @@ vi.mock("esbuild", (importOriginal) =>
   })),
 );
 
-class RebuildError extends Schema.TaggedError<
-  RebuildError,
-  { readonly brand: unique symbol }
->()("RebuildError", { cause: Schema.Defect() }) {}
+class RebuildError extends Schema.TaggedError<RebuildError>()("RebuildError", {
+  cause: Schema.Defect(),
+}) {}
 
 const makeWatchProject = Effect.fnUntraced(function* (
   files: ReadonlyArray<string> = [

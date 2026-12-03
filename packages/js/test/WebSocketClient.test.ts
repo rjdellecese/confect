@@ -120,10 +120,10 @@ it("infers auth callback dependencies and requires handled errors", () => {
 });
 
 it("distinguishes WebSocketClientError from an independently declared error with the same shape", () => {
-  class OtherError extends Schema.TaggedError<
-    OtherError,
-    { readonly brand: unique symbol }
-  >()("WebSocketClientError", { cause: Schema.Defect() }) {}
+  class OtherError extends Schema.TaggedError<OtherError>()(
+    "WebSocketClientError",
+    { cause: Schema.Defect() },
+  ) {}
   const fields = { cause: new Error("connection closed") };
   expectTypeOf(WebSocketClient.WebSocketClientError).toBeConstructibleWith(
     fields,

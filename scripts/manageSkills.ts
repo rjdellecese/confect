@@ -22,10 +22,10 @@ const MUTATING_COMMANDS = new Set([
   "upgrade",
 ]);
 
-class SkillsCommandFailed extends Schema.TaggedError<
-  SkillsCommandFailed,
-  { readonly brand: unique symbol }
->()("SkillsCommandFailed", { exitCode: Schema.Finite }) {
+class SkillsCommandFailed extends Schema.TaggedError<SkillsCommandFailed>()(
+  "SkillsCommandFailed",
+  { exitCode: Schema.Finite },
+) {
   readonly [Runtime.errorExitCode] = this.exitCode;
   readonly [Runtime.errorReported] = false;
 }

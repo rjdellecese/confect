@@ -350,16 +350,10 @@ describe("make", () => {
 
 describe("middleware error unions", () => {
   it("preserves the declared codecs on a ref with middleware errors", () => {
-    class NotFound extends Schema.TaggedError<
-      NotFound,
-      { readonly brand: unique symbol }
-    >()("NotFound", {
+    class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
       id: Schema.String,
     }) {}
-    class Blocked extends Schema.TaggedError<
-      Blocked,
-      { readonly brand: unique symbol }
-    >()("Blocked", {}) {}
+    class Blocked extends Schema.TaggedError<Blocked>()("Blocked", {}) {}
     class Gate extends MiddlewareSpec.MiddlewareSpec<Gate>()("Gate", {
       error: () => Blocked,
       functionTypes: { query: true, mutation: false, action: false },
@@ -386,10 +380,7 @@ describe("middleware error unions", () => {
   });
 
   it("adds them to Confect refs and keeps them off plain Convex refs", () => {
-    class Blocked extends Schema.TaggedError<
-      Blocked,
-      { readonly brand: unique symbol }
-    >()("Blocked", {}) {}
+    class Blocked extends Schema.TaggedError<Blocked>()("Blocked", {}) {}
 
     class GateMutations extends MiddlewareSpec.MiddlewareSpec<GateMutations>()(
       "GateMutations",
@@ -426,10 +417,10 @@ describe("middleware error unions", () => {
 });
 
 describe("make with middleware options", () => {
-  class AccessDenied extends Schema.TaggedError<
-    AccessDenied,
-    { readonly brand: unique symbol }
-  >()("AccessDenied", {}) {}
+  class AccessDenied extends Schema.TaggedError<AccessDenied>()(
+    "AccessDenied",
+    {},
+  ) {}
 
   class RequireRole extends MiddlewareSpec.MiddlewareSpec<RequireRole>()(
     "RequireRole",
