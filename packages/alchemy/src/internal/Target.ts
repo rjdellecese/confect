@@ -2,16 +2,31 @@ import * as String from "effect/String";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
+
+const InvalidTargetTypeId = "~@confect/alchemy/internal/Target/InvalidTarget";
 
 /**
  * @internal
  */
-export class InvalidTarget extends Schema.TaggedError<
-  InvalidTarget,
-  { readonly brand: unique symbol }
->()("InvalidTarget", {
-  field: Schema.Literals(["deploymentName", "url", "deployKey"]),
-}) {
+export class InvalidTarget extends Schema.TaggedError<InvalidTarget>()(
+  "InvalidTarget",
+  {
+    field: Schema.Literals(["deploymentName", "url", "deployKey"]),
+  },
+) {
+  /**
+   * Marks this value as an `InvalidTarget` for runtime guards.
+   */
+  readonly [InvalidTargetTypeId] = InvalidTargetTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidTarget`.
+   */
+  static is(u: unknown): u is InvalidTarget {
+    return Predicate.hasProperty(u, InvalidTargetTypeId);
+  }
+
   override get message(): string {
     return `Invalid Convex ${this.field}: use a deployment-specific key and its matching Convex cloud origin.`;
   }

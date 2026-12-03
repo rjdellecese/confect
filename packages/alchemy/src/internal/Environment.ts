@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import { ConvexClient } from "../ConvexClient.js";
 import type {
   AuthoritativeEnvironmentVariable,
@@ -31,18 +32,33 @@ import * as Platform from "./PlatformClients.js";
 
 type Secret = Redacted.Redacted<string>;
 type Values = Readonly<Record<string, Secret>>;
-class VariableOwnershipError extends Schema.TaggedError<
-  VariableOwnershipError,
-  { readonly brand: unique symbol }
->()("VariableOwnershipError", {
-  reason: Schema.Literals([
-    "unreadable name",
-    "adopt in a separate resource",
-    "missing original",
-    "unavailable value",
-  ]),
-  names: Schema.Array(Schema.String),
-}) {
+const VariableOwnershipErrorTypeId =
+  "~@confect/alchemy/internal/Environment/VariableOwnershipError";
+
+class VariableOwnershipError extends Schema.TaggedError<VariableOwnershipError>()(
+  "VariableOwnershipError",
+  {
+    reason: Schema.Literals([
+      "unreadable name",
+      "adopt in a separate resource",
+      "missing original",
+      "unavailable value",
+    ]),
+    names: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as a `VariableOwnershipError` for runtime guards.
+   */
+  readonly [VariableOwnershipErrorTypeId] = VariableOwnershipErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `VariableOwnershipError`.
+   */
+  static is(u: unknown): u is VariableOwnershipError {
+    return Predicate.hasProperty(u, VariableOwnershipErrorTypeId);
+  }
+
   override get message(): string {
     return `Cannot manage environment variables: ${this.reason}.`;
   }

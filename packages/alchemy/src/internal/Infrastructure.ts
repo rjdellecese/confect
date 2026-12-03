@@ -41,10 +41,25 @@ import { access, allowDiscovery, attempt } from "./Recovery.js";
 import * as Predicate from "effect/Predicate";
 import { cloudOrigin, isDeploymentName, usableKey } from "./Target.js";
 
-class IdentityConflict extends Schema.TaggedError<
-  IdentityConflict,
-  { readonly brand: unique symbol }
->()("IdentityConflict", { resource: Schema.String, field: Schema.String }) {
+const IdentityConflictTypeId =
+  "~@confect/alchemy/internal/Infrastructure/IdentityConflict";
+
+class IdentityConflict extends Schema.TaggedError<IdentityConflict>()(
+  "IdentityConflict",
+  { resource: Schema.String, field: Schema.String },
+) {
+  /**
+   * Marks this value as an `IdentityConflict` for runtime guards.
+   */
+  readonly [IdentityConflictTypeId] = IdentityConflictTypeId;
+
+  /**
+   * Returns `true` when the value is an `IdentityConflict`.
+   */
+  static is(u: unknown): u is IdentityConflict {
+    return Predicate.hasProperty(u, IdentityConflictTypeId);
+  }
+
   override get message(): string {
     return `Cannot reconcile ${this.resource}: conflicting ${this.field}.`;
   }

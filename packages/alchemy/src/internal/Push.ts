@@ -10,18 +10,33 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import type { Code } from "./Resources.js";
 import type { PrepareCommand } from "./Resources.js";
 import { authorize, InvalidTarget } from "./Target.js";
 import { access } from "./Recovery.js";
 
-class CommandFailure extends Schema.TaggedError<
-  CommandFailure,
-  { readonly brand: unique symbol }
->()("CommandFailure", {
-  phase: Schema.Literals(["prepare", "deploy"]),
-  exitStatus: Schema.optionalKey(Schema.Int),
-}) {
+const CommandFailureTypeId = "~@confect/alchemy/internal/Push/CommandFailure";
+
+class CommandFailure extends Schema.TaggedError<CommandFailure>()(
+  "CommandFailure",
+  {
+    phase: Schema.Literals(["prepare", "deploy"]),
+    exitStatus: Schema.optionalKey(Schema.Int),
+  },
+) {
+  /**
+   * Marks this value as a `CommandFailure` for runtime guards.
+   */
+  readonly [CommandFailureTypeId] = CommandFailureTypeId;
+
+  /**
+   * Returns `true` when the value is a `CommandFailure`.
+   */
+  static is(u: unknown): u is CommandFailure {
+    return Predicate.hasProperty(u, CommandFailureTypeId);
+  }
+
   override get message(): string {
     return this.exitStatus === undefined
       ? `Could not run the ${this.phase} command.`

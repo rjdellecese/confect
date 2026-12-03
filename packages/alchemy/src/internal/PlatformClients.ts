@@ -10,6 +10,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import type {
   ConvexClient,
@@ -29,6 +30,9 @@ const failure = {
     "InvalidConfiguration",
   ]),
 };
+const ConvexApiErrorTypeId =
+  "~@confect/alchemy/internal/PlatformClients/ConvexApiError";
+
 /**
  * A failed {@link ConvexClient} operation that is neither a missing resource
  * nor a conflict.
@@ -42,38 +46,107 @@ const failure = {
  *
  * @category Errors
  */
-export class ConvexApiError extends Schema.TaggedError<
-  ConvexApiError,
-  { readonly brand: unique symbol }
->()("ConvexApiError", failure) {
+export class ConvexApiError extends Schema.TaggedError<ConvexApiError>()(
+  "ConvexApiError",
+  failure,
+) {
+  /**
+   * Marks this value as a `ConvexApiError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ConvexApiErrorTypeId] = ConvexApiErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConvexApiError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ConvexApiError {
+    return Predicate.hasProperty(u, ConvexApiErrorTypeId);
+  }
+
   override get message() {
     return `${this.operation} failed: ${this.code}${this.status === undefined ? "" : ` (${this.status})`}`;
   }
 }
+const ConvexNotFoundTypeId =
+  "~@confect/alchemy/internal/PlatformClients/ConvexNotFound";
+
 /**
  * A {@link ConvexClient} operation that Convex answered with status 404, which
  * the providers treat as a missing resource.
  *
  * @category Errors
  */
-export class ConvexNotFound extends Schema.TaggedError<
-  ConvexNotFound,
-  { readonly brand: unique symbol }
->()("ConvexNotFound", failure) {
+export class ConvexNotFound extends Schema.TaggedError<ConvexNotFound>()(
+  "ConvexNotFound",
+  failure,
+) {
+  /**
+   * Marks this value as a `ConvexNotFound` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ConvexNotFoundTypeId] = ConvexNotFoundTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConvexNotFound`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ConvexNotFound {
+    return Predicate.hasProperty(u, ConvexNotFoundTypeId);
+  }
+
   override get message() {
     return `${this.operation} failed: ${this.code}${this.status === undefined ? "" : ` (${this.status})`}`;
   }
 }
+const ConvexConflictTypeId =
+  "~@confect/alchemy/internal/PlatformClients/ConvexConflict";
+
 /**
  * A {@link ConvexClient} operation that Convex answered with status 409, which
  * the providers treat as a conflict.
  *
  * @category Errors
  */
-export class ConvexConflict extends Schema.TaggedError<
-  ConvexConflict,
-  { readonly brand: unique symbol }
->()("ConvexConflict", failure) {
+export class ConvexConflict extends Schema.TaggedError<ConvexConflict>()(
+  "ConvexConflict",
+  failure,
+) {
+  /**
+   * Marks this value as a `ConvexConflict` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ConvexConflictTypeId] = ConvexConflictTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConvexConflict`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ConvexConflict {
+    return Predicate.hasProperty(u, ConvexConflictTypeId);
+  }
+
   override get message() {
     return `${this.operation} failed: ${this.code}${this.status === undefined ? "" : ` (${this.status})`}`;
   }

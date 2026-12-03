@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import type { ConvexClientError } from "../ConvexClient.js";
 
 /**
@@ -22,20 +23,35 @@ type Row = Extract<
   ResourceState,
   { status: "creating" | "updating" | "created" | "updated" | "deleting" }
 >;
+const RecoveryUnavailableTypeId =
+  "~@confect/alchemy/internal/Recovery/RecoveryUnavailable";
+
 /**
  * @internal
  */
-export class RecoveryUnavailable extends Schema.TaggedError<
-  RecoveryUnavailable,
-  { readonly brand: unique symbol }
->()("RecoveryUnavailable", {
-  reason: Schema.Literals([
-    "missing services",
-    "not current",
-    "read failed",
-    "checkpoint failed",
-  ]),
-}) {
+export class RecoveryUnavailable extends Schema.TaggedError<RecoveryUnavailable>()(
+  "RecoveryUnavailable",
+  {
+    reason: Schema.Literals([
+      "missing services",
+      "not current",
+      "read failed",
+      "checkpoint failed",
+    ]),
+  },
+) {
+  /**
+   * Marks this value as a `RecoveryUnavailable` for runtime guards.
+   */
+  readonly [RecoveryUnavailableTypeId] = RecoveryUnavailableTypeId;
+
+  /**
+   * Returns `true` when the value is a `RecoveryUnavailable`.
+   */
+  static is(u: unknown): u is RecoveryUnavailable {
+    return Predicate.hasProperty(u, RecoveryUnavailableTypeId);
+  }
+
   override get message() {
     return `Convex mutation refused: durable recovery state ${this.reason}.`;
   }
