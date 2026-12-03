@@ -142,6 +142,9 @@ type DropPrefix<
         ? []
         : ReadonlyArray<string>;
 
+const InvalidEqualityPrefixErrorTypeId =
+  "~@confect/server/QueryStreamKeyLayout/InvalidEqualityPrefixError";
+
 /**
  * The equality prefix cannot select a whole number of source field paths.
  *
@@ -149,21 +152,37 @@ type DropPrefix<
  *
  * @internal
  */
-export class InvalidEqualityPrefixError extends Schema.TaggedError<
-  InvalidEqualityPrefixError,
-  { readonly brand: unique symbol }
->()("InvalidEqualityPrefixError", {
-  fieldPaths: Schema.String.pipe(
-    Schema.Array,
-    Schema.is,
-    Schema.declare<ReadonlyArray<string>>,
-  ),
-  eqCount: NumberValue,
-}) {
+export class InvalidEqualityPrefixError extends Schema.TaggedError<InvalidEqualityPrefixError>()(
+  "InvalidEqualityPrefixError",
+  {
+    fieldPaths: Schema.String.pipe(
+      Schema.Array,
+      Schema.is,
+      Schema.declare<ReadonlyArray<string>>,
+    ),
+    eqCount: NumberValue,
+  },
+) {
+  /**
+   * Marks this value as an invalid equality prefix error for runtime guards.
+   */
+  readonly [InvalidEqualityPrefixErrorTypeId] =
+    InvalidEqualityPrefixErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidEqualityPrefixError`.
+   */
+  static is(u: unknown): u is InvalidEqualityPrefixError {
+    return Predicate.hasProperty(u, InvalidEqualityPrefixErrorTypeId);
+  }
+
   override get message(): string {
     return `QueryStreamKeyLayout.fromIndex: invalid equality prefix length (${this.eqCount}) for ${this.fieldPaths.length} field paths`;
   }
 }
+
+const InvalidLabelPrefixErrorTypeId =
+  "~@confect/server/QueryStreamKeyLayout/InvalidLabelPrefixError";
 
 /**
  * The requested labels do not form a prefix of the layout's visible labels.
@@ -172,17 +191,32 @@ export class InvalidEqualityPrefixError extends Schema.TaggedError<
  *
  * @internal
  */
-export class InvalidLabelPrefixError extends Schema.TaggedError<
-  InvalidLabelPrefixError,
-  { readonly brand: unique symbol }
->()("InvalidLabelPrefixError", {
-  keyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
-  prefixKeyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
-}) {
+export class InvalidLabelPrefixError extends Schema.TaggedError<InvalidLabelPrefixError>()(
+  "InvalidLabelPrefixError",
+  {
+    keyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
+    prefixKeyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
+  },
+) {
+  /**
+   * Marks this value as an invalid label prefix error for runtime guards.
+   */
+  readonly [InvalidLabelPrefixErrorTypeId] = InvalidLabelPrefixErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidLabelPrefixError`.
+   */
+  static is(u: unknown): u is InvalidLabelPrefixError {
+    return Predicate.hasProperty(u, InvalidLabelPrefixErrorTypeId);
+  }
+
   override get message(): string {
     return `Labels ([${Array.join(this.prefixKeyLabels, ", ")}]) must be a prefix of the ordering labels ([${Array.join(this.keyLabels, ", ")}])`;
   }
 }
+
+const LabelCountMismatchErrorTypeId =
+  "~@confect/server/QueryStreamKeyLayout/LabelCountMismatchError";
 
 /**
  * The replacement labels cannot fill exactly the layout's visible positions.
@@ -191,13 +225,25 @@ export class InvalidLabelPrefixError extends Schema.TaggedError<
  *
  * @internal
  */
-export class LabelCountMismatchError extends Schema.TaggedError<
-  LabelCountMismatchError,
-  { readonly brand: unique symbol }
->()("LabelCountMismatchError", {
-  keyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
-  replacementKeyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
-}) {
+export class LabelCountMismatchError extends Schema.TaggedError<LabelCountMismatchError>()(
+  "LabelCountMismatchError",
+  {
+    keyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
+    replacementKeyLabels: QueryStreamKeyLabels.QueryStreamKeyLabels,
+  },
+) {
+  /**
+   * Marks this value as a label count mismatch error for runtime guards.
+   */
+  readonly [LabelCountMismatchErrorTypeId] = LabelCountMismatchErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `LabelCountMismatchError`.
+   */
+  static is(u: unknown): u is LabelCountMismatchError {
+    return Predicate.hasProperty(u, LabelCountMismatchErrorTypeId);
+  }
+
   override get message(): string {
     return `Replacement labels ([${Array.join(this.replacementKeyLabels, ", ")}]) must have as many labels as the ordering labels ([${Array.join(this.keyLabels, ", ")}])`;
   }
@@ -365,18 +411,33 @@ const PositionsEquivalence = Equivalence_.Array<Position>((self, that) =>
 export const Equivalence: Equivalence_.Equivalence<QueryStreamKeyLayout> =
   Equivalence_.mapInput(PositionsEquivalence, positions);
 
+const KeyLayoutMismatchErrorTypeId =
+  "~@confect/server/QueryStreamKeyLayout/KeyLayoutMismatchError";
+
 /**
  * @experimental
  *
  * @internal
  */
-export class KeyLayoutMismatchError extends Schema.TaggedError<
-  KeyLayoutMismatchError,
-  { readonly brand: unique symbol }
->()("KeyLayoutMismatchError", {
-  expectedKeyLayout: QueryStreamKeyLayout,
-  actualKeyLayout: QueryStreamKeyLayout,
-}) {
+export class KeyLayoutMismatchError extends Schema.TaggedError<KeyLayoutMismatchError>()(
+  "KeyLayoutMismatchError",
+  {
+    expectedKeyLayout: QueryStreamKeyLayout,
+    actualKeyLayout: QueryStreamKeyLayout,
+  },
+) {
+  /**
+   * Marks this value as a key layout mismatch error for runtime guards.
+   */
+  readonly [KeyLayoutMismatchErrorTypeId] = KeyLayoutMismatchErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `KeyLayoutMismatchError`.
+   */
+  static is(u: unknown): u is KeyLayoutMismatchError {
+    return Predicate.hasProperty(u, KeyLayoutMismatchErrorTypeId);
+  }
+
   override get message(): string {
     return `Key layout (${format(this.actualKeyLayout)}) does not match the expected layout (${format(this.expectedKeyLayout)})`;
   }

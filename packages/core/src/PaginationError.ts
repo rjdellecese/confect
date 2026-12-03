@@ -4,6 +4,9 @@ import type { Value } from "convex/values";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
+
+const InvalidCursorTypeId = "~@confect/core/PaginationError/InvalidCursor";
 
 /**
  * A pagination failure that Foldkit reports when Convex rejects a cursor for
@@ -13,17 +16,38 @@ import * as Schema from "effect/Schema";
  *
  * @category Errors
  */
-export class InvalidCursor extends Schema.TaggedError<
-  InvalidCursor,
-  { readonly brand: unique symbol }
->()("InvalidCursor", {
+export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
+  "InvalidCursor",
+  {
+    /**
+     * The original Convex failure or error data, retained for diagnosis.
+     *
+     * @category Errors
+     */
+    cause: Schema.Defect(),
+  },
+) {
   /**
-   * The original Convex failure or error data, retained for diagnosis.
+   * Marks this value as an invalid cursor error for runtime guards.
    *
-   * @category Errors
+   * @category Type IDs
    */
-  cause: Schema.Defect(),
-}) {}
+  readonly [InvalidCursorTypeId] = InvalidCursorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidCursor`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/core` or another
+   * realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidCursor {
+    return Predicate.hasProperty(u, InvalidCursorTypeId);
+  }
+}
 
 interface InvalidCursorData {
   readonly isConvexSystemError: true;

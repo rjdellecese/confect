@@ -507,6 +507,8 @@ export const getById =
       Effect.andThen(Document.decode(table)),
     );
 
+const GetByIdFailureTypeId = "~@confect/server/QueryInitializer/GetByIdFailure";
+
 /**
  * Typed failure from `get(id)` or the initial read in `patch` when the selected
  * table contains no document with that ID. Validating the ID's format does not
@@ -514,23 +516,44 @@ export const getById =
  *
  * @category Errors
  */
-export class GetByIdFailure extends Schema.TaggedError<
-  GetByIdFailure,
-  { readonly brand: unique symbol }
->()("GetByIdFailure", {
+export class GetByIdFailure extends Schema.TaggedError<GetByIdFailure>()(
+  "GetByIdFailure",
+  {
+    /**
+     * The requested document ID.
+     *
+     * @category Getters
+     */
+    id: Schema.String,
+    /**
+     * The selected table's name.
+     *
+     * @category Getters
+     */
+    tableName: Schema.String,
+  },
+) {
   /**
-   * The requested document ID.
+   * Marks this value as a failed ID lookup for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  id: Schema.String,
+  readonly [GetByIdFailureTypeId] = GetByIdFailureTypeId;
+
   /**
-   * The selected table's name.
+   * Returns `true` when the value is a `GetByIdFailure`.
    *
-   * @category Getters
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
    */
-  tableName: Schema.String,
-}) {
+  static is(u: unknown): u is GetByIdFailure {
+    return Predicate.hasProperty(u, GetByIdFailureTypeId);
+  }
+
   /**
    * Returns a message identifying the table and missing document ID.
    *
@@ -545,6 +568,9 @@ export class GetByIdFailure extends Schema.TaggedError<
   }
 }
 
+const GetByIndexFailureTypeId =
+  "~@confect/server/QueryInitializer/GetByIndexFailure";
+
 /**
  * Typed failure from `get(indexName, ...indexFieldValues)` when no document
  * matches the indexed values. If several documents match, the native uniqueness
@@ -552,29 +578,50 @@ export class GetByIdFailure extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class GetByIndexFailure extends Schema.TaggedError<
-  GetByIndexFailure,
-  { readonly brand: unique symbol }
->()("GetByIndexFailure", {
+export class GetByIndexFailure extends Schema.TaggedError<GetByIndexFailure>()(
+  "GetByIndexFailure",
+  {
+    /**
+     * The selected table's name.
+     *
+     * @category Getters
+     */
+    tableName: Schema.String,
+    /**
+     * The standard index used for lookup.
+     *
+     * @category Getters
+     */
+    indexName: Schema.String,
+    /**
+     * Requested values in index-field order, before any document decoding.
+     *
+     * @category Getters
+     */
+    indexFieldValues: Schema.Array(Schema.Unknown),
+  },
+) {
   /**
-   * The selected table's name.
+   * Marks this value as a failed index lookup for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  tableName: Schema.String,
+  readonly [GetByIndexFailureTypeId] = GetByIndexFailureTypeId;
+
   /**
-   * The standard index used for lookup.
+   * Returns `true` when the value is a `GetByIndexFailure`.
    *
-   * @category Getters
-   */
-  indexName: Schema.String,
-  /**
-   * Requested values in index-field order, before any document decoding.
+   * **When to use**
    *
-   * @category Getters
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
    */
-  indexFieldValues: Schema.Array(Schema.Unknown),
-}) {
+  static is(u: unknown): u is GetByIndexFailure {
+    return Predicate.hasProperty(u, GetByIndexFailureTypeId);
+  }
+
   /**
    * Returns a message identifying the table, index, and values that had no
    * match.

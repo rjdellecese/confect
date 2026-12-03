@@ -5,6 +5,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
+
+const HttpClientErrorTypeId = "~@confect/js/HttpClient/HttpClientError";
 
 /**
  * An HTTP request failure that could not be decoded as one of the ref's
@@ -19,17 +22,38 @@ import * as Schema from "effect/Schema";
  *
  * @category Errors
  */
-export class HttpClientError extends Schema.TaggedError<
-  HttpClientError,
-  { readonly brand: unique symbol }
->()("HttpClientError", {
+export class HttpClientError extends Schema.TaggedError<HttpClientError>()(
+  "HttpClientError",
+  {
+    /**
+     * The original rejected value, including undeclared Convex errors.
+     *
+     * @category Errors
+     */
+    cause: Schema.Unknown,
+  },
+) {
   /**
-   * The original rejected value, including undeclared Convex errors.
+   * Marks this value as an HTTP client error for runtime guards.
    *
-   * @category Errors
+   * @category Type IDs
    */
-  cause: Schema.Unknown,
-}) {}
+  readonly [HttpClientErrorTypeId] = HttpClientErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `HttpClientError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/js` or another
+   * realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is HttpClientError {
+    return Predicate.hasProperty(u, HttpClientErrorTypeId);
+  }
+}
 
 const runQuery = Effect.fn("HttpClient.query")(
   <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> => effect,
