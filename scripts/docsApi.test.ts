@@ -1,10 +1,13 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
-import * as BunServices from "@effect/platform-bun/BunServices";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { afterAll, assert, beforeAll, expect, test } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
+import * as ChildProcess from "effect/process/ChildProcess";
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Option from "effect/Option";
 import docsConfig from "../apps/docs/docs.json";
 import { Application, Converter } from "typedoc";
@@ -19,13 +22,31 @@ import {
 } from "./docsApiTheme";
 
 const fs = Effect.runSync(
-  FileSystem.FileSystem.pipe(Effect.provide(BunServices.layer)),
+  FileSystem.FileSystem.pipe(Effect.provide(NodeServices.layer)),
 );
 const { resolve } = Effect.runSync(
-  Path.Path.pipe(Effect.provide(BunServices.layer)),
+  Path.Path.pipe(Effect.provide(NodeServices.layer)),
 );
-const root = resolve(import.meta.dir, "..");
+const root = resolve(import.meta.dirname, "..");
+const run = Effect.fnUntraced(function* (
+  program: string,
+  args: ReadonlyArray<string>,
+) {
+  const spawner = yield* ChildProcessSpawner;
+  const handle = yield* spawner.spawn(
+    ChildProcess.make(program, args, { cwd: root, stdin: "ignore" }),
+  );
+  return yield* Effect.all(
+    {
+      exitCode: handle.exitCode,
+      stdout: handle.stdout.pipe(Stream.decodeText(), Stream.mkString),
+      stderr: handle.stderr.pipe(Stream.decodeText(), Stream.mkString),
+    },
+    { concurrency: "unbounded" },
+  );
+}, Effect.scoped);
 let directory: string;
+let revision: string;
 const pages = new Map<string, string>();
 
 beforeAll(
@@ -33,22 +54,18 @@ beforeAll(
     Effect.runPromise(
       Effect.gen(function* () {
         directory = yield* fs.makeTempDirectory({ prefix: "confect-api-" });
-        for (const run of ["first", "second"]) {
-          const result = Bun.spawnSync(
-            [
-              "bun",
-              "scripts/docsApi.ts",
-              "--check",
-              "--out",
-              `${directory}/${run}`,
-            ],
-            { cwd: root },
-          );
-          expect(
-            result.exitCode,
-            result.stdout.toString() + result.stderr.toString(),
-          ).toBe(0);
+        for (const pass of ["first", "second"]) {
+          const result = yield* run("bun", [
+            "scripts/docsApi.ts",
+            "--check",
+            "--out",
+            `${directory}/${pass}`,
+          ]);
+          assert.strictEqual(result.exitCode, 0, result.stdout + result.stderr);
         }
+        const head = yield* run("git", ["rev-parse", "HEAD"]);
+        assert.strictEqual(head.exitCode, 0, head.stderr);
+        revision = Str.trim(head.stdout);
         const files = yield* fs.readDirectory(`${directory}/first`, {
           recursive: true,
         });
@@ -57,7 +74,7 @@ beforeAll(
           const second = yield* fs.readFileString(
             `${directory}/second/${file}`,
           );
-          expect(first, file).toBe(second);
+          assert.strictEqual(first, second, file);
           pages.set(file, first);
         }
         const firstConfig = yield* fs.readFileString(
@@ -67,9 +84,9 @@ beforeAll(
           `${directory}/second/docs.json`,
         );
         expect(firstConfig).toBe(secondConfig);
-      }),
+      }).pipe(Effect.provide(NodeServices.layer)),
     ),
-  90000,
+  90_000,
 );
 
 afterAll(() =>
@@ -82,7 +99,7 @@ test("keeps semantic groups and members in the outline without boilerplate label
       fromMarkdown(page).children,
       (node) => node.type === "heading" && node.depth > 3,
     );
-    expect(detailHeadings, path).toEqual([]);
+    assert.deepStrictEqual(detailHeadings, [], path);
   }
   const functions = pages.get("api/reference/core/FunctionSpec.mdx") ?? "";
   expect(
@@ -92,7 +109,7 @@ test("keeps semantic groups and members in the outline without boilerplate label
   expect(functions).toContain("**Returns**");
   expect(functions).toContain("**Throws**");
   expect(functions).toContain("## Combinators");
-  expect(functions).toContain("### functionSpec.middleware()");
+  expect(functions).toContain("### FunctionSpec.middleware()");
   expect(functions).toContain("**Middleware**");
   expect(functions).toContain("**middlewareAttachments**");
   expect(functions).not.toMatch(
@@ -157,21 +174,27 @@ test("formats detail labels without rewriting fenced examples, tables, or anchor
 test("renders each titled source example once in its module, as a single TypeScript fence", () =>
   Effect.runPromise(
     Effect.gen(function* () {
-      const expected: { path: string; title: string; block: string }[] = [];
+      const expected: Array<{ path: string; title: string; block: string }> =
+        [];
       for (const [path, page] of pages) {
-        expect(page, path).not.toMatch(
+        assert.notMatch(
+          page,
           /^#{1,6} (?:Example|When to use|Details|Gotchas)\b/m,
+          path,
         );
         const module = /^api\/reference\/(\w+)\/(\w+)\.mdx$/.exec(path);
-        if (module === null) continue;
+        if (module === null) {
+          continue;
+        }
         const source = yield* fs.readFileString(
           resolve(root, "packages", module[1], "src", module[2] + ".ts"),
         );
-        const prose = Str.replace(/^\s*\* ?/gm, "")(source);
+        const prose = Str.replaceAll(/^\s*\* ?/gm, "")(source);
         for (const [, title, block] of Str.matchAll(
           /^\*\*Example\*\* (\([^\n]+\))\n\n(```ts\n[\s\S]*?\n```)/gm,
-        )(prose))
+        )(prose)) {
           expected.push({ path, title: `**Example** ${title}`, block });
+        }
       }
       expect(expected.length).toBeGreaterThanOrEqual(22);
       const file = resolve(directory, "source-examples.mdx");
@@ -182,46 +205,42 @@ test("renders each titled source example once in its module, as a single TypeScr
           "\n\n",
         ),
       );
-      const formatted = Bun.spawnSync(["pnpm", "oxfmt", "--write", file], {
-        cwd: root,
-      });
-      expect(formatted.exitCode, formatted.stderr.toString()).toBe(0);
+      const formatted = yield* run("pnpm", ["oxfmt", "--write", file]);
+      assert.strictEqual(formatted.exitCode, 0, formatted.stderr);
       const markdown = yield* fs.readFileString(file);
       const blocks = fromMarkdown(markdown).children;
       expect(blocks).toHaveLength(expected.length);
       for (const [i, { path, title }] of expected.entries()) {
         const page = pages.get(path) ?? "";
         const sections = Str.split(title)(page);
-        expect(sections, `${path}: ${title}`).toHaveLength(2);
+        assert.lengthOf(sections, 2, `${path}: ${title}`);
         const [example, next] = fromMarkdown(sections[1]).children;
-        expect(example, title).toMatchObject({
-          type: "code",
-          lang: "ts",
-          meta: null,
-        });
+        assert.deepInclude(
+          example,
+          { type: "code", lang: "ts", meta: null },
+          title,
+        );
         expect(blocks[i].type).toBe("code");
-        if (example.type === "code" && blocks[i].type === "code")
-          expect(example.value, title).toBe(blocks[i].value);
-        expect(next?.type, title).not.toBe("code");
+        if (example.type === "code" && blocks[i].type === "code") {
+          assert.strictEqual(example.value, blocks[i].value, title);
+        }
+        assert.notStrictEqual(next?.type, "code", title);
       }
-    }),
+    }).pipe(Effect.provide(NodeServices.layer)),
   ));
 
-test("indexes middleware on the returned spec without changing the Builder contract", () => {
+test("indexes middleware once under Combinators and links it from Confect constructors", () => {
   const functions = pages.get("api/reference/core/FunctionSpec.mdx") ?? "";
   const combinators = Str.split("## Constructors")(functions)[0];
   expect(combinators).toMatch(
-    /## Combinators[\s\S]*<span id="api-middleware"><\/span>\n\n### functionSpec\.middleware\(\)/,
+    /## Combinators[\s\S]*<span id="api-middleware"><\/span>\n\n### FunctionSpec\.middleware\(\)/,
   );
   expect(Array.fromIterable(Str.matchAll(/^### /gm)(combinators))).toHaveLength(
     1,
   );
   expect(functions).not.toMatch(/^### Builder\b/m);
   expect(combinators).toContain(
-    "function spec returned by a Confect constructor",
-  );
-  expect(combinators).toContain(
-    "middleware<MiddlewareSpec_>(middlewareSpec, ...options): Builder<",
+    "middleware<MiddlewareSpec_>(middlewareSpec, ...options): FunctionSpec<",
   );
   expect(combinators).toMatch(
     /Defined in: \[packages\/core\/src\/FunctionSpec\.ts:\d+\]/,
@@ -229,16 +248,11 @@ test("indexes middleware on the returned spec without changing the Builder contr
   expect(combinators).toContain("The required attachment value");
   expect(combinators).toContain("**Returns**");
   expect(combinators).toContain("**Throws**");
-  expect(functions).toContain("[`Builder`](#functionspec-middleware)");
-  for (const id of [
-    "builder",
-    "builder-middleware",
-    "api-builder",
-    "api-type-parameter-name_",
-  ])
-    expect(combinators).toContain(`<span id="${id}"></span>`);
+  expect(functions).toContain(
+    "See [FunctionSpec.middleware](#api-middleware).",
+  );
   expect(functions).toMatch(
-    /id="api-middlewareattachments"><\/span>\s*<span id="api-middlewareattachments-1"><\/span>\s*\*\*middlewareAttachments\*\*/,
+    /id="api-middlewareattachments"><\/span>\s*\*\*middlewareAttachments\*\*/,
   );
   expect(pages.get("api/reference/server/FunctionImpl.mdx")).toMatch(
     /^### Builder$/m,
@@ -255,30 +269,30 @@ test("indexes middleware on the returned spec without changing the Builder contr
   )[0];
   const sections = Array.drop(Str.split(/^### /m)(constructors), 1);
   expect(sections).toHaveLength(18);
+  const methodLink =
+    "[.middleware()](/api/reference/core/FunctionSpec#api-middleware)";
   for (const section of sections) {
     const name = Str.split("\n")(section)[0];
-    const adapter = Str.startsWith("convex")(name);
-    const methodLink = "[.middleware()](#functionspec-middleware)";
-    expect(
-      Array.fromIterable(
-        Str.matchAll(/\[`Builder`\]\(#functionspec-middleware\)/g)(section),
-      ),
-      name,
-    ).toHaveLength(adapter ? 1 : 2);
-    if (adapter) {
-      expect(section, name).toContain(
-        "A function that takes the local name and returns a builder",
+    if (Str.startsWith("convex")(name)) {
+      assert.include(
+        section,
+        "A function that takes the local name and returns a spec",
+        name,
       );
-      expect(section, name).toMatch(
+      assert.match(
+        section,
         /without\s+Effect\s+codec\s+conversion or Confect middleware/,
+        name,
       );
-      expect(section, name).not.toContain(methodLink);
+      assert.notInclude(section, methodLink, name);
     } else {
-      expect(section, name).toContain(methodLink);
-      expect(section, name).toContain(
+      assert.include(section, methodLink, name);
+      assert.include(
+        section,
         Str.includes("Paginated")(name)
           ? "A query spec whose handler returns a page with cursors"
           : "A function spec. Call",
+        name,
       );
     }
   }
@@ -318,10 +332,11 @@ test("retains source categories and upstream contracts on public reexports", () 
     const page = pages.get(`api/reference/${module}.mdx`);
     expect(page).toContain("## Models");
     expect(page).not.toContain("## Other");
-    for (const name of names)
+    for (const name of names) {
       expect(page).toContain(
         `### ${name}\n\n<Badge color="gray" size="sm">\n  type\n</Badge>`,
       );
+    }
   }
   expect(pages.get("api/reference/server/ExecutionMetadata.mdx")).toContain(
     "Metadata about the deployment this function is running on.",
@@ -433,30 +448,31 @@ test("all generated page links and explicit TypeDoc anchors resolve", () => {
     const anchors = Array.fromIterable(
       Str.matchAll(/<span id="([^"]+)"><\/span>/g)(content),
     );
-    expect(new Set(Array.map(anchors, (match) => match[1])).size, path).toBe(
+    assert.strictEqual(
+      new Set(Array.map(anchors, (match) => match[1])).size,
       anchors.length,
+      path,
     );
     for (const anchor of anchors) {
-      if (
-        path === "api/reference/core/FunctionSpec.mdx" &&
-        (anchor[1] === "builder" || anchor[1] === "builder-middleware")
-      )
-        continue;
-      expect(anchor[1]).toStartWith("api-");
+      expect(anchor[1]).toMatch(/^api-/);
     }
     for (const match of Str.matchAll(/\]\(([^)\s]+)\)/g)(content)) {
       const href = match[1];
-      if (/^(?:https?:|mailto:)/.test(href)) continue;
+      if (/^(?:https?:|mailto:)/.test(href)) {
+        continue;
+      }
       const [file, anchor] = Str.split("#")(href);
-      if (file !== "") expect(file).toStartWith("/api/reference/");
+      assert.isTrue(
+        file === "" || Str.startsWith("/api/reference/")(file),
+        `${path}: ${href}`,
+      );
       const target = file === "" ? path : `${Str.slice(1)(file)}.mdx`;
-      expect(pages.has(target), `${path}: ${href}`).toBe(true);
+      assert.isTrue(pages.has(target), `${path}: ${href}`);
       if (anchor !== undefined) {
-        expect(pages.get(target), `${path}: ${href}`).toContain(
-          target === "api/reference/core/FunctionSpec.mdx" &&
-            anchor === "functionspec-middleware"
-            ? "### functionSpec.middleware()\n"
-            : `<span id="${anchor}"></span>`,
+        assert.include(
+          pages.get(target),
+          `<span id="${anchor}"></span>`,
+          `${path}: ${href}`,
         );
       }
     }
@@ -471,29 +487,31 @@ test("navigation covers every generated module and records exact source provenan
     ),
   );
   expect(navigation).toBeDefined();
-  const paths: string[] = [];
-  type Page = string | { pages: readonly Page[] };
-  const visit = (items: readonly Page[]): void => {
+  const paths: Array<string> = [];
+  type Page = string | { pages: ReadonlyArray<Page> };
+  const visit = (items: ReadonlyArray<Page>): void => {
     for (const item of items) {
-      if (typeof item === "string") paths.push(`${item}.mdx`);
-      else visit(item.pages);
+      if (typeof item === "string") {
+        paths.push(`${item}.mdx`);
+      } else {
+        visit(item.pages);
+      }
     }
   };
-  if (navigation !== undefined) visit(navigation.groups);
+  if (navigation !== undefined) {
+    visit(navigation.groups);
+  }
   expect(Array.map(docsConfig.navigation.tabs, (tab) => tab.tab)).toEqual([
     "Guides",
     "API Reference",
   ]);
   expect(paths).not.toContain("getting-started/introduction.mdx");
   for (const path of pages.keys()) {
-    if (path === "api/reference/index.mdx") continue;
+    if (path === "api/reference/index.mdx") {
+      continue;
+    }
     expect(paths).toContain(path);
   }
-  const revision = Str.trim(
-    Bun.spawnSync(["git", "rev-parse", "HEAD"], {
-      cwd: root,
-    }).stdout.toString(),
-  );
   expect(pages.get("api/reference/source.mdx")).toContain(revision);
   expect(pages.get("api/reference/source.mdx")).toContain("@confect/core");
 });
@@ -609,7 +627,9 @@ export const hidden = 1;
         );
         const project = yield* Effect.promise(() => app.convert());
         expect(project).toBeDefined();
-        if (project === undefined) return;
+        if (project === undefined) {
+          return;
+        }
         yield* Effect.promise(() => app.generateOutputs(project));
         const page = yield* fs.readFileString(
           `${fixture}/output/categories/index.mdx`,
@@ -651,5 +671,5 @@ export const hidden = 1;
         expect(page).not.toMatch(/^## (Interfaces|Variables|Functions)$/m);
       }),
     ),
-  30000,
+  30_000,
 );

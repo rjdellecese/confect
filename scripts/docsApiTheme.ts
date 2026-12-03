@@ -1,27 +1,16 @@
-import {
+import { Comment, ReflectionKind } from "typedoc";
+import type {
+  Reflection,
+  RouterTarget,
+  TypeDocOptions,
+  ProjectReflection,
+  Context,
+  ContainerReflection,
+  SomeType,
   DeclarationReflection,
-  Comment,
-  ReferenceType,
-  ReferenceReflection,
-  IntersectionType,
-  UnionType,
-  ConditionalType,
-  ReflectionKind,
-  ReflectionType,
-  type Reflection,
-  type RouterTarget,
-  type TypeDocOptions,
-  type ProjectReflection,
-  type Context,
-  type ContainerReflection,
-  type SomeType,
 } from "typedoc";
-import {
-  MarkdownTheme,
-  ModuleRouter,
-  type MarkdownPageEvent,
-  type PluginOptions,
-} from "typedoc-plugin-markdown";
+import { MarkdownTheme, ModuleRouter } from "typedoc-plugin-markdown";
+import type { MarkdownPageEvent, PluginOptions } from "typedoc-plugin-markdown";
 import * as Array from "effect/Array";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
@@ -36,18 +25,20 @@ const isCallable = (
   type: SomeType | undefined,
   seen = new Set<SomeType>(),
 ): boolean => {
-  if (type === undefined || seen.has(type)) return false;
+  if (type === undefined || seen.has(type)) {
+    return false;
+  }
   seen.add(type);
-  if (type instanceof ReflectionType)
+  if (type.type === "reflection") {
     return (type.declaration.signatures?.length ?? 0) > 0;
-  if (type instanceof IntersectionType || type instanceof UnionType)
+  }
+  if (type.type === "intersection" || type.type === "union") {
     return Array.some(type.types, (member) => isCallable(member, seen));
-  if (type instanceof ConditionalType)
+  }
+  if (type.type === "conditional") {
     return isCallable(type.trueType, seen) || isCallable(type.falseType, seen);
-  if (
-    type instanceof ReferenceType &&
-    type.reflection instanceof DeclarationReflection
-  ) {
+  }
+  if (type.type === "reference" && type.reflection?.isDeclaration() === true) {
     return (
       (type.reflection.signatures?.length ?? 0) > 0 ||
       isCallable(type.reflection.type, seen)
@@ -57,9 +48,11 @@ const isCallable = (
 };
 
 const declarationKind = (model: DeclarationReflection): string => {
-  if (model instanceof ReferenceReflection) {
+  if (model.isReference()) {
     const target = model.getTargetReflectionDeep();
-    if (target instanceof DeclarationReflection) return declarationKind(target);
+    if (target?.isDeclaration()) {
+      return declarationKind(target);
+    }
   }
   return model.kindOf(ReflectionKind.Interface | ReflectionKind.TypeAlias)
     ? "type"
@@ -87,27 +80,30 @@ const serviceContract = (
   model: DeclarationReflection,
 ): DeclarationReflection | undefined => {
   const type =
-    model.type instanceof ReferenceType && model.type.name === "Service"
+    model.type?.type === "reference" && model.type.name === "Service"
       ? model.type
       : Option.getOrUndefined(
           Array.findFirst(
             model.extendedTypes ?? [],
             (base) =>
-              base instanceof ReferenceType &&
+              base.type === "reference" &&
               base.name === "Shape" &&
               base.package === "effect",
           ),
         );
-  if (!(type instanceof ReferenceType) || type.package !== "effect")
+  if (type?.type !== "reference" || type.package !== "effect") {
     return undefined;
+  }
   const service = type.typeArguments?.[1];
-  return service instanceof ReflectionType ? service.declaration : undefined;
+  return service?.type === "reflection" ? service.declaration : undefined;
 };
 
 export const formatDeclarationDetails = (markdown: string): string => {
   let rendered = markdown;
   for (const node of Array.reverse(fromMarkdown(markdown).children)) {
-    if (node.type !== "heading" || node.depth < 4) continue;
+    if (node.type !== "heading" || node.depth < 4) {
+      continue;
+    }
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     const contentStart = node.children[0]?.position?.start.offset;
@@ -118,8 +114,9 @@ export const formatDeclarationDetails = (markdown: string): string => {
       end === undefined ||
       contentStart === undefined ||
       contentEnd === undefined
-    )
+    ) {
       continue;
+    }
     const title = Str.slice(contentStart, contentEnd)(markdown);
     rendered = `${Str.slice(0, start)(rendered)}**${title}**${Str.slice(end)(rendered)}`;
   }
@@ -143,14 +140,16 @@ export const preserveReexportCategories = (
     reflection.parent?.kindOf(
       ReflectionKind.Module | ReflectionKind.Namespace,
     ) !== true
-  )
+  ) {
     return;
+  }
   const owner = context.getSymbolFromReflection(reflection.parent);
   if (
     owner === undefined ||
     context.converter.isExternal(owner, context.checker)
-  )
+  ) {
     return;
+  }
   const exported = Option.getOrUndefined(
     Array.findFirst(
       context.checker.getExportsOfModule(owner),
@@ -160,12 +159,15 @@ export const preserveReexportCategories = (
   if (
     exported === undefined ||
     context.resolveAliasedSymbol(exported) === exported
-  )
+  ) {
     return;
+  }
   const category = context
     .getComment(exported, ReflectionKind.Reference)
     ?.getTag("@category");
-  if (category === undefined) return;
+  if (category === undefined) {
+    return;
+  }
   reflection.comment ??= new Comment();
   reflection.comment.blockTags.push(category.clone());
 };
@@ -173,13 +175,13 @@ export const preserveReexportCategories = (
 export const normalizeCategories = (project: ProjectReflection): void => {
   for (const reflection of Record.values(project.reflections)) {
     if (
-      reflection instanceof ReferenceReflection &&
+      reflection.isReference() &&
       reflection.comment?.getTag("@category") === undefined
     ) {
       const target = reflection.getTargetReflectionDeep();
       const tag =
         target.comment?.getTag("@category") ??
-        (target instanceof DeclarationReflection
+        (target?.isDeclaration()
           ? target.signatures?.[0]?.comment?.getTag("@category")
           : undefined);
       if (tag !== undefined) {
@@ -207,13 +209,14 @@ export class MintlifyRouter extends ModuleRouter {
     if (
       reflection.kindOf(ReflectionKind.Namespace) &&
       reflection.parent?.kindOf(ReflectionKind.Namespace) === true
-    )
+    ) {
       return undefined;
+    }
     return super.getPageKind(reflection);
   }
 
   override getIdealBaseName(reflection: Reflection): string {
-    const names: string[] = [];
+    const names: Array<string> = [];
     for (
       let current: Reflection | undefined = reflection;
       current?.parent;
@@ -221,7 +224,9 @@ export class MintlifyRouter extends ModuleRouter {
     ) {
       names.unshift(current.name);
     }
-    if (reflection.kindOf(ReflectionKind.Module)) names.push("index");
+    if (reflection.kindOf(ReflectionKind.Module)) {
+      names.push("index");
+    }
     return names.length > 0 ? Array.join(names, "/") : "index";
   }
 }
@@ -230,18 +235,8 @@ export class MintlifyTheme extends MarkdownTheme {
   override getRenderContext(page: MarkdownPageEvent<Reflection>) {
     const context = super.getRenderContext(page);
     const urlTo = context.urlTo.bind(context);
-    const builder =
-      page.model instanceof DeclarationReflection &&
-      page.model.getFullName() === "core.FunctionSpec"
-        ? page.model.getChildOrTypePropertyByName(["Builder"])
-        : undefined;
-    const middleware = builder?.getChildOrTypePropertyByName(["middleware"]);
     context.urlTo = (reflection) =>
-      middleware !== undefined &&
-      (reflection === middleware || reflection === builder)
-        ? "#functionspec-middleware"
-        : Str.replace(/\.mdx(?=#|$)/, "")(urlTo(reflection));
-    const inheritedAnchors = new Map<Reflection, string>();
+      Str.replace(/\.mdx(?=#|$)/, "")(urlTo(reflection));
     const entries = new Map<
       DeclarationReflection,
       { name: string; category: string; anchor: string }
@@ -251,14 +246,15 @@ export class MintlifyTheme extends MarkdownTheme {
       name: string,
       owner: ContainerReflection,
     ): void => {
-      if (entries.has(model) || context.router.hasOwnDocument(model)) return;
-      const target =
-        model instanceof ReferenceReflection
-          ? model.getTargetReflectionDeep()
-          : undefined;
+      if (entries.has(model) || context.router.hasOwnDocument(model)) {
+        return;
+      }
+      const target = model.isReference()
+        ? model.getTargetReflectionDeep()
+        : undefined;
       const category =
         categoryOf(owner, model) ??
-        (target?.parent instanceof DeclarationReflection
+        (target?.parent?.isDeclaration() === true
           ? categoryOf(target.parent, target)
           : undefined) ??
         "Other";
@@ -273,67 +269,63 @@ export class MintlifyTheme extends MarkdownTheme {
           `api-${context.router.getSlugger(page.model).slug(`operation.${name}`)}`,
       });
       if (model.kindOf(ReflectionKind.Namespace)) {
-        for (const child of model.children ?? [])
+        for (const child of model.children ?? []) {
           addEntry(child, `${name}.${child.name}`, model);
+        }
         return;
       }
       const containers = [model];
       const service = serviceContract(model);
-      if (service !== undefined) containers.push(service);
-      for (const type of model.type instanceof IntersectionType
+      if (service !== undefined) {
+        containers.push(service);
+      }
+      for (const type of model.type?.type === "intersection"
         ? model.type.types
         : [model.type]) {
         if (
-          type instanceof ReflectionType &&
+          type?.type === "reflection" &&
           type.declaration.children !== undefined
-        )
+        ) {
           containers.push(type.declaration);
+        }
       }
       for (const container of containers) {
         for (const child of container.children ?? []) {
           if (
             child.inheritedFrom === undefined &&
             declarationKind(child) === "function"
-          )
+          ) {
             addEntry(child, `${name}.${child.name}`, container);
+          }
         }
       }
     };
     if (
-      page.model instanceof DeclarationReflection &&
+      page.model.isDeclaration() &&
       page.model.kindOf(ReflectionKind.Module | ReflectionKind.Namespace)
     ) {
       for (const child of page.model.children ?? []) {
-        if (child === builder && middleware !== undefined) {
-          addEntry(middleware, "functionSpec.middleware", child);
-          for (const property of child.children ?? []) {
-            const original = property.inheritedFrom?.reflection;
-            const anchor = context.router.getAnchor(property);
-            if (original !== undefined && anchor !== undefined)
-              inheritedAnchors.set(original, anchor);
-          }
-          continue;
-        }
         addEntry(child, child.name, page.model);
       }
     }
     let currentEntry: DeclarationReflection | undefined;
     const body = context.partials.body;
     context.partials.body = (model, options) => {
-      if (model !== page.model || entries.size === 0)
+      if (model !== page.model || entries.size === 0) {
         return body(model, options);
-      const groups = new Map<string, DeclarationReflection[]>();
+      }
+      const groups = new Map<string, Array<DeclarationReflection>>();
       for (const [declaration, entry] of entries) {
         const group = groups.get(entry.category) ?? [];
         group.push(declaration);
         groups.set(entry.category, group);
       }
-      const rendered: string[] = [];
+      const rendered: Array<string> = [];
       for (const [category, declarations] of Array.sort(
         Array.fromIterable(groups),
         (
-          a: [string, DeclarationReflection[]],
-          b: [string, DeclarationReflection[]],
+          a: [string, Array<DeclarationReflection>],
+          b: [string, Array<DeclarationReflection>],
         ) => Str.localeCompare(b[0])(a[0]),
       )) {
         rendered.push(`## ${category}`);
@@ -347,8 +339,8 @@ export class MintlifyTheme extends MarkdownTheme {
           currentEntry = declaration;
           rendered.push(
             context.partials.memberContainer(declaration, { headingLevel: 3 }),
+            "---",
           );
-          rendered.push("---");
         }
       }
       currentEntry = undefined;
@@ -357,23 +349,10 @@ export class MintlifyTheme extends MarkdownTheme {
     const memberContainer = context.partials.memberContainer;
     context.partials.memberContainer = (model, options) => {
       const entry = entries.get(model);
-      if (entry !== undefined && currentEntry !== model)
+      if (entry !== undefined && currentEntry !== model) {
         return `See [${entry.name}](#${entry.anchor}).`;
-      const rendered = memberContainer(model, options);
-      if (model === middleware && builder !== undefined) {
-        const anchors = ["builder", "builder-middleware"];
-        for (const reflection of [builder, ...(builder.typeParameters ?? [])]) {
-          const anchor = context.router.getAnchor(reflection);
-          if (anchor !== undefined) anchors.push(anchor);
-        }
-        return `${Array.join(
-          Array.map(anchors, (anchor) => `<span id="${anchor}"></span>`),
-          "\n",
-        )}\n\n${rendered}`;
       }
-      const inheritedAnchor = inheritedAnchors.get(model);
-      if (inheritedAnchor !== undefined)
-        return `<span id="${inheritedAnchor}"></span>\n\n${rendered}`;
+      const rendered = memberContainer(model, options);
       return entry !== undefined && !context.router.hasUrl(model)
         ? `<a id="${entry.anchor}"></a>\n\n${rendered}`
         : rendered;
@@ -385,13 +364,13 @@ export class MintlifyTheme extends MarkdownTheme {
             headingLevel: options.headingLevel + 1,
           })
         : member(model, options);
-      if (model === middleware)
-        rendered = `Here, \`functionSpec\` is the function spec returned by a Confect constructor such as \`publicQuery\`. Its type is \`Builder<…>\`. Specs that wrap plain Convex functions cannot attach middleware.\n\n${rendered}`;
       if (currentEntry === model) {
         rendered = `<Badge color="gray" size="sm">${declarationKind(model)}</Badge>\n\n${rendered}`;
       }
       const service = serviceContract(model);
-      if (service === undefined) return rendered;
+      if (service === undefined) {
+        return rendered;
+      }
       const headingLevel = options.headingLevel + 1;
       return `${rendered}\n\n${Str.repeat(headingLevel)("#")} Service operations\n\n${context.partials.typeDeclarationContainer(model, service, { headingLevel })}`;
     };
@@ -403,7 +382,7 @@ export class MintlifyTheme extends MarkdownTheme {
           ? `${Str.slice(0, entry.name.length - model.name.length)(entry.name)}${memberTitle(model)}`
           : memberTitle(model);
       const parent = model.parent;
-      return parent instanceof DeclarationReflection &&
+      return parent?.isDeclaration() === true &&
         parent.kindOf(ReflectionKind.Module | ReflectionKind.Namespace) &&
         Array.filter(
           parent.children ?? [],
@@ -419,14 +398,14 @@ export class MintlifyTheme extends MarkdownTheme {
           part.kind === "text"
             ? {
                 ...part,
-                text: Str.replace(
-                  /</g,
+                text: Str.replaceAll(
+                  "<",
                   "&lt;",
                 )(
-                  Str.replace(
-                    /\{/g,
+                  Str.replaceAll(
+                    "{",
                     "&#123;",
-                  )(Str.replace(/\}/g, "&#125;")(part.text)),
+                  )(Str.replaceAll("}", "&#125;")(part.text)),
                 ),
               }
             : part,
@@ -436,12 +415,12 @@ export class MintlifyTheme extends MarkdownTheme {
   }
 
   override render(page: MarkdownPageEvent): string {
-    const body = Str.replace(
+    const body = Str.replaceAll(
       /<a id="([^"]+)"><\/a>/g,
       '<span id="$1"></span>',
     )(formatDeclarationDetails(super.render(page)));
     const model = page.model;
-    const names: string[] = [];
+    const names: Array<string> = [];
     for (
       let current: RouterTarget = model;
       current?.parent;
@@ -454,10 +433,10 @@ export class MintlifyTheme extends MarkdownTheme {
         ? `@confect/${Array.join(Array.take(names, 2), "/")}`
         : undefined;
     const title =
-      model instanceof DeclarationReflection
-        ? model.kindOf(ReflectionKind.Module)
-          ? (importPath ?? model.name)
-          : model.name
+      page.isReflectionEvent() && page.model.isDeclaration()
+        ? page.model.kindOf(ReflectionKind.Module)
+          ? (importPath ?? page.model.name)
+          : page.model.name
         : "Package reference";
     const introduction =
       importPath !== undefined ? `Import path: \`${importPath}\`.\n\n` : "";

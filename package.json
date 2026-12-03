@@ -53,7 +53,7 @@
     "dev:docs": "pnpm --filter docs dev",
     "dev:example": "pnpm --filter example dev",
     "docs:api": "bun run scripts/docsApi.ts",
-    "docs:api:check": "bun run scripts/docsApi.ts --check && bun test scripts/docsApi.test.ts",
+    "docs:api:check": "bun run scripts/docsApi.ts --check && vitest run --project scripts docsApi.test.ts",
     "docs:stream-diagrams": "bun run scripts/streamDiagrams.ts",
     "format": "bun run scripts/syncSkillIgnore.ts && bun run scripts/streamDiagrams.ts && vp fmt && syncpack format",
     "format:check": "bun run scripts/syncSkillIgnore.ts --check && bun run scripts/streamDiagrams.ts --check && vp fmt --check && syncpack format --check",

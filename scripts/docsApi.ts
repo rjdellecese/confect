@@ -7,13 +7,8 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Str from "effect/String";
 import * as Record from "effect/Record";
-import {
-  Application,
-  Converter,
-  DeclarationReflection,
-  ReflectionKind,
-  type TypeDocOptions,
-} from "typedoc";
+import { Application, Converter, ReflectionKind } from "typedoc";
+import type { TypeDocOptions } from "typedoc";
 import type { PluginOptions } from "typedoc-plugin-markdown";
 import {
   MintlifyRouter,
@@ -38,7 +33,9 @@ const output = resolve(
 );
 const check = process.argv.includes("--check");
 const git = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root });
-if (git.exitCode !== 0) process.exit(git.exitCode);
+if (git.exitCode !== 0) {
+  process.exit(git.exitCode);
+}
 const revision = Str.trim(git.stdout.toString());
 const packages = ["core", "foldkit", "js", "react", "server", "test"];
 const rendered = await Effect.runPromise(
@@ -88,7 +85,7 @@ try {
       normalizeCategories(project);
       for (const reflection of Record.values(project.reflections)) {
         if (
-          reflection instanceof DeclarationReflection &&
+          reflection.isDeclaration() &&
           reflection.inheritedFrom !== undefined &&
           !reflection.kindOf(ReflectionKind.Constructor) &&
           reflection.sources !== undefined &&
@@ -104,14 +101,21 @@ try {
     -50,
   );
   const project = await app.convert();
-  if (project === undefined) process.exit(1);
-  for (const child of project.children ?? [])
+  if (project === undefined) {
+    process.exit(1);
+  }
+  for (const child of project.children ?? []) {
     child.name = Str.replace(/\/src$/, "")(child.name);
+  }
   app.validate(project);
-  if (app.logger.hasErrors()) process.exit(1);
+  if (app.logger.hasErrors()) {
+    process.exit(1);
+  }
   await Effect.runPromise(fs.makeDirectory(rendered, { recursive: true }));
   await app.generateOutputs(project);
-  if (app.logger.hasErrors()) process.exit(1);
+  if (app.logger.hasErrors()) {
+    process.exit(1);
+  }
 
   const packagePages = await Effect.runPromise(
     Effect.forEach(
@@ -209,7 +213,9 @@ try {
     ],
     { cwd: root, stdout: "inherit", stderr: "inherit" },
   );
-  if (format.exitCode !== 0) process.exit(format.exitCode);
+  if (format.exitCode !== 0) {
+    process.exit(format.exitCode);
+  }
   await Effect.runPromise(
     fs.makeDirectory(`${output}/api`, { recursive: true }),
   );
