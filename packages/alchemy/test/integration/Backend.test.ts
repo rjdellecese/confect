@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as CodeStack from "../fixtures/CodeStack.js";
 import { stackFixture, failureOf } from "./StackFixture.js";
 
 const name = "gentle-heron-7";
@@ -259,5 +260,58 @@ it.effect(
         expect(diagnostic).toContain("51");
         expect(diagnostic).not.toContain(rawKey);
       }
+    }),
+);
+
+it.effect(
+  "keeps each backend's push in its own namespace, runs its workspace's Confect codegen first, and registers an explicitly empty environment",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* CodeStack.workspace;
+      const second = yield* CodeStack.workspace;
+      const target = CodeStack.hostedTarget();
+      const runs: Array<ReadonlyArray<unknown>> = [];
+      const fixture = stackFixture({
+        client: target.fake.layer,
+        run: (command) =>
+          Effect.sync(() => {
+            runs.push([command.options.cwd, ...command.args.slice(0, 2)]);
+            return 0;
+          }),
+      });
+      const backends = Effect.gen(function* () {
+        const one = yield* Confect.Backend("First", {
+          deployment: target.deployment,
+          deployKey: target.deployKey,
+          cwd: first.cwd,
+        });
+        const two = yield* Confect.Backend("Second", {
+          deployment: target.deployment,
+          deployKey: target.deployKey,
+          cwd: second.cwd,
+          env: {},
+        });
+        expect(one.environment).toBeUndefined();
+        return [one.name, one.url, two.name, two.url];
+      });
+      const plan = yield* fixture.plan(backends);
+      expect(new Set(Rec.keys(plan.resources))).toEqual(
+        new Set(["First/Code", "Second/Code", "Second/Environment"]),
+      );
+      const outputs = yield* fixture.deploy(backends);
+      expect(outputs).toEqual([
+        target.deployment.name,
+        target.deployment.url,
+        target.deployment.name,
+        target.deployment.url,
+      ]);
+      for (const workspace of [first, second]) {
+        expect(Array.filter(runs, ([dir]) => dir === workspace.cwd)).toEqual([
+          [workspace.cwd, workspace.scripts.confect, "codegen"],
+          [workspace.cwd, workspace.scripts.convex, "deploy"],
+        ]);
+      }
+      expect(runs).toHaveLength(4);
+      expect(target.fake.calls).not.toContain("updateEnvironmentVariables");
     }),
 );

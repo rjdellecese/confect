@@ -15,6 +15,7 @@ import { Stack } from "alchemy/Stack";
 import { inMemoryState } from "alchemy/State";
 import type { ResourceState } from "alchemy/State";
 import * as Array from "effect/Array";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -162,4 +163,29 @@ it.effect(
       );
       expect(registered).toHaveProperty("reconcile");
     }),
+);
+
+it.effect("registers every resource without management credentials", () =>
+  Effect.gen(function* () {
+    const available = yield* Layer.build(
+      Providers.providers().pipe(
+        Layer.provide(NodeServices.layer),
+        Layer.provide(FetchHttpClient.layer),
+        Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+      ),
+    );
+    const collection = yield* Effect.provide(Providers.Providers, available);
+    for (const resource of [
+      Convex.Project,
+      Convex.Deployment,
+      Convex.DeployKey,
+      Convex.Code,
+      Convex.EnvironmentVariable,
+      Convex.BorrowedEnvironmentVariables,
+    ]) {
+      const provider = collection.get(resource.Type);
+      expect(typeof provider?.reconcile).toBe("function");
+      expect(typeof provider?.delete).toBe("function");
+    }
+  }),
 );

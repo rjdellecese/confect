@@ -10,6 +10,8 @@ import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { httpClient } from "./fixtures/Fetch.js";
+import * as ConvexFake from "./fixtures/ConvexFake";
+import { noopSession } from "alchemy/Report";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
@@ -180,3 +182,107 @@ it("keeps, renames, adopts, or creates a project, and refuses a hidden one or an
     hidden,
   );
 });
+
+const at = { id: "Project", fqn: "Project", instanceId: "01" };
+
+const tracked = (project: Api.Project): Project.ProjectAttributes => ({
+  projectId: project.id,
+  teamId: project.teamId,
+  name: project.name,
+  managedName: project.name,
+  slug: project.slug,
+});
+
+const movedToTeam = (fake: ConvexFake.ConvexFake, teamId: number) =>
+  fake.on("getProject", (proceed) =>
+    proceed.pipe(
+      Effect.map((project) => ({
+        ...project,
+        teamId: TeamId.TeamId.make(teamId),
+      })),
+    ),
+  );
+
+it.effect(
+  "finds nothing to recover from an interrupted create once its team is out of reach",
+  () =>
+    Effect.gen(function* () {
+      const fake = ConvexFake.make();
+      const notes = fake.addProject("Notes");
+      fake.useTeam(6);
+      const provider = yield* Project.provider.pipe(
+        Effect.provideService(Api.ConvexClient, fake.client),
+      );
+      const recovered = yield* provider.read({
+        ...at,
+        olds: { teamId: notes.teamId, name: "Notes" },
+        output: undefined,
+      });
+      expect(recovered).toBeUndefined();
+      expect(fake.calls).toEqual(["streamProjects"]);
+    }),
+);
+
+it.effect("refuses to delete a project that moved to another team", () =>
+  Effect.gen(function* () {
+    const fake = ConvexFake.make();
+    const notes = fake.addProject("Notes");
+    movedToTeam(fake, 6);
+    const provider = yield* Project.provider.pipe(
+      Effect.provideService(Api.ConvexClient, fake.client),
+    );
+    const error = yield* provider
+      .delete({
+        ...at,
+        olds: { teamId: notes.teamId, name: "Notes" },
+        output: tracked(notes),
+        session: noopSession,
+        bindings: [],
+      })
+      .pipe(Effect.flip);
+    expect(error).toMatchObject({
+      _tag: "ProjectTeamChange",
+      projectId: notes.id,
+      teamId: 6,
+      requestedTeamId: 5,
+    });
+    expect(fake.calls).toEqual(["getProject"]);
+    expect(fake.projects()).toEqual([notes]);
+  }),
+);
+
+it.effect(
+  "plans from the live project whether it is unchanged, in another team, or deleted",
+  () =>
+    Effect.gen(function* () {
+      const fake = ConvexFake.make();
+      const notes = fake.addProject("Notes");
+      const provider = yield* Project.provider.pipe(
+        Effect.provideService(Api.ConvexClient, fake.client),
+      );
+      const props = { teamId: notes.teamId, name: "Notes" };
+      const plan = () =>
+        provider.diff({
+          ...at,
+          olds: props,
+          news: props,
+          output: tracked(notes),
+          oldBindings: [],
+          newBindings: [],
+        });
+      const unchanged = yield* plan();
+      movedToTeam(fake, 6);
+      const moved = yield* plan().pipe(Effect.flip);
+      fake.on("getProject", undefined);
+      fake.deleteProject(notes.id);
+      const deleted = yield* plan();
+      expect(unchanged).toBeUndefined();
+      expect(moved).toMatchObject({
+        _tag: "ProjectTeamChange",
+        teamId: 6,
+        requestedTeamId: 5,
+      });
+      expect(deleted).toEqual({ action: "update" });
+      expect(fake.calls).toEqual(["getProject", "getProject", "getProject"]);
+    }),
+);

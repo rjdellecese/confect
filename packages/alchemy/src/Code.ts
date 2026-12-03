@@ -1,7 +1,6 @@
 import * as Provider from "alchemy/Provider";
 import type { ProviderServiceInput } from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
-import { createRequire } from "node:module";
 import { execPath, env as processEnv } from "node:process";
 import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
@@ -212,13 +211,23 @@ const installedCommand = Effect.fn("Convex.installedCommand")(function* (
   const path = yield* Path;
   const fs = yield* FileSystem;
   const pkg = command.command === "confect" ? "@confect/cli" : "convex";
-  const location = yield* Effect.try({
-    try: () =>
-      createRequire(path.resolve(cwd, "package.json")).resolve(
-        `${pkg}/package.json`,
+  const manifestIn = (
+    directory: string,
+  ): Effect.Effect<string, CommandFailure> => {
+    const candidate = path.join(directory, "node_modules", pkg, "package.json");
+    const parent = path.dirname(directory);
+    return fs.exists(candidate).pipe(
+      Effect.orElseSucceed(() => false),
+      Effect.flatMap((found) =>
+        found
+          ? Effect.succeed(candidate)
+          : parent === directory
+            ? Effect.fail(CommandFailure.make({ phase }))
+            : manifestIn(parent),
       ),
-    catch: () => CommandFailure.make({ phase }),
-  });
+    );
+  };
+  const location = yield* manifestIn(path.resolve(cwd));
   const info = yield* fs.readFileString(location).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(manifest)),
     Effect.mapError(() => CommandFailure.make({ phase })),

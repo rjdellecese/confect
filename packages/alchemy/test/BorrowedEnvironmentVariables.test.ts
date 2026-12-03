@@ -1,6 +1,15 @@
 import * as Borrowed from "../src/BorrowedEnvironmentVariables";
+import { ConvexClient } from "../src/ConvexClient";
+import { Providers } from "../src/Providers";
+import * as ConvexFake from "./fixtures/ConvexFake";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { expect, it } from "@effect/vitest";
+import * as Output from "alchemy/Output";
+import { noopSession } from "alchemy/Report";
+import { Stack } from "alchemy/Stack";
+import * as Array from "effect/Array";
+import * as Cause from "effect/Cause";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
@@ -211,3 +220,149 @@ it("releases an adoption that never wrote without restoring its stale originals"
   });
   expect("changes" in released ? released.changes : undefined).toEqual({});
 });
+
+const lifecycle = { id: "Map", fqn: "Map", instanceId: "01" };
+const target = { name: "happy-otter-123", url };
+
+it.effect(
+  "refuses a mismatched target, a URL with credentials, or a reserved name before calling Convex",
+  () =>
+    Effect.gen(function* () {
+      const fake = ConvexFake.make();
+      const provider = yield* Borrowed.provider.pipe(
+        Effect.provideService(ConvexClient, fake.client),
+      );
+      const olds = {
+        deployment: target,
+        deployKey: key,
+        variables: { A: "a" },
+      };
+      const output = {
+        url,
+        names: ["A"],
+        borrow: Borrowed.Borrow.Managing({
+          originals: values({ A: "original" }),
+          applied: values({ A: "a" }),
+          deployKey: key,
+        }),
+      };
+      const cases = [
+        {
+          news: {
+            ...olds,
+            deployment: { name: "other-deployment", url },
+          },
+          expected: { _tag: "InvalidTarget", field: "deploymentName" },
+        },
+        {
+          news: {
+            ...olds,
+            deployment: {
+              name: "other",
+              url: "https://token-in-url@other.convex.cloud/?key=secret-query",
+            },
+          },
+          expected: { _tag: "InvalidTarget", field: "url" },
+        },
+        ...Array.map(
+          ["__proto__", "__redacted__", "__date__", "__bytes__"],
+          (variableName) => ({
+            news: { ...olds, variables: { A: "a", [variableName]: "value" } },
+            expected: {
+              _tag: "ReservedEnvironmentVariableName",
+              variableName,
+            },
+          }),
+        ),
+      ];
+      for (const { news, expected } of cases) {
+        const failures = [
+          yield* Effect.flip(
+            provider.read({ ...lifecycle, olds: news, output: undefined }),
+          ),
+          yield* Effect.flip(
+            provider.diff({
+              ...lifecycle,
+              olds,
+              news,
+              output,
+              oldBindings: [],
+              newBindings: [],
+            }),
+          ),
+          yield* Effect.flip(
+            provider.reconcile({
+              ...lifecycle,
+              olds,
+              news,
+              output,
+              session: noopSession,
+              bindings: [],
+            }),
+          ),
+        ];
+        for (const failure of failures) {
+          expect(failure).toMatchObject(expected);
+          const diagnostic = Cause.fail(failure).pipe(Cause.pretty);
+          expect(diagnostic).not.toContain("token-in-url");
+          expect(diagnostic).not.toContain("secret-query");
+        }
+      }
+      expect(fake.calls).toEqual([]);
+    }),
+);
+
+const declaring = <A, E>(declaration: Effect.Effect<A, E, Providers>) =>
+  declaration.pipe(
+    Effect.catchDefect(Effect.succeed),
+    Effect.provideService(Stack, {
+      name: "test",
+      stage: "test",
+      resources: {},
+      bindings: {},
+      actions: {},
+    }),
+    Effect.provideService(Providers, {
+      kind: "ProviderCollection",
+      providers: {},
+      get: () => undefined,
+    }),
+  );
+
+it.effect(
+  "checks the names of a map declared through an Effect and refuses a map that Alchemy would resolve later",
+  () =>
+    Effect.gen(function* () {
+      const declare = yield* Borrowed.BorrowedEnvironmentVariables;
+      const props = { deployment: target, deployKey: key };
+      for (const variableName of [
+        "__proto__",
+        "__redacted__",
+        "__date__",
+        "__bytes__",
+      ]) {
+        const variables = { READABLE: "next", [variableName]: "value" };
+        for (const declared of [
+          declare("Direct", { ...props, variables }),
+          declare("ViaEffect", Effect.succeed({ ...props, variables })),
+        ]) {
+          const refused = yield* declaring(declared);
+          expect(refused).toMatchObject({
+            _tag: "ReservedEnvironmentVariableName",
+            variableName,
+          });
+        }
+      }
+      const config = yield* declaring(
+        declare("Config", {
+          ...props,
+          variables: Config.succeed({ __bytes__: "value" }),
+        }),
+      );
+      expect(Borrowed.UnresolvedEnvironmentVariableNames.is(config)).toBe(true);
+      const ref = yield* Borrowed.BorrowedEnvironmentVariables.ref("External", {
+        stage: "other",
+      });
+      expect(Output.isRefExpr(ref)).toBe(true);
+    }),
+);

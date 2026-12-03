@@ -18,6 +18,8 @@ import * as Context from "effect/Context";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import { failureOf, stackFixture } from "./StackFixture.js";
+import * as ConvexFake from "../fixtures/ConvexFake.js";
+import * as Array from "effect/Array";
 
 const target = { name: "disk-7", url: "https://disk-7.eu-west-1.convex.cloud" };
 const oldKey = Redacted.make("opaque-credential-one");
@@ -251,5 +253,93 @@ it.effect(
       );
       expect(diagnostic).toContain("checkpoint failed");
       expect(mutations).toBe(0);
+    }),
+);
+
+const hosted = () => {
+  const fake = ConvexFake.make();
+  const { name } = fake.addDeployment(fake.addProject("Notes").id, {
+    reference: "notes",
+  });
+  return {
+    fake,
+    deployment: { name, url: `https://${name}.convex.cloud` },
+    deployKey: fake.issueKey(name, "ci").deployKey,
+  };
+};
+
+const loseWrites = (fake: ConvexFake.ConvexFake) =>
+  fake.on("updateEnvironmentVariables", (proceed) =>
+    proceed.pipe(
+      Effect.andThen(
+        Api.ConvexApiError.make({
+          operation: "updateEnvironmentVariables",
+          code: "TransportError",
+        }),
+      ),
+    ),
+  );
+
+const writes = (fake: ConvexFake.ConvexFake) =>
+  Array.filter(fake.calls, (op) => op === "updateEnvironmentVariables").length;
+
+it.effect(
+  "lets a new engine repeat an explicit unset whose response was lost, touching only the declared name",
+  () =>
+    Effect.gen(function* () {
+      const dir = yield* storeDir;
+      const { fake, deployment, deployKey } = hosted();
+      fake.setEnv(deployment.name, "OTHER", "untouched");
+      yield* reopen(dir, fake.layer).deploy(
+        Convex.EnvironmentVariable("Write", {
+          deployment,
+          deployKey,
+          name: "SECRET",
+          value: "managed",
+        }).pipe(RemovalPolicy.destroy(), Effect.asVoid),
+      );
+      loseWrites(fake);
+      const lost = yield* failureOf(
+        reopen(dir, fake.layer).deploy(Effect.void),
+      );
+      expect(lost).toContain("TransportError");
+      fake.on("updateEnvironmentVariables", undefined);
+      yield* reopen(dir, fake.layer).deploy(Effect.void);
+      yield* reopen(dir, fake.layer).deploy(Effect.void);
+      expect(Record.map(fake.env(deployment.name), Redacted.value)).toEqual({
+        OTHER: "untouched",
+      });
+      expect(writes(fake)).toBe(3);
+      expect(fake.calls).not.toContain("listEnvironmentVariables");
+    }),
+);
+
+it.effect(
+  "restores borrowed originals once when a new engine repeats a destroy whose response was lost",
+  () =>
+    Effect.gen(function* () {
+      const dir = yield* storeDir;
+      const { fake, deployment, deployKey } = hosted();
+      fake.setEnv(deployment.name, "BORROWED", "original");
+      fake.setEnv(deployment.name, "OTHER", "unrelated");
+      yield* reopen(dir, fake.layer).deploy(
+        Convex.BorrowedEnvironmentVariables("Borrow", {
+          deployment,
+          deployKey,
+          variables: { BORROWED: "managed" },
+        }).pipe(adopt(), Effect.asVoid),
+      );
+      loseWrites(fake);
+      const lost = yield* failureOf(
+        reopen(dir, fake.layer).deploy(Effect.void),
+      );
+      expect(lost).toContain("TransportError");
+      fake.on("updateEnvironmentVariables", undefined);
+      yield* reopen(dir, fake.layer).deploy(Effect.void);
+      expect(Record.map(fake.env(deployment.name), Redacted.value)).toEqual({
+        BORROWED: "original",
+        OTHER: "unrelated",
+      });
+      expect(writes(fake)).toBe(2);
     }),
 );

@@ -41,3 +41,16 @@ it("accepts the documented plan-time inputs without accepting arbitrary effects 
     "Convex.BorrowedEnvironmentVariables",
   ]);
 });
+
+it("accepts plan-time environment values without accepting arbitrary effects", () => {
+  type EnvironmentValue = NonNullable<BackendProps["env"]>[string];
+  expectTypeOf<Effect.Effect<string>>().not.toExtend<EnvironmentValue>();
+  expectTypeOf<Config.Config<string>>().toExtend<EnvironmentValue>();
+  expectTypeOf<
+    Config.Config<Redacted.Redacted<string>>
+  >().toExtend<EnvironmentValue>();
+  expectTypeOf<Output.Output<string, unknown>>().toExtend<EnvironmentValue>();
+  expectTypeOf<
+    Output.Output<Redacted.Redacted<string>, unknown>
+  >().toExtend<EnvironmentValue>();
+});
