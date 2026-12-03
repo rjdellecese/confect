@@ -8,6 +8,7 @@ export default mergeConfig(
       root: import.meta.dirname,
       name: "scripts",
       include: ["*.test.ts"],
+      pool: "forks",
       typecheck: { include: ["*.test.ts"], tsconfig: "./tsconfig.json" },
     },
   }),

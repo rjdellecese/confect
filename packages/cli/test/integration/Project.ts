@@ -10,6 +10,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
@@ -103,6 +104,27 @@ export const writtenFiles = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     );
     return yield* Ref.get(writes);
   });
+
+/**
+ * Replaces a file the way an editor's atomic save does. Windows refuses to
+ * replace a file that another process has open without delete sharing, which
+ * esbuild's watch mode does while it polls recently changed inputs, so the
+ * rename is retried briefly.
+ *
+ * @internal
+ */
+export const rename = Effect.fnUntraced(function* (from: string, to: string) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.rename(from, to).pipe(
+    Effect.retry({
+      schedule: Schedule.spaced("10 millis"),
+      times: 100,
+      while: (error) =>
+        error.reason._tag === "PermissionDenied" ||
+        error.reason._tag === "Busy",
+    }),
+  );
+});
 
 /**
  * @internal
