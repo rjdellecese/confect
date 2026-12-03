@@ -1,5 +1,6 @@
 import { DeploymentClient, ManagementClient } from "@confect/platform";
 import type {
+  DeploymentApi,
   DeploymentName,
   ManagementApi,
   PlatformError,
@@ -129,6 +130,13 @@ export type EnvironmentVariableChanges =
 export type EnvironmentVariables = Readonly<
   Record<string, Redacted.Redacted<string>>
 >;
+/**
+ * The canonical `convex.cloud` and `convex.site` URLs of a deployment, which a
+ * custom domain can replace.
+ *
+ * @category Models
+ */
+export type CanonicalUrls = DeploymentApi.GetCanonicalUrlsResponse;
 interface Options {
   /**
    * The access token for management operations. When omitted, the client reads
@@ -268,6 +276,16 @@ interface Service {
     key: Redacted.Redacted<string>,
     changes: EnvironmentVariableChanges,
   ) => Operation<void>;
+  /**
+   * Reads a deployment's canonical URLs with a deploy key. The Convex CLI
+   * reports these URLs to the command that runs before a push.
+   *
+   * @category Deployments
+   */
+  readonly getCanonicalUrls: (
+    url: string,
+    key: Redacted.Redacted<string>,
+  ) => Operation<CanonicalUrls>;
 }
 /**
  * Service tag for the Convex API operations that the resource providers use.
@@ -427,6 +445,16 @@ export const layer = (
         updateEnvironmentVariables: (url, key, changes) =>
           deploymentClient("updateEnvironmentVariables", url, key).pipe(
             Effect.flatMap((native) => environment(native).update(changes)),
+          ),
+        getCanonicalUrls: (url, key) =>
+          deploymentClient("getCanonicalUrls", url, key).pipe(
+            Effect.flatMap((native) =>
+              native.getCanonicalUrls.pipe(
+                Effect.mapError((error) =>
+                  apiFailure("getCanonicalUrls", error),
+                ),
+              ),
+            ),
           ),
       });
       return Context.make(ConvexClient, client).pipe(

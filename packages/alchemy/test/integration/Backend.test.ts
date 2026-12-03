@@ -34,6 +34,9 @@ const mockEnvironment = (live: Map<string, string>, log: Array<string>) =>
     const path = new URL(r.url);
     expect(path.origin).toBe(url);
     expect(r.headers.get("Authorization")).toBe(`Convex ${rawKey}`);
+    if (r.method === "GET" && path.pathname === "/api/v1/get_canonical_urls") {
+      return Response.json({ convexCloudUrl: url, convexSiteUrl: url });
+    }
     if (
       r.method === "GET" &&
       path.pathname === "/api/v1/list_environment_variables"

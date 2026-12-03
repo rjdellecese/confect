@@ -70,7 +70,7 @@ const ownedRow = (
     row.instanceId !== owner.instanceId ||
     row.status === "replacing" ||
     row.status === "replaced" ||
-    deleting !== (row.status === "deleting")
+    (deleting && row.status !== "deleting")
   ) {
     return Result.fail(RecoveryUnavailable.make({ reason: "not current" }));
   }
@@ -208,3 +208,12 @@ export const allowDiscovery = Effect.fn("Convex.allowDiscovery")(function* (
   const run = yield* Effect.serviceOption(AlchemyContext);
   return Option.isSome(run) && run.value.adopt;
 });
+
+/**
+ * @internal
+ */
+export const isRecorded = (owner: Owner) =>
+  access(owner).pipe(
+    Effect.as(true),
+    Effect.catchTag("RecoveryUnavailable", () => Effect.succeed(false)),
+  );

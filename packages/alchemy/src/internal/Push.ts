@@ -15,6 +15,7 @@ import type { Code } from "./Resources.js";
 import type { PrepareCommand } from "./Resources.js";
 import { authorize, InvalidTarget } from "./Target.js";
 import { access } from "./Recovery.js";
+import { ConvexClient } from "../ConvexClient.js";
 
 const CommandFailureTypeId = "~@confect/alchemy/internal/Push/CommandFailure";
 
@@ -121,105 +122,116 @@ const run = Effect.fn("Convex.runCommand")(function* (
  *
  * @category Providers
  */
-export const pushes = Effect.succeed({
-  list: () => Effect.succeed([]),
-  diff: () => Effect.succeed({ action: "update" as const }),
-  reconcile: Effect.fn("Convex.Code.reconcile")(function* ({
-    news,
-    fqn,
-    instanceId,
-  }) {
-    const target = yield* Effect.fromResult(
-      authorize(news.deployment.url, news.deployment.name, news.deployKey),
-    );
-    const cwd = news.cwd ?? ".";
-    const path = yield* Path;
-    const fs = yield* FileSystem;
-    const directory = yield* fs
-      .makeTempDirectoryScoped()
-      .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
-    const envFile = path.join(directory, "deployment.env");
-    const env: globalThis.Record<string, string> = {};
-    for (const name in processEnv) {
-      const key = String.toUpperCase(name);
-      if (
-        ![
-          "PATH",
-          "PATHEXT",
-          "SYSTEMROOT",
-          "WINDIR",
-          "SYSTEMDRIVE",
-          "PROGRAMDATA",
-          "PROGRAMFILES",
-          "PROGRAMFILES(X86)",
-          "COMSPEC",
-          "TMP",
-          "TEMP",
-          "TMPDIR",
-          "LANG",
-          "LC_ALL",
-        ].includes(key)
-      ) {
-        continue;
+export const pushes = Effect.gen(function* () {
+  const client = yield* ConvexClient;
+  return {
+    list: () => Effect.succeed([]),
+    diff: () => Effect.succeed({ action: "update" as const }),
+    reconcile: Effect.fn("Convex.Code.reconcile")(function* ({
+      news,
+      fqn,
+      instanceId,
+    }) {
+      const target = yield* Effect.fromResult(
+        authorize(news.deployment.url, news.deployment.name, news.deployKey),
+      );
+      const cwd = news.cwd ?? ".";
+      const path = yield* Path;
+      const fs = yield* FileSystem;
+      const directory = yield* fs
+        .makeTempDirectoryScoped()
+        .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
+      const envFile = path.join(directory, "deployment.env");
+      const env: globalThis.Record<string, string> = {};
+      for (const name in processEnv) {
+        const key = String.toUpperCase(name);
+        if (
+          ![
+            "PATH",
+            "PATHEXT",
+            "SYSTEMROOT",
+            "WINDIR",
+            "SYSTEMDRIVE",
+            "PROGRAMDATA",
+            "PROGRAMFILES",
+            "PROGRAMFILES(X86)",
+            "COMSPEC",
+            "TMP",
+            "TEMP",
+            "TMPDIR",
+            "LANG",
+            "LC_ALL",
+            "HTTPS_PROXY",
+            "HTTP_PROXY",
+            "NO_PROXY",
+            "NODE_EXTRA_CA_CERTS",
+          ].includes(key)
+        ) {
+          continue;
+        }
+        const value = processEnv[name];
+        if (value !== undefined) {
+          env[key] = value;
+        }
       }
-      const value = processEnv[name];
-      if (value !== undefined) {
-        env[key] = value;
+      const isolatedEnv = {
+        ...env,
+        PATH:
+          env.PATH === undefined
+            ? path.dirname(execPath)
+            : `${path.dirname(execPath)}${path.sep === "\\" ? ";" : ":"}${env.PATH}`,
+        HOME: directory,
+        USERPROFILE: directory,
+        APPDATA: directory,
+        LOCALAPPDATA: directory,
+        XDG_CONFIG_HOME: directory,
+        XDG_DATA_HOME: directory,
+        XDG_CACHE_HOME: directory,
+        CI: "1",
+      };
+      if (news.prepare !== undefined) {
+        yield* run("prepare", cwd, news.prepare, isolatedEnv);
       }
-    }
-    const isolatedEnv = {
-      ...env,
-      PATH:
-        env.PATH === undefined
-          ? path.dirname(execPath)
-          : `${path.dirname(execPath)}${path.sep === "\\" ? ";" : ":"}${env.PATH}`,
-      HOME: directory,
-      USERPROFILE: directory,
-      APPDATA: directory,
-      LOCALAPPDATA: directory,
-      XDG_CONFIG_HOME: directory,
-      XDG_DATA_HOME: directory,
-      XDG_CACHE_HOME: directory,
-      CI: "1",
-    };
-    if (news.prepare !== undefined) {
-      yield* run("prepare", cwd, news.prepare, isolatedEnv);
-    }
-    const material = yield* Effect.try({
-      try: () => Redacted.value(news.deployKey),
-      catch: () => InvalidTarget.make({ field: "deployKey" }),
-    });
-    yield* fs
-      .writeFileString(envFile, `CONVEX_DEPLOY_KEY=${material}\n`, {
-        mode: 0o600,
-        flag: "wx",
-      })
-      .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
-    yield* access({ fqn, instanceId, type: "Convex.Code" });
-    yield* run(
-      "deploy",
-      cwd,
-      {
-        command: "convex",
-        args: [
-          "deploy",
-          "--cmd-url-env-var-name",
-          "ALCHEMY_SELECTED_ORIGIN",
-          "--cmd",
-          'node -e "process.exit(process.env.ALCHEMY_SELECTED_ORIGIN===process.env.ALCHEMY_EXPECTED_ORIGIN?0:1)"',
-          "--env-file",
-          envFile,
-        ],
-      },
-      { ...isolatedEnv, ALCHEMY_EXPECTED_ORIGIN: target.url },
-    );
-    return target;
-  }, Effect.scoped),
-  delete: () => Effect.void,
-} satisfies ProviderServiceInput<
-  Code,
-  never,
-  never,
-  never,
-  FileSystem | Path | ChildProcessSpawner
->);
+      const material = yield* Effect.try({
+        try: () => Redacted.value(news.deployKey),
+        catch: () => InvalidTarget.make({ field: "deployKey" }),
+      });
+      yield* fs
+        .writeFileString(envFile, `CONVEX_DEPLOY_KEY=${material}\n`, {
+          mode: 0o600,
+          flag: "wx",
+        })
+        .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
+      const canonical = yield* client.getCanonicalUrls(
+        target.url,
+        news.deployKey,
+      );
+      yield* access({ fqn, instanceId, type: "Convex.Code" });
+      yield* run(
+        "deploy",
+        cwd,
+        {
+          command: "convex",
+          args: [
+            "deploy",
+            "--cmd-url-env-var-name",
+            "ALCHEMY_SELECTED_ORIGIN",
+            "--cmd",
+            'node -e "process.exit(process.env.ALCHEMY_SELECTED_ORIGIN===process.env.ALCHEMY_EXPECTED_ORIGIN?0:1)"',
+            "--env-file",
+            envFile,
+          ],
+        },
+        { ...isolatedEnv, ALCHEMY_EXPECTED_ORIGIN: canonical.convexCloudUrl },
+      );
+      return target;
+    }, Effect.scoped),
+    delete: () => Effect.void,
+  } satisfies ProviderServiceInput<
+    Code,
+    never,
+    never,
+    never,
+    FileSystem | Path | ChildProcessSpawner
+  >;
+});

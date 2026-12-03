@@ -3,7 +3,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
@@ -11,6 +11,38 @@ import { FileSystem } from "effect/FileSystem";
 import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
 import { failureOf, stackFixture } from "./StackFixture.js";
+
+const canonicalUrls =
+  (convexCloudUrl: string, key: string) => (request: Request) =>
+    Effect.sync(() => {
+      expect(request.method).toBe("GET");
+      expect(new URL(request.url).pathname).toBe("/api/v1/get_canonical_urls");
+      expect(request.headers.get("Authorization")).toBe(`Convex ${key}`);
+      return Response.json({ convexCloudUrl, convexSiteUrl: convexCloudUrl });
+    });
+
+const runGuard = Effect.fn(function* (
+  spawner: typeof ChildProcessSpawner.Service,
+  command: ChildProcess.StandardCommand,
+  selected: string,
+) {
+  const guard = command.args[command.args.indexOf("--cmd") + 1];
+  const variable =
+    command.args[command.args.indexOf("--cmd-url-env-var-name") + 1];
+  if (typeof guard !== "string" || typeof variable !== "string") {
+    return yield* Effect.die("Missing pre-push guard");
+  }
+  return yield* spawner.exitCode(
+    ChildProcess.make(guard, {
+      cwd: command.options.cwd,
+      shell: true,
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
+      env: { ...command.options.env, [variable]: selected },
+    }),
+  );
+});
 
 it.effect(
   "isolates deployment selection in a private temporary file and removes it on CLI failure",
@@ -25,6 +57,7 @@ it.effect(
       const paths: Array<string> = [];
       const privateWrites: Array<string> = [];
       const fixture = stackFixture({
+        fetch: canonicalUrls(url, deployKey),
         fileSystem: Layer.succeed(FileSystem, {
           ...fs,
           writeFileString: (path, data, options) => {
@@ -90,6 +123,7 @@ it.effect(
       let actual = `https://${name}.convex.cloud`;
       let pushed = 0;
       const fixture = stackFixture({
+        fetch: canonicalUrls(expected, `prod:${name}|mock`),
         run: (command) =>
           Effect.gen(function* () {
             expect(command.options.extendEnv).toBe(false);
@@ -105,22 +139,7 @@ it.effect(
             ]) {
               expect(command.options.env).not.toHaveProperty(denied);
             }
-            const guard = command.args[command.args.indexOf("--cmd") + 1];
-            const variable =
-              command.args[command.args.indexOf("--cmd-url-env-var-name") + 1];
-            if (typeof guard !== "string" || typeof variable !== "string") {
-              return yield* Effect.die("Missing pre-push guard");
-            }
-            const status = yield* spawner.exitCode(
-              ChildProcess.make(guard, {
-                cwd: command.options.cwd,
-                shell: true,
-                stdin: "ignore",
-                stdout: "ignore",
-                stderr: "ignore",
-                env: { ...command.options.env, [variable]: actual },
-              }),
-            );
+            const status = yield* runGuard(spawner, command, actual);
             if (status === 0) {
               pushed++;
             }
@@ -137,6 +156,44 @@ it.effect(
       expect(pushed).toBe(0);
       actual = expected;
       yield* fixture.deploy(stack);
+      expect(pushed).toBe(1);
+    }),
+);
+
+it.effect(
+  "pushes through the caller's proxy to a deployment whose canonical URL is a custom domain",
+  () =>
+    Effect.gen(function* () {
+      const ctx = yield* Layer.build(NodeServices.layer);
+      const spawner = Context.get(ctx, ChildProcessSpawner);
+      const name = "custom-733";
+      const key = `prod:${name}|mock`;
+      const custom = "https://api.example.com";
+      const proxy = "http://proxy.example:3128";
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("HTTPS_PROXY", proxy)),
+        () => Effect.sync(() => vi.unstubAllEnvs()),
+      );
+      let pushed = 0;
+      const fixture = stackFixture({
+        fetch: canonicalUrls(custom, key),
+        run: (command) =>
+          Effect.gen(function* () {
+            expect(command.options.env?.HTTPS_PROXY).toBe(proxy);
+            const status = yield* runGuard(spawner, command, custom);
+            if (status === 0) {
+              pushed++;
+            }
+            return status;
+          }),
+      });
+      yield* fixture.deploy(
+        Convex.Code("Push", {
+          deployment: { name, url: `https://${name}.convex.cloud` },
+          cwd: import.meta.dirname,
+          deployKey: Redacted.make(key),
+        }).pipe(Effect.asVoid),
+      );
       expect(pushed).toBe(1);
     }),
 );

@@ -37,7 +37,7 @@ import type {
   DeployKeyAttributes,
 } from "./Resources.js";
 
-import { access, allowDiscovery, attempt } from "./Recovery.js";
+import { access, allowDiscovery, attempt, isRecorded } from "./Recovery.js";
 import * as Predicate from "effect/Predicate";
 import { cloudOrigin, isDeploymentName, usableKey } from "./Target.js";
 
@@ -196,9 +196,9 @@ export const projects = Effect.gen(function* () {
       return output !== undefined ? attributes : Unowned(attributes);
     }),
     diff: Effect.fn("Convex.Project.diff")(function* ({ news, olds, output }) {
-      if (isResolved(news)) {
+      if (isResolved(news) && output !== undefined) {
         yield* Effect.fromResult(
-          projectTeam(output?.projectId, olds.teamId, news.teamId),
+          projectTeam(output.projectId, olds.teamId, news.teamId),
         );
       }
       if (output !== undefined) {
@@ -222,13 +222,12 @@ export const projects = Effect.gen(function* () {
       fqn,
       instanceId,
       news,
-      olds,
       output,
     }) {
       yield* Effect.fromResult(
         projectTeam(
           output?.projectId,
-          output?.teamId ?? olds?.teamId ?? news.teamId,
+          output?.teamId ?? news.teamId,
           news.teamId,
         ),
       );
@@ -430,15 +429,9 @@ export const deployments = Effect.gen(function* () {
       const attrs = yield* Effect.fromResult(state);
       return output !== undefined ? attrs : Unowned(attrs);
     }),
-    diff: Effect.fn("Convex.Deployment.diff")(function* ({
-      news,
-      olds,
-      output,
-    }) {
-      if (isResolved(news)) {
-        yield* Effect.fromResult(
-          sameDeployment(output?.name ?? "", news, output ?? olds),
-        );
+    diff: Effect.fn("Convex.Deployment.diff")(function* ({ news, output }) {
+      if (isResolved(news) && output !== undefined) {
+        yield* Effect.fromResult(sameDeployment(output.name, news, output));
       }
       if (output !== undefined) {
         const actual = yield* ifPresent(client.getDeployment(output.name));
@@ -466,13 +459,10 @@ export const deployments = Effect.gen(function* () {
       fqn,
       instanceId,
       news,
-      olds,
       output,
     }) {
-      if (output !== undefined || olds !== undefined) {
-        yield* Effect.fromResult(
-          sameDeployment(output?.name ?? "", news, output ?? olds ?? news),
-        );
+      if (output !== undefined) {
+        yield* Effect.fromResult(sameDeployment(output.name, news, output));
       }
       const reference =
         news.reference ??
@@ -647,7 +637,7 @@ const lookupKey = (
 const keyLabel = (requested: string, actual: string) =>
   actual === requested ||
   (String.startsWith(requested)(actual) &&
-    /^[ _(-]/u.test(String.slice(requested.length)(actual)));
+    /^ \(\d+\)$/u.test(String.slice(requested.length)(actual)));
 /**
  * Effect that builds the Alchemy provider for `Convex.DeployKey` from the
  * `ConvexClient` in context. The resource's module re-exports it as
@@ -673,16 +663,23 @@ export const deployKeys = Effect.gen(function* () {
     }) {
       const name =
         olds.name ?? output?.name ?? physicalName("key", fqn, instanceId);
+      const issuing =
+        output === undefined &&
+        Predicate.hasProperty(olds, "_confectKeyIssue") &&
+        olds._confectKeyIssue === true;
+      if (
+        output === undefined &&
+        !issuing &&
+        (yield* isRecorded({ fqn, instanceId, type: DeployKey.Type }))
+      ) {
+        return undefined;
+      }
       yield* Effect.fromResult(keyRequest(olds));
       const keys = yield* ifPresent(client.listDeployKeys(olds.deploymentName));
       if (keys === undefined) {
         return undefined;
       }
-      if (
-        output === undefined &&
-        Predicate.hasProperty(olds, "_confectKeyIssue") &&
-        olds._confectKeyIssue === true
-      ) {
+      if (issuing) {
         const related = Array.filter(keys, (k) => keyLabel(name, k.name));
         if (related.length === 0) {
           return undefined;

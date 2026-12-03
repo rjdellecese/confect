@@ -441,3 +441,214 @@ it.effect("identity changes cannot replace or delete a managed value", () =>
     expect(writes).toBe(before);
   }),
 );
+
+it.effect("redeploys a value whose destroy failed before it finished", () =>
+  Effect.gen(function* () {
+    let unavailable = true;
+    const writes: Array<string | null> = [];
+    const fixture = stackFixture({
+      client: Layer.mock(Api.ConvexClient)({
+        updateEnvironmentVariables: (_url, _key, changes) =>
+          Effect.gen(function* () {
+            const value = Record.values(changes)[0];
+            if (value === null && unavailable) {
+              unavailable = false;
+              return yield* Api.ConvexApiError.make({
+                operation: "updateEnvironmentVariables",
+                code: "HttpError",
+                status: 503,
+              });
+            }
+            writes.push(
+              value === null || value === undefined
+                ? null
+                : typeof value === "string"
+                  ? value
+                  : Redacted.value(value),
+            );
+          }),
+      }),
+    });
+    const declared = Convex.AuthoritativeEnvironmentVariable("Write", {
+      deployment,
+      deployKey: key,
+      name: "SECRET",
+      value: "new",
+    }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
+    yield* fixture.deploy(declared);
+    const interrupted = yield* failureOf(fixture.deploy(Effect.void));
+    expect(interrupted).toContain("503");
+    yield* fixture.deploy(declared);
+    yield* fixture.deploy(Effect.void);
+    expect(writes).toEqual(["new", "new", null]);
+  }),
+);
+
+const newDeployment = () => {
+  let exists = false;
+  return {
+    listDeployments: () => Effect.sync(() => (exists ? [cloudDeployment] : [])),
+    getDeployment: () => Effect.succeed(cloudDeployment),
+    createDeployment: () =>
+      Effect.sync(() => {
+        exists = true;
+        return cloudDeployment;
+      }),
+  };
+};
+
+const keyOnNewDeployment = (
+  allowedActions: NonNullable<Convex.DeployKeyProps["allowedActions"]>,
+) =>
+  Effect.gen(function* () {
+    const d = yield* Convex.Deployment("Deployment", {
+      projectId: cloudDeployment.projectId,
+      type: "prod",
+      reference: "notes",
+    });
+    yield* Convex.DeployKey("Key", {
+      deploymentName: d.name,
+      name: "ci",
+      allowedActions,
+    });
+  });
+
+const variablesOnNewDeployment = (deployKey: Redacted.Redacted<string>) =>
+  Effect.gen(function* () {
+    const d = yield* Convex.Deployment("Deployment", {
+      projectId: cloudDeployment.projectId,
+      type: "prod",
+      reference: "notes",
+    });
+    yield* Convex.EnvironmentVariables("Variables", {
+      url: d.url,
+      deployKey,
+      variables: { A: "new" },
+    }).pipe(adopt());
+  });
+
+it.effect(
+  "corrects a key whose first attempt was refused before it issued anything",
+  () =>
+    Effect.gen(function* () {
+      const keys: Array<Api.DeployKey> = [];
+      let creates = 0;
+      const fixture = stackFixture({
+        client: Layer.mock(Api.ConvexClient)({
+          ...newDeployment(),
+          listDeployKeys: () => Effect.sync(() => [...keys]),
+          createDeployKey: (_deployment, input) =>
+            Effect.sync(() => {
+              creates++;
+              keys.push({
+                id: AccessTokenId.AccessTokenId.make(9),
+                name: input.name,
+                creationTime: 1,
+                allowedActions: [...(input.allowedActions ?? [])],
+              });
+              return { deployKey: key };
+            }),
+          deleteDeployKey: () =>
+            Effect.sync(() => {
+              keys.length = 0;
+            }),
+        }),
+      });
+      const empty = yield* failureOf(fixture.deploy(keyOnNewDeployment([])));
+      expect(empty).toContain("empty allowedActions");
+      yield* fixture.deploy(keyOnNewDeployment(["deployment:deploy"]));
+      yield* fixture.deploy(Effect.void);
+      expect([creates, keys.length]).toEqual([1, 0]);
+    }),
+);
+
+it.effect(
+  "corrects a variable map whose key was refused before it wrote anything",
+  () =>
+    Effect.gen(function* () {
+      const live: globalThis.Record<string, Redacted.Redacted<string>> = {
+        A: Redacted.make("old"),
+      };
+      const fixture = stackFixture({
+        client: Layer.mock(Api.ConvexClient)({
+          ...newDeployment(),
+          listEnvironmentVariables: () => Effect.sync(() => ({ ...live })),
+          updateEnvironmentVariables: (_url, _key, changes) =>
+            Effect.sync(() => {
+              for (const [name, value] of Record.toEntries(changes)) {
+                if (typeof value === "string") {
+                  live[name] = Redacted.make(value);
+                } else if (value !== null && value !== undefined) {
+                  live[name] = value;
+                }
+              }
+            }),
+        }),
+      });
+      const mismatch = yield* failureOf(
+        fixture.deploy(
+          variablesOnNewDeployment(Redacted.make("prod:other-9|key")),
+        ),
+      );
+      expect(mismatch).toContain("InvalidTarget");
+      yield* fixture.deploy(variablesOnNewDeployment(key));
+      expect(Redacted.value(live.A)).toBe("new");
+      yield* fixture.deploy(Effect.void);
+      expect(Redacted.value(live.A)).toBe("old");
+    }),
+);
+
+const notesProject = (teamId: number) =>
+  Convex.Project("Project", {
+    teamId: TeamId.TeamId.make(teamId),
+    name: "Notes",
+  }).pipe(Effect.asVoid);
+
+const regionalDeployment = (
+  region: NonNullable<Convex.DeploymentProps["region"]>,
+) =>
+  Convex.Deployment("Deployment", {
+    projectId: cloudDeployment.projectId,
+    type: "prod",
+    reference: "notes",
+    region,
+  }).pipe(Effect.asVoid);
+
+const rejected = (operation: "createProject" | "createDeployment") =>
+  Api.ConvexApiError.make({ operation, code: "HttpError", status: 400 });
+
+it.effect("lets a rejected create request another team or region", () =>
+  Effect.gen(function* () {
+    const projects = stackFixture({
+      client: Layer.mock(Api.ConvexClient)({
+        listProjects: () => Effect.succeed([]),
+        createProject: (teamId) =>
+          teamId === TeamId.TeamId.make(99)
+            ? Effect.fail(rejected("createProject"))
+            : Effect.succeed({
+                id: cloudDeployment.projectId,
+                projectId: cloudDeployment.projectId,
+                slug: ProjectSlug.ProjectSlug.make("notes"),
+              }),
+      }),
+    });
+    const team = yield* failureOf(projects.deploy(notesProject(99)));
+    expect(team).toContain("400");
+    yield* projects.deploy(notesProject(5));
+    const remote = newDeployment();
+    const deployments = stackFixture({
+      client: Layer.mock(Api.ConvexClient)({
+        ...remote,
+        createDeployment: (_projectId, input) =>
+          input.region === "aws-eu-west-1"
+            ? Effect.fail(rejected("createDeployment"))
+            : remote.createDeployment(),
+      }),
+    });
+    const region = yield* failureOf(
+      deployments.deploy(regionalDeployment("aws-eu-west-1")),
+    );
+    expect(region).toContain("400");
+    yield* deployments.deploy(regionalDeployment("aws-us-east-1"));
+  }),
+);

@@ -243,6 +243,8 @@ it.effect(
                     : Redacted.value(v);
               log.push("env");
             }),
+          getCanonicalUrls: (url) =>
+            Effect.succeed({ convexCloudUrl: url, convexSiteUrl: url }),
         }),
         run: () =>
           Effect.sync(() => {
@@ -300,7 +302,7 @@ it.effect(
                 if (ambiguous) {
                   metadata.push({
                     id: AccessTokenId.AccessTokenId.make(13),
-                    name: "writer-2",
+                    name: "writer (2)",
                     allowedActions: ["deployment:deploy"],
                     creationTime: 1,
                   });
@@ -337,4 +339,45 @@ it.effect(
         }
       }
     }),
+);
+
+const keysNamed = (names: ReadonlyArray<string>) =>
+  Effect.forEach(
+    names,
+    (name) =>
+      Convex.DeployKey(name, {
+        name,
+        deploymentName: deployment.name,
+        allowedActions: ["deployment:deploy"],
+      }),
+    { concurrency: 1 },
+  );
+
+it.effect("issues keys whose names share a prefix on one deployment", () =>
+  Effect.gen(function* () {
+    const keys: Array<Api.DeployKey> = [];
+    const fixture = stackFixture({
+      client: Layer.mock(Api.ConvexClient)({
+        listDeployKeys: () => Effect.sync(() => [...keys]),
+        createDeployKey: (_deployment, input) =>
+          Effect.sync(() => {
+            keys.push({
+              id: AccessTokenId.AccessTokenId.make(keys.length + 1),
+              name: input.name,
+              allowedActions: ["deployment:deploy"],
+              creationTime: 1,
+            });
+            return { deployKey: opaque };
+          }),
+      }),
+    });
+    const names = ["ci-env", "ci_old", "ci"];
+    yield* fixture.deploy(keysNamed(names.slice(0, 2)));
+    yield* fixture.deploy(keysNamed(names));
+    yield* fixture.deploy(keysNamed(names));
+    expect(keys).toHaveLength(names.length);
+    for (const name of names) {
+      expect(keys).toContainEqual(expect.objectContaining({ name }));
+    }
+  }),
 );

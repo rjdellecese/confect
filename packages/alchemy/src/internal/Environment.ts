@@ -24,7 +24,7 @@ import type {
   EnvironmentVariablesProps,
 } from "./Resources.js";
 
-import { access, allowDiscovery, attempt } from "./Recovery.js";
+import { access, allowDiscovery, attempt, isRecorded } from "./Recovery.js";
 import type { Owner, Ownership } from "./Recovery.js";
 import type { ConvexClientError } from "../ConvexClient.js";
 import { authorize } from "./Target.js";
@@ -191,7 +191,19 @@ export const environment = Effect.gen(function* () {
     read: Effect.fn("Convex.EnvironmentVariables.read")(function* ({
       olds,
       output,
+      fqn,
+      instanceId,
     }) {
+      if (
+        output === undefined &&
+        (yield* isRecorded({
+          fqn,
+          instanceId,
+          type: "Convex.EnvironmentVariables",
+        }))
+      ) {
+        return undefined;
+      }
       const target = yield* Effect.fromResult(
         authorize(olds.url, olds.deploymentName, olds.deployKey, true),
       );
@@ -201,15 +213,9 @@ export const environment = Effect.gen(function* () {
         return undefined;
       }
       const live = yield* listed(client, target.url, olds.deployKey, names);
-      const observed = observe({ ...olds, url: target.url }, live, output);
-      if (
-        output === undefined &&
-        Result.isFailure(observed) &&
-        UnreadableEnvironmentVariable.is(observed.failure)
-      ) {
-        return undefined;
-      }
-      const attrs = yield* Effect.fromResult(observed);
+      const attrs = yield* Effect.fromResult(
+        observe({ ...olds, url: target.url }, live, output),
+      );
       return output !== undefined
         ? attrs
         : Unowned({ ...attrs, ownedNames: [] });
