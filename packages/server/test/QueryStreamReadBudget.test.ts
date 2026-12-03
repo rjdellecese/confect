@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import * as QueryStreamReadBudget from "@confect/server/QueryStreamReadBudget";
 import { describe, expect, it } from "@effect/vitest";
 import { getDocumentSize } from "convex/values";
@@ -275,3 +276,24 @@ describe("QueryStreamReadBudget", () => {
     }),
   );
 });
+
+it.effect(
+  "recognizes InvalidReadLimitError by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/server/QueryStreamReadBudget"),
+      );
+      const cause = Schema.decodeUnknownResult(Schema.String)(1).pipe(
+        Result.flip,
+        Result.getOrThrow,
+      );
+      yield* RuntimeMarker.verify({
+        original: QueryStreamReadBudget.InvalidReadLimitError,
+        copy: copy.InvalidReadLimitError,
+        typeId: "~@confect/server/QueryStreamReadBudget/InvalidReadLimitError",
+        fields: { cause },
+        wire: { _tag: "InvalidReadLimitError", cause },
+      });
+    }),
+);

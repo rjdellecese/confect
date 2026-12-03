@@ -65,6 +65,9 @@ import * as QueryStreamReadBudget from "./QueryStreamReadBudget";
 
 const OrderDirection = Schema.Literals(["asc", "desc"]);
 
+const ReadBudgetExceededErrorTypeId =
+  "~@confect/server/QueryStream/ReadBudgetExceededError";
+
 /**
  * Typed pagination failure when a valid read budget runs out before the page
  * can advance or split a pinned range at an interior key. Increase the budget
@@ -77,23 +80,44 @@ const OrderDirection = Schema.Literals(["asc", "desc"]);
  *
  * @see {@link paginate}
  */
-export class ReadBudgetExceededError extends Schema.TaggedError<
-  ReadBudgetExceededError,
-  { readonly brand: unique symbol }
->()("ReadBudgetExceededError", {
+export class ReadBudgetExceededError extends Schema.TaggedError<ReadBudgetExceededError>()(
+  "ReadBudgetExceededError",
+  {
+    /**
+     * Physical documents read, including filtered documents and repeated reads.
+     *
+     * @category Getters
+     */
+    rowsRead: Schema.Natural,
+    /**
+     * Estimated bytes charged across those reads, not Convex's billed bytes.
+     *
+     * @category Getters
+     */
+    bytesRead: Schema.Natural,
+  },
+) {
   /**
-   * Physical documents read, including filtered documents and repeated reads.
+   * Marks this value as an exhausted read budget error for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  rowsRead: Schema.Natural,
+  readonly [ReadBudgetExceededErrorTypeId] = ReadBudgetExceededErrorTypeId;
+
   /**
-   * Estimated bytes charged across those reads, not Convex's billed bytes.
+   * Returns `true` when the value is a `ReadBudgetExceededError`.
    *
-   * @category Getters
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
    */
-  bytesRead: Schema.Natural,
-}) {
+  static is(u: unknown): u is ReadBudgetExceededError {
+    return Predicate.hasProperty(u, ReadBudgetExceededErrorTypeId);
+  }
+
   /**
    * Returns a message explaining how to make progress after exhausting the
    * budget.
@@ -104,6 +128,9 @@ export class ReadBudgetExceededError extends Schema.TaggedError<
     return "The read budget was exhausted before a safe page boundary; increase the budget or simplify the query";
   }
 }
+
+const IncompatibleStreamsErrorTypeId =
+  "~@confect/server/QueryStream/IncompatibleStreamsError";
 
 /**
  * Error thrown by `merge` during composition when inputs differ in direction,
@@ -116,35 +143,56 @@ export class ReadBudgetExceededError extends Schema.TaggedError<
  *
  * @see {@link merge}
  */
-export class IncompatibleStreamsError extends Schema.TaggedError<
-  IncompatibleStreamsError,
-  { readonly brand: unique symbol }
->()("IncompatibleStreamsError", {
+export class IncompatibleStreamsError extends Schema.TaggedError<IncompatibleStreamsError>()(
+  "IncompatibleStreamsError",
+  {
+    /**
+     * Direction of the first merge input, which defines the expected order.
+     *
+     * @category Getters
+     */
+    expectedOrderDirection: OrderDirection,
+    /**
+     * Direction of an incompatible merge input.
+     *
+     * @category Getters
+     */
+    actualOrderDirection: OrderDirection,
+    /**
+     * Layout of the first merge input, including implicit-ID positions.
+     *
+     * @category Getters
+     */
+    expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
+    /**
+     * Layout of an incompatible merge input.
+     *
+     * @category Getters
+     */
+    actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
+  },
+) {
   /**
-   * Direction of the first merge input, which defines the expected order.
+   * Marks this value as an incompatible streams error for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  expectedOrderDirection: OrderDirection,
+  readonly [IncompatibleStreamsErrorTypeId] = IncompatibleStreamsErrorTypeId;
+
   /**
-   * Direction of an incompatible merge input.
+   * Returns `true` when the value is an `IncompatibleStreamsError`.
    *
-   * @category Getters
-   */
-  actualOrderDirection: OrderDirection,
-  /**
-   * Layout of the first merge input, including implicit-ID positions.
+   * **When to use**
    *
-   * @category Getters
-   */
-  expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
-  /**
-   * Layout of an incompatible merge input.
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
    *
-   * @category Getters
+   * @category Guards
    */
-  actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
-}) {
+  static is(u: unknown): u is IncompatibleStreamsError {
+    return Predicate.hasProperty(u, IncompatibleStreamsErrorTypeId);
+  }
+
   /**
    * Returns a message comparing the incompatible directions and key layouts.
    *
@@ -155,6 +203,9 @@ export class IncompatibleStreamsError extends Schema.TaggedError<
   }
 }
 
+const InnerStreamOrderMismatchErrorTypeId =
+  "~@confect/server/QueryStream/InnerStreamOrderMismatchError";
+
 /**
  * Defect from running `flatMap` when an inner stream traverses its index in a
  * different direction from the outer stream. The payload identifies both
@@ -164,23 +215,46 @@ export class IncompatibleStreamsError extends Schema.TaggedError<
  *
  * @experimental
  */
-export class InnerStreamOrderMismatchError extends Schema.TaggedError<
-  InnerStreamOrderMismatchError,
-  { readonly brand: unique symbol }
->()("InnerStreamOrderMismatchError", {
+export class InnerStreamOrderMismatchError extends Schema.TaggedError<InnerStreamOrderMismatchError>()(
+  "InnerStreamOrderMismatchError",
+  {
+    /**
+     * Direction required by the outer stream.
+     *
+     * @category Getters
+     */
+    expectedOrderDirection: OrderDirection,
+    /**
+     * Direction returned by the inner-stream callback.
+     *
+     * @category Getters
+     */
+    actualOrderDirection: OrderDirection,
+  },
+) {
   /**
-   * Direction required by the outer stream.
+   * Marks this value as an inner stream order mismatch error for runtime
+   * guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  expectedOrderDirection: OrderDirection,
+  readonly [InnerStreamOrderMismatchErrorTypeId] =
+    InnerStreamOrderMismatchErrorTypeId;
+
   /**
-   * Direction returned by the inner-stream callback.
+   * Returns `true` when the value is an `InnerStreamOrderMismatchError`.
    *
-   * @category Getters
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
    */
-  actualOrderDirection: OrderDirection,
-}) {
+  static is(u: unknown): u is InnerStreamOrderMismatchError {
+    return Predicate.hasProperty(u, InnerStreamOrderMismatchErrorTypeId);
+  }
+
   /**
    * Returns a message comparing the inner and outer directions.
    *
@@ -191,6 +265,9 @@ export class InnerStreamOrderMismatchError extends Schema.TaggedError<
   }
 }
 
+const InnerStreamLayoutMismatchErrorTypeId =
+  "~@confect/server/QueryStream/InnerStreamLayoutMismatchError";
+
 /**
  * Defect from running `flatMap` when an inner stream's visible labels or
  * implicit ID positions differ from the `innerKeyLayout` template. The payload
@@ -200,23 +277,46 @@ export class InnerStreamOrderMismatchError extends Schema.TaggedError<
  *
  * @experimental
  */
-export class InnerStreamLayoutMismatchError extends Schema.TaggedError<
-  InnerStreamLayoutMismatchError,
-  { readonly brand: unique symbol }
->()("InnerStreamLayoutMismatchError", {
+export class InnerStreamLayoutMismatchError extends Schema.TaggedError<InnerStreamLayoutMismatchError>()(
+  "InnerStreamLayoutMismatchError",
+  {
+    /**
+     * Layout supplied as flatMap's innerKeyLayout template.
+     *
+     * @category Getters
+     */
+    expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
+    /**
+     * Layout of the stream returned by the callback.
+     *
+     * @category Getters
+     */
+    actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
+  },
+) {
   /**
-   * Layout supplied as flatMap's innerKeyLayout template.
+   * Marks this value as an inner stream layout mismatch error for runtime
+   * guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  expectedKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
+  readonly [InnerStreamLayoutMismatchErrorTypeId] =
+    InnerStreamLayoutMismatchErrorTypeId;
+
   /**
-   * Layout of the stream returned by the callback.
+   * Returns `true` when the value is an `InnerStreamLayoutMismatchError`.
    *
-   * @category Getters
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
    */
-  actualKeyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout,
-}) {
+  static is(u: unknown): u is InnerStreamLayoutMismatchError {
+    return Predicate.hasProperty(u, InnerStreamLayoutMismatchErrorTypeId);
+  }
+
   /**
    * Returns a message comparing the inner layout with the required template.
    *
@@ -227,6 +327,9 @@ export class InnerStreamLayoutMismatchError extends Schema.TaggedError<
   }
 }
 
+const MissingReversalRecipeErrorTypeId =
+  "~@confect/server/QueryStream/MissingReversalRecipeError";
+
 /**
  * Thrown by `reverse` when a manually constructed stream has no `reverseWith`
  * recipe. Streams created through the table reader and `QueryStream`
@@ -236,10 +339,23 @@ export class InnerStreamLayoutMismatchError extends Schema.TaggedError<
  *
  * @internal
  */
-export class MissingReversalRecipeError extends Schema.TaggedError<
-  MissingReversalRecipeError,
-  { readonly brand: unique symbol }
->()("MissingReversalRecipeError", {}) {
+export class MissingReversalRecipeError extends Schema.TaggedError<MissingReversalRecipeError>()(
+  "MissingReversalRecipeError",
+  {},
+) {
+  /**
+   * Marks this value as a missing reversal recipe error for runtime guards.
+   */
+  readonly [MissingReversalRecipeErrorTypeId] =
+    MissingReversalRecipeErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `MissingReversalRecipeError`.
+   */
+  static is(u: unknown): u is MissingReversalRecipeError {
+    return Predicate.hasProperty(u, MissingReversalRecipeErrorTypeId);
+  }
+
   override get message(): string {
     return "QueryStream.reverse: this stream cannot be reversed without a reversal recipe";
   }
@@ -2480,6 +2596,8 @@ const narrowInMemory = <
 // Sinks
 // -----------------------------------------------------------------------------
 
+const NotUniqueErrorTypeId = "~@confect/server/QueryStream/NotUniqueError";
+
 /**
  * Typed failure from `unique` when the stream emits more than one value. Narrow
  * the query if at most one match is expected, or choose a consumer that accepts
@@ -2489,10 +2607,31 @@ const narrowInMemory = <
  *
  * @experimental
  */
-export class NotUniqueError extends Schema.TaggedError<
-  NotUniqueError,
-  { readonly brand: unique symbol }
->()("NotUniqueError", {}) {
+export class NotUniqueError extends Schema.TaggedError<NotUniqueError>()(
+  "NotUniqueError",
+  {},
+) {
+  /**
+   * Marks this value as a uniqueness error for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [NotUniqueErrorTypeId] = NotUniqueErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `NotUniqueError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is NotUniqueError {
+    return Predicate.hasProperty(u, NotUniqueErrorTypeId);
+  }
+
   /**
    * Returns a message explaining the at-most-one expectation.
    *

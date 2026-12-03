@@ -96,10 +96,7 @@ vi.mock("convex/react", () => ({
   usePaginatedQueryInternal: useConvexPaginatedQueryInternalMock,
 }));
 
-class NotFound extends Schema.TaggedError<
-  NotFound,
-  { readonly brand: unique symbol }
->()("NotFound", {
+class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   id: Schema.String,
 }) {}
 
@@ -637,10 +634,10 @@ describe("usePaginatedQuery", () => {
     }),
   );
 
-  class PaginationFailed extends Schema.TaggedError<
-    PaginationFailed,
-    { readonly brand: unique symbol }
-  >()("PaginationFailed", { reason: Schema.String }) {}
+  class PaginationFailed extends Schema.TaggedError<PaginationFailed>()(
+    "PaginationFailed",
+    { reason: Schema.String },
+  ) {}
 
   const paginatedQueryWithError = Ref.make(
     "notes",

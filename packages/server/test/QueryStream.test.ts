@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import * as Array from "effect/Array";
 import type * as QueryStreamKeyLabels from "@confect/server/QueryStreamKeyLabels";
 import * as QueryStreamReadBudget from "@confect/server/QueryStreamReadBudget";
@@ -826,3 +827,77 @@ describe("QueryStream.ReadBudgetExceededError", () => {
     expect(error.message).not.toContain("QueryStream.paginate");
   });
 });
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/server/QueryStream"),
+      );
+      const keyLayout = Result.getOrThrow(
+        QueryStreamKeyLayout.fromIndex(["text"]),
+      );
+      yield* RuntimeMarker.verify({
+        original: QueryStream.ReadBudgetExceededError,
+        copy: copy.ReadBudgetExceededError,
+        typeId: "~@confect/server/QueryStream/ReadBudgetExceededError",
+        fields: { rowsRead: 1, bytesRead: 2 },
+        wire: { _tag: "ReadBudgetExceededError", rowsRead: 1, bytesRead: 2 },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStream.IncompatibleStreamsError,
+        copy: copy.IncompatibleStreamsError,
+        typeId: "~@confect/server/QueryStream/IncompatibleStreamsError",
+        fields: {
+          expectedOrderDirection: "asc",
+          actualOrderDirection: "desc",
+          expectedKeyLayout: keyLayout,
+          actualKeyLayout: keyLayout,
+        },
+        wire: {
+          _tag: "IncompatibleStreamsError",
+          expectedOrderDirection: "asc",
+          actualOrderDirection: "desc",
+          expectedKeyLayout: keyLayout,
+          actualKeyLayout: keyLayout,
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStream.InnerStreamOrderMismatchError,
+        copy: copy.InnerStreamOrderMismatchError,
+        typeId: "~@confect/server/QueryStream/InnerStreamOrderMismatchError",
+        fields: { expectedOrderDirection: "asc", actualOrderDirection: "desc" },
+        wire: {
+          _tag: "InnerStreamOrderMismatchError",
+          expectedOrderDirection: "asc",
+          actualOrderDirection: "desc",
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStream.InnerStreamLayoutMismatchError,
+        copy: copy.InnerStreamLayoutMismatchError,
+        typeId: "~@confect/server/QueryStream/InnerStreamLayoutMismatchError",
+        fields: { expectedKeyLayout: keyLayout, actualKeyLayout: keyLayout },
+        wire: {
+          _tag: "InnerStreamLayoutMismatchError",
+          expectedKeyLayout: keyLayout,
+          actualKeyLayout: keyLayout,
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStream.MissingReversalRecipeError,
+        copy: copy.MissingReversalRecipeError,
+        typeId: "~@confect/server/QueryStream/MissingReversalRecipeError",
+        fields: {},
+        wire: { _tag: "MissingReversalRecipeError" },
+      });
+      yield* RuntimeMarker.verify({
+        original: QueryStream.NotUniqueError,
+        copy: copy.NotUniqueError,
+        typeId: "~@confect/server/QueryStream/NotUniqueError",
+        fields: {},
+        wire: { _tag: "NotUniqueError" },
+      });
+    }),
+);

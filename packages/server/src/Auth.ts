@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 
 const make = (auth: ConvexAuth) => ({
   /**
@@ -47,6 +48,9 @@ export class Auth extends Context.Service<Auth, ReturnType<typeof make>>()(
  */
 export const layer = (auth: ConvexAuth) => Layer.succeed(Auth, make(auth));
 
+const NoUserIdentityFoundErrorTypeId =
+  "~@confect/server/Auth/NoUserIdentityFoundError";
+
 /**
  * Tagged failure of `getUserIdentity` when the caller is unauthenticated. Match
  * `NoUserIdentityFoundError` to handle a missing identity; the error carries no
@@ -54,10 +58,31 @@ export const layer = (auth: ConvexAuth) => Layer.succeed(Auth, make(auth));
  *
  * @category Errors
  */
-export class NoUserIdentityFoundError extends Schema.TaggedError<
-  NoUserIdentityFoundError,
-  { readonly brand: unique symbol }
->()("NoUserIdentityFoundError", {}) {
+export class NoUserIdentityFoundError extends Schema.TaggedError<NoUserIdentityFoundError>()(
+  "NoUserIdentityFoundError",
+  {},
+) {
+  /**
+   * Marks this value as a missing user identity error for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [NoUserIdentityFoundErrorTypeId] = NoUserIdentityFoundErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `NoUserIdentityFoundError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is NoUserIdentityFoundError {
+    return Predicate.hasProperty(u, NoUserIdentityFoundErrorTypeId);
+  }
+
   /**
    * Returns a message describing the missing identity without exposing
    * authentication data.

@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as String from "effect/String";
 
 /**
@@ -110,12 +111,33 @@ const getGroupSpecHelper = (
 export const toString = (groupPath: GroupPath) =>
   Array.join(groupPath.pathSegments, ".");
 
-export class GroupModulePathIsNotATypeScriptFileError extends Schema.TaggedError<
-  GroupModulePathIsNotATypeScriptFileError,
-  { readonly brand: unique symbol }
->()("GroupModulePathIsNotATypeScriptFileError", {
-  path: Schema.NonEmptyString,
-}) {
+const GroupModulePathIsNotATypeScriptFileErrorTypeId =
+  "~@confect/cli/GroupPath/GroupModulePathIsNotATypeScriptFileError";
+
+export class GroupModulePathIsNotATypeScriptFileError extends Schema.TaggedError<GroupModulePathIsNotATypeScriptFileError>()(
+  "GroupModulePathIsNotATypeScriptFileError",
+  {
+    path: Schema.NonEmptyString,
+  },
+) {
+  /**
+   * Marks this value as a non-TypeScript group module path error for runtime
+   * guards.
+   */
+  readonly [GroupModulePathIsNotATypeScriptFileErrorTypeId] =
+    GroupModulePathIsNotATypeScriptFileErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a
+   * `GroupModulePathIsNotATypeScriptFileError`.
+   */
+  static is(u: unknown): u is GroupModulePathIsNotATypeScriptFileError {
+    return Predicate.hasProperty(
+      u,
+      GroupModulePathIsNotATypeScriptFileErrorTypeId,
+    );
+  }
+
   override get message(): string {
     return `Expected group module path to end with .ts, got ${this.path}`;
   }
