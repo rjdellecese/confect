@@ -1,4 +1,4 @@
-import type { GenericId } from "@confect/core/GenericId";
+import { GenericId } from "@confect/core/GenericId";
 import * as Table from "@confect/server/Table";
 import * as SystemFields from "@confect/core/SystemFields";
 import * as Effect from "effect/Effect";
@@ -19,7 +19,7 @@ const notes = Table.make(() => NoteSchema)("notes");
 
 const convexNote = {
   content: "Hello, world!",
-  _id: "abc123" as GenericId<"notes">,
+  _id: GenericId("notes").make("abc123"),
   _creationTime: 1_234_567_890,
 };
 
@@ -69,23 +69,11 @@ describe("Document.decode", () => {
     Effect.gen(function* () {
       const expected = decodeUncached("notes", NoteSchema, convexNote);
 
-      const decoded = yield* Document.decode(convexNote, notes);
-
-      expect(decoded).toEqual(expected);
+      for (let i = 0; i < 2; i++) {
+        const decoded = yield* Document.decode(convexNote, notes);
+        expect(decoded).toEqual(expected);
+      }
     }),
-  );
-
-  it.effect(
-    "returns the same output when decoding repeatedly with the same table schema",
-    () =>
-      Effect.gen(function* () {
-        const first = yield* Document.decode(convexNote, notes);
-        const second = yield* Document.decode(convexNote, notes);
-        const third = yield* Document.decode(convexNote, notes);
-
-        expect(second).toEqual(first);
-        expect(third).toEqual(first);
-      }),
   );
 
   it.effect(
@@ -98,7 +86,7 @@ describe("Document.decode", () => {
 
         const convexPost = {
           content: "A post",
-          _id: "post456" as GenericId<"posts">,
+          _id: GenericId("posts").make("post456"),
           _creationTime: 9_876_543_210,
         };
 
@@ -127,13 +115,11 @@ describe("Document.decode", () => {
         content: 123,
       };
 
-      const result = yield* Effect.result(
-        Document.decode<Table.AnyWithProps>(notes)(invalidNote),
+      const error = yield* Effect.flip(
+        Document.decode<Table.AnyWithProps>(notes)(invalidNote).pipe(
+          Effect.asVoid,
+        ),
       );
-      if (Result.isSuccess(result)) {
-        throw new Error("expected document decoding to fail");
-      }
-      const error = result.failure;
 
       expect(error).toBeInstanceOf(Document.DocumentDecodeError);
       expect(error.tableName).toBe("notes");
@@ -188,25 +174,11 @@ describe("Document.encode", () => {
         Result.getOrThrow,
       );
 
-      const encoded = yield* Document.encode(decoded, notes);
-
-      expect(encoded).toEqual(expected);
+      for (let i = 0; i < 2; i++) {
+        const encoded = yield* Document.encode(decoded, notes);
+        expect(encoded).toEqual(expected);
+      }
     }),
-  );
-
-  it.effect(
-    "returns the same output when encoding repeatedly with the same table schema",
-    () =>
-      Effect.gen(function* () {
-        const decoded = decodeUncached("notes", NoteSchema, convexNote);
-
-        const first = yield* Document.encode(decoded, notes);
-        const second = yield* Document.encode(decoded, notes);
-        const third = yield* Document.encode(decoded, notes);
-
-        expect(second).toEqual(first);
-        expect(third).toEqual(first);
-      }),
   );
 });
 

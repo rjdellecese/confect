@@ -8,144 +8,146 @@ import type {
 } from "@confect/core/SchemaToValidator";
 
 // Force module-level instantiations so they are excluded from individual benchmarks.
-void ({} as ValueToValidator<any>);
+bench.baseline(() => ({}) as unknown as ValueToValidator<any>);
 
 // --- Primitives and scalars ---
 
-bench("ValueToValidator<string>", () => ({}) as ValueToValidator<string>).types(
-  [99, "instantiations"],
-);
+bench("ValueToValidator<string>", () =>
+  ({}) as unknown as ValueToValidator<string>).types([84, "instantiations"]);
 
-bench("ValueToValidator<number>", () => ({}) as ValueToValidator<number>).types(
-  [76, "instantiations"],
-);
+bench("ValueToValidator<number>", () =>
+  ({}) as unknown as ValueToValidator<number>).types([60, "instantiations"]);
 
-bench("ValueToValidator<bigint>", () => ({}) as ValueToValidator<bigint>).types(
-  [81, "instantiations"],
-);
+bench("ValueToValidator<bigint>", () =>
+  ({}) as unknown as ValueToValidator<bigint>).types([65, "instantiations"]);
 
 bench("ValueToValidator<boolean>", () =>
-  ({}) as ValueToValidator<boolean>).types([60, "instantiations"]);
+  ({}) as unknown as ValueToValidator<boolean>).types([44, "instantiations"]);
 
-bench("ValueToValidator<null>", () => ({}) as ValueToValidator<null>).types([
-  49,
-  "instantiations",
-]);
+bench("ValueToValidator<null>", () =>
+  ({}) as unknown as ValueToValidator<null>).types([36, "instantiations"]);
 
 bench("ValueToValidator<ArrayBuffer>", () =>
-  ({}) as ValueToValidator<ArrayBuffer>).types([85, "instantiations"]);
-
-bench("ValueToValidator<any>", () => ({}) as ValueToValidator<any>).types([
-  0,
+  ({}) as unknown as ValueToValidator<ArrayBuffer>).types([
+  72,
   "instantiations",
 ]);
 
-bench("ValueToValidator<never>", () => ({}) as ValueToValidator<never>).types([
-  3,
-  "instantiations",
-]);
+bench("ValueToValidator<any>", () =>
+  ({}) as unknown as ValueToValidator<any>).types([0, "instantiations"]);
+
+bench("ValueToValidator<never>", () =>
+  ({}) as unknown as ValueToValidator<never>).types([3, "instantiations"]);
 
 // --- Literals ---
 
-bench('ValueToValidator<"foo">', () => ({}) as ValueToValidator<"foo">).types([
-  101,
-  "instantiations",
-]);
+bench('ValueToValidator<"foo">', () =>
+  ({}) as unknown as ValueToValidator<"foo">).types([87, "instantiations"]);
 
-bench("ValueToValidator<1>", () => ({}) as ValueToValidator<1>).types([
-  78,
-  "instantiations",
-]);
+bench("ValueToValidator<1>", () =>
+  ({}) as unknown as ValueToValidator<1>).types([63, "instantiations"]);
 
-bench("ValueToValidator<true>", () => ({}) as ValueToValidator<true>).types([
-  62,
-  "instantiations",
-]);
+bench("ValueToValidator<true>", () =>
+  ({}) as unknown as ValueToValidator<true>).types([47, "instantiations"]);
 
-bench("ValueToValidator<1n>", () => ({}) as ValueToValidator<1n>).types([
-  83,
-  "instantiations",
-]);
+bench("ValueToValidator<1n>", () =>
+  ({}) as unknown as ValueToValidator<1n>).types([68, "instantiations"]);
 
 // --- GenericId ---
 
 bench('ValueToValidator<GenericId<"users">>', () =>
-  ({}) as ValueToValidator<GenericId<"users">>).types([111, "instantiations"]);
+  ({}) as unknown as ValueToValidator<GenericId<"users">>).types([
+  92,
+  "instantiations",
+]);
 
 // --- Arrays ---
 
 bench("ValueToValidator<string[]>", () =>
-  ({}) as ValueToValidator<string[]>).types([290, "instantiations"]);
+  ({}) as unknown as ValueToValidator<Array<string>>).types([
+  204,
+  "instantiations",
+]);
 
 bench("ValueToValidator<string[][]>", () =>
-  ({}) as ValueToValidator<string[][]>).types([339, "instantiations"]);
+  ({}) as unknown as ValueToValidator<Array<Array<string>>>).types([
+  232,
+  "instantiations",
+]);
 
-bench("ValueToValidator<any[]>", () => ({}) as ValueToValidator<any[]>).types([
-  247,
+bench("ValueToValidator<any[]>", () =>
+  ({}) as unknown as ValueToValidator<Array<any>>).types([
+  195,
   "instantiations",
 ]);
 
 // --- Objects (small/medium/large) ---
 
-bench("small object", () => ({}) as ValueToValidator<{ foo: string }>).types([
-  753,
+bench("small object", () =>
+  ({}) as unknown as ValueToValidator<{ foo: string }>).types([
+  434,
   "instantiations",
 ]);
 
 bench("medium object", () =>
-  ({}) as ValueToValidator<{
+  ({}) as unknown as ValueToValidator<{
     foo: string;
     bar: number;
     baz: boolean;
-    items: string[];
-  }>).types([1211, "instantiations"]);
+    items: Array<string>;
+  }>).types([621, "instantiations"]);
 
 bench("large object", () =>
-  ({}) as ValueToValidator<{
+  ({}) as unknown as ValueToValidator<{
     a: string;
     b: number;
     c: boolean;
     d: bigint;
     e: ArrayBuffer;
     f: null;
-    g: string[];
+    g: Array<string>;
     h: { nested: number };
     i?: string | undefined;
     j: "admin" | "user";
-  }>).types([2919, "instantiations"]);
+  }>).types([981, "instantiations"]);
 
 // --- Optional fields ---
 
 bench("ValueToValidator<{ foo?: string | undefined }>", () =>
-  ({}) as ValueToValidator<{ foo?: string | undefined }>).types([
-  792,
+  ({}) as unknown as ValueToValidator<{ foo?: string | undefined }>).types([
+  448,
   "instantiations",
 ]);
 
 bench("ValueToValidator<{ foo?: { bar?: number | undefined } | undefined }>", () =>
-  ({}) as ValueToValidator<{
+  ({}) as unknown as ValueToValidator<{
     foo?: { bar?: number | undefined } | undefined;
-  }>).types([1103, "instantiations"]);
+  }>).types([561, "instantiations"]);
 
 // --- Unions ---
 
 bench("ValueToValidator<string | number>", () =>
-  ({}) as ValueToValidator<string | number>).types([937, "instantiations"]);
+  ({}) as unknown as ValueToValidator<string | number>).types([
+  151,
+  "instantiations",
+]);
 
 bench('ValueToValidator<"admin" | "user">', () =>
-  ({}) as ValueToValidator<"admin" | "user">).types([944, "instantiations"]);
+  ({}) as unknown as ValueToValidator<"admin" | "user">).types([
+  151,
+  "instantiations",
+]);
 
 bench("ValueToValidator<string | number | boolean[]>", () =>
-  ({}) as ValueToValidator<string | number | boolean[]>).types([
-  1369,
+  ({}) as unknown as ValueToValidator<string | number | Array<boolean>>).types([
+  234,
   "instantiations",
 ]);
 
 bench("ValueToValidator<{ foo: string } | { bar: number }>", () =>
-  ({}) as ValueToValidator<{ foo: string } | { bar: number }>).types([
-  1921,
-  "instantiations",
-]);
+  ({}) as unknown as ValueToValidator<{ foo: string } | { bar: number }>).types(
+  [320, "instantiations"],
+);
 
 bench("ValueToValidator (64-member literal field)", () => {
   type Digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7";
@@ -155,7 +157,7 @@ bench("ValueToValidator (64-member literal field)", () => {
     Converted["type"],
     Converted["fieldPaths"],
   ];
-}).types([60771, "instantiations"]);
+}).types([60_771, "instantiations"]);
 
 bench("ValueToValidator (256-member optional literal field)", () => {
   type Hex =
@@ -181,19 +183,25 @@ bench("ValueToValidator (256-member optional literal field)", () => {
     Converted["type"],
     Converted["fieldPaths"],
   ];
-}).types([780620, "instantiations"]);
+}).types([780_620, "instantiations"]);
 
 // --- Recursive types ---
 
 type RecursiveObj = { foo: RecursiveObj };
 
 bench("ValueToValidator<RecursiveObj> (recursive object)", () =>
-  ({}) as ValueToValidator<RecursiveObj>).types([265, "instantiations"]);
+  ({}) as unknown as ValueToValidator<RecursiveObj>).types([
+  265,
+  "instantiations",
+]);
 
-type RecursiveArr = RecursiveArr[];
+type RecursiveArr = Array<RecursiveArr>;
 
 bench("ValueToValidator<RecursiveArr> (recursive array)", () =>
-  ({}) as ValueToValidator<RecursiveArr>).types([233, "instantiations"]);
+  ({}) as unknown as ValueToValidator<RecursiveArr>).types([
+  233,
+  "instantiations",
+]);
 
 // --- TableSchemaToTableValidator ---
 
@@ -205,8 +213,8 @@ const SmallTableSchema = Schema.Struct({
 type SmallTableSchema = typeof SmallTableSchema;
 
 bench("TableSchemaToTableValidator (small struct)", () =>
-  ({}) as TableSchemaToTableValidator<SmallTableSchema>).types([
-  10124,
+  ({}) as unknown as TableSchemaToTableValidator<SmallTableSchema>).types([
+  10_120,
   "instantiations",
 ]);
 
@@ -226,8 +234,8 @@ const MediumTableSchema = Schema.Struct({
 type MediumTableSchema = typeof MediumTableSchema;
 
 bench("TableSchemaToTableValidator (medium struct with optional)", () =>
-  ({}) as TableSchemaToTableValidator<MediumTableSchema>).types([
-  11392,
+  ({}) as unknown as TableSchemaToTableValidator<MediumTableSchema>).types([
+  11_388,
   "instantiations",
 ]);
 
@@ -251,19 +259,23 @@ const LargeTableSchema = Schema.Struct({
 type LargeTableSchema = typeof LargeTableSchema;
 
 bench("TableSchemaToTableValidator (large struct)", () =>
-  ({}) as TableSchemaToTableValidator<LargeTableSchema>).types([
-  13474,
+  ({}) as unknown as TableSchemaToTableValidator<LargeTableSchema>).types([
+  13_470,
   "instantiations",
 ]);
 
 bench("ValueToValidator<Record<string, any>>", () =>
-  ({}) as ValueToValidator<Record<string, any>>).types([629, "instantiations"]);
-
-bench("ValueToValidator (optional record)", () =>
-  ({}) as ValueToValidator<{ metadata?: Record<string, any> }>).types([
-  1234,
+  // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- Measure the validator for an open record of any, not a narrowed dictionary.
+  ({}) as unknown as ValueToValidator<Record<string, any>>).types([
+  615,
   "instantiations",
 ]);
+
+bench("ValueToValidator (optional record)", () =>
+  ({}) as unknown as ValueToValidator<{
+    // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- Measure the validator for an open record of any, not a narrowed dictionary.
+    metadata?: Record<string, any>;
+  }>).types([655, "instantiations"]);
 
 bench("ValueToValidator (readonly nested output)", () => {
   type Vd = ValueToValidator<{
@@ -277,7 +289,10 @@ bench("ValueToValidator (readonly nested output)", () => {
 }).types([2276, "instantiations"]);
 
 bench("ValueToValidator (shared subtree output)", () => {
-  type Child = { readonly label: string; readonly items: readonly string[] };
+  type Child = {
+    readonly label: string;
+    readonly items: ReadonlyArray<string>;
+  };
   type Vd = ValueToValidator<{
     readonly left: Child;
     readonly right: Child;

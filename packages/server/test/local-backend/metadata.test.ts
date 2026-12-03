@@ -52,9 +52,10 @@ const invokeAs = Effect.fn("metadata.invokeAs")(function* <
   return yield* Ref.decodeReturns(ref, result);
 });
 
-const contextMetadataLayer = Layer.merge(
+const contextMetadataLayer = Layer.mergeAll(
   LocalBackend.layer,
   NodeServices.layer,
+  FetchHttpClient.layer,
 );
 
 layer(contextMetadataLayer, { timeout: "120 seconds" })(
@@ -76,7 +77,7 @@ layer(contextMetadataLayer, { timeout: "120 seconds" })(
           const warmQuerySubjects = new Set<string | null>();
           const warmMutationSubjects = new Set<string | null>();
           const calls = new Map<number, string | null>();
-          let previousValues: readonly string[] = [];
+          let previousValues: ReadonlyArray<string> = [];
 
           for (let nonce = 0; nonce < 18; nonce++) {
             const subject = subjects[nonce % subjects.length] ?? null;
@@ -106,13 +107,19 @@ layer(contextMetadataLayer, { timeout: "120 seconds" })(
               const previous = result.previousInvocation;
               if (previous !== null && calls.has(previous.nonce)) {
                 expect(previous.subject).toBe(calls.get(previous.nonce));
-                if (previous.subject !== subject) warmSubjects.add(subject);
+                if (previous.subject !== subject) {
+                  warmSubjects.add(subject);
+                }
               }
             }
             calls.set(nonce, subject);
             previousValues = [value];
-            if (warmQuerySubjects.size === 3 && warmMutationSubjects.size === 3)
+            if (
+              warmQuerySubjects.size === 3 &&
+              warmMutationSubjects.size === 3
+            ) {
               break;
+            }
           }
 
           expect(warmQuerySubjects).toEqual(new Set(subjects));
@@ -201,22 +208,18 @@ layer(contextMetadataLayer, { timeout: "120 seconds" })(
 
     it.effect("provides metadata in HTTP handlers", () =>
       Effect.gen(function* () {
-        const services = yield* Layer.build(FetchHttpClient.layer);
-        return yield* Effect.gen(function* () {
-          yield* LocalBackend.LocalBackend;
-          const response = yield* HttpClient.get(
-            "http://127.0.0.1:3211/context-metadata",
-          );
+        const response = yield* HttpClient.get(
+          "http://127.0.0.1:3211/context-metadata",
+        );
 
-          expect(response.status).toBe(200);
-          const jsonResult = yield* response.json;
-          expect(jsonResult).toEqual({
-            functionName: expect.any(String),
-            deploymentName: expect.any(String),
-            requestId: expect.any(String),
-          });
-        }).pipe(Effect.provideContext(services));
-      }).pipe(Effect.scoped),
+        expect(response.status).toBe(200);
+        const jsonResult = yield* response.json;
+        expect(jsonResult).toEqual({
+          functionName: expect.any(String),
+          deploymentName: expect.any(String),
+          requestId: expect.any(String),
+        });
+      }),
     );
   },
 );

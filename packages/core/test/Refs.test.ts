@@ -15,9 +15,13 @@ import * as Spec from "@confect/core/Spec";
 describe("make", () => {
   it("turns a spec into refs", () => {
     const FnReturns = Schema.Array(Schema.String);
+    let returnsBuilt = 0;
     const list = FunctionSpec.publicQuery({
       name: "list",
-      returns: () => FnReturns,
+      returns: () => {
+        returnsBuilt++;
+        return FnReturns;
+      },
     });
 
     const notes = GroupSpec.make().addFunction(list);
@@ -27,13 +31,16 @@ describe("make", () => {
     const refs = Refs.make(spec);
 
     const actualRef = refs.public.notes.list;
-    const expectedRef = Ref.make("notes", list);
-
-    expect(Ref.getConvexFunctionName(actualRef)).toStrictEqual(
-      Ref.getConvexFunctionName(expectedRef),
-    );
-    expect(actualRef).toStrictEqual(expectedRef);
-    expectTypeOf(actualRef).toEqualTypeOf(expectedRef);
+    expect(Ref.getConvexFunctionName(actualRef)).toBe("notes:list");
+    expect(actualRef._tag).toBe("Confect");
+    expect(actualRef.kind).toBe(list.functionProvenance.kind);
+    expect(actualRef.middlewareAttachments).toEqual([]);
+    expect("error" in actualRef).toBe(false);
+    expect(returnsBuilt).toBe(0);
+    expect(actualRef.args).toBe(list.functionProvenance.args);
+    expect(actualRef.returns).toBe(FnReturns);
+    expect(returnsBuilt).toBe(1);
+    expectTypeOf(actualRef).toEqualTypeOf<Ref.FromFunctionSpec<typeof list>>();
   });
 
   it("derives nested and top-level refs without a separate Node namespace", () => {
@@ -57,14 +64,15 @@ describe("make", () => {
       email: GroupSpec.makeNode().addFunction(send),
     });
     const refs = Refs.make(spec);
-    const expectedRef = Ref.make("groups/notes", list);
-
     expect(Record.keys(refs.public).sort(String.Order)).toEqual([
       "databaseReader",
       "email",
       "groups",
     ]);
-    expect(refs.public).toHaveProperty("groups.notes.list", expectedRef);
+    expect(refs.public).toHaveProperty(
+      "groups.notes.list.returns",
+      list.functionProvenance.returns,
+    );
     expect(refs.public).toHaveProperty(
       "groups.notes.list.convexFunctionName",
       "groups/notes:list",
@@ -98,7 +106,7 @@ describe("make", () => {
       "databaseReader" | "groups" | "email"
     >();
     expectTypeOf<PublicRefs["groups"]["notes"]["list"]>().toEqualTypeOf<
-      typeof expectedRef
+      Ref.FromFunctionSpec<typeof list>
     >();
     expectTypeOf<PublicRefs["email"]["send"]>().toExtend<Ref.AnyAction>();
   });
@@ -115,12 +123,14 @@ describe("make", () => {
       list,
     });
     const spec = Spec.fromGroups({ notes });
-    expect(() => Refs.make(spec)).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Group and function at same level have same name ('notes:list')]`,
+    expect(() => Refs.make(spec)).toThrow(
+      new Error(
+        "Group and function at same level have same name ('notes:list')",
+      ),
     );
   });
 
-  it("filters internal refs to only internal functions", () => {
+  it("exposes only matching function types through each visibility view", () => {
     const FnReturns = Schema.String;
 
     const notes = GroupSpec.make()
@@ -145,13 +155,23 @@ describe("make", () => {
       Ref.ConfectRef<
         RuntimeAndFunctionType.ConvexQuery,
         "internal",
-        {},
+        Record<never, never>,
         typeof FnReturns
       >
     >();
 
-    // @ts-expect-error - publicList should be filtered out
-    void refs.internal.notes.publicList;
+    // `publicList` should be filtered out
+    expectTypeOf(refs.internal.notes).not.toHaveProperty("publicList");
+    expectTypeOf(refs.public.notes.publicList).toEqualTypeOf<
+      Ref.ConfectRef<
+        RuntimeAndFunctionType.ConvexQuery,
+        "public",
+        Record<never, never>,
+        typeof FnReturns
+      >
+    >();
+    // `internalList` should be filtered out
+    expectTypeOf(refs.public.notes).not.toHaveProperty("internalList");
   });
 
   it("filters out groups with no matching functions", () => {
@@ -182,52 +202,18 @@ describe("make", () => {
       Ref.ConfectRef<
         RuntimeAndFunctionType.ConvexQuery,
         "internal",
-        {},
+        Record<never, never>,
         typeof FnReturns
       >
     >();
 
-    // @ts-expect-error - publicOnly group should be filtered out entirely
-    void refs.internal.publicOnly;
-  });
-
-  it("filters public refs to only public functions", () => {
-    const FnReturns = Schema.String;
-
-    const notes = GroupSpec.make()
-      .addFunction(
-        FunctionSpec.publicQuery({
-          name: "publicList",
-          returns: () => FnReturns,
-        }),
-      )
-      .addFunction(
-        FunctionSpec.internalQuery({
-          name: "internalList",
-          returns: () => FnReturns,
-        }),
-      );
-    const spec = {
-      [Spec.TypeId]: { notes: GroupSpec.withName("notes", notes) },
-    } satisfies Spec.AnyWithProps;
-    const refs = Refs.make(spec);
-
-    expectTypeOf(refs.public.notes.publicList).toEqualTypeOf<
-      Ref.ConfectRef<
-        RuntimeAndFunctionType.ConvexQuery,
-        "public",
-        {},
-        typeof FnReturns
-      >
-    >();
-
-    // @ts-expect-error - internalList should be filtered out
-    void refs.public.notes.internalList;
+    // The `publicOnly` group should be filtered out entirely
+    expectTypeOf(refs.internal).not.toHaveProperty("publicOnly");
   });
 
   it("turns a plain Convex spec into refs", () => {
     type ListQueryArgs = { tag: string };
-    type ListQueryReturns = string[];
+    type ListQueryReturns = Array<string>;
 
     const listSpec =
       FunctionSpec.convexPublicQuery<
@@ -241,14 +227,13 @@ describe("make", () => {
     const refs = Refs.make(spec);
 
     const actualRef = refs.public.notes.list;
-    const expectedRef = Ref.make("notes", listSpec);
-
-    expect(Ref.getConvexFunctionName(actualRef)).toStrictEqual(
-      Ref.getConvexFunctionName(expectedRef),
-    );
-    expect(actualRef).toStrictEqual(expectedRef);
-    expectTypeOf(actualRef).toEqualTypeOf(expectedRef);
-
+    expect(actualRef).toStrictEqual({
+      _tag: "Convex",
+      convexFunctionName: "notes:list",
+    });
+    expectTypeOf(actualRef).toEqualTypeOf<
+      Ref.FromFunctionSpec<typeof listSpec>
+    >();
     expectTypeOf(actualRef).toEqualTypeOf<
       Ref.ConvexRef<
         RuntimeAndFunctionType.ConvexQuery,
@@ -304,16 +289,16 @@ describe("make", () => {
       >
     >();
 
-    // @ts-expect-error - remove is internal, not public
-    void refs.public.notes.remove;
+    // `remove` is internal, not public
+    expectTypeOf(refs.public.notes).not.toHaveProperty("remove");
 
-    // @ts-expect-error - get is public, not internal
-    void refs.internal.notes.get;
+    // `get` is public, not internal
+    expectTypeOf(refs.internal.notes).not.toHaveProperty("get");
   });
 
   it("mixes Confect and plain Convex specs", () => {
     type ConvexQueryArgs = { cursor: string };
-    type ConvexQueryReturns = string[];
+    type ConvexQueryReturns = Array<string>;
 
     const ConfectQueryArgs = { limit: Schema.Finite };
     type ConfectQueryArgs = Schema.Struct.Type<typeof ConfectQueryArgs>;
@@ -364,8 +349,47 @@ describe("make", () => {
 });
 
 describe("middleware error unions", () => {
+  it("preserves the declared codecs on a ref with middleware errors", () => {
+    class NotFound extends Schema.TaggedError<
+      NotFound,
+      { readonly brand: unique symbol }
+    >()("NotFound", {
+      id: Schema.String,
+    }) {}
+    class Blocked extends Schema.TaggedError<
+      Blocked,
+      { readonly brand: unique symbol }
+    >()("Blocked", {}) {}
+    class Gate extends MiddlewareSpec.MiddlewareSpec<Gate>()("Gate", {
+      error: () => Blocked,
+      functionTypes: { query: true, mutation: false, action: false },
+    }) {}
+    const get = FunctionSpec.publicQuery({
+      name: "get",
+      returns: () => Schema.FiniteFromString,
+      error: () => NotFound,
+    });
+    const notes = GroupSpec.make().middleware(Gate).addFunction(get);
+    const refs = Refs.make({
+      [Spec.TypeId]: { notes: GroupSpec.withName("notes", notes) },
+    });
+    const ref = refs.public.notes.get;
+    const encoded = Result.getOrThrow(Schema.encodeResult(ref.returns)(1));
+    expectTypeOf(encoded).toEqualTypeOf<string>();
+    expect(encoded).toBe("1");
+
+    expectTypeOf<Ref.Error<typeof ref>>().toEqualTypeOf<NotFound | Blocked>();
+    expectTypeOf<NonNullable<typeof ref.error>>().toEqualTypeOf<
+      typeof NotFound
+    >();
+    expect(ref.error).toBe(NotFound);
+  });
+
   it("adds them to Confect refs and keeps them off plain Convex refs", () => {
-    class Blocked extends Schema.TaggedError<Blocked, {}>()("Blocked", {}) {}
+    class Blocked extends Schema.TaggedError<
+      Blocked,
+      { readonly brand: unique symbol }
+    >()("Blocked", {}) {}
 
     class GateMutations extends MiddlewareSpec.MiddlewareSpec<GateMutations>()(
       "GateMutations",
@@ -385,7 +409,7 @@ describe("middleware error unions", () => {
       )
       .addFunction(
         FunctionSpec.convexPublicQuery<
-          RegisteredQuery<"public", { cursor: string }, Promise<string[]>>
+          RegisteredQuery<"public", { cursor: string }, Promise<Array<string>>>
         >()("search"),
       );
     const spec = {
@@ -396,15 +420,16 @@ describe("middleware error unions", () => {
     expectTypeOf<
       Ref.Error<typeof refs.public.mixed.update>
     >().toEqualTypeOf<Blocked>();
+    expectTypeOf(refs.public.mixed.update.error).toBeUndefined();
     expectTypeOf<Ref.Error<typeof refs.public.mixed.search>>().toBeNever();
   });
 });
 
 describe("make with middleware options", () => {
-  class AccessDenied extends Schema.TaggedError<AccessDenied, {}>()(
-    "AccessDenied",
-    {},
-  ) {}
+  class AccessDenied extends Schema.TaggedError<
+    AccessDenied,
+    { readonly brand: unique symbol }
+  >()("AccessDenied", {}) {}
 
   class RequireRole extends MiddlewareSpec.MiddlewareSpec<RequireRole>()(
     "RequireRole",

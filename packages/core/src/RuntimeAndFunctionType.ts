@@ -10,18 +10,21 @@ export type RuntimeAndFunctionType =
 /**
  * @internal
  */
-export type Runtime = RuntimeAndFunctionType["runtime"];
+export type Runtime<
+  Pair extends RuntimeAndFunctionType = RuntimeAndFunctionType,
+> = Pair["runtime"];
 
 const make = <
   Runtime_ extends Runtime,
-  FunctionType_ extends GetFunctionType<WithRuntime<Runtime_>>,
+  FunctionType_ extends FunctionType<WithRuntime<Runtime_>>,
 >(
   runtime: Runtime_,
   functionType: FunctionType_,
-): { readonly runtime: Runtime_; readonly functionType: FunctionType_ } => ({
-  runtime,
-  functionType,
-});
+) =>
+  ({
+    runtime,
+    functionType,
+  }) as const;
 
 /**
  * @internal
@@ -58,15 +61,8 @@ export type WithRuntime<Runtime_ extends Runtime> = Extract<
 /**
  * @internal
  */
-export type GetRuntime<RuntimeAndFunctionType_ extends RuntimeAndFunctionType> =
-  RuntimeAndFunctionType_["runtime"];
-
-/**
- * @internal
- */
-export type GetFunctionType<
-  RuntimeAndFunctionType_ extends RuntimeAndFunctionType,
-> = RuntimeAndFunctionType_["functionType"];
+export type FunctionType<Pair extends RuntimeAndFunctionType> =
+  Pair["functionType"];
 
 /**
  * @internal

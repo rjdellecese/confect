@@ -72,8 +72,8 @@ type FunctionSpecMatchesPredicate<
   Predicate extends Ref.Any,
 > =
   Ref.Ref<
-    FunctionSpec.GetRuntimeAndFunctionType<FunctionSpec_>,
-    FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+    FunctionSpec.RuntimeAndFunctionType<FunctionSpec_>,
+    FunctionSpec.FunctionVisibility<FunctionSpec_>,
     any,
     any,
     any
@@ -137,18 +137,15 @@ export const make = <Spec_ extends Spec.AnyWithProps>(
   spec: Spec_,
 ): FromSpec<Spec_> => {
   const refs = makeHelper(Spec.groups(spec));
-  return {
-    public: refs as Refs<Spec_, Ref.AnyPublic>,
-    internal: refs as Refs<Spec_, Ref.AnyInternal>,
-  };
+  return { public: refs, internal: refs } as FromSpec<Spec_>;
 };
 
 const makeHelper = (
-  groups: Record.ReadonlyRecord<string, GroupSpec.Any>,
+  groups: Record.ReadonlyRecord<string, GroupSpec.AnyWithProps>,
   convexFunctionNamespace: Option.Option<string> = Option.none(),
 ): Any =>
   pipe(
-    groups as Record.ReadonlyRecord<string, GroupSpec.AnyWithProps>,
+    groups,
     Record.map((group, name) => {
       const currentConvexFunctionNamespace = Option.match(
         convexFunctionNamespace,

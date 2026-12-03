@@ -56,7 +56,9 @@ After changing fixture functions, regenerate the checked-in outputs:
 pnpm codegen:local-backend
 ```
 
-Test global setup runs Confect codegen automatically. The explicit codegen
+Test global setup regenerates fixtures, starts the backend once per Vitest
+invocation, and stops it after the last file. Each file gets a fresh HTTP
+client so credentials don't cross file boundaries. The explicit codegen
 command also regenerates Convex's API declarations. CI checks both the shared
 fixture output and the server's separate mock-backend fixture output.
 

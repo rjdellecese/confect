@@ -1,4 +1,4 @@
-import { pipe } from "effect/Function";
+// @vitest-environment node
 import * as Equal from "effect/Equal";
 import { describe, expect, expectTypeOf, test } from "@effect/vitest";
 
@@ -32,12 +32,14 @@ describe("constructors", () => {
   });
 
   test("canLoadMore carries results and loadMore", () => {
-    const loadMore = (_numItems: number) => {};
-    const r = PaginatedQueryResult.canLoadMore({ results: [1], loadMore });
+    const r = PaginatedQueryResult.canLoadMore({
+      results: [1],
+      loadMore: noop,
+    });
 
     expect(r._tag).toBe("CanLoadMore");
     expect(r.isLoading).toBe(false);
-    expect(r.loadMore).toBe(loadMore);
+    expect(r.loadMore).toBe(noop);
     expect(PaginatedQueryResult.isCanLoadMore(r)).toBe(true);
     expect(PaginatedQueryResult.isLoading(r)).toBe(false);
   });
@@ -131,7 +133,7 @@ describe("pipe", () => {
   test("results are pipeable", () => {
     const r = PaginatedQueryResult.exhausted({ results: [1] });
 
-    expect(pipe(r, PaginatedQueryResult.isExhausted)).toBe(true);
+    expect(r.pipe(PaginatedQueryResult.isExhausted)).toBe(true);
   });
 });
 

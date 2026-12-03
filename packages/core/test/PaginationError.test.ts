@@ -1,4 +1,4 @@
-import { PaginationError } from "@confect/core";
+import * as PaginationError from "@confect/core/PaginationError";
 import { describe, expect, it } from "@effect/vitest";
 import { ConvexError } from "convex/values";
 import * as Option from "effect/Option";

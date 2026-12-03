@@ -1,6 +1,5 @@
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -8,11 +7,12 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Option from "effect/Option";
 import * as Project from "./Project";
+import * as InProcessDev from "./InProcessDev";
 
 const success = "Generated files are up-to-date";
 
-layer(NodeServices.layer, { excludeTestServices: true })(
-  "built confect dev",
+layer(Project.layer, { excludeTestServices: true, concurrent: true })(
+  "confect dev",
   (it) => {
     it.effect(
       "does not invalidate Convex schema for ordinary source edits or full generation",
@@ -24,7 +24,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const config =
             'import { defineApp } from "convex/server"; export default defineApp();\n';
           yield* project.write("convex/convex.config.ts", config);
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
           const schema = path.join(project.root, "convex/schema.ts");
           const timestamp = DateTime.toDateUtc(DateTime.makeUnsafe(1000));
@@ -57,7 +57,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             ).toBe(1000);
           }
         }).pipe(Effect.scoped),
-      { timeout: process.platform === "win32" ? 60000 : 30000 },
+      { timeout: process.platform === "win32" ? 60_000 : 30_000 },
     );
 
     it.effect.each([
@@ -80,7 +80,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
           const before = yield* project.generatedFiles;
           const schema = path.join(project.root, "convex/schema.ts");
@@ -108,7 +108,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             Option.getOrThrow((yield* fs.stat(schema)).mtime).getTime(),
           ).toBe(1000);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -125,7 +125,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             (output) => project.write(`convex/${output}`, contents),
             { concurrency: 1 },
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
           for (const output of outputs) {
             const contents2 = yield* fs.readFileString(
@@ -134,26 +134,26 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             expect(contents2).toBe(contents);
           }
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect.each([
       {
         source: "auth.ts",
         output: "auth.config.ts",
-        contents: "export default { providers: [] };\n",
+        contents: "export default { providers: [] };",
       },
       {
         source: "http.ts",
         output: "http.ts",
         contents:
-          'import { httpRouter } from "convex/server"; export default httpRouter();\n',
+          'import { httpRouter } from "convex/server"; export default httpRouter();',
       },
       {
         source: "crons.ts",
         output: "crons.ts",
         contents:
-          'import { cronJobs } from "convex/server"; export default cronJobs();\n',
+          'import { cronJobs } from "convex/server"; export default cronJobs();',
       },
     ])(
       "retries removal of $output after impl validation recovers",
@@ -163,21 +163,21 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const path = yield* Path.Path;
           const project = yield* Project.make;
           yield* project.write(`confect/${source}`, contents);
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
           const generated = path.join(project.root, "convex", output);
-          const actual2 = yield* fs.exists(generated);
-          expect(actual2).toBe(true);
+          const before = yield* fs.exists(generated);
+          expect(before).toBe(true);
           yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
           yield* watching.waitFor("does not implement every function");
           yield* fs.remove(path.join(project.root, "confect", source));
           yield* watching.waitFor("does not implement every function");
           yield* project.write("confect/notes.impl.ts", Project.impl);
           yield* watching.waitFor(success);
-          const actual3 = yield* fs.exists(generated);
-          expect(actual3).toBe(false);
+          const after = yield* fs.exists(generated);
+          expect(after).toBe(false);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
 
     it.effect(
@@ -191,7 +191,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             "confect/auth.ts",
             "export default { providers: [] };\n",
           );
-          const watching = yield* project.start("dev");
+          const watching = yield* InProcessDev.start(project);
           yield* watching.waitFor(success);
           const actual4 = yield* fs.exists(
             path.join(project.root, "convex/auth.config.ts"),
@@ -214,7 +214,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           );
           expect(actual6).toBe(false);
         }).pipe(Effect.scoped),
-      { timeout: 30000 },
+      { timeout: 30_000 },
     );
   },
 );

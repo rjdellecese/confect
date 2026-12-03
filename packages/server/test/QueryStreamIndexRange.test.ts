@@ -1,19 +1,17 @@
 import * as Array from "effect/Array";
 import * as QueryStreamIndexPrefix from "@confect/server/QueryStreamIndexPrefix";
 import * as QueryStreamIndexRange from "@confect/server/QueryStreamIndexRange";
-import * as QueryStreamKeyBounds from "@confect/server/QueryStreamKeyBounds";
+import type * as QueryStreamKeyBounds from "@confect/server/QueryStreamKeyBounds";
+import { Order } from "@confect/server/QueryStreamKeyValues";
+import type { KeyValue } from "@confect/server/QueryStreamKeyValues";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import * as Option from "effect/Option";
 import type {
   IndexRange as ConvexIndexRange,
   IndexRangeBuilder as ConvexIndexRangeBuilder,
   GenericDocument,
 } from "convex/server";
-import type { KeyValue } from "@confect/server/QueryStreamKeyValues";
 import * as Result from "effect/Result";
-import * as Key from "@confect/server/QueryStreamKey";
-import * as Layout from "@confect/server/QueryStreamKeyLayout";
-import type { GenericId } from "convex/values";
+import { GenericId } from "@confect/core/GenericId";
 
 const fromBounds = (
   ...args: Parameters<typeof QueryStreamIndexRange.fromBounds>
@@ -103,7 +101,7 @@ describe("QueryStreamIndexRange.builder", () => {
     expect(bounded).not.toHaveProperty("lt");
     const allPinned = pinned
       .eq("score", 2)
-      .eq("_id", "item" as GenericId<"items">);
+      .eq("_id", GenericId("items").make("item"));
     expectTypeOf<QueryStreamIndexRange.Remaining<typeof root>>().toEqualTypeOf<
       ["category", "score", "_id"]
     >();
@@ -176,11 +174,10 @@ describe("QueryStreamIndexRange.apply", () => {
     }
   }
 
-  // Convex exports IndexRange only as a type; the recording fixture supplies
-  // its behavior without access to the SDK's private nominal marker.
   const recordingBuilder = () =>
-    new RecordingBuilder() as RecordingBuilder &
-      ConvexIndexRangeBuilder<GenericDocument, string[]>;
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- Convex exports IndexRange only as a type; the recording fixture supplies its behavior without access to the SDK's private nominal marker.
+    new RecordingBuilder() as unknown as RecordingBuilder &
+      ConvexIndexRangeBuilder<GenericDocument, Array<string>>;
 
   it.each(["eq", "gt", "gte", "lt", "lte"] as const)(
     "applies %s with its receiver and preserves missing field values",
@@ -195,7 +192,9 @@ describe("QueryStreamIndexRange.apply", () => {
         expectTypeOf(result).toEqualTypeOf<ConvexIndexRange>();
         expectTypeOf(QueryStreamIndexRange.apply)
           .parameter(1)
-          .toEqualTypeOf<ConvexIndexRangeBuilder<GenericDocument, string[]>>();
+          .toEqualTypeOf<
+            ConvexIndexRangeBuilder<GenericDocument, Array<string>>
+          >();
         expect(result).toHaveProperty("calls", [[tag, "text", value]]);
         expect(result).not.toBe(receiver);
         expect(receiver.calls).toEqual([]);
@@ -211,8 +210,8 @@ describe("QueryStreamIndexRange.apply", () => {
       builder()
         .eq("category", "a")
         .eq("score", 1)
-        .gt("_id", "first" as GenericId<"items">)
-        .lte("_id", "last" as GenericId<"items">),
+        .gt("_id", GenericId("items").make("first"))
+        .lte("_id", GenericId("items").make("last")),
       target,
     );
     expect(result).toEqual(
@@ -360,25 +359,24 @@ describe("QueryStreamIndexRange.fromBounds", () => {
       const endpoints = Array.flatMap([[], [0], [1], ...keys], (keyValues) =>
         Array.map([true, false], (inclusive) => ({ keyValues, inclusive })),
       );
-      const layout = Result.getOrThrow(Layout.fromIndex(["a", "_id"]));
-      const admits = (bounds: QueryStreamKeyBounds.IndexBounds) => {
-        const parsed = Result.getOrThrow(
-          QueryStreamKeyBounds.parse(layout, {
-            lower: Option.some(bounds.lower),
-            upper: Option.some(bounds.upper),
-          }),
-        );
-        return (values: ReadonlyArray<number>) => {
-          const key = Result.getOrThrow(Key.complete(layout, values));
+      const compare = Order("asc");
+      const admits =
+        ({ lower, upper }: QueryStreamKeyBounds.IndexBounds) =>
+        (key: ReadonlyArray<number>) => {
+          const from = compare(
+            key.slice(0, lower.keyValues.length),
+            lower.keyValues,
+          );
+          const to = compare(
+            key.slice(0, upper.keyValues.length),
+            upper.keyValues,
+          );
           return (
-            Result.getOrThrow(
-              QueryStreamKeyBounds.admittedByLower(parsed)(key),
-            ) &&
-            Result.getOrThrow(QueryStreamKeyBounds.admittedByUpper(parsed)(key))
+            (from > 0 || (from === 0 && lower.inclusive)) &&
+            (to < 0 || (to === 0 && upper.inclusive))
           );
         };
-      };
-      for (const lower of endpoints)
+      for (const lower of endpoints) {
         for (const upper of endpoints) {
           const bounds = { lower, upper };
           const ranges = fromBounds(["a", "b"], order, bounds);
@@ -391,6 +389,7 @@ describe("QueryStreamIndexRange.fromBounds", () => {
             ),
           ).toEqual(Array.filter(ordered, admits(bounds)));
         }
+      }
     },
   );
 

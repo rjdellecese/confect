@@ -40,7 +40,7 @@ export const isGroupSpec = (u: unknown): u is AnyWithProps =>
 export interface GroupSpec<
   Runtime extends RuntimeAndFunctionType.Runtime,
   Name_ extends string,
-  Functions_ extends FunctionSpec.AnyWithPropsWithRuntime<Runtime> = never,
+  Functions_ extends FunctionSpec.AnyWithRuntime<Runtime> = never,
   // Subgroups may be of any runtime, independent of this group's own runtime: a
   // group is only a namespace for its children, which are otherwise-independent
   // modules. Functions, by contrast, stay homogeneous (a Node group only accepts
@@ -78,11 +78,10 @@ export interface GroupSpec<
    * @category Models
    */
   readonly functions: {
-    [
-      FunctionName in FunctionSpec.Name<
-        FunctionSpec.AnyWithPropsWithRuntime<Runtime>
-      >
-    ]: FunctionSpec.WithName<Functions_, FunctionName>;
+    [FunctionName in FunctionSpec.Name<Functions_>]: FunctionSpec.WithName<
+      Functions_,
+      FunctionName
+    >;
   };
   /**
    * Codegen-assembled child groups; each child may use a different runtime.
@@ -133,9 +132,8 @@ export interface GroupSpec<
    * @throws If an optionless middleware key is attached to both the group and
    *   function.
    */
-  addFunction<Function extends FunctionSpec.AnyWithPropsWithRuntime<Runtime>>(
-    function_: Function &
-      MiddlewareSpec.ValidateAddedFunction<Function, MiddlewareSpecs_>,
+  addFunction<Function extends FunctionSpec.AnyWithRuntime<Runtime>>(
+    function_: MiddlewareSpec.AddedFunction<Function, MiddlewareSpecs_>,
   ): GroupSpec<
     Runtime,
     Name_,
@@ -232,7 +230,7 @@ export type GroupNames<Group extends AnyWithProps> = [Groups<Group>] extends [
  */
 export type WithName<
   Group extends AnyWithProps,
-  Name_ extends Name<Group>,
+  Name_ extends string,
 > = Extract<Group, { readonly name: Name_ }>;
 
 /**
@@ -276,25 +274,66 @@ export type AddGroups<
       >
     : never;
 
-const Proto = {
-  [TypeId]: TypeId,
+class GroupSpecProto<
+  Runtime extends RuntimeAndFunctionType.Runtime,
+  Name_ extends string,
+  Functions_ extends FunctionSpec.AnyWithRuntime<Runtime> = never,
+  Groups_ extends AnyWithProps = never,
+  MiddlewareSpecs_ extends MiddlewareSpec.AnyMiddlewareSpec = never,
+> implements GroupSpec<Runtime, Name_, Functions_, Groups_, MiddlewareSpecs_> {
+  declare readonly "~Functions": Functions_;
+  declare readonly "~Groups": Groups_;
 
-  get middlewareSpecs() {
-    return Array.map(this.middlewareAttachments, ({ spec }) => spec);
-  },
+  constructor(
+    readonly runtime: Runtime,
+    readonly experimental_reuseContext: boolean,
+    readonly name: Name_,
+    readonly functions: GroupSpec<
+      Runtime,
+      Name_,
+      Functions_,
+      Groups_,
+      MiddlewareSpecs_
+    >["functions"],
+    readonly groups: GroupSpec<
+      Runtime,
+      Name_,
+      Functions_,
+      Groups_,
+      MiddlewareSpecs_
+    >["groups"],
+    readonly middlewareAttachments: ReadonlyArray<
+      MiddlewareAttachment.MiddlewareAttachment<MiddlewareSpecs_>
+    >,
+  ) {}
 
-  addFunction<Function extends FunctionSpec.AnyWithProps>(
-    this: Any,
-    function_: Function,
-  ) {
-    const this_ = this as AnyWithProps;
+  get [TypeId](): TypeId {
+    return TypeId;
+  }
 
+  get middlewareSpecs(): ReadonlyArray<MiddlewareSpecs_> {
+    return MiddlewareAttachment.specs(this.middlewareAttachments);
+  }
+
+  addFunction<Function extends FunctionSpec.AnyWithRuntime<Runtime>>(
+    function_: MiddlewareSpec.AddedFunction<Function, MiddlewareSpecs_>,
+  ): GroupSpec<
+    Runtime,
+    Name_,
+    Functions_ | Function,
+    Groups_,
+    MiddlewareSpecs_
+  >;
+  addFunction(
+    this: AnyWithProps,
+    function_: FunctionSpec.AnyWithProps,
+  ): AnyWithProps {
     const overlapping = Array.findFirst(
       function_.middlewareAttachments,
       ({ spec: functionMiddlewareSpec }) =>
         !("options" in functionMiddlewareSpec) &&
         Array.some(
-          this_.middlewareAttachments,
+          this.middlewareAttachments,
           ({ spec: groupMiddlewareSpec }) =>
             groupMiddlewareSpec.key === functionMiddlewareSpec.key,
         ),
@@ -306,26 +345,39 @@ const Proto = {
     }
 
     return makeProto({
-      runtime: this_.runtime,
-      experimental_reuseContext: this_.experimental_reuseContext,
-      name: this_.name,
-      functions: Record.set(this_.functions, function_.name, function_),
-      groups: this_.groups,
-      middlewareAttachments: this_.middlewareAttachments,
+      runtime: this.runtime,
+      experimental_reuseContext: this.experimental_reuseContext,
+      name: this.name,
+      functions: Record.set(this.functions, function_.name, function_),
+      groups: this.groups,
+      middlewareAttachments: this.middlewareAttachments,
     });
-  },
+  }
 
   middleware<MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec>(
-    this: Any,
-    middlewareSpec: MiddlewareSpec_,
+    middlewareSpec: MiddlewareSpec_ &
+      MiddlewareSpec.ValidateAttach<
+        MiddlewareSpec_,
+        Functions_,
+        MiddlewareSpecs_
+      >,
+    ...options: MiddlewareAttachment.Args<NoInfer<MiddlewareSpec_>>
+  ): GroupSpec<
+    Runtime,
+    Name_,
+    Functions_,
+    Groups_,
+    MiddlewareSpecs_ | MiddlewareSpec_
+  >;
+  middleware(
+    this: AnyWithProps,
+    middlewareSpec: MiddlewareSpec.AnyMiddlewareSpec,
     ...options: ReadonlyArray<unknown>
-  ) {
-    const this_ = this as AnyWithProps;
-
+  ): AnyWithProps {
     if (
       !("options" in middlewareSpec) &&
       Array.some(
-        this_.middlewareAttachments,
+        this.middlewareAttachments,
         ({ spec }) => spec.key === middlewareSpec.key,
       )
     ) {
@@ -334,7 +386,7 @@ const Proto = {
       );
     }
 
-    for (const function_ of Record.values(this_.functions)) {
+    for (const function_ of Record.values(this.functions)) {
       if (
         !("options" in middlewareSpec) &&
         Array.some(
@@ -349,64 +401,49 @@ const Proto = {
     }
 
     return makeProto({
-      runtime: this_.runtime,
-      experimental_reuseContext: this_.experimental_reuseContext,
-      name: this_.name,
-      functions: this_.functions,
-      groups: this_.groups,
+      runtime: this.runtime,
+      experimental_reuseContext: this.experimental_reuseContext,
+      name: this.name,
+      functions: this.functions,
+      groups: this.groups,
       middlewareAttachments: [
-        ...this_.middlewareAttachments,
+        ...this.middlewareAttachments,
         { spec: middlewareSpec, options: options[0] },
       ],
     });
-  },
-} satisfies ThisType<AnyWithProps>;
+  }
+}
 
-const makeProto = <
-  Runtime extends RuntimeAndFunctionType.Runtime,
-  Name_ extends string,
-  Functions_ extends FunctionSpec.AnyWithPropsWithRuntime<Runtime>,
-  Groups_ extends AnyWithProps,
-  MiddlewareAttachments_ extends
-    ReadonlyArray<MiddlewareAttachment.MiddlewareAttachment>,
->({
+const makeProto = ({
   runtime,
   experimental_reuseContext,
   name,
   functions,
   groups,
   middlewareAttachments,
-}: {
-  runtime: Runtime;
-  experimental_reuseContext?: boolean | undefined;
-  name: Name_;
-  functions: Record.ReadonlyRecord<string, Functions_>;
-  groups: Record.ReadonlyRecord<string, Groups_>;
-  middlewareAttachments: MiddlewareAttachments_;
-}): GroupSpec<
-  Runtime,
-  Name_,
-  Functions_,
-  Groups_,
-  MiddlewareAttachments_[number]["spec"]
-> =>
-  Object.assign(Object.create(Proto), {
+}: Pick<
+  AnyWithProps,
+  | "runtime"
+  | "experimental_reuseContext"
+  | "name"
+  | "functions"
+  | "groups"
+  | "middlewareAttachments"
+>): AnyWithProps =>
+  new GroupSpecProto<
+    RuntimeAndFunctionType.Runtime,
+    string,
+    FunctionSpec.AnyWithProps,
+    AnyWithProps,
+    MiddlewareSpec.AnyMiddlewareSpec
+  >(
     runtime,
-    experimental_reuseContext:
-      experimental_reuseContext === undefined
-        ? false
-        : experimental_reuseContext,
+    experimental_reuseContext,
     name,
     functions,
     groups,
     middlewareAttachments,
-  }) as GroupSpec<
-    Runtime,
-    Name_,
-    Functions_,
-    Groups_,
-    MiddlewareAttachments_[number]["spec"]
-  >;
+  );
 
 /**
  * Creates an empty group for queries, mutations, and actions in the Convex
@@ -447,14 +484,14 @@ const makeProto = <
 export const make = (
   options: { readonly experimental_reuseContext?: boolean | undefined } = {},
 ): GroupSpec<"Convex", ""> =>
-  makeProto({
-    runtime: "Convex",
-    experimental_reuseContext: options.experimental_reuseContext,
-    name: "",
-    functions: Record.empty(),
-    groups: Record.empty(),
-    middlewareAttachments: [],
-  });
+  new GroupSpecProto(
+    "Convex",
+    options.experimental_reuseContext ?? false,
+    "",
+    Record.empty(),
+    Record.empty(),
+    [],
+  );
 
 /**
  * Creates an empty group for Node.js actions. Add `publicNodeAction`,
@@ -469,13 +506,7 @@ export const make = (
  * @see {@link make} for a Convex-runtime group.
  */
 export const makeNode = (): GroupSpec<"Node", ""> =>
-  makeProto({
-    runtime: "Node",
-    name: "",
-    functions: Record.empty(),
-    groups: Record.empty(),
-    middlewareAttachments: [],
-  });
+  new GroupSpecProto("Node", false, "", Record.empty(), Record.empty(), []);
 
 /**
  * Codegen assigns this group's name from its file path. Default-export a group
@@ -554,6 +585,7 @@ export const validateMiddleware = (
         `function "${function_.name}"`,
       );
     }
-    for (const child of Record.values(group.groups))
+    for (const child of Record.values(group.groups)) {
       yield* validateMiddleware(child);
+    }
   });

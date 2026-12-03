@@ -2,7 +2,6 @@ import { pipe } from "effect/Function";
 import * as FileSystem from "effect/FileSystem";
 import { FunctionSpec, GroupSpec, MiddlewareSpec } from "@confect/core";
 import * as Path from "effect/Path";
-import type { PlatformError } from "effect/PlatformError";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import {
@@ -17,19 +16,16 @@ import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
-import * as LeafModules from "@confect/cli/LeafModule";
-import * as GenerationSnapshot from "@confect/cli/GenerationSnapshot";
 import { GroupImpl } from "@confect/server";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as String from "effect/String";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Log from "@confect/cli/log";
-import {
-  ParentChildNameCollisionError,
-  type CodegenError,
-} from "@confect/cli/CodegenError";
+import * as TestConsole from "effect/testing/TestConsole";
+import * as Console from "effect/Console";
+import * as Project from "./integration/Project";
+import type { CodegenError } from "@confect/cli/CodegenError";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
 import * as Bundler from "@confect/cli/Bundler";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
@@ -45,9 +41,8 @@ import {
   validateImpl,
   validateImplFiles,
   loadSpec,
-  type LeafModule,
-  type LoadedLeafModule,
 } from "@confect/cli/LeafModule";
+import type { LeafModule, LoadedLeafModule } from "@confect/cli/LeafModule";
 
 const fixtureConfect = `${import.meta.dirname}/../../server/test/mock-backend/fixtures/confect`;
 
@@ -68,64 +63,44 @@ const LeafModuleLayer = Layer.mergeAll(
   ),
 );
 
-interface TempFile {
-  readonly relativePath: string;
-  readonly contents: string;
-}
-
-const withTempFiles = Effect.fnUntraced(
-  function* <A>(
-    files: ReadonlyArray<TempFile>,
-    use: Effect.Effect<
-      A,
-      CodegenError,
-      ConfectDirectory | Path.Path | FileSystem.FileSystem
-    >,
-  ): Effect.fn.Return<
-    A,
-    CodegenError | PlatformError,
-    ConfectDirectory | Path.Path | FileSystem.FileSystem
-  > {
+const WritableLeafModuleLayer = Layer.effect(
+  ConfectDirectory,
+  Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    yield* Effect.forEach(
-      files,
-      ({ relativePath, contents }) =>
-        fs.writeFileString(path.join(fixtureConfect, relativePath), contents),
-      { concurrency: 1 },
-    );
-    return yield* use;
-  },
-  (effect, files) =>
-    effect.pipe(
-      Effect.ensuring(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          yield* Effect.forEach(
-            files,
-            ({ relativePath }) =>
-              Effect.gen(function* () {
-                const absolutePath = path.join(fixtureConfect, relativePath);
-                if (yield* fs.exists(absolutePath)) {
-                  yield* fs.remove(absolutePath);
-                }
-              }),
-            { concurrency: 1 },
-          );
-        }).pipe(Effect.orDie),
-      ),
-    ),
-);
+    const directory = yield* fs.makeTempDirectoryScoped({
+      directory: path.dirname(fixtureConfect),
+      prefix: "leaf-",
+    });
+    yield* fs.copy(fixtureConfect, directory);
+    yield* Project.installPackages(directory);
+    return ConfectDirectory.of({ get: Effect.succeed(directory) });
+  }),
+).pipe(Layer.provideMerge(Layer.merge(NodePath.layer, NodeFileSystem.layer)));
 
-const withTempFile = <A>(
+const withTempFiles = Effect.fnUntraced(function* <A, E, R>(
+  files: ReadonlyArray<{
+    readonly relativePath: string;
+    readonly contents: string;
+  }>,
+  use: Effect.Effect<A, E, R>,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const directory = yield* ConfectDirectory.get;
+  for (const { relativePath, contents } of files) {
+    const file = path.join(directory, relativePath);
+    yield* Effect.acquireRelease(fs.writeFileString(file, contents), () =>
+      fs.remove(file).pipe(Effect.orDie),
+    );
+  }
+  return yield* use;
+}, Effect.scoped);
+
+const withTempFile = <A, E, R>(
   relativePath: string,
   contents: string,
-  use: Effect.Effect<
-    A,
-    CodegenError,
-    ConfectDirectory | Path.Path | FileSystem.FileSystem
-  >,
+  use: Effect.Effect<A, E, R>,
 ) => withTempFiles([{ relativePath, contents }], use);
 
 /**
@@ -160,6 +135,11 @@ const PLATFORMS = [
   { name: "posix", pathLayer: NodePath.layerPosix, sep: "/" },
   { name: "win32", pathLayer: NodePath.layerWin32, sep: "\\" },
 ] as const;
+
+test("isLeafSpecPath detects spec module suffixes", () => {
+  expect(isLeafSpecPath("notes.spec.ts")).toBe(true);
+  expect(isLeafSpecPath("notes.impl.ts")).toBe(false);
+});
 
 for (const { name, pathLayer, sep } of PLATFORMS) {
   const p = (...segments: ReadonlyArray<string>) => Array.join(segments, sep);
@@ -209,17 +189,10 @@ for (const { name, pathLayer, sep } of PLATFORMS) {
           expect(actual4).toBe("../notesAndRandom/notes.spec");
         }),
     );
-
-    it.effect("isLeafSpecPath detects spec module suffixes", () =>
-      Effect.sync(() => {
-        expect(isLeafSpecPath("notes.spec.ts")).toBe(true);
-        expect(isLeafSpecPath("notes.impl.ts")).toBe(false);
-      }),
-    );
   });
 }
 
-layer(LeafModuleLayer)("loadSpec", (it) => {
+layer(WritableLeafModuleLayer)("loadSpec", (it) => {
   it.effect.each([
     { option: "yes", runtime: "Convex", name: "list", reason: "InvalidOption" },
     { option: true, runtime: "Node", name: "list", reason: "NodeRuntime" },
@@ -270,7 +243,7 @@ layer(LeafModuleLayer)("loadSpec", (it) => {
     "warns only for opted-in action-only groups without evaluating schemas",
     () =>
       Effect.gen(function* () {
-        const returns = vi.fn(() => Schema.Null);
+        const returns = vi.fn<() => typeof Schema.Null>(() => Schema.Null);
         const action = FunctionSpec.publicAction({ name: "run", returns });
         const query = FunctionSpec.publicQuery({ name: "list", returns });
         const actions = GroupSpec.make({
@@ -282,12 +255,7 @@ layer(LeafModuleLayer)("loadSpec", (it) => {
           disabled: GroupSpec.make().addFunction(action),
           empty: GroupSpec.make({ experimental_reuseContext: true }),
         });
-        const warn = yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            vi.spyOn(Log, "logWarn").mockReturnValue(Effect.void),
-          ),
-          (spy) => Effect.sync(() => spy.mockRestore()),
-        );
+        const console = yield* TestConsole.make;
         yield* Effect.acquireRelease(
           Effect.sync(() =>
             vi.spyOn(Bundler, "bundle").mockReturnValue(
@@ -300,11 +268,17 @@ layer(LeafModuleLayer)("loadSpec", (it) => {
           (spy) => Effect.sync(() => spy.mockRestore()),
         );
         const leaf = yield* toLeafModule("groups/reuse.spec.ts");
-        expect((yield* loadSpec(leaf)).spec).toBe(spec);
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn).toHaveBeenCalledWith(
-          expect.stringContaining("groups.reuse.actions"),
+        const loaded = yield* loadSpec(leaf).pipe(
+          Effect.provideService(Console.Console, console),
         );
+        expect(loaded.spec).toBe(spec);
+        const lines = yield* console.logLines;
+        expect(
+          Array.filter(
+            lines,
+            (line) => typeof line === "string" && String.includes("⚠")(line),
+          ),
+        ).toEqual([expect.stringContaining("groups.reuse.actions")]);
         expect(returns).not.toHaveBeenCalled();
       }).pipe(Effect.scoped),
   );
@@ -312,8 +286,8 @@ layer(LeafModuleLayer)("loadSpec", (it) => {
     "pairs the validated spec with its leaf without forcing schemas or mutating inputs",
     () =>
       Effect.gen(function* () {
-        const schema = vi.fn(() => Schema.Null);
-        const args = vi.fn(() => ({}));
+        const schema = vi.fn<() => typeof Schema.Null>(() => Schema.Null);
+        const args = vi.fn<() => Record<never, never>>(() => ({}));
         const spec = GroupSpec.makeNode().addFunction(
           FunctionSpec.publicNodeAction({
             name: "get",
@@ -408,13 +382,6 @@ export default GroupSpec.make().middleware(Policy, "first").middleware(Policy, "
         expect(Exit.hasDies(exit)).toBe(true);
         expect(Exit.findErrorOption(exit)).toEqual(Option.none());
       }
-    }),
-  );
-
-  it.effect("accepts a valid leaf spec", () =>
-    Effect.gen(function* () {
-      const leaf = yield* toLeafModule("groups/notes.spec.ts");
-      yield* loadSpec(leaf);
     }),
   );
 
@@ -620,7 +587,7 @@ layer(LeafModuleLayer)("discovery", (it) => {
           "notes.impl.ts",
           path.join("groups", "nested.impl.ts"),
         ]);
-        expectTypeOf(implFiles).toEqualTypeOf<ImplModulePath[]>();
+        expectTypeOf(implFiles).toEqualTypeOf<Array<ImplModulePath>>();
         expect(files).toHaveLength(5);
       }),
   );
@@ -661,7 +628,7 @@ layer(LeafModuleLayer)("discovery", (it) => {
   );
 });
 
-layer(LeafModuleLayer)("validateImpl", (it) => {
+layer(WritableLeafModuleLayer)("validateImpl", (it) => {
   it.effect("reuses a supplied validated spec without bundling it again", () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
@@ -672,8 +639,9 @@ layer(LeafModuleLayer)("validateImpl", (it) => {
         (spy) => Effect.sync(() => spy.mockRestore()),
       );
       yield* validateImpl(loaded);
+      const directory = yield* ConfectDirectory.get;
       expect(Array.map(bundle.mock.calls, ([entry]) => entry)).toEqual([
-        path.resolve(fixtureConfect, "groups/notes.impl.ts"),
+        path.resolve(directory, "groups/notes.impl.ts"),
       ]);
     }).pipe(Effect.scoped),
   );
@@ -743,14 +711,6 @@ layer(LeafModuleLayer)("validateImpl", (it) => {
         missingMiddlewareKeys: ["Required"],
       });
     }).pipe(Effect.scoped),
-  );
-
-  it.effect("accepts a valid leaf impl paired with its spec", () =>
-    Effect.gen(function* () {
-      const leaf = yield* toLeafModule("groups/notes.spec.ts");
-      const actual7 = yield* loadSpec(leaf);
-      yield* validateImpl(actual7);
-    }),
   );
 
   it.effect("accepts a leaf impl that imports a CJS package", () =>
@@ -938,8 +898,9 @@ const emptyLeafBundle = (
   entry: string,
   spec = GroupSpec.make(),
 ): Bundler.Bundled => {
-  if (pipe(entry, String.endsWith(".spec.ts")))
+  if (pipe(entry, String.endsWith(".spec.ts"))) {
     return { module: { default: spec }, metafile: { inputs: {}, outputs: {} } };
+  }
   const specPath =
     pipe(entry, String.slice(0, -".impl.ts".length)) + ".spec.ts";
   return {
@@ -1027,7 +988,9 @@ layer(
             Effect.gen(function* () {
               active++;
               maximum = Math.max(maximum, active);
-              if (active === 4) yield* Deferred.succeed(started, undefined);
+              if (active === 4) {
+                yield* Deferred.succeed(started, undefined);
+              }
               yield* Deferred.await(release);
               yield* Effect.yieldNow;
               active--;
@@ -1092,262 +1055,3 @@ layer(
       }),
   );
 });
-
-const collisionLeaf = (
-  relativePath: string,
-  pathSegments: [string, ...string[]],
-): LeafModule => ({
-  relativePath,
-  pathSegments,
-  groupPathDot: Array.join(pathSegments, "."),
-  exportName: pathSegments[pathSegments.length - 1]!,
-  specImportPath: `../${pipe(relativePath, String.slice(0, -".ts".length))}`,
-});
-
-const emptyReturns = Schema.Null;
-
-const loadLeaf = Effect.fnUntraced(function* (
-  discovered: LeafModule,
-  spec: GroupSpec.AnyWithProps = GroupSpec.make(),
-) {
-  yield* Effect.acquireRelease(
-    Effect.sync(() =>
-      vi.spyOn(Bundler, "bundle").mockReturnValue(
-        Effect.succeed({
-          module: { default: spec },
-          metafile: { inputs: {}, outputs: {} },
-        }),
-      ),
-    ),
-    (spy) => Effect.sync(() => spy.mockRestore()),
-  );
-  return yield* LeafModules.loadSpec(discovered);
-}, Effect.scoped);
-
-const validateNoParentChildNameCollisions = (
-  leaves: ReadonlyArray<LoadedLeafModule>,
-) => Effect.fromResult(GenerationSnapshot.fromLoadedLeaves(leaves));
-
-layer(LeafModuleLayer)("validateNoParentChildNameCollisions", (it) => {
-  it.effect("accepts non-colliding parent-with-children layouts", () =>
-    Effect.gen(function* () {
-      const parent = collisionLeaf("notes.spec.ts", ["notes"]);
-      const child = collisionLeaf("notes/archived.spec.ts", [
-        "notes",
-        "archived",
-      ]);
-      const parentGroupSpec = GroupSpec.make().addFunction(
-        FunctionSpec.publicQuery({
-          name: "list",
-          returns: () => emptyReturns,
-        }),
-      );
-
-      yield* validateNoParentChildNameCollisions([
-        yield* loadLeaf(parent, parentGroupSpec),
-        yield* loadLeaf(child),
-      ]);
-    }),
-  );
-
-  it.effect(
-    "fails when a parent function name matches a sibling subdirectory segment",
-    () =>
-      Effect.gen(function* () {
-        const parent = collisionLeaf("notes.spec.ts", ["notes"]);
-        const child = collisionLeaf("notes/archived.spec.ts", [
-          "notes",
-          "archived",
-        ]);
-        const parentGroupSpec = GroupSpec.make().addFunction(
-          FunctionSpec.publicQuery({
-            name: "archived",
-            returns: () => emptyReturns,
-          }),
-        );
-
-        const result = yield* Effect.result(
-          validateNoParentChildNameCollisions([
-            yield* loadLeaf(parent, parentGroupSpec),
-            yield* loadLeaf(child),
-          ]),
-        );
-
-        assert(result._tag === "Failure");
-        const validCollision = Schema.is(ParentChildNameCollisionError)(
-          result.failure,
-        );
-        assert(validCollision);
-        expect(result.failure._tag).toBe("ParentChildNameCollisionError");
-        expect(result.failure.collisionKind).toBe("function");
-        expect(result.failure.collisionName).toBe("archived");
-        expect(result.failure.parentSpecPath).toBe("notes.spec.ts");
-        expect(result.failure.childSpecPath).toBe("notes/archived.spec.ts");
-      }),
-  );
-
-  it.effect(
-    "fails when a parent addGroupsAt name matches a sibling subdirectory segment",
-    () =>
-      Effect.gen(function* () {
-        const parent = collisionLeaf("notes.spec.ts", ["notes"]);
-        const child = collisionLeaf("notes/archived.spec.ts", [
-          "notes",
-          "archived",
-        ]);
-        const inner = GroupSpec.make().addFunction(
-          FunctionSpec.publicQuery({
-            name: "list",
-            returns: () => emptyReturns,
-          }),
-        );
-        const parentGroupSpec = GroupSpec.addGroupsAt(GroupSpec.make(), {
-          archived: inner,
-        });
-
-        const result = yield* Effect.result(
-          validateNoParentChildNameCollisions([
-            yield* loadLeaf(parent, parentGroupSpec),
-            yield* loadLeaf(child),
-          ]),
-        );
-
-        assert(result._tag === "Failure");
-        const validCollision2 = Schema.is(ParentChildNameCollisionError)(
-          result.failure,
-        );
-        assert(validCollision2);
-        expect(result.failure._tag).toBe("ParentChildNameCollisionError");
-        expect(result.failure.collisionKind).toBe("group");
-        expect(result.failure.collisionName).toBe("archived");
-      }),
-  );
-
-  it.effect("ignores collisions when there is no parent leaf", () =>
-    Effect.gen(function* () {
-      const child = collisionLeaf("notes/archived.spec.ts", [
-        "notes",
-        "archived",
-      ]);
-
-      yield* validateNoParentChildNameCollisions([yield* loadLeaf(child)]);
-    }),
-  );
-
-  it.effect(
-    "checks ancestors across intermediate directories and runtimes",
-    () =>
-      Effect.gen(function* () {
-        const parent = yield* loadLeaf(
-          collisionLeaf("notes.spec.ts", ["notes"]),
-          GroupSpec.make().addFunction(
-            FunctionSpec.publicQuery({
-              name: "archived",
-              returns: () => emptyReturns,
-            }),
-          ),
-        );
-        const child = yield* loadLeaf(
-          collisionLeaf("notes/archived/old.spec.ts", [
-            "notes",
-            "archived",
-            "old",
-          ]),
-          GroupSpec.makeNode(),
-        );
-        const result = yield* Effect.result(
-          validateNoParentChildNameCollisions([child, parent]),
-        );
-        assert(result._tag === "Failure");
-        expect(result.failure).toMatchObject({
-          collisionKind: "function",
-          collisionName: "archived",
-          parentSpecPath: "notes.spec.ts",
-          childSpecPath: "notes/archived/old.spec.ts",
-        });
-      }),
-  );
-
-  it.effect(
-    "does not confuse similarly prefixed sibling directories with ancestors",
-    () =>
-      Effect.gen(function* () {
-        const parent = yield* loadLeaf(
-          collisionLeaf("notes.spec.ts", ["notes"]),
-          GroupSpec.make().addFunction(
-            FunctionSpec.publicQuery({
-              name: "archived",
-              returns: () => emptyReturns,
-            }),
-          ),
-        );
-        const sibling = yield* loadLeaf(
-          collisionLeaf("notesAndMore/archived.spec.ts", [
-            "notesAndMore",
-            "archived",
-          ]),
-        );
-        yield* validateNoParentChildNameCollisions([parent, sibling]);
-      }),
-  );
-});
-
-const leafFor = Effect.fnUntraced(function* (
-  relativePath: string,
-  pathSegments: [string, ...string[]],
-) {
-  const specImportPath = yield* specImportPathFromGenerated(relativePath);
-  return {
-    relativePath,
-    pathSegments,
-    groupPathDot: Array.join(pathSegments, "."),
-    exportName: pathSegments[pathSegments.length - 1]!,
-    specImportPath,
-  } satisfies LeafModule;
-});
-
-for (const { name, pathLayer, sep } of [
-  { name: "posix", pathLayer: NodePath.layerPosix, sep: "/" },
-  { name: "win32", pathLayer: NodePath.layerWin32, sep: "\\" },
-] as const) {
-  layer(
-    Layer.mergeAll(
-      pathLayer,
-      NodeFileSystem.layer,
-      Layer.succeed(ConfectDirectory, { get: Effect.succeed(fixtureConfect) }),
-    ),
-  )(`validateNoParentChildNameCollisions, discovered as ${name}`, (it) => {
-    it.effect(
-      "detects a collision when the leaf path and its specifier differ in separator",
-      () =>
-        Effect.gen(function* () {
-          const parent = yield* leafFor("notes.spec.ts", ["notes"]);
-          const child = yield* leafFor(`notes${sep}archived.spec.ts`, [
-            "notes",
-            "archived",
-          ]);
-          const parentGroupSpec = GroupSpec.make().addFunction(
-            FunctionSpec.publicQuery({
-              name: "archived",
-              returns: () => emptyReturns,
-            }),
-          );
-
-          const result = yield* Effect.result(
-            validateNoParentChildNameCollisions([
-              yield* loadLeaf(parent, parentGroupSpec),
-              yield* loadLeaf(child),
-            ]),
-          );
-
-          assert(result._tag === "Failure");
-          const validCollision3 = Schema.is(ParentChildNameCollisionError)(
-            result.failure,
-          );
-          assert(validCollision3);
-          expect(result.failure._tag).toBe("ParentChildNameCollisionError");
-          expect(result.failure.collisionName).toBe("archived");
-        }),
-    );
-  });
-}

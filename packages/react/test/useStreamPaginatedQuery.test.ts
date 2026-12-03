@@ -1,27 +1,31 @@
 import { FunctionSpec, Ref } from "@confect/core";
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import type { useQueries } from "convex/react";
 import { ConvexError } from "convex/values";
 import * as Schema from "effect/Schema";
 import * as Array from "effect/Array";
 import * as Rec from "effect/Record";
 import * as Result from "effect/Result";
-import * as MutableRef from "effect/MutableRef";
-import { assert, beforeEach, describe, expect, test } from "@effect/vitest";
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "@effect/vitest";
 import { vi } from "vitest";
 import { useStreamPaginatedQuery } from "@confect/react";
+import type * as StreamPagination from "@confect/react/StreamPagination";
 
-const useQueriesMock = vi.fn();
+const useQueriesMock = vi.hoisted(() => vi.fn<typeof useQueries>());
 
-vi.mock("convex/react", () => ({
-  useQuery: vi.fn(),
-  useMutation: vi.fn(),
-  useAction: vi.fn(),
-  usePaginatedQuery: () => {
-    throw new Error("unexpected call to the public usePaginatedQuery");
-  },
-  usePaginatedQueryInternal: vi.fn(),
-  useQueries: (...args: unknown[]) => useQueriesMock(...args),
-}));
+vi.mock(import("convex/react"), (importOriginal) =>
+  importOriginal().then((original) => ({
+    ...original,
+    useQueries: useQueriesMock,
+  })),
+);
 
 const Item = Schema.Struct({ value: Schema.FiniteFromString });
 
@@ -63,28 +67,23 @@ const listOrFail = Ref.make(
  * `paginationOpts`—so tests observe exactly which page ranges the hook
  * subscribes, and control when each loads.
  */
-const responses = MutableRef.make(new Map<string, unknown>());
+const responses = new Map<string, unknown>();
 
 const encodeJson = Schema.Unknown.pipe(
   Schema.fromJsonString,
   Schema.encodeResult,
 );
 
-const respond = (paginationOpts: object, result: unknown) => {
-  MutableRef.get(responses).set(
-    encodeJson(paginationOpts).pipe(Result.getOrThrow),
-    result,
-  );
+const respond = (
+  paginationOpts: StreamPagination.PageRequest,
+  result: StreamPagination.PageResult | Error,
+) => {
+  responses.set(encodeJson(paginationOpts).pipe(Result.getOrThrow), result);
 };
 
 const subscribedOpts = () =>
   Array.map(
-    Rec.values(
-      useQueriesMock.mock.lastCall![0] as Record<
-        string,
-        { args: { paginationOpts: object } }
-      >,
-    ),
+    Rec.values(useQueriesMock.mock.lastCall![0]),
     (request) => request.args.paginationOpts,
   );
 
@@ -96,23 +95,24 @@ const subscribedOpts = () =>
 const current = <A>(result: { readonly current: A }): A => result.current;
 
 beforeEach(() => {
-  MutableRef.set(responses, new Map());
+  responses.clear();
   useQueriesMock.mockReset();
-  useQueriesMock.mockImplementation(
-    (queries: Record<string, { args: { paginationOpts: unknown } }>) =>
-      Rec.map(queries, (request) =>
-        MutableRef.get(responses).get(
-          encodeJson(request.args.paginationOpts).pipe(Result.getOrThrow),
-        ),
+  useQueriesMock.mockImplementation((queries) =>
+    Rec.map(queries, (request) =>
+      responses.get(
+        encodeJson(request.args.paginationOpts).pipe(Result.getOrThrow),
       ),
+    ),
   );
 });
+
+afterEach(cleanup);
 
 /**
  * Respond to the initial growing page and its pinned twin so the hook settles
  * at one pinned first page (the state every loaded page reaches).
  */
-const respondFirstPage = (result: object) => {
+const respondFirstPage = (result: StreamPagination.PageResult) => {
   respond({ numItems: 2, cursor: null }, result);
   respond({ numItems: 2, cursor: null, endCursor: "c0" }, result);
 };
@@ -170,9 +170,7 @@ describe("useStreamPaginatedQuery", () => {
       ),
     );
 
-    const request = Rec.values(
-      useQueriesMock.mock.lastCall![0] as Record<string, { args: object }>,
-    )[0]!;
+    const request = Rec.values(useQueriesMock.mock.lastCall![0])[0];
     expect(request.args).toEqual({
       count: "42",
       paginationOpts: { numItems: 2, cursor: null },

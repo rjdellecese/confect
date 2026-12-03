@@ -15,12 +15,15 @@ class CurrentUser extends Context.Service<
   { readonly name: string }
 >()("@confect/core/test/MiddlewareSpec.test/CurrentUser") {}
 
-class NotSignedIn extends Schema.TaggedError<NotSignedIn, {}>()(
-  "NotSignedIn",
-  {},
-) {}
+class NotSignedIn extends Schema.TaggedError<
+  NotSignedIn,
+  { readonly brand: unique symbol }
+>()("NotSignedIn", {}) {}
 
-class NotFound extends Schema.TaggedError<NotFound, {}>()("NotFound", {
+class NotFound extends Schema.TaggedError<
+  NotFound,
+  { readonly brand: unique symbol }
+>()("NotFound", {
   id: Schema.String,
 }) {}
 
@@ -70,10 +73,8 @@ describe("`middleware` lives on `Builder`, not `FunctionSpec`", () => {
     // generic `middleware` method to `FunctionSpec` makes the narrowed
     // `Extract<F, …> & F` stop satisfying that bound, and this alias alone
     // fails to compile (as `Handler.ts` did, with six TS2344s).
-    type NeedsErasedBound<
-      F extends
-        FunctionSpec.AnyWithPropsWithFunctionProvenance<FunctionProvenance.AnyConfect>,
-    > = FunctionSpec.Returns<F>;
+    type NeedsErasedBound<F extends FunctionSpec.AnyConfect> =
+      FunctionSpec.Returns<F>;
 
     type LikeHandler<F extends FunctionSpec.AnyWithProps> =
       F extends FunctionSpec.WithFunctionProvenance<
@@ -199,6 +200,47 @@ describe("MiddlewareSpec", () => {
   });
 });
 
+describe("AddedFunction", () => {
+  it("is the function itself when there is no middleware", () => {
+    expectTypeOf<
+      MiddlewareSpec.AddedFunction<typeof query, never>
+    >().toEqualTypeOf<typeof query>();
+  });
+
+  it("is the function itself when every middleware covers it", () => {
+    expectTypeOf<
+      MiddlewareSpec.AddedFunction<
+        typeof mutation,
+        typeof RequireUser | typeof MutationOnly
+      >
+    >().toEqualTypeOf<typeof mutation>();
+  });
+
+  it("names the reason and admits no function when a middleware does not cover it", () => {
+    type Uncovered = MiddlewareSpec.AddedFunction<
+      typeof query,
+      typeof MutationOnly
+    >;
+
+    expectTypeOf<Uncovered>().toEqualTypeOf<
+      typeof query &
+        MiddlewareSpec.AttachmentError<'Middleware "MutationOnly" does not declare function type "query", the type of function "getThing"'>
+    >();
+    expectTypeOf<typeof query>().not.toExtend<Uncovered>();
+  });
+
+  it("infers the function alone when generic signatures are compared", () => {
+    type Add = <Function extends FunctionSpec.AnyWithProps>(
+      function_: MiddlewareSpec.AddedFunction<Function, typeof RequireUser>,
+    ) => (function_: Function) => Function;
+    type AddAgain = <Function extends FunctionSpec.AnyWithProps>(
+      function_: MiddlewareSpec.AddedFunction<Function, typeof RequireUser>,
+    ) => (function_: Function) => Function;
+
+    expectTypeOf<Add>().toExtend<AddAgain>();
+  });
+});
+
 describe("GroupSpec.middleware", () => {
   it("appends middleware in attachment order", () => {
     const group = GroupSpec.make()
@@ -230,8 +272,8 @@ describe("GroupSpec.middleware", () => {
         .middleware(RequireUser)
         // @ts-expect-error—duplicate attachment is also a type error
         .middleware(RequireUser),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "RequireUser" is already attached to this group]`,
+    ).toThrow(
+      new Error('Middleware "RequireUser" is already attached to this group'),
     );
   });
 
@@ -247,20 +289,31 @@ describe("GroupSpec.middleware", () => {
   });
 
   it("rejects attaching middleware whose functionTypes don't cover a declared function", () => {
+    const group = GroupSpec.make().addFunction(query);
+    expectTypeOf<typeof MutationOnly>().not.toExtend<
+      Parameters<typeof group.middleware<typeof MutationOnly>>[0]
+    >();
     // @ts-expect-error—MutationOnly does not declare function type "query"
-    GroupSpec.make().addFunction(query).middleware(MutationOnly);
+    group.middleware(MutationOnly);
   });
 
   it("rejects adding a function whose type an attached middleware doesn't declare", () => {
+    const group = GroupSpec.make().middleware(MutationOnly);
+    expectTypeOf<typeof query>().not.toExtend<
+      Parameters<typeof group.addFunction<typeof query>>[0]
+    >();
     // @ts-expect-error—MutationOnly does not declare function type "query"
-    GroupSpec.make().middleware(MutationOnly).addFunction(query);
+    group.addFunction(query);
   });
 
   it("accepts functions covered by every attached middleware", () => {
-    GroupSpec.make()
+    const group = GroupSpec.make()
       .middleware(MutationOnly)
       .addFunction(mutation)
       .middleware(RequireUser);
+    expectTypeOf<GroupSpec.Functions<typeof group>>().toEqualTypeOf<
+      typeof mutation
+    >();
   });
 });
 
@@ -298,7 +351,11 @@ describe("requires", () => {
   });
 
   it("rejects a requiring middleware attached before its provider", () => {
-    GroupSpec.make()
+    const group = GroupSpec.make();
+    expectTypeOf<typeof NeedsUser>().not.toExtend<
+      Parameters<typeof group.middleware<typeof NeedsUser>>[0]
+    >();
+    group
       // @ts-expect-error—nothing attached earlier provides CurrentUser
       .middleware(NeedsUser)
       .middleware(ProvideUser);
@@ -348,8 +405,10 @@ describe("FunctionSpec.middleware", () => {
         .middleware(MutationOnly)
         // @ts-expect-error—duplicate attachment is also a type error
         .middleware(MutationOnly),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" is already attached to function "setThing"]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" is already attached to function "setThing"',
+      ),
     );
   });
 
@@ -357,8 +416,10 @@ describe("FunctionSpec.middleware", () => {
     expect(() =>
       // @ts-expect-error—MutationOnly does not declare function type "query"
       query.middleware(MutationOnly),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" does not declare function type "query" of function "getThing"]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" does not declare function type "query" of function "getThing"',
+      ),
     );
   });
 
@@ -368,8 +429,8 @@ describe("FunctionSpec.middleware", () => {
     expect(() =>
       // @ts-expect-error—plain Convex functions cannot have middleware
       convexQuery.middleware(RequireUser),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Plain Convex function "plainQuery" cannot have middleware]`,
+    ).toThrow(
+      new Error('Plain Convex function "plainQuery" cannot have middleware'),
     );
   });
 
@@ -381,8 +442,10 @@ describe("FunctionSpec.middleware", () => {
         .addFunction(covered)
         // @ts-expect-error—MutationOnly is already attached to setThing
         .middleware(MutationOnly),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" is attached to both function "setThing" and its group]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" is attached to both function "setThing" and its group',
+      ),
     );
   });
 
@@ -394,8 +457,10 @@ describe("FunctionSpec.middleware", () => {
         .middleware(MutationOnly)
         // @ts-expect-error—MutationOnly is already attached to the group
         .addFunction(covered),
-    ).toThrowErrorMatchingInlineSnapshot(
-      `[Error: Middleware "MutationOnly" is attached to both function "setThing" and its group]`,
+    ).toThrow(
+      new Error(
+        'Middleware "MutationOnly" is attached to both function "setThing" and its group',
+      ),
     );
   });
 

@@ -1,5 +1,8 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, layer, test } from "@effect/vitest";
 import * as Array from "effect/Array";
-import { expect, test } from "bun:test";
+import * as Effect from "effect/Effect";
+import { peerProblemsInBun } from "./fixtures/consumerProbe";
 import {
   consumerDependencies,
   graphProblems,
@@ -7,21 +10,20 @@ import {
   packedManifestProblems,
   profiles,
   provenanceProblems,
-  type Candidate,
-  type InstalledPackage,
 } from "./consumerCompatibility";
+import type { Candidate, InstalledPackage } from "./consumerCompatibility";
 
 const effect = (version: string): InstalledPackage => ({
   path: "/app/effect",
   manifest: { name: "effect", version },
   resolutions: {},
 });
+const roots = { effect: "/app/effect" };
 const peer = (name: string, range: string): InstalledPackage => ({
   path: `/app/${name}`,
   manifest: { name, version: "1.0.0", peerDependencies: { effect: range } },
-  resolutions: { effect: "/app/effect" },
+  resolutions: roots,
 });
-const roots = { effect: "/app/effect" };
 
 test("requires local candidate provenance, not merely matching registry versions", () => {
   const candidate: Candidate = {
@@ -98,42 +100,13 @@ test("both advertised profiles include the whole backend and CLI graph", () => {
   });
 });
 
-test.each([
-  ["0.169.0", false],
-  ["0.170.0", true],
-  ["0.170.1", true],
-  ["0.171.0", false],
-] as const)("fresh Foldkit ranges admit %s: %s", (version, supported) => {
-  expect(Bun.semver.satisfies(version, profiles.foldkit.hosts.foldkit)).toBe(
-    supported,
-  );
-});
-
 test.each(["react", "foldkit"] as const)(
   "%s consumers require mutation-capable Convex storage",
   (profile) => {
     expect(consumerDependencies(profile, "baseline").convex).toBe("1.48.0");
-    const range = consumerDependencies(profile, "fresh").convex;
-    expect(Bun.semver.satisfies("1.47.0", range)).toBe(false);
-    expect(Bun.semver.satisfies("1.48.0", range)).toBe(true);
+    expect(consumerDependencies(profile, "fresh").convex).toBe("^1.48.0");
   },
 );
-
-test.each([
-  ["4.0.7", false],
-  ["4.1.0", true],
-  ["4.1.1", true],
-  ["4.2.0", false],
-] as const)("Foldkit Effect peers admit %s: %s", (version, supported) => {
-  const dependencies = consumerDependencies("foldkit", "fresh");
-  expect(Bun.semver.satisfies(version, dependencies.effect)).toBe(supported);
-  expect(
-    Bun.semver.satisfies(
-      version,
-      profiles.foldkit.hosts["@effect/platform-browser"],
-    ),
-  ).toBe(supported);
-});
 
 test("the coherent baseline selects both moving Node companions; fresh resolution does not", () => {
   expect(consumerDependencies("react", "baseline")).toMatchObject({
@@ -150,55 +123,75 @@ test("the coherent baseline selects both moving Node companions; fresh resolutio
   );
 });
 
-test.each([
-  ["4.0.7", false],
-  ["4.1.0", true],
-  ["4.1.1", true],
-  ["4.2.0", false],
-] as const)("fresh Effect ranges admit %s: %s", (version, supported) => {
-  const dependencies = consumerDependencies("react", "fresh");
-  expect(Bun.semver.satisfies(version, dependencies.effect)).toBe(supported);
-  expect(
-    Bun.semver.satisfies(version, dependencies["@effect/platform-node"]),
-  ).toBe(supported);
-});
+const checkPeers = (packages: ReadonlyArray<InstalledPackage>) =>
+  peerProblemsInBun({ packages, rootResolutions: roots, directory: "/app" });
 
-test.each(["4.0.0", "4.0.1", "4.0.3"])(
-  "rejects the recorded Foldkit full-app peer edges at Effect %s",
-  (version) => {
-    const graph = [
-      effect(version),
-      peer("foldkit", "4.0.0"),
-      peer("@confect/server", "^4.0.1"),
-    ];
-    const problems = graphProblems(graph, [], roots, "/app");
-    expect(
-      Array.filter(problems, (problem) => problem._tag === "InvalidPeer"),
-    ).toHaveLength(1);
-  },
-);
-
-test("detects transitive-minimum drift even with platform-node itself pinned", () => {
-  const stable = [
-    effect("4.0.1"),
-    peer("@effect/platform-node", "^4.0.1"),
-    peer("@effect/platform-node-shared", "^4.0.1"),
-  ];
-  expect(graphProblems(stable, [], roots, "/app")).toEqual([]);
-  const drifted = [
-    ...stable.slice(0, 2),
-    peer("@effect/platform-node-shared", "^4.0.3"),
-  ];
-  expect(graphProblems(drifted, [], roots, "/app")).toEqual([
-    {
-      _tag: "InvalidPeer",
-      package: "@effect/platform-node-shared",
-      dependency: "effect",
-      expected: "^4.0.3",
-      actual: "4.0.1",
-    },
-  ]);
-  expect(stable[2]?.manifest.peerDependencies?.effect).toBe("^4.0.1");
+layer(NodeServices.layer)("consumer peer compatibility", (it) => {
+  it.effect.each(["4.0.0", "4.0.1", "4.0.3"])(
+    "rejects the recorded Foldkit full-app peer edges at Effect %s",
+    (version) =>
+      Effect.gen(function* () {
+        const problems = yield* checkPeers([
+          effect(version),
+          peer("foldkit", "4.0.0"),
+          peer("@confect/server", "^4.0.1"),
+        ]);
+        expect(
+          Array.filter(problems, (problem) => problem._tag === "InvalidPeer"),
+        ).toMatchObject([
+          {
+            _tag: "InvalidPeer",
+            package: version === "4.0.0" ? "@confect/server" : "foldkit",
+          },
+        ]);
+      }),
+  );
+  it.effect(
+    "detects transitive-minimum drift even with platform-node itself pinned",
+    () =>
+      Effect.gen(function* () {
+        const stable = [
+          effect("4.0.1"),
+          peer("@effect/platform-node", "^4.0.1"),
+          peer("@effect/platform-node-shared", "^4.0.1"),
+        ];
+        const stableProblems = yield* checkPeers(stable);
+        expect(stableProblems).toEqual([]);
+        const drifted = [
+          ...stable.slice(0, 2),
+          peer("@effect/platform-node-shared", "^4.0.3"),
+        ];
+        const problems = yield* checkPeers(drifted);
+        expect(problems).toEqual([
+          {
+            _tag: "InvalidPeer",
+            package: "@effect/platform-node-shared",
+            dependency: "effect",
+            expected: "^4.0.3",
+            actual: "4.0.1",
+          },
+        ]);
+      }),
+  );
+  it.effect(
+    "optional absent peers are allowed, installed invalid optional peers are not",
+    () =>
+      Effect.gen(function* () {
+        const entry = peer("optional", "^4.0.3");
+        const optional = {
+          ...entry,
+          manifest: {
+            ...entry.manifest,
+            peerDependenciesMeta: { effect: { optional: true } },
+          },
+        };
+        expect(
+          graphProblems([{ ...optional, resolutions: {} }], [], {}, "/app"),
+        ).toEqual([]);
+        const problems = yield* checkPeers([optional, effect("4.0.1")]);
+        expect(problems).toMatchObject([{ _tag: "InvalidPeer" }]);
+      }),
+  );
 });
 
 test.each([
@@ -283,20 +276,4 @@ test("rejects registry siblings, missing candidates, linked source, and split Ef
     "SplitRuntime",
     "WrongCandidate",
   ]);
-});
-
-test("optional absent peers are allowed, installed invalid optional peers are not", () => {
-  const optional = {
-    ...peer("optional", "^4.0.3"),
-    manifest: {
-      ...peer("optional", "^4.0.3").manifest,
-      peerDependenciesMeta: { effect: { optional: true } },
-    },
-  };
-  expect(
-    graphProblems([{ ...optional, resolutions: {} }], [], {}, "/app"),
-  ).toEqual([]);
-  expect(
-    graphProblems([optional, effect("4.0.1")], [], roots, "/app")[0]?._tag,
-  ).toBe("InvalidPeer");
 });

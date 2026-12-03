@@ -293,9 +293,9 @@ export interface AnyMiddlewareSpec {
   readonly options?: Schema.Schema<any>;
   readonly "~Provides": any;
   readonly "~Requires": any;
-  readonly "~Error": any;
+  readonly "~Error": Schema.Codec<any, any>;
   readonly "~FunctionTypes": FunctionType;
-  readonly "~Options": any;
+  readonly "~Options": Schema.Schema<any>;
 }
 
 /**
@@ -426,7 +426,10 @@ export type FunctionTypes<MiddlewareSpec_ extends AnyMiddlewareSpec> =
  * @throws If no function kind is enabled.
  */
 export const MiddlewareSpec =
-  <Self, Config extends { provides?: any; requires?: any } = {}>() =>
+  <
+    Self,
+    Config extends { provides?: any; requires?: any } = Record<never, never>,
+  >() =>
   <
     const Key_ extends string,
     const FunctionTypesConfig_ extends SupportedFunctionTypes,
@@ -456,22 +459,32 @@ export const MiddlewareSpec =
       );
     }
 
-    function MiddlewareSpecClass() {}
-    const class_ = MiddlewareSpecClass as any;
-    class_[TypeId] = TypeId;
-    class_.key = key;
-    class_.functionTypes = {
-      query,
-      mutation,
-      action,
-    } satisfies SupportedFunctionTypes;
+    class MiddlewareSpecClass {
+      static readonly [TypeId]: TypeId = TypeId;
+      static readonly key = key;
+      static readonly functionTypes = { query, mutation, action };
+      declare static readonly error?: ErrorSchema_;
+      declare static readonly options?: OptionsSchema_;
+      declare static readonly "~Provides": "provides" extends keyof Config
+        ? Config["provides"]
+        : never;
+      declare static readonly "~Requires": "requires" extends keyof Config
+        ? Config["requires"]
+        : never;
+      declare static readonly "~Error": ErrorSchema_;
+      declare static readonly "~FunctionTypes": FunctionTypesFromConfig<FunctionTypesConfig_>;
+      declare static readonly "~Self": Self;
+      declare static readonly "~Options": OptionsSchema_;
+      declare readonly [TypeId]: TypeId;
+      declare readonly key: Key_;
+    }
     if (options.error !== undefined) {
-      Lazy.defineProperty(class_, "error", options.error);
+      Lazy.defineProperty(MiddlewareSpecClass, "error", options.error);
     }
     if (options.options !== undefined) {
-      Lazy.defineProperty(class_, "options", options.options);
+      Lazy.defineProperty(MiddlewareSpecClass, "options", options.options);
     }
-    return class_;
+    return MiddlewareSpecClass;
   };
 
 type FunctionTypesFromConfig<Config extends SupportedFunctionTypes> = {
@@ -513,9 +526,6 @@ export interface AttachmentError<Message extends string> {
   readonly "~@confect/core/MiddlewareSpec/AttachmentError": Message;
 }
 
-type FunctionTypeOf<FunctionSpec_ extends FunctionSpec.AnyWithProps> =
-  FunctionSpec_["runtimeAndFunctionType"]["functionType"];
-
 type ValidationResult<Errors> = [Errors] extends [never] ? unknown : Errors;
 
 /**
@@ -533,7 +543,7 @@ export type ValidateFunction<
     ? FunctionSpec_ extends {
         readonly functionProvenance: { readonly _tag: "Convex" };
       }
-      ? FunctionTypeOf<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
+      ? FunctionSpec.FunctionType<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
         ? AttachmentError<`Convex-provenance function "${FunctionSpec_["name"]}" cannot be covered by middleware "${Key<MiddlewareSpec_>}"—attach middleware only to groups whose matching-type functions are all Confect-provenance`>
         : never
       : [
@@ -542,9 +552,9 @@ export type ValidateFunction<
               { readonly key: Key<WithoutOptions<MiddlewareSpec_>> }
             >,
           ] extends [never]
-        ? FunctionTypeOf<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
+        ? FunctionSpec.FunctionType<FunctionSpec_> extends FunctionTypes<MiddlewareSpec_>
           ? never
-          : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" does not declare function type "${FunctionTypeOf<FunctionSpec_>}", the type of function "${FunctionSpec_["name"]}"`>
+          : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" does not declare function type "${FunctionSpec.FunctionType<FunctionSpec_>}", the type of function "${FunctionSpec_["name"]}"`>
         : AttachmentError<`Middleware "${Key<MiddlewareSpec_>}" is already attached to function "${FunctionSpec_["name"]}"`>
     : never
   : never;
@@ -585,6 +595,26 @@ export type ValidateAddedFunction<
       | ValidateFunction<FunctionSpec_, MiddlewareSpecs_>
       | GroupOverlap<FunctionSpec_, MiddlewareSpecs_>
     >;
+
+/**
+ * A function that the given middleware can cover. Resolves to `FunctionSpec_`
+ * itself when every middleware covers it, and otherwise to `FunctionSpec_`
+ * intersected with an {@link AttachmentError} naming the reason, which no
+ * function satisfies.
+ *
+ * **Details**
+ *
+ * Comparing two generic signatures infers one's function from the other's
+ * parameter. Through this alias the inferred function is `FunctionSpec_`
+ * exactly. From the same intersection written inline it is the whole
+ * intersection, so results that are invariant in the function stop matching.
+ *
+ * @internal
+ */
+export type AddedFunction<
+  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+  MiddlewareSpecs_ extends AnyMiddlewareSpec,
+> = FunctionSpec_ & ValidateAddedFunction<FunctionSpec_, MiddlewareSpecs_>;
 
 type GroupOverlap<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,

@@ -1,10 +1,9 @@
 import * as Pagination from "@confect/server/QueryStreamPagination";
 import * as Key from "@confect/server/QueryStreamKey";
 import * as Layout from "@confect/server/QueryStreamKeyLayout";
-import { describe, expect, expectTypeOf, it } from "@effect/vitest";
+import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
 import * as Array from "effect/Array";
 import type * as Chunk from "effect/Chunk";
-import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
@@ -17,27 +16,22 @@ const request = (
   const parsed = Result.getOrThrow(
     Pagination.parseRequest(numItems, Pagination.Start.Beginning(), range),
   );
-  return Match.value(parsed).pipe(
-    Match.tagsExhaustive({
-      Scan: (scan) => scan,
-      Unchanged: () => {
-        throw Pagination.EmptyInitialPageError.make();
-      },
-    }),
-  );
+  assert(parsed._tag === "Scan");
+  return parsed;
 };
-const scan = (req: Pagination.ScanRequest, count: number, filtered = false) =>
-  Array.reduce(
-    Array.drop(Array.range(0, count), 1),
-    Pagination.initial<number>(),
-    (state, value) =>
-      Pagination.record(
-        req,
-        state,
-        filtered ? Option.none() : Option.some(value),
-        key(value),
-        false,
-      ),
+const scan = (
+  req: Pagination.ScanRequest,
+  values: ReadonlyArray<number>,
+  filtered = false,
+) =>
+  Array.reduce(values, Pagination.initial<number>(), (state, value) =>
+    Pagination.record(
+      req,
+      state,
+      filtered ? Option.none() : Option.some(value),
+      key(value),
+      false,
+    ),
   );
 
 describe("QueryStreamPagination", () => {
@@ -59,7 +53,7 @@ describe("QueryStreamPagination", () => {
     }>().not.toExtend<Pagination.Start>();
   });
 
-  it.each([-1, 1.5, NaN, Infinity])(
+  it.each([-1, 1.5, Number.NaN, Infinity])(
     "rejects invalid page size %s",
     (numItems) => {
       const parsed = Pagination.parseRequest(
@@ -67,9 +61,9 @@ describe("QueryStreamPagination", () => {
         Pagination.Start.Beginning(),
         Pagination.Range.Unpinned(),
       );
-      expect(Result.isFailure(parsed)).toBe(true);
-      if (Result.isFailure(parsed))
-        expect(parsed.failure).toBeInstanceOf(Pagination.InvalidPageSizeError);
+      expect(parsed.pipe(Result.flip, Result.getOrThrow)).toBeInstanceOf(
+        Pagination.InvalidPageSizeError,
+      );
     },
   );
 
@@ -88,17 +82,17 @@ describe("QueryStreamPagination", () => {
       Pagination.Start.Beginning(),
       Pagination.Range.Unpinned(),
     );
-    expect(Result.isFailure(initial)).toBe(true);
-    if (Result.isFailure(initial))
-      expect(initial.failure).toBeInstanceOf(Pagination.EmptyInitialPageError);
+    expect(initial.pipe(Result.flip, Result.getOrThrow)).toBeInstanceOf(
+      Pagination.EmptyInitialPageError,
+    );
   });
 
   it("distinguishes item-limit progress from exhaustion", () => {
     const req = request();
     expect(
-      Result.getOrThrow(Pagination.finish(req, scan(req, 1), false)),
+      Result.getOrThrow(Pagination.finish(req, scan(req, [1]), false)),
     ).toMatchObject({ _tag: "Done", page: [1] });
-    const stopped = scan(req, 5);
+    const stopped = scan(req, [1, 2, 3, 4, 5]);
     expect(stopped._tag).toBe("ItemLimit");
     expect(Result.getOrThrow(Pagination.finish(req, stopped, false))).toEqual({
       _tag: "Continue",
@@ -113,7 +107,7 @@ describe("QueryStreamPagination", () => {
       Pagination.Range.ThroughEnd(),
     ]) {
       const req = request(2, range);
-      const state = scan(req, 4);
+      const state = scan(req, [1, 2, 3, 4]);
       expect(state._tag).toBe("Reading");
       expect(Result.getOrThrow(Pagination.finish(req, state, false))).toEqual({
         _tag: "SplitRecommended",
@@ -130,16 +124,16 @@ describe("QueryStreamPagination", () => {
   it("requires safe progress and an interior split when a budget stops a page", () => {
     const req = request();
     const empty = Pagination.finish(req, Pagination.initial(), true);
-    expect(Result.isFailure(empty)).toBe(true);
-    if (Result.isFailure(empty))
-      expect(empty.failure.reason).toBe("NoProgress");
+    expect(empty.pipe(Result.flip, Result.getOrThrow).reason).toBe(
+      "NoProgress",
+    );
     const pinned = request(2, Pagination.Range.ThroughKey({ key: key(1) }));
-    const boundary = Pagination.finish(pinned, scan(pinned, 1), true);
-    expect(Result.isFailure(boundary)).toBe(true);
-    if (Result.isFailure(boundary))
-      expect(boundary.failure.reason).toBe("NoInteriorSplit");
+    const boundary = Pagination.finish(pinned, scan(pinned, [1]), true);
+    expect(boundary.pipe(Result.flip, Result.getOrThrow).reason).toBe(
+      "NoInteriorSplit",
+    );
     expect(
-      Result.getOrThrow(Pagination.finish(req, scan(req, 1, true), true)),
+      Result.getOrThrow(Pagination.finish(req, scan(req, [1], true), true)),
     ).toEqual({
       _tag: "SplitRequired",
       page: [],

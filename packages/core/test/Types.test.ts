@@ -27,16 +27,23 @@ describe("OmitKey", () => {
 
   test("retains named fields beside an index signature", () => {
     type Remaining = OmitKey<
+      // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- OmitKey must retain an unknown-valued index signature when a known field is removed.
       { [key: string]: unknown; required: string; removed: number },
       "removed"
     >;
     expectTypeOf<Remaining["required"]>().toEqualTypeOf<string>();
     expectTypeOf<Remaining["removed"]>().toBeUnknown();
-    expectTypeOf<{}>().not.toExtend<Remaining>();
+    expectTypeOf({}).not.toExtend<Remaining>();
   });
 });
 
 describe("IsOptional", () => {
+  test("a string index signature requires no particular key", () => {
+    expectTypeOf<
+      IsOptional<Record<string, string>, string>
+    >().toEqualTypeOf<true>();
+  });
+
   test("{ foo?: any } = true", () => {
     expectTypeOf<IsOptional<{ foo?: any }, "foo">>().toEqualTypeOf<true>();
   });
@@ -64,7 +71,8 @@ describe("IsAny", () => {
   });
 
   test("{} = false", () => {
-    expectTypeOf<IsAny<{}>>().toEqualTypeOf<false>();
+    const empty = {};
+    expectTypeOf<IsAny<typeof empty>>().toEqualTypeOf<false>();
   });
 });
 
@@ -83,7 +91,7 @@ describe("IsUnion", () => {
 
   test("string | number[] | { foo: boolean } = true", () => {
     expectTypeOf<
-      IsUnion<string | number[] | { foo: boolean }>
+      IsUnion<string | Array<number> | { foo: boolean }>
     >().toEqualTypeOf<true>();
   });
 
@@ -117,8 +125,8 @@ describe("DeepMutable", () => {
 
     test("{ readonly foo: readonly number[]; readonly bar: any  }", () => {
       expectTypeOf<
-        DeepMutable<{ readonly foo: readonly number[]; readonly bar: any }>
-      >().toEqualTypeOf<{ foo: number[]; bar: any }>();
+        DeepMutable<{ readonly foo: ReadonlyArray<number>; readonly bar: any }>
+      >().toEqualTypeOf<{ foo: Array<number>; bar: any }>();
     });
   });
 
@@ -136,7 +144,7 @@ describe("DeepMutable", () => {
 
   test("ReadonlyArray", () => {
     expectTypeOf<DeepMutable<ReadonlyArray<number>>>().toEqualTypeOf<
-      number[]
+      Array<number>
     >();
   });
 
@@ -154,9 +162,9 @@ describe("DeepMutable", () => {
 
   test("deep readonly object", () => {
     expectTypeOf<
-      DeepMutable<{ readonly foo: { readonly bar: readonly number[] } }>
+      DeepMutable<{ readonly foo: { readonly bar: ReadonlyArray<number> } }>
     >().toEqualTypeOf<{
-      foo: { bar: number[] };
+      foo: { bar: Array<number> };
     }>();
   });
 
@@ -178,13 +186,11 @@ describe("DeepMutable", () => {
     >().toEqualTypeOf<{ foo: number | undefined }>();
   });
 
-  test("branded string", () => {
-    type BrandedString = number & Brand.Brand<"BrandedString">;
-
-    type Actual = DeepMutable<BrandedString>;
-    type Expected = BrandedString;
-
-    expectTypeOf<Actual>().toEqualTypeOf<Expected>();
+  test("preserves branded primitives", () => {
+    type BrandedString = string & Brand.Brand<"String">;
+    type BrandedNumber = number & Brand.Brand<"Number">;
+    expectTypeOf<DeepMutable<BrandedString>>().toEqualTypeOf<BrandedString>();
+    expectTypeOf<DeepMutable<BrandedNumber>>().toEqualTypeOf<BrandedNumber>();
   });
 
   test("ArrayBuffer", () => {
@@ -227,155 +233,62 @@ describe("IsValueLiteral", () => {
 });
 
 describe("IsRecord", () => {
-  describe("true for Record types", () => {
-    test("Record<string, number>", () => {
-      expectTypeOf<IsRecord<Record<string, number>>>().toEqualTypeOf<true>();
-    });
-
-    test("Record<string, string>", () => {
-      expectTypeOf<IsRecord<Record<string, string>>>().toEqualTypeOf<true>();
-    });
-
-    test("Record<string, boolean>", () => {
-      expectTypeOf<IsRecord<Record<string, boolean>>>().toEqualTypeOf<true>();
-    });
-
-    test("Record<string, any>", () => {
-      expectTypeOf<IsRecord<Record<string, any>>>().toEqualTypeOf<true>();
-    });
-
-    test("Record<string, unknown>", () => {
-      expectTypeOf<IsRecord<Record<string, unknown>>>().toEqualTypeOf<true>();
-    });
-
-    test("Record<string, never>", () => {
-      expectTypeOf<IsRecord<Record<string, never>>>().toEqualTypeOf<true>();
-    });
-
-    test("Record<string, { foo: string }>", () => {
-      expectTypeOf<
-        IsRecord<Record<string, { foo: string }>>
-      >().toEqualTypeOf<true>();
-    });
-
-    test("Record<string, string | number>", () => {
-      expectTypeOf<
-        IsRecord<Record<string, string | number>>
-      >().toEqualTypeOf<true>();
-    });
-
-    test("ReadonlyRecord<string, number>", () => {
-      expectTypeOf<
-        IsRecord<ReadonlyRecord<string, number>>
-      >().toEqualTypeOf<true>();
-    });
+  test("recognizes string index signatures regardless of their value type", () => {
+    expectTypeOf<IsRecord<Record<string, number>>>().toEqualTypeOf<true>();
+    expectTypeOf<IsRecord<Record<string, string>>>().toEqualTypeOf<true>();
+    expectTypeOf<IsRecord<Record<string, boolean>>>().toEqualTypeOf<true>();
+    // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- IsRecord classifies dictionary shapes independently of their any-valued entries.
+    expectTypeOf<IsRecord<Record<string, any>>>().toEqualTypeOf<true>();
+    // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- An unknown-valued string dictionary is itself an input case for IsRecord.
+    expectTypeOf<IsRecord<Record<string, unknown>>>().toEqualTypeOf<true>();
+    expectTypeOf<IsRecord<Record<string, never>>>().toEqualTypeOf<true>();
+    expectTypeOf<
+      IsRecord<Record<string, { foo: string }>>
+    >().toEqualTypeOf<true>();
+    expectTypeOf<
+      IsRecord<Record<string, string | number>>
+    >().toEqualTypeOf<true>();
+    expectTypeOf<
+      IsRecord<ReadonlyRecord<string, number>>
+    >().toEqualTypeOf<true>();
   });
 
-  describe("false for Object types", () => {
-    test("{ foo: string }", () => {
-      expectTypeOf<IsRecord<{ foo: string }>>().toEqualTypeOf<false>();
-    });
-
-    test("{ foo: string; bar: number }", () => {
-      expectTypeOf<
-        IsRecord<{ foo: string; bar: number }>
-      >().toEqualTypeOf<false>();
-    });
-
-    test("{ readonly foo: string }", () => {
-      expectTypeOf<IsRecord<{ readonly foo: string }>>().toEqualTypeOf<false>();
-    });
-
-    test("{ foo?: string }", () => {
-      expectTypeOf<IsRecord<{ foo?: string }>>().toEqualTypeOf<false>();
-    });
-
-    test("{ foo: string; bar?: number }", () => {
-      expectTypeOf<
-        IsRecord<{ foo: string; bar?: number }>
-      >().toEqualTypeOf<false>();
-    });
-
-    test("{ [key: string]: string; foo: string }", () => {
-      expectTypeOf<
-        IsRecord<{ [key: string]: string; foo: string }>
-      >().toEqualTypeOf<false>();
-    });
-
-    test("nested object", () => {
-      expectTypeOf<IsRecord<{ foo: { bar: string } }>>().toEqualTypeOf<false>();
-    });
+  test("rejects fixed, optional, nested, and indexed shapes with named fields", () => {
+    expectTypeOf<IsRecord<{ foo: string }>>().toEqualTypeOf<false>();
+    expectTypeOf<
+      IsRecord<{ foo: string; bar: number }>
+    >().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<{ readonly foo: string }>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<{ foo?: string }>>().toEqualTypeOf<false>();
+    expectTypeOf<
+      IsRecord<{ foo: string; bar?: number }>
+    >().toEqualTypeOf<false>();
+    expectTypeOf<
+      IsRecord<{ [key: string]: string; foo: string }>
+    >().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<{ foo: { bar: string } }>>().toEqualTypeOf<false>();
   });
 
-  describe("false for non-object types", () => {
-    test("string", () => {
-      expectTypeOf<IsRecord<string>>().toEqualTypeOf<false>();
-    });
-
-    test("number", () => {
-      expectTypeOf<IsRecord<number>>().toEqualTypeOf<false>();
-    });
-
-    test("boolean", () => {
-      expectTypeOf<IsRecord<boolean>>().toEqualTypeOf<false>();
-    });
-
-    test("null", () => {
-      expectTypeOf<IsRecord<null>>().toEqualTypeOf<false>();
-    });
-
-    test("undefined", () => {
-      expectTypeOf<IsRecord<undefined>>().toEqualTypeOf<false>();
-    });
-
-    test("any", () => {
-      expectTypeOf<IsRecord<any>>().toEqualTypeOf<false>();
-    });
-
-    test("unknown", () => {
-      expectTypeOf<IsRecord<unknown>>().toEqualTypeOf<false>();
-    });
-
-    test("never", () => {
-      expectTypeOf<IsRecord<never>>().toEqualTypeOf<false>();
-    });
-
-    test("string[]", () => {
-      expectTypeOf<IsRecord<string[]>>().toEqualTypeOf<false>();
-    });
-
-    test("Array<number>", () => {
-      expectTypeOf<IsRecord<Array<number>>>().toEqualTypeOf<false>();
-    });
-
-    test("Map<string, number>", () => {
-      expectTypeOf<IsRecord<Map<string, number>>>().toEqualTypeOf<false>();
-    });
-
-    test("Set<string>", () => {
-      expectTypeOf<IsRecord<Set<string>>>().toEqualTypeOf<false>();
-    });
-
-    test("function", () => {
-      expectTypeOf<IsRecord<() => void>>().toEqualTypeOf<false>();
-    });
-  });
-
-  describe("false for mixed value types", () => {
-    test("Record with mixed values should be false", () => {
-      type MixedRecord = { [key: string]: string } & { foo: number };
-      expectTypeOf<IsRecord<MixedRecord>>().toEqualTypeOf<false>();
-    });
-
-    test("intersection with specific key", () => {
-      type IntersectionType = Record<string, string> & { specificKey: boolean };
-      expectTypeOf<IsRecord<IntersectionType>>().toEqualTypeOf<false>();
-    });
+  test("rejects scalars, top and bottom types, and non-record objects", () => {
+    expectTypeOf<IsRecord<string>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<number>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<boolean>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<null>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<undefined>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<any>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<unknown>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<never>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<Array<string>>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<Array<number>>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<Map<string, number>>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<Set<string>>>().toEqualTypeOf<false>();
+    expectTypeOf<IsRecord<() => void>>().toEqualTypeOf<false>();
   });
 
   describe("edge cases", () => {
     test("empty object {}", () => {
-      expectTypeOf<IsRecord<{}>>().toEqualTypeOf<false>();
+      const empty = {};
+      expectTypeOf<IsRecord<typeof empty>>().toEqualTypeOf<false>();
     });
 
     test("Record<string, string> & { extraProp: number }", () => {
@@ -410,10 +323,10 @@ describe("IsRecursive", () => {
     });
 
     test("readonly arrays and their additional properties", () => {
-      type Recursive = readonly Recursive[];
+      type Recursive = ReadonlyArray<Recursive>;
       expectTypeOf<IsRecursive<Recursive>>().toEqualTypeOf<true>();
       expectTypeOf<
-        IsRecursive<readonly string[] & { child: Recursive }>
+        IsRecursive<ReadonlyArray<string> & { child: Recursive }>
       >().toEqualTypeOf<true>();
     });
 
@@ -423,7 +336,7 @@ describe("IsRecursive", () => {
     });
 
     test("array union", () => {
-      type RecursiveArrayUnion = number | RecursiveArrayUnion[];
+      type RecursiveArrayUnion = number | Array<RecursiveArrayUnion>;
       expectTypeOf<IsRecursive<RecursiveArrayUnion>>().toEqualTypeOf<true>();
     });
 
@@ -443,7 +356,7 @@ describe("IsRecursive", () => {
         | number
         | boolean
         | null
-        | JSONValue[]
+        | Array<JSONValue>
         | { [key: string]: JSONValue };
       expectTypeOf<IsRecursive<JSONValue>>().toEqualTypeOf<true>();
     });
@@ -452,7 +365,7 @@ describe("IsRecursive", () => {
       type NestedUnionArray =
         | number
         | string
-        | NestedUnionArray[]
+        | Array<NestedUnionArray>
         | { data: NestedUnionArray };
       expectTypeOf<IsRecursive<NestedUnionArray>>().toEqualTypeOf<true>();
     });
@@ -461,7 +374,7 @@ describe("IsRecursive", () => {
       type TreeNode = {
         children: TreeChildren;
       };
-      type TreeChildren = TreeNode[];
+      type TreeChildren = Array<TreeNode>;
       expectTypeOf<IsRecursive<TreeNode>>().toEqualTypeOf<true>();
     });
 
@@ -479,6 +392,25 @@ describe("IsRecursive", () => {
     test("recursive tuple type", () => {
       type RecursiveTuple = [string, RecursiveTuple?];
       expectTypeOf<IsRecursive<RecursiveTuple>>().toEqualTypeOf<true>();
+    });
+
+    test("recursive with unknown", () => {
+      // oxlint-disable-next-line typescript/no-redundant-type-constituents -- Exercises TypeScript's intersection normalization.
+      type RecursiveWithUnknown = unknown & { next: RecursiveWithUnknown };
+      expectTypeOf<IsRecursive<RecursiveWithUnknown>>().toEqualTypeOf<true>();
+    });
+
+    test("recursive with never", () => {
+      // oxlint-disable-next-line typescript/no-redundant-type-constituents -- Exercises TypeScript's union normalization.
+      type RecursiveWithNever = never | { next: RecursiveWithNever };
+      expectTypeOf<IsRecursive<RecursiveWithNever>>().toEqualTypeOf<true>();
+    });
+
+    test("indirect recursion through multiple types", () => {
+      type A = { b: B };
+      type B = { c: C };
+      type C = { a: A };
+      expectTypeOf<IsRecursive<A>>().toEqualTypeOf<true>();
     });
 
     test("recursive mapped type", () => {
@@ -514,12 +446,12 @@ describe("IsRecursive", () => {
     test("mutable arrays only traverse their elements", () => {
       type Recursive = { next: Recursive };
       expectTypeOf<
-        IsRecursive<string[] & { child: Recursive }>
+        IsRecursive<Array<string> & { child: Recursive }>
       >().toEqualTypeOf<false>();
     });
 
     test("nested arrays with any", () => {
-      expectTypeOf<IsRecursive<any[][]>>().toEqualTypeOf<false>();
+      expectTypeOf<IsRecursive<Array<Array<any>>>>().toEqualTypeOf<false>();
     });
 
     test("nested struct assignable to its parent", () => {
@@ -545,7 +477,7 @@ describe("IsRecursive", () => {
     });
 
     test("array union", () => {
-      type ArrayUnion = number | string[];
+      type ArrayUnion = number | Array<string>;
       expectTypeOf<IsRecursive<ArrayUnion>>().toEqualTypeOf<false>();
     });
 
@@ -567,8 +499,8 @@ describe("IsRecursive", () => {
     });
 
     test("empty object", () => {
-      type EmptyObject = {};
-      expectTypeOf<IsRecursive<EmptyObject>>().toEqualTypeOf<false>();
+      const empty = {};
+      expectTypeOf<IsRecursive<typeof empty>>().toEqualTypeOf<false>();
     });
 
     test("empty array", () => {
@@ -605,7 +537,7 @@ describe("IsRecursive", () => {
     test("complex object", () => {
       type Complex = {
         a: string;
-        b: number[];
+        b: Array<number>;
         c: { d: boolean };
         e: readonly [string, number];
         f: Map<string, Set<number>>;
@@ -619,25 +551,6 @@ describe("IsRecursive", () => {
         wrapped: { inner: T };
       };
       expectTypeOf<IsRecursive<Generic<string>>>().toEqualTypeOf<false>();
-    });
-
-    test("recursive with unknown", () => {
-      // oxlint-disable-next-line typescript/no-redundant-type-constituents -- Exercises TypeScript's intersection normalization.
-      type RecursiveWithUnknown = unknown & { next: RecursiveWithUnknown };
-      expectTypeOf<IsRecursive<RecursiveWithUnknown>>().toEqualTypeOf<true>();
-    });
-
-    test("recursive with never", () => {
-      // oxlint-disable-next-line typescript/no-redundant-type-constituents -- Exercises TypeScript's union normalization.
-      type RecursiveWithNever = never | { next: RecursiveWithNever };
-      expectTypeOf<IsRecursive<RecursiveWithNever>>().toEqualTypeOf<true>();
-    });
-
-    test("indirect recursion through multiple types", () => {
-      type A = { b: B };
-      type B = { c: C };
-      type C = { a: A };
-      expectTypeOf<IsRecursive<A>>().toEqualTypeOf<true>();
     });
   });
 });

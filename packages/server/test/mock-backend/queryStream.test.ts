@@ -6,12 +6,13 @@ import * as QueryStreamKeyLayout from "@confect/server/QueryStreamKeyLayout";
 import type * as QueryStreamOrderDirection from "@confect/server/QueryStreamOrderDirection";
 import * as QueryStreamReadBudget from "@confect/server/QueryStreamReadBudget";
 import * as QueryStreamCursor from "@confect/server/QueryStreamCursor";
-import { type Document, QueryStream } from "@confect/server";
+import { QueryStream } from "@confect/server";
+import type { Document } from "@confect/server";
 import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { assertEquals } from "@effect/vitest/utils";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
-import { getDocumentSize, type Value } from "convex/values";
+import { getDocumentSize } from "convex/values";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Option from "effect/Option";
@@ -24,8 +25,23 @@ import notesTable from "./fixtures/confect/_generated/tables/notes";
 import {
   DatabaseReader,
   DatabaseWriter,
+  MutationCtx,
 } from "./fixtures/confect/_generated/services";
 import * as TestConfect from "./TestConfect";
+
+const tagsOf = (page: ReadonlyArray<{ tag?: string }>) =>
+  Array.map(page, (doc) => doc.tag);
+
+const initials = (page: ReadonlyArray<{ text: string }>) =>
+  Array.map(page, (note) => note.text[0]);
+
+const collectTags = <E, R>(
+  stream: Stream.Stream<{ tag?: string }, E, R>,
+): Effect.Effect<ReadonlyArray<string | undefined>, E, R> =>
+  Stream.runCollect(stream).pipe(Effect.map(tagsOf));
+
+const pageTags = (pages: ReadonlyArray<ReadonlyArray<{ tag?: string }>>) =>
+  Array.flatMap(pages, tagsOf);
 
 const collectTexts = <E, R>(
   stream: Stream.Stream<{ text: string }, E, R>,
@@ -393,9 +409,6 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             ),
           );
 
-          const tagsOf = (page: ReadonlyArray<{ tag?: string }>) =>
-            Array.map(page, (doc) => doc.tag);
-
           const page1 = yield* QueryStream.paginate(composed, {
             numItems: 2,
             cursor: null,
@@ -536,11 +549,13 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
 
             const reader = yield* DatabaseReader;
             const noteStream = reader.table(notesTable).stream("by_text");
-            const initials = (page: ReadonlyArray<{ text: string }>) =>
-              Array.map(page, (note) => note.text[0]);
-            const [first] = yield* Stream.runCollect(noteStream);
-            const maximumBytesRead =
-              2.5 * getDocumentSize(first as unknown as Record<string, Value>);
+
+            const ctx = yield* MutationCtx;
+            const first = yield* Effect.promise(() =>
+              ctx.db.query("notes").withIndex("by_text").first(),
+            );
+            assert(first !== null);
+            const maximumBytesRead = 2.5 * getDocumentSize(first);
 
             const page = yield* QueryStream.paginate(noteStream, {
               numItems: 10,
@@ -824,8 +839,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
                   end: start,
                 }),
               );
-              const collectTextsResult11 = yield* collectTexts(
-                QueryStream.reverse(narrowed),
+              const collectTextsResult11 = yield* narrowed.pipe(
+                QueryStream.reverse,
+                collectTexts,
               );
               expect(collectTextsResult11).toEqual(collectTextsResult12);
             }),
@@ -1256,7 +1272,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             const releaseA = yield* Deferred.make<void>();
             const completionOrder: Array<string> = [];
             const transform = Effect.fnUntraced(function* (text: string) {
-              if (text === "a") yield* Deferred.await(releaseA);
+              if (text === "a") {
+                yield* Deferred.await(releaseA);
+              }
               completionOrder.push(text);
               if (text !== "a" && completionOrder.length === predecessors) {
                 yield* Deferred.succeed(releaseA, undefined);
@@ -1334,8 +1352,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
           }
 
           const noteStream = reader.table(notesTable).stream("by_text");
-          const collectTextsResult20 = yield* collectTexts(
-            QueryStream.reverse(noteStream),
+          const collectTextsResult20 = yield* noteStream.pipe(
+            QueryStream.reverse,
+            collectTexts,
           );
           expect(collectTextsResult20).toEqual([
             "x2",
@@ -1346,8 +1365,10 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             "a",
           ]);
           // Reversing twice is the original direction.
-          const collectTextsResult21 = yield* collectTexts(
-            QueryStream.reverse(QueryStream.reverse(noteStream)),
+          const collectTextsResult21 = yield* noteStream.pipe(
+            QueryStream.reverse,
+            QueryStream.reverse,
+            collectTexts,
           );
           expect(collectTextsResult21).toEqual([
             "a",
@@ -1370,8 +1391,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             QueryStream.filter((note) => note.text !== "x1"),
             QueryStream.map((note) => note.text),
           );
-          const runCollectResult2 = yield* Stream.runCollect(
-            QueryStream.reverse(feed),
+          const runCollectResult2 = yield* feed.pipe(
+            QueryStream.reverse,
+            Stream.runCollect,
           );
           expect(runCollectResult2).toEqual(["x2", "x0", "b", "a", "a"]);
 
@@ -1401,8 +1423,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
 
           const firstPerText = noteStream.pipe(QueryStream.distinct(["text"]));
           const runCollectResult4 = yield* Stream.runCollect(firstPerText);
-          const runCollectResult3 = yield* Stream.runCollect(
-            QueryStream.reverse(firstPerText),
+          const runCollectResult3 = yield* firstPerText.pipe(
+            QueryStream.reverse,
+            Stream.runCollect,
           );
           expect(runCollectResult3).toEqual(Array.reverse(runCollectResult4));
         }),
@@ -1429,14 +1452,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             yield* writer.table(notesTable).insert({ text, tag });
           }
 
-          const tagsOf = <E, R>(
-            stream: Stream.Stream<{ tag?: string }, E, R>,
-          ): Effect.Effect<ReadonlyArray<string | undefined>, E, R> =>
-            Stream.runCollect(stream).pipe(
-              Effect.map((docs) => Array.map(docs, (doc) => doc.tag)),
-            );
-
-          const firstPerText = yield* tagsOf(
+          const firstPerText = yield* collectTags(
             reader
               .table(notesTable)
               .stream("by_text")
@@ -1446,7 +1462,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
 
           // In descending order, the first document of each group is the
           // group's last in ascending order.
-          const firstPerTextDesc = yield* tagsOf(
+          const firstPerTextDesc = yield* collectTags(
             reader
               .table(notesTable)
               .stream("by_text", "desc")
@@ -1582,13 +1598,6 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             yield* writer.table(notesTable).insert({ text, tag });
           }
 
-          const tagsOf = <E, R>(
-            stream: Stream.Stream<{ tag?: string }, E, R>,
-          ): Effect.Effect<ReadonlyArray<string | undefined>, E, R> =>
-            Stream.runCollect(stream).pipe(
-              Effect.map((docs) => Array.map(docs, (doc) => doc.tag)),
-            );
-
           // Type-level key ["text", "_creationTime", "_creationTime"]; the
           // runtime key also carries the outer row's `_id` in the middle.
           const joined = reader
@@ -1638,13 +1647,13 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
 
           // Distinct over the outer key keeps each outer row's first inner
           // document; the "x0" row has none.
-          const tagsOfResult = yield* tagsOf(
+          const tagsOfResult = yield* collectTags(
             joined.pipe(QueryStream.distinct(["text"])),
           );
           expect(tagsOfResult).toEqual(["a1", "b1"]);
 
           // A prefix reaching into the inner key spans the outer `_id`.
-          const tagsOfResult2 = yield* tagsOf(
+          const tagsOfResult2 = yield* collectTags(
             joined.pipe(
               QueryStream.distinct(["text", "_creationTime", "_creationTime"]),
             ),
@@ -1699,17 +1708,14 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             ),
           ]);
           const expected = ["l1", "l2", "l1", "l2", "l1", "l2", "l1", "l2"];
-          const tags = (
-            pages: ReadonlyArray<ReadonlyArray<{ tag?: string }>>,
-          ) =>
-            Array.flatMap(pages, (page) => Array.map(page, (doc) => doc.tag));
+
           const paginateAllResult = yield* paginateAll(merged, 1);
-          expect(tags(paginateAllResult)).toEqual(expected);
+          expect(pageTags(paginateAllResult)).toEqual(expected);
           const paginateAllResult2 = yield* paginateAll(
             QueryStream.reverse(merged),
             2,
           );
-          expect(tags(paginateAllResult2)).toEqual(Array.reverse(expected));
+          expect(pageTags(paginateAllResult2)).toEqual(Array.reverse(expected));
         }),
       );
     }),
@@ -1877,9 +1883,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
           for (const cursor of ["_notjson", "[1, 2]"]) {
             const defect = yield* fromCursor(cursor);
             assert(Predicate.hasProperty(defect, "data"));
-            expect(
-              (defect.data as { paginationError?: string }).paginationError,
-            ).toBe("InvalidCursor");
+            expect(defect.data).toMatchObject({
+              paginationError: "InvalidCursor",
+            });
           }
         }),
       );
@@ -2007,8 +2013,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             Option.some("apple"),
           );
 
-          const two = yield* Effect.result(
-            QueryStream.unique(byText("banana")),
+          const two = yield* byText("banana").pipe(
+            QueryStream.unique,
+            Effect.result,
           );
           assertEquals(
             Result.match(two, {
@@ -2037,7 +2044,7 @@ describe("QueryStream types", () => {
   >()("@confect/server/test/mock-backend/queryStream.test/SomeService") {}
 
   it("infers the remaining visible labels from eq pinning", () => {
-    const _typeChecks = Effect.gen(function* () {
+    void Effect.gen(function* () {
       const reader = yield* DatabaseReader;
 
       const full = reader.table(notesTable).stream("by_text");
@@ -2072,11 +2079,9 @@ describe("QueryStream types", () => {
       >();
 
       // A QueryStream is a genuine Stream…
-      const asStream: Stream.Stream<
-        { text: string },
-        Document.DocumentDecodeError
-      > = pinned;
-      void asStream;
+      expectTypeOf(pinned).toExtend<
+        Stream.Stream<{ text: string }, Document.DocumentDecodeError>
+      >();
 
       // …and generic Stream combinators degrade it to a plain Stream.
       const degraded = Stream.map(pinned, (note) => note.text);
@@ -2095,53 +2100,45 @@ describe("QueryStream types", () => {
       expectTypeOf<typeof between>().toEqualTypeOf<typeof full>();
 
       // @ts-expect-error—empty bounds do not narrow a stream.
-      const emptyBounds = QueryStream.narrow(full, {});
-      void emptyBounds;
+      void QueryStream.narrow(full, {});
       // @ts-expect-error—the data-last form also requires an endpoint.
       QueryStream.narrow({});
       // @ts-expect-error—explicitly undefined endpoints are still absent.
-      const absentBounds = QueryStream.narrow(full, {
+      void QueryStream.narrow(full, {
         start: undefined,
         end: undefined,
       });
-      void absentBounds;
       // @ts-expect-error—an undefined start alone is not a bound.
       QueryStream.narrow({ start: undefined });
       // @ts-expect-error—an undefined end alone is not a bound.
       QueryStream.narrow({ end: undefined });
 
       // Streams pinned the same way merge; the pinned values may differ.
-      const mergedPinned = QueryStream.merge([pinned, pinned]);
-      void mergedPinned;
+      void QueryStream.merge([pinned, pinned]);
       // Streams over the same index remain mergeable with
       // `by_creation_time` streams: both are ordered by the same remaining
       // key.
-      const mergedAcrossIndexes = QueryStream.merge([pinned, byCreationTime]);
-      void mergedAcrossIndexes;
+      void QueryStream.merge([pinned, byCreationTime]);
 
       // @ts-expect-error—visible labels differ: ["text", "_creationTime"]
-      const mergedMismatched = QueryStream.merge([pinned, full]);
-      void mergedMismatched;
+      void QueryStream.merge([pinned, full]);
 
-      const wrongField = reader
+      void reader
         .table(notesTable)
         // @ts-expect-error—`eq` must target the next index field.
         .stream("by_text", (q) => q.eq("tag", "x"));
-      void wrongField;
 
-      const wrongValue = reader
+      void reader
         .table(notesTable)
         // @ts-expect-error—the value must match the field's type.
         .stream("by_text", (q) => q.eq("text", 42));
-      void wrongValue;
 
-      const afterBound = reader.table(notesTable).stream("by_text", (q) => {
+      void reader.table(notesTable).stream("by_text", (q) => {
         const lowerBounded = q.gte("text", "a");
-        // @ts-expect-error—after a lower bound, `eq` is gone.
-        void lowerBounded.eq;
+        // After a lower bound, `eq` is gone.
+        expectTypeOf(lowerBounded).not.toHaveProperty("eq");
         return lowerBounded;
       });
-      void afterBound;
 
       // Pure `filter`/`map` keep the visible labels and leave E/R untouched.
       const pureFiltered = QueryStream.filter(
@@ -2188,14 +2185,13 @@ describe("QueryStream types", () => {
         Stream.Success<typeof pinned>
       >();
 
-      const joinedMismatched = QueryStream.flatMap(bounded, (_note) => pinned, {
+      void QueryStream.flatMap(bounded, (_note) => pinned, {
         // @ts-expect-error—innerKeyLayout must match the inner stream's visible labels.
         innerKeyLayout: Result.getOrThrowWith(
           QueryStreamKeyLayout.fromIndex(["text", "_creationTime"]),
           identity,
         ),
       });
-      void joinedMismatched;
 
       // distinct preserves the visible labels and requires a prefix of them.
       const distinctTexts = QueryStream.distinct(full, ["text"]);
@@ -2206,12 +2202,10 @@ describe("QueryStream types", () => {
       >();
 
       // @ts-expect-error—labels must be a prefix of the visible labels.
-      const distinctNonPrefix = QueryStream.distinct(full, ["_creationTime"]);
-      void distinctNonPrefix;
+      void QueryStream.distinct(full, ["_creationTime"]);
 
       // @ts-expect-error—"text" is pinned away on this stream's key.
-      const distinctPinnedAway = QueryStream.distinct(pinned, ["text"]);
-      void distinctPinnedAway;
+      void QueryStream.distinct(pinned, ["text"]);
 
       // renameKey relabels visible positions one-for-one.
       const relabeled = QueryStream.renameKey(full, [
@@ -2225,8 +2219,7 @@ describe("QueryStream types", () => {
       >();
 
       // @ts-expect-error—the new key must have as many fields as the old.
-      const relabeledTooShort = QueryStream.renameKey(full, ["_creationTime"]);
-      void relabeledTooShort;
+      void QueryStream.renameKey(full, ["_creationTime"]);
 
       // empty takes its document type explicitly and its key literally.
       const nothing = QueryStream.empty<{ readonly text: string }>()(
@@ -2294,14 +2287,15 @@ describe("QueryStream types", () => {
       >().toEqualTypeOf<QueryStreamOrderDirection.QueryStreamOrderDirection>();
 
       // The direction is covariant: a known direction is also "either".
-      const widened: QueryStream.QueryStream<
-        unknown,
-        QueryStreamKeyLabels.QueryStreamKeyLabels<["text", "_creationTime"]>,
-        QueryStreamOrderDirection.QueryStreamOrderDirection,
-        unknown,
-        unknown
-      > = full;
-      void widened;
+      expectTypeOf(full).toExtend<
+        QueryStream.QueryStream<
+          unknown,
+          QueryStreamKeyLabels.QueryStreamKeyLabels<["text", "_creationTime"]>,
+          QueryStreamOrderDirection.QueryStreamOrderDirection,
+          unknown,
+          unknown
+        >
+      >();
 
       // Combinators preserve it, and merging different directions is a
       // type error, as is a join whose inner streams run the other way.
@@ -2315,15 +2309,14 @@ describe("QueryStream types", () => {
       // The first input fixes the direction, and the argument is checked
       // against it (the message names the direction the rest must have).
       // @ts-expect-error—inputs must share an order direction.
-      const mixedDirections = QueryStream.merge([full, descending]);
-      void mixedDirections;
+      void QueryStream.merge([full, descending]);
       // A runtime-chosen direction can lead a merge (a known direction is
       // assignable to it), but a known direction can't be followed by one.
       const dynamicLed = QueryStream.merge([dynamic, full]);
       expectTypeOf<
         DirectionOf<typeof dynamicLed>
       >().toEqualTypeOf<QueryStreamOrderDirection.QueryStreamOrderDirection>();
-      const mixedJoin = QueryStream.flatMap(
+      void QueryStream.flatMap(
         bounded,
         // @ts-expect-error—inner streams must run in the outer direction.
         (_note) => descending,
@@ -2334,7 +2327,6 @@ describe("QueryStream types", () => {
           ),
         },
       );
-      void mixedJoin;
       // In the data-last form the inner streams fix the direction, so a
       // runtime-chosen inner direction widens the join's.
       const dynamicInnerJoin = bounded.pipe(
@@ -2363,6 +2355,5 @@ describe("QueryStream types", () => {
         DirectionOf<typeof reversedDynamic>
       >().toEqualTypeOf<QueryStreamOrderDirection.QueryStreamOrderDirection>();
     });
-    void _typeChecks;
   });
 });

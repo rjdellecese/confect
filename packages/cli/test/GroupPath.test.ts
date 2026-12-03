@@ -1,153 +1,44 @@
 import { GroupSpec, Spec } from "@confect/core";
 import { describe, expect, test } from "@effect/vitest";
 import * as Option from "effect/Option";
-
 import * as GroupPath from "@confect/cli/GroupPath";
 
 describe("GroupPath.getGroupSpec", () => {
-  const makeGroupPathObj = (pathSegments: readonly [string, ...string[]]) =>
-    GroupPath.make(pathSegments);
-
-  test("returns none for empty spec", () => {
-    const spec = Spec.fromGroups({});
-
-    const result = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["nonexistent"]),
-    );
-
-    expect(Option.isNone(result)).toBe(true);
+  const spec = Spec.fromGroups({
+    users: GroupSpec.make(),
+    posts: GroupSpec.addGroupsAt(GroupSpec.make(), {
+      drafts: GroupSpec.make(),
+      published: GroupSpec.addGroupsAt(GroupSpec.make(), {
+        archived: GroupSpec.make(),
+      }),
+    }),
   });
 
-  test("returns none when group does not exist", () => {
-    const spec = Spec.fromGroups({ myGroup: GroupSpec.make() });
-
-    const result = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["nonexistent"]),
-    );
-
-    expect(Option.isNone(result)).toBe(true);
+  test.each([
+    { segments: ["users"], name: "users" },
+    { segments: ["posts"], name: "posts" },
+    { segments: ["posts", "drafts"], name: "drafts" },
+    { segments: ["posts", "published"], name: "published" },
+    { segments: ["posts", "published", "archived"], name: "archived" },
+  ] as const)("looks up $segments", ({ segments, name }) => {
+    const group = GroupPath.getGroupSpec(spec, GroupPath.make(segments));
+    expect(Option.map(group, (value) => value.name)).toEqual(Option.some(name));
   });
 
-  test("returns the group for a single-element path", () => {
-    const myGroup = GroupSpec.make();
-    const spec = Spec.fromGroups({ myGroup });
-
-    const result = GroupPath.getGroupSpec(spec, makeGroupPathObj(["myGroup"]));
-
-    expect(Option.isSome(result)).toBe(true);
-    expect(Option.getOrThrow(result).name).toBe("myGroup");
+  test.each([
+    { segments: ["missing"] },
+    { segments: ["posts", "missing"] },
+    { segments: ["posts", "missing", "drafts"] },
+    { segments: ["posts", "published", "missing"] },
+  ] as const)("returns none for $segments", ({ segments }) => {
+    expect(GroupPath.getGroupSpec(spec, GroupPath.make(segments))).toEqual(
+      Option.none(),
+    );
   });
 
-  test("returns none when nested group does not exist", () => {
-    const outer = GroupSpec.make();
-    const spec = Spec.fromGroups({ outer });
-
-    const result = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["outer", "nonexistent"]),
-    );
-
-    expect(Option.isNone(result)).toBe(true);
-  });
-
-  test("returns the nested group for a two-element path", () => {
-    const inner = GroupSpec.make();
-    const outer = GroupSpec.addGroupsAt(GroupSpec.make(), { inner });
-    const spec = Spec.fromGroups({ outer });
-
-    const result = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["outer", "inner"]),
-    );
-
-    expect(Option.isSome(result)).toBe(true);
-    expect(Option.getOrThrow(result).name).toBe("inner");
-  });
-
-  test("returns the deeply nested group for a three-element path", () => {
-    const level3 = GroupSpec.make();
-    const level2 = GroupSpec.addGroupsAt(GroupSpec.make(), { level3 });
-    const level1 = GroupSpec.addGroupsAt(GroupSpec.make(), { level2 });
-    const spec = Spec.fromGroups({ level1 });
-
-    const result = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["level1", "level2", "level3"]),
-    );
-
-    expect(Option.isSome(result)).toBe(true);
-    expect(Option.getOrThrow(result).name).toBe("level3");
-  });
-
-  test("returns none when path is partially valid but final segment does not exist", () => {
-    const level2 = GroupSpec.make();
-    const level1 = GroupSpec.addGroupsAt(GroupSpec.make(), { level2 });
-    const spec = Spec.fromGroups({ level1 });
-
-    const result = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["level1", "level2", "nonexistent"]),
-    );
-
-    expect(Option.isNone(result)).toBe(true);
-  });
-
-  test("returns none when intermediate path segment does not exist", () => {
-    const level2 = GroupSpec.make();
-    const level1 = GroupSpec.addGroupsAt(GroupSpec.make(), { level2 });
-    const spec = Spec.fromGroups({ level1 });
-
-    const result = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["level1", "nonexistent", "level2"]),
-    );
-
-    expect(Option.isNone(result)).toBe(true);
-  });
-
-  test("returns correct group when multiple groups exist at the same level", () => {
-    const notes = GroupSpec.make();
-    const random = GroupSpec.make();
-    const notesAndRandom = GroupSpec.addGroupsAt(GroupSpec.make(), {
-      notes,
-      random,
-    });
-    const spec = Spec.fromGroups({ notesAndRandom });
-
-    const notesResult = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["notesAndRandom", "notes"]),
-    );
-    const randomResult = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["notesAndRandom", "random"]),
-    );
-
-    expect(Option.isSome(notesResult)).toBe(true);
-    expect(Option.getOrThrow(notesResult).name).toBe("notes");
-    expect(Option.isSome(randomResult)).toBe(true);
-    expect(Option.getOrThrow(randomResult).name).toBe("random");
-  });
-
-  test("returns correct group when multiple top-level groups exist", () => {
-    const users = GroupSpec.make();
-    const posts = GroupSpec.make();
-    const spec = Spec.fromGroups({ users, posts });
-
-    const usersResult = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["users"]),
-    );
-    const postsResult = GroupPath.getGroupSpec(
-      spec,
-      makeGroupPathObj(["posts"]),
-    );
-
-    expect(Option.isSome(usersResult)).toBe(true);
-    expect(Option.getOrThrow(usersResult).name).toBe("users");
-    expect(Option.isSome(postsResult)).toBe(true);
-    expect(Option.getOrThrow(postsResult).name).toBe("posts");
+  test("returns none for an empty spec", () => {
+    expect(
+      GroupPath.getGroupSpec(Spec.fromGroups({}), GroupPath.make(["users"])),
+    ).toEqual(Option.none());
   });
 });

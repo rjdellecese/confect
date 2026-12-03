@@ -1,6 +1,6 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, it, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
-import * as BunServices from "@effect/platform-bun/BunServices";
-import { expect, test } from "bun:test";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -12,10 +12,7 @@ import {
   publishedPackages,
 } from "./checkPackContents";
 
-const runTest = <A, E>(effect: Effect.Effect<A, E, BunServices.BunServices>) =>
-  Effect.runPromise(effect.pipe(Effect.provide(BunServices.layer)));
-
-test("allows built runtime files and rejects a vacuous pack", () => {
+it("allows built runtime files and rejects a vacuous pack", () => {
   expect(
     packProblems(["package.json", "dist/index.js", "dist/index.d.ts"]),
   ).toEqual([]);
@@ -27,7 +24,7 @@ test("allows built runtime files and rejects a vacuous pack", () => {
   ]);
 });
 
-test("denies every class of unwanted packed file without changing inputs", () => {
+it("denies every class of unwanted packed file without changing inputs", () => {
   const files = [
     "dist/index.js",
     "dist/cache.tsbuildinfo",
@@ -50,54 +47,58 @@ test("denies every class of unwanted packed file without changing inputs", () =>
   expect(files).toEqual(before);
 });
 
-test("decodes npm output and rejects malformed or empty responses", () =>
-  runTest(
-    Effect.gen(function* () {
-      const files = yield* decodePackedFiles(
-        "pkg",
-        '[{"files":[{"path":"dist/index.js"}]}]',
-      );
-      expect(files).toEqual(["dist/index.js"]);
-      for (const output of ["{", "[]", '[{"files":[{"path":42}]}]']) {
-        const error = yield* decodePackedFiles("pkg", output).pipe(Effect.flip);
-        expect(error._tag).toBe("InvalidPackOutput");
-        expect(error.directory).toBe("pkg");
-      }
-    }),
-  ));
+it.effect("decodes npm output and rejects malformed or empty responses", () =>
+  Effect.gen(function* () {
+    const files = yield* decodePackedFiles(
+      "pkg",
+      '[{"files":[{"path":"dist/index.js"}]}]',
+    );
+    expect(files).toEqual(["dist/index.js"]);
+    for (const output of ["{", "[]", '[{"files":[{"path":42}]}]']) {
+      const error = yield* decodePackedFiles("pkg", output).pipe(Effect.flip);
+      expect(error._tag).toBe("InvalidPackOutput");
+      expect(error.directory).toBe("pkg");
+    }
+  }),
+);
 
-test("discovers only published packages with readable valid manifests", () =>
-  runTest(
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({
-        prefix: "confect-pack-discovery-",
-      });
-      for (const [name, manifest] of [
-        ["public", "{}"],
-        ["private", '{"private":true}'],
-        ["invalid", "{"],
-        ["missing", undefined],
-      ] as const) {
-        const directory = path.join(root, name);
-        yield* fs.makeDirectory(directory);
-        if (manifest !== undefined)
-          yield* fs.writeFileString(
-            path.join(directory, "package.json"),
-            manifest,
-          );
-      }
-      yield* fs.writeFileString(path.join(root, "not-a-directory"), "ignored");
-      const packages = yield* publishedPackages(root);
-      expect(packages).toEqual([path.join(root, "public")]);
-    }).pipe(Effect.scoped),
-  ));
+layer(NodeServices.layer)("checkPackContents", (test) => {
+  test.effect(
+    "discovers only published packages with readable valid manifests",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({
+          prefix: "confect-pack-discovery-",
+        });
+        for (const [name, manifest] of [
+          ["public", "{}"],
+          ["private", '{"private":true}'],
+          ["invalid", "{"],
+          ["missing", undefined],
+        ] as const) {
+          const directory = path.join(root, name);
+          yield* fs.makeDirectory(directory);
+          if (manifest !== undefined) {
+            yield* fs.writeFileString(
+              path.join(directory, "package.json"),
+              manifest,
+            );
+          }
+        }
+        yield* fs.writeFileString(
+          path.join(root, "not-a-directory"),
+          "ignored",
+        );
+        const packages = yield* publishedPackages(root);
+        expect(packages).toEqual([path.join(root, "public")]);
+      }),
+  );
 
-test(
-  "checks real npm dry runs and aggregates failures across packages",
-  () =>
-    runTest(
+  test.effect(
+    "checks real npm dry runs and aggregates failures across packages",
+    () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -139,7 +140,7 @@ test(
           Effect.flip,
         );
         expect(packError._tag).toBe("NpmPackError");
-      }).pipe(Effect.scoped),
-    ),
-  20000,
-);
+      }),
+    20_000,
+  );
+});

@@ -1,10 +1,12 @@
 import {
-  type GenericActionCtx,
-  type HttpRouter as HttpRouter_,
   httpActionGeneric,
   httpRouter,
   ROUTABLE_HTTP_METHODS,
-  type RouteSpecWithPathPrefix,
+} from "convex/server";
+import type {
+  GenericActionCtx,
+  HttpRouter as HttpRouter_,
+  RouteSpecWithPathPrefix,
 } from "convex/server";
 import * as Array from "effect/Array";
 import * as Console from "effect/Console";
@@ -35,7 +37,7 @@ import type { StorageReader } from "./StorageReader";
 import type { StorageWriter } from "./StorageWriter";
 import type * as VectorSearch from "./VectorSearch";
 
-type WithSchema<
+type IfSchemaProvided<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   Service,
 > = {
@@ -64,7 +66,7 @@ export type Services<
   | StorageReader
   | StorageWriter
   | StorageActionWriter
-  | WithSchema<
+  | IfSchemaProvided<
       DatabaseSchema_,
       VectorSearch.VectorSearch<DataModel.FromDatabaseSchema<DatabaseSchema_>>
     >;
@@ -154,6 +156,7 @@ export const make = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
     // The ctx-backed service layers are all synchronous and finalizer-free,
     // so the scope can close as soon as the context is built.
     const services = RegisteredFunction.actionLayer<DatabaseSchema_>(
+      // oxlint-disable-next-line quality/no-chained-type-assertions -- Convex erases the data model in httpActionGeneric. The generated router binds that deployment's schema to the per-request context for typed vector search.
       ctx as unknown as GenericActionCtx<
         DataModel.ToConvexDataModel<
           DataModel.FromDatabaseSchema<DatabaseSchema_>

@@ -1,5 +1,5 @@
 import * as Array from "effect/Array";
-import type { FunctionSpec, RuntimeAndFunctionType } from "@confect/core";
+import type { FunctionSpec } from "@confect/core";
 import type * as FunctionProvenance from "@confect/core/FunctionProvenance";
 import * as Lazy from "@confect/core/Lazy";
 import * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
@@ -7,15 +7,15 @@ import {
   compileArgsSchema,
   compileReturnsSchema,
 } from "@confect/core/SchemaToValidator";
-import {
-  type DefaultFunctionArgs,
-  type FunctionVisibility,
-  type GenericActionCtx,
-  type RegisteredAction,
-  type RegisteredMutation,
-  type RegisteredQuery,
+import type {
+  DefaultFunctionArgs,
+  FunctionVisibility,
+  GenericActionCtx,
+  RegisteredAction,
+  RegisteredMutation,
+  RegisteredQuery,
 } from "convex/server";
-import type { PropertyValidators, Validator, Value } from "convex/values";
+import type { GenericValidator, PropertyValidators } from "convex/values";
 import { ConvexError } from "convex/values";
 import { pipe } from "effect/Function";
 import * as Console from "effect/Console";
@@ -55,27 +55,21 @@ type ConfectRegisteredFunction<
 > =
   FunctionSpec.EncodedArgs<FunctionSpec_> extends infer Args_ extends
     DefaultFunctionArgs
-    ? RuntimeAndFunctionType.GetFunctionType<
-        FunctionSpec_["runtimeAndFunctionType"]
-      > extends "query"
+    ? FunctionSpec.FunctionType<FunctionSpec_> extends "query"
       ? RegisteredQuery<
-          FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+          FunctionSpec.FunctionVisibility<FunctionSpec_>,
           Args_,
           Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
         >
-      : RuntimeAndFunctionType.GetFunctionType<
-            FunctionSpec_["runtimeAndFunctionType"]
-          > extends "mutation"
+      : FunctionSpec.FunctionType<FunctionSpec_> extends "mutation"
         ? RegisteredMutation<
-            FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+            FunctionSpec.FunctionVisibility<FunctionSpec_>,
             Args_,
             Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
           >
-        : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec_["runtimeAndFunctionType"]
-            > extends "action"
+        : FunctionSpec.FunctionType<FunctionSpec_> extends "action"
           ? RegisteredAction<
-              FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+              FunctionSpec.FunctionVisibility<FunctionSpec_>,
               Args_,
               Promise<FunctionSpec.EncodedReturns<FunctionSpec_>>
             >
@@ -88,31 +82,25 @@ type ConfectRegisteredFunction<
 export type ConvexRegisteredFunction<
   FunctionSpec_ extends FunctionSpec.AnyWithProps,
 > = FunctionSpec_ extends FunctionSpec.AnyWithProps
-  ? FunctionSpec.GetFunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
+  ? FunctionSpec.FunctionProvenance<FunctionSpec_> extends FunctionProvenance.Convex<
       infer Args_ extends DefaultFunctionArgs,
       infer Returns_
     >
-    ? RuntimeAndFunctionType.GetFunctionType<
-        FunctionSpec_["runtimeAndFunctionType"]
-      > extends "query"
+    ? FunctionSpec.FunctionType<FunctionSpec_> extends "query"
       ? RegisteredQuery<
-          FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+          FunctionSpec.FunctionVisibility<FunctionSpec_>,
           Args_,
           Returns_
         >
-      : RuntimeAndFunctionType.GetFunctionType<
-            FunctionSpec_["runtimeAndFunctionType"]
-          > extends "mutation"
+      : FunctionSpec.FunctionType<FunctionSpec_> extends "mutation"
         ? RegisteredMutation<
-            FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+            FunctionSpec.FunctionVisibility<FunctionSpec_>,
             Args_,
             Returns_
           >
-        : RuntimeAndFunctionType.GetFunctionType<
-              FunctionSpec_["runtimeAndFunctionType"]
-            > extends "action"
+        : FunctionSpec.FunctionType<FunctionSpec_> extends "action"
           ? RegisteredAction<
-              FunctionSpec.GetFunctionVisibility<FunctionSpec_>,
+              FunctionSpec.FunctionVisibility<FunctionSpec_>,
               Args_,
               Returns_
             >
@@ -138,22 +126,28 @@ export type RegisteredFunction<
       ? ConfectRegisteredFunction<FunctionSpec_>
       : never;
 
+interface ConvexDefinition<Args, Returns, Handler_> {
+  args: Args;
+  returns: Returns;
+  handler: Handler_;
+}
+
 /**
  * @internal
  */
 export const toConvexDefinition = <
   Args extends PropertyValidators,
-  Returns extends Validator<any, any, any>,
+  Returns extends GenericValidator,
   Handler_,
 >(prepared: {
   readonly args: () => Args;
   readonly returns: () => Returns;
   readonly handler: Handler_;
-}): { args: Args; returns: Returns; handler: Handler_ } => {
+}): ConvexDefinition<Args, Returns, Handler_> => {
   const definition = { handler: prepared.handler };
   Lazy.defineProperty(definition, "args", prepared.args);
   Lazy.defineProperty(definition, "returns", prepared.returns);
-  return definition as { args: Args; returns: Returns; handler: Handler_ };
+  return definition;
 };
 
 /**
@@ -172,18 +166,19 @@ export const applyMiddleware = <A, E, R>(
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>,
   invocation: MiddlewareSpec.MiddlewareOptions["invocation"],
 ): Effect.Effect<A, any, R> =>
-  Array.reduceRight(
-    resolvedMiddlewares,
-    effect,
-    (wrapped: Effect.Effect<any, any, any>, middleware) => {
-      const context =
-        "options" in middleware.middlewareSpec
-          ? { options: middleware.options, invocation }
-          : { invocation };
-      // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Resolved middleware is type-erased after its public implementation boundary; its error and service channels are restored by the surrounding function contract.
-      return middleware.middlewareImpl(wrapped, context);
-    },
-  );
+  // oxlint-disable-next-line typescript/no-unsafe-return -- MiddlewareImpl's opaque success contract preserves the handler's A across the chain; a heterogeneous array no longer carries that witness.
+  Array.reduceRight<
+    ResolvedMiddleware.ResolvedMiddleware,
+    Effect.Effect<any, any, R>
+    // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Each wrapper can add its spec's own error; the heterogeneous chain has no narrower error type until the combined error codec validates it.
+  >(resolvedMiddlewares, effect, (wrapped, middleware) => {
+    const context =
+      "options" in middleware.middlewareSpec
+        ? { options: middleware.options, invocation }
+        : { invocation };
+    // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context, typescript/no-unsafe-return, typescript/no-unsafe-argument -- The public wrapper signature preserves the opaque success and its spec controls service provisioning; registration erases those types before composition.
+    return middleware.middlewareImpl(wrapped, context);
+  });
 
 /**
  * The error-schema allowlist for a function with middleware: the function's own
@@ -249,7 +244,7 @@ export const runHandlerPromise =
     // A `ConvexError` defect escapes into the (escaped) failure channel so
     // the `throw` below rethrows it with its identity intact.
     const rethrowConvexErrorDefects = Effect.catchDefect(
-      (defect: unknown): Effect.Effect<never, ConvexError<any>> =>
+      (defect: unknown): Effect.Effect<never, Error> =>
         defect instanceof ConvexError
           ? Effect.fail(defect)
           : Effect.die(defect),
@@ -312,7 +307,7 @@ export const actionFunctionBase = <
   functionVisibility: FunctionVisibility;
   args: Schema.Codec<Args, ConvexArgs>;
   returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<Error, Value> | undefined;
+  error: Schema.Codec<unknown> | undefined;
   handler: (a: Args) => Effect.Effect<Returns, E, R>;
   resolvedMiddlewares?: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>;
   createLayer: (

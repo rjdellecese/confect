@@ -2,6 +2,7 @@ import type {
   OrderedQuery as ConvexOrderedQuery,
   QueryInitializer as ConvexQueryInitializer,
   DocumentByInfo,
+  GenericDocument,
   GenericTableIndexes,
   Indexes,
   IndexRange,
@@ -14,7 +15,7 @@ import type {
   SearchFilterBuilder,
   SearchIndexes,
 } from "convex/server";
-import type { GenericId } from "convex/values";
+import type { GenericId, Value } from "convex/values";
 import { identity, pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -28,6 +29,7 @@ import type {
   IndexFieldTypesForEq,
 } from "@confect/core/Types";
 import type * as DataModel from "./DataModel";
+import type { ConvexTableInfoWithName, TableInfoWithName } from "./DataModel";
 import * as Document from "./Document";
 import * as OrderedQuery from "./OrderedQuery";
 import * as QueryStream from "./QueryStream";
@@ -36,16 +38,6 @@ import * as QueryStreamIndexRange from "./QueryStreamIndexRange";
 import type { QueryStreamOrderDirection as OrderDirection } from "./QueryStreamOrderDirection";
 import type * as Table from "./Table";
 import type { FullIndexScan } from "./internal/FullIndexScan";
-
-type ConvexTableInfoFor<
-  DataModel_ extends DataModel.AnyWithProps,
-  TableName extends DataModel.TableNames<DataModel_>,
-> = DataModel.TableInfoWithName<DataModel_, TableName>;
-
-type TableInfoFor<
-  DataModel_ extends DataModel.AnyWithProps,
-  TableName extends DataModel.TableNames<DataModel_>,
-> = DataModel.TableInfoWithName_<DataModel_, TableName>;
 
 /**
  * Lookup and query builders for the table selected by `reader.table(handle)`.
@@ -100,14 +92,14 @@ export interface QueryInitializer<
      */
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       >,
     >(
       indexName: IndexName,
       ...indexFieldValues: IndexFieldTypesForEq<
         DataModel.ToConvexDataModel<DataModel_>,
         TableName,
-        Indexes<ConvexTableInfoFor<DataModel_, TableName>>[IndexName]
+        Indexes<ConvexTableInfoWithName<DataModel_, TableName>>[IndexName]
       >
     ): Effect.Effect<Doc, Document.DocumentDecodeError | GetByIndexFailure>;
   };
@@ -139,19 +131,19 @@ export interface QueryInitializer<
      */
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       >,
     >(
       indexName: IndexName,
       indexRange?: (
         q: IndexRangeBuilder<
-          TableInfoFor<DataModel_, TableName>["convexDocument"],
-          NamedIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+          TableInfoWithName<DataModel_, TableName>["convexDocument"],
+          NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>
         >,
       ) => IndexRange,
       order?: OrderDirection,
-    ): OrderedQuery.OrderedQuery<TableInfoFor<DataModel_, TableName>, Doc>;
-  } & FullIndexScan<TableInfoFor<DataModel_, TableName>, Doc>["index"];
+    ): OrderedQuery.OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>;
+  } & FullIndexScan<TableInfoWithName<DataModel_, TableName>, Doc>["index"];
   /**
    * Creates a full-text search query ordered by descending relevance.
    *
@@ -166,17 +158,20 @@ export interface QueryInitializer<
    */
   readonly search: <
     IndexName extends keyof SearchIndexes<
-      ConvexTableInfoFor<DataModel_, TableName>
+      ConvexTableInfoWithName<DataModel_, TableName>
     >,
   >(
     indexName: IndexName,
     searchFilter: (
       q: SearchFilterBuilder<
-        DocumentByInfo<ConvexTableInfoFor<DataModel_, TableName>>,
-        NamedSearchIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+        DocumentByInfo<ConvexTableInfoWithName<DataModel_, TableName>>,
+        NamedSearchIndex<
+          ConvexTableInfoWithName<DataModel_, TableName>,
+          IndexName
+        >
       >,
     ) => SearchFilter,
-  ) => OrderedQuery.OrderedQuery<TableInfoFor<DataModel_, TableName>, Doc>;
+  ) => OrderedQuery.OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>;
   /**
    * Creates a reusable {@link QueryStream.QueryStream} over a standard index.
    * Each run reads and decodes documents in index order; constructing or
@@ -216,7 +211,7 @@ export interface QueryInitializer<
   readonly stream: {
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       > &
         string,
       Range extends QueryStreamIndexRange.QueryStreamIndexRange,
@@ -224,8 +219,8 @@ export interface QueryInitializer<
       indexName: IndexName,
       indexRange: (
         q: QueryStreamIndexRange.Builder<
-          TableInfoFor<DataModel_, TableName>["convexDocument"],
-          NamedIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+          TableInfoWithName<DataModel_, TableName>["convexDocument"],
+          NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>
         >,
       ) => Range,
     ): QueryStream.QueryStream<
@@ -239,7 +234,7 @@ export interface QueryInitializer<
     >;
     <
       IndexName extends keyof Indexes<
-        ConvexTableInfoFor<DataModel_, TableName>
+        ConvexTableInfoWithName<DataModel_, TableName>
       > &
         string,
       Range extends QueryStreamIndexRange.QueryStreamIndexRange,
@@ -248,8 +243,8 @@ export interface QueryInitializer<
       indexName: IndexName,
       indexRange: (
         q: QueryStreamIndexRange.Builder<
-          TableInfoFor<DataModel_, TableName>["convexDocument"],
-          NamedIndex<ConvexTableInfoFor<DataModel_, TableName>, IndexName>
+          TableInfoWithName<DataModel_, TableName>["convexDocument"],
+          NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>
         >,
       ) => Range,
       order: Direction,
@@ -262,7 +257,7 @@ export interface QueryInitializer<
       Document.DocumentDecodeError,
       never
     >;
-  } & FullIndexScan<TableInfoFor<DataModel_, TableName>, Doc>["stream"];
+  } & FullIndexScan<TableInfoWithName<DataModel_, TableName>, Doc>["stream"];
 }
 
 /**
@@ -277,7 +272,8 @@ export const make = <
   >,
   table: Table.WithName<Tables, TableName>,
 ): QueryInitializer<DataModel.FromTables<Tables>, TableName> => {
-  const tableName = table.tableName;
+  const named: { readonly tableName: TableName } = table;
+  const tableName = named.tableName;
   type DataModel_ = DataModel.FromTables<Tables>;
   type ConvexDataModel_ = DataModel.ToConvexDataModel<DataModel_>;
   type ThisQueryInitializer = QueryInitializer<DataModel_, TableName>;
@@ -287,32 +283,32 @@ export const make = <
 
   const getByIndex = <
     IndexName extends keyof Indexes<
-      DataModel.TableInfoWithName<DataModel_, TableName>
+      ConvexTableInfoWithName<DataModel_, TableName>
     >,
   >(
     indexName: IndexName,
     indexFieldValues: IndexFieldTypesForEq<
       DataModel.ToConvexDataModel<DataModel_>,
       TableName,
-      Indexes<DataModel.TableInfoWithName<DataModel_, TableName>>[IndexName]
+      Indexes<ConvexTableInfoWithName<DataModel_, TableName>>[IndexName]
     >,
   ): Effect.Effect<
     DataModel.DocumentWithName<DataModel_, TableName>,
     Document.DocumentDecodeError | GetByIndexFailure
   > => {
-    const indexFieldPaths: GenericTableIndexes[keyof GenericTableIndexes] = (
-      table.indexes as GenericTableIndexes
-    )[indexName as keyof GenericTableIndexes]!;
+    const indexFieldPaths: GenericTableIndexes[keyof GenericTableIndexes] =
+      table.indexes[String(indexName)];
 
     return pipe(
       Effect.promise(() =>
         convexDatabaseReader
           .query(tableName)
           .withIndex(indexName, (q) =>
-            Array.reduce(
-              indexFieldValues,
-              q,
-              (q_, v, i) => q_.eq(indexFieldPaths[i] as any, v as any) as any,
+            Array.reduce(indexFieldValues, q as IndexRange, (range, value, i) =>
+              (range as IndexRangeBuilder<GenericDocument, Array<string>>).eq(
+                indexFieldPaths[i],
+                value as Value,
+              ),
             ),
           )
           .unique(),
@@ -322,7 +318,7 @@ export const make = <
           Result.fromNullishOr(value, () =>
             GetByIndexFailure.make({
               tableName,
-              indexName: indexName as string,
+              indexName: String(indexName),
               indexFieldValues,
             }),
           ),
@@ -342,30 +338,22 @@ export const make = <
     } else {
       const [indexName, ...indexFieldValues] = args;
 
-      return getByIndex(
-        indexName as keyof Indexes<
-          DataModel.TableInfoWithName<DataModel_, TableName>
-        >,
-        indexFieldValues,
-      );
+      return getByIndex(indexName, indexFieldValues);
     }
   }) as QueryInitializerFunction<"get">;
 
   const index: QueryInitializerFunction<"index"> = <
     IndexName extends keyof Indexes<
-      DataModel.TableInfoWithName<DataModel_, TableName>
+      ConvexTableInfoWithName<DataModel_, TableName>
     >,
   >(
     indexName: IndexName,
     indexRangeOrOrder?:
       | ((
           q: IndexRangeBuilder<
-            DataModel.TableInfoWithName_<
-              DataModel_,
-              TableName
-            >["convexDocument"],
+            TableInfoWithName<DataModel_, TableName>["convexDocument"],
             NamedIndex<
-              DataModel.TableInfoWithName<DataModel_, TableName>,
+              ConvexTableInfoWithName<DataModel_, TableName>,
               IndexName
             >
           >,
@@ -421,7 +409,10 @@ export const make = <
     indexName: string,
     indexRangeOrOrder?:
       | ((
-          q: QueryStreamIndexRange.Builder<any, any>,
+          q: QueryStreamIndexRange.Builder<
+            GenericDocument,
+            ReadonlyArray<string>
+          >,
         ) => QueryStreamIndexRange.QueryStreamIndexRange)
       | OrderDirection,
     maybeOrder?: OrderDirection,
@@ -461,7 +452,7 @@ export const make = <
             );
 
     return QueryStream.fromReflection({
-      reader: convexDatabaseReader as QueryStream.ReflectionReader,
+      reader: convexDatabaseReader,
       table,
       indexName,
       indexFieldPaths,
@@ -494,8 +485,11 @@ export const make = <
  */
 export const getById =
   <Tables extends Table.AnyWithProps, TableName extends Table.Name<Tables>>(
-    convexDatabaseReader: BaseDatabaseReader<
-      DataModel.ToConvexDataModel<DataModel.FromTables<Tables>>
+    convexDatabaseReader: Pick<
+      BaseDatabaseReader<
+        DataModel.ToConvexDataModel<DataModel.FromTables<Tables>>
+      >,
+      "get"
     >,
     table: Table.WithName<Tables, TableName>,
   ) =>
@@ -504,9 +498,10 @@ export const getById =
       Effect.promise(() => convexDatabaseReader.get(id)),
       Effect.andThen((value) =>
         Effect.fromResult(
-          Result.fromNullishOr(value, () =>
-            GetByIdFailure.make({ tableName: table.tableName, id }),
-          ),
+          Result.fromNullishOr(value, () => {
+            const bound: Table.Any = table;
+            return GetByIdFailure.make({ tableName: bound.tableName, id });
+          }),
         ),
       ),
       Effect.andThen(Document.decode(table)),
@@ -519,23 +514,23 @@ export const getById =
  *
  * @category Errors
  */
-export class GetByIdFailure extends Schema.TaggedError<GetByIdFailure, {}>()(
-  "GetByIdFailure",
-  {
-    /**
-     * The requested document ID.
-     *
-     * @category Getters
-     */
-    id: Schema.String,
-    /**
-     * The selected table's name.
-     *
-     * @category Getters
-     */
-    tableName: Schema.String,
-  },
-) {
+export class GetByIdFailure extends Schema.TaggedError<
+  GetByIdFailure,
+  { readonly brand: unique symbol }
+>()("GetByIdFailure", {
+  /**
+   * The requested document ID.
+   *
+   * @category Getters
+   */
+  id: Schema.String,
+  /**
+   * The selected table's name.
+   *
+   * @category Getters
+   */
+  tableName: Schema.String,
+}) {
   /**
    * Returns a message identifying the table and missing document ID.
    *
@@ -559,7 +554,7 @@ export class GetByIdFailure extends Schema.TaggedError<GetByIdFailure, {}>()(
  */
 export class GetByIndexFailure extends Schema.TaggedError<
   GetByIndexFailure,
-  {}
+  { readonly brand: unique symbol }
 >()("GetByIndexFailure", {
   /**
    * The selected table's name.
@@ -590,7 +585,7 @@ export class GetByIndexFailure extends Schema.TaggedError<
     const fieldValues = Result.getOrThrowWith(
       Schema.encodeResult(
         Schema.fromJsonString(Schema.Unknown, {
-          replacer: (_key, value) =>
+          replacer: (_key, value: unknown) =>
             typeof value === "bigint" ? value.toString() : value,
         }),
       )(this.indexFieldValues),

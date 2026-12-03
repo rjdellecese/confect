@@ -5,39 +5,11 @@ import * as Cron from "effect/Cron";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import * as Predicate from "effect/Predicate";
-import { assert, describe, expect, test } from "@effect/vitest";
+import { describe, expect, test } from "@effect/vitest";
+import { convexDeploymentExport } from "./convexDeploymentExport";
 import * as CronJob from "@confect/server/CronJob";
 import * as CronJobs from "@confect/server/CronJobs";
 import * as CronWindow from "@confect/server/CronWindow";
-
-const makeMutationRef = (functionNamespace: string, name: string) =>
-  Ref.make(
-    functionNamespace,
-    FunctionSpec.internalMutation({
-      name,
-      returns: () => Schema.Void,
-    }),
-  );
-
-const makeActionRef = (functionNamespace: string, name: string) =>
-  Ref.make(
-    functionNamespace,
-    FunctionSpec.internalAction({
-      name,
-      returns: () => Schema.Void,
-    }),
-  );
-
-const makeMutationRefWithArgs = (functionNamespace: string, name: string) =>
-  Ref.make(
-    functionNamespace,
-    FunctionSpec.internalMutation({
-      name,
-      args: () => ({ email: Schema.String }),
-      returns: () => Schema.Void,
-    }),
-  );
 
 describe("cronToConvexCronString", () => {
   test("daily at 4:00 UTC", () => {
@@ -373,7 +345,7 @@ describe("CronJobs.add", () => {
     for (const [identifier, schedule] of RecordEffect.toEntries(
       expectedSchedules,
     )) {
-      const exported = jobs.convexCronJobs.crons[identifier]!;
+      const exported = jobs.convexCronJobs.crons[identifier];
       expect(exported).toEqual({
         name: "tasks/nested:count",
         args: [{ count: "42" }],
@@ -383,11 +355,9 @@ describe("CronJobs.add", () => {
       expect(exported.schedule).not.toHaveProperty("hourUtc");
       expect(exported.schedule).not.toHaveProperty("_tag");
     }
-    assert(Predicate.hasProperty(jobs.convexCronJobs, "export"));
-    assert(Predicate.isFunction(jobs.convexCronJobs.export));
     expect(
-      Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Unknown))(
-        jobs.convexCronJobs.export(),
+      Schema.decodeResult(Schema.fromJsonString(Schema.Unknown))(
+        convexDeploymentExport(jobs.convexCronJobs, "export"),
       ).pipe(Result.getOrThrow),
     ).toEqual(jobs.convexCronJobs.crons);
     expect(builds).toEqual({ args: 1, returns: 0, error: 0 });
@@ -395,14 +365,20 @@ describe("CronJobs.add", () => {
     expect(empty.convexCronJobs.crons).toEqual({});
     expect(RecordEffect.keys(hourly.cronJobs)).toEqual(["hourly"]);
     expect(RecordEffect.keys(hourly.convexCronJobs.crons)).toEqual(["hourly"]);
-    expect(jobs.cronJobs.weekly!.schedule).toBe(weekly);
+    expect(jobs.cronJobs.weekly.schedule).toBe(weekly);
     expect(weekly).toEqual({ _tag: "Weekly", dayOfWeek: "monday", hourUtc: 9 });
     expect(options).toEqual({ dayOfWeek: "monday", hourUtc: 9 });
     expect(args).toEqual({ count: 42 });
   });
 
-  test("adds a cron job and populates convexCronJobs", () => {
-    const ref = makeMutationRef("sessions", "clearStale");
+  test("exports distinct function references and default arguments when chaining jobs", () => {
+    const ref = Ref.make(
+      "sessions",
+      FunctionSpec.internalMutation({
+        name: "clearStale",
+        returns: () => Schema.Void,
+      }),
+    );
     const cron = Cron.make({
       minutes: [0],
       hours: [],
@@ -412,187 +388,33 @@ describe("CronJobs.add", () => {
     });
     const cronJob = CronJob.make("clear sessions", cron, ref);
 
-    const result = CronJobs.make().add(cronJob);
-
-    expect(CronJob.isCronJob(result.cronJobs["clear sessions"]!)).toBe(true);
-    expect(result.convexCronJobs.crons["clear sessions"]).toEqual({
-      name: "sessions:clearStale",
-      args: [{}],
-      schedule: { type: "cron", cron: "0 * * * *" },
-    });
-  });
-
-  test("chains multiple add calls", () => {
-    const ref1 = makeMutationRef("sessions", "clearStale");
-    const ref2 = makeActionRef("emails", "sendDigest");
-
-    const result = CronJobs.make()
-      .add(
-        CronJob.make(
-          "clear sessions",
-          Cron.make({
-            minutes: [0],
-            hours: [],
-            days: [],
-            months: [],
-            weekdays: [],
-          }),
-          ref1,
-        ),
-      )
-      .add(
-        CronJob.make(
-          "send digest",
-          Cron.make({
-            minutes: [0],
-            hours: [9],
-            days: [],
-            months: [],
-            weekdays: [1],
-          }),
-          ref2,
-        ),
-      );
-
-    expect(RecordEffect.keys(result.cronJobs)).toEqual([
-      "clear sessions",
-      "send digest",
-    ]);
-    expect(RecordEffect.keys(result.convexCronJobs.crons)).toEqual([
-      "clear sessions",
-      "send digest",
-    ]);
-    expect(result.convexCronJobs.crons["send digest"]).toEqual({
-      name: "emails:sendDigest",
-      args: [{}],
-      schedule: { type: "cron", cron: "0 9 * * 1" },
-    });
-  });
-
-  test("does not mutate previous CronJobs instance", () => {
-    const ref = makeMutationRef("sessions", "clearStale");
-    const cron = Cron.make({
-      minutes: [0],
-      hours: [],
-      days: [],
-      months: [],
-      weekdays: [],
-    });
-
-    const empty = CronJobs.make();
-    const withJob = empty.add(CronJob.make("clear sessions", cron, ref));
-
-    expect(RecordEffect.keys(empty.cronJobs)).toEqual([]);
-    expect(RecordEffect.keys(empty.convexCronJobs.crons)).toEqual([]);
-    expect(RecordEffect.keys(withJob.cronJobs)).toEqual(["clear sessions"]);
-    expect(RecordEffect.keys(withJob.convexCronJobs.crons)).toEqual([
-      "clear sessions",
-    ]);
-  });
-
-  test("adds an interval job and populates convexCronJobs", () => {
-    const ref = makeMutationRef("health", "ping");
-    const schedule = Duration.seconds(30);
-    const cronJob = CronJob.make("ping", schedule, ref);
-
-    const result = CronJobs.make().add(cronJob);
-
-    expect(CronJob.isCronJob(result.cronJobs["ping"]!)).toBe(true);
-    expect(result.convexCronJobs.crons["ping"]).toEqual({
-      name: "health:ping",
-      args: [{}],
-      schedule: { type: "interval", seconds: 30 },
-    });
-  });
-
-  test("mixes cron and interval jobs", () => {
-    const ref1 = makeMutationRef("sessions", "clearStale");
-    const ref2 = makeMutationRef("health", "ping");
-
-    const result = CronJobs.make()
-      .add(
-        CronJob.make(
-          "clear sessions",
-          Cron.make({
-            minutes: [0],
-            hours: [],
-            days: [],
-            months: [],
-            weekdays: [],
-          }),
-          ref1,
-        ),
-      )
-      .add(CronJob.make("ping", Duration.seconds(30), ref2));
-
-    expect(result.convexCronJobs.crons["clear sessions"]!.schedule).toEqual({
-      type: "cron",
-      cron: "0 * * * *",
-    });
-    expect(result.convexCronJobs.crons["ping"]!.schedule).toEqual({
-      type: "interval",
-      seconds: 30,
-    });
-  });
-
-  test("convexCronJobs.export() serializes all jobs", () => {
-    const ref = makeMutationRef("sessions", "clearStale");
-    const cron = Cron.make({
-      minutes: [0],
-      hours: [],
-      days: [],
-      months: [],
-      weekdays: [],
-    });
-
-    const result = CronJobs.make().add(
-      CronJob.make("clear sessions", cron, ref),
+    const ping = CronJob.make(
+      "ping",
+      Duration.seconds(30),
+      Ref.make(
+        "health",
+        FunctionSpec.internalAction({
+          name: "ping",
+          returns: () => Schema.Void,
+        }),
+      ),
     );
-    const parsed = Schema.decodeResult(Schema.fromJsonString(Schema.Unknown))(
-      Schema.encodeResult(Schema.fromJsonString(Schema.Unknown))(
-        result.convexCronJobs.crons,
-      ).pipe(Result.getOrThrow),
-    ).pipe(Result.getOrThrow);
+    const result = CronJobs.make().add(cronJob).add(ping);
 
-    expect(parsed).toEqual({
+    expect(result.cronJobs).toEqual({ "clear sessions": cronJob, ping });
+    expect(CronJob.isCronJob(result.cronJobs["clear sessions"])).toBe(true);
+    expect(CronJob.isCronJob(result.cronJobs.ping)).toBe(true);
+    expect(result.convexCronJobs.crons).toEqual({
       "clear sessions": {
         name: "sessions:clearStale",
         args: [{}],
         schedule: { type: "cron", cron: "0 * * * *" },
       },
-    });
-  });
-
-  test("passes encoded args to convexCronJobs for a cron schedule", () => {
-    const ref = makeMutationRefWithArgs("payments", "sendEmail");
-    const cronJob = CronJob.make(
-      "payment reminder",
-      Cron.parseUnsafe("0 16 1 * *"),
-      ref,
-      { email: "billing@example.com" },
-    );
-
-    const result = CronJobs.make().add(cronJob);
-
-    expect(result.convexCronJobs.crons["payment reminder"]).toEqual({
-      name: "payments:sendEmail",
-      args: [{ email: "billing@example.com" }],
-      schedule: { type: "cron", cron: "0 16 1 * *" },
-    });
-  });
-
-  test("passes encoded args to convexCronJobs for an interval schedule", () => {
-    const ref = makeMutationRefWithArgs("notifications", "send");
-    const cronJob = CronJob.make("send notification", Duration.hours(1), ref, {
-      email: "user@example.com",
-    });
-
-    const result = CronJobs.make().add(cronJob);
-
-    expect(result.convexCronJobs.crons["send notification"]).toEqual({
-      name: "notifications:send",
-      args: [{ email: "user@example.com" }],
-      schedule: { type: "interval", hours: 1 },
+      ping: {
+        name: "health:ping",
+        args: [{}],
+        schedule: { type: "interval", seconds: 30 },
+      },
     });
   });
 });
