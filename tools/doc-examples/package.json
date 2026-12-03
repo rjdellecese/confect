@@ -5,6 +5,7 @@
     "@confect/core": "workspace:*",
     "@confect/foldkit": "workspace:*",
     "@confect/js": "workspace:*",
+    "@confect/platform": "workspace:*",
     "@confect/react": "workspace:*",
     "@confect/server": "workspace:*",
     "@confect/test": "workspace:*",
