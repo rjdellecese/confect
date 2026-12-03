@@ -1171,6 +1171,43 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       { timeout: 15_000 },
     );
 
+    test.effect.each(["success", "failure"] as const)(
+      "rebuilds when esbuild settles a request with an earlier unrequested %s",
+      (previous) =>
+        Effect.gen(function* () {
+          const services = yield* Effect.context();
+          const runSync = Effect.runSyncWith(services);
+          const earlier = yield* Ref.make(
+            Option.none<Promise<esbuild.BuildResult>>(),
+          );
+          const { watcher, first, project } = yield* controlledWatcher({
+            rebuild: (actual) =>
+              Option.getOrElse(
+                runSync(Ref.getAndSet(earlier, Option.none())),
+                () => actual.rebuild(),
+              ),
+          });
+          if (previous === "failure") {
+            yield* project.write(
+              "confect/notes.spec.ts",
+              "export const value = ;",
+            );
+          }
+          const built = first.actual.rebuild();
+          yield* Effect.tryPromise({
+            try: () => built,
+            catch: (cause) => RebuildError.make({ cause }),
+          }).pipe(Effect.result);
+          yield* Ref.set(earlier, Option.some(built));
+          const refreshed = yield* watcher.refresh;
+          expect(Watcher.isRefreshSuccessful(refreshed)).toBe(
+            previous === "success",
+          );
+          const current = yield* Ref.get(first.rebuilds);
+          expect(current).toBe(2);
+        }).pipe(Effect.scoped),
+    );
+
     test.effect(
       "reconciles an edit after a fresh build reads its inputs but before it completes",
       () =>

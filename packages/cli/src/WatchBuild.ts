@@ -157,6 +157,7 @@ export interface Completion {
 
 type Request = Data.TaggedEnum<{
   Idle: object;
+  Unclaimed: object;
   Pending: object;
   Joined: object;
   Completed: { readonly completion: Completion };
@@ -186,7 +187,8 @@ export const captureBarrier = (progress: Progress): Barrier =>
 export const request = (progress: Progress, id: RequestId): Progress => ({
   ...progress,
   request:
-    Option.isSome(progress.lastRequest) && progress.lastRequest.value === id
+    Request.$is("Unclaimed")(progress.request) ||
+    (Option.isSome(progress.lastRequest) && progress.lastRequest.value === id)
       ? Request.Joined()
       : Request.Pending(),
   lastRequest: Option.some(id),
@@ -198,7 +200,8 @@ export const complete = (
 ): Progress => ({
   ...progress,
   request: Request.$match(progress.request, {
-    Idle: (idle) => idle,
+    Idle: () => Request.Unclaimed(),
+    Unclaimed: (unclaimed) => unclaimed,
     Pending: () => Request.Completed({ completion }),
     Joined: () => Request.Completed({ completion }),
     Completed: (completed) => completed,
@@ -208,6 +211,7 @@ export const complete = (
 export const getCompletion = (progress: Progress): Option.Option<Completion> =>
   Request.$match(progress.request, {
     Idle: () => Option.none(),
+    Unclaimed: () => Option.none(),
     Pending: () => Option.none(),
     Joined: () => Option.none(),
     Completed: ({ completion }) => Option.some(completion),

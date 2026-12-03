@@ -227,6 +227,26 @@ it("recognizes a joined request after its earlier observer was canceled", () => 
   expect(WatchBuild.getCompletion(completed)._tag).toBe("Some");
 });
 
+it("joins a request that follows an unrequested completion", () => {
+  const started = WatchBuild.start(WatchBuild.initialProgress);
+  const completion = {
+    generation: started.generation,
+    outcome: successfulOutcome,
+  };
+  const unclaimed = WatchBuild.complete(started, completion);
+  expect(WatchBuild.getCompletion(unclaimed)).toEqual(Option.none());
+  const joined = request(unclaimed);
+  expect(WatchBuild.joinedWithoutCompletion(joined)).toBe(true);
+  expect(
+    WatchBuild.getCompletion(WatchBuild.complete(joined, completion)),
+  ).toEqual(Option.some(completion));
+  expect(
+    WatchBuild.joinedWithoutCompletion(
+      request(WatchBuild.endRequest(unclaimed)),
+    ),
+  ).toBe(false);
+});
+
 it("requires a completion from beyond the refresh barrier, not just a newer start", () => {
   const started = WatchBuild.start(WatchBuild.initialProgress);
   const barrier = WatchBuild.captureBarrier(started);
