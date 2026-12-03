@@ -16,11 +16,11 @@ it.effect(
         typeId:
           "~@confect/alchemy/EnvironmentVariable/EnvironmentVariableNameChange",
         fields: { variableName: "A", requestedName: "B" },
-        wire: ({
-	_tag: 'EnvironmentVariableNameChange',
-	variableName: 'A',
-	requestedName: 'B'
-}),
+        wire: {
+          _tag: "EnvironmentVariableNameChange",
+          variableName: "A",
+          requestedName: "B",
+        },
       });
     }),
 );

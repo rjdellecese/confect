@@ -719,6 +719,85 @@ it.effect(
 );
 
 it.effect(
+  "recreates a deleted project in the team its declaration now names",
+  () =>
+    Effect.gen(function* () {
+      const fake = ConvexFake.make();
+      const fixture = stackFixture({ client: fake.layer });
+      yield* fixture.deploy(notesProject(5));
+      const moved = yield* failureOf(fixture.plan(notesProject(6)));
+      expect(moved).toContain("ProjectTeamChange");
+      fake.deleteProject(fake.projects()[0].id);
+      fake.useTeam(6);
+      yield* fixture.deploy(notesProject(6));
+      expect(Array.map(fake.projects(), (p) => p.teamId)).toEqual([6]);
+    }),
+);
+
+const keyed = (name: string) =>
+  Effect.gen(function* () {
+    const p = yield* Convex.Project("Project", {
+      teamId: TeamId.TeamId.make(5),
+      name: "Notes",
+    });
+    const d = yield* Convex.Deployment("Deployment", {
+      projectId: p.projectId,
+      type: "prod",
+      reference: "notes",
+    });
+    yield* Convex.DeployKey("Key", { deployment: d, name });
+  });
+
+it.effect(
+  "keeps a possibly issued key unresolved until Convex confirms its deployment was deleted",
+  () =>
+    Effect.gen(function* () {
+      for (const next of ["hidden", "deleted"] as const) {
+        const fake = ConvexFake.make();
+        const fixture = stackFixture({ client: fake.layer });
+        fake.on("createDeployKey", (proceed) =>
+          proceed.pipe(
+            Effect.andThen(
+              Api.ConvexApiError.make({
+                operation: "createDeployKey",
+                code: "TransportError",
+              }),
+            ),
+          ),
+        );
+        const lost = yield* failureOf(fixture.deploy(keyed("ci")));
+        expect(lost).toContain("TransportError");
+        fake.on("createDeployKey", undefined);
+        if (next === "hidden") {
+          fake.on("listDeployKeys", () =>
+            Effect.fail(
+              Api.ConvexNotFound.make({
+                operation: "listDeployKeys",
+                convexCode: "DeploymentNotFound",
+              }),
+            ),
+          );
+          const hidden = yield* failureOf(fixture.deploy(keyed("ci")));
+          expect(hidden).toContain("ConvexNotFound");
+          fake.on("listDeployKeys", undefined);
+          const refused = yield* failureOf(fixture.deploy(keyed("ci-2")));
+          expect(refused).toContain("may have issued a deploy key");
+          expect(
+            Array.filter(fake.calls, (op) => op === "createDeployKey"),
+          ).toHaveLength(1);
+        } else {
+          fake.deleteProject(fake.projects()[0].id);
+          yield* fixture.deploy(keyed("ci"));
+          const recreated = fake.deployments()[0].name;
+          expect(Array.map(fake.keys(recreated), (k) => k.name)).toEqual([
+            "ci",
+          ]);
+        }
+      }
+    }),
+);
+
+it.effect(
   "keeps a project or deployment that a wrong-team token cannot see",
   () =>
     Effect.gen(function* () {

@@ -107,12 +107,13 @@ export type Project = Resource<
  *
  * The first deploy creates the project. When the team already has a project
  * with the requested name, the resource manages it only with Alchemy adoption,
- * such as `adopt(true)` or `--adopt`, and otherwise fails with
- * `AdoptionRequired`. Removing the resource keeps the project in Convex by
- * default.
+ * such as `adopt(true)` or `--adopt`. Otherwise the deploy fails, usually with
+ * Alchemy's `OwnedBySomeoneElse` during planning, or with `AdoptionRequired`
+ * when the project only appears during the apply. Removing the resource keeps
+ * the project in Convex by default.
  *
  * When Convex reports that the project was deleted outside the stack, the next
- * deploy creates it again.
+ * deploy creates it again, in the team the declaration names.
  *
  * **Gotchas**
  *
@@ -408,17 +409,18 @@ export const provider = Effect.gen(function* () {
       if (output === undefined) {
         return;
       }
-      if (isResolved(news)) {
-        yield* Effect.fromResult(
-          sameTeam(output.projectId, olds.teamId, news.teamId),
-        );
-      }
       const live = yield* saved(output);
       return yield* Match.valueTags(live, {
         Missing: () => Effect.succeed(update),
         Inaccessible: ({ error }) => Effect.fail(error),
         Found: ({ value }) =>
-          Effect.fromResult(sameTeam(value.id, value.teamId, olds.teamId)).pipe(
+          Effect.fromResult(
+            sameTeam(
+              value.id,
+              value.teamId,
+              isResolved(news) ? news.teamId : olds.teamId,
+            ),
+          ).pipe(
             Effect.as(
               value.name !== (output.managedName ?? output.name) ||
                 value.name !== output.name ||
@@ -443,11 +445,6 @@ export const provider = Effect.gen(function* () {
           output?.managedName ??
           physicalName("project", fqn, instanceId),
       };
-      if (output !== undefined) {
-        yield* Effect.fromResult(
-          sameTeam(output.projectId, output.teamId, desired.teamId),
-        );
-      }
       const plan = yield* observe(desired, output).pipe(
         Effect.flatMap((observation) =>
           Effect.fromResult(decide(desired, observation)),

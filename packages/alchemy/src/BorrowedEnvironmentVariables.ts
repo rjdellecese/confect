@@ -709,8 +709,8 @@ export const decide = (
         if (names.length === 0) {
           return Result.succeed({
             names,
-            originals,
-            applied: originals,
+            originals: {},
+            applied: {},
             claiming: false,
           });
         }
@@ -997,9 +997,11 @@ export const provider = Effect.gen(function* () {
       const target = yield* Effect.fromResult(
         authorize({ url: output.url }, deployKey, "opaque"),
       );
-      const live = yield* listed(target.url, deployKey, output.names).pipe(
-        Effect.catchTag("ConvexNotFound", () => Effect.undefined),
-      );
+      const live = yield* listed(
+        target.url,
+        deployKey,
+        ownedNames(output.borrow),
+      ).pipe(Effect.catchTag("ConvexNotFound", () => Effect.undefined));
       if (live === undefined) {
         return;
       }

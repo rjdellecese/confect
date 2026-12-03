@@ -122,24 +122,24 @@ it.effect(
         copy: copy.ProjectTeamChange,
         typeId: "~@confect/alchemy/Project/ProjectTeamChange",
         fields: { projectId: 1, teamId: 2, requestedTeamId: 3 },
-        wire: ({
-	_tag: 'ProjectTeamChange',
-	projectId: 1,
-	teamId: 2,
-	requestedTeamId: 3
-}),
+        wire: {
+          _tag: "ProjectTeamChange",
+          projectId: 1,
+          teamId: 2,
+          requestedTeamId: 3,
+        },
       });
       yield* RuntimeMarker.verify({
         original: ProjectModule.AmbiguousProject,
         copy: copy.AmbiguousProject,
         typeId: "~@confect/alchemy/Project/AmbiguousProject",
         fields: { teamId: 2, projectName: "notes", projectIds: [1, 4] },
-        wire: ({
-	_tag: 'AmbiguousProject',
-	teamId: 2,
-	projectName: 'notes',
-	projectIds: [1, 4]
-}),
+        wire: {
+          _tag: "AmbiguousProject",
+          teamId: 2,
+          projectName: "notes",
+          projectIds: [1, 4],
+        },
       });
     }),
 );

@@ -54,3 +54,10 @@ export {
   InvalidTarget,
   RecoveryUnavailable,
 } from "./Errors.js";
+export {
+  ConvexClient,
+  type ConvexClientError,
+  ConvexApiError,
+  ConvexConflict,
+  ConvexNotFound,
+} from "./ConvexClient.js";

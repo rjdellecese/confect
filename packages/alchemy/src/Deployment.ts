@@ -146,8 +146,10 @@ export type Deployment = Resource<
  *
  * The first deploy creates the deployment. When the project already has a
  * deployment with the requested reference, the resource manages it only with
- * Alchemy adoption, and otherwise fails with `AdoptionRequired`. Removing the
- * resource keeps the deployment in Convex by default.
+ * Alchemy adoption. Otherwise the deploy fails, usually with Alchemy's
+ * `OwnedBySomeoneElse` during planning, or with `AdoptionRequired` when the
+ * deployment only appears during the apply. Removing the resource keeps the
+ * deployment in Convex by default.
  *
  * When Convex confirms that the deployment was deleted outside the stack, for
  * example together with its project, the next deploy creates a new deployment

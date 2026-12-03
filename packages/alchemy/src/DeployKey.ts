@@ -1,9 +1,5 @@
-import { DeploymentName } from "@confect/platform";
-import type {
-  AccessTokenId,
-  ManagementApi,
-  ProjectId,
-} from "@confect/platform";
+import { DeploymentName, ProjectId } from "@confect/platform";
+import type { AccessTokenId, ManagementApi } from "@confect/platform";
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import type { ProviderServiceInput } from "alchemy/Provider";
@@ -478,6 +474,8 @@ export const lookupKey = (
 
 const update = { action: "update" } as const;
 
+const Hosted = Schema.Struct({ projectId: ProjectId.ProjectId });
+
 /**
  * Effect that builds the Alchemy provider for `Convex.DeployKey` from the
  * `ConvexClient` in context.
@@ -510,6 +508,34 @@ export const provider = Effect.gen(function* () {
     client
       .listDeployKeys(deploymentName)
       .pipe(Effect.catchTag("ConvexNotFound", () => Effect.undefined));
+  const issuedKeys = (
+    deployment: DeployKeyProps["deployment"],
+    deploymentName: DeploymentName.DeploymentName,
+  ) =>
+    lookup(client.listDeployKeys(deploymentName), []).pipe(
+      Effect.flatMap((keys) =>
+        Match.valueTags(keys, {
+          Found: ({ value }) =>
+            Effect.succeed<ReadonlyArray<KeyMetadata> | undefined>(value),
+          Missing: () => Effect.undefined,
+          Inaccessible: ({ error }) =>
+            Option.match(Schema.decodeUnknownOption(Hosted)(deployment), {
+              onNone: () => Effect.fail(error),
+              onSome: ({ projectId }) =>
+                lookupDeployment(client, {
+                  name: deploymentName,
+                  projectId,
+                }).pipe(
+                  Effect.flatMap((found) =>
+                    found._tag === "Missing"
+                      ? Effect.undefined
+                      : Effect.fail(error),
+                  ),
+                ),
+            }),
+        }),
+      ),
+    );
   return {
     list: () => Effect.succeed([]),
     read: Effect.fn("Convex.DeployKey.read")(function* ({
@@ -538,12 +564,12 @@ export const provider = Effect.gen(function* () {
         return undefined;
       }
       const deploymentName = yield* Effect.fromResult(targetOf(olds));
-      const keys = yield* listed(deploymentName);
-      if (keys === undefined) {
-        return undefined;
-      }
       if (entry._tag === "Issuing") {
-        const related = Array.filter(keys, (key) => keyLabel(name, key.name));
+        const issued = yield* issuedKeys(olds.deployment, deploymentName);
+        if (issued === undefined) {
+          return undefined;
+        }
+        const related = Array.filter(issued, (key) => keyLabel(name, key.name));
         return related.length === 0
           ? undefined
           : yield* recovery(
@@ -552,6 +578,10 @@ export const provider = Effect.gen(function* () {
               name,
               Array.map(related, (key) => key.id),
             );
+      }
+      const keys = yield* listed(deploymentName);
+      if (keys === undefined) {
+        return undefined;
       }
       return yield* Effect.fromResult(
         lookupKey(

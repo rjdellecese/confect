@@ -24,11 +24,11 @@ it.effect(
         copy: copy.CommandFailure,
         typeId: "~@confect/alchemy/Code/CommandFailure",
         fields: { phase: "deploy", exitStatus: 1 },
-        wire: ({
-	_tag: 'CommandFailure',
-	phase: 'deploy',
-	exitStatus: 1
-}),
+        wire: {
+          _tag: "CommandFailure",
+          phase: "deploy",
+          exitStatus: 1,
+        },
       });
     }),
 );

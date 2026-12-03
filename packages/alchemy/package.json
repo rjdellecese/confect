@@ -64,6 +64,9 @@
   "peerDependenciesMeta": {
     "@confect/cli": {
       "optional": true
+    },
+    "convex": {
+      "optional": true
     }
   },
   "repository": {

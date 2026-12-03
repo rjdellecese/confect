@@ -8,6 +8,12 @@ const AdoptionRequiredTypeId = "~@confect/alchemy/Errors/AdoptionRequired";
  * that it has never managed. It takes over an existing one only with Alchemy
  * adoption, such as `adopt(true)` or `--adopt`.
  *
+ * **Gotchas**
+ *
+ * When Alchemy finds the existing project or deployment while planning, it
+ * refuses with its own `OwnedBySomeoneElse` instead. A resource fails with
+ * `AdoptionRequired` only when the existing resource appears during the apply.
+ *
  * @category Errors
  */
 export class AdoptionRequired extends Schema.TaggedError<AdoptionRequired>()(

@@ -19,10 +19,10 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/ConflictingEnvironmentNames",
         fields: { names: ["Type", "FQN"] },
-        wire: ({
-	_tag: 'ConflictingEnvironmentNames',
-	names: ['Type', 'FQN']
-}),
+        wire: {
+          _tag: "ConflictingEnvironmentNames",
+          names: ["Type", "FQN"],
+        },
       });
       yield* RuntimeMarker.verify({
         original: Borrowed.ReservedEnvironmentVariableName,
@@ -30,10 +30,10 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/ReservedEnvironmentVariableName",
         fields: { variableName: "__proto__" },
-        wire: ({
-	_tag: 'ReservedEnvironmentVariableName',
-	variableName: '__proto__'
-}),
+        wire: {
+          _tag: "ReservedEnvironmentVariableName",
+          variableName: "__proto__",
+        },
       });
       yield* RuntimeMarker.verify({
         original: Borrowed.UnresolvedEnvironmentVariableNames,
@@ -41,7 +41,7 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/UnresolvedEnvironmentVariableNames",
         fields: {},
-        wire: ({ _tag: 'UnresolvedEnvironmentVariableNames' }),
+        wire: { _tag: "UnresolvedEnvironmentVariableNames" },
       });
       yield* RuntimeMarker.verify({
         original: Borrowed.UnreadableEnvironmentVariable,
@@ -49,10 +49,10 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/UnreadableEnvironmentVariable",
         fields: { variableName: "SECRET" },
-        wire: ({
-	_tag: 'UnreadableEnvironmentVariable',
-	variableName: 'SECRET'
-}),
+        wire: {
+          _tag: "UnreadableEnvironmentVariable",
+          variableName: "SECRET",
+        },
       });
       yield* RuntimeMarker.verify({
         original: Borrowed.BorrowedNameAdded,
@@ -60,10 +60,10 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/BorrowedNameAdded",
         fields: { variableName: "B" },
-        wire: ({
-	_tag: 'BorrowedNameAdded',
-	variableName: 'B'
-}),
+        wire: {
+          _tag: "BorrowedNameAdded",
+          variableName: "B",
+        },
       });
       yield* RuntimeMarker.verify({
         original: Borrowed.MissingOriginalValue,
@@ -71,10 +71,10 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/MissingOriginalValue",
         fields: { variableName: "A" },
-        wire: ({
-	_tag: 'MissingOriginalValue',
-	variableName: 'A'
-}),
+        wire: {
+          _tag: "MissingOriginalValue",
+          variableName: "A",
+        },
       });
       yield* RuntimeMarker.verify({
         original: Borrowed.UnavailableValue,
@@ -82,10 +82,10 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/UnavailableValue",
         fields: { variableName: "A" },
-        wire: ({
-	_tag: 'UnavailableValue',
-	variableName: 'A'
-}),
+        wire: {
+          _tag: "UnavailableValue",
+          variableName: "A",
+        },
       });
       yield* RuntimeMarker.verify({
         original: Borrowed.EnvironmentTargetChange,
@@ -93,10 +93,10 @@ it.effect(
         typeId:
           "~@confect/alchemy/BorrowedEnvironmentVariables/EnvironmentTargetChange",
         fields: { url: "https://happy-otter-123.convex.cloud" },
-        wire: ({
-	_tag: 'EnvironmentTargetChange',
-	url: 'https://happy-otter-123.convex.cloud'
-}),
+        wire: {
+          _tag: "EnvironmentTargetChange",
+          url: "https://happy-otter-123.convex.cloud",
+        },
       });
     }),
 );
@@ -196,4 +196,18 @@ it("borrows readable names, restores released ones, and refuses names it never b
       }),
     ),
   ).toMatchObject({ changes: {}, after: { _tag: "Released" } });
+});
+
+it("releases an adoption that never wrote without restoring its stale originals", () => {
+  const released = edit(
+    {},
+    { A: "external" },
+    Borrowed.Borrow.Adopting({ originals: values({ A: "a0" }) }),
+  );
+  expect(released).toMatchObject({
+    claiming: false,
+    names: [],
+    after: { _tag: "Released" },
+  });
+  expect("changes" in released ? released.changes : undefined).toEqual({});
 });
