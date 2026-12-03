@@ -22,16 +22,27 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 
 /**
- * The convex/convex-backend commit that published {@link release}. Moving the
- * pin means updating both and every document's `sha256`.
+ * The convex/convex-backend commit that published {@link RELEASE}.
+ *
+ * **Details**
+ *
+ * Moving the pin means updating both and every document's `sha256`, then
+ * regenerating with `bun scripts/platformApis.ts` and reviewing what changed in
+ * the operations, success schemas, and documented error statuses before the
+ * clients follow it. `--check` compares the checked-in modules with what the
+ * pinned documents generate. Both fetch the documents from GitHub; builds and
+ * tests use only the checked-in modules.
  */
-const revision = "e48d3c8bbe092ce22ae4616c0600b405a19f283a";
-const release = "@convex-dev/platform@0.1.12";
+const REVISION = "e48d3c8bbe092ce22ae4616c0600b405a19f283a";
+const RELEASE = "@convex-dev/platform@0.1.12";
 
-const licenseTerms: Readonly<Record<string, string>> = {
-  "LicenseRef-FSL-1.1-Apache-2.0":
-    "https://fsl.software/FSL-1.1-Apache-2.0.txt",
-};
+/**
+ * The license of the deployment and log-stream documents, whose terms each
+ * generated module links to. The management document's license has no public
+ * terms to link.
+ */
+const FSL_LICENSE = "LicenseRef-FSL-1.1-Apache-2.0";
+const FSL_LICENSE_TERMS = "https://fsl.software/FSL-1.1-Apache-2.0.txt";
 
 /**
  * A change to a document before generation. The value at `path` must match
@@ -68,7 +79,7 @@ interface Api {
 
 const Choice = Schema.Struct({ $ref: Schema.String });
 
-const componentPrefix = "#/components/schemas/";
+const COMPONENT_PREFIX = "#/components/schemas/";
 
 const StringSchema = Schema.Struct({ type: Schema.Literal("string") });
 
@@ -94,7 +105,7 @@ const referToId = (
   name: string,
   options?: { readonly nullable: true },
 ): Adjustment => {
-  const reference = { $ref: `${componentPrefix}${name}` };
+  const reference = { $ref: `${COMPONENT_PREFIX}${name}` };
   return options?.nullable === true
     ? {
         path,
@@ -148,7 +159,7 @@ const projectSlugInput: Adjustment = {
   expected: Schema.Struct({
     oneOf: Schema.Tuple([
       Schema.Struct({ type: Schema.Literal("null") }),
-      Schema.Struct({ $ref: Schema.Literal(`${componentPrefix}ProjectSlug`) }),
+      Schema.Struct({ $ref: Schema.Literal(`${COMPONENT_PREFIX}ProjectSlug`) }),
     ]),
   }),
   replacement: { type: ["string", "null"] },
@@ -183,7 +194,7 @@ const deploymentInfoIds: ReadonlyArray<Adjustment> = [
 /**
  * Log stream types in the order of `CreateLogStreamResponse`'s variants.
  */
-const logStreamTypes = [
+const LOG_STREAM_TYPES = [
   "webhook",
   "datadog",
   "axiom",
@@ -196,7 +207,7 @@ const logStreamTypes = [
 const logStreamId = (type: string) => `${String.capitalize(type)}LogStreamId`;
 
 const logStreamIds: ReadonlyArray<Adjustment> = [
-  ...Array.flatMap(logStreamTypes, (type) => [
+  ...Array.flatMap(LOG_STREAM_TYPES, (type) => [
     idComponent(logStreamId(type), `The \`id\` of a \`${type}\` log stream.`),
     referToId(
       `/components/schemas/${String.capitalize(type)}LogStreamConfig/properties/id`,
@@ -209,7 +220,7 @@ const logStreamIds: ReadonlyArray<Adjustment> = [
   ),
   // The other variants are inline, so each is checked to be the type its
   // position implies.
-  ...Array.flatMap(Array.drop(logStreamTypes, 1), (type, index) => {
+  ...Array.flatMap(Array.drop(LOG_STREAM_TYPES, 1), (type, index) => {
     const properties = `/components/schemas/CreateLogStreamResponse/oneOf/${index + 1}/properties`;
     return [
       {
@@ -310,7 +321,7 @@ const apis: ReadonlyArray<Api> = [
       "DeploymentReference",
       "UsageLimitId",
       "SyncId",
-      ...Array.map(logStreamTypes, logStreamId),
+      ...Array.map(LOG_STREAM_TYPES, logStreamId),
     ],
     adjustments: [
       cursorPagination,
@@ -393,7 +404,7 @@ const Part = Schema.Struct({
 const Composition = open({ allOf: Schema.Array(Schema.Json) });
 
 const Reference = Schema.Struct({
-  $ref: Schema.TemplateLiteral([componentPrefix, Schema.String]),
+  $ref: Schema.TemplateLiteral([COMPONENT_PREFIX, Schema.String]),
 });
 
 /**
@@ -492,6 +503,32 @@ export const adjust = (
     (operations) => JsonPatch.apply(operations, document),
   );
 
+const acceptAnySuccessOf = (
+  operation: typeof Operation.Type,
+  name: string,
+): Result.Result<typeof Operation.Type, string> =>
+  Result.gen(function* () {
+    const successes = Array.filter(
+      Record.toEntries(operation.responses),
+      ([status]) => /^2\d\d$/.test(status),
+    );
+    if (!Array.isArrayNonEmpty(successes) || successes.length > 1) {
+      return yield* Result.fail(
+        `${name} documents ${successes.length} success responses`,
+      );
+    }
+    const [status, response] = successes[0];
+    return response.content === undefined
+      ? {
+          ...operation,
+          responses: {
+            ...Record.remove(operation.responses, status),
+            "2XX": response,
+          },
+        }
+      : operation;
+  });
+
 /**
  * Declares each bodiless success response as the `2XX` range. The generator
  * accepts any 2xx status for an operation whose success has a body, but only
@@ -500,38 +537,18 @@ export const adjust = (
 export const acceptAnySuccess = (
   document: Document,
 ): Result.Result<Document, string> =>
-  Result.map(
-    Result.all(
+  Result.gen(function* () {
+    const paths = yield* Result.all(
       Record.map(document.paths, (item, path) =>
         Result.all(
-          Record.map(item, (operation, method) => {
-            const successes = Array.filter(
-              Record.toEntries(operation.responses),
-              ([status]) => /^2\d\d$/.test(status),
-            );
-            if (!Array.isArrayNonEmpty(successes) || successes.length > 1) {
-              return Result.fail(
-                `${method} ${path} documents ${successes.length} success responses`,
-              );
-            }
-            const [status, response] = successes[0];
-            return Result.succeed(
-              response.content === undefined
-                ? {
-                    ...operation,
-                    responses: {
-                      ...Record.remove(operation.responses, status),
-                      "2XX": response,
-                    },
-                  }
-                : operation,
-            );
-          }),
+          Record.map(item, (operation, method) =>
+            acceptAnySuccessOf(operation, `${method} ${path}`),
+          ),
         ),
       ),
-    ),
-    (paths) => ({ ...document, paths }),
-  );
+    );
+    return { ...document, paths };
+  });
 
 const NullSchema = Schema.Struct({ type: Schema.Literal("null") });
 const TypeList = open({ type: Schema.Array(Schema.String) });
@@ -616,7 +633,7 @@ export const mergeAllOf = (
     const target =
       ref === undefined
         ? Option.some(json)
-        : Record.get(schemas, String.slice(componentPrefix.length)(ref));
+        : Record.get(schemas, String.slice(COMPONENT_PREFIX.length)(ref));
     return Option.isSome(target) && Schema.is(Part)(target.value)
       ? Result.succeed(target.value)
       : Result.fail(
@@ -747,7 +764,7 @@ const fetchDocument = Effect.fn("PlatformApis.fetchDocument")(function* (
   api: Api,
 ) {
   const response = yield* HttpClient.get(
-    `https://raw.githubusercontent.com/convex/convex-backend/${revision}/npm-packages/@convex-dev/platform/${api.document}-openapi.json`,
+    `https://raw.githubusercontent.com/convex/convex-backend/${REVISION}/npm-packages/@convex-dev/platform/${api.document}-openapi.json`,
   ).pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
   const buffer = yield* response.arrayBuffer;
   const bytes = new Uint8Array(buffer);
@@ -803,16 +820,14 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
       }),
     ),
   );
-  const terms = Record.get(licenseTerms, info.license.identifier);
   const lines = [
     "// Generated by bun scripts/platformApis.ts (pass --check to verify). Do not edit.",
     `// Derived from ${api.document}-openapi.json (OpenAPI document v${info.version}) at`,
-    `// convex/convex-backend@${revision}, the ${release} release.`,
+    `// convex/convex-backend@${REVISION}, the ${RELEASE} release.`,
     `// Source: Convex, Inc.; specification license: ${info.license.identifier}.`,
-    ...Option.match(terms, {
-      onNone: () => [],
-      onSome: (url) => [`// License terms: ${url}`],
-    }),
+    ...(info.license.identifier === FSL_LICENSE
+      ? [`// License terms: ${FSL_LICENSE_TERMS}`]
+      : []),
     ...(api.unchecked === true ? ["// @ts-nocheck"] : []),
     "",
     String.replaceAll(/ +$/gm, "")(branded),
