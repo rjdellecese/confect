@@ -22,11 +22,11 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 
 /**
- * The get-convex/convex-backend commit that published {@link release}. Moving
- * the pin means updating both and every document's `sha256`.
+ * The convex/convex-backend commit that published {@link release}. Moving the
+ * pin means updating both and every document's `sha256`.
  */
-const revision = "4a3f005d9bcfc402c9619d07c2c3d03bfa59ee8f";
-const release = "@convex-dev/platform@0.1.11";
+const revision = "e48d3c8bbe092ce22ae4616c0600b405a19f283a";
+const release = "@convex-dev/platform@0.1.12";
 
 const licenseTerms: Readonly<Record<string, string>> = {
   "LicenseRef-FSL-1.1-Apache-2.0":
@@ -128,6 +128,16 @@ const deploymentNames: ReadonlyArray<Adjustment> = [
         nullable: true,
       }),
   ),
+  ...Array.map(
+    [
+      "ProjectResponse/properties/prodDeploymentReference",
+      "ProjectResponse/properties/devDeploymentReference",
+    ],
+    (path) =>
+      referToId(`/components/schemas/${path}`, "DeploymentReference", {
+        nullable: true,
+      }),
+  ),
 ];
 
 const projectSlugInput: Adjustment = {
@@ -199,19 +209,19 @@ const logStreamIds: ReadonlyArray<Adjustment> = [
   ),
   // The other variants are inline, so each is checked to be the type its
   // position implies.
-  ...Array.map(Array.drop(logStreamTypes, 1), (type, index) => ({
-    path: `/components/schemas/CreateLogStreamResponse/oneOf/${index + 1}/properties`,
-    expected: Schema.Struct({
-      id: StringSchema,
-      logStreamType: Schema.Struct({
-        enum: Schema.Tuple([Schema.Literal(type)]),
-      }),
-    }),
-    replacement: {
-      id: { $ref: `${componentPrefix}${logStreamId(type)}` },
-      logStreamType: { type: "string", enum: [type] },
-    },
-  })),
+  ...Array.flatMap(Array.drop(logStreamTypes, 1), (type, index) => {
+    const properties = `/components/schemas/CreateLogStreamResponse/oneOf/${index + 1}/properties`;
+    return [
+      {
+        path: `${properties}/logStreamType`,
+        expected: Schema.Struct({
+          enum: Schema.Tuple([Schema.Literal(type)]),
+        }),
+        replacement: { type: "string", enum: [type] },
+      },
+      referToId(`${properties}/id`, logStreamId(type)),
+    ];
+  }),
 ];
 
 const cursorPagination: Adjustment = {
@@ -255,7 +265,7 @@ const apis: ReadonlyArray<Api> = [
     document: "management",
     module: "ManagementApi",
     version: "1.0.0",
-    sha256: "2ded7dd7ebcf5b68c324e11e685e32d02939cfa35889b122dcf360fa5461a320",
+    sha256: "2d6413b9057fadf8157d509bfabe96cdfae54487f8cc23f45b387a2af8560b40",
     brands: [
       "TeamId",
       "ProjectId",
@@ -289,7 +299,7 @@ const apis: ReadonlyArray<Api> = [
     document: "deployment",
     module: "DeploymentApi",
     version: "1.0.0",
-    sha256: "2f6ab217f52cdb21c4ce4d086f52c0a317a88028af3ad31c467c31b4106c6fe6",
+    sha256: "4750285f4f850aae9d299988fef48939427ad2d47cb21bf259c0b87f7f0452e3",
     brands: [
       "TeamId",
       "ProjectId",
@@ -331,7 +341,7 @@ const apis: ReadonlyArray<Api> = [
     document: "log-stream",
     module: "LogStreamApi",
     version: "2.0.0",
-    sha256: "5fb2ee8a416168883703bc3641c4e501d75a8f87e62286e86577b3c195411f76",
+    sha256: "f97f52f164e318b788a3d2ad742406c930899294da12878b4c4160c420fd537a",
     brands: [],
     adjustments: [],
     includeSchemas: ["LogStreamEvent"],
@@ -369,13 +379,15 @@ export type Document = typeof Document.Type;
 
 /**
  * An object schema that an `allOf` can merge: it lists its properties and
- * leaves `additionalProperties` unspecified.
+ * leaves `additionalProperties` unspecified or `false`. Convex closes a part
+ * whose fields it rejects extra keys beside, but those keys include the other
+ * parts' fields, so the merged object names them all and is closed in turn.
  */
 const Part = Schema.Struct({
   type: Schema.Literal("object"),
   properties: Schema.Record(Schema.String, Schema.Json),
   required: Schema.String.pipe(Schema.Array, Schema.optionalKey),
-  additionalProperties: Schema.optionalKey(Schema.Never),
+  additionalProperties: Schema.optionalKey(Schema.Literal(false)),
 });
 
 const Composition = open({ allOf: Schema.Array(Schema.Json) });
@@ -608,7 +620,7 @@ export const mergeAllOf = (
     return Option.isSome(target) && Schema.is(Part)(target.value)
       ? Result.succeed(target.value)
       : Result.fail(
-          `${ref ?? "an inline allOf part"} is not an object schema that lists its properties and leaves additionalProperties unspecified`,
+          `${ref ?? "an inline allOf part"} is not an object schema that lists its properties and leaves additionalProperties unspecified or false`,
         );
   };
   const merge = (node: typeof Composition.Type) =>
@@ -735,7 +747,7 @@ const fetchDocument = Effect.fn("PlatformApis.fetchDocument")(function* (
   api: Api,
 ) {
   const response = yield* HttpClient.get(
-    `https://raw.githubusercontent.com/get-convex/convex-backend/${revision}/npm-packages/@convex-dev/platform/${api.document}-openapi.json`,
+    `https://raw.githubusercontent.com/convex/convex-backend/${revision}/npm-packages/@convex-dev/platform/${api.document}-openapi.json`,
   ).pipe(Effect.flatMap(HttpClientResponse.filterStatusOk));
   const buffer = yield* response.arrayBuffer;
   const bytes = new Uint8Array(buffer);
@@ -795,7 +807,7 @@ const generate = Effect.fn("PlatformApis.generate")(function* (api: Api) {
   const lines = [
     "// Generated by bun scripts/platformApis.ts (pass --check to verify). Do not edit.",
     `// Derived from ${api.document}-openapi.json (OpenAPI document v${info.version}) at`,
-    `// get-convex/convex-backend@${revision}, the ${release} release.`,
+    `// convex/convex-backend@${revision}, the ${release} release.`,
     `// Source: Convex, Inc.; specification license: ${info.license.identifier}.`,
     ...Option.match(terms, {
       onNone: () => [],

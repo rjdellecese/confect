@@ -29,7 +29,7 @@ const firstPage = Effect.gen(function* () {
 }).pipe(Effect.provide(FetchHttpClient.layer));
 ```
 
-Each kind of ID, slug, and deployment reference has its own branded type, so a team ID can't be passed where a project ID is expected, a project slug can't be passed as a team slug, and `rotateWebhookSecret` accepts only a webhook log stream's ID. Where you choose a new slug or reference, as in `updateProject` or `createDeployment`, a plain string is accepted. Values in responses are already branded. Each kind has its own module, such as `TeamId` or `ProjectSlug`, which exports a schema and a type of the same name. To brand a value from elsewhere, use its schema: `Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID")` reads one from configuration, as above, and `ProjectId.ProjectId.make(42)` checks and brands a value in code.
+Each kind of ID, slug, and deployment reference has its own branded type, so a team ID can't be passed where a project ID is expected, a project slug can't be passed as a team slug, and `rotateWebhookSecret` accepts only a webhook integration's ID. Where you choose a new slug or reference, as in `updateProject` or `createDeployment`, a plain string is accepted. Values in responses are already branded. Each kind has its own module, such as `TeamId` or `ProjectSlug`, which exports a schema and a type of the same name. To brand a value from elsewhere, use its schema: `Config.schema(TeamId.TeamId, "CONVEX_TEAM_ID")` reads one from configuration, as above, and `ProjectId.ProjectId.make(42)` checks and brands a value in code.
 
 Use `listProjects` when you want one page and its continuation cursor. Use `streamProjects` when you want projects rather than pages. The stream requests another page only when the consumer needs it:
 
@@ -52,6 +52,8 @@ const firstTenNames = (teamId: TeamId.TeamId) =>
 The client sends requests to `https://api.convex.dev/v1`. To use another host, pass its base URL, including the version path, as `{ baseUrl }` to `ManagementClient.make`.
 
 When inviting a member, pass a built-in `role` (`"admin"` or `"developer"`) without `customRoles`, or pass `role: "custom"` with a non-empty `customRoles` list. For an existing member, pass `{ memberId, role: "developer" }` to assign a built-in role, or `{ memberId, customRoles: [roleId] }` to assign custom roles.
+
+A project can carry `tags`. Set them with `createProject` or `updateProject`, list a team's tags with `streamProjectTags`, and pass `tag` to `listProjects` or `streamProjects` to keep the projects that have any of the given tags. Convex keeps a deleted project recoverable for seven days: find it with `streamDeletedProjects` and restore it with `recoverProject`.
 
 When creating a deployment, only `"dev"` and `"prod"` accept an `isDefault` flag. Omit it for `"preview"` and `"custom"`, even if you would otherwise set it to `false`.
 
@@ -77,7 +79,7 @@ Operations with no inputs, such as `getDeploymentInfo` and `listEnvironmentVaria
 
 Data-sync revision timestamps (`values[].ts`, `status.snapshotTs`, and active-sync `status.syncedTs`) are `bigint` values, so you can compare consecutive revisions without losing precision. Use `.toString()` if you need to store one in JSON. These operations require a runtime with JSON parse source access, such as Node.js 24 or later. Wall-clock milliseconds such as `lastUpdated` and numbers inside exported documents remain JavaScript numbers.
 
-Use `createLogStream` to configure a log destination. The separate `ConvexEventLog` type describes delivered events by `topic`; it isn't a subscription or a runtime webhook validator.
+Use `createIntegration` to stream the deployment's logs to a destination such as Datadog or a webhook, or to export its data to S3. An S3 export writes through an IAM role that Convex assumes. Create the export first: its response carries the `roleExternalId` that the role's name (`ConvexIntegrations-<roleExternalId>`, with path `/convex/`) and its trust policy's `sts:ExternalId` condition need. Then set the role's ARN as `roleArn` with `updateIntegration`; the export waits until you do. The separate `ConvexEventLog` type describes delivered log events by `topic`; it isn't a subscription or a runtime webhook validator.
 
 ### Select data for sync or S3 export
 
@@ -99,7 +101,7 @@ const posts = {
 } satisfies DeploymentClient.Selection;
 ```
 
-Pass `{ selection: posts }` to `syncData`, or use the same `selection` when creating or updating an S3 log stream. Use `"excluded"` to omit a named table or component entirely; to include it, supply a nested selection. Convex always includes the `_id` column of an exported document. The client handles Convex's `_other` wire key.
+Pass `{ selection: posts }` to `syncData`. An S3 export takes a selection of the same shape, but it writes whole documents, so Convex rejects one that lists `columns`. Use `"excluded"` to omit a named table or component entirely; to include it, supply a nested selection. Convex always includes the `_id` column of an exported document. The client handles Convex's `_other` wire key.
 
 ## Provide a client to other Effects
 
@@ -148,7 +150,7 @@ const tryCreateTeam = (name: string) =>
   });
 ```
 
-The clients are generated from the OpenAPI documents that Convex published with `@convex-dev/platform` 0.1.11. Those documents describe three operation-specific failures: `InvalidTeamConfiguration` (400) and `TeamCreationForbidden` (403) for `createTeam`, and `TeamAccessTokenForbidden` (403) for `createTeamAccessToken`. Convex's own CLI also relies on three error codes, so the clients name them on the lookups where the CLI expects them: `TeamNotFound` and `ProjectNotFound` from `getProjectBySlug`, and `DeploymentNotFound` from `getProjectDeployment` and `getProjectDeploymentBySlug`. These keep the status Convex sent, usually 404. Any other non-success response fails with an error named by its status: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `RequestTimeout` (408), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), or `ServiceUnavailable` (503). A status Convex doesn't use deliberately, such as a redirect or a proxy's 502, fails with `HttpError`. Each error carries the operation name and status.
+The clients are generated from the OpenAPI documents that Convex published with `@convex-dev/platform` 0.1.12. Those documents describe three operation-specific failures: `InvalidTeamConfiguration` (400) and `TeamCreationForbidden` (403) for `createTeam`, and `TeamAccessTokenForbidden` (403) for `createTeamAccessToken`. Convex's own CLI also relies on three error codes, so the clients name them on the lookups where the CLI expects them: `TeamNotFound` and `ProjectNotFound` from `getProjectBySlug`, and `DeploymentNotFound` from `getProjectDeployment` and `getProjectDeploymentBySlug`. These keep the status Convex sent, usually 404. Any other non-success response fails with an error named by its status: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `RequestTimeout` (408), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), or `ServiceUnavailable` (503). A status Convex doesn't use deliberately, such as a redirect or a proxy's 502, fails with `HttpError`. Each error carries the operation name and status.
 
 When the response body is JSON in Convex's `{ code, message }` shape, the error also carries `code` and `message`, and `message` becomes the error's message. Convex keeps a code stable when the message's wording changes, so match on `code` rather than `message`. The documents don't list the codes, though, so compare `code` as an open string that can gain new values. A body of another type isn't read.
 

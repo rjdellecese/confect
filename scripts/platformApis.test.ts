@@ -19,9 +19,9 @@ const s3 = {
   status: { type: "active" },
   bucket: "exports",
   region: "us-east-1",
-  accessKeyId: "example",
   prefix: null,
-  period: "daily",
+  roleArn: "arn:aws:iam::123456789012:role/convex/ConvexIntegrations-example",
+  roleExternalId: "example",
   selection: { _other: "included", billing: "excluded" },
 };
 
@@ -37,7 +37,7 @@ it.each([
   { id: undefined },
   { status: { type: "failed" } },
   { logStreamType: "webhook" },
-  { period: null },
+  { roleExternalId: null },
   { selection: "included" },
 ])("rejects a log stream that misses a merged requirement: %j", (overrides) => {
   const result = Schema.decodeUnknownResult(DeploymentApi.LogStreamConfig)({
@@ -200,9 +200,39 @@ it("merges allOf parts, including referenced ones, into one object", () => {
   );
 });
 
+it("merges a closed allOf part, since the merged object names every field", () => {
+  const item = {
+    allOf: [
+      { $ref: "#/components/schemas/Base" },
+      {
+        type: "object",
+        properties: { name: { type: "string" } },
+        additionalProperties: false,
+      },
+    ],
+  };
+  const merged = Result.map(
+    schemas(
+      mergeAllOf({
+        ...document,
+        components: { schemas: { ...document.components.schemas, Item: item } },
+      }),
+    ),
+    ({ Item }) => Item,
+  );
+  expect(merged).toEqual(
+    Result.succeed({
+      type: "object",
+      properties: { id: { type: "string" }, name: { type: "string" } },
+      required: ["id"],
+    }),
+  );
+});
+
 it.each([
   { type: "object", properties: { id: { type: "number" } } },
-  { type: "object", properties: {}, additionalProperties: false },
+  { type: "object", properties: {}, additionalProperties: true },
+  { type: "object", properties: {}, additionalProperties: { type: "string" } },
   { $ref: "#/components/schemas/Missing" },
 ])("rejects an allOf part it cannot merge: %j", (part) => {
   const item = { allOf: [{ $ref: "#/components/schemas/Base" }, part] };

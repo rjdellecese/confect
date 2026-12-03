@@ -2,7 +2,9 @@ import type * as Schema from "effect/Schema";
 import * as DeploymentApi from "./internal/_generated/DeploymentApi.js";
 
 /**
- * A log stream's destination type, such as `"webhook"` or `"datadog"`.
+ * An integration's destination type, such as `"webhook"`, `"datadog"`, or
+ * `"s3Export"`. Convex still names the field `logStreamType`, after the log
+ * streams that integrations grew out of.
  *
  * @category Models
  */
@@ -21,11 +23,11 @@ const schemas = {
 };
 
 /**
- * Returns the schema for the `id` of a log stream of type `type`. Each type has
- * its own brand, so a webhook stream's ID can't be passed where a Datadog
- * stream's is.
+ * Returns the schema for the `id` of an integration of type `type`. Each type
+ * has its own brand, so a webhook's ID can't be passed where a Datadog
+ * integration's is.
  *
- * **Example** (Branding a webhook stream's ID)
+ * **Example** (Branding a webhook's ID)
  *
  * ```ts
  * import { LogStreamId } from "@confect/platform";
@@ -35,14 +37,14 @@ const schemas = {
  *
  * @category Schemas
  *
- * @param type - The log stream's destination type.
+ * @param type - The integration's destination type.
  */
 export const LogStreamId = <Type extends LogStreamType>(
   type: Type,
 ): (typeof schemas)[Type] => schemas[type];
 
 /**
- * The `id` of a log stream of type `Type`, or of any type when `Type` is
+ * The `id` of an integration of type `Type`, or of any type when `Type` is
  * omitted.
  *
  * @category Models

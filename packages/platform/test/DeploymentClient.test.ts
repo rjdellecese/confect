@@ -256,15 +256,15 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
     url: "https://logs.example.test",
     format: "json",
   } as const;
-  void client.createLogStream({
+  void client.createIntegration({
     ...webhook,
     topics: ["console", "function_execution"],
   });
-  // @ts-expect-error A log stream delivers at least one topic.
-  void client.createLogStream({ ...webhook, topics: [] });
+  // @ts-expect-error A log stream integration delivers at least one topic.
+  void client.createIntegration({ ...webhook, topics: [] });
   // @ts-expect-error Verification events cannot be subscribed to.
-  void client.createLogStream({ ...webhook, topics: ["verification"] });
-  void client.updateLogStream(
+  void client.createIntegration({ ...webhook, topics: ["verification"] });
+  void client.updateIntegration(
     LogStreamId.LogStreamId("datadog").make("datadog"),
     {
       logStreamType: "datadog",
@@ -272,7 +272,7 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
       topics: null,
     },
   );
-  void client.updateLogStream(
+  void client.updateIntegration(
     LogStreamId.LogStreamId("datadog").make("datadog"),
     {
       logStreamType: "datadog",
@@ -280,21 +280,24 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
       ddApiKey: null,
     },
   );
-  void client.updateLogStream(LogStreamId.LogStreamId("s3Export").make("s3"), {
-    logStreamType: "s3Export",
-    // @ts-expect-error Convex keeps the selection it receives as null.
-    selection: null,
-  });
+  void client.updateIntegration(
+    LogStreamId.LogStreamId("s3Export").make("s3"),
+    {
+      logStreamType: "s3Export",
+      // @ts-expect-error Convex keeps the selection it receives as null.
+      selection: null,
+    },
+  );
   const datadog = LogStreamId.LogStreamId("datadog").make("datadog");
-  void client.updateLogStream(datadog, { logStreamType: "datadog" });
+  void client.updateIntegration(datadog, { logStreamType: "datadog" });
   // @ts-expect-error A stream's ID and its update name the same type.
-  void client.updateLogStream(datadog, { logStreamType: "webhook" });
+  void client.updateIntegration(datadog, { logStreamType: "webhook" });
   // @ts-expect-error Only a webhook stream has a secret to rotate.
   void client.rotateWebhookSecret(datadog);
-  // @ts-expect-error A log stream's ID is branded by its module's schema.
-  void client.deleteLogStream("datadog");
+  // @ts-expect-error An integration's ID is branded by its module's schema.
+  void client.deleteIntegration("datadog");
   expectTypeOf<
-    Effect.Success<ReturnType<typeof client.createLogStream>>["id"]
+    Effect.Success<ReturnType<typeof client.createIntegration>>["id"]
   >().toEqualTypeOf<LogStreamId.LogStreamId>();
   expectTypeOf(client.listActiveSyncs()).toEqualTypeOf<
     Effect.Effect<DeploymentClient.ActiveSyncsPage, RequestFailure>
@@ -369,8 +372,8 @@ it.effect(
         status: { type: "active" },
         bucket: "bucket",
         region: "region",
-        accessKeyId: "test-access-id",
-        period: "daily",
+        roleArn: "arn:aws:iam::123456789012:role/convex/ConvexIntegrations-ext",
+        roleExternalId: "ext",
         selection: wireSelection,
       };
       const fetch = vi
@@ -395,14 +398,14 @@ it.effect(
           ),
         );
       const client = yield* connect(fetch);
-      const stream = yield* client.getLogStream(
+      const stream = yield* client.getIntegration(
         LogStreamId.LogStreamId("axiom").make("s3"),
       );
       if (stream.logStreamType !== "s3Export") {
         return expect.unreachable();
       }
       expect(stream.selection).toStrictEqual(selection);
-      yield* client.updateLogStream(
+      yield* client.updateIntegration(
         LogStreamId.LogStreamId("s3Export").make("s3"),
         {
           logStreamType: "s3Export",
@@ -417,10 +420,10 @@ it.effect(
         logStreamType: "s3Export",
         selection: wireSelection,
       });
-      const error = yield* Effect.flip(client.listLogStreams);
+      const error = yield* Effect.flip(client.listIntegrations);
       expect(error).toMatchObject({
         _tag: "InvalidResponse",
-        operation: "listLogStreams",
+        operation: "listIntegrations",
       });
     }),
 );
@@ -467,7 +470,7 @@ it.effect(
 );
 
 it.effect(
-  "redacts log stream destinations, access keys and HMAC secrets while preserving variant fields",
+  "routes integrations and redacts their destinations and HMAC secrets while preserving variant fields",
   () =>
     Effect.gen(function* () {
       const webhook = {
@@ -486,9 +489,10 @@ it.effect(
           logStreamType: "s3Export",
           bucket: "bucket",
           region: "region",
-          period: "daily",
           selection: { _other: "excluded" },
-          accessKeyId: "secret-access-id",
+          roleArn:
+            "arn:aws:iam::123456789012:role/convex/ConvexIntegrations-ext",
+          roleExternalId: "ext",
         },
         {
           id: LogStreamId.LogStreamId("axiom").make("axiom"),
@@ -552,7 +556,7 @@ it.effect(
           }),
         );
       const client = yield* connect(fetch);
-      const listed = yield* client.listLogStreams;
+      const listed = yield* client.listIntegrations;
       const serialized = yield* Schema.encodeEffect(Json)(listed);
       expect(serialized).not.toContain("secret-");
       const s3 = listed[1];
@@ -561,19 +565,19 @@ it.effect(
       }
       expectTypeOf(s3.selection).toEqualTypeOf<DeploymentClient.Selection>();
       expect(s3.selection).toEqual({ default: "excluded" });
-      expect(Redacted.value(s3.accessKeyId)).toBe("secret-access-id");
+      expect(s3).toMatchObject({ roleExternalId: "ext" });
       expect(listed[4]).toMatchObject({ host: null });
       expect(listed[5]).toEqual(streams[5]);
       expect(listed[6]).toEqual(streams[6]);
 
-      const stream = yield* client.getLogStream(webhook.id);
+      const stream = yield* client.getIntegration(webhook.id);
       if (stream.logStreamType !== "webhook") {
         return expect.unreachable();
       }
       expect(Redacted.value(stream.hmacSecret)).toBe(webhook.hmacSecret);
       expect(Redacted.value(stream.url)).toBe(webhook.url);
 
-      const created = yield* client.createLogStream({
+      const created = yield* client.createIntegration({
         logStreamType: "webhook",
         url: stream.url,
         format: "json",
@@ -591,13 +595,12 @@ it.effect(
       ]);
       expect(serializedSecrets).not.toContain("secret-");
 
-      yield* client.updateLogStream(
-        LogStreamId.LogStreamId("s3Export").make("s3"),
+      yield* client.updateIntegration(
+        LogStreamId.LogStreamId("datadog").make("datadog"),
         {
-          logStreamType: "s3Export",
-          secretAccessKey: Redacted.make("secret-key"),
-          prefix: null,
-          selection,
+          logStreamType: "datadog",
+          ddApiKey: Redacted.make("secret-key"),
+          service: null,
         },
       );
       const createRequest = fetch.mock.calls[2][0];
@@ -614,11 +617,21 @@ it.effect(
         updateRequest.json(),
       );
       expect(updateBody).toEqual({
-        logStreamType: "s3Export",
-        secretAccessKey: "secret-key",
-        prefix: null,
-        selection: wireSelection,
+        logStreamType: "datadog",
+        ddApiKey: "secret-key",
+        service: null,
       });
+      const routes = Array.map(fetch.mock.calls, ([request]) => [
+        request.method,
+        new URL(request.url).pathname,
+      ]);
+      expect(routes).toEqual([
+        ["GET", "/api/v1/integrations"],
+        ["GET", "/api/v1/integrations/hook"],
+        ["POST", "/api/v1/integrations"],
+        ["POST", "/api/v1/integrations/hook/rotate_webhook_secret"],
+        ["PATCH", "/api/v1/integrations/datadog"],
+      ]);
     }),
 );
 
@@ -820,25 +833,35 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fetch = vi.fn<Fetch>((_request: Request) =>
-        Promise.resolve(Response.json({ id: "s3", logStreamType: "s3Export" })),
+        Promise.resolve(
+          Response.json({
+            id: "s3",
+            roleExternalId: "ext",
+            logStreamType: "s3Export",
+          }),
+        ),
       );
       const client = yield* connect(fetch);
       const s3 = {
         logStreamType: "s3Export",
         bucket: "bucket",
         region: "region",
-        accessKeyId: "test-id",
-        secretAccessKey: Redacted.make("test-key"),
-        period: "daily",
         selection,
       } satisfies DeploymentClient.CreateLogStreamInput;
-      yield* client.createLogStream(s3);
+      const created = yield* client.createIntegration(s3);
+      expect(created).toEqual({
+        id: "s3",
+        roleExternalId: "ext",
+        logStreamType: "s3Export",
+      });
       const body: unknown = yield* Effect.promise(() =>
         fetch.mock.calls[0][0].json(),
       );
-      expect(body).toMatchObject({
+      expect(body).toEqual({
+        logStreamType: "s3Export",
+        bucket: "bucket",
+        region: "region",
         selection: wireSelection,
-        secretAccessKey: "test-key",
       });
       const invalid = {
         default: "included",
@@ -850,14 +873,17 @@ it.effect(
       );
       const badCreate = yield* Effect.flip(
         // @ts-expect-error S3 selections use the same component rules as syncData.
-        client.createLogStream({ ...s3, selection: invalid }),
+        client.createIntegration({ ...s3, selection: invalid }),
       );
       const badUpdate = yield* Effect.flip(
-        client.updateLogStream(LogStreamId.LogStreamId("s3Export").make("s3"), {
-          logStreamType: "s3Export",
-          // @ts-expect-error A named table cannot be included without an object.
-          selection: withTables({ todos: "included" } as const),
-        }),
+        client.updateIntegration(
+          LogStreamId.LogStreamId("s3Export").make("s3"),
+          {
+            logStreamType: "s3Export",
+            // @ts-expect-error A named table cannot be included without an object.
+            selection: withTables({ todos: "included" } as const),
+          },
+        ),
       );
       expect(badSync).toMatchObject({
         _tag: "InvalidRequest",
@@ -865,14 +891,14 @@ it.effect(
       });
       expect(badCreate).toMatchObject({
         _tag: "InvalidRequest",
-        operation: "createLogStream",
+        operation: "createIntegration",
       });
       expect(badUpdate).toMatchObject({
         _tag: "InvalidRequest",
-        operation: "updateLogStream",
+        operation: "updateIntegration",
       });
       const wrongVariant = yield* Effect.flip(
-        client.updateLogStream(
+        client.updateIntegration(
           LogStreamId.LogStreamId("webhook").make("hook"),
           {
             logStreamType: "webhook",
@@ -883,14 +909,18 @@ it.effect(
       );
       expect(wrongVariant).toMatchObject({
         _tag: "InvalidRequest",
-        operation: "updateLogStream",
+        operation: "updateIntegration",
       });
       expect(fetch).toHaveBeenCalledTimes(1);
       for (const input of [
         { logStreamType: "s3Export" },
-        { logStreamType: "s3Export", prefix: null },
+        {
+          logStreamType: "s3Export",
+          roleArn:
+            "arn:aws:iam::123456789012:role/convex/ConvexIntegrations-ext",
+        },
       ] as const) {
-        yield* client.updateLogStream(
+        yield* client.updateIntegration(
           LogStreamId.LogStreamId("s3Export").make("s3"),
           input,
         );
