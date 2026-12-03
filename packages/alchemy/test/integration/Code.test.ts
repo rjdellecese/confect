@@ -17,6 +17,7 @@ import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
 import * as CodeStack from "../fixtures/CodeStack.js";
 import { failureOf, stackFixture } from "./StackFixture.js";
+import { env as processEnv } from "node:process";
 
 const canonicalUrls =
   (convexCloudUrl: string, key: string) => (request: Request) =>
@@ -387,6 +388,9 @@ it.effect(
   () =>
     Effect.gen(function* () {
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
+      for (const name of ["PATH", "Path", "SYSTEMROOT", "SystemRoot"]) {
+        vi.stubEnv(name, processEnv[name]);
+      }
       for (const [path, root] of [
         ["PATH", "SYSTEMROOT"],
         ["Path", "SystemRoot"],
@@ -516,8 +520,12 @@ it.effect(
       for (const command of runs) {
         expect(command.options.cwd).toBe(cwd);
         expect(command.options.extendEnv).toBe(false);
-        expect(command.options.env?.HOME).toBe(path.dirname(envFile));
-        expect(command.options.env?.USERPROFILE).toBe(path.dirname(envFile));
+        for (const name of ["HOME", "USERPROFILE"]) {
+          const home = command.options.env?.[name];
+          expect(typeof home === "string" ? path.normalize(home) : home).toBe(
+            path.dirname(envFile),
+          );
+        }
         for (const values of [
           command.args,
           Rec.values(command.options.env ?? {}),
