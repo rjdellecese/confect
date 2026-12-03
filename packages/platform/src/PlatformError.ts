@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 
 const operation = {
   /**
@@ -38,6 +39,8 @@ const response = <const Status extends number>(status: Status) => ({
   ...body,
 });
 
+const InvalidRequestTypeId = "~@confect/platform/PlatformError/InvalidRequest";
+
 /**
  * A request that could not be built, so nothing was sent. Handle it with
  * `Effect.catchTag("InvalidRequest", ...)`.
@@ -50,10 +53,33 @@ const response = <const Status extends number>(status: Status) => ({
  *
  * @category Errors
  */
-export class InvalidRequest extends Schema.TaggedError<
-  InvalidRequest,
-  { readonly brand: unique symbol }
->()("InvalidRequest", operation) {}
+export class InvalidRequest extends Schema.TaggedError<InvalidRequest>()(
+  "InvalidRequest",
+  operation,
+) {
+  /**
+   * Marks this value as an `InvalidRequest` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [InvalidRequestTypeId] = InvalidRequestTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidRequest`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidRequest {
+    return Predicate.hasProperty(u, InvalidRequestTypeId);
+  }
+}
+
+const TransportErrorTypeId = "~@confect/platform/PlatformError/TransportError";
 
 /**
  * A request that failed before a response arrived, for example because of a
@@ -66,10 +92,33 @@ export class InvalidRequest extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class TransportError extends Schema.TaggedError<
-  TransportError,
-  { readonly brand: unique symbol }
->()("TransportError", operation) {}
+export class TransportError extends Schema.TaggedError<TransportError>()(
+  "TransportError",
+  operation,
+) {
+  /**
+   * Marks this value as a `TransportError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [TransportErrorTypeId] = TransportErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `TransportError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is TransportError {
+    return Predicate.hasProperty(u, TransportErrorTypeId);
+  }
+}
+
+const BadRequestTypeId = "~@confect/platform/PlatformError/BadRequest";
 
 /**
  * A 400 response: Convex rejected the request's input, for example a malformed
@@ -77,10 +126,33 @@ export class TransportError extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class BadRequest extends Schema.TaggedError<
-  BadRequest,
-  { readonly brand: unique symbol }
->()("BadRequest", response(400)) {}
+export class BadRequest extends Schema.TaggedError<BadRequest>()(
+  "BadRequest",
+  response(400),
+) {
+  /**
+   * Marks this value as a `BadRequest` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [BadRequestTypeId] = BadRequestTypeId;
+
+  /**
+   * Returns `true` when the value is a `BadRequest`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is BadRequest {
+    return Predicate.hasProperty(u, BadRequestTypeId);
+  }
+}
+
+const UnauthorizedTypeId = "~@confect/platform/PlatformError/Unauthorized";
 
 /**
  * A 401 response: Convex couldn't authenticate the credential, for example
@@ -88,10 +160,33 @@ export class BadRequest extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class Unauthorized extends Schema.TaggedError<
-  Unauthorized,
-  { readonly brand: unique symbol }
->()("Unauthorized", response(401)) {}
+export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
+  "Unauthorized",
+  response(401),
+) {
+  /**
+   * Marks this value as an `Unauthorized` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [UnauthorizedTypeId] = UnauthorizedTypeId;
+
+  /**
+   * Returns `true` when the value is an `Unauthorized`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is Unauthorized {
+    return Predicate.hasProperty(u, UnauthorizedTypeId);
+  }
+}
+
+const ForbiddenTypeId = "~@confect/platform/PlatformError/Forbidden";
 
 /**
  * A 403 response: the credential is valid but doesn't permit the operation. The
@@ -99,10 +194,33 @@ export class Unauthorized extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class Forbidden extends Schema.TaggedError<
-  Forbidden,
-  { readonly brand: unique symbol }
->()("Forbidden", response(403)) {}
+export class Forbidden extends Schema.TaggedError<Forbidden>()(
+  "Forbidden",
+  response(403),
+) {
+  /**
+   * Marks this value as a `Forbidden` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ForbiddenTypeId] = ForbiddenTypeId;
+
+  /**
+   * Returns `true` when the value is a `Forbidden`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is Forbidden {
+    return Predicate.hasProperty(u, ForbiddenTypeId);
+  }
+}
+
+const NotFoundTypeId = "~@confect/platform/PlatformError/NotFound";
 
 /**
  * A 404 response: the resource doesn't exist, or the credential can't see it.
@@ -126,20 +244,66 @@ export class Forbidden extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class NotFound extends Schema.TaggedError<
-  NotFound,
-  { readonly brand: unique symbol }
->()("NotFound", response(404)) {}
+export class NotFound extends Schema.TaggedError<NotFound>()(
+  "NotFound",
+  response(404),
+) {
+  /**
+   * Marks this value as a `NotFound` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [NotFoundTypeId] = NotFoundTypeId;
+
+  /**
+   * Returns `true` when the value is a `NotFound`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is NotFound {
+    return Predicate.hasProperty(u, NotFoundTypeId);
+  }
+}
+
+const RequestTimeoutTypeId = "~@confect/platform/PlatformError/RequestTimeout";
 
 /**
  * A 408 response: Convex stopped waiting for the request to finish.
  *
  * @category Errors
  */
-export class RequestTimeout extends Schema.TaggedError<
-  RequestTimeout,
-  { readonly brand: unique symbol }
->()("RequestTimeout", response(408)) {}
+export class RequestTimeout extends Schema.TaggedError<RequestTimeout>()(
+  "RequestTimeout",
+  response(408),
+) {
+  /**
+   * Marks this value as a `RequestTimeout` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [RequestTimeoutTypeId] = RequestTimeoutTypeId;
+
+  /**
+   * Returns `true` when the value is a `RequestTimeout`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is RequestTimeout {
+    return Predicate.hasProperty(u, RequestTimeoutTypeId);
+  }
+}
+
+const ConflictTypeId = "~@confect/platform/PlatformError/Conflict";
 
 /**
  * A 409 response: the request conflicts with the resource's current state, for
@@ -147,20 +311,68 @@ export class RequestTimeout extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class Conflict extends Schema.TaggedError<
-  Conflict,
-  { readonly brand: unique symbol }
->()("Conflict", response(409)) {}
+export class Conflict extends Schema.TaggedError<Conflict>()(
+  "Conflict",
+  response(409),
+) {
+  /**
+   * Marks this value as a `Conflict` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ConflictTypeId] = ConflictTypeId;
+
+  /**
+   * Returns `true` when the value is a `Conflict`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is Conflict {
+    return Predicate.hasProperty(u, ConflictTypeId);
+  }
+}
+
+const TooManyRequestsTypeId =
+  "~@confect/platform/PlatformError/TooManyRequests";
 
 /**
  * A 429 response: Convex is limiting the rate of the caller's requests.
  *
  * @category Errors
  */
-export class TooManyRequests extends Schema.TaggedError<
-  TooManyRequests,
-  { readonly brand: unique symbol }
->()("TooManyRequests", response(429)) {}
+export class TooManyRequests extends Schema.TaggedError<TooManyRequests>()(
+  "TooManyRequests",
+  response(429),
+) {
+  /**
+   * Marks this value as a `TooManyRequests` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [TooManyRequestsTypeId] = TooManyRequestsTypeId;
+
+  /**
+   * Returns `true` when the value is a `TooManyRequests`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is TooManyRequests {
+    return Predicate.hasProperty(u, TooManyRequestsTypeId);
+  }
+}
+
+const InternalServerErrorTypeId =
+  "~@confect/platform/PlatformError/InternalServerError";
 
 /**
  * A 500 response: Convex failed while handling the request.
@@ -172,10 +384,34 @@ export class TooManyRequests extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class InternalServerError extends Schema.TaggedError<
-  InternalServerError,
-  { readonly brand: unique symbol }
->()("InternalServerError", response(500)) {}
+export class InternalServerError extends Schema.TaggedError<InternalServerError>()(
+  "InternalServerError",
+  response(500),
+) {
+  /**
+   * Marks this value as an `InternalServerError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [InternalServerErrorTypeId] = InternalServerErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InternalServerError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InternalServerError {
+    return Predicate.hasProperty(u, InternalServerErrorTypeId);
+  }
+}
+
+const ServiceUnavailableTypeId =
+  "~@confect/platform/PlatformError/ServiceUnavailable";
 
 /**
  * A 503 response: Convex is overloaded or temporarily unable to handle the
@@ -184,10 +420,33 @@ export class InternalServerError extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class ServiceUnavailable extends Schema.TaggedError<
-  ServiceUnavailable,
-  { readonly brand: unique symbol }
->()("ServiceUnavailable", response(503)) {}
+export class ServiceUnavailable extends Schema.TaggedError<ServiceUnavailable>()(
+  "ServiceUnavailable",
+  response(503),
+) {
+  /**
+   * Marks this value as a `ServiceUnavailable` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ServiceUnavailableTypeId] = ServiceUnavailableTypeId;
+
+  /**
+   * Returns `true` when the value is a `ServiceUnavailable`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ServiceUnavailable {
+    return Predicate.hasProperty(u, ServiceUnavailableTypeId);
+  }
+}
+
+const HttpErrorTypeId = "~@confect/platform/PlatformError/HttpError";
 
 /**
  * A non-success response whose status has no named error, such as a redirect or
@@ -201,10 +460,7 @@ export class ServiceUnavailable extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class HttpError extends Schema.TaggedError<
-  HttpError,
-  { readonly brand: unique symbol }
->()("HttpError", {
+export class HttpError extends Schema.TaggedError<HttpError>()("HttpError", {
   ...operation,
   /**
    * The HTTP status code of the response.
@@ -213,7 +469,31 @@ export class HttpError extends Schema.TaggedError<
    */
   status: Schema.Int,
   ...body,
-}) {}
+}) {
+  /**
+   * Marks this value as an `HttpError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [HttpErrorTypeId] = HttpErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `HttpError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is HttpError {
+    return Predicate.hasProperty(u, HttpErrorTypeId);
+  }
+}
+
+const InvalidResponseTypeId =
+  "~@confect/platform/PlatformError/InvalidResponse";
 
 /**
  * A response with a success status whose body does not match the operation's
@@ -226,10 +506,34 @@ export class HttpError extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class InvalidResponse extends Schema.TaggedError<
-  InvalidResponse,
-  { readonly brand: unique symbol }
->()("InvalidResponse", operation) {}
+export class InvalidResponse extends Schema.TaggedError<InvalidResponse>()(
+  "InvalidResponse",
+  operation,
+) {
+  /**
+   * Marks this value as an `InvalidResponse` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [InvalidResponseTypeId] = InvalidResponseTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidResponse`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidResponse {
+    return Predicate.hasProperty(u, InvalidResponseTypeId);
+  }
+}
+
+const InvalidPaginationTypeId =
+  "~@confect/platform/PlatformError/InvalidPagination";
 
 /**
  * A cursor stream that stopped because a page returned a cursor the stream had
@@ -238,10 +542,34 @@ export class InvalidResponse extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class InvalidPagination extends Schema.TaggedError<
-  InvalidPagination,
-  { readonly brand: unique symbol }
->()("InvalidPagination", operation) {}
+export class InvalidPagination extends Schema.TaggedError<InvalidPagination>()(
+  "InvalidPagination",
+  operation,
+) {
+  /**
+   * Marks this value as an `InvalidPagination` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [InvalidPaginationTypeId] = InvalidPaginationTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidPagination`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidPagination {
+    return Predicate.hasProperty(u, InvalidPaginationTypeId);
+  }
+}
+
+const InvalidTeamConfigurationTypeId =
+  "~@confect/platform/PlatformError/InvalidTeamConfiguration";
 
 /**
  * The 400 response of `createTeam`, which Convex documents for an invalid team
@@ -269,13 +597,37 @@ export class InvalidPagination extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class InvalidTeamConfiguration extends Schema.TaggedError<
-  InvalidTeamConfiguration,
-  { readonly brand: unique symbol }
->()("InvalidTeamConfiguration", {
-  ...response(400),
-  operation: Schema.Literal("createTeam"),
-}) {}
+export class InvalidTeamConfiguration extends Schema.TaggedError<InvalidTeamConfiguration>()(
+  "InvalidTeamConfiguration",
+  {
+    ...response(400),
+    operation: Schema.Literal("createTeam"),
+  },
+) {
+  /**
+   * Marks this value as an `InvalidTeamConfiguration` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [InvalidTeamConfigurationTypeId] = InvalidTeamConfigurationTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidTeamConfiguration`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidTeamConfiguration {
+    return Predicate.hasProperty(u, InvalidTeamConfigurationTypeId);
+  }
+}
+
+const TeamCreationForbiddenTypeId =
+  "~@confect/platform/PlatformError/TeamCreationForbidden";
 
 /**
  * The 403 response of `createTeam`, which Convex documents for a caller that is
@@ -284,13 +636,37 @@ export class InvalidTeamConfiguration extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class TeamCreationForbidden extends Schema.TaggedError<
-  TeamCreationForbidden,
-  { readonly brand: unique symbol }
->()("TeamCreationForbidden", {
-  ...response(403),
-  operation: Schema.Literal("createTeam"),
-}) {}
+export class TeamCreationForbidden extends Schema.TaggedError<TeamCreationForbidden>()(
+  "TeamCreationForbidden",
+  {
+    ...response(403),
+    operation: Schema.Literal("createTeam"),
+  },
+) {
+  /**
+   * Marks this value as a `TeamCreationForbidden` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [TeamCreationForbiddenTypeId] = TeamCreationForbiddenTypeId;
+
+  /**
+   * Returns `true` when the value is a `TeamCreationForbidden`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is TeamCreationForbidden {
+    return Predicate.hasProperty(u, TeamCreationForbiddenTypeId);
+  }
+}
+
+const TeamAccessTokenForbiddenTypeId =
+  "~@confect/platform/PlatformError/TeamAccessTokenForbidden";
 
 /**
  * The 403 response of `createTeamAccessToken`, which Convex documents for a
@@ -298,13 +674,34 @@ export class TeamCreationForbidden extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class TeamAccessTokenForbidden extends Schema.TaggedError<
-  TeamAccessTokenForbidden,
-  { readonly brand: unique symbol }
->()("TeamAccessTokenForbidden", {
-  ...response(403),
-  operation: Schema.Literal("createTeamAccessToken"),
-}) {}
+export class TeamAccessTokenForbidden extends Schema.TaggedError<TeamAccessTokenForbidden>()(
+  "TeamAccessTokenForbidden",
+  {
+    ...response(403),
+    operation: Schema.Literal("createTeamAccessToken"),
+  },
+) {
+  /**
+   * Marks this value as a `TeamAccessTokenForbidden` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [TeamAccessTokenForbiddenTypeId] = TeamAccessTokenForbiddenTypeId;
+
+  /**
+   * Returns `true` when the value is a `TeamAccessTokenForbidden`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is TeamAccessTokenForbidden {
+    return Predicate.hasProperty(u, TeamAccessTokenForbiddenTypeId);
+  }
+}
 
 const coded = <const Code extends string>(code: Code) => ({
   ...operation,
@@ -329,6 +726,8 @@ const coded = <const Code extends string>(code: Code) => ({
   message: Schema.String,
 });
 
+const TeamNotFoundTypeId = "~@confect/platform/PlatformError/TeamNotFound";
+
 /**
  * A response with Convex's `TeamNotFound` code, which `getProjectBySlug`
  * returns for a team that doesn't exist or that the caller can't access.
@@ -341,10 +740,34 @@ const coded = <const Code extends string>(code: Code) => ({
  *
  * @category Errors
  */
-export class TeamNotFound extends Schema.TaggedError<
-  TeamNotFound,
-  { readonly brand: unique symbol }
->()("TeamNotFound", coded("TeamNotFound")) {}
+export class TeamNotFound extends Schema.TaggedError<TeamNotFound>()(
+  "TeamNotFound",
+  coded("TeamNotFound"),
+) {
+  /**
+   * Marks this value as a `TeamNotFound` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [TeamNotFoundTypeId] = TeamNotFoundTypeId;
+
+  /**
+   * Returns `true` when the value is a `TeamNotFound`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is TeamNotFound {
+    return Predicate.hasProperty(u, TeamNotFoundTypeId);
+  }
+}
+
+const ProjectNotFoundTypeId =
+  "~@confect/platform/PlatformError/ProjectNotFound";
 
 /**
  * A response with Convex's `ProjectNotFound` code, which `getProjectBySlug`
@@ -384,10 +807,34 @@ export class TeamNotFound extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class ProjectNotFound extends Schema.TaggedError<
-  ProjectNotFound,
-  { readonly brand: unique symbol }
->()("ProjectNotFound", coded("ProjectNotFound")) {}
+export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
+  "ProjectNotFound",
+  coded("ProjectNotFound"),
+) {
+  /**
+   * Marks this value as a `ProjectNotFound` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ProjectNotFoundTypeId] = ProjectNotFoundTypeId;
+
+  /**
+   * Returns `true` when the value is a `ProjectNotFound`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ProjectNotFound {
+    return Predicate.hasProperty(u, ProjectNotFoundTypeId);
+  }
+}
+
+const DeploymentNotFoundTypeId =
+  "~@confect/platform/PlatformError/DeploymentNotFound";
 
 /**
  * A response with Convex's `DeploymentNotFound` code, which
@@ -402,10 +849,31 @@ export class ProjectNotFound extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class DeploymentNotFound extends Schema.TaggedError<
-  DeploymentNotFound,
-  { readonly brand: unique symbol }
->()("DeploymentNotFound", coded("DeploymentNotFound")) {}
+export class DeploymentNotFound extends Schema.TaggedError<DeploymentNotFound>()(
+  "DeploymentNotFound",
+  coded("DeploymentNotFound"),
+) {
+  /**
+   * Marks this value as a `DeploymentNotFound` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [DeploymentNotFoundTypeId] = DeploymentNotFoundTypeId;
+
+  /**
+   * Returns `true` when the value is a `DeploymentNotFound`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/platform` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is DeploymentNotFound {
+    return Predicate.hasProperty(u, DeploymentNotFoundTypeId);
+  }
+}
 
 /**
  * A response with a non-success status, named by its status when Convex uses it
