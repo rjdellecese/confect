@@ -32,11 +32,15 @@ const output = resolve(
   outIndex < 0 ? `${root}/apps/docs` : process.argv[outIndex + 1],
 );
 const check = process.argv.includes("--check");
-const git = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: root });
-if (git.exitCode !== 0) {
-  process.exit(git.exitCode);
-}
-const revision = Str.trim(git.stdout.toString());
+const git = (...args: ReadonlyArray<string>) => {
+  const result = Bun.spawnSync(["git", ...args], { cwd: root });
+  if (result.exitCode !== 0) {
+    process.exit(result.exitCode);
+  }
+  return result.stdout.toString();
+};
+const revision = Str.trim(git("rev-parse", "HEAD"));
+const trackedFiles = new Set(Str.split("\0")(git("ls-files", "-z")));
 const packages = ["core", "foldkit", "js", "react", "server", "test"];
 const rendered = await Effect.runPromise(
   fs.makeTempDirectory({ prefix: "confect-api-render-" }),
@@ -67,6 +71,8 @@ try {
     expandObjects: true,
     sanitizeComments: true,
     useHTMLAnchors: true,
+    displayBasePath: root,
+    disableGit: true,
     gitRevision: revision,
     sourceLinkTemplate:
       "https://github.com/rjdellecese/confect/blob/{gitRevision}/{path}#L{line}",
@@ -84,6 +90,13 @@ try {
     ({ project }) => {
       normalizeCategories(project);
       for (const reflection of Record.values(project.reflections)) {
+        if (reflection.isDeclaration() || reflection.isSignature()) {
+          for (const source of reflection.sources ?? []) {
+            if (!trackedFiles.has(source.fileName)) {
+              delete source.url;
+            }
+          }
+        }
         if (
           reflection.isDeclaration() &&
           reflection.inheritedFrom !== undefined &&
@@ -105,7 +118,7 @@ try {
     process.exit(1);
   }
   for (const child of project.children ?? []) {
-    child.name = Str.replace(/\/src$/, "")(child.name);
+    child.name = Str.replace(/^packages\/(.+)\/src$/, "$1")(child.name);
   }
   app.validate(project);
   if (app.logger.hasErrors()) {
