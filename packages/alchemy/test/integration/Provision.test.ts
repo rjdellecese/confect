@@ -31,6 +31,7 @@ const project = {
   teamId: TeamId.TeamId.make(5),
   teamSlug: "workspace",
   createTime: 7,
+  tags: [],
 };
 const deployment = {
   kind: "cloud",

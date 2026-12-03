@@ -53,6 +53,7 @@ it.effect(
                 slug: ProjectSlug.ProjectSlug.make("first"),
                 teamSlug: TeamSlug.TeamSlug.make("team"),
                 createTime: 1,
+                tags: [],
               };
               return {
                 id: ProjectId.ProjectId.make(created),
@@ -70,6 +71,7 @@ it.effect(
                 slug: ProjectSlug.ProjectSlug.make("updated"),
                 teamSlug: TeamSlug.TeamSlug.make("team"),
                 createTime: 1,
+                tags: [],
               };
               return project;
             }),
@@ -86,6 +88,7 @@ it.effect(
         teamId: TeamId.TeamId.make(1),
         teamSlug: TeamSlug.TeamSlug.make("team"),
         createTime: 1,
+        tags: [],
         id: ProjectId.ProjectId.make(1),
       };
       project = seed;
@@ -175,6 +178,7 @@ it.effect(
         name: "Found",
         slug: ProjectSlug.ProjectSlug.make("found"),
         createTime: 1,
+        tags: [],
       };
       for (const allowed of [false, true]) {
         let reads = 0,

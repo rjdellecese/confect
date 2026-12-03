@@ -72,6 +72,7 @@ it.effect(
               slug: ProjectSlug.ProjectSlug.make("notes"),
               teamSlug: TeamSlug.TeamSlug.make("team"),
               createTime: 1,
+              tags: [],
             }));
           }),
         updateEnvironmentVariables: (url, _key, changes) =>

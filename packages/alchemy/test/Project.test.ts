@@ -17,6 +17,7 @@ const item = (id: number, name: string, teamId = 7) => ({
   slug: ProjectSlug.ProjectSlug.make(`project-${id}`),
   teamSlug: TeamSlug.TeamSlug.make("team"),
   createTime: 1,
+  tags: [],
 });
 
 it.effect(

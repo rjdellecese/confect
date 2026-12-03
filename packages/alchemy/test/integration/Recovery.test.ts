@@ -129,6 +129,7 @@ it.effect(
                 slug: ProjectSlug.ProjectSlug.make("project"),
                 teamSlug: TeamSlug.TeamSlug.make("team"),
                 createTime: 1,
+                tags: [],
               });
               return yield* Api.ConvexApiError.make({
                 operation: "createProject",
@@ -176,6 +177,7 @@ it.effect(
                 slug: ProjectSlug.ProjectSlug.make(p.projectName),
                 teamSlug: TeamSlug.TeamSlug.make("t"),
                 createTime: 1,
+                tags: [],
               });
               return {
                 id,
