@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -66,7 +67,31 @@ export const authorize = (
   scheme: "Bearer" | "Convex",
   token: Redacted.Redacted<string>,
 ): Transport =>
-  httpClient.pipe(
+  HttpClient.makeWith(
+    // `fetch` follows redirects itself, and a redirect can lead to another
+    // host, so it is reported by its 3xx status instead. `FetchHttpClient`
+    // reads `RequestInit` where the transport runs its request effect, after
+    // its layer's context is merged under the caller's, so this sets
+    // `redirect` there and keeps the other options from either context.
+    (request) =>
+      httpClient.postprocess(
+        Effect.tap(request, () =>
+          Effect.withFiber((fiber) => {
+            fiber.setContext(
+              Context.add(fiber.context, FetchHttpClient.RequestInit, {
+                ...Context.getOrUndefined(
+                  fiber.context,
+                  FetchHttpClient.RequestInit,
+                ),
+                redirect: "manual",
+              }),
+            );
+            return Effect.void;
+          }),
+        ),
+      ),
+    httpClient.preprocess,
+  ).pipe(
     HttpClient.mapRequestEffect((request) =>
       Effect.try({
         // Building the header here rejects a wiped credential, or one that
@@ -219,17 +244,6 @@ export const make = <Api>(
     }).pipe(
       Effect.flatMap(Effect.catch(toFailure(operation))),
       Effect.scoped,
-      // `fetch` follows redirects itself, and a redirect can lead to another host.
-      // Report it by its 3xx status in place of following it.
-      (effect) =>
-        Effect.flatMap(
-          Effect.serviceOption(FetchHttpClient.RequestInit),
-          (init) =>
-            Effect.provideService(effect, FetchHttpClient.RequestInit, {
-              ...Option.getOrUndefined(init),
-              redirect: "manual",
-            }),
-        ),
       Effect.withSpan(`ConvexPlatform.${operation}`),
     );
   };

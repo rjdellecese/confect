@@ -21,6 +21,7 @@ import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import { vi } from "vitest";
 import * as FetchStub from "./FetchStub";
@@ -83,6 +84,81 @@ it.effect("sends a typed team audit query with management credentials", () =>
     );
     expect(request.redirect).not.toBe("follow");
   }),
+);
+
+const transportFetchOptions = FetchHttpClient.layer.pipe(
+  Layer.provide(
+    Layer.succeed(FetchHttpClient.RequestInit, {
+      cache: "no-store",
+      redirect: "follow",
+      headers: { "X-Custom": "transport", Authorization: "untrusted" },
+    }),
+  ),
+);
+
+it.effect.each([
+  {
+    scope: "the transport's",
+    call: undefined,
+    cache: "no-store",
+    custom: "transport",
+  },
+  {
+    scope: "call-scoped",
+    call: {
+      cache: "reload",
+      redirect: "follow",
+      method: "GET",
+      body: "untrusted",
+      headers: { "X-Custom": "call", authorization: "untrusted" },
+    } satisfies RequestInit,
+    cache: "reload",
+    custom: "call",
+  },
+])(
+  "applies $scope fetch options without following a redirect or replacing the request",
+  ({ call, cache, custom }) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>((_request: Request) =>
+        Promise.resolve(
+          new Response(null, {
+            status: 307,
+            headers: { location: "https://attacker.example.test" },
+          }),
+        ),
+      );
+      const client = yield* ManagementClient.make(token).pipe(
+        Effect.provideServiceEffect(
+          HttpClient.HttpClient,
+          FetchStub.make(fetch, transportFetchOptions),
+        ),
+      );
+      const update = client.updateProject(ProjectId.ProjectId.make(7), {
+        name: "Project A",
+      });
+      const error = yield* Effect.flip(
+        call === undefined
+          ? update
+          : Effect.provideService(update, FetchHttpClient.RequestInit, call),
+      );
+      expect(error).toMatchObject({
+        _tag: "HttpError",
+        operation: "updateProject",
+        status: 307,
+      });
+      const [[request]] = fetch.mock.calls;
+      expect(request).toMatchObject({
+        method: "PATCH",
+        redirect: "manual",
+        cache,
+      });
+      expect(request.headers.get("X-Custom")).toBe(custom);
+      expect(request.headers.get("Authorization")).toBe(
+        "Bearer test-management-token",
+      );
+      const body: unknown = yield* Effect.promise(() => request.json());
+      expect(body).toEqual({ name: "Project A" });
+    }),
 );
 
 const privateDetail = "synthetic-private-detail";

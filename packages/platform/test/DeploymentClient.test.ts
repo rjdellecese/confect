@@ -18,6 +18,7 @@ import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import { vi } from "vitest";
 import * as FetchStub from "./FetchStub";
@@ -165,6 +166,79 @@ it.effect(
       expect(request.redirect).not.toBe("follow");
       const body: unknown = yield* Effect.promise(() => request.json());
       expect(body).toEqual(limit);
+    }),
+);
+
+const transportFetchOptions = FetchHttpClient.layer.pipe(
+  Layer.provide(
+    Layer.succeed(FetchHttpClient.RequestInit, {
+      cache: "no-store",
+      redirect: "follow",
+      headers: { "X-Custom": "transport", Authorization: "untrusted" },
+    }),
+  ),
+);
+
+it.effect.each([
+  {
+    scope: "the transport's",
+    call: undefined,
+    cache: "no-store",
+    custom: "transport",
+  },
+  {
+    scope: "call-scoped",
+    call: {
+      cache: "reload",
+      redirect: "follow",
+      method: "GET",
+      body: "untrusted",
+      headers: new Headers({ "X-Custom": "call", Authorization: "untrusted" }),
+    } satisfies RequestInit,
+    cache: "reload",
+    custom: "call",
+  },
+])(
+  "applies $scope fetch options without following a redirect or replacing the request",
+  ({ call, cache, custom }) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>((_request: Request) =>
+        Promise.resolve(
+          new Response(null, {
+            status: 302,
+            headers: { location: "https://attacker.example.test" },
+          }),
+        ),
+      );
+      const client = yield* DeploymentClient.make("test-123", token).pipe(
+        Effect.provideServiceEffect(
+          HttpClient.HttpClient,
+          FetchStub.make(fetch, transportFetchOptions),
+        ),
+      );
+      const update = client.updateEnvironmentVariables({ NAME: "value" });
+      const error = yield* Effect.flip(
+        call === undefined
+          ? update
+          : Effect.provideService(update, FetchHttpClient.RequestInit, call),
+      );
+      expect(error).toMatchObject({
+        _tag: "HttpError",
+        operation: "updateEnvironmentVariables",
+        status: 302,
+      });
+      const [[request]] = fetch.mock.calls;
+      expect(request).toMatchObject({
+        method: "POST",
+        redirect: "manual",
+        cache,
+      });
+      expect(request.headers.get("X-Custom")).toBe(custom);
+      expect(request.headers.get("Authorization")).toBe(
+        "Convex test-deployment-key",
+      );
+      const body: unknown = yield* Effect.promise(() => request.json());
+      expect(body).toEqual({ changes: [{ name: "NAME", value: "value" }] });
     }),
 );
 

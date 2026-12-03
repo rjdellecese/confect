@@ -8,10 +8,14 @@ export type Fetch = (request: Request) => Promise<Response>;
 
 /**
  * Builds a fetch-backed `HttpClient` whose every request reaches `fetch` as the
- * `Request` the runtime would send.
+ * `Request` the runtime would send. Pass `transport` to build it from a
+ * configured `FetchHttpClient.layer`.
  */
-export const make = (fetch: Fetch) =>
-  Effect.map(Layer.build(FetchHttpClient.layer), (context) =>
+export const make = (
+  fetch: Fetch,
+  transport: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
+) =>
+  Effect.map(Layer.build(transport), (context) =>
     Context.get(context, HttpClient.HttpClient).pipe(
       HttpClient.transformResponse(
         Effect.provideService(
