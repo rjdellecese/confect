@@ -200,7 +200,8 @@ export interface DeployKeyProps {
   readonly deploymentName: DeploymentName.DeploymentName;
   /**
    * The key's name in Convex. When omitted, the resource generates a stable
-   * name that starts with `alchemy-key-`.
+   * name that starts with `alchemy-key-`. Convex can append a ` (<uuid>)`
+   * suffix to keep the name unique.
    *
    * @category Models
    */
@@ -236,7 +237,7 @@ export interface DeployKeyAttributes {
    */
   readonly keyId: AccessTokenId.AccessTokenId;
   /**
-   * The key's name in Convex.
+   * The key's name in Convex, including any suffix Convex appended.
    *
    * @category Models
    */
