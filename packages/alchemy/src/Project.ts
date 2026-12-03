@@ -108,9 +108,8 @@ export type Project = Resource<
  * The first deploy creates the project. When the team already has a project
  * with the requested name, the resource manages it only with Alchemy adoption,
  * such as `adopt(true)` or `--adopt`. Otherwise the deploy fails, usually with
- * Alchemy's `OwnedBySomeoneElse` during planning, or with `AdoptionRequired`
- * when the project only appears during the apply. Removing the resource keeps
- * the project in Convex by default.
+ * Alchemy's `OwnedBySomeoneElse`; see `AdoptionRequired` for the exception.
+ * Removing the resource keeps the project in Convex by default.
  *
  * When Convex reports that the project was deleted outside the stack, the next
  * deploy creates it again, in the team the declaration names.
@@ -405,7 +404,7 @@ export const provider = Effect.gen(function* () {
           ),
       });
     }),
-    diff: Effect.fn("Convex.Project.diff")(function* ({ news, olds, output }) {
+    diff: Effect.fn("Convex.Project.diff")(function* ({ news, output }) {
       if (output === undefined) {
         return;
       }
@@ -418,7 +417,7 @@ export const provider = Effect.gen(function* () {
             sameTeam(
               value.id,
               value.teamId,
-              isResolved(news) ? news.teamId : olds.teamId,
+              isResolved(news) ? news.teamId : output.teamId,
             ),
           ).pipe(
             Effect.as(

@@ -102,9 +102,9 @@ export interface ConvexFake {
    */
   readonly settle: () => void;
   /**
-   * Switches the team that the access token belongs to.
+   * Switches the teams that the access token belongs to.
    */
-  readonly useTeam: (teamId: number) => void;
+  readonly useTeam: (...teamIds: Array.NonEmptyReadonlyArray<number>) => void;
   /**
    * Replaces one operation, or restores it with `undefined`.
    */
@@ -127,8 +127,8 @@ const animals = ["otter", "llama", "guanaco", "lemur", "heron", "tapir"];
 /**
  * An in-memory Convex that answers the way the live service does.
  *
- * - The access token belongs to one team (`useTeam` switches it). Another team's
- *   project answers 404 `TeamNotFound`, a deleted or unknown project 404
+ * - The access token belongs to some teams (`useTeam` switches them). Another
+ *   team's project answers 404 `TeamNotFound`, a deleted or unknown project 404
  *   `ProjectNotFound`, and a deployment that is deleted, unknown, or hidden 404
  *   `DeploymentNotFound`.
  * - Deleting a project deletes its deployments, their keys, and their variables.
@@ -141,7 +141,11 @@ const animals = ["otter", "llama", "guanaco", "lemur", "heron", "tapir"];
 export const make = (
   options: { readonly teamId?: number } = {},
 ): ConvexFake => {
-  let team = TeamId.TeamId.make(options.teamId ?? 5);
+  let teams: Array.NonEmptyReadonlyArray<TeamId.TeamId> = [
+    TeamId.TeamId.make(options.teamId ?? 5),
+  ];
+  const member = (teamId: number | undefined) =>
+    Array.some(teams, (team) => team === teamId);
   let nextId = 12;
   const projects = new Map<number, Api.Project>();
   const hosted = new Map<string, Hosted>();
@@ -157,7 +161,7 @@ export const make = (
       if (project === undefined) {
         return Effect.fail(notFound(operation, "ProjectNotFound"));
       }
-      return project.teamId === team
+      return member(project.teamId)
         ? Effect.succeed(project)
         : Effect.fail(notFound(operation, "TeamNotFound"));
     });
@@ -165,7 +169,7 @@ export const make = (
     Effect.suspend(() => {
       const entry = hosted.get(name);
       return entry !== undefined &&
-        projects.get(entry.deployment.projectId)?.teamId === team
+        member(projects.get(entry.deployment.projectId)?.teamId)
         ? Effect.succeed(entry)
         : Effect.fail(notFound(operation, "DeploymentNotFound"));
     });
@@ -219,7 +223,7 @@ export const make = (
       }
     }
   };
-  const addProject = (name: string, teamId: TeamId.TeamId = team) => {
+  const addProject = (name: string, teamId: TeamId.TeamId = teams[0]) => {
     const id = ProjectId.ProjectId.make(nextId++);
     const project: Api.Project = {
       id,
@@ -285,7 +289,7 @@ export const make = (
 
   const real: Service = {
     streamProjects: (teamId) =>
-      teamId === team
+      member(teamId)
         ? Stream.fromIterableEffect(
             Effect.sync(() =>
               Array.filter([...projects.values()], (p) => p.teamId === teamId),
@@ -295,7 +299,7 @@ export const make = (
     getProject: (id) => visibleProject("getProject", id),
     createProject: (teamId, { projectName }) =>
       Effect.suspend(() => {
-        if (teamId !== team) {
+        if (!member(teamId)) {
           return Effect.fail(notFound("createProject", "TeamNotFound"));
         }
         const project = addProject(projectName, teamId);
@@ -548,8 +552,8 @@ export const make = (
     deleteProject: removeProject,
     deleteDeployment: remove,
     settle: () => deleting.clear(),
-    useTeam: (teamId: number) => {
-      team = TeamId.TeamId.make(teamId);
+    useTeam: (...teamIds) => {
+      teams = Array.map(teamIds, (teamId) => TeamId.TeamId.make(teamId));
     },
     on: <Op extends Operation>(op: Op, handler: Handler<Op> | undefined) => {
       Object.assign(handlers, { [op]: handler });

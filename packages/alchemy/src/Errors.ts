@@ -10,9 +10,13 @@ const AdoptionRequiredTypeId = "~@confect/alchemy/Errors/AdoptionRequired";
  *
  * **Gotchas**
  *
- * When Alchemy finds the existing project or deployment while planning, it
- * refuses with its own `OwnedBySomeoneElse` instead. A resource fails with
- * `AdoptionRequired` only when the existing resource appears during the apply.
+ * Alchemy checks ownership itself and usually refuses an existing project,
+ * deployment, or variable with its own `OwnedBySomeoneElse`. A resource fails
+ * with `AdoptionRequired` when it finds the existing one after that check: a
+ * variable map with a prop that resolves only during the apply, such as its
+ * deployment, its key, or a variable's value, a resource that appeared after
+ * planning, or a same-named project found after Convex confirms that the
+ * tracked one was deleted.
  *
  * @category Errors
  */

@@ -734,7 +734,44 @@ it.effect(
     }),
 );
 
-const keyed = (name: string) =>
+const anchored = (team: "Five" | "Six", renamed: string) =>
+  Effect.gen(function* () {
+    const five = yield* Convex.Project("Five", {
+      teamId: TeamId.TeamId.make(5),
+      name: team === "Five" ? renamed : "Five",
+    });
+    const six = yield* Convex.Project("Six", {
+      teamId: TeamId.TeamId.make(6),
+      name: team === "Six" ? renamed : "Six",
+    });
+    yield* Convex.Project("Project", {
+      teamId: team === "Five" ? five.teamId : six.teamId,
+      name: "Notes",
+    });
+  });
+
+it.effect(
+  "plans a reverted team move whose teams are known only during the apply",
+  () =>
+    Effect.gen(function* () {
+      const fake = ConvexFake.make();
+      fake.useTeam(5, 6);
+      const fixture = stackFixture({ client: fake.layer });
+      yield* fixture.deploy(anchored("Five", "Five"));
+      const moved = yield* failureOf(fixture.deploy(anchored("Six", "Six 2")));
+      expect(moved).toContain("ProjectTeamChange");
+      yield* fixture.plan(anchored("Five", "Five 2"));
+      yield* fixture.deploy(anchored("Five", "Five 2"));
+      expect(
+        Array.map(
+          Array.filter(fake.projects(), (p) => p.name === "Notes"),
+          (p) => p.teamId,
+        ),
+      ).toEqual([5]);
+    }),
+);
+
+const keyed = (name: string, plain = false) =>
   Effect.gen(function* () {
     const p = yield* Convex.Project("Project", {
       teamId: TeamId.TeamId.make(5),
@@ -745,14 +782,21 @@ const keyed = (name: string) =>
       type: "prod",
       reference: "notes",
     });
-    yield* Convex.DeployKey("Key", { deployment: d, name });
+    yield* Convex.DeployKey("Key", {
+      deployment: plain ? { name: d.name } : d,
+      name,
+    });
   });
 
 it.effect(
   "keeps a possibly issued key unresolved until Convex confirms its deployment was deleted",
   () =>
     Effect.gen(function* () {
-      for (const next of ["hidden", "deleted"] as const) {
+      for (const [next, plain] of [
+        ["hidden", false],
+        ["deleted", false],
+        ["deleted", true],
+      ] as const) {
         const fake = ConvexFake.make();
         const fixture = stackFixture({ client: fake.layer });
         fake.on("createDeployKey", (proceed) =>
@@ -765,7 +809,7 @@ it.effect(
             ),
           ),
         );
-        const lost = yield* failureOf(fixture.deploy(keyed("ci")));
+        const lost = yield* failureOf(fixture.deploy(keyed("ci", plain)));
         expect(lost).toContain("TransportError");
         fake.on("createDeployKey", undefined);
         if (next === "hidden") {
@@ -787,7 +831,7 @@ it.effect(
           ).toHaveLength(1);
         } else {
           fake.deleteProject(fake.projects()[0].id);
-          yield* fixture.deploy(keyed("ci"));
+          yield* fixture.deploy(keyed("ci", plain));
           const recreated = fake.deployments()[0].name;
           expect(Array.map(fake.keys(recreated), (k) => k.name)).toEqual([
             "ci",

@@ -8,7 +8,7 @@ import { Confect, Convex } from "@confect/alchemy";
 
 Use `Convex.providers()` in your Alchemy stack. The integration targets Alchemy `2.0.0-beta.85` and Effect v4.1 or later; it does not add Alchemy dependencies to Confect's runtime packages. Plain Convex applications can use `Convex.Code` without the Confect CLI.
 
-The resources use [`@confect/platform`](https://confect.dev/clients/platform) for Convex management and deployment requests. Use that package directly if you don't need Alchemy's resource lifecycle. To test a stack without calling Convex, provide your own `Convex.ConvexClient` service to `Convex.providers()`, for example `Convex.providers().pipe(Layer.provide(Layer.mock(Convex.ConvexClient)({ ... })))`.
+The resources use [`@confect/platform`](https://confect.dev/clients/platform) for Convex management and deployment requests. Use that package directly if you don't need Alchemy's resource lifecycle. To test a stack without calling the Convex API, provide your own `Convex.ConvexClient` service to `Convex.providers()`, for example `Convex.providers().pipe(Layer.provide(Layer.mock(Convex.ConvexClient)({ ... })))`. `Convex.Code` and `Confect.Backend` still run `convex deploy`, which calls Convex itself, so leave those resources out of such a test or provide a `ChildProcessSpawner` that doesn't spawn it.
 
 See the [deployment guide](https://confect.dev/guides/alchemy) for complete examples, credentials, ownership, and deletion policies.
 

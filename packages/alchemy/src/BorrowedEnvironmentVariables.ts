@@ -587,9 +587,11 @@ function checkedResource<
  * **Details**
  *
  * A new resource must be authorized with Alchemy adoption, such as
- * `adopt(true)`, before it takes over the declared names, and otherwise fails
- * with `AdoptionRequired`. Setting `variables` to `{}` releases every name and
- * restores its original value.
+ * `adopt(true)`, before it takes over the declared names. Otherwise the deploy
+ * fails with Alchemy's `OwnedBySomeoneElse`, or with `AdoptionRequired` when
+ * any of its props, such as its deployment, key, or a variable's value,
+ * resolves only during the apply. Setting `variables` to `{}` releases every
+ * name and restores its original value.
  *
  * **Gotchas**
  *

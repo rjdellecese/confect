@@ -682,7 +682,13 @@ export const provider = Effect.gen(function* () {
       const fresh = { props: { ...news }, attr: undefined };
       const { deployKey } = yield* Journal.attempt(
         journal,
-        { props: Journal.issuing(news), attr: undefined },
+        {
+          props: Journal.issuing({
+            ...news,
+            deployment: { ...news.deployment, projectId },
+          }),
+          attr: undefined,
+        },
         fresh,
         () =>
           client.createDeployKey(
