@@ -121,13 +121,13 @@ layer(Project.layer, { excludeTestServices: true })(
               ? "export const name = ;"
               : 'export const name = "pending";',
           );
-          yield* fs.rename(replacement, helper);
+          yield* Project.rename(replacement, helper);
           const diagnostic = yield* output.waitForError("Build errors");
           expect(diagnostic).toContain(message);
           expect(output.readyCount()).toBe(1);
           broken = false;
           yield* fs.writeFileString(replacement, 'export const name = "list";');
-          yield* fs.rename(replacement, helper);
+          yield* Project.rename(replacement, helper);
           yield* output.ready;
           expect(output.readyCount()).toBe(2);
         }).pipe(Effect.scoped, Effect.timeout("20 seconds")),
@@ -305,6 +305,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
               ),
             { concurrency: 1 },
           );
+          const output = yield* captureOutput;
           const unseen = new Set([
             ...Array.flatMap(names, (name) => [
               `${name}.spec.ts`,
@@ -351,9 +352,15 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => context.mockImplementation(original)),
           );
-          yield* project.provide(InProcessDev.run).pipe(Effect.forkScoped);
+          yield* project
+            .provide(InProcessDev.run)
+            .pipe(
+              Effect.provideService(Console.Console, output.console),
+              Effect.forkScoped,
+            );
           yield* Deferred.await(ready).pipe(Effect.timeout("15 seconds"));
           expect(context.mock.calls.length).toBeLessThanOrEqual(4);
+          yield* output.ready.pipe(Effect.timeout("15 seconds"));
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );

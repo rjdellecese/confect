@@ -255,33 +255,37 @@ export const logBuildError = (error: BuildError) =>
  * Render a flat list of esbuild messages as a single error block with a generic
  * `✘ Build errors` header.
  */
-const renderCoalescedBuildErrors = (
+const renderCoalescedBuildErrors = Effect.fnUntraced(function* (
   messages: ReadonlyArray<esbuild.Message>,
-): string => {
-  const formatted = esbuild.formatMessagesSync([...messages], {
-    kind: "error",
-    color: true,
-    terminalWidth: 80,
-  });
+) {
+  const formatted = yield* Effect.promise(() =>
+    esbuild.formatMessages([...messages], {
+      kind: "error",
+      color: true,
+      terminalWidth: 80,
+    }),
+  );
   const header = `${cross} Build errors`;
   return `${header}\n${formatEsbuildMessages(messages, formatted)}`;
-};
+});
 
 export const logCoalescedBuildErrors = (
   messages: ReadonlyArray<esbuild.Message>,
 ) =>
   messages.length === 0
     ? Effect.void
-    : Console.error(renderCoalescedBuildErrors(messages));
+    : Effect.flatMap(renderCoalescedBuildErrors(messages), Console.error);
 
-const renderCoalescedBuildWarnings = (
+const renderCoalescedBuildWarnings = Effect.fnUntraced(function* (
   messages: ReadonlyArray<esbuild.Message>,
-): string => {
-  const formatted = esbuild.formatMessagesSync([...messages], {
-    kind: "warning",
-    color: true,
-    terminalWidth: 80,
-  });
+) {
+  const formatted = yield* Effect.promise(() =>
+    esbuild.formatMessages([...messages], {
+      kind: "warning",
+      color: true,
+      terminalWidth: 80,
+    }),
+  );
   const header = `${warningSign} Build warnings`;
   const body = pipe(
     formatted,
@@ -290,11 +294,11 @@ const renderCoalescedBuildWarnings = (
     withGutterBlock(gutter(Ansi.yellow)),
   );
   return `${header}\n${body}`;
-};
+});
 
 export const logCoalescedBuildWarnings = (
   messages: ReadonlyArray<esbuild.Message>,
 ) =>
   messages.length === 0
     ? Effect.void
-    : Console.error(renderCoalescedBuildWarnings(messages));
+    : Effect.flatMap(renderCoalescedBuildWarnings(messages), Console.error);

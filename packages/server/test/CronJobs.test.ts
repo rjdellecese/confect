@@ -11,6 +11,10 @@ import * as CronJob from "@confect/server/CronJob";
 import * as CronJobs from "@confect/server/CronJobs";
 import * as CronWindow from "@confect/server/CronWindow";
 
+const utc = DateTime.zoneMakeNamedUnsafe("UTC");
+const etcUtc = DateTime.zoneMakeNamedUnsafe("Etc/UTC");
+const newYork = DateTime.zoneMakeNamedUnsafe("America/New_York");
+
 describe("cronToConvexCronString", () => {
   test("daily at 4:00 UTC", () => {
     const cron = Cron.make({
@@ -148,7 +152,7 @@ describe("cronToConvexCronString", () => {
       days: [],
       months: [],
       weekdays: [],
-      tz: DateTime.zoneMakeNamedUnsafe("UTC"),
+      tz: utc,
     });
 
     expect(CronJobs.cronToConvexCronString(cron)).toBe("0 9 * * *");
@@ -161,7 +165,7 @@ describe("cronToConvexCronString", () => {
       days: [],
       months: [],
       weekdays: [],
-      tz: DateTime.zoneMakeNamedUnsafe("Etc/UTC"),
+      tz: etcUtc,
     });
 
     expect(CronJobs.cronToConvexCronString(cron)).toBe("0 9 * * *");
@@ -174,7 +178,7 @@ describe("cronToConvexCronString", () => {
       days: [],
       months: [],
       weekdays: [],
-      tz: DateTime.zoneMakeNamedUnsafe("America/New_York"),
+      tz: newYork,
     });
 
     expect(() =>
