@@ -75,8 +75,57 @@ const fixture = Effect.gen(function* () {
     const { exitCode, stdout } = yield* prepare(ref, target);
     assert.notStrictEqual(exitCode, 0, stdout);
   });
-  return { source, destination, git, write, sha, prepare, expectRejected };
+  const addGenerator = Effect.gen(function* () {
+    yield* write(
+      "package.json",
+      '{"type":"module","scripts":{"docs:api":"node scripts/docsApi.ts"}}',
+    );
+    yield* write("packages/core/src/Api.ts", "Selected source API");
+    yield* write("apps/docs/.gitignore", "api/reference/\n");
+    yield* write(
+      "scripts/docsApi.ts",
+      `
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+assert.equal(process.argv[2], "--check");
+assert.equal(process.argv[3], "--out");
+const output = process.argv[4];
+assert.notEqual(resolve(output), resolve("apps/docs"));
+const source = readFileSync("packages/core/src/Api.ts", "utf8");
+const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+mkdirSync(join(output, "api/reference"), { recursive: true });
+writeFileSync(join(output, "api/reference/source.mdx"), sha + "\\n" + source);
+writeFileSync(join(output, "docs.json"), JSON.stringify({ navigation: { groups: [{ group: "API Reference", pages: ["api/reference/source"] }] } }));
+if (source === "invalid") process.exit(1);
+`,
+    );
+    yield* git("add", ".");
+    yield* git("commit", "-m", "Add fixture generator");
+    yield* git("update-ref", "refs/remotes/origin/main", "HEAD");
+    return yield* git("rev-parse", "HEAD");
+  });
+  return {
+    source,
+    destination,
+    git,
+    write,
+    sha,
+    prepare,
+    expectRejected,
+    addGenerator,
+  };
 });
+
+type NavigationPage =
+  | string
+  | { readonly pages: ReadonlyArray<NavigationPage> };
+
+const navigationPages = (pages: ReadonlyArray<NavigationPage>): Array<string> =>
+  Array.flatMap(pages, (page) =>
+    typeof page === "string" ? [page] : navigationPages(page.pages),
+  );
 
 layer(NodeServices.layer)("prepareDocs", (it) => {
   it.effect(
@@ -155,15 +204,38 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
   );
 
   it.effect(
-    "redirects legacy versioned navigation pages only to existing current pages",
+    "redirects legacy guide groups without inventing versioned API reference routes",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const { resolve } = yield* Path.Path;
-        const pages = Array.flatMap(docsConfig.navigation.groups, (group) =>
-          Array.flatMap(group.pages, (page) =>
-            typeof page === "string" ? [page] : page.pages,
+        const legacyGroups = [
+          "Getting Started",
+          "Concepts",
+          "Server",
+          "Clients",
+          "Guides",
+        ];
+        const guideTabs = Array.filter(
+          docsConfig.navigation.tabs,
+          (tab) => tab.tab === "Guides",
+        );
+        expect(guideTabs).toHaveLength(1);
+        const groups = Array.filter(
+          Array.flatMap(
+            guideTabs,
+            (
+              tab,
+            ): ReadonlyArray<{
+              group: string;
+              pages: ReadonlyArray<NavigationPage>;
+            }> => tab.groups,
           ),
+          (group) => legacyGroups.includes(group.group),
+        );
+        expect(Array.map(groups, (group) => group.group)).toEqual(legacyGroups);
+        const pages = Array.flatMap(groups, (group) =>
+          navigationPages(group.pages),
         );
         expect(docsConfig.redirects).toEqual(
           Array.flatMap(["v9", "v10"], (version) =>
@@ -201,8 +273,117 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         }
         yield* git("tag", "-d", "@confect/core@10.0.0");
         yield* git("tag", "@confect/core@10.0.0");
+        yield* git("checkout", "--detach", sha);
         yield* expectRejected(sha);
         const status = yield* git("-C", destination, "status", "--porcelain");
+        expect(status).toBe("");
+      }),
+  );
+
+  it.effect(
+    "generates the selected source snapshot including ignored API pages without changing source files",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { join } = yield* Path.Path;
+        const { source, destination, git, write, prepare, addGenerator } =
+          yield* fixture;
+        const selected = yield* addGenerator;
+        yield* write("packages/core/src/Api.ts", "Later main API");
+        yield* write("scripts/docsApi.ts", "process.exit(1);\n");
+        yield* git("add", ".");
+        yield* git("commit", "-m", "Change later main API");
+        yield* git("update-ref", "refs/remotes/origin/main", "HEAD");
+        yield* git("checkout", "--detach", selected);
+        const first = yield* prepare(selected);
+        assert.strictEqual(first.exitCode, 0, first.stderr);
+        const generated = yield* fs.readFileString(
+          join(destination, "apps/docs/api/reference/source.mdx"),
+        );
+        expect(generated).toBe(`${selected}\nSelected source API`);
+        const files = yield* git("-C", destination, "ls-files");
+        expect(files).toContain("apps/docs/api/reference/source.mdx");
+        const config = yield* fs.readFileString(
+          join(destination, "apps/docs/docs.json"),
+        );
+        expect(config).toContain("api/reference/source");
+        const sourceStatus = yield* git("status", "--porcelain", "--ignored");
+        expect(sourceStatus).toBe("");
+        const originalConfig = yield* fs.readFileString(
+          join(source, "apps/docs/docs.json"),
+        );
+        expect(originalConfig).toBe('{"navigation":{"groups":[]}}\n');
+        yield* git(
+          "-C",
+          destination,
+          "commit",
+          "-m",
+          "Deploy generated fixture docs",
+        );
+        const second = yield* prepare(selected);
+        assert.strictEqual(second.exitCode, 0, second.stderr);
+        const status = yield* git("-C", destination, "status", "--porcelain");
+        expect(status).toBe("");
+      }),
+  );
+
+  it.effect(
+    "leaves the destination untouched when API validation fails after writing generated files",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { join } = yield* Path.Path;
+        const { destination, git, write, expectRejected, addGenerator } =
+          yield* fixture;
+        yield* addGenerator;
+        yield* write("packages/core/src/Api.ts", "invalid");
+        yield* git("add", ".");
+        yield* git("commit", "-m", "Invalidate fixture API");
+        yield* git("update-ref", "refs/remotes/origin/main", "HEAD");
+        const before = yield* git("-C", destination, "write-tree");
+        const invalid = yield* git("rev-parse", "HEAD");
+        yield* expectRejected(invalid);
+        const after = yield* git("-C", destination, "write-tree");
+        expect(after).toBe(before);
+        const status = yield* git(
+          "-C",
+          destination,
+          "status",
+          "--porcelain",
+          "--ignored",
+        );
+        expect(status).toBe("");
+        const oldDocs = yield* fs.readFileString(
+          join(destination, "apps/docs/old.mdx"),
+        );
+        expect(oldDocs).toBe("Old docs");
+        const sourceStatus = yield* git("status", "--porcelain", "--ignored");
+        expect(sourceStatus).toBe("");
+      }),
+  );
+
+  it.effect(
+    "rejects mismatched HEAD and staged or unstaged source changes before publication",
+    () =>
+      Effect.gen(function* () {
+        const { destination, git, write, expectRejected, addGenerator } =
+          yield* fixture;
+        const selected = yield* addGenerator;
+        yield* git("commit", "--allow-empty", "-m", "Advance source HEAD");
+        yield* git("update-ref", "refs/remotes/origin/main", "HEAD");
+        yield* expectRejected(selected);
+        yield* git("checkout", "--detach", selected);
+        yield* write("packages/core/src/Api.ts", "Uncommitted API");
+        yield* expectRejected(selected);
+        yield* git("add", ".");
+        yield* expectRejected(selected);
+        const status = yield* git(
+          "-C",
+          destination,
+          "status",
+          "--porcelain",
+          "--ignored",
+        );
         expect(status).toBe("");
       }),
   );
