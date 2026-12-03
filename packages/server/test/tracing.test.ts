@@ -33,10 +33,10 @@ import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import { vi } from "vitest";
 
-class OperationFailure extends Schema.TaggedError<
-  OperationFailure,
-  { readonly brand: unique symbol }
->()("OperationFailure", { reason: Schema.String }) {}
+class OperationFailure extends Schema.TaggedError<OperationFailure>()(
+  "OperationFailure",
+  { reason: Schema.String },
+) {}
 
 const queryRef = Ref.make(
   "operations",

@@ -13,6 +13,7 @@ import type { Value } from "convex/values";
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Record from "effect/Record";
 import type * as Order from "effect/Order";
@@ -203,14 +204,29 @@ interface InsertOptions<Query extends Ref.AnyPublicPaginatedQuery> {
   item: PaginatedQueryItem<Query>;
 }
 
-class QueryArgsEncodingError extends Schema.TaggedError<
-  QueryArgsEncodingError,
-  { readonly brand: unique symbol }
->()("QueryArgsEncodingError", {
-  queryName: Schema.String,
-  args: Schema.Unknown,
-  cause: Schema.Defect(),
-}) {}
+const QueryArgsEncodingErrorTypeId =
+  "~@confect/react/OptimisticLocalStore/QueryArgsEncodingError";
+
+class QueryArgsEncodingError extends Schema.TaggedError<QueryArgsEncodingError>()(
+  "QueryArgsEncodingError",
+  {
+    queryName: Schema.String,
+    args: Schema.Unknown,
+    cause: Schema.Defect(),
+  },
+) {
+  /**
+   * Marks this value as a query argument encoding error for runtime guards.
+   */
+  readonly [QueryArgsEncodingErrorTypeId] = QueryArgsEncodingErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `QueryArgsEncodingError`.
+   */
+  static is(u: unknown): u is QueryArgsEncodingError {
+    return Predicate.hasProperty(u, QueryArgsEncodingErrorTypeId);
+  }
+}
 
 const Json = Schema.fromJsonString(Schema.Unknown);
 

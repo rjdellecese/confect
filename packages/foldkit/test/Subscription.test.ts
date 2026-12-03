@@ -218,10 +218,7 @@ layer(TestClient.layer, { buildPerTest: true })("Subscription", (it) => {
 
 const Note = Schema.Struct({ text: Schema.String });
 
-class PageDenied extends Schema.TaggedError<
-  PageDenied,
-  { readonly brand: unique symbol }
->()("PageDenied", {
+class PageDenied extends Schema.TaggedError<PageDenied>()("PageDenied", {
   reason: Schema.String,
 }) {}
 

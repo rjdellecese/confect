@@ -4,6 +4,7 @@ import { pipe } from "effect/Function";
 import * as Effect from "effect/Effect";
 import * as Function from "effect/Function";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import type { ReadonlyRecord } from "effect/Record";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as DataModel from "./DataModel";
@@ -132,6 +133,9 @@ export const encode = Function.dual<
     ),
 );
 
+const DocumentDecodeErrorTypeId =
+  "~@confect/server/Document/DocumentDecodeError";
+
 /**
  * Typed failure from reading a stored document that its table's `Doc` codec
  * cannot decode. It identifies the table and document ID and carries the schema
@@ -139,29 +143,50 @@ export const encode = Function.dual<
  *
  * @category Errors
  */
-export class DocumentDecodeError extends Schema.TaggedError<
-  DocumentDecodeError,
-  { readonly brand: unique symbol }
->()("DocumentDecodeError", {
+export class DocumentDecodeError extends Schema.TaggedError<DocumentDecodeError>()(
+  "DocumentDecodeError",
+  {
+    /**
+     * Name of the table whose document codec rejected the stored value.
+     *
+     * @category Getters
+     */
+    tableName: Schema.String,
+    /**
+     * `_id` copied from the stored document.
+     *
+     * @category Getters
+     */
+    id: Schema.String,
+    /**
+     * Diagnostic message from the underlying schema error.
+     *
+     * @category Getters
+     */
+    parseError: Schema.String,
+  },
+) {
   /**
-   * Name of the table whose document codec rejected the stored value.
+   * Marks this value as a document decoding error for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  tableName: Schema.String,
+  readonly [DocumentDecodeErrorTypeId] = DocumentDecodeErrorTypeId;
+
   /**
-   * `_id` copied from the stored document.
+   * Returns `true` when the value is a `DocumentDecodeError`.
    *
-   * @category Getters
-   */
-  id: Schema.String,
-  /**
-   * Diagnostic message from the underlying schema error.
+   * **When to use**
    *
-   * @category Getters
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
    */
-  parseError: Schema.String,
-}) {
+  static is(u: unknown): u is DocumentDecodeError {
+    return Predicate.hasProperty(u, DocumentDecodeErrorTypeId);
+  }
+
   /**
    * Returns the table, document ID, and decoding diagnostic in one message.
    *
@@ -176,6 +201,9 @@ export class DocumentDecodeError extends Schema.TaggedError<
   }
 }
 
+const DocumentEncodeErrorTypeId =
+  "~@confect/server/Document/DocumentEncodeError";
+
 /**
  * Typed failure declared by writes when decoded user fields cannot be encoded
  * by the table's `Fields` codec. `parseError` contains the schema diagnostic as
@@ -189,29 +217,50 @@ export class DocumentDecodeError extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class DocumentEncodeError extends Schema.TaggedError<
-  DocumentEncodeError,
-  { readonly brand: unique symbol }
->()("DocumentEncodeError", {
+export class DocumentEncodeError extends Schema.TaggedError<DocumentEncodeError>()(
+  "DocumentEncodeError",
+  {
+    /**
+     * Name of the table whose field codec rejected the decoded input.
+     *
+     * @category Getters
+     */
+    tableName: Schema.String,
+    /**
+     * `_id` copied from the input; required when constructing this error.
+     *
+     * @category Getters
+     */
+    id: Schema.String,
+    /**
+     * Diagnostic message from the underlying schema error.
+     *
+     * @category Getters
+     */
+    parseError: Schema.String,
+  },
+) {
   /**
-   * Name of the table whose field codec rejected the decoded input.
+   * Marks this value as a document encoding error for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  tableName: Schema.String,
+  readonly [DocumentEncodeErrorTypeId] = DocumentEncodeErrorTypeId;
+
   /**
-   * `_id` copied from the input; required when constructing this error.
+   * Returns `true` when the value is a `DocumentEncodeError`.
    *
-   * @category Getters
-   */
-  id: Schema.String,
-  /**
-   * Diagnostic message from the underlying schema error.
+   * **When to use**
    *
-   * @category Getters
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
    */
-  parseError: Schema.String,
-}) {
+  static is(u: unknown): u is DocumentEncodeError {
+    return Predicate.hasProperty(u, DocumentEncodeErrorTypeId);
+  }
+
   /**
    * Returns the table, input ID, and encoding diagnostic in one message.
    *

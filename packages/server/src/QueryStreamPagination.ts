@@ -4,6 +4,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import type * as QueryStreamKey from "./QueryStreamKey";
 import * as QueryStreamKeyValues from "./QueryStreamKeyValues";
 
@@ -16,6 +17,9 @@ const PageSize = Schema.Natural.pipe(
 );
 type PageSize = typeof PageSize.Type;
 
+const InvalidPageSizeErrorTypeId =
+  "~@confect/server/QueryStreamPagination/InvalidPageSizeError";
+
 /**
  * Defect from `QueryStream.paginate` when `numItems` is not a nonnegative
  * integer. The payload records the rejected number.
@@ -24,17 +28,38 @@ type PageSize = typeof PageSize.Type;
  *
  * @experimental
  */
-export class InvalidPageSizeError extends Schema.TaggedError<
-  InvalidPageSizeError,
-  { readonly brand: unique symbol }
->()("InvalidPageSizeError", {
+export class InvalidPageSizeError extends Schema.TaggedError<InvalidPageSizeError>()(
+  "InvalidPageSizeError",
+  {
+    /**
+     * Page size rejected by `QueryStream.paginate`.
+     *
+     * @category Getters
+     */
+    numItems: NumberValue,
+  },
+) {
   /**
-   * Page size rejected by `QueryStream.paginate`.
+   * Marks this value as an invalid page size error for runtime guards.
    *
-   * @category Getters
+   * @category Type IDs
    */
-  numItems: NumberValue,
-}) {
+  readonly [InvalidPageSizeErrorTypeId] = InvalidPageSizeErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidPageSizeError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is InvalidPageSizeError {
+    return Predicate.hasProperty(u, InvalidPageSizeErrorTypeId);
+  }
+
   /**
    * Returns a message identifying the rejected page size and the integer
    * requirement.
@@ -46,6 +71,9 @@ export class InvalidPageSizeError extends Schema.TaggedError<
   }
 }
 
+const EmptyInitialPageErrorTypeId =
+  "~@confect/server/QueryStreamPagination/EmptyInitialPageError";
+
 /**
  * Defect from `QueryStream.paginate` when `numItems` is zero and `cursor` is
  * null. The first page needs a positive size to establish a boundary; a resumed
@@ -55,10 +83,31 @@ export class InvalidPageSizeError extends Schema.TaggedError<
  *
  * @experimental
  */
-export class EmptyInitialPageError extends Schema.TaggedError<
-  EmptyInitialPageError,
-  { readonly brand: unique symbol }
->()("EmptyInitialPageError", {}) {
+export class EmptyInitialPageError extends Schema.TaggedError<EmptyInitialPageError>()(
+  "EmptyInitialPageError",
+  {},
+) {
+  /**
+   * Marks this value as an empty initial page error for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [EmptyInitialPageErrorTypeId] = EmptyInitialPageErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `EmptyInitialPageError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is EmptyInitialPageError {
+    return Predicate.hasProperty(u, EmptyInitialPageErrorTypeId);
+  }
+
   /**
    * Returns a message explaining why the first page cannot have size zero.
    *
@@ -285,17 +334,32 @@ export type Outcome<Doc> = Data.TaggedEnum<{
   SplitRecommended: Split<Doc>;
 }>;
 
+const UnsafePageBoundaryErrorTypeId =
+  "~@confect/server/QueryStreamPagination/UnsafePageBoundaryError";
+
 /**
  * @experimental
  *
  * @internal
  */
-export class UnsafePageBoundaryError extends Schema.TaggedError<
-  UnsafePageBoundaryError,
-  { readonly brand: unique symbol }
->()("UnsafePageBoundaryError", {
-  reason: Schema.Literals(["NoProgress", "NoInteriorSplit"]),
-}) {
+export class UnsafePageBoundaryError extends Schema.TaggedError<UnsafePageBoundaryError>()(
+  "UnsafePageBoundaryError",
+  {
+    reason: Schema.Literals(["NoProgress", "NoInteriorSplit"]),
+  },
+) {
+  /**
+   * Marks this value as an unsafe page boundary error for runtime guards.
+   */
+  readonly [UnsafePageBoundaryErrorTypeId] = UnsafePageBoundaryErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `UnsafePageBoundaryError`.
+   */
+  static is(u: unknown): u is UnsafePageBoundaryError {
+    return Predicate.hasProperty(u, UnsafePageBoundaryErrorTypeId);
+  }
+
   override get message(): string {
     return Match.value(this.reason).pipe(
       Match.literalsExhaustive({

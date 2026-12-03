@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
 import * as Schema from "effect/Schema";
@@ -38,10 +39,9 @@ vi.mock("esbuild", (importOriginal) =>
   })),
 );
 
-class RebuildError extends Schema.TaggedError<
-  RebuildError,
-  { readonly brand: unique symbol }
->()("RebuildError", { cause: Schema.Defect() }) {}
+class RebuildError extends Schema.TaggedError<RebuildError>()("RebuildError", {
+  cause: Schema.Defect(),
+}) {}
 
 const makeWatchProject = Effect.fnUntraced(function* (
   files: ReadonlyArray<string> = [
@@ -1693,4 +1693,25 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       { timeout: 15_000 },
     );
   },
+);
+
+it.effect(
+  "recognizes OperationError by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/cli/Watcher"),
+      );
+      yield* RuntimeMarker.verify({
+        original: Watcher.OperationError,
+        copy: copy.OperationError,
+        typeId: "~@confect/cli/Watcher/OperationError",
+        fields: { operation: "watch", cause: "boom" },
+        wire: {
+          _tag: "WatcherOperationError",
+          operation: "watch",
+          cause: "boom",
+        },
+      });
+    }),
 );

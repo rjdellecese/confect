@@ -14,15 +14,15 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
-class BackendNotReadyError extends Schema.TaggedError<
-  BackendNotReadyError,
-  { readonly brand: unique symbol }
->()("BackendNotReadyError", { message: Schema.String }) {}
+class BackendNotReadyError extends Schema.TaggedError<BackendNotReadyError>()(
+  "BackendNotReadyError",
+  { message: Schema.String },
+) {}
 
-class BackendVersionLookupError extends Schema.TaggedError<
-  BackendVersionLookupError,
-  { readonly brand: unique symbol }
->()("BackendVersionLookupError", { message: Schema.String }) {}
+class BackendVersionLookupError extends Schema.TaggedError<BackendVersionLookupError>()(
+  "BackendVersionLookupError",
+  { message: Schema.String },
+) {}
 
 export class LocalBackend extends Context.Service<
   LocalBackend,

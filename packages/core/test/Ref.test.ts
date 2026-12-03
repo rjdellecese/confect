@@ -163,19 +163,16 @@ describe("make", () => {
 });
 
 describe("runWithCodec", () => {
-  class NotFound extends Schema.TaggedError<
-    NotFound,
-    { readonly brand: unique symbol }
-  >()("NotFound", {
+  class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
     id: Schema.String,
   }) {}
 
-  class TransportFailure extends Schema.TaggedError<
-    TransportFailure,
-    { readonly brand: unique symbol }
-  >()("TransportFailure", {
-    cause: Schema.Unknown,
-  }) {}
+  class TransportFailure extends Schema.TaggedError<TransportFailure>()(
+    "TransportFailure",
+    {
+      cause: Schema.Unknown,
+    },
+  ) {}
 
   const ref = Ref.make(
     "notes",
@@ -507,10 +504,7 @@ describe("Error type extraction", () => {
   });
 
   test("error schema extracts the error type", () => {
-    class NotFound extends Schema.TaggedError<
-      NotFound,
-      { readonly brand: unique symbol }
-    >()("NotFound", {
+    class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
       id: Schema.String,
     }) {}
 
@@ -525,16 +519,10 @@ describe("Error type extraction", () => {
   });
 
   test("union error schema extracts the union type", () => {
-    class NotFound extends Schema.TaggedError<
-      NotFound,
-      { readonly brand: unique symbol }
-    >()("NotFound", {
+    class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
       id: Schema.String,
     }) {}
-    class Forbidden extends Schema.TaggedError<
-      Forbidden,
-      { readonly brand: unique symbol }
-    >()("Forbidden", {
+    class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", {
       reason: Schema.String,
     }) {}
 
@@ -569,10 +557,7 @@ describe("isConvexError", () => {
 describe("decodeError", () => {
   it.effect("decodes error data using the error schema", () =>
     Effect.gen(function* () {
-      class NotFound extends Schema.TaggedError<
-        NotFound,
-        { readonly brand: unique symbol }
-      >()("NotFound", {
+      class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
         id: Schema.String,
       }) {}
 
@@ -613,10 +598,7 @@ describe("decodeError", () => {
 });
 
 describe("decodeErrorOption", () => {
-  class NotFound extends Schema.TaggedError<
-    NotFound,
-    { readonly brand: unique symbol }
-  >()("NotFound", {
+  class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
     id: Schema.String,
   }) {}
 
@@ -668,10 +650,7 @@ describe("decodeErrorOption", () => {
 });
 
 describe("decodeErrorOrElse", () => {
-  class NotFound extends Schema.TaggedError<
-    NotFound,
-    { readonly brand: unique symbol }
-  >()("NotFound", {
+  class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
     id: Schema.String,
   }) {}
 
@@ -720,10 +699,7 @@ describe("decodeErrorOrElse", () => {
 
 describe("hasErrorSchema", () => {
   test("returns true for Confect ref with an error schema", () => {
-    class NotFound extends Schema.TaggedError<
-      NotFound,
-      { readonly brand: unique symbol }
-    >()("NotFound", {
+    class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
       id: Schema.String,
     }) {}
 
@@ -977,10 +953,10 @@ describe("paginated queries", () => {
     });
 
     test("is satisfied by a paginated query ref with an error schema", () => {
-      class PaginationFailed extends Schema.TaggedError<
-        PaginationFailed,
-        { readonly brand: unique symbol }
-      >()("PaginationFailed", {}) {}
+      class PaginationFailed extends Schema.TaggedError<PaginationFailed>()(
+        "PaginationFailed",
+        {},
+      ) {}
 
       const refWithError = Ref.make(
         "notes",
@@ -1074,14 +1050,8 @@ describe("error schema laziness at decode time", () => {
     const specErrorBuilt = MutableRef.make(false);
     const middlewareErrorBuilt = MutableRef.make(false);
 
-    class NotFound extends Schema.TaggedError<
-      NotFound,
-      { readonly brand: unique symbol }
-    >()("NotFound", {}) {}
-    class Blocked extends Schema.TaggedError<
-      Blocked,
-      { readonly brand: unique symbol }
-    >()("Blocked", {}) {}
+    class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {}) {}
+    class Blocked extends Schema.TaggedError<Blocked>()("Blocked", {}) {}
 
     class Gate extends MiddlewareSpec.MiddlewareSpec<Gate>()("LazyDecodeGate", {
       functionTypes: { query: true, mutation: true, action: true },
@@ -1127,10 +1097,7 @@ describe("make with middleware options", () => {
   it("derives middleware specs from ordered attachments without forcing schemas", () => {
     const optionsBuilt = MutableRef.make(false);
     const errorBuilt = MutableRef.make(false);
-    class Blocked extends Schema.TaggedError<
-      Blocked,
-      { readonly brand: unique symbol }
-    >()("Blocked", {}) {}
+    class Blocked extends Schema.TaggedError<Blocked>()("Blocked", {}) {}
     class Policy extends MiddlewareSpec.MiddlewareSpec<Policy>()("Policy", {
       options: () => {
         MutableRef.set(optionsBuilt, true);

@@ -14,10 +14,7 @@ import * as Tracer from "effect/Tracer";
 import { vi } from "vitest";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
 
-class MissingValue extends Schema.TaggedError<
-  MissingValue,
-  { readonly brand: unique symbol }
->()("MissingValue", {
+class MissingValue extends Schema.TaggedError<MissingValue>()("MissingValue", {
   caseId: Schema.String,
 }) {}
 

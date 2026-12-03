@@ -1,3 +1,4 @@
+import * as RuntimeMarker from "./RuntimeMarker";
 import { expectTypeOf, it } from "@effect/vitest";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Context from "effect/Context";
@@ -120,10 +121,10 @@ it("infers auth callback dependencies and requires handled errors", () => {
 });
 
 it("distinguishes WebSocketClientError from an independently declared error with the same shape", () => {
-  class OtherError extends Schema.TaggedError<
-    OtherError,
-    { readonly brand: unique symbol }
-  >()("WebSocketClientError", { cause: Schema.Defect() }) {}
+  class OtherError extends Schema.TaggedError<OtherError>()(
+    "WebSocketClientError",
+    { cause: Schema.Defect() },
+  ) {}
   const fields = { cause: new Error("connection closed") };
   expectTypeOf(WebSocketClient.WebSocketClientError).toBeConstructibleWith(
     fields,
@@ -133,3 +134,23 @@ it("distinguishes WebSocketClientError from an independently declared error with
   ).toEqualTypeOf<WebSocketClient.WebSocketClientError>();
   expectTypeOf<OtherError>().not.toExtend<WebSocketClient.WebSocketClientError>();
 });
+
+it.effect(
+  "recognizes WebSocketClientError by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/js/WebSocketClient"),
+      );
+      yield* RuntimeMarker.verify({
+        original: WebSocketClient.WebSocketClientError,
+        copy: copy.WebSocketClientError,
+        typeId: "~@confect/js/WebSocketClient/WebSocketClientError",
+        fields: { cause: new Error("connection closed") },
+        wire: {
+          _tag: "WebSocketClientError",
+          cause: { name: "Error", message: "connection closed" },
+        },
+      });
+    }),
+);

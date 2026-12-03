@@ -3,10 +3,14 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as String from "effect/String";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+
+const AiGatewayDisabledTypeId =
+  "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled";
 
 /**
  * Tagged error indicating that the team's plan or settings disable the Convex
@@ -15,10 +19,31 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
  *
  * @category Errors
  */
-export class AiGatewayDisabled extends Schema.TaggedError<
-  AiGatewayDisabled,
-  { readonly brand: unique symbol }
->()("AiGatewayDisabled", {}) {
+export class AiGatewayDisabled extends Schema.TaggedError<AiGatewayDisabled>()(
+  "AiGatewayDisabled",
+  {},
+) {
+  /**
+   * Marks this value as a disabled AI gateway error for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [AiGatewayDisabledTypeId] = AiGatewayDisabledTypeId;
+
+  /**
+   * Returns `true` when the value is an `AiGatewayDisabled`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is AiGatewayDisabled {
+    return Predicate.hasProperty(u, AiGatewayDisabledTypeId);
+  }
+
   /**
    * Returns guidance for restoring the team's gateway access.
    *
@@ -29,6 +54,9 @@ export class AiGatewayDisabled extends Schema.TaggedError<
   }
 }
 
+const AiGatewayUnavailableTypeId =
+  "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable";
+
 /**
  * Tagged error indicating that the deployment cannot use the Convex AI gateway.
  * For local development, log in, link the deployment to a project, and update
@@ -37,10 +65,31 @@ export class AiGatewayDisabled extends Schema.TaggedError<
  *
  * @category Errors
  */
-export class AiGatewayUnavailable extends Schema.TaggedError<
-  AiGatewayUnavailable,
-  { readonly brand: unique symbol }
->()("AiGatewayUnavailable", {}) {
+export class AiGatewayUnavailable extends Schema.TaggedError<AiGatewayUnavailable>()(
+  "AiGatewayUnavailable",
+  {},
+) {
+  /**
+   * Marks this value as an unavailable AI gateway error for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [AiGatewayUnavailableTypeId] = AiGatewayUnavailableTypeId;
+
+  /**
+   * Returns `true` when the value is an `AiGatewayUnavailable`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is AiGatewayUnavailable {
+    return Predicate.hasProperty(u, AiGatewayUnavailableTypeId);
+  }
+
   /**
    * Returns the local deployment requirements and an alternative for
    * unsupported deployments.

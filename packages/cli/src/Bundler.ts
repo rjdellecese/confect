@@ -20,6 +20,7 @@ import * as Ref from "effect/Ref";
 import * as Record from "effect/Record";
 import * as Scope from "effect/Scope";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as String from "effect/String";
 import * as esbuild from "esbuild";
 import { BundlerError } from "./BuildError";
@@ -218,18 +219,32 @@ interface BatchCompilation {
   readonly cwd: string;
 }
 
-class BatchIncompatible extends Schema.TaggedError<
-  BatchIncompatible,
-  { readonly brand: unique symbol }
->()("BatchIncompatible", {
-  reason: Schema.Literals([
-    "RuntimeConditions",
-    "UnsupportedEntries",
-    "MixedTsconfigs",
-    "UnattributedWarnings",
-  ]),
-  message: Schema.String,
-}) {}
+const BatchIncompatibleTypeId = "~@confect/cli/Bundler/BatchIncompatible";
+
+class BatchIncompatible extends Schema.TaggedError<BatchIncompatible>()(
+  "BatchIncompatible",
+  {
+    reason: Schema.Literals([
+      "RuntimeConditions",
+      "UnsupportedEntries",
+      "MixedTsconfigs",
+      "UnattributedWarnings",
+    ]),
+    message: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an incompatible batch error for runtime guards.
+   */
+  readonly [BatchIncompatibleTypeId] = BatchIncompatibleTypeId;
+
+  /**
+   * Returns `true` when the value is a `BatchIncompatible`.
+   */
+  static is(u: unknown): u is BatchIncompatible {
+    return Predicate.hasProperty(u, BatchIncompatibleTypeId);
+  }
+}
 
 class Batch extends Context.Service<
   Batch,

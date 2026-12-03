@@ -12,10 +12,7 @@ import { vi } from "vitest";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
 import refs from "confect-local-backend/refs";
 
-class MissingValue extends Schema.TaggedError<
-  MissingValue,
-  { readonly brand: unique symbol }
->()("MissingValue", {
+class MissingValue extends Schema.TaggedError<MissingValue>()("MissingValue", {
   caseId: Schema.String,
 }) {}
 

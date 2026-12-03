@@ -29,17 +29,17 @@ const PackProblem = Schema.Struct({
   reason: Schema.String,
 });
 
-export class InvalidPackContents extends Schema.TaggedError<
-  InvalidPackContents,
-  { readonly brand: unique symbol }
->()("InvalidPackContents", {
-  packages: Schema.Array(
-    Schema.Struct({
-      directory: Schema.String,
-      problems: Schema.Array(PackProblem),
-    }),
-  ),
-}) {
+export class InvalidPackContents extends Schema.TaggedError<InvalidPackContents>()(
+  "InvalidPackContents",
+  {
+    packages: Schema.Array(
+      Schema.Struct({
+        directory: Schema.String,
+        problems: Schema.Array(PackProblem),
+      }),
+    ),
+  },
+) {
   override get message() {
     return (
       Array.join(
@@ -61,23 +61,23 @@ export class InvalidPackContents extends Schema.TaggedError<
   }
 }
 
-export class NpmPackError extends Schema.TaggedError<
-  NpmPackError,
-  { readonly brand: unique symbol }
->()("NpmPackError", {
-  directory: Schema.String,
-  exitCode: Schema.Finite,
-  stderr: Schema.String,
-}) {
+export class NpmPackError extends Schema.TaggedError<NpmPackError>()(
+  "NpmPackError",
+  {
+    directory: Schema.String,
+    exitCode: Schema.Finite,
+    stderr: Schema.String,
+  },
+) {
   override get message() {
     return `npm pack failed for ${this.directory} (exit ${this.exitCode}): ${Str.trim(this.stderr)}`;
   }
 }
 
-export class InvalidPackOutput extends Schema.TaggedError<
-  InvalidPackOutput,
-  { readonly brand: unique symbol }
->()("InvalidPackOutput", { directory: Schema.String, cause: Schema.Unknown }) {
+export class InvalidPackOutput extends Schema.TaggedError<InvalidPackOutput>()(
+  "InvalidPackOutput",
+  { directory: Schema.String, cause: Schema.Unknown },
+) {
   override get message() {
     return `Invalid npm pack JSON for ${this.directory}`;
   }
