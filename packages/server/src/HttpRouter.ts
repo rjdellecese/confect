@@ -25,6 +25,8 @@ import type * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import type * as HttpServerResponse from "effect/http/HttpServerResponse";
+import type * as Types from "effect/Types";
 import type * as ActionRunner from "./ActionRunner";
 import type * as Auth from "./Auth";
 import * as DatabaseSchema from "./DatabaseSchema";
@@ -196,7 +198,12 @@ const componentMount = HttpRouter.middleware(
     Effect.orDie,
     Effect.map((siteUrl) => {
       const prefix = Str.replace(/\/$/, "")(siteUrl.pathname);
-      return (handler) =>
+      return (
+        handler: Effect.Effect<
+          HttpServerResponse.HttpServerResponse,
+          Types.unhandled
+        >,
+      ) =>
         Effect.updateService(
           handler,
           HttpServerRequest.HttpServerRequest,
