@@ -357,12 +357,14 @@ test("renders public functions, overloads, classes, types, and inferred service 
   expect(functions).toContain("publicQuery");
   expect(functions).toContain("**Call Signature**");
   expect(functions).toMatch(
-    /Declares a read-only query that clients can call or subscribe to in the\s+Convex runtime\./,
+    /Declares a public read-only query in the Convex runtime\. Application clients\s+can call or subscribe to queries exposed by the application\./,
   );
   expect(pages.get("api/reference/core/PaginationError.mdx")).toContain(
     '<span id="api-invalidcursor"></span>',
   );
-  expect(pages.has("api/reference/core/GenericId.mdx")).toBe(false);
+  expect(pages.get("api/reference/core/GenericId.mdx")).toMatch(
+    /Table ID types and schemas for hand-authored component contracts\. Use the\s+generated `Id` from `confect\/_generated\/id` for your project's own tables\./,
+  );
   expect(pages.has("api/reference/core/Refs.mdx")).toBe(false);
   expect(pages.get("api/reference/server/ActionRunner.mdx")).toContain(
     "Runs a generated action with decoded arguments",
@@ -371,7 +373,7 @@ test("renders public functions, overloads, classes, types, and inferred service 
     /Declared errors and\s+`SchemaError` are typed failures; unexpected Convex failures are\s+defects\./,
   );
   expect(pages.get("api/reference/server/DatabaseReader.mdx")).toMatch(
-    /Selects a bound application or system table for lookups and queries without\s+reading any documents\./,
+    /Selects a table in this database's scope for lookups and queries without\s+reading any documents\./,
   );
   expect(pages.get("api/reference/server/DatabaseReader.mdx")).toMatch(
     /Narrow the handle by `tableName` before using a\s+table-specific index/,

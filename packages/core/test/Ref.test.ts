@@ -8,12 +8,19 @@ import type {
   RegisteredQuery,
 } from "convex/server";
 import { ConvexError } from "convex/values";
-import { getFunctionName } from "convex/server";
+import { getFunctionName, makeFunctionReference } from "convex/server";
 import * as Effect from "effect/Effect";
 import * as MutableRef from "effect/MutableRef";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { describe, expect, expectTypeOf, it, test } from "@effect/vitest";
+import {
+  assert,
+  describe,
+  expect,
+  expectTypeOf,
+  it,
+  test,
+} from "@effect/vitest";
 import { vi } from "vitest";
 
 import * as FunctionSpec from "@confect/core/FunctionSpec";
@@ -22,6 +29,53 @@ import * as PaginationOptions from "@confect/core/PaginationOptions";
 import * as PaginationResult from "@confect/core/PaginationResult";
 import * as Ref from "@confect/core/Ref";
 import type * as RuntimeAndFunctionType from "@confect/core/RuntimeAndFunctionType";
+
+describe("isRef", () => {
+  const confect = Ref.make(
+    "notes",
+    FunctionSpec.publicQuery({ name: "list", returns: () => Schema.String }),
+  );
+  const convex = Ref.fromFunctionReference(
+    makeFunctionReference<"query">("notes:list"),
+  );
+  const convexFromSpec = Ref.make(
+    "notes",
+    FunctionSpec.convexPublicQuery<
+      RegisteredQuery<"public", Record<never, never>, string>
+    >()("list"),
+  );
+
+  test("recognizes both provenances and narrows unknown values", () => {
+    expect(Ref.isRef(confect)).toBe(true);
+    expect(Ref.isRef(convex)).toBe(true);
+    expect(Ref.isRef(convexFromSpec)).toBe(true);
+    expect(confect[Ref.TypeId]).toBe(Ref.TypeId);
+    expect(convex[Ref.TypeId]).toBe(Ref.TypeId);
+    expect(convexFromSpec[Ref.TypeId]).toBe(Ref.TypeId);
+    const value: unknown = confect;
+    assert(Ref.isRef(value));
+    expectTypeOf(value).toEqualTypeOf<Ref.Any>();
+    expect(value.convexFunctionName).toBe("notes:list");
+  });
+
+  test("rejects non-references and namespaces with reference-like keys", () => {
+    for (const value of [
+      null,
+      undefined,
+      "notes:list",
+      {},
+      { convexFunctionName: "notes:list" },
+      { _tag: "Confect", convexFunctionName: "notes:list" },
+      { _tag: "Convex", convexFunctionName: "notes:list" },
+      { _tag: "Unknown", convexFunctionName: "notes:list" },
+      { _tag: "Convex", convexFunctionName: 1 },
+      { _tag: "Confect" },
+      { convexFunctionName: confect, _tag: convex },
+    ]) {
+      expect(Ref.isRef(value)).toBe(false);
+    }
+  });
+});
 
 describe("make", () => {
   it("preserves the spec's runtime, function type, and visibility", () => {

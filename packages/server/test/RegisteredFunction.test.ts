@@ -3,6 +3,10 @@ import { UnsupportedSchemaTypeError } from "@confect/core/SchemaToValidator";
 import { ConvexError, v } from "convex/values";
 import type * as Handler from "@confect/server/Handler";
 import * as RegisteredFunction from "@confect/server/RegisteredFunction";
+import * as DatabaseSchema from "@confect/server/DatabaseSchema";
+import type { Auth } from "@confect/server/Auth";
+import * as IdScope from "@confect/core/IdScope";
+import type { GenericActionCtx } from "convex/server";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
@@ -17,7 +21,31 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { vi } from "vitest";
 import type databaseSchema from "./mock-backend/fixtures/confect/_generated/schema";
 
+const appActionLayer = (ctx: GenericActionCtx<Record<never, never>>) =>
+  RegisteredFunction.actionLayer(ctx);
+
 describe("actionLayer", () => {
+  it("provides application services when no target is specified", () => {
+    expectTypeOf<Auth>().toExtend<
+      Layer.Success<ReturnType<typeof appActionLayer>>
+    >();
+  });
+
+  it("rejects the app scope for a component before providing services", () => {
+    const ctx = {} as GenericActionCtx<Record<never, never>>;
+    const target = { kind: "component", scope: IdScope.app } as const;
+    expect(() => RegisteredFunction.actionLayer(ctx, target)).toThrow(
+      DatabaseSchema.InvalidDatabaseTargetError,
+    );
+    type Component = DatabaseSchema.DatabaseSchema<
+      Record<never, never>,
+      DatabaseSchema.ComponentTarget<IdScope.Component<"test">>
+    >;
+    expectTypeOf<[typeof ctx]>().not.toExtend<
+      Parameters<typeof RegisteredFunction.actionLayer<Component>>
+    >();
+  });
+
   it("provides the complete schema-typed action service set", () => {
     expectTypeOf<
       ReturnType<typeof RegisteredFunction.actionLayer<typeof databaseSchema>>

@@ -2,6 +2,7 @@ import * as Predicate from "effect/Predicate";
 import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import type * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
@@ -180,17 +181,17 @@ const AppDefinitionAnalysis = Schema.Struct({
 
 const ComponentConfigPluginData = Schema.Struct({ specifier: Schema.String });
 
-interface RootAppDefinition {
-  readonly _isRoot: true;
+interface AppDefinition {
+  readonly _isRoot: boolean;
   // oxlint-disable-next-line quality/no-unknown-returns -- A project's convex.config.ts is loaded from disk; only decoding its export can establish which components the CLI should generate.
   export(): unknown;
 }
 
-const isRootAppDefinition = (app: unknown): app is RootAppDefinition =>
+const isAppDefinition = (app: unknown, isRoot: boolean): app is AppDefinition =>
   typeof app === "object" &&
   app !== null &&
   "_isRoot" in app &&
-  app._isRoot === true &&
+  app._isRoot === isRoot &&
   "export" in app &&
   typeof app.export === "function";
 
@@ -219,6 +220,7 @@ export const discoverInstalledComponents = Effect.fn(
 )(function* (
   convexConfigPath: string,
   displayPath: string,
+  kind: "app" | "component" = "app",
 ): Effect.fn.Return<
   ReadonlyArray<InstalledComponent>,
   BuildError | InvalidConvexConfigError,
@@ -234,11 +236,19 @@ export const discoverInstalledComponents = Effect.fn(
     ? module.default
     : undefined;
 
-  if (!isRootAppDefinition(app)) {
+  const definition = Match.value(kind).pipe(
+    Match.when("app", () => ({ isRoot: true, constructor: "defineApp" })),
+    Match.when("component", () => ({
+      isRoot: false,
+      constructor: "defineComponent",
+    })),
+    Match.exhaustive,
+  );
+
+  if (!isAppDefinition(app, definition.isRoot)) {
     return yield* InvalidConvexConfigError.make({
       configPath: displayPath,
-      reason:
-        "it must default-export the app definition created by `defineApp()`.",
+      reason: `it must default-export the ${kind} definition created by \`${definition.constructor}()\`.`,
     });
   }
 

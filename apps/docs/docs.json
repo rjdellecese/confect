@@ -119,8 +119,11 @@
                 "group": "@confect/core",
                 "pages": [
                   "api/reference/core/index",
+                  "api/reference/core/Component",
                   "api/reference/core/FunctionSpec",
+                  "api/reference/core/GenericId",
                   "api/reference/core/GroupSpec",
+                  "api/reference/core/IdScope",
                   "api/reference/core/MiddlewareSpec",
                   "api/reference/core/PaginationError",
                   "api/reference/core/PaginationResult",

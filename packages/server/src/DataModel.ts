@@ -1,6 +1,7 @@
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as Table from "./Table";
 import type * as TableInfo from "./TableInfo";
+import type * as GenericId from "@confect/core/GenericId";
 
 /**
  * @internal
@@ -113,3 +114,17 @@ export type DocumentWithName<
   DataModel_ extends AnyWithProps,
   TableName extends TableNames<DataModel_>,
 > = TableInfo.Document<TableInfoWithName<DataModel_, TableName>>;
+
+/**
+ * Types IDs returned by database operations and vector searches. Use the
+ * generated `Id<TableName>` type from `confect/_generated/id` in handlers.
+ *
+ * @internal
+ */
+export type Id<
+  DataModel_ extends AnyWithProps,
+  TableName extends TableNames<DataModel_>,
+> = GenericId.GenericId<
+  TableName,
+  Table.Scope<TableWithName<DataModel_, TableName>>
+>;

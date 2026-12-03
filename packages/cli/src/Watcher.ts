@@ -822,7 +822,8 @@ const convexConfigStructureWatcher = Effect.fnUntraced(function* (
     fs.watch(convexDirectory),
     Stream.runForEach((event) => {
       if (
-        path.relative(convexDirectory, event.path) !== CONVEX_CONFIG_FILENAME
+        path.resolve(convexDirectory, event.path) !==
+        path.join(convexDirectory, CONVEX_CONFIG_FILENAME)
       ) {
         return Effect.void;
       }

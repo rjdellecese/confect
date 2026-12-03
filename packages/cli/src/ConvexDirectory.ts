@@ -1,3 +1,4 @@
+import * as IdScope from "@confect/core/IdScope";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -8,14 +9,24 @@ import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as ProjectRoot from "./ProjectRoot";
+import type * as DatabaseSchema from "@confect/server/DatabaseSchema";
 
 export class ConvexDirectory extends Context.Service<
   ConvexDirectory,
-  { readonly get: Effect.Effect<string> }
+  {
+    readonly get: Effect.Effect<string>;
+    readonly target?:
+      | DatabaseSchema.AppTarget
+      | DatabaseSchema.ComponentTarget<IdScope.Component<string>>;
+  }
 >()("@confect/cli/ConvexDirectory") {
   static readonly get = Effect.flatMap(
     ConvexDirectory,
     (service) => service.get,
+  );
+  static readonly target = Effect.map(
+    ConvexDirectory,
+    (service) => service.target ?? { kind: "app" as const, scope: IdScope.app },
   );
 }
 
