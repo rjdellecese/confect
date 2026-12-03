@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import * as RuntimeMarker from "./RuntimeMarker";
 import * as QueryStreamIndexPrefix from "@confect/server/QueryStreamIndexPrefix";
 import * as QueryStreamKey from "@confect/server/QueryStreamKey";
 import * as QueryStreamKeyLayout from "@confect/server/QueryStreamKeyLayout";
@@ -108,3 +110,21 @@ describe("QueryStreamIndexPrefix", () => {
     );
   });
 });
+
+it.effect(
+  "recognizes IndexPrefixWidthMismatchError by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/server/QueryStreamIndexPrefix"),
+      );
+      yield* RuntimeMarker.verify({
+        original: QueryStreamIndexPrefix.IndexPrefixWidthMismatchError,
+        copy: copy.IndexPrefixWidthMismatchError,
+        typeId:
+          "~@confect/server/QueryStreamIndexPrefix/IndexPrefixWidthMismatchError",
+        fields: { width: 1, actual: 2 },
+        wire: { _tag: "IndexPrefixWidthMismatchError", width: 1, actual: 2 },
+      });
+    }),
+);

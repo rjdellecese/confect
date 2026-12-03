@@ -15,15 +15,12 @@ class CurrentUser extends Context.Service<
   { readonly name: string }
 >()("@confect/core/test/MiddlewareSpec.test/CurrentUser") {}
 
-class NotSignedIn extends Schema.TaggedError<
-  NotSignedIn,
-  { readonly brand: unique symbol }
->()("NotSignedIn", {}) {}
+class NotSignedIn extends Schema.TaggedError<NotSignedIn>()(
+  "NotSignedIn",
+  {},
+) {}
 
-class NotFound extends Schema.TaggedError<
-  NotFound,
-  { readonly brand: unique symbol }
->()("NotFound", {
+class NotFound extends Schema.TaggedError<NotFound>()("NotFound", {
   id: Schema.String,
 }) {}
 

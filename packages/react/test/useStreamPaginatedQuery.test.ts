@@ -46,10 +46,7 @@ const listWithArgs = Ref.make(
   }),
 );
 
-class Boom extends Schema.TaggedError<
-  Boom,
-  { readonly brand: unique symbol }
->()("Boom", {
+class Boom extends Schema.TaggedError<Boom>()("Boom", {
   reason: Schema.String,
 }) {}
 

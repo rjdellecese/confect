@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 
 export class ProjectRoot extends Context.Service<
   ProjectRoot,
@@ -55,10 +56,25 @@ export const layer = Layer.effect(
   }),
 ).pipe(Layer.provide(NodeFileSystem.layer));
 
-export class ProjectRootNotFoundError extends Schema.TaggedError<
-  ProjectRootNotFoundError,
-  { readonly brand: unique symbol }
->()("ProjectRootNotFoundError", {}) {
+const ProjectRootNotFoundErrorTypeId =
+  "~@confect/cli/ProjectRoot/ProjectRootNotFoundError";
+
+export class ProjectRootNotFoundError extends Schema.TaggedError<ProjectRootNotFoundError>()(
+  "ProjectRootNotFoundError",
+  {},
+) {
+  /**
+   * Marks this value as a missing project root error for runtime guards.
+   */
+  readonly [ProjectRootNotFoundErrorTypeId] = ProjectRootNotFoundErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `ProjectRootNotFoundError`.
+   */
+  static is(u: unknown): u is ProjectRootNotFoundError {
+    return Predicate.hasProperty(u, ProjectRootNotFoundErrorTypeId);
+  }
+
   override get message(): string {
     return "Could not find project root (no 'package.json' found)";
   }

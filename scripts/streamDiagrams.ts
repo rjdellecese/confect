@@ -32,10 +32,10 @@ const COLUMN_WIDTH = 12;
  */
 const CORNER = "╰";
 
-export class StreamDiagramsError extends Schema.TaggedError<
-  StreamDiagramsError,
-  { readonly brand: unique symbol }
->()("StreamDiagramsError", { reason: Schema.String }) {
+export class StreamDiagramsError extends Schema.TaggedError<StreamDiagramsError>()(
+  "StreamDiagramsError",
+  { reason: Schema.String },
+) {
   readonly [Runtime.errorReported] = false;
 
   override get message(): string {

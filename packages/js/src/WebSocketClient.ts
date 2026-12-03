@@ -7,7 +7,11 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
+
+const WebSocketClientErrorTypeId =
+  "~@confect/js/WebSocketClient/WebSocketClientError";
 
 /**
  * A WebSocket request or subscription failure that could not be decoded as one
@@ -22,17 +26,39 @@ import * as Stream from "effect/Stream";
  *
  * @category Errors
  */
-export class WebSocketClientError extends Schema.TaggedError<
-  WebSocketClientError,
-  { readonly brand: unique symbol }
->()("WebSocketClientError", {
+export class WebSocketClientError extends Schema.TaggedError<WebSocketClientError>()(
+  "WebSocketClientError",
+  {
+    /**
+     * The original failure, encoded with Effect's defect schema when
+     * serialized.
+     *
+     * @category Errors
+     */
+    cause: Schema.Defect(),
+  },
+) {
   /**
-   * The original failure, encoded with Effect's defect schema when serialized.
+   * Marks this value as a WebSocket client error for runtime guards.
    *
-   * @category Errors
+   * @category Type IDs
    */
-  cause: Schema.Defect(),
-}) {}
+  readonly [WebSocketClientErrorTypeId] = WebSocketClientErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `WebSocketClientError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/js` or another
+   * realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is WebSocketClientError {
+    return Predicate.hasProperty(u, WebSocketClientErrorTypeId);
+  }
+}
 
 const runQuery = Effect.fn("WebSocketClient.query")(
   <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, E> => effect,

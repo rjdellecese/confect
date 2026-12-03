@@ -87,10 +87,10 @@ export const provenanceProblems = (
     : []),
 ];
 
-export class ConsumerGateFailure extends Schema.TaggedError<
-  ConsumerGateFailure,
-  { readonly brand: unique symbol }
->()("ConsumerGateFailure", { phase: Schema.String, details: Schema.Unknown }) {}
+export class ConsumerGateFailure extends Schema.TaggedError<ConsumerGateFailure>()(
+  "ConsumerGateFailure",
+  { phase: Schema.String, details: Schema.Unknown },
+) {}
 
 export interface GraphProblem {
   readonly _tag:

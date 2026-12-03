@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import * as Array from "effect/Array";
 import * as Result from "effect/Result";
 import type * as QueryStreamKey from "./QueryStreamKey";
@@ -30,18 +31,35 @@ export interface QueryStreamIndexPrefix {
   readonly [TypeId]: IndexEntries;
 }
 
+const IndexPrefixWidthMismatchErrorTypeId =
+  "~@confect/server/QueryStreamIndexPrefix/IndexPrefixWidthMismatchError";
+
 /**
  * @experimental
  *
  * @internal
  */
-export class IndexPrefixWidthMismatchError extends Schema.TaggedError<
-  IndexPrefixWidthMismatchError,
-  { readonly brand: unique symbol }
->()("IndexPrefixWidthMismatchError", {
-  width: NumberValue,
-  actual: NumberValue,
-}) {
+export class IndexPrefixWidthMismatchError extends Schema.TaggedError<IndexPrefixWidthMismatchError>()(
+  "IndexPrefixWidthMismatchError",
+  {
+    width: NumberValue,
+    actual: NumberValue,
+  },
+) {
+  /**
+   * Marks this value as an index prefix width mismatch error for runtime
+   * guards.
+   */
+  readonly [IndexPrefixWidthMismatchErrorTypeId] =
+    IndexPrefixWidthMismatchErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `IndexPrefixWidthMismatchError`.
+   */
+  static is(u: unknown): u is IndexPrefixWidthMismatchError {
+    return Predicate.hasProperty(u, IndexPrefixWidthMismatchErrorTypeId);
+  }
+
   override get message(): string {
     return `Invalid index prefix key width (${this.actual}); expected at most ${this.width}`;
   }

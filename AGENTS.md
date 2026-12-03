@@ -4,6 +4,7 @@
 - Treat library inputs as immutable by convention. Do not defensively copy or freeze them to guard against caller mutation; library operations must also preserve their inputs.
 - Keep a functional core and an imperative shell. Return named, tagged errors with structured payloads from fallible core operations (for example, in `Result`); let boundary code decide whether to fail, die, or throw. Do not use generic `Error` values for modeled failures.
 - Give a value its brand, shared methods, and type-only fields through a class prototype named `<Module>Proto` (for example, `GroupSpecProto`), and build it with that class's constructor or `Object.assign(new <Module>Proto(), fields)`. Do not use `Object.create`, whose `any` result goes unchecked. Qualify the name because it appears in debug output.
+- Make a Confect tagged error class nominal with a runtime marker, not a type-only brand. Declare a module-private `<Class>TypeId` string of the form `"~@confect/<package>/<Module>/<Class>"`, a `readonly [<Class>TypeId] = <Class>TypeId` member, and a `static is` guard that checks the marker with `Predicate.hasProperty`. Recognize Confect errors with that guard rather than `instanceof`, and never change a published type ID. Application-style errors in tests, fixtures, scripts, and examples need neither a marker nor a brand.
 - Document stream-query APIs through `QueryStream`. Other `QueryStream*` modules are internal and undocumented; explain their concepts only when useful to readers.
 - Do not inspect dependency source in `node_modules`, `.pnpm-store`, or `.pnpm`. Run `pnpm opensrc path <package-name>` and inspect the returned source path instead. Cached package versions are listed in `~/.opensrc/sources.json`.
 - After editing a file type supported by Oxfmt, run `pnpm oxfmt --write <file>` on the edited file.
@@ -74,6 +75,10 @@ and exposure through public exports are permitted globally: the platform, HTTP,
 AI, and test integrations deliberately depend on these APIs, so do not maintain
 per-export `allowedUnstableApis` grants or `@stability unstable` tags solely for
 these diagnostics. This policy does not make upstream unstable APIs stable.
+`effecttsgo/schema-class-missing-brand` checks `Class`, `TaggedClass`, and
+`Opaque` declarations only: `brandedSchemaClasses` in `tsconfig.effect.json`
+omits `Error` and `TaggedError` because Confect's error classes are nominal
+through their runtime markers and application errors need no brand.
 Keep compatibility exceptions local and documented: existing structural service
 identifiers retain their public requirement types, and Convex handler entry
 points provide invocation-local layers before the terminal runner executes them.

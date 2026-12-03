@@ -1,3 +1,5 @@
+import * as Effect from "effect/Effect";
+import * as RuntimeMarker from "./RuntimeMarker";
 import * as PaginationError from "@confect/core/PaginationError";
 import { describe, expect, it } from "@effect/vitest";
 import { ConvexError } from "convex/values";
@@ -67,3 +69,23 @@ describe("PaginationError", () => {
     ).toBe(true);
   });
 });
+
+it.effect(
+  "recognizes InvalidCursor by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/core/PaginationError"),
+      );
+      yield* RuntimeMarker.verify({
+        original: PaginationError.InvalidCursor,
+        copy: copy.InvalidCursor,
+        typeId: "~@confect/core/PaginationError/InvalidCursor",
+        fields: { cause: new Error("InvalidCursor") },
+        wire: {
+          _tag: "InvalidCursor",
+          cause: { name: "Error", message: "InvalidCursor" },
+        },
+      });
+    }),
+);

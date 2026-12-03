@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
 import { BuildError, isBuildError } from "./BuildError";
 import { SnapshotError } from "./SnapshotError";
 import * as Ansi from "./Ansi";
@@ -13,165 +14,445 @@ import { formatPath, renderBuildError } from "./log";
 
 // --- Variants ---
 
-export class MissingImplFileError extends Schema.TaggedError<
-  MissingImplFileError,
-  { readonly brand: unique symbol }
->()("MissingImplFileError", {
-  specPath: Schema.String,
-  expectedImplPath: Schema.String,
-}) {}
+const MissingImplFileErrorTypeId =
+  "~@confect/cli/CodegenError/MissingImplFileError";
 
-export class MissingSpecFileError extends Schema.TaggedError<
-  MissingSpecFileError,
-  { readonly brand: unique symbol }
->()("MissingSpecFileError", {
-  implPath: Schema.String,
-  expectedSpecPath: Schema.String,
-}) {}
+export class MissingImplFileError extends Schema.TaggedError<MissingImplFileError>()(
+  "MissingImplFileError",
+  {
+    specPath: Schema.String,
+    expectedImplPath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as a missing impl file error for runtime guards.
+   */
+  readonly [MissingImplFileErrorTypeId] = MissingImplFileErrorTypeId;
 
-export class SpecMissingDefaultGroupSpecError extends Schema.TaggedError<
-  SpecMissingDefaultGroupSpecError,
-  { readonly brand: unique symbol }
->()("SpecMissingDefaultGroupSpecError", {
-  specPath: Schema.String,
-}) {}
+  /**
+   * Returns `true` when the value is a `MissingImplFileError`.
+   */
+  static is(u: unknown): u is MissingImplFileError {
+    return Predicate.hasProperty(u, MissingImplFileErrorTypeId);
+  }
+}
 
-export class SpecImportsServerError extends Schema.TaggedError<
-  SpecImportsServerError,
-  { readonly brand: unique symbol }
->()("SpecImportsServerError", {
-  specPath: Schema.String,
-  importerPaths: Schema.Array(Schema.String),
-}) {}
+const MissingSpecFileErrorTypeId =
+  "~@confect/cli/CodegenError/MissingSpecFileError";
 
-export class InvalidMiddlewareAttachmentError extends Schema.TaggedError<
-  InvalidMiddlewareAttachmentError,
-  { readonly brand: unique symbol }
->()("InvalidMiddlewareAttachmentError", {
-  specPath: Schema.String,
-  message: Schema.String,
-}) {}
+export class MissingSpecFileError extends Schema.TaggedError<MissingSpecFileError>()(
+  "MissingSpecFileError",
+  {
+    implPath: Schema.String,
+    expectedSpecPath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as a missing spec file error for runtime guards.
+   */
+  readonly [MissingSpecFileErrorTypeId] = MissingSpecFileErrorTypeId;
 
-export class InvalidContextReuseError extends Schema.TaggedError<
-  InvalidContextReuseError,
-  { readonly brand: unique symbol }
->()("InvalidContextReuseError", {
-  specPath: Schema.String,
-  groupPath: Schema.String,
-  reason: Schema.Literals([
-    "InvalidOption",
-    "NodeRuntime",
-    "ReservedFunctionName",
-  ]),
-}) {}
+  /**
+   * Returns `true` when the value is a `MissingSpecFileError`.
+   */
+  static is(u: unknown): u is MissingSpecFileError {
+    return Predicate.hasProperty(u, MissingSpecFileErrorTypeId);
+  }
+}
 
-export class ImplMissingSpecImportError extends Schema.TaggedError<
-  ImplMissingSpecImportError,
-  { readonly brand: unique symbol }
->()("ImplMissingSpecImportError", {
-  implPath: Schema.String,
-  expectedSpecPath: Schema.String,
-}) {}
+const SpecMissingDefaultGroupSpecErrorTypeId =
+  "~@confect/cli/CodegenError/SpecMissingDefaultGroupSpecError";
 
-export class ImplMissingDefaultLayerError extends Schema.TaggedError<
-  ImplMissingDefaultLayerError,
-  { readonly brand: unique symbol }
->()("ImplMissingDefaultLayerError", {
-  implPath: Schema.String,
-}) {}
+export class SpecMissingDefaultGroupSpecError extends Schema.TaggedError<SpecMissingDefaultGroupSpecError>()(
+  "SpecMissingDefaultGroupSpecError",
+  {
+    specPath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as a missing default group spec error for runtime guards.
+   */
+  readonly [SpecMissingDefaultGroupSpecErrorTypeId] =
+    SpecMissingDefaultGroupSpecErrorTypeId;
 
-export class ImplNotFinalizedError extends Schema.TaggedError<
-  ImplNotFinalizedError,
-  { readonly brand: unique symbol }
->()("ImplNotFinalizedError", {
-  implPath: Schema.String,
-}) {}
+  /**
+   * Returns `true` when the value is a `SpecMissingDefaultGroupSpecError`.
+   */
+  static is(u: unknown): u is SpecMissingDefaultGroupSpecError {
+    return Predicate.hasProperty(u, SpecMissingDefaultGroupSpecErrorTypeId);
+  }
+}
 
-export class ImplMissingFunctionsError extends Schema.TaggedError<
-  ImplMissingFunctionsError,
-  { readonly brand: unique symbol }
->()("ImplMissingFunctionsError", {
-  implPath: Schema.String,
-  groupPath: Schema.String,
-  missingFunctionNames: Schema.Array(Schema.String),
-}) {}
+const SpecImportsServerErrorTypeId =
+  "~@confect/cli/CodegenError/SpecImportsServerError";
 
-export class ImplMissingMiddlewareError extends Schema.TaggedError<
-  ImplMissingMiddlewareError,
-  { readonly brand: unique symbol }
->()("ImplMissingMiddlewareError", {
-  implPath: Schema.String,
-  groupPath: Schema.String,
-  missingMiddlewareKeys: Schema.Array(Schema.String),
-}) {}
+export class SpecImportsServerError extends Schema.TaggedError<SpecImportsServerError>()(
+  "SpecImportsServerError",
+  {
+    specPath: Schema.String,
+    importerPaths: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as a spec server import error for runtime guards.
+   */
+  readonly [SpecImportsServerErrorTypeId] = SpecImportsServerErrorTypeId;
 
-export class ParentChildNameCollisionError extends Schema.TaggedError<
-  ParentChildNameCollisionError,
-  { readonly brand: unique symbol }
->()("ParentChildNameCollisionError", {
-  parentSpecPath: Schema.String,
-  childSpecPath: Schema.String,
-  collisionName: Schema.String,
-  collisionKind: Schema.Literals(["function", "group"]),
-}) {}
+  /**
+   * Returns `true` when the value is a `SpecImportsServerError`.
+   */
+  static is(u: unknown): u is SpecImportsServerError {
+    return Predicate.hasProperty(u, SpecImportsServerErrorTypeId);
+  }
+}
 
-export class InvalidTableDefaultExportError extends Schema.TaggedError<
-  InvalidTableDefaultExportError,
-  { readonly brand: unique symbol }
->()("InvalidTableDefaultExportError", {
-  tablePath: Schema.String,
-}) {}
+const InvalidMiddlewareAttachmentErrorTypeId =
+  "~@confect/cli/CodegenError/InvalidMiddlewareAttachmentError";
 
-export class InvalidTableFilenameError extends Schema.TaggedError<
-  InvalidTableFilenameError,
-  { readonly brand: unique symbol }
->()("InvalidTableFilenameError", {
-  tablePath: Schema.String,
-  reason: Schema.String,
-}) {}
+export class InvalidMiddlewareAttachmentError extends Schema.TaggedError<InvalidMiddlewareAttachmentError>()(
+  "InvalidMiddlewareAttachmentError",
+  {
+    specPath: Schema.String,
+    message: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an invalid middleware attachment error for runtime
+   * guards.
+   */
+  readonly [InvalidMiddlewareAttachmentErrorTypeId] =
+    InvalidMiddlewareAttachmentErrorTypeId;
 
-export class DuplicateTableNameError extends Schema.TaggedError<
-  DuplicateTableNameError,
-  { readonly brand: unique symbol }
->()("DuplicateTableNameError", {
-  // Every table name that more than one file resolves to, each paired with
-  // the colliding file paths. All collisions are captured in a single pass
-  // so the user can fix them together rather than re-running codegen once
-  // per conflict.
-  collisions: Schema.Array(
-    Schema.Struct({
-      tableName: Schema.String,
-      tablePaths: Schema.Array(Schema.String),
-    }),
-  ),
-}) {}
+  /**
+   * Returns `true` when the value is an `InvalidMiddlewareAttachmentError`.
+   */
+  static is(u: unknown): u is InvalidMiddlewareAttachmentError {
+    return Predicate.hasProperty(u, InvalidMiddlewareAttachmentErrorTypeId);
+  }
+}
 
-export class LegacySchemaFileError extends Schema.TaggedError<
-  LegacySchemaFileError,
-  { readonly brand: unique symbol }
->()("LegacySchemaFileError", {
-  schemaPath: Schema.String,
-}) {}
+const InvalidContextReuseErrorTypeId =
+  "~@confect/cli/CodegenError/InvalidContextReuseError";
 
-export class ConflictingDocNameError extends Schema.TaggedError<
-  ConflictingDocNameError,
-  { readonly brand: unique symbol }
->()("ConflictingDocNameError", {
-  collisions: Schema.Array(
-    Schema.Struct({
-      docName: Schema.String,
-      tableNames: Schema.Array(Schema.String),
-    }),
-  ),
-}) {}
+export class InvalidContextReuseError extends Schema.TaggedError<InvalidContextReuseError>()(
+  "InvalidContextReuseError",
+  {
+    specPath: Schema.String,
+    groupPath: Schema.String,
+    reason: Schema.Literals([
+      "InvalidOption",
+      "NodeRuntime",
+      "ReservedFunctionName",
+    ]),
+  },
+) {
+  /**
+   * Marks this value as an invalid context reuse error for runtime guards.
+   */
+  readonly [InvalidContextReuseErrorTypeId] = InvalidContextReuseErrorTypeId;
 
-export class InvalidConvexConfigError extends Schema.TaggedError<
-  InvalidConvexConfigError,
-  { readonly brand: unique symbol }
->()("InvalidConvexConfigError", {
-  configPath: Schema.String,
-  reason: Schema.String,
-}) {}
+  /**
+   * Returns `true` when the value is an `InvalidContextReuseError`.
+   */
+  static is(u: unknown): u is InvalidContextReuseError {
+    return Predicate.hasProperty(u, InvalidContextReuseErrorTypeId);
+  }
+}
+
+const ImplMissingSpecImportErrorTypeId =
+  "~@confect/cli/CodegenError/ImplMissingSpecImportError";
+
+export class ImplMissingSpecImportError extends Schema.TaggedError<ImplMissingSpecImportError>()(
+  "ImplMissingSpecImportError",
+  {
+    implPath: Schema.String,
+    expectedSpecPath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as a missing spec import error for runtime guards.
+   */
+  readonly [ImplMissingSpecImportErrorTypeId] =
+    ImplMissingSpecImportErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `ImplMissingSpecImportError`.
+   */
+  static is(u: unknown): u is ImplMissingSpecImportError {
+    return Predicate.hasProperty(u, ImplMissingSpecImportErrorTypeId);
+  }
+}
+
+const ImplMissingDefaultLayerErrorTypeId =
+  "~@confect/cli/CodegenError/ImplMissingDefaultLayerError";
+
+export class ImplMissingDefaultLayerError extends Schema.TaggedError<ImplMissingDefaultLayerError>()(
+  "ImplMissingDefaultLayerError",
+  {
+    implPath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as a missing default layer error for runtime guards.
+   */
+  readonly [ImplMissingDefaultLayerErrorTypeId] =
+    ImplMissingDefaultLayerErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `ImplMissingDefaultLayerError`.
+   */
+  static is(u: unknown): u is ImplMissingDefaultLayerError {
+    return Predicate.hasProperty(u, ImplMissingDefaultLayerErrorTypeId);
+  }
+}
+
+const ImplNotFinalizedErrorTypeId =
+  "~@confect/cli/CodegenError/ImplNotFinalizedError";
+
+export class ImplNotFinalizedError extends Schema.TaggedError<ImplNotFinalizedError>()(
+  "ImplNotFinalizedError",
+  {
+    implPath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an unfinalized impl error for runtime guards.
+   */
+  readonly [ImplNotFinalizedErrorTypeId] = ImplNotFinalizedErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `ImplNotFinalizedError`.
+   */
+  static is(u: unknown): u is ImplNotFinalizedError {
+    return Predicate.hasProperty(u, ImplNotFinalizedErrorTypeId);
+  }
+}
+
+const ImplMissingFunctionsErrorTypeId =
+  "~@confect/cli/CodegenError/ImplMissingFunctionsError";
+
+export class ImplMissingFunctionsError extends Schema.TaggedError<ImplMissingFunctionsError>()(
+  "ImplMissingFunctionsError",
+  {
+    implPath: Schema.String,
+    groupPath: Schema.String,
+    missingFunctionNames: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as a missing functions error for runtime guards.
+   */
+  readonly [ImplMissingFunctionsErrorTypeId] = ImplMissingFunctionsErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `ImplMissingFunctionsError`.
+   */
+  static is(u: unknown): u is ImplMissingFunctionsError {
+    return Predicate.hasProperty(u, ImplMissingFunctionsErrorTypeId);
+  }
+}
+
+const ImplMissingMiddlewareErrorTypeId =
+  "~@confect/cli/CodegenError/ImplMissingMiddlewareError";
+
+export class ImplMissingMiddlewareError extends Schema.TaggedError<ImplMissingMiddlewareError>()(
+  "ImplMissingMiddlewareError",
+  {
+    implPath: Schema.String,
+    groupPath: Schema.String,
+    missingMiddlewareKeys: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as a missing middleware error for runtime guards.
+   */
+  readonly [ImplMissingMiddlewareErrorTypeId] =
+    ImplMissingMiddlewareErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `ImplMissingMiddlewareError`.
+   */
+  static is(u: unknown): u is ImplMissingMiddlewareError {
+    return Predicate.hasProperty(u, ImplMissingMiddlewareErrorTypeId);
+  }
+}
+
+const ParentChildNameCollisionErrorTypeId =
+  "~@confect/cli/CodegenError/ParentChildNameCollisionError";
+
+export class ParentChildNameCollisionError extends Schema.TaggedError<ParentChildNameCollisionError>()(
+  "ParentChildNameCollisionError",
+  {
+    parentSpecPath: Schema.String,
+    childSpecPath: Schema.String,
+    collisionName: Schema.String,
+    collisionKind: Schema.Literals(["function", "group"]),
+  },
+) {
+  /**
+   * Marks this value as a parent and child name collision error for runtime
+   * guards.
+   */
+  readonly [ParentChildNameCollisionErrorTypeId] =
+    ParentChildNameCollisionErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `ParentChildNameCollisionError`.
+   */
+  static is(u: unknown): u is ParentChildNameCollisionError {
+    return Predicate.hasProperty(u, ParentChildNameCollisionErrorTypeId);
+  }
+}
+
+const InvalidTableDefaultExportErrorTypeId =
+  "~@confect/cli/CodegenError/InvalidTableDefaultExportError";
+
+export class InvalidTableDefaultExportError extends Schema.TaggedError<InvalidTableDefaultExportError>()(
+  "InvalidTableDefaultExportError",
+  {
+    tablePath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an invalid table default export error for runtime
+   * guards.
+   */
+  readonly [InvalidTableDefaultExportErrorTypeId] =
+    InvalidTableDefaultExportErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidTableDefaultExportError`.
+   */
+  static is(u: unknown): u is InvalidTableDefaultExportError {
+    return Predicate.hasProperty(u, InvalidTableDefaultExportErrorTypeId);
+  }
+}
+
+const InvalidTableFilenameErrorTypeId =
+  "~@confect/cli/CodegenError/InvalidTableFilenameError";
+
+export class InvalidTableFilenameError extends Schema.TaggedError<InvalidTableFilenameError>()(
+  "InvalidTableFilenameError",
+  {
+    tablePath: Schema.String,
+    reason: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an invalid table filename error for runtime guards.
+   */
+  readonly [InvalidTableFilenameErrorTypeId] = InvalidTableFilenameErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidTableFilenameError`.
+   */
+  static is(u: unknown): u is InvalidTableFilenameError {
+    return Predicate.hasProperty(u, InvalidTableFilenameErrorTypeId);
+  }
+}
+
+const DuplicateTableNameErrorTypeId =
+  "~@confect/cli/CodegenError/DuplicateTableNameError";
+
+export class DuplicateTableNameError extends Schema.TaggedError<DuplicateTableNameError>()(
+  "DuplicateTableNameError",
+  {
+    // Every table name that more than one file resolves to, each paired with
+    // the colliding file paths. All collisions are captured in a single pass
+    // so the user can fix them together rather than re-running codegen once
+    // per conflict.
+    collisions: Schema.Array(
+      Schema.Struct({
+        tableName: Schema.String,
+        tablePaths: Schema.Array(Schema.String),
+      }),
+    ),
+  },
+) {
+  /**
+   * Marks this value as a duplicate table name error for runtime guards.
+   */
+  readonly [DuplicateTableNameErrorTypeId] = DuplicateTableNameErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `DuplicateTableNameError`.
+   */
+  static is(u: unknown): u is DuplicateTableNameError {
+    return Predicate.hasProperty(u, DuplicateTableNameErrorTypeId);
+  }
+}
+
+const LegacySchemaFileErrorTypeId =
+  "~@confect/cli/CodegenError/LegacySchemaFileError";
+
+export class LegacySchemaFileError extends Schema.TaggedError<LegacySchemaFileError>()(
+  "LegacySchemaFileError",
+  {
+    schemaPath: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as a legacy schema file error for runtime guards.
+   */
+  readonly [LegacySchemaFileErrorTypeId] = LegacySchemaFileErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `LegacySchemaFileError`.
+   */
+  static is(u: unknown): u is LegacySchemaFileError {
+    return Predicate.hasProperty(u, LegacySchemaFileErrorTypeId);
+  }
+}
+
+const ConflictingDocNameErrorTypeId =
+  "~@confect/cli/CodegenError/ConflictingDocNameError";
+
+export class ConflictingDocNameError extends Schema.TaggedError<ConflictingDocNameError>()(
+  "ConflictingDocNameError",
+  {
+    collisions: Schema.Array(
+      Schema.Struct({
+        docName: Schema.String,
+        tableNames: Schema.Array(Schema.String),
+      }),
+    ),
+  },
+) {
+  /**
+   * Marks this value as a conflicting doc name error for runtime guards.
+   */
+  readonly [ConflictingDocNameErrorTypeId] = ConflictingDocNameErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `ConflictingDocNameError`.
+   */
+  static is(u: unknown): u is ConflictingDocNameError {
+    return Predicate.hasProperty(u, ConflictingDocNameErrorTypeId);
+  }
+}
+
+const InvalidConvexConfigErrorTypeId =
+  "~@confect/cli/CodegenError/InvalidConvexConfigError";
+
+export class InvalidConvexConfigError extends Schema.TaggedError<InvalidConvexConfigError>()(
+  "InvalidConvexConfigError",
+  {
+    configPath: Schema.String,
+    reason: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an invalid Convex config error for runtime guards.
+   */
+  readonly [InvalidConvexConfigErrorTypeId] = InvalidConvexConfigErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `InvalidConvexConfigError`.
+   */
+  static is(u: unknown): u is InvalidConvexConfigError {
+    return Predicate.hasProperty(u, InvalidConvexConfigErrorTypeId);
+  }
+}
 
 export const CodegenError = Schema.Union([
   SnapshotError,

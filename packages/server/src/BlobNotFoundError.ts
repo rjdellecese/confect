@@ -1,4 +1,8 @@
 import * as Schema from "effect/Schema";
+import * as Predicate from "effect/Predicate";
+
+const BlobNotFoundErrorTypeId =
+  "~@confect/server/BlobNotFoundError/BlobNotFoundError";
 
 /**
  * Tagged failure of a storage operation that could not read a blob or its
@@ -11,17 +15,38 @@ import * as Schema from "effect/Schema";
  *
  * @category Errors
  */
-export class BlobNotFoundError extends Schema.TaggedError<
-  BlobNotFoundError,
-  { readonly brand: unique symbol }
->()("BlobNotFoundError", {
+export class BlobNotFoundError extends Schema.TaggedError<BlobNotFoundError>()(
+  "BlobNotFoundError",
+  {
+    /**
+     * Storage ID supplied to the operation that failed.
+     *
+     * @category Errors
+     */
+    id: Schema.String,
+  },
+) {
   /**
-   * Storage ID supplied to the operation that failed.
+   * Marks this value as a missing blob error for runtime guards.
    *
-   * @category Errors
+   * @category Type IDs
    */
-  id: Schema.String,
-}) {
+  readonly [BlobNotFoundErrorTypeId] = BlobNotFoundErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `BlobNotFoundError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/server` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is BlobNotFoundError {
+    return Predicate.hasProperty(u, BlobNotFoundErrorTypeId);
+  }
+
   /**
    * Returns a message containing the requested storage ID.
    *
