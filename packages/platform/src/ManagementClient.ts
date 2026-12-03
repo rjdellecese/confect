@@ -387,11 +387,17 @@ export interface Service {
    * @param query - A `reference`, `defaultProd: true` for the default
    *   production deployment, or `defaultDev: true` for the calling member's
    *   default development deployment.
+   *
+   * @returns An Effect of the deployment. It also fails with
+   *   `DeploymentNotFound` when no deployment matches the query.
    */
   readonly getProjectDeployment: (
     projectId: Api.ProjectId,
     query: ProjectDeploymentQuery,
-  ) => ResponseEffect<Api.PlatformDeploymentResponse>;
+  ) => ResponseEffect<
+    Api.PlatformDeploymentResponse,
+    PlatformError.DeploymentNotFound
+  >;
   /**
    * Reads one deployment of a project identified by team and project slug,
    * selected by its reference or as the project's default.
@@ -402,12 +408,18 @@ export interface Service {
    * @param projectSlug - The project's slug.
    * @param query - A `reference`, `defaultProd: true`, or `defaultDev: true`,
    *   as for `getProjectDeployment`.
+   *
+   * @returns An Effect of the deployment. It also fails with
+   *   `DeploymentNotFound` when no deployment matches the query.
    */
   readonly getProjectDeploymentBySlug: (
     teamIdOrSlug: Api.TeamId | Api.TeamSlug,
     projectSlug: Api.ProjectSlug,
     query: ProjectDeploymentQuery,
-  ) => ResponseEffect<Api.PlatformDeploymentResponse>;
+  ) => ResponseEffect<
+    Api.PlatformDeploymentResponse,
+    PlatformError.DeploymentNotFound
+  >;
   /**
    * Deletes a project.
    *
@@ -427,11 +439,17 @@ export interface Service {
    *
    * @param teamIdOrSlug - The team's ID or slug.
    * @param projectSlug - The project's slug.
+   *
+   * @returns An Effect of the project. It also fails with `TeamNotFound` or
+   *   `ProjectNotFound` when Convex finds no such team or project.
    */
   readonly getProjectBySlug: (
     teamIdOrSlug: Api.TeamId | Api.TeamSlug,
     projectSlug: Api.ProjectSlug,
-  ) => ResponseEffect<Api.ProjectResponse>;
+  ) => ResponseEffect<
+    Api.ProjectResponse,
+    PlatformError.TeamNotFound | PlatformError.ProjectNotFound
+  >;
   /**
    * Creates a deployment in a project.
    *
@@ -1214,7 +1232,7 @@ export const make = (
           api.getDeploymentInProjectByProjectId(String(projectId), {
             params: query,
           }),
-        ),
+        ).pipe(Effect.mapError(Client.forDeploymentLookup)),
       getProjectDeploymentBySlug: (teamIdOrSlug, projectSlug, query) =>
         request("getProjectDeploymentBySlug", (api) =>
           api.getDeploymentInProjectByProjectSlug(
@@ -1222,7 +1240,7 @@ export const make = (
             projectSlug,
             { params: query },
           ),
-        ),
+        ).pipe(Effect.mapError(Client.forDeploymentLookup)),
       deleteProject: (projectId) =>
         request("deleteProject", (api) =>
           api.deleteProject(String(projectId), undefined),
@@ -1230,7 +1248,7 @@ export const make = (
       getProjectBySlug: (teamIdOrSlug, projectSlug) =>
         request("getProjectBySlug", (api) =>
           api.getProjectBySlug(String(teamIdOrSlug), projectSlug, undefined),
-        ),
+        ).pipe(Effect.mapError(Client.forProjectLookup)),
       createDeployment: (projectId, body) =>
         request("createDeployment", (api) =>
           api.createDeployment(String(projectId), { payload: body }),

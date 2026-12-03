@@ -649,6 +649,63 @@ it.effect("keeps Convex's code and message on documented creation errors", () =>
   }),
 );
 
+it.effect(
+  "names the not-found codes Convex's CLI relies on, only on the lookups that return them",
+  () =>
+    Effect.gen(function* () {
+      let code = "TeamNotFound";
+      const client = yield* connect(() =>
+        Promise.resolve(
+          Response.json(
+            { code, message: "Example explanation" },
+            { status: 404 },
+          ),
+        ),
+      );
+      const teamSlug = TeamSlug.TeamSlug.make("team");
+      const projectSlug = ProjectSlug.ProjectSlug.make("project");
+      const team = yield* client
+        .getProjectBySlug(teamSlug, projectSlug)
+        .pipe(Effect.flip);
+      expect(team).toBeInstanceOf(PlatformError.TeamNotFound);
+      expect(team).toMatchObject({
+        operation: "getProjectBySlug",
+        status: 404,
+        code: "TeamNotFound",
+      });
+      expect(team.message).toBe("Example explanation");
+      code = "ProjectNotFound";
+      const missingProject = yield* client
+        .getProjectBySlug(teamSlug, projectSlug)
+        .pipe(Effect.flip);
+      expect(missingProject).toBeInstanceOf(PlatformError.ProjectNotFound);
+      const byId = yield* client
+        .getProject(ProjectId.ProjectId.make(1))
+        .pipe(Effect.flip);
+      expect(byId).toBeInstanceOf(PlatformError.NotFound);
+      expect(byId).toMatchObject({ code: "ProjectNotFound" });
+      code = "DeploymentNotFound";
+      const reference = DeploymentReference.DeploymentReference.make("staging");
+      const deployment = yield* client
+        .getProjectDeployment(ProjectId.ProjectId.make(1), { reference })
+        .pipe(Effect.flip);
+      expect(deployment).toBeInstanceOf(PlatformError.DeploymentNotFound);
+      const bySlug = yield* client
+        .getProjectDeploymentBySlug(teamSlug, projectSlug, { defaultDev: true })
+        .pipe(Effect.flip);
+      expect(bySlug).toBeInstanceOf(PlatformError.DeploymentNotFound);
+      const byName = yield* client
+        .getDeployment(DeploymentName.DeploymentName.make("happy-otter-123"))
+        .pipe(Effect.flip);
+      expect(byName).toBeInstanceOf(PlatformError.NotFound);
+      code = "ExampleCode";
+      const other = yield* client
+        .getProjectBySlug(teamSlug, projectSlug)
+        .pipe(Effect.flip);
+      expect(other).toBeInstanceOf(PlatformError.NotFound);
+    }),
+);
+
 it.effect.each([400, 403, 500])(
   "classifies documented creation errors only on their own operations (%i)",
   (status) =>
@@ -821,6 +878,21 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   void client.listProjects(17);
   // @ts-expect-error A project's ID doesn't identify a team.
   void client.listProjects(projectId);
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.getProjectBySlug>>
+  >().toEqualTypeOf<
+    | PlatformError.RequestFailure
+    | PlatformError.TeamNotFound
+    | PlatformError.ProjectNotFound
+  >();
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.getProjectDeploymentBySlug>>
+  >().toEqualTypeOf<
+    PlatformError.RequestFailure | PlatformError.DeploymentNotFound
+  >();
+  expectTypeOf<
+    Effect.Error<ReturnType<typeof client.getProject>>
+  >().toEqualTypeOf<PlatformError.RequestFailure>();
   // @ts-expect-error A query string can't carry null, so an unused filter is omitted.
   void client.listDeployments(projectId, { deploymentType: null });
   // @ts-expect-error A deployment is addressed by its name, not its numeric ID.
