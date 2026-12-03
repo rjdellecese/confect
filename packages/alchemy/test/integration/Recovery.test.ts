@@ -5,8 +5,10 @@ import { adopt } from "alchemy/AdoptPolicy";
 import * as Rename from "alchemy/Rename";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Record from "effect/Record";
 import { failureOf, stackFixture } from "./StackFixture.js";
@@ -651,4 +653,141 @@ it.effect("lets a rejected create request another team or region", () =>
     expect(region).toContain("400");
     yield* deployments.deploy(regionalDeployment("aws-us-east-1"));
   }),
+);
+
+const missing = (operation: string) =>
+  Api.ConvexNotFound.make({ operation, code: "HttpError", status: 404 });
+
+interface Cloud {
+  projects: ReadonlyArray<Api.Project>;
+  deployments: ReadonlyArray<Api.Deployment>;
+  visible: boolean;
+  creates: number;
+}
+
+const cloudRecords = () => {
+  const cloud: Cloud = {
+    projects: [],
+    deployments: [],
+    visible: true,
+    creates: 0,
+  };
+  let nextId = 12;
+  const seen = <A>(
+    operation: string,
+    effect: () => Effect.Effect<A, Api.ConvexNotFound>,
+  ) =>
+    Effect.suspend(() =>
+      cloud.visible ? effect() : Effect.fail(missing(operation)),
+    );
+  const find = <A>(operation: string, match: () => Option.Option<A>) =>
+    seen(operation, () =>
+      Effect.fromOption(match()).pipe(
+        Effect.mapError(() => missing(operation)),
+      ),
+    );
+  const client = Layer.mock(Api.ConvexClient)({
+    listProjects: () =>
+      seen("listProjects", () => Effect.sync(() => [...cloud.projects])),
+    getProject: (id) =>
+      find("getProject", () =>
+        Array.findFirst(cloud.projects, (p) => p.id === id),
+      ),
+    createProject: (teamId, { projectName }) =>
+      seen("createProject", () =>
+        Effect.sync(() => {
+          const id = ProjectId.ProjectId.make(nextId++);
+          const slug = ProjectSlug.ProjectSlug.make(`notes-${id}`);
+          cloud.creates++;
+          cloud.projects = Array.append(cloud.projects, {
+            id,
+            teamId,
+            name: projectName,
+            slug,
+            teamSlug: TeamSlug.TeamSlug.make("team"),
+            createTime: 1,
+            tags: [],
+          });
+          return { id, projectId: id, slug };
+        }),
+      ),
+    listDeployments: (projectId) =>
+      find("listDeployments", () =>
+        Array.findFirst(cloud.projects, (p) => p.id === projectId).pipe(
+          Option.as(
+            Array.filter(cloud.deployments, (d) => d.projectId === projectId),
+          ),
+        ),
+      ),
+    getDeployment: (name) =>
+      find("getDeployment", () =>
+        Array.findFirst(cloud.deployments, (d) => d.name === name),
+      ),
+    createDeployment: (projectId) =>
+      seen("createDeployment", () =>
+        Effect.sync(() => {
+          const created = { ...cloudDeployment, projectId };
+          cloud.creates++;
+          cloud.deployments = Array.append(cloud.deployments, created);
+          return created;
+        }),
+      ),
+  });
+  return { cloud, client };
+};
+
+const notesDeployment = (id: string) =>
+  Effect.gen(function* () {
+    const p = yield* Convex.Project("Project", {
+      teamId: TeamId.TeamId.make(5),
+      name: "Notes",
+    });
+    const d = yield* Convex.Deployment(id, {
+      projectId: p.projectId,
+      type: "prod",
+      reference: "notes",
+    });
+    return d.projectId;
+  });
+
+it.effect(
+  "refuses a deployment in a recreated project until it gets a new logical ID",
+  () =>
+    Effect.gen(function* () {
+      const { cloud, client } = cloudRecords();
+      const fixture = stackFixture({ client });
+      const first = yield* fixture.deploy(notesDeployment("Deployment"));
+      expect(first).toBe(12);
+      cloud.projects = [];
+      cloud.deployments = [];
+      const refused = yield* failureOf(
+        fixture.deploy(notesDeployment("Deployment")),
+      );
+      expect(refused).toContain("DeploymentIdentityChange");
+      const replaced = yield* fixture.deploy(notesDeployment("Replacement"));
+      expect(replaced).toBe(13);
+      expect(Array.map(cloud.deployments, (d) => d.projectId)).toEqual([13]);
+    }),
+);
+
+it.effect(
+  "keeps a project or deployment that a wrong-team token cannot see",
+  () =>
+    Effect.gen(function* () {
+      for (const [declared, creates] of [
+        [notesProject(5), 1],
+        [regionalDeployment("aws-us-east-1"), 2],
+      ] as const) {
+        const { cloud, client } = cloudRecords();
+        const fixture = stackFixture({ client });
+        yield* fixture.deploy(notesProject(5));
+        yield* fixture.deploy(declared);
+        cloud.visible = false;
+        const hidden = yield* failureOf(fixture.deploy(declared));
+        expect(hidden).toContain("ConvexNotFound");
+        cloud.visible = true;
+        yield* fixture.deploy(declared);
+        expect(cloud.creates).toBe(creates);
+      }
+    }),
 );

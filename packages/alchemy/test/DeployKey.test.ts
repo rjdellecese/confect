@@ -171,7 +171,7 @@ it.effect(
                     remote.push(metadata, {
                       ...metadata,
                       id: AccessTokenId.AccessTokenId.make(42),
-                      name: "writer (2)",
+                      name: "writer (0b7e2f4c-5d1a-4c3e-9f80-2a6b1c9d7e35)",
                     });
                   }
                   if (scenario === "wrong permissions") {

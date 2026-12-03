@@ -295,14 +295,14 @@ it.effect(
               Effect.sync(() => {
                 metadata.push({
                   id: AccessTokenId.AccessTokenId.make(12),
-                  name: "writer (1)",
+                  name: "writer (48653637-8a31-4615-be9a-b381ea0d0599)",
                   allowedActions: ["deployment:deploy"],
                   creationTime: 1,
                 });
                 if (ambiguous) {
                   metadata.push({
                     id: AccessTokenId.AccessTokenId.make(13),
-                    name: "writer (2)",
+                    name: "writer (0b7e2f4c-5d1a-4c3e-9f80-2a6b1c9d7e35)",
                     allowedActions: ["deployment:deploy"],
                     creationTime: 1,
                   });
@@ -327,7 +327,7 @@ it.effect(
           expect(revoked).toEqual([opaque]);
         } else {
           const actual = yield* fixture.deploy(declared);
-          expect(actual).toBe("writer (1)");
+          expect(actual).toBe("writer (48653637-8a31-4615-be9a-b381ea0d0599)");
           yield* fixture.deploy(declared);
           metadata[1] = {
             ...metadata[1],

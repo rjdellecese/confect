@@ -109,18 +109,13 @@ const findProject = Effect.fn("Convex.findProject")(function* (
   teamId: TeamId.TeamId,
   name: string,
 ) {
-  const matches = yield* ifPresent(
-    stream(teamId).pipe(
-      Stream.filter(
-        (project) => project.teamId === teamId && project.name === name,
-      ),
-      Stream.take(2),
-      Stream.runCollect,
+  const matches = yield* stream(teamId).pipe(
+    Stream.filter(
+      (project) => project.teamId === teamId && project.name === name,
     ),
+    Stream.take(2),
+    Stream.runCollect,
   );
-  if (matches === undefined) {
-    return undefined;
-  }
   if (matches.length > 1) {
     return yield* AmbiguousProject.make({
       teamId,
@@ -178,7 +173,9 @@ export const projects = Effect.gen(function* () {
       const project =
         output !== undefined
           ? yield* ifPresent(client.getProject(output.projectId))
-          : yield* findProject(stream, olds.teamId, managedName);
+          : yield* findProject(stream, olds.teamId, managedName).pipe(
+              Effect.catchTag("ConvexNotFound", () => Effect.undefined),
+            );
       if (project === undefined) {
         return undefined;
       }
@@ -346,10 +343,7 @@ const findDeployment = Effect.fn("Convex.findDeployment")(function* (
   projectId: ProjectId.ProjectId,
   reference: string,
 ) {
-  const deployments = yield* ifPresent(client.listDeployments(projectId));
-  if (deployments === undefined) {
-    return undefined;
-  }
+  const deployments = yield* client.listDeployments(projectId);
   const matches = Array.filter(
     deployments,
     (d) => d.kind === "cloud" && d.reference === reference,
@@ -414,7 +408,9 @@ export const deployments = Effect.gen(function* () {
       const d =
         output !== undefined
           ? yield* ifPresent(client.getDeployment(output.name))
-          : yield* findDeployment(client, olds.projectId, reference);
+          : yield* findDeployment(client, olds.projectId, reference).pipe(
+              Effect.catchTag("ConvexNotFound", () => Effect.undefined),
+            );
       if (d === undefined) {
         return undefined;
       }
@@ -637,7 +633,9 @@ const lookupKey = (
 const keyLabel = (requested: string, actual: string) =>
   actual === requested ||
   (String.startsWith(requested)(actual) &&
-    /^ \(\d+\)$/u.test(String.slice(requested.length)(actual)));
+    /^ \([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\)$/u.test(
+      String.slice(requested.length)(actual),
+    ));
 /**
  * Effect that builds the Alchemy provider for `Convex.DeployKey` from the
  * `ConvexClient` in context. The resource's module re-exports it as

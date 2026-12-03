@@ -6,17 +6,19 @@ description: "Provision Convex cloud resources and deploy a Confect backend as p
 
 `@confect/alchemy` integrates Convex cloud deployments with [Alchemy](https://alchemy.run). Use `Convex` resources for plain Convex applications, or `Confect.Backend` to run Confect codegen before pushing your backend. Your existing tables, specs, impls, and client code do not change.
 
-This integration supports Alchemy `2.0.0-beta.85` and Effect v4.1 or later. It does not start a local Convex backend or infer infrastructure from your function implementations. Resources remain cloud-backed when used with `alchemy dev`.
+This integration supports Alchemy `2.0.0-beta.85` and Effect v4.1 or later. With `Confect.Backend`, keep Effect on 4.1.x, which `@confect/cli` and `@confect/server` require. It does not start a local Convex backend or infer infrastructure from your function implementations. Resources remain cloud-backed when used with `alchemy dev`.
 
 ## Install
 
 Install the integration and Alchemy in the workspace that contains your stack:
 
 ```sh
-pnpm add -D @confect/alchemy alchemy@2.0.0-beta.85 effect@^4.1.0 @effect/platform-node@^4.1.0
+pnpm add -D @confect/alchemy alchemy@2.0.0-beta.85 effect@~4.1.0 @effect/platform-node@~4.1.0
 ```
 
 The Node.js CLI loads `@effect/platform-node` from the stack workspace. Use Node.js 24.11.1 or later on 24.x, or Node.js 25.1.0 or later. The backend workspace must also have `convex` and, for `Confect.Backend`, `@confect/cli` installed. Deployment uses these installed binaries; it does not download a CLI.
+
+Behind an HTTP proxy, set `NODE_USE_ENV_PROXY=1` along with `HTTPS_PROXY`. Alchemy's CLI sends the providers' Convex API requests through Node.js's built-in `fetch`, which ignores proxy variables unless that flag is set. The push commands receive `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, and `NODE_EXTRA_CA_CERTS` from your environment.
 
 ## Deploy to an existing backend
 
@@ -184,6 +186,8 @@ Code is pushed on every Alchemy deployment, including when resource props have n
 Projects and deployments **retain their cloud objects by default** when removed or destroyed. Alchemy drops the state entry, so managing a retained object again requires explicit adoption. To authorize deletion, use Alchemy's `RemovalPolicy.destroy()` on the resource. Deleting a project also deletes its deployments and data, even if an individual deployment was retained. Back up data before opting into deletion.
 
 The provider refuses project-team changes and deployment identity changes that could move or replace data. Create a separate resource and plan a migration instead. Existing resources found by name or reference require explicit Alchemy adoption; ambiguous matches fail. Project discovery stops at the second project with the same team and name: `AmbiguousProject.projectIds` identifies those two matches, not every project with that name.
+
+Convex answers 404 both for a deleted resource and for one that another team owns, so the providers only recreate a missing project or deployment whose identity is unchanged, and they stop instead of creating anything when the project or team cannot be listed. If a project is deleted outside the stack, the next deploy creates a new project, but its deployment stops with `DeploymentIdentityChange`, its deploy keys stop with `DeployKeyRecoveryRequired` (`"key not found"`), and environment resources stop because their deployment changed. Give each affected resource a new logical ID to provision a replacement. The stack drops the old entries because their cloud objects no longer exist.
 
 If your deployment uses variables named both `Type` and `FQN`, put them in separate `Convex.EnvironmentVariables` resources. Alchemy interprets a map with both keys as a resource reference. The map also rejects `__proto__`, `__redacted__`, `__date__`, and `__bytes__` because Alchemy cannot reliably preserve those keys in state. For one of those names, manage it directly in Convex or use `Convex.AuthoritativeEnvironmentVariable` if you intend to overwrite it without restoring the old value.
 
