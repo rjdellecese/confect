@@ -298,8 +298,7 @@ function logStreamBody(
  * against the schema generated from the pinned deployment API document.
  * Operations without inputs, such as `getDeploymentInfo`, are Effect values and
  * not methods; running one again sends another request. Interrupting the fiber
- * aborts the request. The client does not retry, and it tells `fetch` not to
- * follow redirects.
+ * aborts the request. The client does not retry.
  *
  * Every operation can fail with the errors in `PlatformError.RequestFailure`.
  * The `stream*` operations can also fail with `InvalidPagination`.
