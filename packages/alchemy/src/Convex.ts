@@ -37,19 +37,6 @@ export {
   EnvironmentVariableNameChange,
 } from "./EnvironmentVariable.js";
 export {
-  BorrowedEnvironmentVariables,
-  type BorrowedEnvironmentVariablesProps,
-  type BorrowedEnvironmentVariablesAttributes,
-  ConflictingEnvironmentNames,
-  ReservedEnvironmentVariableName,
-  UnresolvedEnvironmentVariableNames,
-  UnreadableEnvironmentVariable,
-  BorrowedNameAdded,
-  MissingOriginalValue,
-  UnavailableValue,
-  EnvironmentTargetChange,
-} from "./BorrowedEnvironmentVariables.js";
-export {
   AdoptionRequired,
   InvalidTarget,
   RecoveryUnavailable,

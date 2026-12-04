@@ -1,10 +1,17 @@
 import * as Namespace from "alchemy/Namespace";
-import type * as Output from "alchemy/Output";
+import * as Output from "alchemy/Output";
+import * as Array from "effect/Array";
 import type * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Rec from "effect/Record";
 import type * as Redacted from "effect/Redacted";
-import { BorrowedEnvironmentVariables } from "./BorrowedEnvironmentVariables.js";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import { Code } from "./Code.js";
+import { EnvironmentVariable } from "./EnvironmentVariable.js";
 
 type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
 /**
@@ -16,7 +23,8 @@ type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
 export interface BackendProps {
   /**
    * The name and Convex cloud URL of the existing deployment to push to, which
-   * must refer to the same deployment.
+   * must refer to the same deployment. Use the deployment's `.convex.cloud`
+   * address even when it serves a custom domain.
    *
    * @category Models
    */
@@ -26,7 +34,7 @@ export interface BackendProps {
   };
   /**
    * A deploy key issued for this deployment. With `env`, it must also permit
-   * `deployment:env:view` and `deployment:env:write`.
+   * `deployment:env:write`.
    *
    * @category Models
    */
@@ -41,9 +49,9 @@ export interface BackendProps {
    */
   readonly cwd?: string;
   /**
-   * Existing, readable environment variables to set before the push, by name.
-   * The backend restores their original values when it releases them. Pass `{}`
-   * to release every name it manages.
+   * Environment variables to write before the push, by name. Each deploy writes
+   * every value, whether or not the name exists, without reading the previous
+   * value. A value may be `Redacted`.
    *
    * @category Models
    */
@@ -52,26 +60,157 @@ export interface BackendProps {
   >;
 }
 
+const ReservedEnvironmentVariableNameTypeId =
+  "~@confect/alchemy/Backend/ReservedEnvironmentVariableName";
+
 /**
- * Declares a Confect backend on an existing Convex deployment: runs `confect
- * codegen` in `cwd`, then pushes the code with `convex deploy`.
+ * A `Confect.Backend` `env` name that contains `__` or `/`. The backend uses
+ * each name as a resource ID, and Alchemy's state stores reserve both sequences
+ * in resource IDs. Declare a `Convex.EnvironmentVariable` for that name
+ * instead.
+ *
+ * @category Errors
+ */
+export class ReservedEnvironmentVariableName extends Schema.TaggedError<ReservedEnvironmentVariableName>()(
+  "ReservedEnvironmentVariableName",
+  {
+    /**
+     * The variable's name.
+     *
+     * @category Errors
+     */
+    variableName: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as a `ReservedEnvironmentVariableName` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ReservedEnvironmentVariableNameTypeId] =
+    ReservedEnvironmentVariableNameTypeId;
+
+  /**
+   * Returns `true` when the value is a `ReservedEnvironmentVariableName`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is ReservedEnvironmentVariableName {
+    return Predicate.hasProperty(u, ReservedEnvironmentVariableNameTypeId);
+  }
+
+  override get message() {
+    return `Declare ${this.variableName} as a Convex.EnvironmentVariable: a backend's env names cannot contain __ or /.`;
+  }
+}
+
+const UnresolvedEnvironmentVariableNamesTypeId =
+  "~@confect/alchemy/Backend/UnresolvedEnvironmentVariableNames";
+
+/**
+ * A `Confect.Backend` whose `env` is not a plain object, for example an
+ * `Output` or an Effect. The backend declares one resource per name, so resolve
+ * the map in the stack first.
+ *
+ * @category Errors
+ */
+export class UnresolvedEnvironmentVariableNames extends Schema.TaggedError<UnresolvedEnvironmentVariableNames>()(
+  "UnresolvedEnvironmentVariableNames",
+  {},
+) {
+  /**
+   * Marks this value as an `UnresolvedEnvironmentVariableNames` for runtime
+   * guards.
+   *
+   * @category Type IDs
+   */
+  readonly [UnresolvedEnvironmentVariableNamesTypeId] =
+    UnresolvedEnvironmentVariableNamesTypeId;
+
+  /**
+   * Returns `true` when the value is an `UnresolvedEnvironmentVariableNames`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is UnresolvedEnvironmentVariableNames {
+    return Predicate.hasProperty(u, UnresolvedEnvironmentVariableNamesTypeId);
+  }
+
+  override get message() {
+    return `Environment variable names must be known when declaring the backend.`;
+  }
+}
+
+const environmentOf = (
+  env: BackendProps["env"],
+): Result.Result<
+  ReadonlyArray<readonly [string, Input<string | Redacted.Redacted<string>>]>,
+  ReservedEnvironmentVariableName | UnresolvedEnvironmentVariableNames
+> => {
+  if (env === undefined) {
+    return Result.succeed([]);
+  }
+  if (
+    !Predicate.isObject(env) ||
+    Array.isArray(env) ||
+    Effect.isEffect(env) ||
+    Output.isOutput(env)
+  ) {
+    return Result.fail(UnresolvedEnvironmentVariableNames.make({}));
+  }
+  const entries = Rec.toEntries(env);
+  const reserved = Array.findFirst(
+    entries,
+    ([name]) => String.includes("__")(name) || String.includes("/")(name),
+  );
+  return Option.isSome(reserved)
+    ? Result.fail(
+        ReservedEnvironmentVariableName.make({
+          variableName: reserved.value[0],
+        }),
+      )
+    : Result.succeed(entries);
+};
+
+/**
+ * Declares a Confect backend on an existing Convex deployment: writes the `env`
+ * variables, runs `confect codegen` in `cwd`, then pushes the code with `convex
+ * deploy`.
  *
  * **Details**
  *
  * The backend is a namespace named `id` that holds a `Convex.Code` resource
- * and, when `env` is given, a `Convex.BorrowedEnvironmentVariables` resource
- * that is applied before the push. A codegen failure prevents the push.
+ * and, under a nested `Environment` namespace, one `Convex.EnvironmentVariable`
+ * per `env` name with the name as its ID. The push starts only after every
+ * variable write succeeds, and a codegen failure prevents the push. The
+ * variables need only the `deployment:env:write` permission and no adoption,
+ * and they follow a deployment that was recreated.
  *
  * **Gotchas**
  *
- * - The code is pushed on every `alchemy deploy`, even when the properties are
- *   unchanged.
- * - Removing the backend does not erase the deployed functions or data.
- * - `env` borrows variables that already exist and must be authorized with
- *   Alchemy adoption, such as `adopt(true)`. To create or overwrite a variable,
- *   declare a `Convex.EnvironmentVariable`.
- * - The environment update and the push are separate operations. The variables
- *   may have changed even when the push fails.
+ * - The code is pushed, and every `env` value is written, on every `alchemy
+ *   deploy`, even when the properties are unchanged.
+ * - Removing the backend, or a name from `env`, leaves the deployed functions,
+ *   data, and variable values in Convex. With `RemovalPolicy.destroy()` on the
+ *   backend, removing a name unsets that variable.
+ * - The variable writes and the push are separate operations. The variables may
+ *   have changed even when the push fails.
+ * - An `env` name that contains `__` or `/` fails with
+ *   `ReservedEnvironmentVariableName`. Declare a `Convex.EnvironmentVariable`
+ *   for that name instead.
+ * - The `env` names must be known when the backend is declared. An `env` map that
+ *   is itself an `Output` or Effect fails with
+ *   `UnresolvedEnvironmentVariableNames`.
  *
  * **Example** (Deploying a Confect backend to an existing deployment)
  *
@@ -95,9 +234,10 @@ export interface BackendProps {
  *       },
  *       deployKey: yield* Config.Redacted("CONVEX_DEPLOY_KEY"),
  *       cwd: "apps/backend",
+ *       env: { PUBLIC_ORIGIN: "https://example.com" },
  *     });
  *
- *     return { url: backend.url };
+ *     return { convexUrl: backend.convexCloudUrl };
  *   }),
  * );
  * ```
@@ -105,30 +245,47 @@ export interface BackendProps {
  * @category Resources
  *
  * @param id - The name of the namespace that holds the backend's resources.
- * @param props - The target deployment, its deploy key, and the backend
- *   workspace.
+ * @param props - The target deployment, its deploy key, the backend workspace,
+ *   and the environment variables to write.
  *
- * @returns An Effect of the `code` resource, the `environment` resource when
- *   `env` was given, and the deployment's `name` and `url`. Pass `url` to a
- *   resource that must wait for the push.
+ * @returns An Effect of the `code` resource, the `environment` variable
+ *   resources by name, the deployment's `name` and Convex cloud `url`, and the
+ *   `convexCloudUrl` and `convexSiteUrl` that clients use. Pass
+ *   `convexCloudUrl` to a frontend that must wait for the push.
  */
 export const Backend = (id: string, props: BackendProps) =>
   Namespace.push(
     id,
     Effect.gen(function* () {
-      const environment =
-        props.env === undefined
-          ? undefined
-          : yield* BorrowedEnvironmentVariables("Environment", {
+      const entries = yield* Effect.fromResult(environmentOf(props.env)).pipe(
+        Effect.orDie,
+      );
+      const variables = yield* Namespace.push(
+        "Environment",
+        Effect.forEach(
+          entries,
+          ([name, value]) =>
+            EnvironmentVariable(name, {
               deployment: props.deployment,
               deployKey: props.deployKey,
-              variables: props.env,
-            });
+              name,
+              value,
+            }).pipe(Effect.map((variable) => [name, variable] as const)),
+          { concurrency: 1 },
+        ),
+      );
+      const written = Array.map(variables, ([, variable]) => variable.url);
       const codeProps = {
         deployment: {
           name: props.deployment.name,
-          url:
-            environment === undefined ? props.deployment.url : environment.url,
+          url: Array.isReadonlyArrayNonEmpty(written)
+            ? Output.map(
+                Output.all(...written).as<
+                  Array.NonEmptyReadonlyArray<string>
+                >(),
+                Array.headNonEmpty,
+              )
+            : props.deployment.url,
         },
         deployKey: props.deployKey,
         prepare: { command: "confect", args: ["codegen"] },
@@ -137,8 +294,13 @@ export const Backend = (id: string, props: BackendProps) =>
         "Code",
         props.cwd === undefined ? codeProps : { ...codeProps, cwd: props.cwd },
       );
-      return { code, environment, name: code.name, url: code.url };
+      return {
+        code,
+        environment: Rec.fromEntries(variables),
+        name: code.name,
+        url: code.url,
+        convexCloudUrl: code.convexCloudUrl,
+        convexSiteUrl: code.convexSiteUrl,
+      };
     }),
   );
-
-export { ConflictingEnvironmentNames } from "./BorrowedEnvironmentVariables.js";

@@ -52,7 +52,8 @@ export interface PrepareCommand {
 export interface CodeProps {
   /**
    * The target deployment's name and Convex cloud URL, which must refer to the
-   * same deployment.
+   * same deployment. Use the deployment's `.convex.cloud` address even when it
+   * serves a custom domain.
    *
    * @category Models
    */
@@ -92,12 +93,29 @@ export interface CodeAttributes {
    */
   readonly name: string;
   /**
-   * The Convex cloud URL of the deployment that received the push. Pass it to a
-   * resource that must wait for the push.
+   * The Convex cloud URL of the deployment that received the push, from
+   * `deployment.url`. Pass it to a resource that must wait for the push.
    *
    * @category Models
    */
   readonly url: string;
+  /**
+   * The URL that clients use to call the deployment's functions, as Convex
+   * reported it before the push. It follows the deployment's `CONVEX_CLOUD_URL`
+   * override, such as a custom domain, and is otherwise the deployment's
+   * default Convex cloud URL. Pass it to a frontend as its Convex URL.
+   *
+   * @category Models
+   */
+  readonly convexCloudUrl: string;
+  /**
+   * The URL that serves the deployment's HTTP actions, as Convex reported it
+   * before the push. It follows the deployment's `CONVEX_SITE_URL` override,
+   * and is otherwise the deployment's default `.convex.site` URL.
+   *
+   * @category Models
+   */
+  readonly convexSiteUrl: string;
 }
 /**
  * A code push to one deployment, with {@link CodeProps} as its input and
@@ -125,7 +143,9 @@ export type Code = Resource<
  *
  * The push uses the `convex` package installed in the backend workspace and
  * selects its target from the deploy key, independently of the workspace's
- * environment files. A failed command reports its phase and exit status; its
+ * environment files. Before the push, the resource reads the deployment's
+ * canonical URLs from Convex and outputs them as `convexCloudUrl` and
+ * `convexSiteUrl`. A failed command reports its phase and exit status; its
  * output is suppressed so that it cannot leak credentials.
  *
  * **Gotchas**
@@ -134,7 +154,8 @@ export type Code = Resource<
  *   unchanged, and `alchemy drift` skips it.
  * - Removing the resource does not erase the deployed functions or data.
  * - Declaration order creates no dependency. To push after an environment change,
- *   pass that resource's `url` as `deployment.url`.
+ *   pass that resource's `url` as `deployment.url`. `Confect.Backend` does this
+ *   for its `env` variables.
  *
  * @category Resources
  */
@@ -380,7 +401,11 @@ export const provider = Effect.gen(function* () {
         },
         { ...isolatedEnv, ALCHEMY_EXPECTED_ORIGIN: canonical.convexCloudUrl },
       );
-      return target;
+      return {
+        ...target,
+        convexCloudUrl: canonical.convexCloudUrl,
+        convexSiteUrl: canonical.convexSiteUrl,
+      };
     }, Effect.scoped),
     delete: () => Effect.void,
   } satisfies ProviderServiceInput<

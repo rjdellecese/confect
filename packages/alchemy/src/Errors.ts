@@ -4,19 +4,17 @@ import * as Schema from "effect/Schema";
 const AdoptionRequiredTypeId = "~@confect/alchemy/Errors/AdoptionRequired";
 
 /**
- * A resource found an existing Convex resource or variable, `existingName`,
+ * A resource found an existing Convex project or deployment, `existingName`,
  * that it has never managed. It takes over an existing one only with Alchemy
  * adoption, such as `adopt(true)` or `--adopt`.
  *
  * **Gotchas**
  *
- * Alchemy checks ownership itself and usually refuses an existing project,
- * deployment, or variable with its own `OwnedBySomeoneElse`. A resource fails
- * with `AdoptionRequired` when it finds the existing one after that check: a
- * variable map with a prop that resolves only during the apply, such as its
- * deployment, its key, or a variable's value, a resource that appeared after
- * planning, or a same-named project found after Convex confirms that the
- * tracked one was deleted.
+ * Alchemy checks ownership itself and usually refuses an existing project or
+ * deployment with its own `OwnedBySomeoneElse`. A resource fails with
+ * `AdoptionRequired` when it finds the existing one after that check: a project
+ * or deployment that appeared after planning, or a same-named project found
+ * after Convex confirms that the tracked one was deleted.
  *
  * @category Errors
  */
@@ -30,8 +28,7 @@ export class AdoptionRequired extends Schema.TaggedError<AdoptionRequired>()(
      */
     resource: Schema.String,
     /**
-     * The name of the existing project, the existing deployment's reference, or
-     * the first existing variable.
+     * The name of the existing project or the existing deployment's reference.
      *
      * @category Errors
      */

@@ -389,6 +389,49 @@ it.effect(
 );
 
 it.effect(
+  "outputs the canonical URLs Convex reported before the push, including a custom-domain override, and keeps url on the Convex cloud origin",
+  () =>
+    Effect.gen(function* () {
+      const { fake, deployment, deployKey } = CodeStack.hostedTarget();
+      const fixture = stackFixture({
+        fetch: fake.fetch,
+        run: () => Effect.succeed(0),
+      });
+      const code = Convex.Code("Push", {
+        deployment,
+        deployKey,
+        cwd: import.meta.dirname,
+      }).pipe(
+        Effect.map((pushed) => [
+          pushed.url,
+          pushed.convexCloudUrl,
+          pushed.convexSiteUrl,
+        ]),
+      );
+      const defaults = yield* fixture.deploy(code);
+      expect(defaults).toEqual([
+        deployment.url,
+        deployment.url,
+        `https://${deployment.name}.convex.site`,
+      ]);
+      fake.on("getCanonicalUrls", (proceed) =>
+        proceed.pipe(
+          Effect.as({
+            convexCloudUrl: "https://api.example.com",
+            convexSiteUrl: "https://hooks.example.com",
+          }),
+        ),
+      );
+      const overridden = yield* fixture.deploy(code);
+      expect(overridden).toEqual([
+        deployment.url,
+        "https://api.example.com",
+        "https://hooks.example.com",
+      ]);
+    }),
+);
+
+it.effect(
   "forwards the Windows process prerequisites whatever their casing",
   () =>
     Effect.gen(function* () {

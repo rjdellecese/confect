@@ -1,11 +1,15 @@
 import type { Backend } from "@confect/alchemy/Confect";
 import type { BackendProps } from "@confect/alchemy/Confect";
 import * as Convex from "@confect/alchemy/Convex";
+import * as BackendModule from "../src/Backend";
+import { Providers } from "../src/Providers";
+import * as RuntimeMarker from "./RuntimeMarker";
 import { expect, expectTypeOf, it } from "@effect/vitest";
-import type * as Output from "alchemy/Output";
+import * as Output from "alchemy/Output";
+import { Stack } from "alchemy/Stack";
 import type * as Config from "effect/Config";
-import type * as Effect from "effect/Effect";
-import type * as Redacted from "effect/Redacted";
+import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 
 it("accepts the documented plan-time inputs without accepting arbitrary effects as nested props", () => {
   expectTypeOf<BackendProps["deployment"]["name"]>().toEqualTypeOf<
@@ -21,9 +25,11 @@ it("accepts the documented plan-time inputs without accepting arbitrary effects 
   >();
   expectTypeOf<Effect.Success<ReturnType<typeof Backend>>>().toEqualTypeOf<{
     code: Convex.Code;
-    environment: Convex.BorrowedEnvironmentVariables | undefined;
+    environment: Record<string, Convex.EnvironmentVariable>;
     name: Output.Output<string, never>;
     url: Output.Output<string, never>;
+    convexCloudUrl: Output.Output<string, never>;
+    convexSiteUrl: Output.Output<string, never>;
   }>();
   expect([
     Convex.Project.Type,
@@ -31,14 +37,12 @@ it("accepts the documented plan-time inputs without accepting arbitrary effects 
     Convex.DeployKey.Type,
     Convex.Code.Type,
     Convex.EnvironmentVariable.Type,
-    Convex.BorrowedEnvironmentVariables.Type,
   ]).toEqual([
     "Convex.Project",
     "Convex.Deployment",
     "Convex.DeployKey",
     "Convex.Code",
     "Convex.EnvironmentVariable",
-    "Convex.BorrowedEnvironmentVariables",
   ]);
 });
 
@@ -54,3 +58,89 @@ it("accepts plan-time environment values without accepting arbitrary effects", (
     Output.Output<Redacted.Redacted<string>, unknown>
   >().toExtend<EnvironmentValue>();
 });
+
+it.effect(
+  "recognizes its errors by their runtime markers across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("../src/Backend"),
+      );
+      yield* RuntimeMarker.verify({
+        original: BackendModule.ReservedEnvironmentVariableName,
+        copy: copy.ReservedEnvironmentVariableName,
+        typeId: "~@confect/alchemy/Backend/ReservedEnvironmentVariableName",
+        fields: { variableName: "__proto__" },
+        wire: {
+          _tag: "ReservedEnvironmentVariableName",
+          variableName: "__proto__",
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: BackendModule.UnresolvedEnvironmentVariableNames,
+        copy: copy.UnresolvedEnvironmentVariableNames,
+        typeId: "~@confect/alchemy/Backend/UnresolvedEnvironmentVariableNames",
+        fields: {},
+        wire: { _tag: "UnresolvedEnvironmentVariableNames" },
+      });
+    }),
+);
+
+const declaring = <A, E>(declaration: Effect.Effect<A, E, Providers>) =>
+  declaration.pipe(
+    Effect.catchDefect(Effect.succeed),
+    Effect.provideService(Stack, {
+      name: "test",
+      stage: "test",
+      resources: {},
+      bindings: {},
+      actions: {},
+    }),
+    Effect.provideService(Providers, {
+      kind: "ProviderCollection",
+      providers: {},
+      get: () => undefined,
+    }),
+  );
+
+it.effect(
+  "refuses env names that contain __ or / and an env map that Alchemy would resolve later",
+  () =>
+    Effect.gen(function* () {
+      const props = {
+        deployment: {
+          name: "happy-animal-123",
+          url: "https://happy-animal-123.convex.cloud",
+        },
+        deployKey: Redacted.make("prod:happy-animal-123|key"),
+      };
+      for (const variableName of [
+        "__proto__",
+        "__redacted__",
+        "__date__",
+        "__bytes__",
+        "_A__B",
+        "A/B",
+      ]) {
+        const refused = yield* declaring(
+          BackendModule.Backend("Notes", {
+            ...props,
+            env: { READY: "next", [variableName]: "value" },
+          }),
+        );
+        expect(refused).toMatchObject({
+          _tag: "ReservedEnvironmentVariableName",
+          variableName,
+        });
+      }
+      const unresolved = yield* declaring(
+        BackendModule.Backend("Notes", {
+          ...props,
+          env: Output.fromEffect(Effect.succeed({ READY: "value" })) as never,
+        }),
+      );
+      expect(
+        BackendModule.UnresolvedEnvironmentVariableNames.is(unresolved),
+      ).toBe(true);
+    }),
+);

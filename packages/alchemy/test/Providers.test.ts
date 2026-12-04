@@ -4,7 +4,6 @@ import * as Project from "@confect/alchemy/Project";
 import * as Deployment from "@confect/alchemy/Deployment";
 import * as DeployKey from "@confect/alchemy/DeployKey";
 import * as Code from "@confect/alchemy/Code";
-import * as BorrowedEnvironmentVariables from "@confect/alchemy/BorrowedEnvironmentVariables";
 import * as Writer from "@confect/alchemy/EnvironmentVariable";
 import * as Providers from "@confect/alchemy/Providers";
 import * as ConvexFake from "./fixtures/ConvexFake";
@@ -29,27 +28,19 @@ it.effect(
         [Deployment.Deployment, Convex.Deployment],
         [DeployKey.DeployKey, Convex.DeployKey],
         [Code.Code, Convex.Code],
-        [
-          BorrowedEnvironmentVariables.BorrowedEnvironmentVariables,
-          Convex.BorrowedEnvironmentVariables,
-        ],
         [Writer.EnvironmentVariable, Convex.EnvironmentVariable],
       ]) {
         expect(direct).toBe(ns);
       }
       expect(Backend.Backend).toBe(Confect.Backend);
-      expect(Backend.ConflictingEnvironmentNames).toBe(
-        BorrowedEnvironmentVariables.ConflictingEnvironmentNames,
+      expect(Backend.ReservedEnvironmentVariableName).toBe(
+        Confect.ReservedEnvironmentVariableName,
+      );
+      expect(Backend.UnresolvedEnvironmentVariableNames).toBe(
+        Confect.UnresolvedEnvironmentVariableNames,
       );
       expect(Providers.Providers.key).toBe("@confect/alchemy/Providers");
-      for (const module of [
-        Project,
-        Deployment,
-        DeployKey,
-        Code,
-        BorrowedEnvironmentVariables,
-        Writer,
-      ]) {
+      for (const module of [Project, Deployment, DeployKey, Code, Writer]) {
         expect(Effect.isEffect(module.provider)).toBe(true);
         expect(Layer.isLayer(module.layer)).toBe(true);
       }
@@ -164,7 +155,6 @@ it.effect("registers every resource without management credentials", () =>
       Convex.DeployKey,
       Convex.Code,
       Convex.EnvironmentVariable,
-      Convex.BorrowedEnvironmentVariables,
     ]) {
       const provider = collection.get(resource.Type);
       expect(typeof provider?.reconcile).toBe("function");

@@ -90,9 +90,9 @@ export type EnvironmentVariable = Resource<
  *
  * **When to use**
  *
- * Use to create a variable or to overwrite one, including a hidden secret. To
- * restore the previous value when the stack releases a variable, use
- * `Convex.BorrowedEnvironmentVariables`.
+ * Use to create a variable or to overwrite one, including a hidden secret. For
+ * a variable that a `Confect.Backend` push needs, list it in the backend's
+ * `env`, which declares this resource for each name.
  *
  * **Details**
  *

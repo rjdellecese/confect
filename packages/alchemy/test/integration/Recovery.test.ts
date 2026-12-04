@@ -8,21 +8,13 @@ import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as String from "effect/String";
 import * as Redacted from "effect/Redacted";
 import * as Record from "effect/Record";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
 import { failureOf, stackFixture } from "./StackFixture.js";
-import * as DeploymentName from "@confect/platform/DeploymentName";
 import type * as ProjectId from "@confect/platform/ProjectId";
 import * as TeamId from "@confect/platform/TeamId";
-
-const key = Redacted.make("prod:lemon-12|deploy");
-const deployment = {
-  name: DeploymentName.DeploymentName.make("lemon-12"),
-  url: "https://lemon-12.convex.cloud",
-};
 
 const existingDeployment = () => {
   const fake = ConvexFake.make();
@@ -44,31 +36,6 @@ const valuesOf = (fake: ConvexFake.ConvexFake, deploymentName: string) =>
 
 const count = (fake: ConvexFake.ConvexFake, operation: ConvexFake.Operation) =>
   Array.filter(fake.calls, (op) => op === operation).length;
-
-const keyedDeployments = (
-  fake: ConvexFake.ConvexFake,
-  variables: globalThis.Record<string, string> = {},
-) => {
-  const issued: globalThis.Record<string, Redacted.Redacted<string>> = {};
-  fake.on("createDeployment", (proceed) =>
-    proceed.pipe(
-      Effect.tap((created) =>
-        Effect.sync(() => {
-          for (const [name, value] of Record.toEntries(variables)) {
-            fake.setEnv(created.name, name, value);
-          }
-          issued[created.name] = fake.issueKey(created.name, "ci").deployKey;
-        }),
-      ),
-    ),
-  );
-  return (deploymentName: Output.Output<string>) =>
-    deploymentName.pipe(
-      Output.map((name: string) =>
-        Record.get(issued, name).pipe(Option.getOrThrow),
-      ),
-    );
-};
 
 it.effect(
   "never reissues or revokes a one-time credential after losing the create response",
@@ -159,69 +126,6 @@ it.effect("destroys after refusing to adopt a deployment of another type", () =>
 );
 
 it.effect(
-  "destroys a new deployment after refusing variables it does not have",
-  () =>
-    Effect.gen(function* () {
-      const fake = ConvexFake.make();
-      const project = fake.addProject("Notes");
-      const keyFor = keyedDeployments(fake);
-      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
-      const declared = Effect.gen(function* () {
-        const d = yield* Convex.Deployment("Deployment", {
-          projectId: project.id,
-          type: "prod",
-          reference: "notes",
-        }).pipe(RemovalPolicy.destroy());
-        yield* Convex.BorrowedEnvironmentVariables("Variables", {
-          deployment: d,
-          deployKey: keyFor(d.name),
-          variables: { A: "new" },
-        }).pipe(adopt());
-      });
-      const missing = yield* failureOf(fixture.deploy(declared));
-      expect(missing).toContain("UnreadableEnvironmentVariable");
-      yield* fixture.deploy(Effect.void);
-      expect([
-        fake.deployments(),
-        count(fake, "deleteDeployment"),
-        count(fake, "updateEnvironmentVariables"),
-      ]).toEqual([[], 1, 0]);
-    }),
-);
-
-it.effect(
-  "restores originals after a successful write whose response was lost",
-  () =>
-    Effect.gen(function* () {
-      const { fake, target, deployKey } = existingDeployment();
-      fake.setEnv(target.name, "TOKEN", "before");
-      let lose = true;
-      fake.on("updateEnvironmentVariables", (proceed) =>
-        Effect.suspend(() => {
-          if (!lose) {
-            return proceed;
-          }
-          lose = false;
-          return proceed.pipe(
-            Effect.andThen(Effect.fail(ConvexFake.transportError())),
-          );
-        }),
-      );
-      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
-      const declared = Convex.BorrowedEnvironmentVariables("Borrow", {
-        deployment: target,
-        deployKey,
-        variables: { TOKEN: "after" },
-      }).pipe(adopt(), Effect.asVoid);
-      const lost = yield* failureOf(fixture.deploy(declared));
-      expect(lost).toContain("TransportError");
-      expect(valuesOf(fake, target.name).TOKEN).toBe("after");
-      yield* fixture.deploy(Effect.void);
-      expect(valuesOf(fake, target.name).TOKEN).toBe("before");
-    }),
-);
-
-it.effect(
   "never deletes or adopts an unknown project after an interrupted create",
   () =>
     Effect.gen(function* () {
@@ -267,41 +171,6 @@ it.effect(
     }),
 );
 
-it.effect(
-  "rejects opaque or conflicting variable names before evaluating any output values",
-  () =>
-    Effect.gen(function* () {
-      let evaluated = 0;
-      const value = Output.fromEffect(
-        Effect.sync(() => {
-          evaluated++;
-          return "secret";
-        }),
-      );
-      const fixture = stackFixture();
-      const conflict = Convex.BorrowedEnvironmentVariables("Map", {
-        deployment,
-        deployKey: key,
-        variables: { Type: value, FQN: value },
-      });
-      const message = yield* failureOf(fixture.plan(conflict));
-      expect(message).toContain("ConflictingEnvironmentNames");
-      const unknown = Convex.BorrowedEnvironmentVariables("Map", {
-        deployment,
-        deployKey: key,
-        variables: Output.fromEffect(
-          Effect.sync(() => {
-            evaluated++;
-            return { A: "private" };
-          }),
-        ).as<Convex.BorrowedEnvironmentVariablesProps["variables"]>(),
-      });
-      const other = yield* failureOf(fixture.plan(unknown));
-      expect(other).toContain("UnresolvedEnvironmentVariableNames");
-      expect(evaluated).toBe(0);
-    }),
-);
-
 type Existing = ReturnType<typeof existingDeployment>;
 
 const authoritativeWriter = ({ target, deployKey }: Existing, name: string) =>
@@ -312,14 +181,7 @@ const authoritativeWriter = ({ target, deployKey }: Existing, name: string) =>
     value: "initial",
   }).pipe(RemovalPolicy.destroy());
 
-const borrowedVariables = ({ target, deployKey }: Existing, origin: string) =>
-  Convex.BorrowedEnvironmentVariables("E", {
-    deployment: { name: target.name, url: origin },
-    deployKey,
-    variables: { A: "new" },
-  }).pipe(adopt());
-
-it.effect("identity changes cannot replace or delete a managed value", () =>
+it.effect("a name change cannot replace or delete a managed value", () =>
   Effect.gen(function* () {
     const existing = existingDeployment();
     const { fake, target } = existing;
@@ -333,20 +195,6 @@ it.effect("identity changes cannot replace or delete a managed value", () =>
     );
     expect(refused).toContain("EnvironmentVariableNameChange");
     expect(count(fake, "updateEnvironmentVariables")).toBe(1);
-    yield* fixture.deploy(
-      borrowedVariables(existing, target.url).pipe(Effect.asVoid),
-    );
-    const before = count(fake, "updateEnvironmentVariables");
-    const moved = yield* failureOf(
-      fixture.plan(
-        borrowedVariables(
-          existing,
-          `https://${target.name}.eu-west-1.convex.cloud`,
-        ),
-      ),
-    );
-    expect(moved).toContain("EnvironmentTargetChange");
-    expect(count(fake, "updateEnvironmentVariables")).toBe(before);
   }),
 );
 
@@ -399,25 +247,6 @@ const keyOnNewDeployment = (
     });
   });
 
-const variablesOnNewDeployment = (
-  projectId: ProjectId.ProjectId,
-  deployKey: (
-    deploymentName: Output.Output<string>,
-  ) => Input<Redacted.Redacted<string>>,
-) =>
-  Effect.gen(function* () {
-    const d = yield* Convex.Deployment("Deployment", {
-      projectId,
-      type: "prod",
-      reference: "notes",
-    });
-    yield* Convex.BorrowedEnvironmentVariables("Variables", {
-      deployment: d,
-      deployKey: deployKey(d.name),
-      variables: { A: "new" },
-    }).pipe(adopt());
-  });
-
 it.effect(
   "corrects a key whose first attempt was refused before it issued anything",
   () =>
@@ -446,30 +275,6 @@ it.effect(
         fake.keys(created.name).length,
       ]).toEqual([1, 0]);
       expect(fake.deployments()).toEqual([created]);
-    }),
-);
-
-it.effect(
-  "corrects a variable map whose key was refused before it wrote anything",
-  () =>
-    Effect.gen(function* () {
-      const fake = ConvexFake.make();
-      const project = fake.addProject("Notes");
-      const keyFor = keyedDeployments(fake, { A: "old" });
-      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
-      const mismatch = yield* failureOf(
-        fixture.deploy(
-          variablesOnNewDeployment(project.id, () =>
-            Redacted.make("prod:other-9|key"),
-          ),
-        ),
-      );
-      expect(mismatch).toContain("InvalidTarget");
-      const [created] = fake.deployments();
-      yield* fixture.deploy(variablesOnNewDeployment(project.id, keyFor));
-      expect(valuesOf(fake, created.name).A).toBe("new");
-      yield* fixture.deploy(Effect.void);
-      expect(valuesOf(fake, created.name).A).toBe("old");
     }),
 );
 
@@ -915,7 +720,7 @@ const backendOnNewDeployment = (env: { readonly ORIGIN: string }) =>
       deployKey: k.deployKey,
       cwd: backendDirectory,
       env,
-    }).pipe(adopt());
+    });
     return backend.url;
   });
 
@@ -979,149 +784,14 @@ it.effect(
         }
         yield* fixture.deploy(Effect.void);
         expect([fake.projects(), fake.deployments()]).toEqual([[], []]);
-        expect(removed).toEqual([{ env: { ORIGIN: "original" }, keys: [] }]);
+        expect(removed).toEqual([
+          {
+            env: { ORIGIN: retry ? "https://example.com" : "original" },
+            keys: [],
+          },
+        ]);
       }
     }),
-);
-
-it.effect(
-  "restores a value it adopted on a new deployment after losing the first write's response",
-  () =>
-    Effect.gen(function* () {
-      const fake = ConvexFake.make();
-      withDefaultVariables(fake, {
-        ORIGIN: "original",
-        UNRELATED: "preserve-me",
-      });
-      let lose = true;
-      fake.on("updateEnvironmentVariables", (proceed) =>
-        Effect.suspend(() => {
-          if (!lose) {
-            return proceed;
-          }
-          lose = false;
-          return proceed.pipe(
-            Effect.andThen(Effect.fail(ConvexFake.transportError())),
-          );
-        }),
-      );
-      const fixture = stackFixture({
-        fetch: fake.fetch,
-        config: fake.config,
-        run: () => Effect.succeed(0),
-      });
-      const declared = backendOnNewDeployment({ ORIGIN: "replacement" });
-      const lost = yield* failureOf(fixture.deploy(declared));
-      expect(lost).toContain("TransportError");
-      const [hosted] = fake.deployments();
-      expect(valuesOf(fake, hosted.name).ORIGIN).toBe("replacement");
-      yield* fixture.deploy(declared);
-      expect(valuesOf(fake, hosted.name).ORIGIN).toBe("replacement");
-      const restored: Array<unknown> = [];
-      fake.on("deleteDeployment", (proceed, name) =>
-        Effect.suspend(() => {
-          restored.push({ env: valuesOf(fake, name), keys: fake.keys(name) });
-          return proceed;
-        }),
-      );
-      yield* fixture.deploy(Effect.void);
-      expect(restored).toEqual([
-        { env: { ORIGIN: "original", UNRELATED: "preserve-me" }, keys: [] },
-      ]);
-    }),
-);
-
-it.effect(
-  "restores originals after losing the response to a later borrowed write, or to a write that answered 503",
-  () =>
-    Effect.gen(function* () {
-      for (const { updating, retry, status } of [
-        { updating: true, retry: false, status: undefined },
-        { updating: true, retry: true, status: undefined },
-        { updating: true, retry: false, status: 503 },
-        { updating: false, retry: true, status: 503 },
-      ]) {
-        const { fake, target, deployKey } = existingDeployment();
-        fake.setEnv(target.name, "UNRELATED", "preserved");
-        fake.setEnv(target.name, "NEW", "original");
-        let lose = false;
-        fake.on("updateEnvironmentVariables", (proceed) =>
-          Effect.suspend(() => {
-            if (!lose) {
-              return proceed;
-            }
-            lose = false;
-            return proceed.pipe(
-              Effect.andThen(
-                Effect.fail(
-                  status === undefined
-                    ? ConvexFake.transportError()
-                    : ConvexFake.httpError(status),
-                ),
-              ),
-            );
-          }),
-        );
-        const fixture = stackFixture({
-          fetch: fake.fetch,
-          config: fake.config,
-        });
-        const borrowed = (value: string) =>
-          Convex.BorrowedEnvironmentVariables("Environment", {
-            deployment: target,
-            deployKey,
-            variables: { NEW: value },
-          }).pipe(adopt(), Effect.asVoid);
-        if (updating) {
-          yield* fixture.deploy(borrowed("old"));
-        }
-        lose = true;
-        const lost = yield* failureOf(fixture.deploy(borrowed("new")));
-        expect(lost).toContain(
-          status === undefined ? "TransportError" : "ServiceUnavailable",
-        );
-        expect(valuesOf(fake, target.name).NEW).toBe("new");
-        if (retry) {
-          yield* fixture.deploy(borrowed("new"));
-        }
-        yield* fixture.deploy(Effect.void);
-        expect(valuesOf(fake, target.name)).toEqual({
-          UNRELATED: "preserved",
-          NEW: "original",
-        });
-      }
-    }),
-);
-
-it.effect("restores no borrowed value until every one is readable again", () =>
-  Effect.gen(function* () {
-    const { fake, target, deployKey } = existingDeployment();
-    fake.setEnv(target.name, "FIRST", "original-1");
-    fake.setEnv(target.name, "SECOND", "original-2");
-    const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
-    yield* fixture.deploy(
-      Convex.BorrowedEnvironmentVariables("Environment", {
-        deployment: target,
-        deployKey,
-        variables: { FIRST: "desired-1", SECOND: "desired-2" },
-      }).pipe(adopt(), Effect.asVoid),
-    );
-    fake.on("listEnvironmentVariables", (proceed) =>
-      proceed.pipe(Effect.map(Record.remove("SECOND"))),
-    );
-    const hidden = yield* failureOf(fixture.deploy(Effect.void));
-    expect(hidden).toContain("UnreadableEnvironmentVariable");
-    expect(
-      Array.filter(fake.calls, (op) => op === "updateEnvironmentVariables"),
-    ).toHaveLength(1);
-    expect(valuesOf(fake, target.name).FIRST).toBe("desired-1");
-    fake.on("listEnvironmentVariables", undefined);
-    yield* fixture.deploy(Effect.void);
-    expect(valuesOf(fake, target.name)).toEqual({
-      FIRST: "original-1",
-      SECOND: "original-2",
-    });
-  }),
 );
 
 it.effect(
@@ -1152,7 +822,7 @@ it.effect(
             deployKey: credential,
             cwd: backendDirectory,
             env: { ORIGIN: "managed" },
-          }).pipe(adopt());
+          });
         const literal = yield* failureOf(
           fixture.deploy(backend("other-target-12", deployKey)),
         );
@@ -1177,7 +847,9 @@ it.effect(
         }
         expect(pushes).toBe(retry ? 1 : 0);
         yield* fixture.deploy(Effect.void);
-        expect(valuesOf(fake, target.name)).toEqual({ ORIGIN: "original" });
+        expect(valuesOf(fake, target.name)).toEqual({
+          ORIGIN: retry ? "managed" : "original",
+        });
         expect(Array.map(fake.keys(target.name), (k) => k.name)).toEqual([
           "ci",
         ]);
@@ -1186,68 +858,22 @@ it.effect(
 );
 
 it.effect(
-  "keeps managing variables when only the deployment URL's trailing slash changes",
+  "keeps managing a variable when only the deployment URL's trailing slash changes",
   () =>
     Effect.gen(function* () {
       const { fake, target, deployKey } = existingDeployment();
-      fake.setEnv(target.name, "ORIGIN", "original");
       const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
       const declared = (address: string) =>
-        Effect.gen(function* () {
-          const addressed = { name: target.name, url: address };
-          yield* Convex.BorrowedEnvironmentVariables("Borrowed", {
-            deployment: addressed,
-            deployKey,
-            variables: { ORIGIN: "managed" },
-          }).pipe(adopt());
-          yield* Convex.EnvironmentVariable("Written", {
-            deployment: addressed,
-            deployKey,
-            name: "TOKEN",
-            value: "desired",
-          });
-        });
+        Convex.EnvironmentVariable("Written", {
+          deployment: { name: target.name, url: address },
+          deployKey,
+          name: "TOKEN",
+          value: "desired",
+        }).pipe(Effect.asVoid);
       yield* fixture.deploy(declared(`${target.url}/`));
       yield* fixture.deploy(declared(target.url));
-      expect(valuesOf(fake, target.name)).toEqual({
-        ORIGIN: "managed",
-        TOKEN: "desired",
-      });
+      expect(count(fake, "updateEnvironmentVariables")).toBe(2);
       yield* fixture.deploy(Effect.void);
-      expect(valuesOf(fake, target.name)).toEqual({
-        ORIGIN: "original",
-        TOKEN: "desired",
-      });
-    }),
-);
-
-it.effect(
-  "tears down a borrow whose first read was denied and revokes the key it was given",
-  () =>
-    Effect.gen(function* () {
-      const { fake, target } = existingDeployment();
-      fake.on("listEnvironmentVariables", () =>
-        Effect.fail(ConvexFake.httpError(403)),
-      );
-      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
-      const denied = yield* failureOf(
-        fixture.deploy(
-          Effect.gen(function* () {
-            const k = yield* Convex.DeployKey("Key", {
-              deployment: { name: target.name },
-              name: "reader",
-            });
-            yield* Convex.BorrowedEnvironmentVariables("Environment", {
-              deployment: target,
-              deployKey: k.deployKey,
-              variables: { ORIGIN: "desired" },
-            });
-          }),
-        ),
-      );
-      expect(denied).toContain("Forbidden");
-      yield* fixture.deploy(Effect.void);
-      expect(fake.calls).not.toContain("updateEnvironmentVariables");
-      expect(Array.map(fake.keys(target.name), (k) => k.name)).toEqual(["ci"]);
+      expect(valuesOf(fake, target.name)).toEqual({ TOKEN: "desired" });
     }),
 );

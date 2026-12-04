@@ -6,7 +6,6 @@ import * as Deployment from "./Deployment.js";
 import * as DeployKey from "./DeployKey.js";
 import * as Code from "./Code.js";
 import * as EnvironmentVariable from "./EnvironmentVariable.js";
-import * as BorrowedEnvironmentVariables from "./BorrowedEnvironmentVariables.js";
 export { Providers };
 /**
  * Creates the layer that supplies every Convex resource provider to an Alchemy
@@ -41,7 +40,6 @@ export const providers = () =>
       DeployKey.DeployKey,
       Code.Code,
       EnvironmentVariable.EnvironmentVariable,
-      BorrowedEnvironmentVariables.BorrowedEnvironmentVariables,
     ]),
   ).pipe(
     Layer.provide(
@@ -51,7 +49,6 @@ export const providers = () =>
         DeployKey.layer,
         Code.layer,
         EnvironmentVariable.layer,
-        BorrowedEnvironmentVariables.layer,
       ),
     ),
   );
