@@ -1,6 +1,5 @@
 import * as Key from "@confect/alchemy/DeployKey";
 import * as KeyModule from "../src/DeployKey";
-import * as Journal from "../src/internal/Journal";
 import * as ConvexFake from "./fixtures/ConvexFake";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { assert, expect, it } from "@effect/vitest";
@@ -242,7 +241,7 @@ it.effect(
             _tag: "TransportError",
             operation: "createDeployKey",
           });
-          const uncertain = Journal.issuing(news);
+          const uncertain = Key.issuing(news);
           const recover = provider.read({
             ...input,
             olds: { ...news, ...uncertain },

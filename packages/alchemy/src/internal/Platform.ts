@@ -23,10 +23,8 @@ const accessToken = Config.schema(
  *   not the value.
  * - `deployment` checks that `url` is a Convex cloud origin and that the deploy
  *   key is usable, failing with `InvalidTarget` before anything is sent.
- *
- * @internal
  */
-export interface Platform {
+interface Platform {
   readonly management: Effect.Effect<
     ManagementClient.Service,
     Config.ConfigError

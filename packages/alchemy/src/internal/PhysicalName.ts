@@ -6,7 +6,11 @@ import * as String from "effect/String";
  *
  * @internal
  */
-export const physicalName = (kind: string, fqn: string, instanceId: string) =>
+export const physicalName = (
+  kind: "project" | "deployment" | "key",
+  fqn: string,
+  instanceId: string,
+) =>
   `alchemy-${kind}-${pipe(
     fqn,
     String.toLowerCase,

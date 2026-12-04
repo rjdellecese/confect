@@ -7,10 +7,8 @@ import { InvalidTarget } from "../Errors.js";
 /**
  * The deployment a deployment-scoped resource acts on: its name and its Convex
  * cloud URL, which must name the same deployment.
- *
- * @internal
  */
-export interface Deployment {
+interface Deployment {
   readonly name: string;
   readonly url: string;
 }
@@ -22,10 +20,8 @@ export interface Deployment {
  *   deploy` selects its target from the key.
  * - `"opaque"`: also a credential without a recognizable deployment prefix. The
  *   deployment API then decides whether it grants access.
- *
- * @internal
  */
-export type KeyScope = "scoped" | "opaque";
+type KeyScope = "scoped" | "opaque";
 
 const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const hostnameLabel = new RegExp(`^${label}$`, "u");

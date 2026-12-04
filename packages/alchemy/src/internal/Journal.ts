@@ -5,11 +5,9 @@ import { Stack } from "alchemy/Stack";
 import { State, isActionState } from "alchemy/State";
 import type { Attr, PersistedState, Props, ResourceState } from "alchemy/State";
 import * as Array from "effect/Array";
-import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import type { PlatformError } from "@confect/platform";
 import { RecoveryUnavailable } from "../Errors.js";
@@ -17,10 +15,8 @@ import type { InvalidTarget } from "../Errors.js";
 
 /**
  * The resource whose state a journal reads and writes.
- *
- * @internal
  */
-export interface Owner {
+interface Owner {
   readonly fqn: string;
   readonly instanceId: string;
   readonly type: string;
@@ -29,10 +25,8 @@ export interface Owner {
 /**
  * Whether a resource is applying its desired state or deleting itself. A delete
  * may change Convex only while Alchemy records the resource as deleting.
- *
- * @internal
  */
-export type Phase = "apply" | "delete";
+type Phase = "apply" | "delete";
 
 /**
  * Props and attributes that a checkpoint writes to the resource's state.
@@ -45,37 +39,9 @@ export interface Snapshot {
 }
 
 /**
- * What a resource's state says about a create that may not have finished, as
- * `read` sees it when the resource has no attributes yet.
- *
- * - `Unrecorded`: no state exists, so Alchemy is asking whether a resource exists
- *   to adopt.
- * - `Pending`: a create that wrote nothing to Convex, or whose request Convex
- *   rejected.
- * - `Issuing`: a deploy key request whose response was lost, so Convex may have
- *   issued a key whose secret was never saved.
- *
- * @internal
- */
-export type Entry = Data.TaggedEnum<{
-  Unrecorded: Record<never, never>;
-  Pending: Record<never, never>;
-  Issuing: Record<never, never>;
-}>;
-
-/**
- * Constructors and an exhaustive `$match` for {@link Entry}.
- *
- * @internal
- */
-export const Entry = Data.taggedEnum<Entry>();
-
-/**
  * Write access to a resource's current state.
- *
- * @internal
  */
-export interface Journal {
+interface Journal {
   readonly row: Row;
   readonly record: (
     snapshot: Snapshot,
@@ -86,8 +52,6 @@ type Row = Extract<
   ResourceState,
   { status: "creating" | "updating" | "created" | "updated" | "deleting" }
 >;
-
-const issuingKey = "~confect/issuing";
 
 const currentRow = (
   row: PersistedState | undefined,
@@ -175,10 +139,8 @@ export const open = Effect.fn("Convex.Journal.open")(function* (
 /**
  * How a write can fail: Convex's response, or a target that the deployment
  * client refused before sending anything.
- *
- * @internal
  */
-export type WriteFailure = PlatformError.RequestFailure | InvalidTarget;
+type WriteFailure = PlatformError.RequestFailure | InvalidTarget;
 
 const rejected = (error: WriteFailure) =>
   Match.value(error).pipe(
@@ -234,32 +196,6 @@ export const attempt = Effect.fn("Convex.Journal.attempt")(function* <
     }),
   );
 });
-
-/**
- * Marks props as belonging to a deploy key request whose outcome is not yet
- * known. {@link inspect} reports such props as `Issuing`.
- *
- * @internal
- */
-export const issuing = <P extends object>(props: P): Props => ({
-  ...props,
-  [issuingKey]: true,
-});
-
-/**
- * Reports what the state says about a resource that has no attributes yet.
- *
- * @internal
- */
-export const inspect = <Olds extends object>(owner: Owner, olds: Olds) =>
-  Predicate.hasProperty(olds, issuingKey) && olds[issuingKey] === true
-    ? Effect.succeed(Entry.Issuing())
-    : open(owner, "apply").pipe(
-        Effect.as(Entry.Pending()),
-        Effect.catchTag("RecoveryUnavailable", () =>
-          Effect.succeed(Entry.Unrecorded()),
-        ),
-      );
 
 /**
  * Returns whether the stack allows this resource to take over an existing

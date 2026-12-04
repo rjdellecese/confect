@@ -8,7 +8,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { InvalidTarget } from "./Errors.js";
-import type { Providers } from "./internal/Collection.js";
+import type { Providers } from "./Providers.js";
 import * as Journal from "./internal/Journal.js";
 import * as Platform from "./internal/Platform.js";
 import { authorize } from "./internal/Target.js";
@@ -190,12 +190,9 @@ const sameName = (
  * Effect that builds the Alchemy provider for `Convex.EnvironmentVariable`,
  * which calls the Convex deployment API through the `HttpClient` in context.
  *
- * **When to use**
+ * `Convex.providers()` installs it; use that instead.
  *
- * Use to assemble a custom provider layer. `Convex.providers()` already
- * installs it.
- *
- * @category Providers
+ * @internal
  */
 export const provider = Effect.gen(function* () {
   const { deployment } = yield* Platform.make;
@@ -303,11 +300,8 @@ export const provider = Effect.gen(function* () {
  * Layer that registers {@link provider} as the Alchemy provider for
  * `Convex.EnvironmentVariable`.
  *
- * **When to use**
+ * `Convex.providers()` includes it; use that instead.
  *
- * Use to assemble a custom provider collection. `Convex.providers()` already
- * includes this layer.
- *
- * @category Layers
+ * @internal
  */
 export const layer = Provider.effect(EnvironmentVariable, provider);

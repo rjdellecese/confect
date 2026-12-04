@@ -1,12 +1,22 @@
 import * as Provider from "alchemy/Provider";
 import * as Layer from "effect/Layer";
-import { Providers } from "./internal/Collection.js";
 import * as Project from "./Project.js";
 import * as Deployment from "./Deployment.js";
 import * as DeployKey from "./DeployKey.js";
 import * as Code from "./Code.js";
 import * as EnvironmentVariable from "./EnvironmentVariable.js";
-export { Providers };
+
+/**
+ * Service tag for the collection of Convex resource providers. Every resource
+ * in this package requires it, and `Convex.providers()` supplies it to a
+ * stack.
+ *
+ * @category Tags
+ */
+export class Providers extends Provider.ProviderCollection<Providers>()(
+  "@confect/alchemy/Providers",
+) {}
+
 /**
  * Creates the layer that supplies every Convex resource provider to an Alchemy
  * stack. Pass it as the stack's `providers`.

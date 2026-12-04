@@ -1,7 +1,7 @@
 import type * as Deployment from "@confect/alchemy/Deployment";
 import * as DeploymentModule from "../src/Deployment";
 import type { ManagementApi } from "@confect/platform";
-import type * as DeploymentReference from "@confect/platform/DeploymentReference";
+import * as DeploymentReference from "@confect/platform/DeploymentReference";
 import * as PlatformError from "@confect/platform/PlatformError";
 import * as ProjectId from "@confect/platform/ProjectId";
 import { expect, expectTypeOf, it } from "@effect/vitest";
@@ -71,6 +71,9 @@ it.effect(
     }),
 );
 
+const reference = (value: string) =>
+  DeploymentReference.DeploymentReference.make(value);
+
 const outcome = <A, E>(result: Result.Result<A, E>) =>
   Result.isSuccess(result) ? result.success : result.failure;
 
@@ -83,10 +86,10 @@ it("keeps a deployment's identity while it exists and recreates it once Convex c
   const desired = {
     projectId: project.id,
     type: "prod",
-    reference: "notes",
+    reference: reference("notes"),
   } as const;
   const saved = Result.getOrThrow(
-    DeploymentModule.attributesOf(live, desired, "notes"),
+    DeploymentModule.attributesOf(live, desired, reference("notes")),
   );
   expect(
     outcome(decide(desired, saved, Observation.Tracked({ deployment: live }))),
@@ -94,13 +97,15 @@ it("keeps a deployment's identity while it exists and recreates it once Convex c
   expect(
     outcome(
       decide(
-        { ...desired, reference: "renamed" },
+        { ...desired, reference: reference("renamed") },
         saved,
         Observation.Tracked({ deployment: live }),
       ),
     ),
   ).toEqual(
-    Plan.Rereference({ attributes: { ...saved, managedReference: "renamed" } }),
+    Plan.Rereference({
+      attributes: { ...saved, managedReference: reference("renamed") },
+    }),
   );
   expect(
     outcome(
@@ -184,10 +189,10 @@ const notesDeployment = (fake: ConvexFake.ConvexFake) => {
   const props = {
     projectId: project.id,
     type: "prod",
-    reference: "notes",
+    reference: reference("notes"),
   } as const;
   const saved = Result.getOrThrow(
-    DeploymentModule.attributesOf(live, props, "notes"),
+    DeploymentModule.attributesOf(live, props, reference("notes")),
   );
   return { project, live, props, saved };
 };

@@ -21,7 +21,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { AdoptionRequired } from "./Errors.js";
 import type { InvalidTarget } from "./Errors.js";
-import type { Providers } from "./internal/Collection.js";
+import type { Providers } from "./Providers.js";
 import * as Journal from "./internal/Journal.js";
 import { Lookup, lookup, unlessDeleted } from "./internal/Lookup.js";
 import { physicalName } from "./internal/PhysicalName.js";
@@ -103,7 +103,7 @@ export interface DeploymentAttributes {
    *
    * @category Models
    */
-  readonly managedReference?: string;
+  readonly managedReference?: DeploymentReference.DeploymentReference;
   /**
    * The deployment type.
    *
@@ -324,10 +324,8 @@ export class AmbiguousDeployment extends Schema.TaggedError<AmbiguousDeployment>
 /**
  * The fields that identify a deployment's data. A deployment never changes
  * them.
- *
- * @internal
  */
-export interface Identity {
+interface Identity {
   readonly projectId: ProjectId.ProjectId;
   readonly type: ManagementApi.CreateDeploymentType;
   readonly region?: ManagementApi.RegionName | undefined;
@@ -335,11 +333,9 @@ export interface Identity {
 
 /**
  * The identity and reference a `Convex.Deployment` should have.
- *
- * @internal
  */
-export interface Desired extends Identity {
-  readonly reference: string;
+interface Desired extends Identity {
+  readonly reference: DeploymentReference.DeploymentReference;
 }
 
 /**
@@ -431,7 +427,7 @@ const identityOf = (deployment: ConvexDeployment): Identity => ({
 export const attributesOf = (
   deployment: ConvexDeployment,
   requested: Identity,
-  reference: string,
+  reference: DeploymentReference.DeploymentReference,
 ): Result.Result<DeploymentAttributes, DeploymentError> =>
   Result.gen(function* () {
     if (deployment.kind !== "cloud") {
@@ -534,18 +530,15 @@ const update = { action: "update" } as const;
  * Effect that builds the Alchemy provider for `Convex.Deployment`, which calls
  * the Convex management API through the `HttpClient` in context.
  *
- * **When to use**
+ * `Convex.providers()` installs it; use that instead.
  *
- * Use to assemble a custom provider layer. `Convex.providers()` already
- * installs it.
- *
- * @category Providers
+ * @internal
  */
 export const provider = Effect.gen(function* () {
   const { management } = yield* Platform.make;
   const find = Effect.fn("Convex.Deployment.find")(function* (
     projectId: ProjectId.ProjectId,
-    reference: string,
+    reference: DeploymentReference.DeploymentReference,
   ) {
     const client = yield* management;
     const deployments = yield* client.listDeployments(projectId);
@@ -588,10 +581,11 @@ export const provider = Effect.gen(function* () {
       olds,
       output,
     }) {
-      const reference =
+      const reference = DeploymentReference.DeploymentReference.make(
         output?.managedReference ??
-        olds.reference ??
-        physicalName("deployment", fqn, instanceId);
+          olds.reference ??
+          physicalName("deployment", fqn, instanceId),
+      );
       if (output === undefined) {
         const candidate = yield* find(olds.projectId, reference).pipe(
           Effect.catchTag("NotFound", () => Effect.succeedNone),
@@ -657,10 +651,11 @@ export const provider = Effect.gen(function* () {
         projectId: news.projectId,
         type: news.type,
         region: news.region,
-        reference:
+        reference: DeploymentReference.DeploymentReference.make(
           news.reference ??
-          output?.managedReference ??
-          physicalName("deployment", fqn, instanceId),
+            output?.managedReference ??
+            physicalName("deployment", fqn, instanceId),
+        ),
       };
       const plan = yield* observe(desired, output).pipe(
         Effect.flatMap((observation) =>
@@ -677,12 +672,7 @@ export const provider = Effect.gen(function* () {
                 reference: desired.reference,
               }),
             ),
-            Effect.as({
-              ...attributes,
-              reference: DeploymentReference.DeploymentReference.make(
-                desired.reference,
-              ),
-            }),
+            Effect.as({ ...attributes, reference: desired.reference }),
           ),
         Adopt: ({ attributes }) =>
           Journal.mayAdopt(owner).pipe(
@@ -750,11 +740,8 @@ export const provider = Effect.gen(function* () {
  * Layer that registers {@link provider} as the Alchemy provider for
  * `Convex.Deployment`.
  *
- * **When to use**
+ * `Convex.providers()` includes it; use that instead.
  *
- * Use to assemble a custom provider collection. `Convex.providers()` already
- * includes this layer.
- *
- * @category Layers
+ * @internal
  */
 export const layer = Provider.effect(Deployment, provider);
