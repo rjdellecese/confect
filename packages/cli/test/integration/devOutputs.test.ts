@@ -170,7 +170,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           expect(before).toBe(true);
           yield* project.write("confect/notes.impl.ts", Project.emptyImpl);
           yield* watching.waitFor("does not implement every function");
-          yield* fs.remove(path.join(project.root, "confect", source));
+          yield* Project.remove(path.join(project.root, "confect", source));
           yield* watching.waitFor("does not implement every function");
           yield* project.write("confect/notes.impl.ts", Project.impl);
           yield* watching.waitFor(success);
@@ -197,15 +197,19 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             path.join(project.root, "convex/auth.config.ts"),
           );
           expect(actual4).toBe(true);
-          yield* fs.remove(path.join(project.root, "confect/auth.ts"));
+          yield* Project.remove(path.join(project.root, "confect/auth.ts"));
           yield* watching.waitFor(success);
           const actual5 = yield* fs.exists(
             path.join(project.root, "convex/auth.config.ts"),
           );
           expect(actual5).toBe(false);
-          yield* fs.remove(path.join(project.root, "confect/notes.impl.ts"));
-          yield* fs.remove(path.join(project.root, "confect/notes.spec.ts"));
-          yield* fs.remove(path.join(project.root, "confect/tables"), {
+          yield* Project.remove(
+            path.join(project.root, "confect/notes.impl.ts"),
+          );
+          yield* Project.remove(
+            path.join(project.root, "confect/notes.spec.ts"),
+          );
+          yield* Project.remove(path.join(project.root, "confect/tables"), {
             recursive: true,
           });
           yield* watching.waitFor(success);

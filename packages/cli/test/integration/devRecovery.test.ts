@@ -221,7 +221,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("Found a legacy");
           const current8 = watching.output();
           expect(current8).not.toContain(success);
-          yield* fs.remove(path.join(project.root, "confect/schema.ts"));
+          yield* Project.remove(path.join(project.root, "confect/schema.ts"));
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
@@ -287,7 +287,9 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("must default-export a Table");
           const current10 = watching.output();
           expect(current10).not.toContain(success);
-          yield* fs.remove(path.join(project.root, "confect/tables/labels.ts"));
+          yield* Project.remove(
+            path.join(project.root, "confect/tables/labels.ts"),
+          );
           yield* watching.waitFor("has no sibling impl");
           yield* project.write("confect/notes.impl.ts", Project.impl);
           yield* watching.waitFor(success);
