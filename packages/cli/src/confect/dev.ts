@@ -38,6 +38,7 @@ import {
   generateAuthConfig,
   generateCrons,
   generateHttp,
+  removePathIfExists,
   touchConvexSchema,
 } from "../utils";
 
@@ -366,7 +367,7 @@ const syncOptionalFile = (generate: typeof generateHttp, convexFile: string) =>
             const convexFilePath = path.join(convexDirectory, convexFile);
 
             if (yield* fs.exists(convexFilePath)) {
-              yield* fs.remove(convexFilePath);
+              yield* removePathIfExists(convexFilePath);
               yield* logFileChangeIndented("Removed", convexFilePath);
             }
           }),

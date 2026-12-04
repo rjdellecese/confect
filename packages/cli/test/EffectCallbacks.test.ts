@@ -6,6 +6,7 @@ import type { EvaluationError } from "@confect/cli/Evaluation";
 import type * as FunctionPaths from "@confect/cli/FunctionPaths";
 import type * as GroupPath from "@confect/cli/GroupPath";
 import type * as GenerationSnapshot from "@confect/cli/GenerationSnapshot";
+import type { PathInUseError } from "@confect/cli/PathInUseError";
 import type { ProjectRoot } from "@confect/cli/ProjectRoot";
 import * as TableModule from "@confect/cli/TableModule";
 import { codegenHandler } from "@confect/cli/confect/codegen";
@@ -54,7 +55,9 @@ it("preserves actual workflow inputs and inferred result, error, and service typ
   expectTypeOf(generateFunctions).returns.toEqualTypeOf<
     Effect.Effect<
       FunctionPaths.FunctionPaths,
-      GroupPath.GroupModulePathIsNotATypeScriptFileError | PlatformError,
+      | GroupPath.GroupModulePathIsNotATypeScriptFileError
+      | PathInUseError
+      | PlatformError,
       GenerationServices | ProjectRoot
     >
   >();
@@ -74,7 +77,7 @@ it("preserves actual workflow inputs and inferred result, error, and service typ
       "dev",
       Record<never, never>,
       Record<never, never>,
-      OperationError | EvaluationError | PlatformError,
+      OperationError | EvaluationError | PathInUseError | PlatformError,
       GenerationServices | ProjectRoot
     >
   >();

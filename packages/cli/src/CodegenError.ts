@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import { BuildError, isBuildError } from "./BuildError";
+import { PathInUseError } from "./PathInUseError";
 import { SnapshotError } from "./SnapshotError";
 import * as Ansi from "./Ansi";
 import { formatPath, renderBuildError } from "./log";
@@ -457,6 +458,7 @@ export class InvalidConvexConfigError extends Schema.TaggedError<InvalidConvexCo
 export const CodegenError = Schema.Union([
   SnapshotError,
   BuildError,
+  PathInUseError,
   MissingImplFileError,
   MissingSpecFileError,
   SpecMissingDefaultGroupSpecError,
@@ -676,6 +678,13 @@ const renderParentChildNameCollisionError = (
 export const renderCodegenError = (error: CodegenError): string => {
   if (isBuildError(error)) {
     return renderBuildError(error);
+  }
+  if (PathInUseError.is(error)) {
+    return singleLine(
+      "Could not remove ",
+      formatPath(error.path),
+      " because another program is still using it. Close that program, or remove the file yourself, and try again.",
+    );
   }
   return Match.value(error).pipe(
     Match.tag("SnapshotError", ({ reason, relativePath, pathSegments }) =>
