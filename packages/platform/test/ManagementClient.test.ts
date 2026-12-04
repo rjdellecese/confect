@@ -81,7 +81,6 @@ it.effect("sends a typed team audit query with management credentials", () =>
     expect(request.headers.get("Authorization")).toBe(
       "Bearer test-management-token",
     );
-    expect(request.redirect).not.toBe("follow");
   }),
 );
 

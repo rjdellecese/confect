@@ -274,8 +274,7 @@ export type DeployKey = Api.PlatformDeployKeyResponse;
  * span named `ConvexPlatform.<operation>`, and validates a success response
  * against the schema generated from the pinned management API document.
  * `getTokenDetails` has no inputs, so it is an Effect value and not a method.
- * Interrupting the fiber aborts the request. The client does not retry, and it
- * tells `fetch` not to follow redirects.
+ * Interrupting the fiber aborts the request. The client does not retry.
  *
  * Every operation can fail with the errors in `PlatformError.RequestFailure`.
  * The `stream*` operations can also fail with `InvalidPagination`, and
