@@ -14,15 +14,15 @@ import type { StandardCommand } from "effect/process/ChildProcess";
 import * as TeamId from "@confect/platform/TeamId";
 import * as CodeStack from "../fixtures/CodeStack.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
-import { stackFixture, failureOf } from "./StackFixture.js";
+import { stackFixture, renderStackFailure } from "./StackFixture.js";
 
 const name = "gentle-heron-7";
-const url = `https://${name}.eu-west-1.convex.cloud`;
+const deploymentUrl = `https://${name}.eu-west-1.convex.cloud`;
 const rawKey = `prod:${name}|private-key-for-tests`;
 const secret = "private-value-for-tests";
 const deployKey = Redacted.make(rawKey);
-const deployment = { name, url };
-const cwd = import.meta.dirname;
+const deployment = { name, url: deploymentUrl };
+const workingDirectory = import.meta.dirname;
 const Update = Schema.fromJsonString(
   Schema.Struct({
     changes: Schema.Array(
@@ -34,15 +34,15 @@ const Update = Schema.fromJsonString(
   }),
 );
 const mockEnvironment = (live: Map<string, string>, log: Array<string>) =>
-  Effect.fn(function* (r: Request) {
-    const path = new URL(r.url);
-    expect(path.origin).toBe(url);
-    expect(r.headers.get("Authorization")).toBe(`Convex ${rawKey}`);
+  Effect.fn(function* (request: Request) {
+    const path = new URL(request.url);
+    expect(path.origin).toBe(deploymentUrl);
+    expect(request.headers.get("Authorization")).toBe(`Convex ${rawKey}`);
     if (
-      r.method === "POST" &&
+      request.method === "POST" &&
       path.pathname === "/api/v1/update_environment_variables"
     ) {
-      const { changes } = yield* Effect.promise(() => r.text()).pipe(
+      const { changes } = yield* Effect.promise(() => request.text()).pipe(
         Effect.flatMap(Schema.decodeEffect(Update)),
       );
       for (const change of changes) {
@@ -55,7 +55,7 @@ const mockEnvironment = (live: Map<string, string>, log: Array<string>) =>
       log.push("write");
       return new Response(null);
     }
-    log.push(`${r.method} ${path.pathname}`);
+    log.push(`${request.method} ${path.pathname}`);
     return new Response(null, { status: 404 });
   });
 
@@ -69,22 +69,26 @@ const hostedBackend = () => {
   return { ...target, deployKey: writer };
 };
 
-const valuesOf = (fake: ConvexFake.ConvexFake, deploymentName: string) =>
-  Rec.map(fake.env(deploymentName), Redacted.value);
+const readEnvironmentValues = (
+  fake: ConvexFake.ConvexFake,
+  deploymentName: string,
+) => Rec.map(fake.env(deploymentName), Redacted.value);
 
 const recordWrites = (fake: ConvexFake.ConvexFake, log: Array<string>) =>
-  fake.on("updateEnvironmentVariables", (proceed, _url, _key, changes) =>
-    proceed.pipe(
-      Effect.tap(() =>
-        Effect.sync(() => {
-          for (const [variable, value] of Rec.toEntries(changes)) {
-            log.push(
-              value === null ? `unset ${variable}` : `write ${variable}`,
-            );
-          }
-        }),
+  fake.on(
+    "updateEnvironmentVariables",
+    (proceed, _deploymentUrl, _deployKey, changes) =>
+      proceed.pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            for (const [variable, value] of Rec.toEntries(changes)) {
+              log.push(
+                value === null ? `unset ${variable}` : `write ${variable}`,
+              );
+            }
+          }),
+        ),
       ),
-    ),
   );
 
 const recordPush = (log: Array<string>) => (command: StandardCommand) =>
@@ -106,12 +110,12 @@ it.effect(
       );
       const log: Array<string> = [];
       const fixture = stackFixture({ fetch: mockEnvironment(new Map(), log) });
-      const reserved = yield* failureOf(
+      const reserved = yield* renderStackFailure(
         fixture.plan(
           Confect.Backend("Notes", {
             deployment,
             deployKey,
-            cwd,
+            cwd: workingDirectory,
             env: { READY: value, SERVICE__TOKEN: value },
           }),
         ),
@@ -119,12 +123,12 @@ it.effect(
       expect(reserved).toContain("ReservedEnvironmentVariableName");
       expect(reserved).toContain("SERVICE__TOKEN");
       expect(reserved).not.toContain(secret);
-      const unresolved = yield* failureOf(
+      const unresolved = yield* renderStackFailure(
         fixture.plan(
           Confect.Backend("Notes", {
             deployment,
             deployKey,
-            cwd,
+            cwd: workingDirectory,
             env: Output.fromEffect(
               Effect.sync(() => {
                 evaluated++;
@@ -160,7 +164,7 @@ it.effect(
       const declared = Confect.Backend("Notes", {
         deployment: target,
         deployKey: writer,
-        cwd,
+        cwd: workingDirectory,
         env: {
           ORIGIN: "https://example.com",
           TOKEN: Redacted.make(secret),
@@ -188,7 +192,7 @@ it.effect(
         expect(new Set(entries.slice(0, 3))).toEqual(written);
         expect(entries.slice(3)).toEqual(["prepare", "deploy"]);
       }
-      expect(valuesOf(fake, target.name)).toEqual({
+      expect(readEnvironmentValues(fake, target.name)).toEqual({
         ORIGIN: "https://example.com",
         TOKEN: secret,
         CONFIGURED: secret,
@@ -199,7 +203,7 @@ it.effect(
       expect(
         Array.filter(
           Rec.values(drift.resources),
-          (r) => r.action !== "skipped",
+          (plannedResource) => plannedResource.action !== "skipped",
         ),
       ).toEqual([]);
     }),
@@ -212,25 +216,32 @@ it.effect(
       const { fake, deployment: target, deployKey: writer } = hostedBackend();
       const log: Array<string> = [];
       let refuse = true;
-      fake.on("updateEnvironmentVariables", (proceed, _url, _key, changes) =>
-        Effect.suspend(() => {
-          if (refuse && Rec.has(changes, "SECOND")) {
-            return Effect.fail(ConvexFake.httpError(400));
-          }
-          return proceed.pipe(
-            Effect.tap(() =>
-              Effect.sync(() => {
-                log.push(...Array.map(Rec.keys(changes), (n) => `write ${n}`));
-              }),
-            ),
-          );
-        }),
+      fake.on(
+        "updateEnvironmentVariables",
+        (proceed, _deploymentUrl, _deployKey, changes) =>
+          Effect.suspend(() => {
+            if (refuse && Rec.has(changes, "SECOND")) {
+              return Effect.fail(ConvexFake.httpError(400));
+            }
+            return proceed.pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  log.push(
+                    ...Array.map(
+                      Rec.keys(changes),
+                      (variableName) => `write ${variableName}`,
+                    ),
+                  );
+                }),
+              ),
+            );
+          }),
       );
       const fixture = stackFixture({ fetch: fake.fetch, run: recordPush(log) });
       const declared = Confect.Backend("Notes", {
         deployment: target,
         deployKey: writer,
-        cwd,
+        cwd: workingDirectory,
         env: { FIRST: "1", SECOND: "2", THIRD: "3" },
       }).pipe(Effect.asVoid);
       const plan = yield* fixture.plan(declared);
@@ -239,7 +250,7 @@ it.effect(
           plan.resources[`Notes/Environment/${variable}`].downstream,
         ).toEqual(["Notes/Code"]);
       }
-      const failed = yield* failureOf(fixture.deploy(declared));
+      const failed = yield* renderStackFailure(fixture.deploy(declared));
       expect(failed).toContain("BadRequest");
       expect(new Set(log)).toEqual(new Set(["write FIRST", "write THIRD"]));
       refuse = false;
@@ -260,16 +271,16 @@ it.effect(
       const log: Array<string> = [];
       recordWrites(fake, log);
       const fixture = stackFixture({ fetch: fake.fetch, run: recordPush(log) });
-      const backend = (env: NonNullable<Confect.BackendProps["env"]>) =>
+      const backend = (backendEnv: NonNullable<Confect.BackendProps["env"]>) =>
         Confect.Backend("Notes", {
           deployment: target,
           deployKey: writer,
-          cwd,
-          env,
+          cwd: workingDirectory,
+          env: backendEnv,
         }).pipe(Effect.asVoid);
       yield* fixture.deploy(backend({ KEPT: "a", RETAINED: "b" }));
       yield* fixture.deploy(backend({ KEPT: "a" }));
-      expect(valuesOf(fake, target.name)).toEqual({
+      expect(readEnvironmentValues(fake, target.name)).toEqual({
         UNRELATED: "kept",
         KEPT: "a",
         RETAINED: "b",
@@ -280,7 +291,7 @@ it.effect(
       log.length = 0;
       yield* fixture.deploy(backend({ KEPT: "a" }));
       expect(log).toEqual(["write KEPT", "prepare", "deploy", "unset UNSET"]);
-      expect(valuesOf(fake, target.name)).toEqual({
+      expect(readEnvironmentValues(fake, target.name)).toEqual({
         UNRELATED: "kept",
         KEPT: "a",
         RETAINED: "b",
@@ -304,24 +315,27 @@ it.effect(
         run: recordPush(log),
       });
       const declared = Effect.gen(function* () {
-        const p = yield* Convex.Project("Project", {
+        const declaredProject = yield* Convex.Project("Project", {
           teamId: TeamId.TeamId.make(5),
           name: "Notes",
         });
-        const d = yield* Convex.Deployment("Deployment", {
-          projectId: p.projectId,
+        const declaredDeployment = yield* Convex.Deployment("Deployment", {
+          projectId: declaredProject.projectId,
           type: "prod",
           reference: "notes",
         });
-        const k = yield* Convex.DeployKey("Key", {
-          deployment: d,
+        const declaredDeployKey = yield* Convex.DeployKey("Key", {
+          deployment: declaredDeployment,
           name: "ci",
           allowedActions: ["deployment:deploy", "deployment:env:write"],
         });
         const backend = yield* Confect.Backend("Backend", {
-          deployment: { name: d.name, url: d.url },
-          deployKey: k.deployKey,
-          cwd,
+          deployment: {
+            name: declaredDeployment.name,
+            url: declaredDeployment.url,
+          },
+          deployKey: declaredDeployKey.deployKey,
+          cwd: workingDirectory,
           env: { ORIGIN: "https://example.com" },
         });
         return backend.url;
@@ -333,7 +347,7 @@ it.effect(
       const [recreated] = fake.deployments();
       expect(recreated.name).not.toBe(original.name);
       expect(pushedTo).toBe(`https://${recreated.name}.convex.cloud`);
-      expect(valuesOf(fake, recreated.name)).toEqual({
+      expect(readEnvironmentValues(fake, recreated.name)).toEqual({
         ORIGIN: "https://example.com",
       });
       expect(origins).toEqual([
@@ -356,7 +370,7 @@ it.effect(
       const declared = Confect.Backend("Notes", {
         deployment: target.deployment,
         deployKey: target.deployKey,
-        cwd,
+        cwd: workingDirectory,
       }).pipe(
         Effect.map((backend) => [
           backend.url,
@@ -422,17 +436,19 @@ it.effect(
     Effect.gen(function* () {
       const commands: globalThis.Array<string | Redacted.Redacted<string>> = [];
       const fixture = stackFixture({
-        run: (cmd) =>
+        run: (command) =>
           Effect.sync(() => {
-            commands.push(...cmd.args);
+            commands.push(...command.args);
             return 51;
           }),
       });
       const exit = yield* Effect.exit(
         fixture.deploy(
-          Confect.Backend("Code", { deployment, deployKey, cwd }).pipe(
-            Effect.asVoid,
-          ),
+          Confect.Backend("Code", {
+            deployment,
+            deployKey,
+            cwd: workingDirectory,
+          }).pipe(Effect.asVoid),
         ),
       );
       expect(commands).toContain("codegen");
@@ -466,19 +482,27 @@ it.effect(
           }),
       });
       const backends = Effect.gen(function* () {
-        const one = yield* Confect.Backend("First", {
+        const firstBackend = yield* Confect.Backend("First", {
           deployment: target.deployment,
           deployKey: target.deployKey,
           cwd: first.cwd,
         });
-        const two = yield* Confect.Backend("Second", {
+        const secondBackend = yield* Confect.Backend("Second", {
           deployment: target.deployment,
           deployKey: target.deployKey,
           cwd: second.cwd,
           env: {},
         });
-        expect([one.environment, two.environment]).toEqual([{}, {}]);
-        return [one.name, one.url, two.name, two.url];
+        expect([firstBackend.environment, secondBackend.environment]).toEqual([
+          {},
+          {},
+        ]);
+        return [
+          firstBackend.name,
+          firstBackend.url,
+          secondBackend.name,
+          secondBackend.url,
+        ];
       });
       const plan = yield* fixture.plan(backends);
       expect(new Set(Rec.keys(plan.resources))).toEqual(
@@ -492,7 +516,12 @@ it.effect(
         target.deployment.url,
       ]);
       for (const workspace of [first, second]) {
-        expect(Array.filter(runs, ([dir]) => dir === workspace.cwd)).toEqual([
+        expect(
+          Array.filter(
+            runs,
+            ([commandDirectory]) => commandDirectory === workspace.cwd,
+          ),
+        ).toEqual([
           [workspace.cwd, workspace.scripts.confect, "codegen"],
           [workspace.cwd, workspace.scripts.convex, "deploy"],
         ]);

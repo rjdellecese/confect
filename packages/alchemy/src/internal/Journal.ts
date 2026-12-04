@@ -16,8 +16,8 @@ import type { InvalidTarget } from "../Errors.js";
 /**
  * The resource whose state a journal reads and writes.
  */
-interface Owner {
-  readonly fqn: string;
+interface JournalOwner {
+  readonly fullyQualifiedName: string;
   readonly instanceId: string;
   readonly type: string;
 }
@@ -26,7 +26,7 @@ interface Owner {
  * Whether a resource is applying its desired state or deleting itself. A delete
  * may change Convex only while Alchemy records the resource as deleting.
  */
-type Phase = "apply" | "delete";
+type JournalPhase = "apply" | "delete";
 
 /**
  * Props and attributes that a checkpoint writes to the resource's state.
@@ -42,32 +42,32 @@ export interface Snapshot {
  * Write access to a resource's current state.
  */
 interface Journal {
-  readonly row: Row;
+  readonly currentStateRow: CurrentStateRow;
   readonly record: (
     snapshot: Snapshot,
   ) => Effect.Effect<void, RecoveryUnavailable>;
 }
 
-type Row = Extract<
+type CurrentStateRow = Extract<
   ResourceState,
   { status: "creating" | "updating" | "created" | "updated" | "deleting" }
 >;
 
-const currentRow = (
-  row: PersistedState | undefined,
-  owner: Owner,
-  phase: Phase,
-): Result.Result<Row, RecoveryUnavailable> =>
-  row === undefined ||
-  isActionState(row) ||
-  row.fqn !== owner.fqn ||
-  row.resourceType !== owner.type ||
-  row.instanceId !== owner.instanceId ||
-  row.status === "replacing" ||
-  row.status === "replaced" ||
-  (phase === "delete" && row.status !== "deleting")
+const requireCurrentStateRow = (
+  persistedState: PersistedState | undefined,
+  journalOwner: JournalOwner,
+  journalPhase: JournalPhase,
+): Result.Result<CurrentStateRow, RecoveryUnavailable> =>
+  persistedState === undefined ||
+  isActionState(persistedState) ||
+  persistedState.fqn !== journalOwner.fullyQualifiedName ||
+  persistedState.resourceType !== journalOwner.type ||
+  persistedState.instanceId !== journalOwner.instanceId ||
+  persistedState.status === "replacing" ||
+  persistedState.status === "replaced" ||
+  (journalPhase === "delete" && persistedState.status !== "deleting")
     ? Result.fail(RecoveryUnavailable.make({ reason: "not current" }))
-    : Result.succeed(row);
+    : Result.succeed(persistedState);
 
 /**
  * Opens the resource's current state for checkpoints. It fails, so the caller
@@ -76,64 +76,74 @@ const currentRow = (
  *
  * @internal
  */
-export const open = Effect.fn("Convex.Journal.open")(function* (
-  owner: Owner,
-  phase: Phase,
+export const open = Effect.fn(function* (
+  journalOwner: JournalOwner,
+  journalPhase: JournalPhase,
 ) {
-  const stack = yield* Effect.serviceOption(Stack);
-  const service = yield* Effect.serviceOption(State);
-  if (Option.isNone(stack) || Option.isNone(service)) {
+  const stackService = yield* Effect.serviceOption(Stack);
+  const stateService = yield* Effect.serviceOption(State);
+  if (Option.isNone(stackService) || Option.isNone(stateService)) {
     return yield* RecoveryUnavailable.make({ reason: "missing services" });
   }
-  const address = {
-    stack: stack.value.name,
-    stage: stack.value.stage,
-    fqn: owner.fqn,
+  const stateAddress = {
+    stack: stackService.value.name,
+    stage: stackService.value.stage,
+    fqn: journalOwner.fullyQualifiedName,
   };
-  const state = yield* service.value;
-  const read = Effect.suspend(() => state.get(address)).pipe(
+  const stateStore = yield* stateService.value;
+  const readCurrentStateRow = Effect.suspend(() =>
+    stateStore.get(stateAddress),
+  ).pipe(
     Effect.mapError(() => RecoveryUnavailable.make({ reason: "read failed" })),
-    Effect.flatMap((row) => Effect.fromResult(currentRow(row, owner, phase))),
+    Effect.flatMap((persistedState) =>
+      Effect.fromResult(
+        requireCurrentStateRow(persistedState, journalOwner, journalPhase),
+      ),
+    ),
   );
-  const row = yield* read;
-  const record = Effect.fn("Convex.Journal.record")(function* (next: Snapshot) {
-    const current = yield* read;
-    const value: ResourceState = {
-      fqn: current.fqn,
-      logicalId: current.logicalId,
-      namespace: current.namespace,
-      instanceId: current.instanceId,
-      resourceType: current.resourceType,
-      bindings: current.bindings,
-      downstream: current.downstream,
-      providerVersion: current.providerVersion,
+  const currentStateRow = yield* readCurrentStateRow;
+  const recordSnapshot = Effect.fn(function* (nextSnapshot: Snapshot) {
+    const rowBeforeCheckpoint = yield* readCurrentStateRow;
+    const checkpointRow: ResourceState = {
+      fqn: rowBeforeCheckpoint.fqn,
+      logicalId: rowBeforeCheckpoint.logicalId,
+      namespace: rowBeforeCheckpoint.namespace,
+      instanceId: rowBeforeCheckpoint.instanceId,
+      resourceType: rowBeforeCheckpoint.resourceType,
+      bindings: rowBeforeCheckpoint.bindings,
+      downstream: rowBeforeCheckpoint.downstream,
+      providerVersion: rowBeforeCheckpoint.providerVersion,
       status: "creating",
-      props: next.props,
-      attr: next.attr,
+      props: nextSnapshot.props,
+      attr: nextSnapshot.attr,
     };
-    if (current.removalPolicy !== undefined) {
-      value.removalPolicy = current.removalPolicy;
+    if (rowBeforeCheckpoint.removalPolicy !== undefined) {
+      checkpointRow.removalPolicy = rowBeforeCheckpoint.removalPolicy;
     }
-    if (current.adoptionBlocked !== undefined) {
-      value.adoptionBlocked = current.adoptionBlocked;
+    if (rowBeforeCheckpoint.adoptionBlocked !== undefined) {
+      checkpointRow.adoptionBlocked = rowBeforeCheckpoint.adoptionBlocked;
     }
-    yield* state
-      .set({ ...address, value })
+    yield* stateStore
+      .set({ ...stateAddress, value: checkpointRow })
       .pipe(
         Effect.mapError(() =>
           RecoveryUnavailable.make({ reason: "checkpoint failed" }),
         ),
       );
-    const saved = yield* read;
-    const confirmed = Result.try(
+    const rowAfterCheckpoint = yield* readCurrentStateRow;
+    const checkpointConfirmed = Result.try(
       () =>
-        deepEqual(saved.props, next.props) && deepEqual(saved.attr, next.attr),
+        deepEqual(rowAfterCheckpoint.props, nextSnapshot.props) &&
+        deepEqual(rowAfterCheckpoint.attr, nextSnapshot.attr),
     );
-    if (!Result.isSuccess(confirmed) || !confirmed.success) {
+    if (
+      !Result.isSuccess(checkpointConfirmed) ||
+      !checkpointConfirmed.success
+    ) {
       return yield* RecoveryUnavailable.make({ reason: "checkpoint failed" });
     }
   });
-  return { row, record } satisfies Journal;
+  return { currentStateRow, record: recordSnapshot } satisfies Journal;
 });
 
 /**
@@ -142,8 +152,8 @@ export const open = Effect.fn("Convex.Journal.open")(function* (
  */
 type WriteFailure = PlatformError.RequestFailure | InvalidTarget;
 
-const rejected = (error: WriteFailure) =>
-  Match.value(error).pipe(
+const isRejectedByConvex = (writeFailure: WriteFailure) =>
+  Match.value(writeFailure).pipe(
     Match.tag(
       "InvalidTarget",
       "InvalidRequest",
@@ -155,8 +165,8 @@ const rejected = (error: WriteFailure) =>
       "TooManyRequests",
       () => true,
     ),
-    Match.tag("HttpError", ({ status }) =>
-      Array.contains([405, 410, 413, 415, 422], status),
+    Match.tag("HttpError", ({ status: httpStatus }) =>
+      Array.contains([405, 410, 413, 415, 422], httpStatus),
     ),
     Match.tag(
       "RequestTimeout",
@@ -170,27 +180,27 @@ const rejected = (error: WriteFailure) =>
   );
 
 /**
- * Records `during` before `write` runs, so a lost response leaves a state that
- * says the write may have happened. When Convex rejects the request, which
- * proves nothing changed, it records `rollback` instead.
+ * Records `snapshotDuringWrite` before `writeToConvex` runs, so a lost response
+ * leaves a state that says the write may have happened. When Convex rejects the
+ * request, which proves nothing changed, it records `snapshotAfterRejection`
+ * instead.
  *
  * @internal
  */
-export const attempt = Effect.fn("Convex.Journal.attempt")(function* <
-  A,
-  E extends WriteFailure,
->(
+export const attemptWrite = Effect.fn(function* <A, E extends WriteFailure>(
   journal: Journal,
-  during: Snapshot,
-  rollback: Snapshot,
-  write: () => Effect.Effect<A, E>,
+  snapshotDuringWrite: Snapshot,
+  snapshotAfterRejection: Snapshot,
+  writeToConvex: () => Effect.Effect<A, E>,
 ) {
-  return yield* Effect.uninterruptibleMask((restore) =>
+  return yield* Effect.uninterruptibleMask((restoreInterruptibility) =>
     Effect.gen(function* () {
-      yield* journal.record(during);
-      return yield* restore(Effect.suspend(write)).pipe(
-        Effect.tapError((error) =>
-          rejected(error) ? journal.record(rollback) : Effect.void,
+      yield* journal.record(snapshotDuringWrite);
+      return yield* restoreInterruptibility(Effect.suspend(writeToConvex)).pipe(
+        Effect.tapError((writeFailure) =>
+          isRejectedByConvex(writeFailure)
+            ? journal.record(snapshotAfterRejection)
+            : Effect.void,
         ),
       );
     }),
@@ -204,24 +214,24 @@ export const attempt = Effect.fn("Convex.Journal.attempt")(function* <
  *
  * @internal
  */
-export const mayAdopt = Effect.fn("Convex.Journal.mayAdopt")(function* (
-  owner: Owner,
+export const isAdoptionAllowed = Effect.fn(function* (
+  journalOwner: JournalOwner,
 ) {
-  const { row } = yield* open(owner, "apply");
-  if (row.adoptionBlocked === "migrated-fqn") {
+  const { currentStateRow } = yield* open(journalOwner, "apply");
+  if (currentStateRow.adoptionBlocked === "migrated-fqn") {
     return false;
   }
-  const stack = yield* Effect.serviceOption(Stack);
-  const local = Option.isSome(stack)
-    ? stack.value.resources[owner.fqn]?.Adopt
+  const stackService = yield* Effect.serviceOption(Stack);
+  const resourceAdoptSetting = Option.isSome(stackService)
+    ? stackService.value.resources[journalOwner.fullyQualifiedName]?.Adopt
     : undefined;
-  if (local !== undefined) {
-    return local;
+  if (resourceAdoptSetting !== undefined) {
+    return resourceAdoptSetting;
   }
-  const policy = yield* Effect.serviceOption(AdoptPolicy);
-  if (Option.isSome(policy)) {
-    return policy.value;
+  const adoptPolicy = yield* Effect.serviceOption(AdoptPolicy);
+  if (Option.isSome(adoptPolicy)) {
+    return adoptPolicy.value;
   }
-  const run = yield* Effect.serviceOption(AlchemyContext);
-  return Option.isSome(run) && run.value.adopt;
+  const alchemyContext = yield* Effect.serviceOption(AlchemyContext);
+  return Option.isSome(alchemyContext) && alchemyContext.value.adopt;
 });

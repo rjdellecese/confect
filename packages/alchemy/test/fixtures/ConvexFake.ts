@@ -69,32 +69,32 @@ interface DeploymentInput {
 
 interface Operations {
   readonly streamProjects: (teamId: TeamId.TeamId) => ReadonlyArray<Project>;
-  readonly getProject: (id: ProjectId.ProjectId) => Project;
+  readonly getProject: (projectId: ProjectId.ProjectId) => Project;
   readonly createProject: (
     teamId: TeamId.TeamId,
-    input: { readonly projectName: string },
+    projectInput: { readonly projectName: string },
   ) => ManagementApi.PlatformCreateProjectResponse;
   readonly updateProject: (
-    id: ProjectId.ProjectId,
-    input: { readonly name?: string | null | undefined },
+    projectId: ProjectId.ProjectId,
+    projectUpdate: { readonly name?: string | null | undefined },
   ) => Project;
-  readonly deleteProject: (id: ProjectId.ProjectId) => void;
+  readonly deleteProject: (projectId: ProjectId.ProjectId) => void;
   readonly listDeployments: (
     projectId: ProjectId.ProjectId,
   ) => ReadonlyArray<Deployment>;
   readonly getDeployment: (name: DeploymentName.DeploymentName) => Deployment;
   readonly createDeployment: (
     projectId: ProjectId.ProjectId,
-    input: DeploymentInput,
+    deploymentInput: DeploymentInput,
   ) => Deployment;
   readonly updateDeployment: (
     name: DeploymentName.DeploymentName,
-    input: { readonly reference?: string | null | undefined },
+    deploymentUpdate: { readonly reference?: string | null | undefined },
   ) => void;
   readonly deleteDeployment: (name: DeploymentName.DeploymentName) => void;
   readonly createDeployKey: (
     name: DeploymentName.DeploymentName,
-    input: {
+    deployKeyInput: {
       readonly name: string;
       readonly allowedActions?: ReadonlyArray<string> | undefined;
     },
@@ -104,19 +104,19 @@ interface Operations {
   ) => ReadonlyArray<DeployKey>;
   readonly deleteDeployKey: (
     name: DeploymentName.DeploymentName,
-    id: string,
+    keyNameOrSecret: string,
   ) => void;
   readonly listEnvironmentVariables: (
-    url: string,
+    deploymentUrl: string,
     deployKey: Redacted.Redacted<string>,
   ) => Variables;
   readonly updateEnvironmentVariables: (
-    url: string,
+    deploymentUrl: string,
     deployKey: Redacted.Redacted<string>,
     changes: Readonly<globalThis.Record<string, string | null>>,
   ) => void;
   readonly getCanonicalUrls: (
-    url: string,
+    deploymentUrl: string,
     deployKey: Redacted.Redacted<string>,
   ) => DeploymentApi.GetCanonicalUrlsResponse;
 }
@@ -139,14 +139,14 @@ type Outcome<Op extends Operation> = Effect.Effect<
  */
 export type Handler<Op extends Operation> = (
   proceed: Outcome<Op>,
-  ...args: Parameters<Operations[Op]>
+  ...operationArguments: Parameters<Operations[Op]>
 ) => Outcome<Op>;
 
 type Handlers = { [Op in Operation]?: Handler<Op> };
 
 type Model = {
   readonly [Op in Operation]: (
-    ...args: Parameters<Operations[Op]>
+    ...operationArguments: Parameters<Operations[Op]>
   ) => Outcome<Op>;
 };
 
@@ -155,7 +155,7 @@ interface IssuedKey {
   readonly secret: string;
 }
 
-interface Hosted {
+interface HostedDeployment {
   deployment: Deployment;
   readonly keys: Array<IssuedKey>;
   readonly env: globalThis.Record<string, Redacted.Redacted<string>>;
@@ -187,9 +187,9 @@ export interface ConvexFake {
    * stack.
    */
   readonly client: {
-    readonly management: ManagementClient.Service;
-    readonly deployment: (
-      url: string,
+    readonly managementClient: ManagementClient.Service;
+    readonly makeDeploymentClient: (
+      deploymentUrl: string,
       deployKey: Redacted.Redacted<string>,
     ) => DeploymentClient.Service;
   };
@@ -204,7 +204,7 @@ export interface ConvexFake {
   readonly addProject: (name: string, teamId?: TeamId.TeamId) => Project;
   readonly addDeployment: (
     projectId: ProjectId.ProjectId,
-    input: DeploymentInput,
+    deploymentInput: DeploymentInput,
   ) => Deployment;
   readonly issueKey: (
     deploymentName: string,
@@ -222,7 +222,7 @@ export interface ConvexFake {
   /**
    * Deletes a project out of band, with its deployments.
    */
-  readonly deleteProject: (id: number) => void;
+  readonly deleteProject: (projectId: number) => void;
   /**
    * Deletes a deployment out of band.
    */
@@ -239,7 +239,7 @@ export interface ConvexFake {
    * Replaces one operation, or restores it with \`undefined\`.
    */
   readonly on: <Op extends Operation>(
-    op: Op,
+    operation: Op,
     handler: Handler<Op> | undefined,
   ) => void;
 }
@@ -299,7 +299,7 @@ const body =
       Effect.mapError(() => httpError(400)),
     );
 
-const json = (value: unknown) => Response.json(value);
+const jsonResponse = (value: unknown) => Response.json(value);
 const empty = () => new Response(null, { status: 200 });
 
 const failed = (failure: HttpFailure) =>
@@ -350,14 +350,14 @@ export const make = (
     Array.some(teams, (team) => team === teamId);
   let nextId = 12;
   const projects = new Map<number, Project>();
-  const hosted = new Map<string, Hosted>();
+  const hostedDeployments = new Map<string, HostedDeployment>();
   const deleting = new Set<string>();
   const calls: Array<Operation> = [];
   const handlers: Handlers = {};
 
-  const visibleProject = (id: number) =>
+  const visibleProject = (projectId: number) =>
     Effect.suspend(() => {
-      const project = projects.get(id);
+      const project = projects.get(projectId);
       if (project === undefined) {
         return notFound("ProjectNotFound");
       }
@@ -367,80 +367,85 @@ export const make = (
     });
   const visibleDeployment = (name: string) =>
     Effect.suspend(() => {
-      const entry = hosted.get(name);
-      return entry !== undefined &&
-        member(projects.get(entry.deployment.projectId)?.teamId)
-        ? Effect.succeed(entry)
+      const hostedDeployment = hostedDeployments.get(name);
+      return hostedDeployment !== undefined &&
+        member(projects.get(hostedDeployment.deployment.projectId)?.teamId)
+        ? Effect.succeed(hostedDeployment)
         : notFound("DeploymentNotFound");
     });
-  const hostedAt = (url: string, key: Redacted.Redacted<string>) =>
-    Effect.suspend((): Effect.Effect<Hosted, Failure> => {
-      const name = deploymentHost.exec(new URL(url).hostname)?.[1];
+  const hostedAt = (
+    deploymentUrl: string,
+    deployKey: Redacted.Redacted<string>,
+  ) =>
+    Effect.suspend((): Effect.Effect<HostedDeployment, Failure> => {
+      const name = deploymentHost.exec(new URL(deploymentUrl).hostname)?.[1];
       if (name === undefined) {
         return Effect.fail(httpError(404));
       }
       if (deleting.has(name)) {
         return Effect.fail(httpError(503));
       }
-      const entry = hosted.get(name);
-      if (entry === undefined) {
+      const hostedDeployment = hostedDeployments.get(name);
+      if (hostedDeployment === undefined) {
         return Effect.fail(httpError(404));
       }
       return Array.some(
-        entry.keys,
-        (issued) => issued.secret === Redacted.value(key),
+        hostedDeployment.keys,
+        (issued) => issued.secret === Redacted.value(deployKey),
       )
-        ? Effect.succeed(entry)
+        ? Effect.succeed(hostedDeployment)
         : Effect.fail(httpError(401));
     });
   const remove = (name: string) => {
-    hosted.delete(name);
+    hostedDeployments.delete(name);
     deleting.add(name);
   };
-  const removeProject = (id: number) => {
-    projects.delete(id);
-    for (const [name, entry] of hosted) {
-      if (entry.deployment.projectId === id) {
+  const removeProject = (projectId: number) => {
+    projects.delete(projectId);
+    for (const [name, hostedDeployment] of hostedDeployments) {
+      if (hostedDeployment.deployment.projectId === projectId) {
         remove(name);
       }
     }
   };
   const addProject = (name: string, teamId: TeamId.TeamId = teams[0]) => {
-    const id = ProjectId.ProjectId.make(nextId++);
+    const projectId = ProjectId.ProjectId.make(nextId++);
     const project: Project = {
-      id,
+      id: projectId,
       teamId,
       name,
-      slug: ProjectSlug.ProjectSlug.make(`project-${id}`),
+      slug: ProjectSlug.ProjectSlug.make(`project-${projectId}`),
       teamSlug: TeamSlug.TeamSlug.make(`team-${teamId}`),
       createTime: 1,
       tags: [],
     };
-    projects.set(id, project);
+    projects.set(projectId, project);
     return project;
   };
   const addDeployment = (
     projectId: ProjectId.ProjectId,
-    input: DeploymentInput,
+    deploymentInput: DeploymentInput,
   ) => {
-    const id = nextId++;
+    const deploymentId = nextId++;
     const name = DeploymentName.DeploymentName.make(
-      `${words[id % words.length]}-${animals[id % animals.length]}-${id}`,
+      `${words[deploymentId % words.length]}-${animals[deploymentId % animals.length]}-${deploymentId}`,
     );
     const deployment: Deployment = {
       kind: "cloud",
-      id: DeploymentId.DeploymentId.make(id),
+      id: DeploymentId.DeploymentId.make(deploymentId),
       name,
       deploymentUrl: `https://${name}.convex.cloud`,
-      reference: DeploymentReference.DeploymentReference.make(input.reference),
-      region: input.region ?? "aws-us-east-1",
-      deploymentType: input.type ?? "prod",
+      reference: DeploymentReference.DeploymentReference.make(
+        deploymentInput.reference,
+      ),
+      region: deploymentInput.region ?? "aws-us-east-1",
+      deploymentType: deploymentInput.type ?? "prod",
       class: "s16",
       projectId,
       createTime: 1,
       isDefault: false,
     };
-    hosted.set(name, { deployment, keys: [], env: {} });
+    hostedDeployments.set(name, { deployment, keys: [], env: {} });
     return deployment;
   };
   const issueKey = (
@@ -448,24 +453,29 @@ export const make = (
     name: string,
     allowedActions: ReadonlyArray<string> = everyAction,
   ) => {
-    const entry = hosted.get(deploymentName);
-    if (entry === undefined) {
+    const hostedDeployment = hostedDeployments.get(deploymentName);
+    if (hostedDeployment === undefined) {
       throw new Error(`No deployment ${deploymentName}`);
     }
-    const taken = Array.some([...hosted.values()], (other) =>
-      Array.some(other.keys, (issued) => issued.metadata.name === name),
+    const taken = Array.some(
+      [...hostedDeployments.values()],
+      (otherDeployment) =>
+        Array.some(
+          otherDeployment.keys,
+          (issued) => issued.metadata.name === name,
+        ),
     );
-    const id = nextId++;
-    const secret = `${entry.deployment.deploymentType}:${deploymentName}|fake-${id}`;
+    const keyId = nextId++;
+    const secret = `${hostedDeployment.deployment.deploymentType}:${deploymentName}|fake-${keyId}`;
     const metadata: DeployKey = {
-      id: AccessTokenId.AccessTokenId.make(id),
+      id: AccessTokenId.AccessTokenId.make(keyId),
       name: taken
-        ? `${name} (00000000-0000-4000-8000-${String.padStart(12, "0")(id.toString(16))})`
+        ? `${name} (00000000-0000-4000-8000-${String.padStart(12, "0")(keyId.toString(16))})`
         : name,
-      creationTime: id,
+      creationTime: keyId,
       allowedActions,
     };
-    entry.keys.push({ metadata, secret });
+    hostedDeployment.keys.push({ metadata, secret });
     return { metadata, deployKey: Redacted.make(secret) };
   };
 
@@ -473,7 +483,10 @@ export const make = (
     streamProjects: (teamId) =>
       member(teamId)
         ? Effect.sync(() =>
-            Array.filter([...projects.values()], (p) => p.teamId === teamId),
+            Array.filter(
+              [...projects.values()],
+              (project) => project.teamId === teamId,
+            ),
           )
         : notFound("TeamNotFound"),
     getProject: visibleProject,
@@ -489,58 +502,64 @@ export const make = (
           slug: project.slug,
         });
       }),
-    updateProject: (id, { name }) =>
-      visibleProject(id).pipe(
+    updateProject: (projectId, { name }) =>
+      visibleProject(projectId).pipe(
         Effect.map((project) => {
           const renamed =
             name === undefined || name === null
               ? project
               : { ...project, name };
-          projects.set(id, renamed);
+          projects.set(projectId, renamed);
           return renamed;
         }),
       ),
-    deleteProject: (id) =>
-      visibleProject(id).pipe(Effect.map(() => removeProject(id))),
+    deleteProject: (projectId) =>
+      visibleProject(projectId).pipe(
+        Effect.map(() => removeProject(projectId)),
+      ),
     listDeployments: (projectId) =>
       visibleProject(projectId).pipe(
         Effect.map(() =>
           Array.map(
             Array.filter(
-              [...hosted.values()],
-              (entry) => entry.deployment.projectId === projectId,
+              [...hostedDeployments.values()],
+              (hostedDeployment) =>
+                hostedDeployment.deployment.projectId === projectId,
             ),
-            (entry) => entry.deployment,
+            (hostedDeployment) => hostedDeployment.deployment,
           ),
         ),
       ),
     getDeployment: (name) =>
-      visibleDeployment(name).pipe(Effect.map((entry) => entry.deployment)),
-    createDeployment: (projectId, input) =>
+      visibleDeployment(name).pipe(
+        Effect.map((hostedDeployment) => hostedDeployment.deployment),
+      ),
+    createDeployment: (projectId, deploymentInput) =>
       visibleProject(projectId).pipe(
         Effect.flatMap(() =>
           Array.some(
-            [...hosted.values()],
-            (entry) =>
-              entry.deployment.kind === "cloud" &&
-              entry.deployment.projectId === projectId &&
-              entry.deployment.reference === input.reference,
+            [...hostedDeployments.values()],
+            (hostedDeployment) =>
+              hostedDeployment.deployment.kind === "cloud" &&
+              hostedDeployment.deployment.projectId === projectId &&
+              hostedDeployment.deployment.reference ===
+                deploymentInput.reference,
           )
             ? Effect.fail(httpError(409))
-            : Effect.sync(() => addDeployment(projectId, input)),
+            : Effect.sync(() => addDeployment(projectId, deploymentInput)),
         ),
       ),
     updateDeployment: (name, { reference }) =>
       visibleDeployment(name).pipe(
-        Effect.flatMap((entry) =>
+        Effect.flatMap((hostedDeployment) =>
           Effect.sync(() => {
             if (
               reference !== undefined &&
               reference !== null &&
-              entry.deployment.kind === "cloud"
+              hostedDeployment.deployment.kind === "cloud"
             ) {
-              entry.deployment = {
-                ...entry.deployment,
+              hostedDeployment.deployment = {
+                ...hostedDeployment.deployment,
                 reference:
                   DeploymentReference.DeploymentReference.make(reference),
               };
@@ -550,71 +569,82 @@ export const make = (
       ),
     deleteDeployment: (name) =>
       visibleDeployment(name).pipe(Effect.map(() => remove(name))),
-    createDeployKey: (name, input) =>
+    createDeployKey: (name, deployKeyInput) =>
       visibleDeployment(name).pipe(
         Effect.map(() => ({
-          deployKey: issueKey(name, input.name, input.allowedActions).deployKey,
+          deployKey: issueKey(
+            name,
+            deployKeyInput.name,
+            deployKeyInput.allowedActions,
+          ).deployKey,
         })),
       ),
     listDeployKeys: (name) =>
       visibleDeployment(name).pipe(
-        Effect.map((entry) => Array.map(entry.keys, (k) => k.metadata)),
+        Effect.map((hostedDeployment) =>
+          Array.map(hostedDeployment.keys, (issuedKey) => issuedKey.metadata),
+        ),
       ),
-    deleteDeployKey: (name, id) =>
+    deleteDeployKey: (name, keyNameOrSecret) =>
       visibleDeployment(name).pipe(
-        Effect.flatMap((entry) => {
+        Effect.flatMap((hostedDeployment) => {
           const index = Array.findFirstIndex(
-            entry.keys,
-            (issued) => issued.secret === id || issued.metadata.name === id,
+            hostedDeployment.keys,
+            (issued) =>
+              issued.secret === keyNameOrSecret ||
+              issued.metadata.name === keyNameOrSecret,
           );
           if (Option.isNone(index)) {
             return notFound("DeployKeyNotFound");
           }
-          entry.keys.splice(index.value, 1);
+          hostedDeployment.keys.splice(index.value, 1);
           return Effect.void;
         }),
       ),
-    listEnvironmentVariables: (url, key) =>
-      hostedAt(url, key).pipe(Effect.map((entry) => ({ ...entry.env }))),
-    updateEnvironmentVariables: (url, key, changes) =>
-      hostedAt(url, key).pipe(
-        Effect.flatMap((entry) =>
+    listEnvironmentVariables: (deploymentUrl, deployKey) =>
+      hostedAt(deploymentUrl, deployKey).pipe(
+        Effect.map((hostedDeployment) => ({ ...hostedDeployment.env })),
+      ),
+    updateEnvironmentVariables: (deploymentUrl, deployKey, changes) =>
+      hostedAt(deploymentUrl, deployKey).pipe(
+        Effect.flatMap((hostedDeployment) =>
           Effect.sync(() => {
             for (const [name, value] of Record.toEntries(changes)) {
               if (value === null) {
-                delete entry.env[name];
+                delete hostedDeployment.env[name];
               } else {
-                entry.env[name] = Redacted.make(value);
+                hostedDeployment.env[name] = Redacted.make(value);
               }
             }
           }),
         ),
       ),
-    getCanonicalUrls: (url, key) =>
-      hostedAt(url, key).pipe(
+    getCanonicalUrls: (deploymentUrl, deployKey) =>
+      hostedAt(deploymentUrl, deployKey).pipe(
         Effect.as({
-          convexCloudUrl: url,
+          convexCloudUrl: deploymentUrl,
           convexSiteUrl: String.replace(
             /\.convex\.cloud$/u,
             ".convex.site",
-          )(url),
+          )(deploymentUrl),
         }),
       ),
   };
 
   const answer = <Op extends Operation>(
-    op: Op,
+    operation: Op,
     authorized: Effect.Effect<void, Failure>,
-    args: Effect.Effect<Parameters<Operations[Op]>, Failure>,
+    decodeArguments: Effect.Effect<Parameters<Operations[Op]>, Failure>,
     encode: (value: ReturnType<Operations[Op]>) => Response,
   ) =>
     Effect.gen(function* () {
-      calls.push(op);
-      const decoded = yield* args;
-      const run: (...args: Parameters<Operations[Op]>) => Outcome<Op> =
-        model[op];
-      const proceed = authorized.pipe(Effect.andThen(run(...decoded)));
-      const handler: Handler<Op> | undefined = handlers[op];
+      calls.push(operation);
+      const decoded = yield* decodeArguments;
+      const runOperation: (
+        ...operationArguments: Parameters<Operations[Op]>
+      ) => Outcome<Op> = model[operation];
+      const proceed = authorized.pipe(Effect.andThen(runOperation(...decoded)));
+      const handler: Handler<Op> | undefined = handlers[operation];
       const outcome =
         handler === undefined ? proceed : handler(proceed, ...decoded);
       return yield* outcome.pipe(Effect.map(encode));
@@ -624,13 +654,13 @@ export const make = (
       ),
     );
 
-  const manage = (request: Request, url: URL) => {
-    const route = management.exec(url.pathname);
+  const manage = (request: Request, requestUrl: URL) => {
+    const route = management.exec(requestUrl.pathname);
     if (route === null) {
       return undefined;
     }
-    const [, collection, rawId, action] = route;
-    const segment = decodeURIComponent(rawId);
+    const [, collection, encodedSegment, action] = route;
+    const segment = decodeURIComponent(encodedSegment);
     const authorized = Option.match(credential(request, "Bearer"), {
       onNone: () => Effect.fail(httpError(401)),
       onSome: (token) =>
@@ -647,60 +677,60 @@ export const make = (
             "streamProjects",
             authorized,
             Effect.succeed([teamId] as const),
-            (items) => json({ items, pagination: { hasMore: false } }),
+            (items) => jsonResponse({ items, pagination: { hasMore: false } }),
           );
         case "POST teams/create_project":
           return answer(
             "createProject",
             authorized,
             body(Body.createProject)(request).pipe(
-              Effect.map((input) => [teamId, input] as const),
+              Effect.map((requestBody) => [teamId, requestBody] as const),
             ),
-            json,
+            jsonResponse,
           );
       }
     }
     if (collection === "projects" && numeric !== undefined) {
-      const id = ProjectId.ProjectId.make(numeric);
+      const projectId = ProjectId.ProjectId.make(numeric);
       switch (route2) {
         case "GET projects/":
           return answer(
             "getProject",
             authorized,
-            Effect.succeed([id] as const),
-            json,
+            Effect.succeed([projectId] as const),
+            jsonResponse,
           );
         case "PATCH projects/":
           return answer(
             "updateProject",
             authorized,
             body(Body.updateProject)(request).pipe(
-              Effect.map((input) => [id, input] as const),
+              Effect.map((requestBody) => [projectId, requestBody] as const),
             ),
-            json,
+            jsonResponse,
           );
         case "POST projects/delete":
           return answer(
             "deleteProject",
             authorized,
-            Effect.succeed([id] as const),
+            Effect.succeed([projectId] as const),
             empty,
           );
         case "GET projects/list_deployments":
           return answer(
             "listDeployments",
             authorized,
-            Effect.succeed([id] as const),
-            json,
+            Effect.succeed([projectId] as const),
+            jsonResponse,
           );
         case "POST projects/create_deployment":
           return answer(
             "createDeployment",
             authorized,
             body(Body.createDeployment)(request).pipe(
-              Effect.map((input) => [id, input] as const),
+              Effect.map((requestBody) => [projectId, requestBody] as const),
             ),
-            json,
+            jsonResponse,
           );
       }
     }
@@ -711,14 +741,14 @@ export const make = (
             "getDeployment",
             authorized,
             Effect.succeed([name] as const),
-            json,
+            jsonResponse,
           );
         case "PATCH deployments/":
           return answer(
             "updateDeployment",
             authorized,
             body(Body.updateDeployment)(request).pipe(
-              Effect.map((input) => [name, input] as const),
+              Effect.map((requestBody) => [name, requestBody] as const),
             ),
             empty,
           );
@@ -734,23 +764,26 @@ export const make = (
             "createDeployKey",
             authorized,
             body(Body.createDeployKey)(request).pipe(
-              Effect.map((input) => [name, input] as const),
+              Effect.map((requestBody) => [name, requestBody] as const),
             ),
-            ({ deployKey }) => json({ deployKey: Redacted.value(deployKey) }),
+            ({ deployKey }) =>
+              jsonResponse({ deployKey: Redacted.value(deployKey) }),
           );
         case "GET deployments/list_deploy_keys":
           return answer(
             "listDeployKeys",
             authorized,
             Effect.succeed([name] as const),
-            json,
+            jsonResponse,
           );
         case "POST deployments/delete_deploy_key":
           return answer(
             "deleteDeployKey",
             authorized,
             body(Body.deleteDeployKey)(request).pipe(
-              Effect.map(({ id }) => [name, id] as const),
+              Effect.map(
+                ({ id: keyNameOrSecret }) => [name, keyNameOrSecret] as const,
+              ),
             ),
             empty,
           );
@@ -759,8 +792,11 @@ export const make = (
     return undefined;
   };
 
-  const deploy = (request: Request, url: URL) => {
-    if (url.protocol !== "https:" || !deploymentHost.test(url.hostname)) {
+  const deploy = (request: Request, requestUrl: URL) => {
+    if (
+      requestUrl.protocol !== "https:" ||
+      !deploymentHost.test(requestUrl.hostname)
+    ) {
       return undefined;
     }
     const deployKey: Effect.Effect<
@@ -770,14 +806,19 @@ export const make = (
       onNone: () => Effect.fail(httpError(403)),
       onSome: (value) => Effect.succeed(Redacted.make(value)),
     });
-    switch (`${request.method} ${url.pathname}`) {
+    switch (`${request.method} ${requestUrl.pathname}`) {
       case "GET /api/v1/list_environment_variables":
         return answer(
           "listEnvironmentVariables",
           Effect.void,
-          deployKey.pipe(Effect.map((key) => [url.origin, key] as const)),
+          deployKey.pipe(
+            Effect.map(
+              (requestDeployKey) =>
+                [requestUrl.origin, requestDeployKey] as const,
+            ),
+          ),
           (variables) =>
-            json({
+            jsonResponse({
               environmentVariables: Record.map(variables, Redacted.value),
             }),
         );
@@ -790,10 +831,10 @@ export const make = (
             { concurrency: 1 },
           ).pipe(
             Effect.map(
-              ([key, { changes }]) =>
+              ([requestDeployKey, { changes }]) =>
                 [
-                  url.origin,
-                  key,
+                  requestUrl.origin,
+                  requestDeployKey,
                   Record.fromEntries(
                     Array.map(
                       changes,
@@ -809,8 +850,13 @@ export const make = (
         return answer(
           "getCanonicalUrls",
           Effect.void,
-          deployKey.pipe(Effect.map((key) => [url.origin, key] as const)),
-          json,
+          deployKey.pipe(
+            Effect.map(
+              (requestDeployKey) =>
+                [requestUrl.origin, requestDeployKey] as const,
+            ),
+          ),
+          jsonResponse,
         );
     }
     return undefined;
@@ -818,11 +864,11 @@ export const make = (
 
   const fetch = (request: Request): Effect.Effect<Response, Failure> =>
     Effect.suspend(() => {
-      const url = new URL(request.url);
+      const requestUrl = new URL(request.url);
       const routed =
-        url.origin === "https://api.convex.dev"
-          ? manage(request, url)
-          : deploy(request, url);
+        requestUrl.origin === "https://api.convex.dev"
+          ? manage(request, requestUrl)
+          : deploy(request, requestUrl);
       if (routed !== undefined) {
         return routed;
       }
@@ -837,8 +883,9 @@ export const make = (
 
   const config = { CONVEX_ACCESS_TOKEN: accessToken };
   const http = serve(fetch);
-  const run = <A>(effect: Effect.Effect<A, never, HttpClient.HttpClient>) =>
-    Effect.runSync(effect.pipe(Effect.provide(http)));
+  const runWithFakeHttpClient = <A>(
+    effect: Effect.Effect<A, never, HttpClient.HttpClient>,
+  ) => Effect.runSync(effect.pipe(Effect.provide(http)));
 
   return {
     fetch,
@@ -848,25 +895,36 @@ export const make = (
       ConfigProvider.layer(ConfigProvider.fromUnknown(config)),
     ),
     client: {
-      management: run(Redacted.make(accessToken).pipe(ManagementClient.make)),
-      deployment: (url, deployKey) =>
-        run(DeploymentClient.make(url, deployKey)),
+      managementClient: runWithFakeHttpClient(
+        Redacted.make(accessToken).pipe(ManagementClient.make),
+      ),
+      makeDeploymentClient: (deploymentUrl, deployKey) =>
+        runWithFakeHttpClient(DeploymentClient.make(deploymentUrl, deployKey)),
     },
     calls,
     projects: () => [...projects.values()],
-    deployments: () => Array.map([...hosted.values()], (e) => e.deployment),
+    deployments: () =>
+      Array.map(
+        [...hostedDeployments.values()],
+        (hostedDeployment) => hostedDeployment.deployment,
+      ),
     keys: (deploymentName: string) =>
-      Array.map(hosted.get(deploymentName)?.keys ?? [], (k) => k.metadata),
-    env: (deploymentName: string) => ({ ...hosted.get(deploymentName)?.env }),
+      Array.map(
+        hostedDeployments.get(deploymentName)?.keys ?? [],
+        (issuedKey) => issuedKey.metadata,
+      ),
+    env: (deploymentName: string) => ({
+      ...hostedDeployments.get(deploymentName)?.env,
+    }),
     addProject,
     addDeployment,
     issueKey,
     setEnv: (deploymentName: string, name: string, value: string) => {
-      const entry = hosted.get(deploymentName);
-      if (entry === undefined) {
+      const hostedDeployment = hostedDeployments.get(deploymentName);
+      if (hostedDeployment === undefined) {
         throw new Error(`No deployment ${deploymentName}`);
       }
-      entry.env[name] = Redacted.make(value);
+      hostedDeployment.env[name] = Redacted.make(value);
     },
     deleteProject: removeProject,
     deleteDeployment: remove,
@@ -874,8 +932,11 @@ export const make = (
     useTeam: (...teamIds) => {
       teams = Array.map(teamIds, (teamId) => TeamId.TeamId.make(teamId));
     },
-    on: <Op extends Operation>(op: Op, handler: Handler<Op> | undefined) => {
-      Object.assign(handlers, { [op]: handler });
+    on: <Op extends Operation>(
+      operation: Op,
+      handler: Handler<Op> | undefined,
+    ) => {
+      Object.assign(handlers, { [operation]: handler });
     },
   };
 };

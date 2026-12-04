@@ -17,7 +17,7 @@ import * as Effect from "effect/Effect";
 export type Lookup<A> = Data.TaggedEnum<{
   Found: { readonly value: A };
   Missing: Record<never, never>;
-  Inaccessible: { readonly error: PlatformError.NotFound };
+  Inaccessible: { readonly notFoundError: PlatformError.NotFound };
 }>;
 
 interface LookupDefinition extends Data.TaggedEnum.WithGenerics<1> {
@@ -33,38 +33,41 @@ export const Lookup = Data.taggedEnum<LookupDefinition>();
 
 /**
  * Runs a request whose 404 is expected once the resource is gone. A 404 that
- * `deletedCodes` confirms succeeds, and any other 404 fails.
+ * `deletionConfirmingCodes` confirms succeeds, and any other 404 fails.
  *
  * @internal
  */
-export const unlessDeleted = (
-  request: Effect.Effect<unknown, PlatformError.RequestFailure>,
-  deletedCodes: ReadonlyArray<string>,
+export const runDeletionRequest = (
+  deletionRequest: Effect.Effect<unknown, PlatformError.RequestFailure>,
+  deletionConfirmingCodes: ReadonlyArray<string>,
 ) =>
-  lookup(request, deletedCodes).pipe(
-    Effect.flatMap((result) =>
-      result._tag === "Inaccessible" ? Effect.fail(result.error) : Effect.void,
+  runLookupRequest(deletionRequest, deletionConfirmingCodes).pipe(
+    Effect.flatMap((requestLookup) =>
+      requestLookup._tag === "Inaccessible"
+        ? Effect.fail(requestLookup.notFoundError)
+        : Effect.void,
     ),
   );
 
 /**
  * Runs a request and turns a 404 into a {@link Lookup}. A 404 is `Missing` only
- * when Convex's code is one of `deletedCodes`; any other 404 is
+ * when Convex's code is one of `deletionConfirmingCodes`; any other 404 is
  * `Inaccessible`.
  *
  * @internal
  */
-export const lookup = <A>(
-  request: Effect.Effect<A, PlatformError.RequestFailure>,
-  deletedCodes: ReadonlyArray<string>,
+export const runLookupRequest = <A>(
+  convexRequest: Effect.Effect<A, PlatformError.RequestFailure>,
+  deletionConfirmingCodes: ReadonlyArray<string>,
 ) =>
-  request.pipe(
-    Effect.map((value): Lookup<A> => Lookup.Found({ value })),
-    Effect.catchTag("NotFound", (error) =>
+  convexRequest.pipe(
+    Effect.map((response): Lookup<A> => Lookup.Found({ value: response })),
+    Effect.catchTag("NotFound", (notFoundError) =>
       Effect.succeed<Lookup<A>>(
-        error.code !== undefined && deletedCodes.includes(error.code)
+        notFoundError.code !== undefined &&
+          deletionConfirmingCodes.includes(notFoundError.code)
           ? Lookup.Missing()
-          : Lookup.Inaccessible({ error }),
+          : Lookup.Inaccessible({ notFoundError }),
       ),
     ),
   );

@@ -23,14 +23,14 @@ it.effect(
   "exports native resources and their provider hooks without building a stack",
   () =>
     Effect.gen(function* () {
-      for (const [direct, ns] of [
+      for (const [moduleExport, convexNamespaceExport] of [
         [Project.Project, Convex.Project],
         [Deployment.Deployment, Convex.Deployment],
         [DeployKey.DeployKey, Convex.DeployKey],
         [Code.Code, Convex.Code],
         [Writer.EnvironmentVariable, Convex.EnvironmentVariable],
       ]) {
-        expect(direct).toBe(ns);
+        expect(moduleExport).toBe(convexNamespaceExport);
       }
       expect(Backend.Backend).toBe(Confect.Backend);
       expect(Backend.ReservedEnvironmentVariableName).toBe(
@@ -48,12 +48,14 @@ it.effect(
       const notes = [fake.addProject("Notes"), fake.addProject("Notes")];
       const hosting = fake.addDeployment(notes[0].id, { reference: "notes" });
       const writes: Array<unknown> = [];
-      fake.on("updateEnvironmentVariables", (proceed, origin, _key, changes) =>
-        Effect.sync(() => writes.push([origin, changes])).pipe(
-          Effect.andThen(proceed),
-        ),
+      fake.on(
+        "updateEnvironmentVariables",
+        (proceed, origin, _deployKey, changes) =>
+          Effect.sync(() => writes.push([origin, changes])).pipe(
+            Effect.andThen(proceed),
+          ),
       );
-      const ctx = yield* Layer.build(fake.layer);
+      const services = yield* Layer.build(fake.layer);
       const available = yield* Layer.build(
         Providers.providers().pipe(
           Layer.provide(fake.layer),
@@ -62,11 +64,11 @@ it.effect(
       );
       const collection = yield* Effect.provide(Providers.Providers, available);
       expect(collection.get("Convex.Project")).toHaveProperty("read");
-      const projects = yield* Effect.provide(Project.provider, ctx);
-      const input = { id: "id", fqn: "id", instanceId: "01" };
+      const projects = yield* Effect.provide(Project.provider, services);
+      const resourceIdentity = { id: "id", fqn: "id", instanceId: "01" };
       const ambiguous = yield* projects
         .read({
-          ...input,
+          ...resourceIdentity,
           olds: { name: "Notes", teamId: TeamId.TeamId.make(7) },
           output: undefined,
         })
@@ -77,27 +79,27 @@ it.effect(
         projectIds: [notes[0].id, notes[1].id],
         teamId: TeamId.TeamId.make(7),
       });
-      const writer = yield* Effect.provide(Writer.provider, ctx);
-      const url = `https://${hosting.name}.convex.cloud`;
-      const news = {
-        deployment: { name: hosting.name, url },
+      const writer = yield* Effect.provide(Writer.provider, services);
+      const deploymentUrl = `https://${hosting.name}.convex.cloud`;
+      const newVariableProps = {
+        deployment: { name: hosting.name, url: deploymentUrl },
         deployKey: fake.issueKey(hosting.name, "writer").deployKey,
         name: "A",
         value: "red",
       };
-      const row: ResourceState = {
+      const resourceState: ResourceState = {
         status: "creating",
         resourceType: Writer.EnvironmentVariable.Type,
-        instanceId: input.instanceId,
-        fqn: input.fqn,
-        logicalId: input.id,
+        instanceId: resourceIdentity.instanceId,
+        fqn: resourceIdentity.fqn,
+        logicalId: resourceIdentity.id,
         namespace: undefined,
         downstream: [],
         bindings: [],
         providerVersion: 0,
-        props: news,
+        props: newVariableProps,
       };
-      const rows = { fixture: { test: { id: row } } };
+      const rows = { fixture: { test: { id: resourceState } } };
       const lifecycle = yield* Layer.build(
         Layer.mergeAll(
           inMemoryState(rows),
@@ -111,23 +113,23 @@ it.effect(
         ),
       );
       const write = writer.reconcile({
-        ...input,
+        ...resourceIdentity,
         session: noopSession,
         bindings: [],
-        news,
+        news: newVariableProps,
         olds: undefined,
         output: undefined,
       });
       const actual = yield* Effect.provide(write, lifecycle);
-      expect(actual).toEqual({ name: "A", url });
-      rows.fixture.test.id = { ...row, instanceId: "replacement" };
+      expect(actual).toEqual({ name: "A", url: deploymentUrl });
+      rows.fixture.test.id = { ...resourceState, instanceId: "replacement" };
       const stale = yield* write.pipe(Effect.provide(lifecycle), Effect.flip);
       expect(stale._tag).toBe("RecoveryUnavailable");
       expect(fake.calls).toEqual([
         "streamProjects",
         "updateEnvironmentVariables",
       ]);
-      expect(writes).toEqual([[url, { A: "red" }]]);
+      expect(writes).toEqual([[deploymentUrl, { A: "red" }]]);
       const register = yield* Layer.build(
         Writer.layer.pipe(Layer.provide(fake.layer)),
       );

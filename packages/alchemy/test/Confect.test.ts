@@ -107,7 +107,7 @@ it.effect(
   "refuses env names that contain __ or / and an env map that Alchemy would resolve later",
   () =>
     Effect.gen(function* () {
-      const props = {
+      const backendProps = {
         deployment: {
           name: "happy-animal-123",
           url: "https://happy-animal-123.convex.cloud",
@@ -124,7 +124,7 @@ it.effect(
       ]) {
         const refused = yield* declaring(
           BackendModule.Backend("Notes", {
-            ...props,
+            ...backendProps,
             env: { READY: "next", [variableName]: "value" },
           }),
         );
@@ -135,7 +135,7 @@ it.effect(
       }
       const unresolved = yield* declaring(
         BackendModule.Backend("Notes", {
-          ...props,
+          ...backendProps,
           env: Output.fromEffect(Effect.succeed({ READY: "value" })) as never,
         }),
       );

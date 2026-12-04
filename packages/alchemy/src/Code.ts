@@ -15,7 +15,7 @@ import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
 import * as Journal from "./internal/Journal.js";
 import * as Platform from "./internal/Platform.js";
-import { authorize } from "./internal/Target.js";
+import { authorizeDeploymentTarget } from "./internal/Target.js";
 
 /**
  * A command that `Convex.Code` runs in its `cwd` before pushing, such as a code
@@ -203,8 +203,8 @@ export class CommandFailure extends Schema.TaggedError<CommandFailure>()(
    *
    * @category Guards
    */
-  static is(u: unknown): u is CommandFailure {
-    return Predicate.hasProperty(u, CommandFailureTypeId);
+  static is(value: unknown): value is CommandFailure {
+    return Predicate.hasProperty(value, CommandFailureTypeId);
   }
 
   override get message(): string {
@@ -213,7 +213,7 @@ export class CommandFailure extends Schema.TaggedError<CommandFailure>()(
       : `The ${this.phase} command exited with status ${this.exitStatus}.`;
   }
 }
-const manifest = Schema.fromJsonString(
+const PackageManifest = Schema.fromJsonString(
   Schema.Struct({
     bin: Schema.Union([
       Schema.String,
@@ -221,71 +221,93 @@ const manifest = Schema.fromJsonString(
     ]),
   }),
 );
-const installedCommand = Effect.fn("Convex.installedCommand")(function* (
-  cwd: string,
-  command: PrepareCommand,
-  phase: CommandFailure["phase"],
+const resolveInstalledCommand = Effect.fn(function* (
+  workingDirectory: string,
+  requestedCommand: PrepareCommand,
+  commandPhase: CommandFailure["phase"],
 ) {
-  if (command.command !== "confect" && command.command !== "convex") {
-    return command;
+  if (
+    requestedCommand.command !== "confect" &&
+    requestedCommand.command !== "convex"
+  ) {
+    return requestedCommand;
   }
   const path = yield* Path;
-  const fs = yield* FileSystem;
-  const pkg = command.command === "confect" ? "@confect/cli" : "convex";
-  const manifestIn = (
-    directory: string,
+  const fileSystem = yield* FileSystem;
+  const packageName =
+    requestedCommand.command === "confect" ? "@confect/cli" : "convex";
+  const findPackageManifest = (
+    searchDirectory: string,
   ): Effect.Effect<string, CommandFailure> => {
-    const candidate = path.join(directory, "node_modules", pkg, "package.json");
-    const parent = path.dirname(directory);
-    return fs.exists(candidate).pipe(
+    const candidateManifestPath = path.join(
+      searchDirectory,
+      "node_modules",
+      packageName,
+      "package.json",
+    );
+    const parentDirectory = path.dirname(searchDirectory);
+    return fileSystem.exists(candidateManifestPath).pipe(
       Effect.orElseSucceed(() => false),
-      Effect.flatMap((found) =>
-        found
-          ? Effect.succeed(candidate)
-          : parent === directory
-            ? Effect.fail(CommandFailure.make({ phase }))
-            : manifestIn(parent),
+      Effect.flatMap((manifestExists) =>
+        manifestExists
+          ? Effect.succeed(candidateManifestPath)
+          : parentDirectory === searchDirectory
+            ? Effect.fail(CommandFailure.make({ phase: commandPhase }))
+            : findPackageManifest(parentDirectory),
       ),
     );
   };
-  const location = yield* manifestIn(path.resolve(cwd));
-  const info = yield* fs.readFileString(location).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(manifest)),
-    Effect.mapError(() => CommandFailure.make({ phase })),
+  const installedManifestPath = yield* findPackageManifest(
+    path.resolve(workingDirectory),
   );
-  const bin =
-    typeof info.bin === "string" ? info.bin : info.bin[command.command];
-  if (bin === undefined || bin === "") {
-    return yield* CommandFailure.make({ phase });
+  const packageManifest = yield* fileSystem
+    .readFileString(installedManifestPath)
+    .pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(PackageManifest)),
+      Effect.mapError(() => CommandFailure.make({ phase: commandPhase })),
+    );
+  const binPath =
+    typeof packageManifest.bin === "string"
+      ? packageManifest.bin
+      : packageManifest.bin[requestedCommand.command];
+  if (binPath === undefined || binPath === "") {
+    return yield* CommandFailure.make({ phase: commandPhase });
   }
-  const executable = path.resolve(path.dirname(location), bin);
-  return [".cjs", ".mjs", ".js"].includes(path.extname(bin))
-    ? { command: execPath, args: [executable, ...command.args] }
-    : { command: executable, args: command.args };
+  const executablePath = path.resolve(
+    path.dirname(installedManifestPath),
+    binPath,
+  );
+  return [".cjs", ".mjs", ".js"].includes(path.extname(binPath))
+    ? { command: execPath, args: [executablePath, ...requestedCommand.args] }
+    : { command: executablePath, args: requestedCommand.args };
 });
 
-const run = Effect.fn("Convex.runCommand")(function* (
-  phase: CommandFailure["phase"],
-  cwd: string,
-  command: PrepareCommand,
-  env: Readonly<globalThis.Record<string, string>>,
+const runCommand = Effect.fn("Convex.Code.runCommand")(function* (
+  commandPhase: CommandFailure["phase"],
+  workingDirectory: string,
+  requestedCommand: PrepareCommand,
+  commandEnvironment: Readonly<globalThis.Record<string, string>>,
 ) {
-  const resolved = yield* installedCommand(cwd, command, phase);
-  const spawner = yield* ChildProcessSpawner;
-  const status = yield* spawner
+  const resolvedCommand = yield* resolveInstalledCommand(
+    workingDirectory,
+    requestedCommand,
+    commandPhase,
+  );
+  const childProcessSpawner = yield* ChildProcessSpawner;
+  const exitStatus = yield* childProcessSpawner
     .exitCode(
-      ChildProcess.make(resolved.command, resolved.args, {
-        cwd,
+      ChildProcess.make(resolvedCommand.command, resolvedCommand.args, {
+        cwd: workingDirectory,
         stdin: "ignore",
         stdout: "ignore",
         stderr: "ignore",
         extendEnv: false,
-        env,
+        env: commandEnvironment,
       }),
     )
-    .pipe(Effect.mapError(() => CommandFailure.make({ phase })));
-  if (status !== 0) {
-    return yield* CommandFailure.make({ phase, exitStatus: status });
+    .pipe(Effect.mapError(() => CommandFailure.make({ phase: commandPhase })));
+  if (exitStatus !== 0) {
+    return yield* CommandFailure.make({ phase: commandPhase, exitStatus });
   }
 });
 
@@ -298,28 +320,32 @@ const run = Effect.fn("Convex.runCommand")(function* (
  * @internal
  */
 export const provider = Effect.gen(function* () {
-  const { deployment } = yield* Platform.make;
+  const { makeDeploymentClient } = yield* Platform.make;
   return {
     list: () => Effect.succeed([]),
     diff: () => Effect.succeed({ action: "update" as const }),
-    reconcile: Effect.fn("Convex.Code.reconcile")(function* ({
-      news,
-      fqn,
+    reconcile: Effect.fn(function* ({
+      news: newCodeProps,
+      fqn: fullyQualifiedName,
       instanceId,
     }) {
-      const target = yield* Effect.fromResult(
-        authorize(news.deployment, news.deployKey, "scoped"),
+      const deploymentTarget = yield* Effect.fromResult(
+        authorizeDeploymentTarget(
+          newCodeProps.deployment,
+          newCodeProps.deployKey,
+          "scoped",
+        ),
       );
-      const cwd = news.cwd ?? ".";
+      const workingDirectory = newCodeProps.cwd ?? ".";
       const path = yield* Path;
-      const fs = yield* FileSystem;
-      const directory = yield* fs
+      const fileSystem = yield* FileSystem;
+      const temporaryDirectory = yield* fileSystem
         .makeTempDirectoryScoped()
         .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
-      const envFile = path.join(directory, "deployment.env");
-      const env: globalThis.Record<string, string> = {};
-      for (const name in processEnv) {
-        const key = String.toUpperCase(name);
+      const envFile = path.join(temporaryDirectory, "deployment.env");
+      const inheritedEnvironment: globalThis.Record<string, string> = {};
+      for (const variableName in processEnv) {
+        const normalizedName = String.toUpperCase(variableName);
         if (
           ![
             "PATH",
@@ -340,50 +366,61 @@ export const provider = Effect.gen(function* () {
             "HTTP_PROXY",
             "NO_PROXY",
             "NODE_EXTRA_CA_CERTS",
-          ].includes(key)
+          ].includes(normalizedName)
         ) {
           continue;
         }
-        const value = processEnv[name];
-        if (value !== undefined) {
-          env[key] = value;
+        const variableValue = processEnv[variableName];
+        if (variableValue !== undefined) {
+          inheritedEnvironment[normalizedName] = variableValue;
         }
       }
       const isolatedEnv = {
-        ...env,
+        ...inheritedEnvironment,
         PATH:
-          env.PATH === undefined
+          inheritedEnvironment.PATH === undefined
             ? path.dirname(execPath)
-            : `${path.dirname(execPath)}${path.sep === "\\" ? ";" : ":"}${env.PATH}`,
-        HOME: directory,
-        USERPROFILE: directory,
-        APPDATA: directory,
-        LOCALAPPDATA: directory,
-        XDG_CONFIG_HOME: directory,
-        XDG_DATA_HOME: directory,
-        XDG_CACHE_HOME: directory,
+            : `${path.dirname(execPath)}${path.sep === "\\" ? ";" : ":"}${inheritedEnvironment.PATH}`,
+        HOME: temporaryDirectory,
+        USERPROFILE: temporaryDirectory,
+        APPDATA: temporaryDirectory,
+        LOCALAPPDATA: temporaryDirectory,
+        XDG_CONFIG_HOME: temporaryDirectory,
+        XDG_DATA_HOME: temporaryDirectory,
+        XDG_CACHE_HOME: temporaryDirectory,
         CI: "1",
       };
-      if (news.prepare !== undefined) {
-        yield* run("prepare", cwd, news.prepare, isolatedEnv);
+      if (newCodeProps.prepare !== undefined) {
+        yield* runCommand(
+          "prepare",
+          workingDirectory,
+          newCodeProps.prepare,
+          isolatedEnv,
+        );
       }
-      const material = yield* Effect.try({
-        try: () => Redacted.value(news.deployKey),
+      const deployKeyValue = yield* Effect.try({
+        try: () => Redacted.value(newCodeProps.deployKey),
         catch: () => InvalidTarget.make({ field: "deployKey" }),
       });
-      yield* fs
-        .writeFileString(envFile, `CONVEX_DEPLOY_KEY=${material}\n`, {
+      yield* fileSystem
+        .writeFileString(envFile, `CONVEX_DEPLOY_KEY=${deployKeyValue}\n`, {
           mode: 0o600,
           flag: "wx",
         })
         .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
-      const canonical = yield* deployment(target.url, news.deployKey).pipe(
-        Effect.flatMap((client) => client.getCanonicalUrls),
+      const canonicalUrls = yield* makeDeploymentClient(
+        deploymentTarget.url,
+        newCodeProps.deployKey,
+      ).pipe(
+        Effect.flatMap((deploymentClient) => deploymentClient.getCanonicalUrls),
       );
-      yield* Journal.open({ fqn, instanceId, type: Code.Type }, "apply");
-      yield* run(
+      yield* Journal.open(
+        { fullyQualifiedName, instanceId, type: Code.Type },
+        "apply",
+      );
+      yield* runCommand(
         "deploy",
-        cwd,
+        workingDirectory,
         {
           command: "convex",
           args: [
@@ -396,12 +433,15 @@ export const provider = Effect.gen(function* () {
             envFile,
           ],
         },
-        { ...isolatedEnv, ALCHEMY_EXPECTED_ORIGIN: canonical.convexCloudUrl },
+        {
+          ...isolatedEnv,
+          ALCHEMY_EXPECTED_ORIGIN: canonicalUrls.convexCloudUrl,
+        },
       );
       return {
-        ...target,
-        convexCloudUrl: canonical.convexCloudUrl,
-        convexSiteUrl: canonical.convexSiteUrl,
+        ...deploymentTarget,
+        convexCloudUrl: canonicalUrls.convexCloudUrl,
+        convexSiteUrl: canonicalUrls.convexSiteUrl,
       };
     }, Effect.scoped),
     delete: () => Effect.void,

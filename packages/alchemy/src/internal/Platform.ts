@@ -7,9 +7,9 @@ import * as HttpClient from "effect/http/HttpClient";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { InvalidTarget } from "../Errors.js";
-import { cloudOrigin, usableKey } from "./Target.js";
+import { normalizeConvexCloudUrl, readUsableDeployKey } from "./Target.js";
 
-const accessToken = Config.schema(
+const accessTokenConfig = Config.schema(
   Schema.Redacted(Schema.String.check(Schema.isPattern(/^\S+$/u))),
   "CONVEX_ACCESS_TOKEN",
 );
@@ -17,20 +17,21 @@ const accessToken = Config.schema(
 /**
  * The Convex API clients that the resource providers use.
  *
- * - `management` reads `CONVEX_ACCESS_TOKEN` each time it runs, so only
+ * - `makeManagementClient` reads `CONVEX_ACCESS_TOKEN` each time it runs, so only
  *   management operations need an access token. A missing, blank, or
  *   whitespace-containing token fails as a `ConfigError` that names the key and
  *   not the value.
- * - `deployment` checks that `url` is a Convex cloud origin and that the deploy
- *   key is usable, failing with `InvalidTarget` before anything is sent.
+ * - `makeDeploymentClient` checks that `deploymentUrl` is a Convex cloud origin
+ *   and that the deploy key is usable, failing with `InvalidTarget` before
+ *   anything is sent.
  */
 interface Platform {
-  readonly management: Effect.Effect<
+  readonly makeManagementClient: Effect.Effect<
     ManagementClient.Service,
     Config.ConfigError
   >;
-  readonly deployment: (
-    url: string,
+  readonly makeDeploymentClient: (
+    deploymentUrl: string,
     deployKey: Redacted.Redacted<string>,
   ) => Effect.Effect<DeploymentClient.Service, InvalidTarget>;
 }
@@ -38,30 +39,35 @@ interface Platform {
 /**
  * Effect that captures the provider's `HttpClient` and `ConfigProvider`. The
  * calling fiber's `ConfigProvider` takes precedence over the captured one when
- * `management` runs.
+ * `makeManagementClient` runs.
  *
  * @internal
  */
 export const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
-  const fallback = yield* ConfigProvider.ConfigProvider;
-  const management = Effect.gen(function* () {
-    const context = yield* Effect.context<never>();
-    const token = yield* accessToken.parse(
-      Context.getOrUndefined(context, ConfigProvider.ConfigProvider) ??
-        fallback,
+  const fallbackConfigProvider = yield* ConfigProvider.ConfigProvider;
+  const makeManagementClient = Effect.gen(function* () {
+    const fiberContext = yield* Effect.context<never>();
+    const accessToken = yield* accessTokenConfig.parse(
+      Context.getOrUndefined(fiberContext, ConfigProvider.ConfigProvider) ??
+        fallbackConfigProvider,
     );
-    return yield* ManagementClient.make(token).pipe(
+    return yield* ManagementClient.make(accessToken).pipe(
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
   });
-  const deployment = (url: string, deployKey: Redacted.Redacted<string>) =>
+  const makeDeploymentClient = (
+    convexCloudUrl: string,
+    deployKey: Redacted.Redacted<string>,
+  ) =>
     Effect.gen(function* () {
-      const origin = yield* Effect.fromResult(cloudOrigin(url));
-      yield* deployKey.pipe(usableKey, Effect.fromResult);
-      return yield* DeploymentClient.make(origin, deployKey).pipe(
+      const convexCloudOrigin = yield* Effect.fromResult(
+        normalizeConvexCloudUrl(convexCloudUrl),
+      );
+      yield* deployKey.pipe(readUsableDeployKey, Effect.fromResult);
+      return yield* DeploymentClient.make(convexCloudOrigin, deployKey).pipe(
         Effect.provideService(HttpClient.HttpClient, httpClient),
       );
     });
-  return { management, deployment } satisfies Platform;
+  return { makeManagementClient, makeDeploymentClient } satisfies Platform;
 });

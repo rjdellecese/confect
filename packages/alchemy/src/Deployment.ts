@@ -23,10 +23,14 @@ import { AdoptionRequired } from "./Errors.js";
 import type { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
 import * as Journal from "./internal/Journal.js";
-import { Lookup, lookup, unlessDeleted } from "./internal/Lookup.js";
+import {
+  Lookup,
+  runLookupRequest,
+  runDeletionRequest,
+} from "./internal/Lookup.js";
 import { physicalName } from "./internal/PhysicalName.js";
 import * as Platform from "./internal/Platform.js";
-import { cloudOrigin } from "./internal/Target.js";
+import { normalizeConvexCloudUrl } from "./internal/Target.js";
 
 type ConvexDeployment = ManagementApi.PlatformDeploymentResponse;
 
@@ -230,8 +234,8 @@ export class DeploymentIdentityChange extends Schema.TaggedError<DeploymentIdent
    *
    * @category Guards
    */
-  static is(u: unknown): u is DeploymentIdentityChange {
-    return Predicate.hasProperty(u, DeploymentIdentityChangeTypeId);
+  static is(value: unknown): value is DeploymentIdentityChange {
+    return Predicate.hasProperty(value, DeploymentIdentityChangeTypeId);
   }
 
   override get message() {
@@ -270,8 +274,8 @@ export class UnsupportedLocalDeployment extends Schema.TaggedError<UnsupportedLo
    *
    * @category Guards
    */
-  static is(u: unknown): u is UnsupportedLocalDeployment {
-    return Predicate.hasProperty(u, UnsupportedLocalDeploymentTypeId);
+  static is(value: unknown): value is UnsupportedLocalDeployment {
+    return Predicate.hasProperty(value, UnsupportedLocalDeploymentTypeId);
   }
 
   override get message() {
@@ -312,8 +316,8 @@ export class AmbiguousDeployment extends Schema.TaggedError<AmbiguousDeployment>
    *
    * @category Guards
    */
-  static is(u: unknown): u is AmbiguousDeployment {
-    return Predicate.hasProperty(u, AmbiguousDeploymentTypeId);
+  static is(value: unknown): value is AmbiguousDeployment {
+    return Predicate.hasProperty(value, AmbiguousDeploymentTypeId);
   }
 
   override get message() {
@@ -325,7 +329,7 @@ export class AmbiguousDeployment extends Schema.TaggedError<AmbiguousDeployment>
  * The fields that identify a deployment's data. A deployment never changes
  * them.
  */
-interface Identity {
+interface DeploymentIdentity {
   readonly projectId: ProjectId.ProjectId;
   readonly type: ManagementApi.CreateDeploymentType;
   readonly region?: ManagementApi.RegionName | undefined;
@@ -334,7 +338,7 @@ interface Identity {
 /**
  * The identity and reference a `Convex.Deployment` should have.
  */
-interface Desired extends Identity {
+interface DesiredDeployment extends DeploymentIdentity {
   readonly reference: DeploymentReference.DeploymentReference;
 }
 
@@ -343,78 +347,81 @@ interface Desired extends Identity {
  *
  * - `Tracked`: the saved deployment exists.
  * - `Untracked`: nothing is saved, or Convex confirmed the saved deployment was
- *   deleted. `candidate` is a deployment in the project with the requested
- *   reference.
+ *   deleted. `candidateDeployment` is a deployment in the project with the
+ *   requested reference.
  * - `Hidden`: the saved deployment answers 404 and its project does not prove
  *   that it was deleted.
  *
  * @internal
  */
-export type Observation = Data.TaggedEnum<{
-  Tracked: { readonly deployment: ConvexDeployment };
-  Untracked: { readonly candidate: Option.Option<ConvexDeployment> };
-  Hidden: { readonly error: PlatformError.NotFound };
+export type DeploymentObservation = Data.TaggedEnum<{
+  Tracked: { readonly convexDeployment: ConvexDeployment };
+  Untracked: { readonly candidateDeployment: Option.Option<ConvexDeployment> };
+  Hidden: { readonly notFoundError: PlatformError.NotFound };
 }>;
 
 /**
- * Constructors and an exhaustive `$match` for {@link Observation}.
+ * Constructors and an exhaustive `$match` for {@link DeploymentObservation}.
  *
  * @internal
  */
-export const Observation = Data.taggedEnum<Observation>();
+export const DeploymentObservation = Data.taggedEnum<DeploymentObservation>();
 
 /**
  * What `reconcile` does to converge a deployment.
  *
  * @internal
  */
-export type Plan = Data.TaggedEnum<{
-  Keep: { readonly attributes: DeploymentAttributes };
-  Rereference: { readonly attributes: DeploymentAttributes };
-  Adopt: { readonly attributes: DeploymentAttributes };
+export type DeploymentPlan = Data.TaggedEnum<{
+  Keep: { readonly deploymentAttributes: DeploymentAttributes };
+  Rereference: { readonly deploymentAttributes: DeploymentAttributes };
+  Adopt: { readonly deploymentAttributes: DeploymentAttributes };
   Create: Record<never, never>;
 }>;
 
 /**
- * Constructors and an exhaustive `$match` for {@link Plan}.
+ * Constructors and an exhaustive `$match` for {@link DeploymentPlan}.
  *
  * @internal
  */
-export const Plan = Data.taggedEnum<Plan>();
+export const DeploymentPlan = Data.taggedEnum<DeploymentPlan>();
 
 type DeploymentError =
   | DeploymentIdentityChange
   | UnsupportedLocalDeployment
   | InvalidTarget;
 
-const sameIdentity = (
+const verifyIdentityUnchanged = (
   deploymentName: string,
-  requested: Identity,
-  current: Identity,
+  requestedIdentity: DeploymentIdentity,
+  currentIdentity: DeploymentIdentity,
 ): Result.Result<void, DeploymentIdentityChange> => {
-  const field = Array.findFirst(
+  const changedField = Array.findFirst(
     ["projectId", "type", "region"] as const,
-    (key) =>
-      current[key] !== undefined &&
-      requested[key] !== undefined &&
-      current[key] !== requested[key],
+    (identityField) =>
+      currentIdentity[identityField] !== undefined &&
+      requestedIdentity[identityField] !== undefined &&
+      currentIdentity[identityField] !== requestedIdentity[identityField],
   );
-  return Option.isNone(field)
+  return Option.isNone(changedField)
     ? Result.void
     : Result.fail(
         DeploymentIdentityChange.make({
           deploymentName,
-          field: field.value,
-          current: globalThis.String(current[field.value]),
-          requested: globalThis.String(requested[field.value]),
+          field: changedField.value,
+          current: globalThis.String(currentIdentity[changedField.value]),
+          requested: globalThis.String(requestedIdentity[changedField.value]),
         }),
       );
 };
 
-const identityOf = (deployment: ConvexDeployment): Identity => ({
-  projectId: deployment.projectId,
-  type: deployment.deploymentType,
-  region: deployment.kind === "cloud" ? deployment.region : undefined,
+const deploymentIdentityFromConvexDeployment = (
+  convexDeployment: ConvexDeployment,
+): DeploymentIdentity => ({
+  projectId: convexDeployment.projectId,
+  type: convexDeployment.deploymentType,
+  region:
+    convexDeployment.kind === "cloud" ? convexDeployment.region : undefined,
 });
 
 /**
@@ -424,27 +431,36 @@ const identityOf = (deployment: ConvexDeployment): Identity => ({
  *
  * @internal
  */
-export const attributesOf = (
-  deployment: ConvexDeployment,
-  requested: Identity,
-  reference: DeploymentReference.DeploymentReference,
+export const deploymentAttributesFromConvexDeployment = (
+  convexDeployment: ConvexDeployment,
+  requestedIdentity: DeploymentIdentity,
+  managedReference: DeploymentReference.DeploymentReference,
 ): Result.Result<DeploymentAttributes, DeploymentError> =>
   Result.gen(function* () {
-    if (deployment.kind !== "cloud") {
+    if (convexDeployment.kind !== "cloud") {
       return yield* Result.fail(
-        UnsupportedLocalDeployment.make({ deploymentName: deployment.name }),
+        UnsupportedLocalDeployment.make({
+          deploymentName: convexDeployment.name,
+        }),
       );
     }
-    yield* sameIdentity(deployment.name, requested, identityOf(deployment));
-    const url = yield* cloudOrigin(deployment.deploymentUrl, deployment.name);
+    yield* verifyIdentityUnchanged(
+      convexDeployment.name,
+      requestedIdentity,
+      deploymentIdentityFromConvexDeployment(convexDeployment),
+    );
+    const convexCloudUrl = yield* normalizeConvexCloudUrl(
+      convexDeployment.deploymentUrl,
+      convexDeployment.name,
+    );
     return {
-      projectId: deployment.projectId,
-      name: deployment.name,
-      reference: deployment.reference,
-      managedReference: reference,
-      type: deployment.deploymentType,
-      url,
-      region: deployment.region,
+      projectId: convexDeployment.projectId,
+      name: convexDeployment.name,
+      reference: convexDeployment.reference,
+      managedReference,
+      type: convexDeployment.deploymentType,
+      url: convexCloudUrl,
+      region: convexDeployment.region,
     };
   });
 
@@ -455,34 +471,49 @@ export const attributesOf = (
  *
  * @internal
  */
-export const decide = (
-  desired: Desired,
-  saved: DeploymentAttributes | undefined,
-  observation: Observation,
-): Result.Result<Plan, DeploymentError | PlatformError.NotFound> =>
-  Observation.$match(observation, {
-    Tracked: ({ deployment }) =>
+export const planDeploymentConvergence = (
+  desiredDeployment: DesiredDeployment,
+  savedDeploymentAttributes: DeploymentAttributes | undefined,
+  deploymentObservation: DeploymentObservation,
+): Result.Result<DeploymentPlan, DeploymentError | PlatformError.NotFound> =>
+  DeploymentObservation.$match(deploymentObservation, {
+    Tracked: ({ convexDeployment }) =>
       Result.gen(function* () {
-        if (saved !== undefined) {
-          yield* sameIdentity(saved.name, desired, saved);
-          yield* sameIdentity(saved.name, saved, identityOf(deployment));
+        if (savedDeploymentAttributes !== undefined) {
+          yield* verifyIdentityUnchanged(
+            savedDeploymentAttributes.name,
+            desiredDeployment,
+            savedDeploymentAttributes,
+          );
+          yield* verifyIdentityUnchanged(
+            savedDeploymentAttributes.name,
+            savedDeploymentAttributes,
+            deploymentIdentityFromConvexDeployment(convexDeployment),
+          );
         }
-        const attributes = yield* attributesOf(
-          deployment,
-          desired,
-          desired.reference,
-        );
-        return attributes.reference === desired.reference
-          ? Plan.Keep({ attributes })
-          : Plan.Rereference({ attributes });
+        const deploymentAttributes =
+          yield* deploymentAttributesFromConvexDeployment(
+            convexDeployment,
+            desiredDeployment,
+            desiredDeployment.reference,
+          );
+        return deploymentAttributes.reference === desiredDeployment.reference
+          ? DeploymentPlan.Keep({ deploymentAttributes })
+          : DeploymentPlan.Rereference({ deploymentAttributes });
       }),
-    Untracked: ({ candidate }) =>
-      Option.isSome(candidate)
-        ? attributesOf(candidate.value, desired, desired.reference).pipe(
-            Result.map((attributes) => Plan.Adopt({ attributes })),
+    Untracked: ({ candidateDeployment }) =>
+      Option.isSome(candidateDeployment)
+        ? deploymentAttributesFromConvexDeployment(
+            candidateDeployment.value,
+            desiredDeployment,
+            desiredDeployment.reference,
+          ).pipe(
+            Result.map((deploymentAttributes) =>
+              DeploymentPlan.Adopt({ deploymentAttributes }),
+            ),
           )
-        : Result.succeed(Plan.Create()),
-    Hidden: ({ error }) => Result.fail(error),
+        : Result.succeed(DeploymentPlan.Create()),
+    Hidden: ({ notFoundError }) => Result.fail(notFoundError),
   });
 
 /**
@@ -493,38 +524,48 @@ export const decide = (
  * @internal
  */
 export const lookupDeployment = (
-  client: ManagementClient.Service,
-  saved: {
+  managementClient: ManagementClient.Service,
+  savedDeployment: {
     readonly name: DeploymentName.DeploymentName;
     readonly projectId: ProjectId.ProjectId;
   },
 ) =>
-  lookup(client.getDeployment(saved.name), []).pipe(
+  runLookupRequest(
+    managementClient.getDeployment(savedDeployment.name),
+    [],
+  ).pipe(
     Effect.filterOrElse(
-      (live) => live._tag !== "Inaccessible",
+      (deploymentLookup) => deploymentLookup._tag !== "Inaccessible",
       () =>
-        lookup(client.listDeployments(saved.projectId), [
-          "ProjectNotFound",
-        ]).pipe(
-          Effect.map((project): Lookup<ConvexDeployment> =>
-            Match.valueTags(project, {
-              Found: ({ value }) =>
+        runLookupRequest(
+          managementClient.listDeployments(savedDeployment.projectId),
+          ["ProjectNotFound"],
+        ).pipe(
+          Effect.map((projectDeploymentsLookup): Lookup<ConvexDeployment> =>
+            Match.valueTags(projectDeploymentsLookup, {
+              Found: ({ value: projectDeployments }) =>
                 Option.match(
-                  Array.findFirst(value, (d) => d.name === saved.name),
+                  Array.findFirst(
+                    projectDeployments,
+                    (convexDeployment) =>
+                      convexDeployment.name === savedDeployment.name,
+                  ),
                   {
                     onNone: () => Lookup.Missing(),
-                    onSome: (deployment) => Lookup.Found({ value: deployment }),
+                    onSome: (convexDeployment) =>
+                      Lookup.Found({ value: convexDeployment }),
                   },
                 ),
               Missing: () => Lookup.Missing(),
-              Inaccessible: ({ error }) => Lookup.Inaccessible({ error }),
+              Inaccessible: ({ notFoundError }) =>
+                Lookup.Inaccessible({ notFoundError }),
             }),
           ),
         ),
     ),
   );
 
-const update = { action: "update" } as const;
+const updateAction = { action: "update" } as const;
 
 /**
  * Effect that builds the Alchemy provider for `Convex.Deployment`, which calls
@@ -535,201 +576,293 @@ const update = { action: "update" } as const;
  * @internal
  */
 export const provider = Effect.gen(function* () {
-  const { management } = yield* Platform.make;
-  const find = Effect.fn("Convex.Deployment.find")(function* (
+  const { makeManagementClient } = yield* Platform.make;
+  const findDeploymentByReference = Effect.fn(function* (
     projectId: ProjectId.ProjectId,
-    reference: DeploymentReference.DeploymentReference,
+    deploymentReference: DeploymentReference.DeploymentReference,
   ) {
-    const client = yield* management;
-    const deployments = yield* client.listDeployments(projectId);
-    const matches = Array.filter(
-      deployments,
-      (d) => d.kind === "cloud" && d.reference === reference,
+    const managementClient = yield* makeManagementClient;
+    const projectDeployments =
+      yield* managementClient.listDeployments(projectId);
+    const matchingDeployments = Array.filter(
+      projectDeployments,
+      (convexDeployment) =>
+        convexDeployment.kind === "cloud" &&
+        convexDeployment.reference === deploymentReference,
     );
-    if (matches.length > 1) {
-      return yield* AmbiguousDeployment.make({ projectId, reference });
+    if (matchingDeployments.length > 1) {
+      return yield* AmbiguousDeployment.make({
+        projectId,
+        reference: deploymentReference,
+      });
     }
-    return Array.head(matches);
+    return Array.head(matchingDeployments);
   });
-  const lookupSaved = (saved: DeploymentAttributes) =>
-    management.pipe(
-      Effect.flatMap((client) => lookupDeployment(client, saved)),
+  const lookupSavedDeployment = (
+    savedDeploymentAttributes: DeploymentAttributes,
+  ) =>
+    makeManagementClient.pipe(
+      Effect.flatMap((managementClient) =>
+        lookupDeployment(managementClient, savedDeploymentAttributes),
+      ),
     );
-  const observe = (desired: Desired, saved: DeploymentAttributes | undefined) =>
-    (saved === undefined
+  const observeDeployment = (
+    desiredDeployment: DesiredDeployment,
+    savedDeploymentAttributes: DeploymentAttributes | undefined,
+  ) =>
+    (savedDeploymentAttributes === undefined
       ? Effect.succeed(Lookup.Missing<ConvexDeployment>())
-      : lookupSaved(saved)
+      : lookupSavedDeployment(savedDeploymentAttributes)
     ).pipe(
-      Effect.flatMap((live) =>
-        Match.valueTags(live, {
-          Found: ({ value }) =>
-            Effect.succeed(Observation.Tracked({ deployment: value })),
-          Inaccessible: ({ error }) =>
-            Effect.succeed(Observation.Hidden({ error })),
+      Effect.flatMap((savedDeploymentLookup) =>
+        Match.valueTags(savedDeploymentLookup, {
+          Found: ({ value: convexDeployment }) =>
+            Effect.succeed(DeploymentObservation.Tracked({ convexDeployment })),
+          Inaccessible: ({ notFoundError }) =>
+            Effect.succeed(DeploymentObservation.Hidden({ notFoundError })),
           Missing: () =>
-            find(desired.projectId, desired.reference).pipe(
-              Effect.map((candidate) => Observation.Untracked({ candidate })),
+            findDeploymentByReference(
+              desiredDeployment.projectId,
+              desiredDeployment.reference,
+            ).pipe(
+              Effect.map((candidateDeployment) =>
+                DeploymentObservation.Untracked({ candidateDeployment }),
+              ),
             ),
         }),
       ),
     );
   return {
     list: () => Effect.succeed([]),
-    read: Effect.fn("Convex.Deployment.read")(function* ({
-      fqn,
+    read: Effect.fn(function* ({
+      fqn: fullyQualifiedName,
       instanceId,
-      olds,
-      output,
+      olds: oldDeploymentProps,
+      output: savedDeploymentAttributes,
     }) {
-      const reference = DeploymentReference.DeploymentReference.make(
-        output?.managedReference ??
-          olds.reference ??
-          physicalName("deployment", fqn, instanceId),
+      const deploymentReference = DeploymentReference.DeploymentReference.make(
+        savedDeploymentAttributes?.managedReference ??
+          oldDeploymentProps.reference ??
+          physicalName("deployment", fullyQualifiedName, instanceId),
       );
-      if (output === undefined) {
-        const candidate = yield* find(olds.projectId, reference).pipe(
-          Effect.catchTag("NotFound", () => Effect.succeedNone),
-        );
-        if (Option.isNone(candidate)) {
+      if (savedDeploymentAttributes === undefined) {
+        const candidateDeployment = yield* findDeploymentByReference(
+          oldDeploymentProps.projectId,
+          deploymentReference,
+        ).pipe(Effect.catchTag("NotFound", () => Effect.succeedNone));
+        if (Option.isNone(candidateDeployment)) {
           return undefined;
         }
-        const attributes = attributesOf(candidate.value, olds, reference);
+        const candidateAttributes = deploymentAttributesFromConvexDeployment(
+          candidateDeployment.value,
+          oldDeploymentProps,
+          deploymentReference,
+        );
         if (
-          Result.isFailure(attributes) &&
-          DeploymentIdentityChange.is(attributes.failure)
+          Result.isFailure(candidateAttributes) &&
+          DeploymentIdentityChange.is(candidateAttributes.failure)
         ) {
           return undefined;
         }
-        const adoptable = yield* Effect.fromResult(attributes);
-        return Unowned(adoptable);
+        const adoptableAttributes =
+          yield* Effect.fromResult(candidateAttributes);
+        return Unowned(adoptableAttributes);
       }
-      const live = yield* lookupSaved(output);
-      return yield* Match.valueTags(live, {
+      const savedDeploymentLookup = yield* lookupSavedDeployment(
+        savedDeploymentAttributes,
+      );
+      return yield* Match.valueTags(savedDeploymentLookup, {
         Missing: () => Effect.undefined,
-        Inaccessible: ({ error }) => Effect.fail(error),
-        Found: ({ value }) =>
+        Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
+        Found: ({ value: convexDeployment }) =>
           Effect.fromResult(
-            sameIdentity(output.name, output, identityOf(value)).pipe(
-              Result.andThen(attributesOf(value, olds, reference)),
+            verifyIdentityUnchanged(
+              savedDeploymentAttributes.name,
+              savedDeploymentAttributes,
+              deploymentIdentityFromConvexDeployment(convexDeployment),
+            ).pipe(
+              Result.andThen(
+                deploymentAttributesFromConvexDeployment(
+                  convexDeployment,
+                  oldDeploymentProps,
+                  deploymentReference,
+                ),
+              ),
             ),
           ),
       });
     }),
-    diff: Effect.fn("Convex.Deployment.diff")(function* ({ news, output }) {
-      if (output === undefined) {
+    diff: Effect.fn(function* ({
+      news: newDeploymentProps,
+      output: savedDeploymentAttributes,
+    }) {
+      if (savedDeploymentAttributes === undefined) {
         return;
       }
-      const live = yield* lookupSaved(output);
-      return yield* Match.valueTags(live, {
-        Missing: () => Effect.succeed(update),
-        Inaccessible: ({ error }) => Effect.fail(error),
-        Found: ({ value }) =>
+      const savedDeploymentLookup = yield* lookupSavedDeployment(
+        savedDeploymentAttributes,
+      );
+      return yield* Match.valueTags(savedDeploymentLookup, {
+        Missing: () => Effect.succeed(updateAction),
+        Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
+        Found: ({ value: convexDeployment }) =>
           Effect.gen(function* () {
-            if (isResolved(news)) {
-              yield* Effect.fromResult(sameIdentity(output.name, news, output));
+            if (isResolved(newDeploymentProps)) {
+              yield* Effect.fromResult(
+                verifyIdentityUnchanged(
+                  savedDeploymentAttributes.name,
+                  newDeploymentProps,
+                  savedDeploymentAttributes,
+                ),
+              );
             }
-            const managed = output.managedReference ?? output.reference;
-            const attributes = yield* Effect.fromResult(
-              attributesOf(value, output, managed),
+            const managedReference =
+              savedDeploymentAttributes.managedReference ??
+              savedDeploymentAttributes.reference;
+            const liveAttributes = yield* Effect.fromResult(
+              deploymentAttributesFromConvexDeployment(
+                convexDeployment,
+                savedDeploymentAttributes,
+                managedReference,
+              ),
             );
-            return attributes.reference !== managed ||
-              attributes.reference !== output.reference ||
-              attributes.url !== output.url
-              ? update
+            return liveAttributes.reference !== managedReference ||
+              liveAttributes.reference !==
+                savedDeploymentAttributes.reference ||
+              liveAttributes.url !== savedDeploymentAttributes.url
+              ? updateAction
               : undefined;
           }),
       });
     }),
-    reconcile: Effect.fn("Convex.Deployment.reconcile")(function* ({
-      fqn,
+    reconcile: Effect.fn(function* ({
+      fqn: fullyQualifiedName,
       instanceId,
-      news,
-      output,
+      news: newDeploymentProps,
+      output: savedDeploymentAttributes,
     }) {
-      const owner = { fqn, instanceId, type: Deployment.Type };
-      const desired: Desired = {
-        projectId: news.projectId,
-        type: news.type,
-        region: news.region,
+      const journalOwner = {
+        fullyQualifiedName,
+        instanceId,
+        type: Deployment.Type,
+      };
+      const desiredDeployment: DesiredDeployment = {
+        projectId: newDeploymentProps.projectId,
+        type: newDeploymentProps.type,
+        region: newDeploymentProps.region,
         reference: DeploymentReference.DeploymentReference.make(
-          news.reference ??
-            output?.managedReference ??
-            physicalName("deployment", fqn, instanceId),
+          newDeploymentProps.reference ??
+            savedDeploymentAttributes?.managedReference ??
+            physicalName("deployment", fullyQualifiedName, instanceId),
         ),
       };
-      const plan = yield* observe(desired, output).pipe(
-        Effect.flatMap((observation) =>
-          Effect.fromResult(decide(desired, output, observation)),
+      const deploymentPlan = yield* observeDeployment(
+        desiredDeployment,
+        savedDeploymentAttributes,
+      ).pipe(
+        Effect.flatMap((deploymentObservation) =>
+          Effect.fromResult(
+            planDeploymentConvergence(
+              desiredDeployment,
+              savedDeploymentAttributes,
+              deploymentObservation,
+            ),
+          ),
         ),
       );
-      return yield* Plan.$match(plan, {
-        Keep: ({ attributes }) => Effect.succeed(attributes),
-        Rereference: ({ attributes }) =>
-          Journal.open(owner, "apply").pipe(
-            Effect.andThen(management),
-            Effect.flatMap((client) =>
-              client.updateDeployment(attributes.name, {
-                reference: desired.reference,
+      return yield* DeploymentPlan.$match(deploymentPlan, {
+        Keep: ({ deploymentAttributes }) =>
+          Effect.succeed(deploymentAttributes),
+        Rereference: ({ deploymentAttributes }) =>
+          Journal.open(journalOwner, "apply").pipe(
+            Effect.andThen(makeManagementClient),
+            Effect.flatMap((managementClient) =>
+              managementClient.updateDeployment(deploymentAttributes.name, {
+                reference: desiredDeployment.reference,
               }),
             ),
-            Effect.as({ ...attributes, reference: desired.reference }),
+            Effect.as({
+              ...deploymentAttributes,
+              reference: desiredDeployment.reference,
+            }),
           ),
-        Adopt: ({ attributes }) =>
-          Journal.mayAdopt(owner).pipe(
-            Effect.flatMap((allowed) =>
-              allowed
-                ? Effect.succeed(attributes)
+        Adopt: ({ deploymentAttributes }) =>
+          Journal.isAdoptionAllowed(journalOwner).pipe(
+            Effect.flatMap((adoptionAllowed) =>
+              adoptionAllowed
+                ? Effect.succeed(deploymentAttributes)
                 : Effect.fail(
                     AdoptionRequired.make({
                       resource: Deployment.Type,
-                      existingName: desired.reference,
+                      existingName: desiredDeployment.reference,
                     }),
                   ),
             ),
           ),
         Create: () =>
           Effect.gen(function* () {
-            const journal = yield* Journal.open(owner, "apply");
-            yield* journal.record({ props: { ...news }, attr: undefined });
-            const client = yield* management;
-            const created = yield* client.createDeployment(
-              news.projectId,
-              news.region === undefined
-                ? { type: news.type, reference: desired.reference }
+            const journal = yield* Journal.open(journalOwner, "apply");
+            yield* journal.record({
+              props: { ...newDeploymentProps },
+              attr: undefined,
+            });
+            const managementClient = yield* makeManagementClient;
+            const createdDeployment = yield* managementClient.createDeployment(
+              newDeploymentProps.projectId,
+              newDeploymentProps.region === undefined
+                ? {
+                    type: newDeploymentProps.type,
+                    reference: desiredDeployment.reference,
+                  }
                 : {
-                    type: news.type,
-                    reference: desired.reference,
-                    region: news.region,
+                    type: newDeploymentProps.type,
+                    reference: desiredDeployment.reference,
+                    region: newDeploymentProps.region,
                   },
             );
             return yield* Effect.fromResult(
-              attributesOf(created, desired, desired.reference),
+              deploymentAttributesFromConvexDeployment(
+                createdDeployment,
+                desiredDeployment,
+                desiredDeployment.reference,
+              ),
             );
           }),
       });
     }),
-    delete: Effect.fn("Convex.Deployment.delete")(function* ({
-      output,
-      fqn,
+    delete: Effect.fn(function* ({
+      output: savedDeploymentAttributes,
+      fqn: fullyQualifiedName,
       instanceId,
     }) {
-      const live = yield* lookupSaved(output);
-      return yield* Match.valueTags(live, {
+      const savedDeploymentLookup = yield* lookupSavedDeployment(
+        savedDeploymentAttributes,
+      );
+      return yield* Match.valueTags(savedDeploymentLookup, {
         Missing: () => Effect.void,
-        Inaccessible: ({ error }) => Effect.fail(error),
-        Found: ({ value }) =>
+        Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
+        Found: ({ value: convexDeployment }) =>
           Effect.gen(function* () {
             yield* Effect.fromResult(
-              attributesOf(value, output, output.reference),
+              deploymentAttributesFromConvexDeployment(
+                convexDeployment,
+                savedDeploymentAttributes,
+                savedDeploymentAttributes.reference,
+              ),
             );
             yield* Journal.open(
-              { fqn, instanceId, type: Deployment.Type },
+              {
+                fullyQualifiedName,
+                instanceId,
+                type: Deployment.Type,
+              },
               "delete",
             );
-            const client = yield* management;
-            yield* unlessDeleted(client.deleteDeployment(value.name), [
-              "DeploymentNotFound",
-            ]);
+            const managementClient = yield* makeManagementClient;
+            yield* runDeletionRequest(
+              managementClient.deleteDeployment(convexDeployment.name),
+              ["DeploymentNotFound"],
+            );
           }),
       });
     }),

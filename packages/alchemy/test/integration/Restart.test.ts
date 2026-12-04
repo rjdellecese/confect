@@ -16,16 +16,16 @@ import * as Context from "effect/Context";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
-import { failureOf, stackFixture } from "./StackFixture.js";
+import { renderStackFailure, stackFixture } from "./StackFixture.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
 import * as Array from "effect/Array";
 
 const storeDir = Effect.gen(function* () {
-  const ctx = yield* Layer.build(NodeFileSystem.layer);
-  const fs = Context.get(ctx, FileSystem);
-  return yield* fs.makeTempDirectoryScoped();
+  const services = yield* Layer.build(NodeFileSystem.layer);
+  const fileSystem = Context.get(services, FileSystem);
+  return yield* fileSystem.makeTempDirectoryScoped();
 });
-const reopen = (dir: string, fake: ConvexFake.ConvexFake) =>
+const reopen = (stateDirectory: string, fake: ConvexFake.ConvexFake) =>
   stackFixture({
     fetch: fake.fetch,
     config: fake.config,
@@ -33,7 +33,7 @@ const reopen = (dir: string, fake: ConvexFake.ConvexFake) =>
     state: localState().pipe(
       Layer.provide(
         Layer.succeed(AlchemyContext, {
-          dotAlchemy: dir,
+          dotAlchemy: stateDirectory,
           dev: false,
           adopt: false,
         }),
@@ -55,16 +55,16 @@ const hosted = () => {
 
 const writer = (
   deployment: { readonly name: string; readonly url: string },
-  key: Redacted.Redacted<string>,
+  deployKey: Redacted.Redacted<string>,
 ) =>
   Convex.EnvironmentVariable("Write", {
     deployment,
-    deployKey: key,
+    deployKey,
     name: "SECRET",
     value: Redacted.make("new-value"),
   }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
 
-const valueOf = (
+const readEnvironmentValue = (
   fake: ConvexFake.ConvexFake,
   deploymentName: string,
   name: string,
@@ -75,7 +75,10 @@ const valueOf = (
   );
 
 const writes = (fake: ConvexFake.ConvexFake) =>
-  Array.filter(fake.calls, (op) => op === "updateEnvironmentVariables").length;
+  Array.filter(
+    fake.calls,
+    (calledOperation) => calledOperation === "updateEnvironmentVariables",
+  ).length;
 
 it.effect(
   "only unsets possibly-applied first writes after recreating every service from disk",
@@ -86,24 +89,28 @@ it.effect(
         [403, "Forbidden"],
         [503, "ServiceUnavailable"],
       ] as const) {
-        const dir = yield* storeDir;
+        const stateDirectory = yield* storeDir;
         const { fake, deployment, deployKey } = hosted();
         let unsets = 0;
-        fake.on("updateEnvironmentVariables", (proceed, _url, key, changes) =>
-          Effect.gen(function* () {
-            expect(Redacted.value(key)).toBe(Redacted.value(deployKey));
-            if (Record.values(changes)[0] !== null) {
-              return yield* ConvexFake.httpError(status);
-            }
-            yield* proceed;
-            unsets++;
-          }),
+        fake.on(
+          "updateEnvironmentVariables",
+          (proceed, _deploymentUrl, requestDeployKey, changes) =>
+            Effect.gen(function* () {
+              expect(Redacted.value(requestDeployKey)).toBe(
+                Redacted.value(deployKey),
+              );
+              if (Record.values(changes)[0] !== null) {
+                return yield* ConvexFake.httpError(status);
+              }
+              yield* proceed;
+              unsets++;
+            }),
         );
-        const failed = yield* failureOf(
-          reopen(dir, fake).deploy(writer(deployment, deployKey)),
+        const failed = yield* renderStackFailure(
+          reopen(stateDirectory, fake).deploy(writer(deployment, deployKey)),
         );
         expect(failed).toContain(rejection);
-        yield* reopen(dir, fake).deploy(Effect.void);
+        yield* reopen(stateDirectory, fake).deploy(Effect.void);
         expect(unsets).toBe(status === 503 ? 1 : 0);
       }
     }),
@@ -113,31 +120,33 @@ it.effect(
   "after a rejected key change, a new engine unsets the writer using the last valid key",
   () =>
     Effect.gen(function* () {
-      const dir = yield* storeDir;
+      const stateDirectory = yield* storeDir;
       const { fake, deployment, deployKey: oldKey } = hosted();
       const { deployKey: newKey } = fake.issueKey(deployment.name, "viewer", [
         "deployment:env:view",
       ]);
       fake.setEnv(deployment.name, "SECRET", "old");
-      const value = () => valueOf(fake, deployment.name, "SECRET");
+      const value = () => readEnvironmentValue(fake, deployment.name, "SECRET");
       let cleanupKey: string | undefined;
-      fake.on("updateEnvironmentVariables", (proceed, _url, key) =>
-        Effect.gen(function* () {
-          if (Redacted.value(key) === Redacted.value(newKey)) {
-            return yield* ConvexFake.httpError(403);
-          }
-          yield* proceed;
-          if (value() === undefined) {
-            cleanupKey = Redacted.value(key);
-          }
-        }),
+      fake.on(
+        "updateEnvironmentVariables",
+        (proceed, _deploymentUrl, requestDeployKey) =>
+          Effect.gen(function* () {
+            if (Redacted.value(requestDeployKey) === Redacted.value(newKey)) {
+              return yield* ConvexFake.httpError(403);
+            }
+            yield* proceed;
+            if (value() === undefined) {
+              cleanupKey = Redacted.value(requestDeployKey);
+            }
+          }),
       );
-      yield* reopen(dir, fake).deploy(writer(deployment, oldKey));
-      const failed = yield* failureOf(
-        reopen(dir, fake).deploy(writer(deployment, newKey)),
+      yield* reopen(stateDirectory, fake).deploy(writer(deployment, oldKey));
+      const failed = yield* renderStackFailure(
+        reopen(stateDirectory, fake).deploy(writer(deployment, newKey)),
       );
       expect(failed).toContain("Forbidden");
-      yield* reopen(dir, fake).deploy(Effect.void);
+      yield* reopen(stateDirectory, fake).deploy(Effect.void);
       expect(value()).toBeUndefined();
       expect(cleanupKey).toBe(Redacted.value(oldKey));
     }),
@@ -147,18 +156,20 @@ it.effect(
   "ignores only a missing deployment during authoritative cleanup",
   () =>
     Effect.gen(function* () {
-      const dir = yield* storeDir;
+      const stateDirectory = yield* storeDir;
       const { fake, deployment, deployKey } = hosted();
-      yield* reopen(dir, fake).deploy(writer(deployment, deployKey));
+      yield* reopen(stateDirectory, fake).deploy(writer(deployment, deployKey));
       fake.on("updateEnvironmentVariables", () =>
         Effect.fail(ConvexFake.httpError(403)),
       );
-      const denied = yield* failureOf(reopen(dir, fake).deploy(Effect.void));
+      const denied = yield* renderStackFailure(
+        reopen(stateDirectory, fake).deploy(Effect.void),
+      );
       expect(denied).toContain("Forbidden");
       fake.on("updateEnvironmentVariables", undefined);
       fake.deleteDeployment(deployment.name);
       fake.settle();
-      yield* reopen(dir, fake).deploy(Effect.void);
+      yield* reopen(stateDirectory, fake).deploy(Effect.void);
       expect(writes(fake)).toBe(3);
     }),
 );
@@ -182,7 +193,7 @@ it.effect(
         ),
       );
       const { fake, deployment, deployKey } = hosted();
-      const diagnostic = yield* failureOf(
+      const diagnostic = yield* renderStackFailure(
         stackFixture({ fetch: fake.fetch, config: fake.config, state }).deploy(
           writer(deployment, deployKey),
         ),
@@ -201,10 +212,10 @@ it.effect(
   "lets a new engine repeat an explicit unset whose response was lost, touching only the declared name",
   () =>
     Effect.gen(function* () {
-      const dir = yield* storeDir;
+      const stateDirectory = yield* storeDir;
       const { fake, deployment, deployKey } = hosted();
       fake.setEnv(deployment.name, "OTHER", "untouched");
-      yield* reopen(dir, fake).deploy(
+      yield* reopen(stateDirectory, fake).deploy(
         Convex.EnvironmentVariable("Write", {
           deployment,
           deployKey,
@@ -213,11 +224,13 @@ it.effect(
         }).pipe(RemovalPolicy.destroy(), Effect.asVoid),
       );
       loseWrites(fake);
-      const lost = yield* failureOf(reopen(dir, fake).deploy(Effect.void));
+      const lost = yield* renderStackFailure(
+        reopen(stateDirectory, fake).deploy(Effect.void),
+      );
       expect(lost).toContain("TransportError");
       fake.on("updateEnvironmentVariables", undefined);
-      yield* reopen(dir, fake).deploy(Effect.void);
-      yield* reopen(dir, fake).deploy(Effect.void);
+      yield* reopen(stateDirectory, fake).deploy(Effect.void);
+      yield* reopen(stateDirectory, fake).deploy(Effect.void);
       expect(Record.map(fake.env(deployment.name), Redacted.value)).toEqual({
         OTHER: "untouched",
       });
@@ -230,22 +243,22 @@ it.effect(
   "keeps each backend env name under its own resource across engines that read local state",
   () =>
     Effect.gen(function* () {
-      const dir = yield* storeDir;
+      const stateDirectory = yield* storeDir;
       const { fake, deployment, deployKey } = hosted();
-      const env = { SERVICE_TOKEN: "a", _LEADING: "b", TRAILING_: "c" };
+      const backendEnv = { SERVICE_TOKEN: "a", _LEADING: "b", TRAILING_: "c" };
       const declared = Confect.Backend("Notes", {
         deployment,
         deployKey,
         cwd: import.meta.dirname,
-        env,
+        env: backendEnv,
       }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
-      yield* reopen(dir, fake).deploy(declared);
-      yield* reopen(dir, fake).deploy(declared);
+      yield* reopen(stateDirectory, fake).deploy(declared);
+      yield* reopen(stateDirectory, fake).deploy(declared);
       expect(Record.map(fake.env(deployment.name), Redacted.value)).toEqual(
-        env,
+        backendEnv,
       );
       expect(writes(fake)).toBe(6);
-      yield* reopen(dir, fake).deploy(Effect.void);
+      yield* reopen(stateDirectory, fake).deploy(Effect.void);
       expect(fake.env(deployment.name)).toEqual({});
     }),
 );

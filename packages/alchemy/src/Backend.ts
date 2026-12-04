@@ -100,8 +100,8 @@ export class ReservedEnvironmentVariableName extends Schema.TaggedError<Reserved
    *
    * @category Guards
    */
-  static is(u: unknown): u is ReservedEnvironmentVariableName {
-    return Predicate.hasProperty(u, ReservedEnvironmentVariableNameTypeId);
+  static is(value: unknown): value is ReservedEnvironmentVariableName {
+    return Predicate.hasProperty(value, ReservedEnvironmentVariableNameTypeId);
   }
 
   override get message() {
@@ -142,8 +142,11 @@ export class UnresolvedEnvironmentVariableNames extends Schema.TaggedError<Unres
    *
    * @category Guards
    */
-  static is(u: unknown): u is UnresolvedEnvironmentVariableNames {
-    return Predicate.hasProperty(u, UnresolvedEnvironmentVariableNamesTypeId);
+  static is(value: unknown): value is UnresolvedEnvironmentVariableNames {
+    return Predicate.hasProperty(
+      value,
+      UnresolvedEnvironmentVariableNamesTypeId,
+    );
   }
 
   override get message() {
@@ -151,35 +154,36 @@ export class UnresolvedEnvironmentVariableNames extends Schema.TaggedError<Unres
   }
 }
 
-const environmentOf = (
-  env: BackendProps["env"],
+const environmentEntriesFromEnv = (
+  backendEnv: BackendProps["env"],
 ): Result.Result<
   ReadonlyArray<readonly [string, Input<string | Redacted.Redacted<string>>]>,
   ReservedEnvironmentVariableName | UnresolvedEnvironmentVariableNames
 > => {
-  if (env === undefined) {
+  if (backendEnv === undefined) {
     return Result.succeed([]);
   }
   if (
-    !Predicate.isObject(env) ||
-    Array.isArray(env) ||
-    Effect.isEffect(env) ||
-    Output.isOutput(env)
+    !Predicate.isObject(backendEnv) ||
+    Array.isArray(backendEnv) ||
+    Effect.isEffect(backendEnv) ||
+    Output.isOutput(backendEnv)
   ) {
     return Result.fail(UnresolvedEnvironmentVariableNames.make({}));
   }
-  const entries = Rec.toEntries(env);
-  const reserved = Array.findFirst(
-    entries,
-    ([name]) => String.includes("__")(name) || String.includes("/")(name),
+  const environmentEntries = Rec.toEntries(backendEnv);
+  const reservedEntry = Array.findFirst(
+    environmentEntries,
+    ([variableName]) =>
+      String.includes("__")(variableName) || String.includes("/")(variableName),
   );
-  return Option.isSome(reserved)
+  return Option.isSome(reservedEntry)
     ? Result.fail(
         ReservedEnvironmentVariableName.make({
-          variableName: reserved.value[0],
+          variableName: reservedEntry.value[0],
         }),
       )
-    : Result.succeed(entries);
+    : Result.succeed(environmentEntries);
 };
 
 /**
@@ -189,12 +193,12 @@ const environmentOf = (
  *
  * **Details**
  *
- * The backend is a namespace named `id` that holds a `Convex.Code` resource
- * and, under a nested `Environment` namespace, one `Convex.EnvironmentVariable`
- * per `env` name with the name as its ID. The push starts only after every
- * variable write succeeds, and a codegen failure prevents the push. The
- * variables need only the `deployment:env:write` permission and no adoption,
- * and they follow a deployment that was recreated.
+ * The backend is a namespace named `logicalId` that holds a `Convex.Code`
+ * resource and, under a nested `Environment` namespace, one
+ * `Convex.EnvironmentVariable` per `env` name with the name as its ID. The push
+ * starts only after every variable write succeeds, and a codegen failure
+ * prevents the push. The variables need only the `deployment:env:write`
+ * permission and no adoption, and they follow a deployment that was recreated.
  *
  * **Gotchas**
  *
@@ -244,59 +248,70 @@ const environmentOf = (
  *
  * @category Resources
  *
- * @param id - The name of the namespace that holds the backend's resources.
- * @param props - The target deployment, its deploy key, the backend workspace,
- *   and the environment variables to write.
+ * @param logicalId - The name of the namespace that holds the backend's
+ *   resources.
+ * @param backendProps - The target deployment, its deploy key, the backend
+ *   workspace, and the environment variables to write.
  *
  * @returns An Effect of the `code` resource, the `environment` variable
  *   resources by name, the deployment's `name` and Convex cloud `url`, and the
  *   `convexCloudUrl` and `convexSiteUrl` that clients use. Pass
  *   `convexCloudUrl` to a frontend that must wait for the push.
  */
-export const Backend = (id: string, props: BackendProps) =>
+export const Backend = (logicalId: string, backendProps: BackendProps) =>
   Namespace.push(
-    id,
+    logicalId,
     Effect.gen(function* () {
-      const entries = yield* Effect.fromResult(environmentOf(props.env)).pipe(
-        Effect.orDie,
-      );
-      const variables = yield* Namespace.push(
+      const environmentEntries = yield* Effect.fromResult(
+        environmentEntriesFromEnv(backendProps.env),
+      ).pipe(Effect.orDie);
+      const environmentVariables = yield* Namespace.push(
         "Environment",
         Effect.forEach(
-          entries,
-          ([name, value]) =>
-            EnvironmentVariable(name, {
-              deployment: props.deployment,
-              deployKey: props.deployKey,
-              name,
-              value,
-            }).pipe(Effect.map((variable) => [name, variable] as const)),
+          environmentEntries,
+          ([variableName, variableValue]) =>
+            EnvironmentVariable(variableName, {
+              deployment: backendProps.deployment,
+              deployKey: backendProps.deployKey,
+              name: variableName,
+              value: variableValue,
+            }).pipe(
+              Effect.map(
+                (environmentVariable) =>
+                  [variableName, environmentVariable] as const,
+              ),
+            ),
           { concurrency: 1 },
         ),
       );
-      const written = Array.map(variables, ([, variable]) => variable.url);
+      const writtenVariableUrls = Array.map(
+        environmentVariables,
+        ([, environmentVariable]) => environmentVariable.url,
+      );
       const codeProps = {
         deployment: {
-          name: props.deployment.name,
-          url: Array.isReadonlyArrayNonEmpty(written)
+          name: backendProps.deployment.name,
+          url: Array.isReadonlyArrayNonEmpty(writtenVariableUrls)
             ? Output.map(
-                Output.all(...written).as<
+                Output.all(...writtenVariableUrls).as<
                   Array.NonEmptyReadonlyArray<string>
                 >(),
                 Array.headNonEmpty,
               )
-            : props.deployment.url,
+            : backendProps.deployment.url,
         },
-        deployKey: props.deployKey,
+        deployKey: backendProps.deployKey,
         prepare: { command: "confect", args: ["codegen"] },
       };
       const code = yield* Code(
         "Code",
-        props.cwd === undefined ? codeProps : { ...codeProps, cwd: props.cwd },
+        backendProps.cwd === undefined
+          ? codeProps
+          : { ...codeProps, cwd: backendProps.cwd },
       );
       return {
         code,
-        environment: Rec.fromEntries(variables),
+        environment: Rec.fromEntries(environmentVariables),
         name: code.name,
         url: code.url,
         convexCloudUrl: code.convexCloudUrl,

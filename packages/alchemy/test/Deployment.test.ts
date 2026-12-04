@@ -78,7 +78,8 @@ const outcome = <A, E>(result: Result.Result<A, E>) =>
   Result.isSuccess(result) ? result.success : result.failure;
 
 it("keeps a deployment's identity while it exists and recreates it once Convex confirms deletion", () => {
-  const { decide, Observation, Plan } = DeploymentModule;
+  const { planDeploymentConvergence, DeploymentObservation, DeploymentPlan } =
+    DeploymentModule;
   const fake = ConvexFake.make();
   const project = fake.addProject("Notes");
   const live = fake.addDeployment(project.id, { reference: "notes" });
@@ -89,48 +90,63 @@ it("keeps a deployment's identity while it exists and recreates it once Convex c
     reference: reference("notes"),
   } as const;
   const saved = Result.getOrThrow(
-    DeploymentModule.attributesOf(live, desired, reference("notes")),
+    DeploymentModule.deploymentAttributesFromConvexDeployment(
+      live,
+      desired,
+      reference("notes"),
+    ),
   );
   expect(
-    outcome(decide(desired, saved, Observation.Tracked({ deployment: live }))),
-  ).toEqual(Plan.Keep({ attributes: saved }));
+    outcome(
+      planDeploymentConvergence(
+        desired,
+        saved,
+        DeploymentObservation.Tracked({ convexDeployment: live }),
+      ),
+    ),
+  ).toEqual(DeploymentPlan.Keep({ deploymentAttributes: saved }));
   expect(
     outcome(
-      decide(
+      planDeploymentConvergence(
         { ...desired, reference: reference("renamed") },
         saved,
-        Observation.Tracked({ deployment: live }),
+        DeploymentObservation.Tracked({ convexDeployment: live }),
       ),
     ),
   ).toEqual(
-    Plan.Rereference({
-      attributes: { ...saved, managedReference: reference("renamed") },
+    DeploymentPlan.Rereference({
+      deploymentAttributes: {
+        ...saved,
+        managedReference: reference("renamed"),
+      },
     }),
   );
   expect(
     outcome(
-      decide(
+      planDeploymentConvergence(
         { ...desired, projectId: moved },
         saved,
-        Observation.Tracked({ deployment: live }),
+        DeploymentObservation.Tracked({ convexDeployment: live }),
       ),
     ),
   ).toMatchObject({ _tag: "DeploymentIdentityChange", field: "projectId" });
   expect(
     outcome(
-      decide(
+      planDeploymentConvergence(
         { ...desired, projectId: moved },
         saved,
-        Observation.Untracked({ candidate: Option.none() }),
+        DeploymentObservation.Untracked({ candidateDeployment: Option.none() }),
       ),
     ),
-  ).toEqual(Plan.Create());
+  ).toEqual(DeploymentPlan.Create());
   expect(
     outcome(
-      decide(
+      planDeploymentConvergence(
         { ...desired, type: "dev" },
         undefined,
-        Observation.Untracked({ candidate: Option.some(live) }),
+        DeploymentObservation.Untracked({
+          candidateDeployment: Option.some(live),
+        }),
       ),
     ),
   ).toMatchObject({ _tag: "DeploymentIdentityChange", field: "type" });
@@ -139,7 +155,13 @@ it("keeps a deployment's identity while it exists and recreates it once Convex c
     status: 404,
   });
   expect(
-    outcome(decide(desired, saved, Observation.Hidden({ error: hidden }))),
+    outcome(
+      planDeploymentConvergence(
+        desired,
+        saved,
+        DeploymentObservation.Hidden({ notFoundError: hidden }),
+      ),
+    ),
   ).toBe(hidden);
 });
 
@@ -150,7 +172,7 @@ it.effect(
       const fake = ConvexFake.make();
       const project = fake.addProject("Notes");
       const lookup = (deployment: ManagementApi.PlatformDeploymentResponse) =>
-        DeploymentModule.lookupDeployment(fake.client.management, {
+        DeploymentModule.lookupDeployment(fake.client.managementClient, {
           name: deployment.name,
           projectId: project.id,
         }).pipe(Effect.map((found) => found._tag));
@@ -181,20 +203,28 @@ it.effect(
     }),
 );
 
-const at = { id: "Deployment", fqn: "Deployment", instanceId: "01" };
+const resourceIdentity = {
+  id: "Deployment",
+  fqn: "Deployment",
+  instanceId: "01",
+};
 
 const notesDeployment = (fake: ConvexFake.ConvexFake) => {
   const project = fake.addProject("Notes");
   const live = fake.addDeployment(project.id, { reference: "notes" });
-  const props = {
+  const deploymentProps = {
     projectId: project.id,
     type: "prod",
     reference: reference("notes"),
   } as const;
   const saved = Result.getOrThrow(
-    DeploymentModule.attributesOf(live, props, reference("notes")),
+    DeploymentModule.deploymentAttributesFromConvexDeployment(
+      live,
+      deploymentProps,
+      reference("notes"),
+    ),
   );
-  return { project, live, props, saved };
+  return { project, live, props: deploymentProps, saved };
 };
 
 const movedToProject = (
@@ -210,7 +240,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
-      const { project, props } = notesDeployment(fake);
+      const { project, props: deploymentProps } = notesDeployment(fake);
       fake.deleteProject(project.id);
       const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(
@@ -218,8 +248,8 @@ it.effect(
         services,
       );
       const recovered = yield* provider.read({
-        ...at,
-        olds: props,
+        ...resourceIdentity,
+        olds: deploymentProps,
         output: undefined,
       });
       expect(recovered).toBeUndefined();
@@ -230,15 +260,20 @@ it.effect(
 it.effect("refuses to delete a deployment that moved to another project", () =>
   Effect.gen(function* () {
     const fake = ConvexFake.make();
-    const { project, live, props, saved } = notesDeployment(fake);
-    const other = fake.addProject("Other");
-    movedToProject(fake, other.id);
+    const {
+      project,
+      live,
+      props: deploymentProps,
+      saved,
+    } = notesDeployment(fake);
+    const otherProject = fake.addProject("Other");
+    movedToProject(fake, otherProject.id);
     const services = yield* Layer.build(fake.layer);
     const provider = yield* Effect.provide(DeploymentModule.provider, services);
     const error = yield* provider
       .delete({
-        ...at,
-        olds: props,
+        ...resourceIdentity,
+        olds: deploymentProps,
         output: saved,
         session: noopSession,
         bindings: [],
@@ -248,7 +283,7 @@ it.effect("refuses to delete a deployment that moved to another project", () =>
       _tag: "DeploymentIdentityChange",
       deploymentName: live.name,
       field: "projectId",
-      current: `${other.id}`,
+      current: `${otherProject.id}`,
       requested: `${project.id}`,
     });
     expect(fake.calls).toEqual(["getDeployment"]);
@@ -261,8 +296,8 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
-      const { live, props, saved } = notesDeployment(fake);
-      const other = fake.addProject("Other");
+      const { live, props: deploymentProps, saved } = notesDeployment(fake);
+      const otherProject = fake.addProject("Other");
       const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(
         DeploymentModule.provider,
@@ -270,15 +305,15 @@ it.effect(
       );
       const plan = () =>
         provider.diff({
-          ...at,
-          olds: props,
-          news: props,
+          ...resourceIdentity,
+          olds: deploymentProps,
+          news: deploymentProps,
           output: saved,
           oldBindings: [],
           newBindings: [],
         });
       const unchanged = yield* plan();
-      movedToProject(fake, other.id);
+      movedToProject(fake, otherProject.id);
       const moved = yield* plan().pipe(Effect.flip);
       fake.on("getDeployment", undefined);
       fake.deleteDeployment(live.name);

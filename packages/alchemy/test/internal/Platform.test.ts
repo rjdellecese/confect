@@ -23,7 +23,7 @@ const project = {
   tags: [],
 };
 const deployKey = Redacted.make("prod:happy-otter-123|deploy-test-only-secret");
-const url = "https://happy-otter-123.convex.cloud";
+const deploymentUrl = "https://happy-otter-123.convex.cloud";
 
 /**
  * Builds the providers' clients over a transport that answers every request
@@ -42,8 +42,8 @@ const connect = (
     const context = yield* Layer.build(
       Layer.mergeAll(
         transport(
-          httpClient((input, init) => {
-            const request = new Request(input, init);
+          httpClient((requestInput, requestInit) => {
+            const request = new Request(requestInput, requestInit);
             requests.push(request);
             return Promise.resolve(answer(request));
           }),
@@ -61,9 +61,14 @@ const connect = (
  */
 const render = (value: unknown) =>
   Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(value).pipe(
-    Effect.map((json) =>
+    Effect.map((encodedJson) =>
       Array.join(
-        [json, String(value), inspect(value), Cause.pretty(Cause.fail(value))],
+        [
+          encodedJson,
+          String(value),
+          inspect(value),
+          Cause.pretty(Cause.fail(value)),
+        ],
         "\n",
       ),
     ),
@@ -76,13 +81,13 @@ it.effect(
       const { platform, requests } = yield* connect({
         CONVEX_ACCESS_TOKEN: "layer-token",
       });
-      const id = ProjectId.ProjectId.make(42);
-      const read = yield* platform.management.pipe(
-        Effect.flatMap((client) => client.getProject(id)),
+      const projectId = ProjectId.ProjectId.make(42);
+      const read = yield* platform.makeManagementClient.pipe(
+        Effect.flatMap((client) => client.getProject(projectId)),
       );
       expect(read).toEqual(project);
-      yield* platform.management.pipe(
-        Effect.flatMap((client) => client.getProject(id)),
+      yield* platform.makeManagementClient.pipe(
+        Effect.flatMap((client) => client.getProject(projectId)),
         Effect.provideService(
           ConfigProvider.ConfigProvider,
           ConfigProvider.fromUnknown({ CONVEX_ACCESS_TOKEN: "call-token" }),
@@ -114,7 +119,7 @@ it.effect.each<{
   ({ config }) =>
     Effect.gen(function* () {
       const { platform, requests } = yield* connect(config);
-      const error = yield* Effect.flip(platform.management);
+      const error = yield* Effect.flip(platform.makeManagementClient);
       expect(error._tag).toBe("ConfigError");
       const shown = yield* render(error);
       expect(shown).toContain("CONVEX_ACCESS_TOKEN");
@@ -136,17 +141,20 @@ it.effect.each([
   },
   {
     target: "an opaque deploy key",
-    origin: url,
+    origin: deploymentUrl,
     key: Redacted.make("opaque-test-only-key"),
   },
 ])(
   "reaches the deployment at its own origin without an access token: $target",
-  ({ origin, key }) =>
+  ({ origin, key: presentedDeployKey }) =>
     Effect.gen(function* () {
       const { platform, requests } = yield* connect({}, () =>
         Response.json({ environmentVariables: {} }),
       );
-      const client = yield* platform.deployment(`${origin}/`, key);
+      const client = yield* platform.makeDeploymentClient(
+        `${origin}/`,
+        presentedDeployKey,
+      );
       const variables = yield* client.listEnvironmentVariables;
       expect(variables).toEqual({ environmentVariables: {} });
       expect(
@@ -157,7 +165,7 @@ it.effect.each([
       ).toEqual([
         [
           `${origin}/api/v1/list_environment_variables`,
-          `Convex ${Redacted.value(key)}`,
+          `Convex ${Redacted.value(presentedDeployKey)}`,
         ],
       ]);
     }),
@@ -181,7 +189,7 @@ it.effect(
         "not a secret URL",
       ]) {
         const error = yield* Effect.flip(
-          platform.deployment(location, deployKey),
+          platform.makeDeploymentClient(location, deployKey),
         );
         expect(error).toMatchObject({ _tag: "InvalidTarget", field: "url" });
         const shown = yield* render(error);
@@ -196,13 +204,15 @@ it.effect("refuses an unusable deploy key before sending anything", () =>
     const { platform, requests } = yield* connect({});
     const wiped = Redacted.make("prod:happy-otter-123|wiped-secret");
     Redacted.wipeUnsafe(wiped);
-    for (const key of [
+    for (const malformedDeployKey of [
       Redacted.make(""),
       Redacted.make("prod:happy-otter-123|spaced secret"),
       Redacted.make("prod:happy-otter-123|line\nsecret"),
       wiped,
     ]) {
-      const error = yield* Effect.flip(platform.deployment(url, key));
+      const error = yield* Effect.flip(
+        platform.makeDeploymentClient(deploymentUrl, malformedDeployKey),
+      );
       expect(error).toMatchObject({
         _tag: "InvalidTarget",
         field: "deployKey",
@@ -221,8 +231,11 @@ it.effect(
       const { platform, requests } = yield* connect(
         { CONVEX_ACCESS_TOKEN: "layer-token" },
         (request) =>
-          new URL(request.url).origin === url
-            ? Response.json({ convexCloudUrl: url, convexSiteUrl: url })
+          new URL(request.url).origin === deploymentUrl
+            ? Response.json({
+                convexCloudUrl: deploymentUrl,
+                convexSiteUrl: deploymentUrl,
+              })
             : Response.json(project),
         (layer) =>
           Layer.effect(
@@ -235,13 +248,13 @@ it.effect(
             ),
           ).pipe(Layer.provide(layer)),
       );
-      yield* platform.management.pipe(
+      yield* platform.makeManagementClient.pipe(
         Effect.flatMap((client) =>
           client.getProject(ProjectId.ProjectId.make(42)),
         ),
       );
       yield* platform
-        .deployment(url, deployKey)
+        .makeDeploymentClient(deploymentUrl, deployKey)
         .pipe(Effect.flatMap((client) => client.getCanonicalUrls));
       expect(
         Array.map(requests, (request) => request.headers.get("x-build")),

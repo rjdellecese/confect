@@ -52,8 +52,8 @@ export class AdoptionRequired extends Schema.TaggedError<AdoptionRequired>()(
    *
    * @category Guards
    */
-  static is(u: unknown): u is AdoptionRequired {
-    return Predicate.hasProperty(u, AdoptionRequiredTypeId);
+  static is(value: unknown): value is AdoptionRequired {
+    return Predicate.hasProperty(value, AdoptionRequiredTypeId);
   }
 
   override get message() {
@@ -99,8 +99,8 @@ export class InvalidTarget extends Schema.TaggedError<InvalidTarget>()(
    *
    * @category Guards
    */
-  static is(u: unknown): u is InvalidTarget {
-    return Predicate.hasProperty(u, InvalidTargetTypeId);
+  static is(value: unknown): value is InvalidTarget {
+    return Predicate.hasProperty(value, InvalidTargetTypeId);
   }
 
   override get message(): string {
@@ -157,8 +157,8 @@ export class RecoveryUnavailable extends Schema.TaggedError<RecoveryUnavailable>
    *
    * @category Guards
    */
-  static is(u: unknown): u is RecoveryUnavailable {
-    return Predicate.hasProperty(u, RecoveryUnavailableTypeId);
+  static is(value: unknown): value is RecoveryUnavailable {
+    return Predicate.hasProperty(value, RecoveryUnavailableTypeId);
   }
 
   override get message() {

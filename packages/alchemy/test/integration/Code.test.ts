@@ -16,15 +16,15 @@ import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
 import * as CodeStack from "../fixtures/CodeStack.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
-import { failureOf, stackFixture } from "./StackFixture.js";
+import { renderStackFailure, stackFixture } from "./StackFixture.js";
 import { env as processEnv } from "node:process";
 
 const canonicalUrls =
-  (convexCloudUrl: string, key: string) => (request: Request) =>
+  (convexCloudUrl: string, deployKey: string) => (request: Request) =>
     Effect.sync(() => {
       expect(request.method).toBe("GET");
       expect(new URL(request.url).pathname).toBe("/api/v1/get_canonical_urls");
-      expect(request.headers.get("Authorization")).toBe(`Convex ${key}`);
+      expect(request.headers.get("Authorization")).toBe(`Convex ${deployKey}`);
       return Response.json({ convexCloudUrl, convexSiteUrl: convexCloudUrl });
     });
 
@@ -56,65 +56,67 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const services = yield* Layer.build(NodeFileSystem.layer);
-      const fs = Context.get(services, FileSystem);
+      const fileSystem = Context.get(services, FileSystem);
       const deployKey = "prod:happy-rabbit-17|mock-key-private";
-      const url = "https://happy-rabbit-17.convex.cloud";
-      const deployment = { name: "happy-rabbit-17", url };
-      const cwd = import.meta.dirname;
+      const deploymentUrl = "https://happy-rabbit-17.convex.cloud";
+      const deployment = { name: "happy-rabbit-17", url: deploymentUrl };
+      const workingDirectory = import.meta.dirname;
       const paths: Array<string> = [];
       const privateWrites: Array<string> = [];
       const fixture = stackFixture({
-        fetch: canonicalUrls(url, deployKey),
+        fetch: canonicalUrls(deploymentUrl, deployKey),
         fileSystem: Layer.succeed(FileSystem, {
-          ...fs,
+          ...fileSystem,
           writeFileString: (path, data, options) => {
             if (options?.mode === 0o600 && options.flag === "wx") {
               privateWrites.push(path);
             }
-            return fs.writeFileString(path, data, options);
+            return fileSystem.writeFileString(path, data, options);
           },
         }),
-        run: (cmd) =>
+        run: (command) =>
           Effect.gen(function* () {
-            expect(cmd.options.cwd).toBe(cwd);
-            expect(cmd.options.shell).not.toBe(true);
-            expect(cmd.options.stdout).toBe("ignore");
-            expect(cmd.options.stderr).toBe("ignore");
-            expect(cmd.args).not.toContain("--skip-large-indexes-check");
-            for (const arg of cmd.args) {
-              expect(typeof arg).toBe("string");
-              if (typeof arg === "string") {
-                expect(String.includes("mock-key-private")(arg)).toBe(false);
+            expect(command.options.cwd).toBe(workingDirectory);
+            expect(command.options.shell).not.toBe(true);
+            expect(command.options.stdout).toBe("ignore");
+            expect(command.options.stderr).toBe("ignore");
+            expect(command.args).not.toContain("--skip-large-indexes-check");
+            for (const argument of command.args) {
+              expect(typeof argument).toBe("string");
+              if (typeof argument === "string") {
+                expect(String.includes("mock-key-private")(argument)).toBe(
+                  false,
+                );
               }
             }
-            expect(cmd.args.at(-2)).toBe("--env-file");
-            const path = cmd.args.at(-1);
+            expect(command.args.at(-2)).toBe("--env-file");
+            const path = command.args.at(-1);
             if (typeof path !== "string") {
               return yield* Effect.die("Missing mock CLI env file");
             }
             paths.push(path);
-            const stat = yield* fs.stat(path);
+            const stat = yield* fileSystem.stat(path);
             expect(privateWrites).toEqual([path]);
             if (process.platform !== "win32") {
               expect(stat.mode & 0o777).toBe(0o600);
             }
-            const file = yield* fs.readFileString(path);
+            const file = yield* fileSystem.readFileString(path);
             expect(file).toBe(`CONVEX_DEPLOY_KEY=${deployKey}\n`);
             return 13;
           }),
       });
       const code = Convex.Code("Push", {
         deployment,
-        cwd,
+        cwd: workingDirectory,
         deployKey: Redacted.make(deployKey),
       }).pipe(Effect.asVoid);
       yield* fixture.plan(code);
       expect(paths).toEqual([]);
-      const diagnostic = yield* failureOf(fixture.deploy(code));
+      const diagnostic = yield* renderStackFailure(fixture.deploy(code));
       expect(paths).toHaveLength(1);
       expect(diagnostic).toContain("deploy command exited with status 13");
       expect(diagnostic).not.toContain(deployKey);
-      const stillExists = yield* fs.exists(paths[0]);
+      const stillExists = yield* fileSystem.exists(paths[0]);
       expect(stillExists).toBe(false);
     }),
 );
@@ -123,8 +125,8 @@ it.effect(
   "rejects a different region selected by a mock CLI before it pushes",
   () =>
     Effect.gen(function* () {
-      const ctx = yield* Layer.build(NodeServices.layer);
-      const spawner = Context.get(ctx, ChildProcessSpawner);
+      const services = yield* Layer.build(NodeServices.layer);
+      const spawner = Context.get(services, ChildProcessSpawner);
       const name = "sample-731";
       const expected = `https://${name}.eu-west-1.convex.cloud`;
       let actual = `https://${name}.convex.cloud`;
@@ -158,7 +160,7 @@ it.effect(
         cwd: import.meta.dirname,
         deployKey: Redacted.make(`prod:${name}|mock`),
       }).pipe(Effect.asVoid);
-      const refused = yield* failureOf(fixture.deploy(stack));
+      const refused = yield* renderStackFailure(fixture.deploy(stack));
       expect(refused).toContain("deploy command exited with status 1");
       expect(pushed).toBe(0);
       actual = expected;
@@ -171,10 +173,10 @@ it.effect(
   "pushes through the caller's proxy to a deployment whose canonical URL is a custom domain",
   () =>
     Effect.gen(function* () {
-      const ctx = yield* Layer.build(NodeServices.layer);
-      const spawner = Context.get(ctx, ChildProcessSpawner);
+      const services = yield* Layer.build(NodeServices.layer);
+      const spawner = Context.get(services, ChildProcessSpawner);
       const name = "custom-733";
-      const key = `prod:${name}|mock`;
+      const deployKey = `prod:${name}|mock`;
       const custom = "https://api.example.com";
       const proxy = "http://proxy.example:3128";
       yield* Effect.acquireRelease(
@@ -183,7 +185,7 @@ it.effect(
       );
       let pushed = 0;
       const fixture = stackFixture({
-        fetch: canonicalUrls(custom, key),
+        fetch: canonicalUrls(custom, deployKey),
         run: (command) =>
           Effect.gen(function* () {
             expect(command.options.env?.HTTPS_PROXY).toBe(proxy);
@@ -198,7 +200,7 @@ it.effect(
         Convex.Code("Push", {
           deployment: { name, url: `https://${name}.convex.cloud` },
           cwd: import.meta.dirname,
-          deployKey: Redacted.make(key),
+          deployKey: Redacted.make(deployKey),
         }).pipe(Effect.asVoid),
       );
       expect(pushed).toBe(1);
@@ -209,21 +211,21 @@ it.effect(
   "turns a key wiped during preparation into a typed failure without launching deploy",
   () =>
     Effect.gen(function* () {
-      const key = Redacted.make("prod:mock-13|private-value");
+      const deployKey = Redacted.make("prod:mock-13|private-value");
       const fixture = stackFixture({
-        run: (cmd) =>
+        run: (command) =>
           Effect.sync(() => {
-            expect(cmd.args).not.toContain("deploy");
-            Redacted.wipeUnsafe(key);
+            expect(command.args).not.toContain("deploy");
+            Redacted.wipeUnsafe(deployKey);
             return 0;
           }),
       });
       const code = Convex.Code("Push", {
         deployment: { name: "mock-13", url: "https://mock-13.convex.cloud" },
-        deployKey: key,
+        deployKey,
         prepare: { command: "mock", args: [] },
       }).pipe(Effect.asVoid);
-      const message = yield* failureOf(fixture.deploy(code));
+      const message = yield* renderStackFailure(fixture.deploy(code));
       expect(message).toContain("InvalidTarget");
       expect(message).not.toContain("private-value");
     }),
@@ -244,7 +246,7 @@ it.effect(
         deployKey: Redacted.make(rawKey),
         prepare: { command: "prepare", args: ["--flag"] },
       });
-      const diagnostic = yield* failureOf(fixture.deploy(code));
+      const diagnostic = yield* renderStackFailure(fixture.deploy(code));
       expect(diagnostic).toContain("InvalidTarget");
       expect(diagnostic).not.toContain(rawKey);
       expect(runs).toBe(0);
@@ -302,7 +304,7 @@ it.effect(
         "private-material",
         `prod:${deployment.name}|private-material\nCONVEX_DEPLOYMENT=prod:other-17`,
       ]) {
-        const diagnostic = yield* failureOf(
+        const diagnostic = yield* renderStackFailure(
           fixture.deploy(
             Convex.Code("Push", {
               deployment,
@@ -331,28 +333,34 @@ it.effect(
         config: fake.config,
         run: phases(log),
       });
-      const push = (url: string, key: Redacted.Redacted<string>) =>
+      const push = (
+        deploymentUrl: string,
+        pushDeployKey: Redacted.Redacted<string>,
+      ) =>
         Convex.Code("Push", {
-          deployment: { name: deployment.name, url },
-          deployKey: key,
+          deployment: { name: deployment.name, url: deploymentUrl },
+          deployKey: pushDeployKey,
           cwd: import.meta.dirname,
         }).pipe(Effect.map((code) => code.url));
-      for (const url of [
+      for (const rejectedUrl of [
         "http://localhost:3210",
         "https://other-17.convex.cloud",
         `${deployment.url}.evil.test`,
         `${deployment.url}/path`,
       ]) {
-        const diagnostic = yield* failureOf(
-          fixture.deploy(push(url, deployKey)),
+        const diagnostic = yield* renderStackFailure(
+          fixture.deploy(push(rejectedUrl, deployKey)),
         );
         expect(diagnostic).toContain("InvalidTarget");
       }
       expect(log).toEqual([]);
       expect(fake.calls).toEqual([]);
       const regional = `https://${deployment.name}.eu-west-1.convex.cloud`;
-      fake.on("getCanonicalUrls", (_proceed, url) =>
-        Effect.succeed({ convexCloudUrl: url, convexSiteUrl: url }),
+      fake.on("getCanonicalUrls", (_proceed, deploymentUrl) =>
+        Effect.succeed({
+          convexCloudUrl: deploymentUrl,
+          convexSiteUrl: deploymentUrl,
+        }),
       );
       const pushed = yield* fixture.deploy(
         push(regional, Redacted.make(`custom:${deployment.name}|private`)),
@@ -379,7 +387,7 @@ it.effect(
         cwd: import.meta.dirname,
       }).pipe(Effect.asVoid);
       fake.on("getCanonicalUrls", () => Effect.fail(ConvexFake.httpError(503)));
-      const unavailable = yield* failureOf(fixture.deploy(code));
+      const unavailable = yield* renderStackFailure(fixture.deploy(code));
       expect(unavailable).toContain("ServiceUnavailable");
       expect(log).toEqual([]);
       fake.on("getCanonicalUrls", undefined);
@@ -449,13 +457,14 @@ it.effect(
         vi.stubEnv(path, "windows-node-directory");
         vi.stubEnv(root, "windows-system-root");
         const { fake, deployment, deployKey } = CodeStack.hostedTarget();
-        const envs: Array<ChildProcess.CommandOptions["env"]> = [];
+        const commandEnvironments: Array<ChildProcess.CommandOptions["env"]> =
+          [];
         const fixture = stackFixture({
           fetch: fake.fetch,
           config: fake.config,
           run: (command) =>
             Effect.sync(() => {
-              envs.push(command.options.env);
+              commandEnvironments.push(command.options.env);
               return 0;
             }),
         });
@@ -467,10 +476,10 @@ it.effect(
             prepare: { command: "generate", args: [] },
           }).pipe(Effect.asVoid),
         );
-        expect(envs).toHaveLength(2);
-        for (const env of envs) {
-          expect(env?.PATH).toMatch(/windows-node-directory$/u);
-          expect(env?.SYSTEMROOT).toBe("windows-system-root");
+        expect(commandEnvironments).toHaveLength(2);
+        for (const commandEnvironment of commandEnvironments) {
+          expect(commandEnvironment?.PATH).toMatch(/windows-node-directory$/u);
+          expect(commandEnvironment?.SYSTEMROOT).toBe("windows-system-root");
         }
       }
     }),
@@ -480,22 +489,22 @@ it.effect(
   "runs real commands without keeping their output and reports only the phase and status",
   () =>
     Effect.gen(function* () {
-      const ctx = yield* Layer.build(NodeServices.layer);
-      const spawner = Context.get(ctx, ChildProcessSpawner);
+      const services = yield* Layer.build(NodeServices.layer);
+      const spawner = Context.get(services, ChildProcessSpawner);
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
       const fixture = stackFixture({
         fetch: fake.fetch,
         config: fake.config,
         run: (command) => spawner.exitCode(command),
       });
-      const prepared = (command: string, ...args: Array<string>) =>
-        failureOf(
+      const prepared = (command: string, ...commandArguments: Array<string>) =>
+        renderStackFailure(
           fixture.deploy(
             Convex.Code("Push", {
               deployment,
               deployKey,
               cwd: import.meta.dirname,
-              prepare: { command, args },
+              prepare: { command, args: commandArguments },
             }).pipe(Effect.asVoid),
           ),
         );
@@ -526,10 +535,10 @@ it.effect(
   "runs the workspace's installed CLIs with a private home and without the caller's credentials",
   () =>
     Effect.gen(function* () {
-      const ctx = yield* Layer.build(NodeServices.layer);
-      const fs = Context.get(ctx, FileSystem);
-      const path = Context.get(ctx, Path);
-      const { cwd, scripts } = yield* CodeStack.workspace;
+      const services = yield* Layer.build(NodeServices.layer);
+      const fileSystem = Context.get(services, FileSystem);
+      const path = Context.get(services, Path);
+      const { cwd: workingDirectory, scripts } = yield* CodeStack.workspace;
       yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllEnvs()));
       for (const name of [
         "CONVEX_DEPLOY_KEY",
@@ -554,7 +563,7 @@ it.effect(
         Convex.Code("Push", {
           deployment,
           deployKey,
-          cwd,
+          cwd: workingDirectory,
           prepare: { command: "confect", args: ["codegen"] },
         }).pipe(Effect.asVoid),
       );
@@ -569,7 +578,7 @@ it.effect(
         return yield* Effect.die("Missing mock CLI env file");
       }
       for (const command of runs) {
-        expect(command.options.cwd).toBe(cwd);
+        expect(command.options.cwd).toBe(workingDirectory);
         expect(command.options.extendEnv).toBe(false);
         for (const name of ["HOME", "USERPROFILE"]) {
           const home = command.options.env?.[name];
@@ -589,15 +598,15 @@ it.effect(
           }
         }
       }
-      const leftover = yield* fs.exists(envFile);
+      const leftover = yield* fileSystem.exists(envFile);
       expect(leftover).toBe(false);
     }),
 );
 
 it.effect("removes the private key file when the push is interrupted", () =>
   Effect.gen(function* () {
-    const ctx = yield* Layer.build(NodeFileSystem.layer);
-    const fs = Context.get(ctx, FileSystem);
+    const services = yield* Layer.build(NodeFileSystem.layer);
+    const fileSystem = Context.get(services, FileSystem);
     const { fake, deployment, deployKey } = CodeStack.hostedTarget();
     const started = yield* Deferred.make<string>();
     const fixture = stackFixture({
@@ -622,10 +631,10 @@ it.effect("removes the private key file when the push is interrupted", () =>
       )
       .pipe(Effect.forkChild);
     const envFile = yield* Deferred.await(started);
-    const during = yield* fs.exists(envFile);
+    const during = yield* fileSystem.exists(envFile);
     expect(during).toBe(true);
     yield* Fiber.interrupt(push);
-    const after = yield* fs.exists(envFile);
+    const after = yield* fileSystem.exists(envFile);
     expect(after).toBe(false);
   }),
 );
@@ -634,9 +643,9 @@ it.effect(
   "fails without spawning anything when the workspace has no installed Convex CLI",
   () =>
     Effect.gen(function* () {
-      const ctx = yield* Layer.build(NodeFileSystem.layer);
-      const fs = Context.get(ctx, FileSystem);
-      const cwd = yield* fs.makeTempDirectoryScoped({
+      const services = yield* Layer.build(NodeFileSystem.layer);
+      const fileSystem = Context.get(services, FileSystem);
+      const workingDirectory = yield* fileSystem.makeTempDirectoryScoped({
         prefix: "confect-empty-",
       });
       const { fake, deployment, deployKey } = CodeStack.hostedTarget();
@@ -646,11 +655,13 @@ it.effect(
         config: fake.config,
         run: () => Effect.sync(() => ++runs),
       });
-      const diagnostic = yield* failureOf(
+      const diagnostic = yield* renderStackFailure(
         fixture.deploy(
-          Convex.Code("Push", { deployment, deployKey, cwd }).pipe(
-            Effect.asVoid,
-          ),
+          Convex.Code("Push", {
+            deployment,
+            deployKey,
+            cwd: workingDirectory,
+          }).pipe(Effect.asVoid),
         ),
       );
       expect(diagnostic).toContain("Could not run the deploy command.");

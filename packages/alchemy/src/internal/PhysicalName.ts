@@ -7,12 +7,12 @@ import * as String from "effect/String";
  * @internal
  */
 export const physicalName = (
-  kind: "project" | "deployment" | "key",
-  fqn: string,
+  resourceKind: "project" | "deployment" | "key",
+  fullyQualifiedName: string,
   instanceId: string,
 ) =>
-  `alchemy-${kind}-${pipe(
-    fqn,
+  `alchemy-${resourceKind}-${pipe(
+    fullyQualifiedName,
     String.toLowerCase,
     String.replaceAll(/[^a-z0-9-]+/gu, "-"),
     String.slice(0, 16),

@@ -11,7 +11,7 @@ import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
 import * as Journal from "./internal/Journal.js";
 import * as Platform from "./internal/Platform.js";
-import { authorize } from "./internal/Target.js";
+import { authorizeDeploymentTarget } from "./internal/Target.js";
 
 /**
  * Desired state of a `Convex.EnvironmentVariable`.
@@ -164,8 +164,8 @@ export class EnvironmentVariableNameChange extends Schema.TaggedError<Environmen
    *
    * @category Guards
    */
-  static is(u: unknown): u is EnvironmentVariableNameChange {
-    return Predicate.hasProperty(u, EnvironmentVariableNameChangeTypeId);
+  static is(value: unknown): value is EnvironmentVariableNameChange {
+    return Predicate.hasProperty(value, EnvironmentVariableNameChangeTypeId);
   }
 
   override get message() {
@@ -173,15 +173,16 @@ export class EnvironmentVariableNameChange extends Schema.TaggedError<Environmen
   }
 }
 
-const sameName = (
-  output: EnvironmentVariableAttributes | undefined,
+const verifyNameUnchanged = (
+  savedVariableAttributes: EnvironmentVariableAttributes | undefined,
   requestedName: string,
 ): Result.Result<void, EnvironmentVariableNameChange> =>
-  output === undefined || output.name === requestedName
+  savedVariableAttributes === undefined ||
+  savedVariableAttributes.name === requestedName
     ? Result.void
     : Result.fail(
         EnvironmentVariableNameChange.make({
-          variableName: output.name,
+          variableName: savedVariableAttributes.name,
           requestedName,
         }),
       );
@@ -195,100 +196,140 @@ const sameName = (
  * @internal
  */
 export const provider = Effect.gen(function* () {
-  const { deployment } = yield* Platform.make;
+  const { makeDeploymentClient } = yield* Platform.make;
   return {
     list: () => Effect.succeed([]),
-    diff: Effect.fn("Convex.EnvironmentVariable.diff")(function* ({
-      news,
-      output,
+    diff: Effect.fn(function* ({
+      news: newVariableProps,
+      output: savedVariableAttributes,
     }) {
-      if (isResolved(news)) {
+      if (isResolved(newVariableProps)) {
         yield* Effect.fromResult(
-          authorize(news.deployment, news.deployKey, "opaque"),
-        );
-        yield* Effect.fromResult(sameName(output, news.name));
-      }
-      return { action: "update" as const };
-    }),
-    reconcile: Effect.fn("Convex.EnvironmentVariable.reconcile")(function* ({
-      fqn,
-      instanceId,
-      news,
-      olds,
-      output,
-    }) {
-      const journal = yield* Journal.open(
-        { fqn, instanceId, type: EnvironmentVariable.Type },
-        "apply",
-      );
-      let rollback: Journal.Snapshot = {
-        props: { ...news },
-        attr: undefined,
-      };
-      if (output !== undefined) {
-        const previousKey: unknown =
-          olds?.deployKey ?? journal.row.props?.deployKey;
-        const recovered = yield* Schema.decodeUnknownEffect(
-          Schema.Redacted(Schema.String),
-        )(previousKey).pipe(
-          Effect.mapError(() => InvalidTarget.make({ field: "deployKey" })),
-        );
-        const previousTarget = yield* Effect.fromResult(
-          authorize(
-            { name: olds?.deployment.name, url: output.url },
-            recovered,
+          authorizeDeploymentTarget(
+            newVariableProps.deployment,
+            newVariableProps.deployKey,
             "opaque",
           ),
         );
-        rollback = {
-          props: {
-            ...(olds ?? news),
-            deployKey: recovered,
-            deployment: previousTarget,
-            name: output.name,
-          },
-          attr: { ...output },
-        };
-        yield* journal.record(rollback);
+        yield* Effect.fromResult(
+          verifyNameUnchanged(savedVariableAttributes, newVariableProps.name),
+        );
       }
-      const target = yield* Effect.fromResult(
-        authorize(news.deployment, news.deployKey, "opaque"),
+      return { action: "update" as const };
+    }),
+    reconcile: Effect.fn(function* ({
+      fqn: fullyQualifiedName,
+      instanceId,
+      news: newVariableProps,
+      olds: oldVariableProps,
+      output: savedVariableAttributes,
+    }) {
+      const journal = yield* Journal.open(
+        {
+          fullyQualifiedName,
+          instanceId,
+          type: EnvironmentVariable.Type,
+        },
+        "apply",
       );
-      yield* Effect.fromResult(sameName(output, news.name));
-      const attr = { name: news.name, url: target.url };
-      yield* Journal.attempt(
+      let snapshotAfterRejection: Journal.Snapshot = {
+        props: { ...newVariableProps },
+        attr: undefined,
+      };
+      if (savedVariableAttributes !== undefined) {
+        const previousDeployKey: unknown =
+          oldVariableProps?.deployKey ??
+          journal.currentStateRow.props?.deployKey;
+        const recoveredDeployKey = yield* Schema.decodeUnknownEffect(
+          Schema.Redacted(Schema.String),
+        )(previousDeployKey).pipe(
+          Effect.mapError(() => InvalidTarget.make({ field: "deployKey" })),
+        );
+        const previousDeploymentTarget = yield* Effect.fromResult(
+          authorizeDeploymentTarget(
+            {
+              name: oldVariableProps?.deployment.name,
+              url: savedVariableAttributes.url,
+            },
+            recoveredDeployKey,
+            "opaque",
+          ),
+        );
+        snapshotAfterRejection = {
+          props: {
+            ...(oldVariableProps ?? newVariableProps),
+            deployKey: recoveredDeployKey,
+            deployment: previousDeploymentTarget,
+            name: savedVariableAttributes.name,
+          },
+          attr: { ...savedVariableAttributes },
+        };
+        yield* journal.record(snapshotAfterRejection);
+      }
+      const deploymentTarget = yield* Effect.fromResult(
+        authorizeDeploymentTarget(
+          newVariableProps.deployment,
+          newVariableProps.deployKey,
+          "opaque",
+        ),
+      );
+      yield* Effect.fromResult(
+        verifyNameUnchanged(savedVariableAttributes, newVariableProps.name),
+      );
+      const variableAttributes = {
+        name: newVariableProps.name,
+        url: deploymentTarget.url,
+      };
+      yield* Journal.attemptWrite(
         journal,
-        { props: { ...news }, attr },
-        rollback,
+        { props: { ...newVariableProps }, attr: variableAttributes },
+        snapshotAfterRejection,
         () =>
-          deployment(target.url, news.deployKey).pipe(
-            Effect.flatMap((client) =>
-              client.updateEnvironmentVariables({ [news.name]: news.value }),
+          makeDeploymentClient(
+            deploymentTarget.url,
+            newVariableProps.deployKey,
+          ).pipe(
+            Effect.flatMap((deploymentClient) =>
+              deploymentClient.updateEnvironmentVariables({
+                [newVariableProps.name]: newVariableProps.value,
+              }),
             ),
           ),
       );
-      return attr;
+      return variableAttributes;
     }),
-    delete: Effect.fn("Convex.EnvironmentVariable.delete")(function* ({
-      fqn,
+    delete: Effect.fn(function* ({
+      fqn: fullyQualifiedName,
       instanceId,
-      olds,
-      output,
+      olds: oldVariableProps,
+      output: savedVariableAttributes,
     }) {
-      const target = yield* Effect.fromResult(
-        authorize(
-          { name: olds.deployment.name, url: output.url },
-          olds.deployKey,
+      const deploymentTarget = yield* Effect.fromResult(
+        authorizeDeploymentTarget(
+          {
+            name: oldVariableProps.deployment.name,
+            url: savedVariableAttributes.url,
+          },
+          oldVariableProps.deployKey,
           "opaque",
         ),
       );
       yield* Journal.open(
-        { fqn, instanceId, type: EnvironmentVariable.Type },
+        {
+          fullyQualifiedName,
+          instanceId,
+          type: EnvironmentVariable.Type,
+        },
         "delete",
       );
-      yield* deployment(target.url, olds.deployKey).pipe(
-        Effect.flatMap((client) =>
-          client.updateEnvironmentVariables({ [output.name]: null }),
+      yield* makeDeploymentClient(
+        deploymentTarget.url,
+        oldVariableProps.deployKey,
+      ).pipe(
+        Effect.flatMap((deploymentClient) =>
+          deploymentClient.updateEnvironmentVariables({
+            [savedVariableAttributes.name]: null,
+          }),
         ),
         Effect.catchTag("NotFound", () => Effect.void),
       );

@@ -8,7 +8,7 @@ import { InvalidTarget } from "../Errors.js";
  * The deployment a deployment-scoped resource acts on: its name and its Convex
  * cloud URL, which must name the same deployment.
  */
-interface Deployment {
+interface AuthorizedDeployment {
   readonly name: string;
   readonly url: string;
 }
@@ -21,12 +21,12 @@ interface Deployment {
  * - `"opaque"`: also a credential without a recognizable deployment prefix. The
  *   deployment API then decides whether it grants access.
  */
-type KeyScope = "scoped" | "opaque";
+type DeployKeyScope = "scoped" | "opaque";
 
-const label = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
-const hostnameLabel = new RegExp(`^${label}$`, "u");
-const cloud = new RegExp(
-  `^https://(${label})(?:\\.[a-z]{2}(?:-[a-z]+)+-[0-9]+)?\\.convex\\.cloud/?$`,
+const hostnameLabelPattern = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
+const hostnameLabelRegExp = new RegExp(`^${hostnameLabelPattern}$`, "u");
+const convexCloudUrlRegExp = new RegExp(
+  `^https://(${hostnameLabelPattern})(?:\\.[a-z]{2}(?:-[a-z]+)+-[0-9]+)?\\.convex\\.cloud/?$`,
   "u",
 );
 
@@ -35,23 +35,30 @@ const cloud = new RegExp(
  *
  * @internal
  */
-export const isDeploymentName = (name: string) => hostnameLabel.test(name);
+export const isDeploymentName = (deploymentName: string) =>
+  hostnameLabelRegExp.test(deploymentName);
 
 /**
  * Normalizes a Convex cloud URL to its origin, checking that it names
- * `expectedName` when one is given.
+ * `expectedDeploymentName` when one is given.
  *
  * @internal
  */
-export const cloudOrigin = (url: string, expectedName?: string) => {
-  const matches = cloud.exec(url);
-  if (matches === null || matches[0] !== url) {
+export const normalizeConvexCloudUrl = (
+  convexCloudUrl: string,
+  expectedDeploymentName?: string,
+) => {
+  const urlMatch = convexCloudUrlRegExp.exec(convexCloudUrl);
+  if (urlMatch === null || urlMatch[0] !== convexCloudUrl) {
     return Result.fail(InvalidTarget.make({ field: "url" }));
   }
-  if (expectedName !== undefined && expectedName !== matches[1]) {
+  if (
+    expectedDeploymentName !== undefined &&
+    expectedDeploymentName !== urlMatch[1]
+  ) {
     return Result.fail(InvalidTarget.make({ field: "deploymentName" }));
   }
-  return Result.succeed(String.replace(/\/$/u, "")(url));
+  return Result.succeed(String.replace(/\/$/u, "")(convexCloudUrl));
 };
 
 /**
@@ -60,48 +67,53 @@ export const cloudOrigin = (url: string, expectedName?: string) => {
  *
  * @internal
  */
-export const usableKey = (deployKey: Redacted.Redacted<string>) =>
+export const readUsableDeployKey = (deployKey: Redacted.Redacted<string>) =>
   Result.try({
     try: () => Redacted.value(deployKey),
     catch: () => InvalidTarget.make({ field: "deployKey" }),
   }).pipe(
     Result.filterOrFail(
-      (value) =>
-        typeof value === "string" && value.length > 0 && !/[\s\0]/u.test(value),
+      (deployKeyValue) =>
+        typeof deployKeyValue === "string" &&
+        deployKeyValue.length > 0 &&
+        !/[\s\0]/u.test(deployKeyValue),
       () => InvalidTarget.make({ field: "deployKey" }),
     ),
   );
 
-const keyFor = (
+const verifyDeployKeyTarget = (
   deployKey: Redacted.Redacted<string>,
-  name: string,
-  scope: KeyScope,
+  deploymentName: string,
+  deployKeyScope: DeployKeyScope,
 ) =>
-  usableKey(deployKey).pipe(
-    Result.flatMap((value) => {
-      const [prefix, material, ...extra] = String.split(value, "|");
+  readUsableDeployKey(deployKey).pipe(
+    Result.flatMap((deployKeyValue) => {
+      const [routingPrefix, secretMaterial, ...extraSegments] = String.split(
+        deployKeyValue,
+        "|",
+      );
       if (
-        scope === "opaque" &&
-        (material === undefined || !isDeploymentName(prefix)) &&
-        !/^(?:project|preview|dev|prod|custom):/u.test(prefix)
+        deployKeyScope === "opaque" &&
+        (secretMaterial === undefined || !isDeploymentName(routingPrefix)) &&
+        !/^(?:project|preview|dev|prod|custom):/u.test(routingPrefix)
       ) {
         return Result.succeed(deployKey);
       }
-      return isDeploymentName(name) &&
+      return isDeploymentName(deploymentName) &&
         Array.contains(
           [
-            name,
-            `prod:${name}`,
-            `dev:${name}`,
-            `custom:${name}`,
-            `preview:${name}`,
+            deploymentName,
+            `prod:${deploymentName}`,
+            `dev:${deploymentName}`,
+            `custom:${deploymentName}`,
+            `preview:${deploymentName}`,
           ],
-          prefix,
+          routingPrefix,
         ) &&
-        material !== undefined &&
-        material.length > 0 &&
-        (scope === "opaque" ||
-          (extra.length === 0 && !/[\s#'"`\\\0]/u.test(material)))
+        secretMaterial !== undefined &&
+        secretMaterial.length > 0 &&
+        (deployKeyScope === "opaque" ||
+          (extraSegments.length === 0 && !/[\s#'"`\\\0]/u.test(secretMaterial)))
         ? Result.succeed(deployKey)
         : Result.fail(InvalidTarget.make({ field: "deployKey" }));
     }),
@@ -114,14 +126,26 @@ const keyFor = (
  *
  * @internal
  */
-export const authorize = (
-  deployment: { readonly name?: string | undefined; readonly url: string },
+export const authorizeDeploymentTarget = (
+  deploymentTarget: {
+    readonly name?: string | undefined;
+    readonly url: string;
+  },
   deployKey: Redacted.Redacted<string>,
-  scope: KeyScope,
+  deployKeyScope: DeployKeyScope,
 ) =>
   Result.gen(function* () {
-    const url = yield* cloudOrigin(deployment.url, deployment.name);
-    const name = String.split(new URL(url).hostname, ".")[0];
-    yield* keyFor(deployKey, name, scope);
-    return { name, url } satisfies Deployment;
+    const convexCloudUrl = yield* normalizeConvexCloudUrl(
+      deploymentTarget.url,
+      deploymentTarget.name,
+    );
+    const deploymentName = String.split(
+      new URL(convexCloudUrl).hostname,
+      ".",
+    )[0];
+    yield* verifyDeployKeyTarget(deployKey, deploymentName, deployKeyScope);
+    return {
+      name: deploymentName,
+      url: convexCloudUrl,
+    } satisfies AuthorizedDeployment;
   });

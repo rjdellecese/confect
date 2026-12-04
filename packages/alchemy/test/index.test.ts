@@ -18,19 +18,19 @@ it("accepts the documented provisioning stack without running it", () => {
         type: "prod",
         reference: "notes-production",
       });
-      const key = yield* Convex.DeployKey("DeployKey", {
+      const deployKey = yield* Convex.DeployKey("DeployKey", {
         deployment,
         allowedActions: ["deployment:deploy", "deployment:env:write"],
       });
       const token = yield* Convex.EnvironmentVariable("ServiceToken", {
         deployment,
-        deployKey: key.deployKey,
+        deployKey: deployKey.deployKey,
         name: "SERVICE_TOKEN",
         value: yield* Config.Redacted("SERVICE_TOKEN"),
       });
       const backend = yield* Confect.Backend("Backend", {
         deployment: { name: deployment.name, url: token.url },
-        deployKey: key.deployKey,
+        deployKey: deployKey.deployKey,
         cwd: "apps/backend",
       });
       return { url: backend.url };

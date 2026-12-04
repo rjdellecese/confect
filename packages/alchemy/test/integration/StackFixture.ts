@@ -76,13 +76,13 @@ export const stackFixture = (
       },
       body,
     );
-  const run = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  const runInStackRuntime = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const ctx = yield* Layer.build(runtime);
+        const services = yield* Layer.build(runtime);
         return yield* effect.pipe(
           provideFreshArtifactStore,
-          Effect.provide(ctx),
+          Effect.provide(services),
         );
       }),
     );
@@ -90,36 +90,38 @@ export const stackFixture = (
     body: Effect.Effect<A, Config.ConfigError, Convex.Providers>,
   ) =>
     compile(body).pipe(
-      Effect.flatMap((s) => Plan.make(s).pipe(Effect.provide(s.services))),
-      run,
+      Effect.flatMap((compiledStack) =>
+        Plan.make(compiledStack).pipe(Effect.provide(compiledStack.services)),
+      ),
+      runInStackRuntime,
     );
   const deploy = <A>(
     body: Effect.Effect<A, Config.ConfigError, Convex.Providers>,
   ) =>
     compile(body).pipe(
-      Effect.flatMap((s) =>
-        Plan.make(s).pipe(
+      Effect.flatMap((compiledStack) =>
+        Plan.make(compiledStack).pipe(
           Effect.flatMap(apply),
           Effect.map((result: unknown) => result),
-          Effect.provide(s.services),
+          Effect.provide(compiledStack.services),
         ),
       ),
-      run,
+      runInStackRuntime,
     );
   const drift = compile(Effect.void).pipe(
-    Effect.flatMap((s) =>
-      Effect.succeed(s).pipe(
+    Effect.flatMap((compiledStack) =>
+      Effect.succeed(compiledStack).pipe(
         Effect.flatMap(Drift.detect),
         Effect.orDie,
-        Effect.provide(s.services),
+        Effect.provide(compiledStack.services),
       ),
     ),
-    run,
+    runInStackRuntime,
   );
   return { plan, deploy, drift, rows };
 };
 
-export const failureOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+export const renderStackFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
     Effect.exit,
     Effect.flatMap((exit) =>

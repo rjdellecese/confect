@@ -20,11 +20,15 @@ import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
 import * as TeamSlug from "@confect/platform/TeamSlug";
 
-const item = (id: number, name: string, teamId = 7) => ({
-  id: ProjectId.ProjectId.make(id),
+const makeProjectDetails = (
+  projectNumber: number,
+  name: string,
+  teamId = 7,
+) => ({
+  id: ProjectId.ProjectId.make(projectNumber),
   teamId: TeamId.TeamId.make(teamId),
   name,
-  slug: ProjectSlug.ProjectSlug.make(`project-${id}`),
+  slug: ProjectSlug.ProjectSlug.make(`project-${projectNumber}`),
   teamSlug: TeamSlug.TeamSlug.make("team"),
   createTime: 1,
   tags: [],
@@ -38,24 +42,35 @@ it.effect(
       const token = { CONVEX_ACCESS_TOKEN: "test-token" };
       const cloud = Layer.mergeAll(
         ConfigProvider.layer(ConfigProvider.fromUnknown(token)),
-        httpClient((input, init) => {
-          const url = new URL(new Request(input, init).url);
-          expect(url.pathname).toBe("/v1/teams/7/projects");
-          const cursor = url.searchParams.get("cursor");
+        httpClient((requestInput, requestInit) => {
+          const requestUrl = new URL(
+            new Request(requestInput, requestInit).url,
+          );
+          expect(requestUrl.pathname).toBe("/v1/teams/7/projects");
+          const cursor = requestUrl.searchParams.get("cursor");
           cursors.push(cursor);
           const page =
             cursor === null
               ? {
-                  items: [item(1, "Notes", 8), item(2, "Notes")],
+                  items: [
+                    makeProjectDetails(1, "Notes", 8),
+                    makeProjectDetails(2, "Notes"),
+                  ],
                   pagination: { hasMore: true, nextCursor: "two" },
                 }
               : cursor === "two"
                 ? {
-                    items: [item(3, "Other"), item(4, "Notes")],
+                    items: [
+                      makeProjectDetails(3, "Other"),
+                      makeProjectDetails(4, "Notes"),
+                    ],
                     pagination: { hasMore: true, nextCursor: "three" },
                   }
                 : {
-                    items: [item(5, "Unique"), item(6, "Notes")],
+                    items: [
+                      makeProjectDetails(5, "Unique"),
+                      makeProjectDetails(6, "Notes"),
+                    ],
                     pagination: { hasMore: false },
                   };
           return Promise.resolve(Response.json(page));
@@ -85,17 +100,17 @@ it.effect(
       const client = yield* ManagementClient.make(
         Redacted.make(token.CONVEX_ACCESS_TOKEN),
       ).pipe(Effect.provide(services));
-      const all = yield* Stream.runCollect(
+      const streamedProjects = yield* Stream.runCollect(
         client.streamProjects(TeamId.TeamId.make(7)),
       );
-      expect(all).toHaveLength(6);
+      expect(streamedProjects).toHaveLength(6);
       expect(cursors).toEqual([null, "two", "three"]);
       cursors.length = 0;
       const custom = yield* Layer.build(
         httpClient(() =>
           Promise.resolve(
             Response.json({
-              items: [item(99, "Custom")],
+              items: [makeProjectDetails(99, "Custom")],
               pagination: { hasMore: false },
             }),
           ),
@@ -162,9 +177,9 @@ const outcome = <A, E>(result: Result.Result<A, E>) =>
   Result.isSuccess(result) ? result.success : result.failure;
 
 it("keeps, renames, adopts, or creates a project, and refuses a hidden one or another team's", () => {
-  const { decide, Observation, Plan } = Project;
+  const { planProjectConvergence, ProjectObservation, ProjectPlan } = Project;
   const desired = { teamId: TeamId.TeamId.make(7), name: "Notes" };
-  const notes = item(1, "Notes");
+  const notes = makeProjectDetails(1, "Notes");
   const hidden = PlatformError.NotFound.make({
     operation: "getProject",
     status: 404,
@@ -172,32 +187,65 @@ it("keeps, renames, adopts, or creates a project, and refuses a hidden one or an
     message: "TeamNotFound",
   });
   expect(
-    outcome(decide(desired, Observation.Tracked({ project: notes }))),
-  ).toEqual(Plan.Keep({ project: notes }));
-  expect(
-    outcome(decide(desired, Observation.Tracked({ project: item(1, "Old") }))),
-  ).toEqual(Plan.Rename({ project: item(1, "Old"), name: "Notes" }));
+    outcome(
+      planProjectConvergence(
+        desired,
+        ProjectObservation.Tracked({ convexProject: notes }),
+      ),
+    ),
+  ).toEqual(ProjectPlan.Keep({ convexProject: notes }));
   expect(
     outcome(
-      decide(desired, Observation.Tracked({ project: item(1, "Notes", 8) })),
+      planProjectConvergence(
+        desired,
+        ProjectObservation.Tracked({
+          convexProject: makeProjectDetails(1, "Old"),
+        }),
+      ),
+    ),
+  ).toEqual(
+    ProjectPlan.Rename({
+      convexProject: makeProjectDetails(1, "Old"),
+      requestedName: "Notes",
+    }),
+  );
+  expect(
+    outcome(
+      planProjectConvergence(
+        desired,
+        ProjectObservation.Tracked({
+          convexProject: makeProjectDetails(1, "Notes", 8),
+        }),
+      ),
     ),
   ).toMatchObject({ _tag: "ProjectTeamChange", teamId: 8, requestedTeamId: 7 });
   expect(
     outcome(
-      decide(desired, Observation.Untracked({ candidate: Option.some(notes) })),
+      planProjectConvergence(
+        desired,
+        ProjectObservation.Untracked({ candidateProject: Option.some(notes) }),
+      ),
     ),
-  ).toEqual(Plan.Adopt({ project: notes }));
+  ).toEqual(ProjectPlan.Adopt({ convexProject: notes }));
   expect(
     outcome(
-      decide(desired, Observation.Untracked({ candidate: Option.none() })),
+      planProjectConvergence(
+        desired,
+        ProjectObservation.Untracked({ candidateProject: Option.none() }),
+      ),
     ),
-  ).toEqual(Plan.Create({ name: "Notes" }));
-  expect(outcome(decide(desired, Observation.Hidden({ error: hidden })))).toBe(
-    hidden,
-  );
+  ).toEqual(ProjectPlan.Create({ requestedName: "Notes" }));
+  expect(
+    outcome(
+      planProjectConvergence(
+        desired,
+        ProjectObservation.Hidden({ notFoundError: hidden }),
+      ),
+    ),
+  ).toBe(hidden);
 });
 
-const at = { id: "Project", fqn: "Project", instanceId: "01" };
+const resourceIdentity = { id: "Project", fqn: "Project", instanceId: "01" };
 
 const tracked = (
   project: ManagementApi.ProjectResponse,
@@ -229,7 +277,7 @@ it.effect(
       const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Project.provider, services);
       const recovered = yield* provider.read({
-        ...at,
+        ...resourceIdentity,
         olds: { teamId: notes.teamId, name: "Notes" },
         output: undefined,
       });
@@ -247,7 +295,7 @@ it.effect(
       const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Project.provider, services);
       const read = provider.read({
-        ...at,
+        ...resourceIdentity,
         olds: { teamId: notes.teamId, name: "Notes" },
         output: tracked(notes),
       });
@@ -276,7 +324,7 @@ it.effect("refuses to delete a project that moved to another team", () =>
     const provider = yield* Effect.provide(Project.provider, services);
     const error = yield* provider
       .delete({
-        ...at,
+        ...resourceIdentity,
         olds: { teamId: notes.teamId, name: "Notes" },
         output: tracked(notes),
         session: noopSession,
@@ -302,12 +350,12 @@ it.effect(
       const notes = fake.addProject("Notes");
       const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Project.provider, services);
-      const props = { teamId: notes.teamId, name: "Notes" };
+      const projectProps = { teamId: notes.teamId, name: "Notes" };
       const plan = () =>
         provider.diff({
-          ...at,
-          olds: props,
-          news: props,
+          ...resourceIdentity,
+          olds: projectProps,
+          news: projectProps,
           output: tracked(notes),
           oldBindings: [],
           newBindings: [],

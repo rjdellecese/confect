@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 
 interface MarkedErrorClass<Fields> extends Schema.Codec<any, any> {
   readonly make: (fields: Fields) => object;
-  readonly is: (u: unknown) => boolean;
+  readonly is: (value: unknown) => boolean;
 }
 
 /**
