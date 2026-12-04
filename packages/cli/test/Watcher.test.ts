@@ -488,6 +488,7 @@ it("allows readiness only for empty or successfully refreshed watchers", () => {
       _tag: "Observed",
       outcome: WatchBuild.Outcome.Succeeded({
         snapshot: {
+          unstable: HashSet.empty(),
           fingerprints: HashMap.empty(),
           graph: HashMap.empty(),
           outputHash: "output",
@@ -500,6 +501,7 @@ it("allows readiness only for empty or successfully refreshed watchers", () => {
     Watcher.isRefreshSuccessful({
       _tag: "Observed",
       outcome: WatchBuild.Outcome.Failed({
+        unstable: HashSet.empty(),
         fingerprints: HashMap.empty(),
         failures: [
           WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" }),
@@ -1331,6 +1333,52 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           expect(Result.isSuccess(reverted)).toBe(kind === "successful");
           const observedAgain = yield* declarations;
           expect(observedAgain).toEqual(kind === "failing" ? "Full" : ["Spec"]);
+        }).pipe(Effect.scoped, Effect.timeout("10 seconds")),
+      { timeout: 15_000 },
+    );
+
+    test.effect(
+      "reports an edit made after a build read its inputs only once",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const services = yield* Effect.context();
+          const runPromise = Effect.runPromiseWith(services);
+          const editing = yield* Ref.make(false);
+          const { watcher, first } = yield* controlledWatcher({
+            plugins: [
+              {
+                name: "edit-before-completion",
+                setup(build) {
+                  const root = build.initialOptions.absWorkingDir;
+                  assert(root);
+                  build.onEnd(() =>
+                    Ref.getUnsafe(editing)
+                      ? runPromise(
+                          fs.writeFileString(
+                            path.join(root, "confect/notes.spec.ts"),
+                            "export const value = 2;",
+                          ),
+                        )
+                      : undefined,
+                  );
+                },
+              },
+            ],
+          });
+          const rebuild = Effect.promise(() => first.actual.rebuild());
+          yield* watcher.refresh;
+          yield* watcher.next;
+          yield* Ref.set(editing, true);
+          yield* rebuild;
+          const edited = yield* watcher.pending;
+          expect(edited.work._tag).toBe("Declarations");
+          yield* watcher.next;
+          yield* Ref.set(editing, false);
+          yield* rebuild;
+          const settled = yield* watcher.pending;
+          expect(settled).toEqual(SyncState.empty);
         }).pipe(Effect.scoped, Effect.timeout("10 seconds")),
       { timeout: 15_000 },
     );

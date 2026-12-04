@@ -335,7 +335,6 @@ const esbuildOptions = (
                 const captured = yield* Ref.get(captureRef);
                 const capture = yield* WatchBuild.confirmCapture(
                   captured,
-                  generation,
                   fs,
                   digest,
                 );
@@ -723,6 +722,9 @@ const refreshGroup = Effect.fnUntraced(function* ({
       WatchBuild.isFresh(barrier, observed) &&
       WatchBuild.Outcome.$is("Succeeded")(observed.outcome)
     ) {
+      if (!HashSet.isEmpty(observed.outcome.snapshot.unstable)) {
+        return Option.none<WatchBuild.Completion>();
+      }
       const unchanged = yield* verifyInputs(observed.outcome.snapshot).pipe(
         Effect.mapError(({ cause }) =>
           OperationError.make({ operation: "refresh", cause }),
