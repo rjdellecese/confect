@@ -9,6 +9,7 @@ import * as esbuild from "esbuild";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Watcher from "@confect/cli/Watcher";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
@@ -1032,7 +1033,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           expect(Watcher.isRefreshSuccessful(joined2)).toBe(true);
           yield* Fiber.join(active);
           expect(prematurelyRefreshed).toBe(false);
-          expect(SyncState.isDirty(prematurePending)).toBe(false);
+          expect(prematurePending.work._tag).toBe("Declarations");
           yield* Deferred.await(newerBuild);
           const current10 = yield* Ref.get(first.rebuilds);
           expect(current10).toBe(3);
@@ -1252,6 +1253,84 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           expect((yield* watcher.pending).work._tag).toBe("Declarations");
           const current15 = yield* Ref.get(first.rebuilds);
           expect(current15).toBe(3);
+        }).pipe(Effect.scoped, Effect.timeout("10 seconds")),
+      { timeout: 15_000 },
+    );
+
+    test.effect.each(["failing", "successful"] as const)(
+      "observes an edit made while a %s build reads its inputs",
+      (kind) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const services = yield* Effect.context();
+          const runPromise = Effect.runPromiseWith(services);
+          const editing = yield* Ref.make(false);
+          const spec = (value: number) =>
+            `${kind === "failing" ? 'import "./missing"; ' : ""}export const value = ${value};`;
+          const { watcher, first, project } = yield* controlledWatcher({
+            contents: { "confect/notes.spec.ts": spec(1) },
+            afterPlugins: [
+              {
+                name: "edit-after-fingerprint",
+                setup(build) {
+                  const root = build.initialOptions.absWorkingDir;
+                  assert(root);
+                  build.onLoad({ filter: /notes\.spec\.ts$/ }, () =>
+                    Ref.getUnsafe(editing)
+                      ? runPromise(
+                          fs
+                            .writeFileString(
+                              path.join(root, "confect/notes.spec.ts"),
+                              spec(2),
+                            )
+                            .pipe(Effect.as(undefined)),
+                        )
+                      : undefined,
+                  );
+                },
+              },
+            ],
+          });
+          const rebuild = Effect.tryPromise({
+            try: () => first.actual.rebuild(),
+            catch: (cause) => RebuildError.make({ cause }),
+          }).pipe(Effect.result);
+          const declarations = watcher.pending.pipe(
+            Effect.map(({ work }) =>
+              SyncState.Work.$is("Declarations")(work)
+                ? Array.sort(
+                    Array.map(work.entries, (entry) => entry._tag),
+                    Order.String,
+                  )
+                : work._tag,
+            ),
+          );
+          const initial = yield* watcher.refresh;
+          expect(Watcher.isRefreshSuccessful(initial)).toBe(
+            kind === "successful",
+          );
+          yield* watcher.next;
+          if (kind === "successful") {
+            yield* project.write(
+              "confect/tables/notes.ts",
+              "export const value = 2;",
+            );
+          }
+          yield* Ref.set(editing, true);
+          const edited = yield* rebuild;
+          expect(Result.isSuccess(edited)).toBe(kind === "successful");
+          const observed = yield* declarations;
+          expect(observed).toEqual(
+            kind === "failing" ? "Full" : ["Spec", "Table"],
+          );
+          yield* watcher.next;
+          yield* Ref.set(editing, false);
+          yield* project.write("confect/notes.spec.ts", spec(1));
+          const reverted = yield* rebuild;
+          expect(Result.isSuccess(reverted)).toBe(kind === "successful");
+          const observedAgain = yield* declarations;
+          expect(observedAgain).toEqual(kind === "failing" ? "Full" : ["Spec"]);
         }).pipe(Effect.scoped, Effect.timeout("10 seconds")),
       { timeout: 15_000 },
     );

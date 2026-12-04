@@ -252,6 +252,44 @@ export const verifyInputs = Effect.fn("WatchBuild.verifyInputs")(function* (
 });
 
 /**
+ * Re-reads every captured input once the build has ended. esbuild reads each
+ * input itself after the capture, so an input edited between the two reads was
+ * built from contents the capture never saw, and esbuild does not rebuild for
+ * an edit it has already read. Such an input gets a fingerprint that no file
+ * contents produce and that differs for every build, so this build and the next
+ * one both report it as changed.
+ *
+ * @internal
+ */
+export const confirmCapture = Effect.fn("WatchBuild.confirmCapture")(function* (
+  capture: Capture,
+  generation: Generation,
+  fs: FileSystem.FileSystem,
+  digest: Digest.Digest["Service"],
+) {
+  const fingerprints = yield* Effect.forEach(
+    capture.fingerprints,
+    ([file, captured]) =>
+      fs.readFile(file).pipe(
+        Effect.flatMap((contents) => digest.digest(Digest.sha256, contents)),
+        Effect.match({
+          onSuccess: (hash) => Hex.encode(hash) === captured,
+          onFailure: () => false,
+        }),
+        Effect.map(
+          (unchanged) =>
+            [
+              file,
+              unchanged ? captured : `changed-during-build:${generation}`,
+            ] as const,
+        ),
+      ),
+    { concurrency: 8 },
+  );
+  return { ...capture, fingerprints: HashMap.fromIterable(fingerprints) };
+});
+
+/**
  * @internal
  */
 export type State = Data.TaggedEnum<{

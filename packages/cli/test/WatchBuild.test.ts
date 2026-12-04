@@ -170,6 +170,70 @@ it.effect(
     }),
 );
 
+it.effect(
+  "marks inputs that changed after capture differently for every build",
+  () =>
+    Effect.gen(function* () {
+      const capture = {
+        ...WatchBuild.emptyCapture,
+        fingerprints: HashMap.make(
+          ["stable.ts", "0102"],
+          ["edited.ts", "0102"],
+          ["removed.ts", "0102"],
+        ),
+      };
+      const fs = FileSystem.makeNoop({
+        readFile: (file) =>
+          file === "removed.ts"
+            ? Effect.fail(
+                PlatformError.badArgument({
+                  module: "FileSystem",
+                  method: "readFile",
+                  description: "unavailable",
+                }),
+              )
+            : Effect.succeed(
+                new Uint8Array(file === "stable.ts" ? [1, 2] : [3]),
+              ),
+      });
+      const hashing = Digest.Digest.of({
+        ...crypto,
+        digest: (_algorithm, contents) => Effect.succeed(contents),
+      });
+      const first = WatchBuild.start(WatchBuild.initialProgress);
+      const confirmed = yield* WatchBuild.confirmCapture(
+        capture,
+        first.generation,
+        fs,
+        hashing,
+      );
+      expect(confirmed).toEqual({
+        ...capture,
+        fingerprints: HashMap.make(
+          ["stable.ts", "0102"],
+          ["edited.ts", "changed-during-build:1"],
+          ["removed.ts", "changed-during-build:1"],
+        ),
+      });
+      const next = yield* WatchBuild.confirmCapture(
+        capture,
+        WatchBuild.start(first).generation,
+        fs,
+        hashing,
+      );
+      expect(HashMap.get(next.fingerprints, "edited.ts")).toEqual(
+        Option.some("changed-during-build:2"),
+      );
+      expect(capture.fingerprints).toEqual(
+        HashMap.make(
+          ["stable.ts", "0102"],
+          ["edited.ts", "0102"],
+          ["removed.ts", "0102"],
+        ),
+      );
+    }),
+);
+
 it.effect.each(["read", "digest"] as const)(
   "retains the structured %s failure during input verification",
   (operation) =>

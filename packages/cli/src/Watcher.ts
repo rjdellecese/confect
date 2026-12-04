@@ -332,7 +332,13 @@ const esbuildOptions = (
                   HashMap.get(observations, groupKey),
                   WatchBuild.State.Initial,
                 );
-                const capture = yield* Ref.get(captureRef);
+                const captured = yield* Ref.get(captureRef);
+                const capture = yield* WatchBuild.confirmCapture(
+                  captured,
+                  generation,
+                  fs,
+                  digest,
+                );
                 const outcome = yield* WatchBuild.parse(
                   result,
                   capture,
