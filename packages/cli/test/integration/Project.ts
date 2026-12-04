@@ -8,6 +8,7 @@ import * as Rec from "effect/Record";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import type { PlatformError } from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -106,16 +107,16 @@ export const writtenFiles = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   });
 
 /**
- * Replaces a file the way an editor's atomic save does. Windows refuses to
- * replace a file that another process has open without delete sharing, which
- * esbuild's watch mode does while it polls recently changed inputs, so the
- * rename is retried briefly.
- *
- * @internal
+ * Retries a change that Windows refuses while another process has the file open
+ * without delete sharing. esbuild's watch mode opens inputs that way each time
+ * it polls recently changed files, so replacing or deleting a watched file
+ * fails if it lands during one of those reads. Editors and shells retry; so do
+ * the helpers below, for about a second and only for that refusal.
  */
-export const rename = Effect.fnUntraced(function* (from: string, to: string) {
-  const fs = yield* FileSystem.FileSystem;
-  yield* fs.rename(from, to).pipe(
+const retryWhileHeldOpen = <A, R>(
+  change: Effect.Effect<A, PlatformError, R>,
+): Effect.Effect<A, PlatformError, R> =>
+  change.pipe(
     Effect.retry({
       schedule: Schedule.spaced("10 millis"),
       times: 100,
@@ -124,6 +125,30 @@ export const rename = Effect.fnUntraced(function* (from: string, to: string) {
         error.reason._tag === "Busy",
     }),
   );
+
+/**
+ * Replaces a file the way an editor's atomic save does.
+ *
+ * @internal
+ */
+export const rename = Effect.fnUntraced(function* (from: string, to: string) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* retryWhileHeldOpen(fs.rename(from, to));
+});
+
+/**
+ * Deletes a file or directory that a running dev watcher observes. Use it for
+ * every removal after the watcher starts; a removal before that has nothing to
+ * collide with.
+ *
+ * @internal
+ */
+export const remove = Effect.fnUntraced(function* (
+  target: string,
+  options?: Parameters<FileSystem.FileSystem["remove"]>[1],
+) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* retryWhileHeldOpen(fs.remove(target, options));
 });
 
 /**
