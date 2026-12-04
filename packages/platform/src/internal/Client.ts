@@ -5,7 +5,6 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as String from "effect/String";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -219,17 +218,6 @@ export const make = <Api>(
     }).pipe(
       Effect.flatMap(Effect.catch(toFailure(operation))),
       Effect.scoped,
-      // `fetch` follows redirects itself, and a redirect can lead to another host.
-      // Report it by its 3xx status in place of following it.
-      (effect) =>
-        Effect.flatMap(
-          Effect.serviceOption(FetchHttpClient.RequestInit),
-          (init) =>
-            Effect.provideService(effect, FetchHttpClient.RequestInit, {
-              ...Option.getOrUndefined(init),
-              redirect: "manual",
-            }),
-        ),
       Effect.withSpan(`ConvexPlatform.${operation}`),
     );
   };

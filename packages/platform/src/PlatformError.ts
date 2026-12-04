@@ -449,14 +449,8 @@ export class ServiceUnavailable extends Schema.TaggedError<ServiceUnavailable>()
 const HttpErrorTypeId = "~@confect/platform/PlatformError/HttpError";
 
 /**
- * A non-success response whose status has no named error, such as a redirect or
- * a 502 from a proxy in front of Convex. Inspect `status` to decide how to
- * recover.
- *
- * **Details**
- *
- * The clients tell `fetch` not to follow redirects, so a redirect is reported
- * with its 3xx status.
+ * A non-success response whose status has no named error, such as a 502 from a
+ * proxy in front of Convex. Inspect `status` to decide how to recover.
  *
  * @category Errors
  */

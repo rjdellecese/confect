@@ -145,7 +145,6 @@ it.effect(
       const options = {
         baseUrl: "https://other.example.test",
         headers: { Authorization: "unexpected" },
-        redirect: "follow",
       };
       // @ts-expect-error Extra arguments from JavaScript cannot override the authenticated transport.
       const update = client.updateUsageLimit(usageLimitId, limit, options);
@@ -162,7 +161,6 @@ it.effect(
         "Convex test-deployment-key",
       );
       expect(request.headers.get("Content-Type")).toBe("application/json");
-      expect(request.redirect).not.toBe("follow");
       const body: unknown = yield* Effect.promise(() => request.json());
       expect(body).toEqual(limit);
     }),
