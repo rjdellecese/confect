@@ -3,7 +3,19 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import { toModuleImportPath, toPosixPath } from "@confect/cli/utils";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as PlatformError from "effect/PlatformError";
+import * as Ref from "effect/Ref";
+import * as TestClock from "effect/testing/TestClock";
+import { PathInUseError } from "@confect/cli/PathInUseError";
+import {
+  removePathIfExists,
+  toModuleImportPath,
+  toPosixPath,
+} from "@confect/cli/utils";
 
 const SPECIFIER_PLATFORMS = [
   { name: "posix", pathLayer: NodePath.layerPosix, sep: "/" },
@@ -47,3 +59,69 @@ for (const { name, pathLayer, sep } of SPECIFIER_PLATFORMS) {
     );
   });
 }
+
+const refusedRemoval = Effect.fnUntraced(function* (
+  reason: "Busy" | "PermissionDenied",
+  refusals: number,
+) {
+  const attempts = yield* Ref.make(0);
+  const error = PlatformError.systemError({
+    _tag: reason,
+    module: "FileSystem",
+    method: "remove",
+    pathOrDescriptor: "generated.ts",
+  });
+  const removing = yield* removePathIfExists("generated.ts").pipe(
+    Effect.provideService(
+      FileSystem.FileSystem,
+      FileSystem.makeNoop({
+        exists: () => Effect.succeed(true),
+        remove: () =>
+          Ref.updateAndGet(attempts, (count) => count + 1).pipe(
+            Effect.flatMap((count) =>
+              count > refusals ? Effect.void : Effect.fail(error),
+            ),
+          ),
+      }),
+    ),
+    Effect.exit,
+    Effect.forkScoped,
+  );
+  yield* TestClock.adjust("2 seconds");
+  return {
+    error,
+    exit: yield* Fiber.join(removing),
+    attempts: yield* Ref.get(attempts),
+  };
+});
+
+layer(Layer.empty)("removePathIfExists", (it) => {
+  it.effect("retries a removal refused as busy", () =>
+    Effect.gen(function* () {
+      const { exit, attempts } = yield* refusedRemoval("Busy", 2);
+      expect(exit).toEqual(Exit.void);
+      expect(attempts).toBe(3);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("names the path once a busy removal stays refused", () =>
+    Effect.gen(function* () {
+      const { error, exit, attempts } = yield* refusedRemoval("Busy", Infinity);
+      expect(exit).toEqual(
+        Exit.fail(PathInUseError.make({ path: "generated.ts", cause: error })),
+      );
+      expect(attempts).toBe(101);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("does not retry other refusals", () =>
+    Effect.gen(function* () {
+      const { error, exit, attempts } = yield* refusedRemoval(
+        "PermissionDenied",
+        Infinity,
+      );
+      expect(exit).toEqual(Exit.fail(error));
+      expect(attempts).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+});

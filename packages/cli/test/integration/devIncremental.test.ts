@@ -246,7 +246,6 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
       "revalidates shared dependency importers and recovers after dependency deletion",
       () =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
           yield* project.write("shared.ts", "export const version = 1;\n");
@@ -285,7 +284,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           expect(reload).toContain("EVALUATED:notes:2");
           expect(reload).toContain("EVALUATED:other:2");
           expect(reload).not.toContain("EVALUATED:unrelated");
-          yield* fs.remove(path.join(project.root, "shared.ts"));
+          yield* Project.remove(path.join(project.root, "shared.ts"));
           yield* watching.waitFor('Could not resolve "../shared"');
           yield* project.write("shared.ts", "export const version = 3;\n");
           yield* watching.waitFor("EVALUATED:notes:3");

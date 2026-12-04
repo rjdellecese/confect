@@ -5,9 +5,12 @@ import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Schedule from "effect/Schedule";
 import * as String from "effect/String";
 import { logFileAdded, logFileModified } from "./log";
+import { PathInUseError } from "./PathInUseError";
 import { ConfectDirectory } from "./ConfectDirectory";
 import { ConvexDirectory } from "./ConvexDirectory";
 import * as templates from "./templates";
@@ -111,24 +114,42 @@ export const writeFileString = Effect.fnUntraced(function* (
 });
 
 /**
+ * Removes a path, tolerating one that is already gone. Windows refuses to
+ * remove a file while another process has it open without delete sharing, as
+ * esbuild does for the moment it reads an input, so a refused removal is
+ * retried for about a second before it fails with a `PathInUseError`.
+ *
  * @internal
  */
 export const removePathIfExists = Effect.fnUntraced(function* (
   filePath: string,
-): Effect.fn.Return<void, PlatformError, FileSystem.FileSystem> {
+): Effect.fn.Return<
+  void,
+  PlatformError | PathInUseError,
+  FileSystem.FileSystem
+> {
   const fs = yield* FileSystem.FileSystem;
 
   if (!(yield* fs.exists(filePath))) {
     return;
   }
 
-  yield* fs
-    .remove(filePath)
-    .pipe(
-      Effect.catchTag("PlatformError", (error) =>
-        error.reason._tag === "NotFound" ? Effect.void : Effect.fail(error),
+  yield* fs.remove(filePath).pipe(
+    Effect.retry({
+      schedule: Schedule.spaced("10 millis"),
+      times: 100,
+      while: (error) => error.reason._tag === "Busy",
+    }),
+    Effect.catchTag("PlatformError", (error) =>
+      Match.value(error.reason._tag).pipe(
+        Match.when("NotFound", () => Effect.void),
+        Match.when("Busy", () =>
+          Effect.fail(PathInUseError.make({ path: filePath, cause: error })),
+        ),
+        Match.orElse(() => Effect.fail(error)),
       ),
-    );
+    ),
+  );
 });
 
 /**
