@@ -47,18 +47,13 @@ export interface DatabaseWriterTableAccessor<
   /**
    * Encodes the user fields and inserts a document into the selected table.
    *
-   * **Gotchas**
-   *
-   * The signature declares `DocumentEncodeError`, but constructing that error
-   * requires an input `_id`. If encoding fails on the usual input without
-   * `_id`, the effect dies instead.
-   *
    * @category Writing
    *
    * @param document - Decoded user fields without `_id` or `_creationTime`.
    *
-   * @returns An effect yielding the new table-typed ID. Its declared failure
-   *   type is `DocumentEncodeError`.
+   * @returns An effect yielding the new table-typed ID. If the fields cannot be
+   *   encoded, it fails with a `DocumentEncodeError` that has no `id` and
+   *   nothing is inserted. Native database failures remain defects.
    */
   readonly insert: (
     document: Document.WithoutSystemFields<Doc>,
@@ -79,7 +74,8 @@ export interface DatabaseWriterTableAccessor<
    *
    * @returns An effect completing with void. Missing documents fail with
    *   `GetByIdFailure`; reading or encoding can fail with `DocumentDecodeError`
-   *   or `DocumentEncodeError`. Native database failures remain defects.
+   *   or `DocumentEncodeError`, each carrying `id`. Native database failures
+   *   remain defects.
    *
    * @see {@link DatabaseWriterTableAccessor.replace} for a full replacement.
    */
@@ -98,17 +94,16 @@ export interface DatabaseWriterTableAccessor<
    *
    * **Gotchas**
    *
-   * A missing target is a native database defect, not `GetByIdFailure`. If
-   * encoding fails on input without `_id`, constructing `DocumentEncodeError`
-   * also produces a defect.
+   * A missing target is a native database defect, not `GetByIdFailure`.
    *
    * @category Writing
    *
    * @param id - ID of the document to replace.
    * @param value - Complete replacement in decoded form, without system fields.
    *
-   * @returns An effect completing with `void`, with `DocumentEncodeError` in
-   *   the declared error channel.
+   * @returns An effect completing with `void`. If the replacement cannot be
+   *   encoded, it fails with a `DocumentEncodeError` carrying `id` and the
+   *   stored document is unchanged.
    *
    * @see {@link DatabaseWriterTableAccessor.patch} to update only selected fields.
    */
@@ -255,7 +250,7 @@ export const make = <Model extends GenericDataModel>(
             ? Record.remove(acc, key)
             : Record.set(acc, key, value),
         ),
-        Document.encode(tableDef),
+        Document.encode(tableDef, id),
       );
 
       yield* Effect.promise(() =>
@@ -267,7 +262,7 @@ export const make = <Model extends GenericDataModel>(
       id: GenericId<TableName>,
       value: Record<string, unknown>,
     ) {
-      const updatedEncodedDoc = yield* Document.encode(value, tableDef);
+      const updatedEncodedDoc = yield* Document.encode(value, tableDef, id);
 
       yield* Effect.promise(() =>
         convexDatabaseWriter.replace(id, updatedEncodedDoc),

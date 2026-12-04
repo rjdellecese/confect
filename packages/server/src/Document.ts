@@ -1,5 +1,6 @@
 import type { IdField, SystemFields } from "convex/server";
 import type { ReadonlyValue } from "@confect/core/SchemaToValidator";
+import { isTable } from "@confect/core/Table";
 import { pipe } from "effect/Function";
 import * as Effect from "effect/Effect";
 import * as Function from "effect/Function";
@@ -47,13 +48,8 @@ export type Any = IdField<string> & SystemFields;
  */
 export type AnyEncoded = ReadonlyRecord<string, ReadonlyValue>;
 
-const errorDetails = (
-  table: Table.Any,
-  id: string,
-  error: Schema.SchemaError,
-) => ({
+const errorDetails = (table: Table.Any, error: Schema.SchemaError) => ({
   tableName: table.tableName,
-  id,
   parseError: error.message,
 });
 
@@ -87,7 +83,10 @@ export const decode = Function.dual<
       Schema.decodeEffect(table.Doc),
       Effect.catchIf(Schema.isSchemaError, (schemaError) =>
         Effect.fail(
-          DocumentDecodeError.make(errorDetails(table, self._id, schemaError)),
+          DocumentDecodeError.make({
+            ...errorDetails(table, schemaError),
+            id: self._id,
+          }),
         ),
       ),
     ),
@@ -99,6 +98,7 @@ export const decode = Function.dual<
 export const encode = Function.dual<
   <Table_ extends Table.AnyWithProps>(
     table: Table_,
+    id?: string,
   ) => (
     self: Schema.Schema.Type<Table.Fields<Table_>>,
   ) => Effect.Effect<
@@ -108,15 +108,17 @@ export const encode = Function.dual<
   <Table_ extends Table.AnyWithProps>(
     self: Schema.Schema.Type<Table.Fields<Table_>>,
     table: Table_,
+    id?: string,
   ) => Effect.Effect<
     Schema.Codec.Encoded<Table.Fields<Table_>>,
     DocumentEncodeError
   >
 >(
-  2,
+  (args) => isTable(args[1]),
   <Table_ extends Table.AnyWithProps>(
     self: Schema.Schema.Type<Table.Fields<Table_>>,
     table: Table_,
+    id?: string,
   ): Effect.Effect<
     Schema.Codec.Encoded<Table.Fields<Table_>>,
     DocumentEncodeError
@@ -124,12 +126,14 @@ export const encode = Function.dual<
     pipe(
       self,
       Schema.encodeEffect<Table_["Fields"]>(table.Fields),
-      Effect.catchIf(Schema.isSchemaError, (schemaError) =>
-        Effect.fail(
-          // oxlint-disable-next-line typescript/no-unsafe-argument -- Preserve DocumentEncodeError's required ID: its constructor intentionally gets the original value and defects on insert data without _id.
-          DocumentEncodeError.make(errorDetails(table, self._id, schemaError)),
-        ),
-      ),
+      Effect.catchIf(Schema.isSchemaError, (schemaError) => {
+        const details = errorDetails(table, schemaError);
+        return Effect.fail(
+          DocumentEncodeError.make(
+            id === undefined ? details : { ...details, id },
+          ),
+        );
+      }),
     ),
 );
 
@@ -205,15 +209,14 @@ const DocumentEncodeErrorTypeId =
   "~@confect/server/Document/DocumentEncodeError";
 
 /**
- * Typed failure declared by writes when decoded user fields cannot be encoded
- * by the table's `Fields` codec. `parseError` contains the schema diagnostic as
- * text.
+ * Typed failure from a write whose decoded user fields the table's `Fields`
+ * codec cannot encode. It identifies the table and carries the schema
+ * diagnostic as text rather than the rejected input or `SchemaError`.
  *
- * **Gotchas**
+ * **Details**
  *
- * The error requires the input's `_id`. If encoding an insert or replacement
- * without `_id` fails, the effect dies while constructing this error instead of
- * returning it as a typed failure.
+ * `id` is the document ID passed to `patch` or `replace`. An `insert` fails
+ * before its document has an ID, so its error has no `id`.
  *
  * @category Errors
  */
@@ -227,11 +230,12 @@ export class DocumentEncodeError extends Schema.TaggedError<DocumentEncodeError>
      */
     tableName: Schema.String,
     /**
-     * `_id` copied from the input; required when constructing this error.
+     * ID of the document being patched or replaced. Absent when an insert
+     * fails, because the document has no ID yet.
      *
      * @category Getters
      */
-    id: Schema.String,
+    id: Schema.optionalKey(Schema.String),
     /**
      * Diagnostic message from the underlying schema error.
      *
@@ -262,7 +266,8 @@ export class DocumentEncodeError extends Schema.TaggedError<DocumentEncodeError>
   }
 
   /**
-   * Returns the table, input ID, and encoding diagnostic in one message.
+   * Returns the table, the document ID when the error has one, and the encoding
+   * diagnostic in one message.
    *
    * @category Getters
    */
@@ -283,7 +288,10 @@ export const documentErrorMessage = ({
   tableName,
   message,
 }: {
-  id: string;
+  id: string | undefined;
   tableName: string;
   message: string;
-}) => `Document with ID '${id}' in table '${tableName}' ${message}`;
+}) =>
+  id === undefined
+    ? `Document in table '${tableName}' ${message}`
+    : `Document with ID '${id}' in table '${tableName}' ${message}`;
