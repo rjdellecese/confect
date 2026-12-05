@@ -332,7 +332,12 @@ const esbuildOptions = (
                   HashMap.get(observations, groupKey),
                   WatchBuild.State.Initial,
                 );
-                const capture = yield* Ref.get(captureRef);
+                const captured = yield* Ref.get(captureRef);
+                const capture = yield* WatchBuild.confirmCapture(
+                  captured,
+                  fs,
+                  digest,
+                );
                 const outcome = yield* WatchBuild.parse(
                   result,
                   capture,
@@ -717,6 +722,9 @@ const refreshGroup = Effect.fnUntraced(function* ({
       WatchBuild.isFresh(barrier, observed) &&
       WatchBuild.Outcome.$is("Succeeded")(observed.outcome)
     ) {
+      if (!HashSet.isEmpty(observed.outcome.snapshot.unstable)) {
+        return Option.none<WatchBuild.Completion>();
+      }
       const unchanged = yield* verifyInputs(observed.outcome.snapshot).pipe(
         Effect.mapError(({ cause }) =>
           OperationError.make({ operation: "refresh", cause }),
