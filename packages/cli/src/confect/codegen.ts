@@ -172,17 +172,21 @@ const runCodegen = Effect.gen(function* () {
     ["http.ts", "crons.ts", "auth.ts"],
     (file) => fs.exists(path.join(confectDirectory, file)),
   );
+  const optionalEntries = Array.map(
+    optionalFiles,
+    (file) => [path.resolve(confectDirectory, file), file] as const,
+  );
   yield* Bundler.withBatch(
-    Array.map(optionalFiles, (file) => path.join(confectDirectory, file)),
+    Array.map(optionalEntries, ([entry]) => entry),
     Effect.forEach(
-      optionalFiles,
-      (file) =>
-        Bundler.check(path.join(confectDirectory, file)).pipe(
+      optionalEntries,
+      ([entry, file]) =>
+        Bundler.check(entry).pipe(
           Effect.mapError((error) => BuildError.fromBundlerError(file, error)),
         ),
       { concurrency: 1, discard: true },
     ),
-  );
+  ).pipe(BuildError.mapBatchEntryError(optionalEntries));
   return {
     functionPaths,
     snapshot,

@@ -9,6 +9,7 @@ import * as Chunk from "effect/Chunk";
 import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
@@ -23,7 +24,7 @@ import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import * as String from "effect/String";
 import * as esbuild from "esbuild";
-import { BundlerError } from "./BuildError";
+import { BatchEntryError, BundlerError } from "./BuildError";
 import { logCoalescedBuildWarnings } from "./log";
 import * as PackageSelfReference from "./PackageSelfReference";
 import * as TypeScriptConfig from "./TypeScriptConfig";
@@ -569,18 +570,65 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
   } satisfies BatchCompilation;
 });
 
+const SharedBuildFailure = Schema.Struct({
+  errors: Schema.Array(
+    Schema.Struct({
+      location: Schema.NullOr(Schema.Struct({ file: Schema.String })),
+    }),
+  ),
+});
+
+/**
+ * The entries a failed shared build reported an error in, in the order given.
+ * An error located in any other file, or nowhere, names no entry.
+ */
+const entriesWithErrors = Effect.fnUntraced(function* (
+  entryPoints: ReadonlyArray<string>,
+  error: BundlerError,
+) {
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const failure = Schema.decodeUnknownOption(SharedBuildFailure)(error.cause);
+  const entries = Array.dedupe(
+    Array.map(entryPoints, (entry) => path.resolve(entry)),
+  );
+  if (Option.isNone(failure) || !Array.isReadonlyArrayNonEmpty(entries)) {
+    return [];
+  }
+  const cwd = yield* fs
+    .realPath(path.dirname(Array.headNonEmpty(entries)))
+    .pipe(Effect.option);
+  if (Option.isNone(cwd)) {
+    return [];
+  }
+  const files = HashSet.fromIterable(
+    Array.flatMap(failure.value.errors, ({ location }) =>
+      location === null ? [] : [path.resolve(cwd.value, location.file)],
+    ),
+  );
+  return yield* Effect.filter(entries, (entry) =>
+    fs.realPath(entry).pipe(
+      Effect.map((source) => HashSet.has(files, source)),
+      Effect.orElseSucceed(() => false),
+    ),
+  );
+});
+
 /**
  * Lazily shares one compilation across ordinary bundle calls in this effect.
- * Different tsconfigs and failed compilations fall back to individual builds.
- * Runtime conditions supplied through NODE_OPTIONS also use individual builds.
- * Imports still run at each caller, and temporary chunks live until the effect
- * finishes. The disposable evaluator, not this scope, owns Node's import
+ * When the compilation fails and reports errors in entries, those entries are
+ * built individually first, and the first one that fails ends the effect with a
+ * `BatchEntryError` carrying that entry's own error. Different tsconfigs, and
+ * failed compilations that name no failing entry, fall back to individual
+ * builds. Runtime conditions supplied through NODE_OPTIONS also use individual
+ * builds. Imports still run at each caller, and temporary chunks live until the
+ * effect finishes. The disposable evaluator, not this scope, owns Node's import
  * cache.
  */
 export const withBatch = <A, E, R>(
   entryPoints: ReadonlyArray<string>,
   effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
+): Effect.Effect<A, E | BatchEntryError, R> =>
   Effect.scopedWith((scope) =>
     Effect.gen(function* () {
       const current = yield* Effect.serviceOption(Batch);
@@ -592,6 +640,7 @@ export const withBatch = <A, E, R>(
       ) {
         return yield* effect;
       }
+      const failedEntry = yield* Deferred.make<never, BatchEntryError>();
       const compilation = yield* Effect.cached(
         compileBatch(entryPoints).pipe(
           Effect.provideService(Scope.Scope, scope),
@@ -607,21 +656,46 @@ export const withBatch = <A, E, R>(
             ).pipe(Effect.as(Option.none<BatchCompilation>())),
           ),
           Effect.catch((error) =>
-            Effect.logDebug(
-              "Shared build failed; falling back to individual builds.",
-              {
-                entryPoints,
-                reason: "CompileFailure",
-              },
-              Cause.fail(error),
-            ).pipe(Effect.as(Option.none<BatchCompilation>())),
+            Effect.gen(function* () {
+              yield* Effect.logDebug(
+                "Shared build failed; falling back to individual builds.",
+                {
+                  entryPoints,
+                  reason: "CompileFailure",
+                },
+                Cause.fail(error),
+              );
+              const named = BundlerError.is(error)
+                ? yield* entriesWithErrors(entryPoints, error)
+                : [];
+              yield* Effect.forEach(
+                named,
+                (entry) =>
+                  buildEntry(entry, "check").pipe(
+                    Effect.catch((error_) =>
+                      Effect.andThen(
+                        Deferred.fail(
+                          failedEntry,
+                          BatchEntryError.make({ entry, error: error_ }),
+                        ),
+                        Effect.never,
+                      ),
+                    ),
+                  ),
+                { concurrency: 1, discard: true },
+              );
+              return Option.none<BatchCompilation>();
+            }),
           ),
         ),
       );
-      return yield* Effect.provideService(effect, Batch, {
-        entryPoints,
-        compilation,
-      });
+      return yield* Effect.raceFirst(
+        Effect.provideService(effect, Batch, {
+          entryPoints,
+          compilation,
+        }),
+        Deferred.await(failedEntry),
+      );
     }),
   );
 
@@ -736,7 +810,6 @@ const bundleWith = Effect.fnUntraced(function* (
   options?: { readonly plugins?: ReadonlyArray<esbuild.Plugin> },
 ): Effect.fn.Return<Bundled, BundlerError, Path.Path | FileSystem.FileSystem> {
   const path = yield* Path.Path;
-  const fs = yield* FileSystem.FileSystem;
 
   const batch = yield* Effect.serviceOption(Batch);
   if (
@@ -792,6 +865,16 @@ const bundleWith = Effect.fnUntraced(function* (
     }
   }
 
+  return yield* buildEntry(entryPoint, mode, options);
+});
+
+const buildEntry = Effect.fnUntraced(function* (
+  entryPoint: string,
+  mode: "import" | "check",
+  options?: { readonly plugins?: ReadonlyArray<esbuild.Plugin> },
+): Effect.fn.Return<Bundled, BundlerError, Path.Path | FileSystem.FileSystem> {
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
   const buildResultRef = yield* Ref.make<CapturedBuildResult>({
     metafile: undefined,
     warnings: [],

@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 
 // --- Variants ---
 
@@ -82,6 +84,34 @@ export class BundlerError extends Schema.TaggedError<BundlerError>()(
   }
 }
 
+const BatchEntryErrorTypeId = "~@confect/cli/BuildError/BatchEntryError";
+
+/**
+ * Ends a shared build early: `entry` is an entry point the shared build
+ * reported an error in, and `error` is the failure of that entry's own build.
+ * Remapped to a {@link BuildError} for `entry` by the caller that owns the
+ * batch.
+ */
+export class BatchEntryError extends Schema.TaggedError<BatchEntryError>()(
+  "BatchEntryError",
+  {
+    entry: Schema.String,
+    error: BundlerError,
+  },
+) {
+  /**
+   * Marks this value as a batch entry error for runtime guards.
+   */
+  readonly [BatchEntryErrorTypeId] = BatchEntryErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `BatchEntryError`.
+   */
+  static is(u: unknown): u is BatchEntryError {
+    return Predicate.hasProperty(u, BatchEntryErrorTypeId);
+  }
+}
+
 export const fromBundlerError = (
   file: string,
   error: BundlerError,
@@ -90,3 +120,25 @@ export const fromBundlerError = (
   Array.isArray(error.cause.errors)
     ? BundleFailedError.make({ file, errors: error.cause.errors })
     : ImportFailedError.make({ file, cause: error.cause });
+
+/**
+ * Fails with the {@link BuildError} of the entry a shared build ended on.
+ * `files` pairs each entry point with the name its caller reports it under.
+ */
+export const mapBatchEntryError =
+  (files: ReadonlyArray<readonly [entry: string, file: string]>) =>
+  <A, E, R>(effect: Effect.Effect<A, E | BatchEntryError, R>) =>
+    Effect.catchIf(
+      effect,
+      (error): error is BatchEntryError => BatchEntryError.is(error),
+      (error) =>
+        Effect.fail(
+          fromBundlerError(
+            Option.match(
+              Array.findFirst(files, ([entry]) => entry === error.entry),
+              { onNone: () => error.entry, onSome: ([, file]) => file },
+            ),
+            error.error,
+          ),
+        ),
+    );
