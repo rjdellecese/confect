@@ -10,17 +10,22 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import * as String from "effect/String";
 import { CONVEX_AUTH_PROVIDER_NAME } from "../AuthProvider.js";
 import type { ConvexResolvedCredentials } from "../AuthProvider.js";
 
 /**
- * The management resources' access token and what Convex reports about it, both
- * resolved when a resource first needs them and cached after that.
+ * The management resources' access token, the management client that sends it,
+ * and what Convex reports about it. Each is resolved when a resource first
+ * needs it and cached after that, so a stack that manages no project,
+ * deployment, or deploy key never needs a token.
  *
  * - `accessToken` fails with Alchemy's `CredentialsUnavailable` when no token
- *   resolves, or when the token is empty, unreadable, or contains whitespace,
+ *   resolves, or when the token is unreadable, empty, or contains whitespace,
  *   because a header value with a line break would be quoted in the transport's
  *   error.
+ * - `managementClient` is the one management client for that token. A failed
+ *   token resolution is not cached, so the next caller resolves it again.
  * - `tokenDetails` asks Convex which team or project the token belongs to. A
  *   failed request is not cached, so the next caller asks again.
  *
@@ -33,6 +38,10 @@ export class Credentials extends Context.Service<
       Redacted.Redacted<string>,
       CredentialsUnavailable
     >;
+    readonly managementClient: Effect.Effect<
+      ManagementClient.Service,
+      CredentialsUnavailable
+    >;
     readonly tokenDetails: Effect.Effect<
       ManagementApi.PlatformTokenDetailsResponse,
       CredentialsUnavailable | PlatformError.RequestFailure
@@ -40,23 +49,34 @@ export class Credentials extends Context.Service<
   }
 >()("@confect/alchemy/internal/Credentials") {}
 
-const unusableAccessToken = () =>
+const unusableAccessToken = (problem: string) =>
   CredentialsUnavailable.make({
     provider: CONVEX_AUTH_PROVIDER_NAME,
-    message: "The Convex access token is empty or contains whitespace",
+    message: `The Convex access token ${problem}`,
   });
 
 const readUsableAccessToken = (accessToken: Redacted.Redacted<string>) =>
   Result.try({
     try: () => Redacted.value(accessToken),
-    catch: unusableAccessToken,
+    catch: () => unusableAccessToken("can no longer be read"),
   }).pipe(
+    Result.filterOrFail(String.isNonEmpty, () =>
+      unusableAccessToken("is empty"),
+    ),
     Result.filterOrFail(
-      (accessTokenValue) =>
-        accessTokenValue.length > 0 && !/[\s\0]/u.test(accessTokenValue),
-      unusableAccessToken,
+      (accessTokenValue) => !/[\s\0]/u.test(accessTokenValue),
+      () => unusableAccessToken("contains whitespace"),
     ),
     Result.map(() => accessToken),
+  );
+
+/**
+ * Caches the first success of `effect`. A failure is not cached, so the next
+ * caller runs `effect` again.
+ */
+const cacheSuccess = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.cachedWithTTL(effect, (exit: Exit.Exit<A, E>) =>
+    Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
   );
 
 /**
@@ -77,23 +97,20 @@ export const make = Effect.fn(function* (
       resolvedAccessToken.pipe(readUsableAccessToken, Effect.fromResult),
     ),
   );
-  const tokenDetails = yield* accessToken.pipe(
+  const managementClient = yield* accessToken.pipe(
     Effect.flatMap((usableAccessToken) =>
       ManagementClient.make(usableAccessToken),
     ),
-    Effect.flatMap((managementClient) => managementClient.getTokenDetails),
     Effect.provideService(HttpClient.HttpClient, httpClient),
-    Effect.cachedWithTTL(
-      (
-        tokenDetailsExit: Exit.Exit<
-          ManagementApi.PlatformTokenDetailsResponse,
-          CredentialsUnavailable | PlatformError.RequestFailure
-        >,
-      ) =>
-        Exit.isSuccess(tokenDetailsExit) ? Duration.infinity : Duration.zero,
-    ),
+    cacheSuccess,
   );
-  return Credentials.of({ accessToken, tokenDetails });
+  const tokenDetails = yield* managementClient.pipe(
+    Effect.flatMap(
+      (cachedManagementClient) => cachedManagementClient.getTokenDetails,
+    ),
+    cacheSuccess,
+  );
+  return Credentials.of({ accessToken, managementClient, tokenDetails });
 });
 
 /**

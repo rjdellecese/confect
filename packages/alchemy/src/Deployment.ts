@@ -1,9 +1,8 @@
-import { DeploymentReference } from "@confect/platform";
+import { DeploymentReference, ProjectId } from "@confect/platform";
 import type {
   DeploymentName,
   ManagementApi,
   ManagementClient,
-  ProjectId,
 } from "@confect/platform";
 import { Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
@@ -18,6 +17,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import type { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
 import { propsFields } from "./internal/Diff.js";
@@ -195,6 +195,39 @@ export const Deployment = Resource<Deployment>("Convex.Deployment", {
   defaultRemovalPolicy: "retain",
 });
 
+/**
+ * The fields that identify a deployment's data. A deployment never changes
+ * them.
+ *
+ * `@confect/platform` exports the deployment types and regions as types only,
+ * so the two lists repeat Convex's. A list that names a value Convex does not
+ * know fails to typecheck here, and one that lacks a value fails where a
+ * deployment's props or Convex's response become a `DeploymentIdentity`.
+ */
+const DeploymentIdentity = Schema.Struct({
+  projectId: ProjectId.ProjectId,
+  type: Schema.Literals([
+    "dev",
+    "prod",
+    "preview",
+    "custom",
+  ] satisfies ReadonlyArray<ManagementApi.CreateDeploymentType>),
+  region: Schema.optional(
+    Schema.Literals([
+      "aws-us-east-1",
+      "aws-eu-west-1",
+      "aws-ca-central-1",
+      "aws-ap-southeast-2",
+    ] satisfies ReadonlyArray<ManagementApi.RegionName>),
+  ),
+});
+
+type DeploymentIdentity = typeof DeploymentIdentity.Type;
+
+const DeploymentIdentityField = Schema.Literals(
+  Struct.keys(DeploymentIdentity.fields),
+);
+
 const DeploymentIdentityChangedTypeId =
   "~@confect/alchemy/Deployment/DeploymentIdentityChanged";
 
@@ -209,10 +242,10 @@ const DeploymentIdentityChangedTypeId =
 export class DeploymentIdentityChanged extends Schema.TaggedError<DeploymentIdentityChanged>()(
   "DeploymentIdentityChanged",
   {
-    deploymentName: Schema.String,
-    field: Schema.Literals(["projectId", "type", "region"]),
-    current: Schema.String,
-    requested: Schema.String,
+    deploymentName: Schema.NonEmptyString,
+    field: DeploymentIdentityField,
+    current: Schema.NonEmptyString,
+    requested: Schema.NonEmptyString,
   },
 ) {
   /**
@@ -252,7 +285,7 @@ const UnsupportedLocalDeploymentTypeId =
  */
 export class UnsupportedLocalDeployment extends Schema.TaggedError<UnsupportedLocalDeployment>()(
   "UnsupportedLocalDeployment",
-  { deploymentName: Schema.String },
+  { deploymentName: Schema.NonEmptyString },
 ) {
   /**
    * Marks this value as an `UnsupportedLocalDeployment` for runtime guards.
@@ -281,16 +314,6 @@ export class UnsupportedLocalDeployment extends Schema.TaggedError<UnsupportedLo
   }
 }
 
-/**
- * The fields that identify a deployment's data. A deployment never changes
- * them.
- */
-interface DeploymentIdentity {
-  readonly projectId: ProjectId.ProjectId;
-  readonly type: ManagementApi.CreateDeploymentType;
-  readonly region?: ManagementApi.RegionName | undefined;
-}
-
 type DeploymentError =
   | DeploymentIdentityChanged
   | UnsupportedLocalDeployment
@@ -302,7 +325,7 @@ const verifyIdentityUnchanged = (
   currentIdentity: DeploymentIdentity,
 ): Result.Result<void, DeploymentIdentityChanged> => {
   const changedField = Array.findFirst(
-    ["projectId", "type", "region"] as const,
+    DeploymentIdentityField.literals,
     (identityField) =>
       currentIdentity[identityField] !== undefined &&
       requestedIdentity[identityField] !== undefined &&
@@ -382,34 +405,39 @@ export const lookupDeployment = (
     managementClient.getDeployment(savedDeployment.name),
     [],
   ).pipe(
-    Effect.filterOrElse(
-      (deploymentLookup) => deploymentLookup._tag !== "Inaccessible",
-      () =>
-        runLookupRequest(
-          managementClient.listDeployments(savedDeployment.projectId),
-          ["ProjectNotFound"],
-        ).pipe(
-          Effect.map((projectDeploymentsLookup): Lookup<ConvexDeployment> =>
-            Match.valueTags(projectDeploymentsLookup, {
-              Found: ({ value: projectDeployments }) =>
-                Option.match(
-                  Array.findFirst(
-                    projectDeployments,
-                    (convexDeployment) =>
-                      convexDeployment.name === savedDeployment.name,
+    Effect.flatMap((deploymentLookup) =>
+      Match.valueTags(deploymentLookup, {
+        Found: (foundDeployment) =>
+          Effect.succeed<Lookup<ConvexDeployment>>(foundDeployment),
+        Missing: (missingDeployment) =>
+          Effect.succeed<Lookup<ConvexDeployment>>(missingDeployment),
+        Inaccessible: () =>
+          runLookupRequest(
+            managementClient.listDeployments(savedDeployment.projectId),
+            ["ProjectNotFound"],
+          ).pipe(
+            Effect.map((projectDeploymentsLookup): Lookup<ConvexDeployment> =>
+              Match.valueTags(projectDeploymentsLookup, {
+                Found: ({ value: projectDeployments }) =>
+                  Option.match(
+                    Array.findFirst(
+                      projectDeployments,
+                      (convexDeployment) =>
+                        convexDeployment.name === savedDeployment.name,
+                    ),
+                    {
+                      onNone: () => Lookup.Missing(),
+                      onSome: (convexDeployment) =>
+                        Lookup.Found({ value: convexDeployment }),
+                    },
                   ),
-                  {
-                    onNone: () => Lookup.Missing(),
-                    onSome: (convexDeployment) =>
-                      Lookup.Found({ value: convexDeployment }),
-                  },
-                ),
-              Missing: () => Lookup.Missing(),
-              Inaccessible: ({ notFoundError }) =>
-                Lookup.Inaccessible({ notFoundError }),
-            }),
+                Missing: () => Lookup.Missing(),
+                Inaccessible: ({ notFoundError }) =>
+                  Lookup.Inaccessible({ notFoundError }),
+              }),
+            ),
           ),
-        ),
+      }),
     ),
   );
 
@@ -487,12 +515,12 @@ export const DeploymentProvider = () =>
   Provider.effect(
     Deployment,
     Effect.gen(function* () {
-      const { makeManagementClient } = yield* Platform.make;
+      const { resolveManagementClient } = yield* Platform.make;
       const findDeploymentByReference = (
         projectId: ProjectId.ProjectId,
         deploymentReference: DeploymentReference.DeploymentReference,
       ) =>
-        makeManagementClient.pipe(
+        resolveManagementClient.pipe(
           Effect.flatMap((managementClient) =>
             managementClient.getProjectDeployment(projectId, {
               reference: deploymentReference,
@@ -511,7 +539,7 @@ export const DeploymentProvider = () =>
       const observeTrackedDeployment = (
         savedDeploymentAttributes: DeploymentAttributes,
       ) =>
-        makeManagementClient.pipe(
+        resolveManagementClient.pipe(
           Effect.flatMap((managementClient) =>
             lookupDeployment(managementClient, savedDeploymentAttributes),
           ),
@@ -589,7 +617,7 @@ export const DeploymentProvider = () =>
             logicalId,
             newDeploymentProps.reference,
           );
-          const managementClient = yield* makeManagementClient;
+          const managementClient = yield* resolveManagementClient;
           const trackedDeployment =
             savedDeploymentAttributes === undefined
               ? Option.none<ConvexDeployment>()
@@ -642,7 +670,7 @@ export const DeploymentProvider = () =>
               savedDeploymentAttributes,
             ),
           );
-          const managementClient = yield* makeManagementClient;
+          const managementClient = yield* resolveManagementClient;
           yield* runDeletionRequest(
             managementClient.deleteDeployment(trackedDeployment.value.name),
             ["DeploymentNotFound"],

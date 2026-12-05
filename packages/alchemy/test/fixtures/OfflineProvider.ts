@@ -16,6 +16,7 @@ export const services = Layer.mergeAll(
   Offline.make().layer,
   Layer.succeed(Credentials, {
     accessToken: Effect.die("Unexpected access token resolution"),
+    managementClient: Effect.die("Unexpected management client resolution"),
     tokenDetails: Effect.die("Unexpected token details lookup"),
   }),
   Digest.layerWebCrypto,

@@ -1,4 +1,6 @@
 import * as Array from "effect/Array";
+import * as Data from "effect/Data";
+import * as Match from "effect/Match";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
@@ -42,18 +44,24 @@ export type DeploymentTarget = CloudTarget | SelfHostedTarget;
  *
  * @internal
  */
-export type AuthorizedTarget =
-  | {
-      readonly kind: "cloud";
-      readonly name: string;
-      readonly url: string;
-      readonly credential: Redacted.Redacted<string>;
-    }
-  | {
-      readonly kind: "selfHosted";
-      readonly url: string;
-      readonly credential: Redacted.Redacted<string>;
-    };
+export type AuthorizedTarget = Data.TaggedEnum<{
+  Cloud: {
+    readonly name: string;
+    readonly url: string;
+    readonly credential: Redacted.Redacted<string>;
+  };
+  SelfHosted: {
+    readonly url: string;
+    readonly credential: Redacted.Redacted<string>;
+  };
+}>;
+
+/**
+ * Constructors and an exhaustive `$match` for {@link AuthorizedTarget}.
+ *
+ * @internal
+ */
+export const AuthorizedTarget = Data.taggedEnum<AuthorizedTarget>();
 
 /**
  * How a resource uses its credential.
@@ -73,6 +81,7 @@ const convexCloudUrlRegExp = new RegExp(
   `^https://(${hostnameLabelPattern})(?:\\.[a-z]{2}(?:-[a-z]+)+-[0-9]+)?\\.convex\\.cloud/?$`,
   "u",
 );
+
 const envFileUnsafeCharacterRegExp = /[\s#'"`\\\0]/u;
 
 /**
@@ -178,7 +187,10 @@ export const readUsableDeployKey = (deployKey: Redacted.Redacted<string>) =>
 export const readTargetCredential = (authorizedTarget: AuthorizedTarget) =>
   readUsableCredential(
     authorizedTarget.credential,
-    authorizedTarget.kind === "cloud" ? "deployKey" : "adminKey",
+    Match.valueTags(authorizedTarget, {
+      Cloud: () => "deployKey" as const,
+      SelfHosted: () => "adminKey" as const,
+    }),
   );
 
 const verifyDeployKeyTarget = (
@@ -251,11 +263,10 @@ export const authorizeDeploymentTarget = (
           deploymentTarget.selfHostedUrl,
         );
         yield* verifyAdminKey(deploymentTarget.adminKey, deployKeyScope);
-        return {
-          kind: "selfHosted",
+        return AuthorizedTarget.SelfHosted({
           url: selfHostedUrl,
           credential: deploymentTarget.adminKey,
-        } as const;
+        });
       })
     : Result.gen(function* () {
         const convexCloudUrl = yield* normalizeConvexCloudUrl(
@@ -271,10 +282,9 @@ export const authorizeDeploymentTarget = (
           deploymentName,
           deployKeyScope,
         );
-        return {
-          kind: "cloud",
+        return AuthorizedTarget.Cloud({
           name: deploymentName,
           url: convexCloudUrl,
           credential: deploymentTarget.deployKey,
-        } as const;
+        });
       });

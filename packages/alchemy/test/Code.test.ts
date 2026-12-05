@@ -108,7 +108,7 @@ it.live(
       const credential = Redacted.make("value");
       const cloudPush = CodeModule.deployInvocation(
         {
-          kind: "cloud",
+          _tag: "Cloud",
           name: deploymentName,
           url: deployment.url,
           credential,
@@ -150,7 +150,7 @@ it.live(
       expect(statuses).toEqual([0, 1, 1]);
       expect(
         CodeModule.deployInvocation(
-          { kind: "selfHosted", url: selfHostedUrl, credential },
+          { _tag: "SelfHosted", url: selfHostedUrl, credential },
           "deployment.env",
           "https://api.example.com",
         ),

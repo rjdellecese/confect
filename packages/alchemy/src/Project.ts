@@ -1,9 +1,5 @@
-import type {
-  ManagementApi,
-  ProjectId,
-  ProjectSlug,
-  TeamId,
-} from "@confect/platform";
+import { ProjectId, TeamId } from "@confect/platform";
+import type { ManagementApi, ProjectSlug } from "@confect/platform";
 import { OwnedBySomeoneElse, Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
 import type { PropsInput } from "alchemy/Input";
@@ -154,7 +150,7 @@ export class TeamIdRequired extends Schema.TaggedError<TeamIdRequired>()(
      *
      * @category Errors
      */
-    tokenProjectId: Schema.Int,
+    tokenProjectId: ProjectId.ProjectId,
   },
 ) {
   /**
@@ -187,21 +183,16 @@ const AmbiguousProjectTypeId = "~@confect/alchemy/Project/AmbiguousProject";
 
 /**
  * A `Convex.Project` lookup by name that matched more than one project in the
- * team.
- *
- * **Gotchas**
- *
- * Discovery stops at the second match, so `projectIds` holds two matching
- * projects and not necessarily every project with that name.
+ * team. `projectIds` holds every project in the team with that name.
  *
  * @category Errors
  */
 export class AmbiguousProject extends Schema.TaggedError<AmbiguousProject>()(
   "AmbiguousProject",
   {
-    teamId: Schema.Int,
+    teamId: TeamId.TeamId,
     projectName: Schema.String,
-    projectIds: Schema.Array(Schema.Int),
+    projectIds: Schema.Array(ProjectId.ProjectId),
   },
 ) {
   /**
@@ -277,7 +268,7 @@ export const ProjectProvider = () =>
   Provider.effect(
     Project,
     Effect.gen(function* () {
-      const { makeManagementClient, tokenDetails } = yield* Platform.make;
+      const { resolveManagementClient, tokenDetails } = yield* Platform.make;
       const resolveTeamId = (requestedTeamId: TeamId.TeamId | undefined) =>
         requestedTeamId === undefined
           ? tokenDetails.pipe(
@@ -296,7 +287,7 @@ export const ProjectProvider = () =>
         teamId: TeamId.TeamId,
         projectName: string,
       ) {
-        const managementClient = yield* makeManagementClient;
+        const managementClient = yield* resolveManagementClient;
         const matchingProjects = yield* managementClient
           .streamProjects(teamId)
           .pipe(
@@ -305,7 +296,6 @@ export const ProjectProvider = () =>
                 convexProject.teamId === teamId &&
                 convexProject.name === projectName,
             ),
-            Stream.take(2),
             Stream.runCollect,
           );
         if (matchingProjects.length > 1) {
@@ -321,7 +311,7 @@ export const ProjectProvider = () =>
         return Array.head(matchingProjects);
       });
       const lookupTrackedProject = (projectId: ProjectId.ProjectId) =>
-        makeManagementClient.pipe(
+        resolveManagementClient.pipe(
           Effect.flatMap((managementClient) =>
             runLookupRequest(managementClient.getProject(projectId), [
               "ProjectNotFound",
@@ -381,7 +371,7 @@ export const ProjectProvider = () =>
           news: newProjectProps,
           output: savedProjectAttributes,
         }) {
-          const managementClient = yield* makeManagementClient;
+          const managementClient = yield* resolveManagementClient;
           const projectName = yield* makeProjectName(
             logicalId,
             newProjectProps.name,
@@ -434,7 +424,7 @@ export const ProjectProvider = () =>
           if (Option.isNone(trackedProject)) {
             return;
           }
-          const managementClient = yield* makeManagementClient;
+          const managementClient = yield* resolveManagementClient;
           yield* runDeletionRequest(
             managementClient.deleteProject(trackedProject.value.id),
             ["ProjectNotFound"],

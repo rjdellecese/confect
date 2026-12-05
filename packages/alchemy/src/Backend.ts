@@ -11,11 +11,13 @@ import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import * as Struct from "effect/Struct";
 import { Code } from "./Code.js";
 import type { MemoOptions } from "./Code.js";
 import { EnvironmentVariable } from "./EnvironmentVariable.js";
 
 type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
+
 /**
  * Desired state of a `Confect.Backend`: the backend workspace, its `env`, and
  * either an existing Convex cloud `deployment` with its `deployKey` or a
@@ -130,7 +132,7 @@ export class ReservedEnvironmentVariableName extends Schema.TaggedError<Reserved
      *
      * @category Errors
      */
-    variableName: Schema.String,
+    variableName: Schema.NonEmptyString,
   },
 ) {
   /**
@@ -160,69 +162,13 @@ export class ReservedEnvironmentVariableName extends Schema.TaggedError<Reserved
   }
 }
 
-const UnresolvedEnvironmentVariableNamesTypeId =
-  "~@confect/alchemy/Backend/UnresolvedEnvironmentVariableNames";
-
-/**
- * A `Confect.Backend` whose `env` is not a plain object, for example an
- * `Output` or an Effect. The backend declares one resource per name, so resolve
- * the map in the stack first.
- *
- * @category Errors
- */
-export class UnresolvedEnvironmentVariableNames extends Schema.TaggedError<UnresolvedEnvironmentVariableNames>()(
-  "UnresolvedEnvironmentVariableNames",
-  {},
-) {
-  /**
-   * Marks this value as an `UnresolvedEnvironmentVariableNames` for runtime
-   * guards.
-   *
-   * @category Type IDs
-   */
-  readonly [UnresolvedEnvironmentVariableNamesTypeId] =
-    UnresolvedEnvironmentVariableNamesTypeId;
-
-  /**
-   * Returns `true` when the value is an `UnresolvedEnvironmentVariableNames`.
-   *
-   * **When to use**
-   *
-   * Use when the error may come from another copy of `@confect/alchemy` or
-   * another realm, where `instanceof` does not recognize it.
-   *
-   * @category Guards
-   */
-  static is(value: unknown): value is UnresolvedEnvironmentVariableNames {
-    return Predicate.hasProperty(
-      value,
-      UnresolvedEnvironmentVariableNamesTypeId,
-    );
-  }
-
-  override get message() {
-    return `Environment variable names must be known when declaring the backend.`;
-  }
-}
-
 const environmentEntriesFromEnv = (
   backendEnv: BackendProps["env"],
 ): Result.Result<
   ReadonlyArray<readonly [string, Input<string | Redacted.Redacted<string>>]>,
-  ReservedEnvironmentVariableName | UnresolvedEnvironmentVariableNames
+  ReservedEnvironmentVariableName
 > => {
-  if (backendEnv === undefined) {
-    return Result.succeed([]);
-  }
-  if (
-    !Predicate.isObject(backendEnv) ||
-    Array.isArray(backendEnv) ||
-    Effect.isEffect(backendEnv) ||
-    Output.isOutput(backendEnv)
-  ) {
-    return Result.fail(UnresolvedEnvironmentVariableNames.make({}));
-  }
-  const environmentEntries = Rec.toEntries(backendEnv);
+  const environmentEntries = Rec.toEntries(backendEnv ?? {});
   const reservedEntry = Array.findFirst(
     environmentEntries,
     ([variableName]) =>
@@ -254,15 +200,6 @@ const memoWithEnvironment = (
 };
 
 /**
- * The `Convex.Code` props that a backend sets only when the caller set them.
- */
-interface CodeOptions {
-  cwd?: string;
-  timeout?: Duration.Input;
-  memo?: ReturnType<typeof memoWithEnvironment>;
-}
-
-/**
  * Declares a Confect backend on an existing Convex deployment or a self-hosted
  * Convex backend: writes the `env` variables, runs `confect codegen` in `cwd`,
  * then pushes the code with `convex deploy`.
@@ -292,9 +229,8 @@ interface CodeOptions {
  * - An `env` name that contains `__` or `/` fails with
  *   `ReservedEnvironmentVariableName`. Declare a `Convex.EnvironmentVariable`
  *   for that name instead.
- * - The `env` names must be known when the backend is declared. An `env` map that
- *   is itself an `Output` or Effect fails with
- *   `UnresolvedEnvironmentVariableNames`.
+ * - The `env` names must be known when the backend is declared, so `env` takes a
+ *   plain object. Only its values may be an `Output`, Effect, or `Config`.
  *
  * **Example** (Deploying a Confect backend to an existing deployment)
  *
@@ -431,20 +367,14 @@ export const Backend = (logicalId: string, backendProps: BackendProps) =>
               adminKey: backendProps.adminKey,
               prepare,
             };
-      const codeOptions: CodeOptions = {};
-      if (backendProps.cwd !== undefined) {
-        codeOptions.cwd = backendProps.cwd;
-      }
-      if (backendProps.timeout !== undefined) {
-        codeOptions.timeout = backendProps.timeout;
-      }
-      if (backendProps.memo !== undefined && backendProps.memo !== false) {
-        codeOptions.memo = memoWithEnvironment(
-          backendProps.memo,
-          environmentEntries,
-        );
-      }
-      const code = yield* Code("Code", { ...codeProps, ...codeOptions });
+      const code = yield* Code("Code", {
+        ...codeProps,
+        ...Struct.pick(backendProps, ["cwd", "timeout"]),
+        memo:
+          backendProps.memo === undefined || backendProps.memo === false
+            ? false
+            : memoWithEnvironment(backendProps.memo, environmentEntries),
+      });
       return {
         code,
         environment: Rec.fromEntries(environmentVariables),

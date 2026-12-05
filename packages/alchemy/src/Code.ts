@@ -15,6 +15,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { FileSystem } from "effect/FileSystem";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import { Path } from "effect/Path";
@@ -29,7 +30,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
-import type * as Types from "effect/Types";
+import * as Struct from "effect/Struct";
 import type { Providers } from "./Providers.js";
 import * as Platform from "./internal/Platform.js";
 import {
@@ -66,6 +67,7 @@ export interface PrepareCommand {
    */
   readonly args: ReadonlyArray<string>;
 }
+
 /**
  * Inputs that a `Convex.Code` memo hashes to decide whether to skip a push: the
  * backend workspace's files and the values of environment variables that the
@@ -123,6 +125,7 @@ export interface MemoOptions {
     globalThis.Record<string, string | Redacted.Redacted<string>>
   >;
 }
+
 /**
  * Desired state of a `Convex.Code` push: the backend workspace, and either a
  * Convex cloud `deployment` with its `deployKey` or a self-hosted backend's
@@ -210,6 +213,7 @@ export type CodeProps = (
    */
   readonly memo?: MemoOptions | boolean;
 };
+
 /**
  * Observed state of a `Convex.Code` push.
  *
@@ -259,6 +263,7 @@ export interface CodeAttributes {
    */
   readonly inputHash?: string;
 }
+
 /**
  * A code push to one deployment, with {@link CodeProps} as its input and
  * {@link CodeAttributes} as its output.
@@ -272,6 +277,7 @@ export type Code = Resource<
   never,
   Providers
 >;
+
 /**
  * Declares a push of a plain Convex backend: runs the optional `prepare`
  * command, then `convex deploy` from `cwd`.
@@ -460,7 +466,7 @@ export class CommandTimeout extends Schema.TaggedError<CommandTimeout>()(
      *
      * @category Errors
      */
-    timeout: Schema.String,
+    timeout: Schema.NonEmptyString,
     /**
      * The last lines that the command wrote before it was stopped, with the
      * deploy key or admin key redacted, absent when it wrote nothing.
@@ -559,6 +565,7 @@ const PackageManifest = Schema.fromJsonString(
     ]),
   }),
 );
+
 const resolveInstalledCommand = Effect.fn(function* (
   workingDirectory: string,
   requestedCommand: PrepareCommand,
@@ -663,14 +670,12 @@ const withOutputTail = <Fields extends object>(
 const credentialRedactor = (credentialValue: string) => {
   const [, ...secretSegments] = String.split(credentialValue, "|");
   const credentialSecret = Array.join(secretSegments, "|");
-  const redactedCredentials: globalThis.Record<
-    string,
-    Redacted.Redacted<string>
-  > = { credential: Redacted.make(credentialValue) };
-  if (String.isNonEmpty(credentialSecret)) {
-    redactedCredentials.credentialSecret = Redacted.make(credentialSecret);
-  }
-  return makeCommandRedactor(redactedCredentials);
+  const credential = Redacted.make(credentialValue);
+  return makeCommandRedactor(
+    String.isNonEmpty(credentialSecret)
+      ? { credential, credentialSecret: Redacted.make(credentialSecret) }
+      : { credential },
+  );
 };
 
 interface CommandReporting {
@@ -774,9 +779,11 @@ const deploymentEnvFile = (
   authorizedTarget: AuthorizedTarget,
   credentialValue: string,
 ) =>
-  authorizedTarget.kind === "cloud"
-    ? `CONVEX_DEPLOY_KEY=${credentialValue}\n`
-    : `CONVEX_SELF_HOSTED_URL=${authorizedTarget.url}\nCONVEX_SELF_HOSTED_ADMIN_KEY=${credentialValue}\n`;
+  Match.valueTags(authorizedTarget, {
+    Cloud: () => `CONVEX_DEPLOY_KEY=${credentialValue}\n`,
+    SelfHosted: ({ url }) =>
+      `CONVEX_SELF_HOSTED_URL=${url}\nCONVEX_SELF_HOSTED_ADMIN_KEY=${credentialValue}\n`,
+  });
 
 /**
  * Returns the `convex deploy` arguments, and the environment they add, for a
@@ -800,46 +807,50 @@ export const deployInvocation = (
   readonly args: ReadonlyArray<string>;
   readonly env: Readonly<globalThis.Record<string, string>>;
 } =>
-  authorizedTarget.kind === "cloud"
-    ? {
-        args: [
-          "deploy",
-          "--cmd-url-env-var-name",
-          "ALCHEMY_SELECTED_ORIGIN",
-          "--cmd",
-          'node -e "process.exit(process.env.ALCHEMY_SELECTED_ORIGIN===process.env.ALCHEMY_EXPECTED_ORIGIN?0:1)"',
-          "--env-file",
-          envFile,
-        ],
-        env: { ALCHEMY_EXPECTED_ORIGIN: expectedConvexCloudUrl },
-      }
-    : { args: ["deploy", "--env-file", envFile], env: {} };
+  Match.valueTags(authorizedTarget, {
+    Cloud: () => ({
+      args: [
+        "deploy",
+        "--cmd-url-env-var-name",
+        "ALCHEMY_SELECTED_ORIGIN",
+        "--cmd",
+        'node -e "process.exit(process.env.ALCHEMY_SELECTED_ORIGIN===process.env.ALCHEMY_EXPECTED_ORIGIN?0:1)"',
+        "--env-file",
+        envFile,
+      ],
+      env: { ALCHEMY_EXPECTED_ORIGIN: expectedConvexCloudUrl },
+    }),
+    SelfHosted: () => ({ args: ["deploy", "--env-file", envFile], env: {} }),
+  });
 
 const enabledMemo = (memo: CodeProps["memo"]) =>
   memo === undefined || memo === false ? undefined : memo;
 
-const fileMemoOptions = (memoOptions: MemoOptions | true) => {
-  const fileOptions: FileMemoOptions = {};
+/**
+ * The options that Alchemy's `hashDirectory` takes. It declares its glob lists
+ * as mutable arrays, so each list that is present is passed as a copy.
+ */
+const fileMemoOptions = (memoOptions: MemoOptions | true): FileMemoOptions => {
   if (memoOptions === true) {
-    return fileOptions;
+    return {};
   }
-  if (memoOptions.include !== undefined) {
-    fileOptions.include = [...memoOptions.include];
-  }
-  if (memoOptions.exclude !== undefined) {
-    fileOptions.exclude = [...memoOptions.exclude];
-  }
-  if (memoOptions.lockfile !== undefined) {
-    fileOptions.lockfile = memoOptions.lockfile;
-  }
-  return fileOptions;
+  const lockfileOptions: FileMemoOptions = Struct.pick(memoOptions, [
+    "lockfile",
+  ]);
+  const includeOptions: FileMemoOptions =
+    memoOptions.include === undefined
+      ? lockfileOptions
+      : { ...lockfileOptions, include: Array.copy(memoOptions.include) };
+  return memoOptions.exclude === undefined
+    ? includeOptions
+    : { ...includeOptions, exclude: Array.copy(memoOptions.exclude) };
 };
 
 const MemoFingerprint = Schema.fromJsonString(
   Schema.Struct({
     cwd: Schema.String,
     target: Schema.Struct({
-      kind: Schema.Literals(["cloud", "selfHosted"]),
+      _tag: Schema.Literals(["Cloud", "SelfHosted"]),
       name: Schema.NullOr(Schema.String),
       url: Schema.String,
     }),
@@ -895,8 +906,11 @@ const computeInputHash = Effect.fn("Convex.Code.computeInputHash")(function* (
   const fingerprint = yield* Schema.encodeEffect(MemoFingerprint)({
     cwd: codeProps.cwd ?? ".",
     target: {
-      kind: authorizedTarget.kind,
-      name: authorizedTarget.kind === "cloud" ? authorizedTarget.name : null,
+      _tag: authorizedTarget._tag,
+      name: Match.valueTags(authorizedTarget, {
+        Cloud: ({ name }) => name,
+        SelfHosted: () => null,
+      }),
       url: authorizedTarget.url,
     },
     credential: credentialDigest,
@@ -913,6 +927,32 @@ const computeInputHash = Effect.fn("Convex.Code.computeInputHash")(function* (
   });
   return yield* sha256(fingerprint);
 });
+
+/**
+ * The variables of Alchemy's own environment that the commands inherit: the
+ * ones a process needs to find programs, temporary files, a locale, and a
+ * proxy. Every other variable stays out of the commands' environment.
+ */
+const inheritedEnvironmentVariableNames: ReadonlySet<string> = new Set([
+  "PATH",
+  "PATHEXT",
+  "SYSTEMROOT",
+  "WINDIR",
+  "SYSTEMDRIVE",
+  "PROGRAMDATA",
+  "PROGRAMFILES",
+  "PROGRAMFILES(X86)",
+  "COMSPEC",
+  "TMP",
+  "TEMP",
+  "TMPDIR",
+  "LANG",
+  "LC_ALL",
+  "HTTPS_PROXY",
+  "HTTP_PROXY",
+  "NO_PROXY",
+  "NODE_EXTRA_CA_CERTS",
+]);
 
 const updateAction = { action: "update" } as const;
 const noopAction = { action: "noop" } as const;
@@ -972,38 +1012,18 @@ const provider = Effect.gen(function* () {
         .makeTempDirectoryScoped()
         .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
       const envFile = path.join(temporaryDirectory, "deployment.env");
-      const inheritedEnvironment: globalThis.Record<string, string> = {};
-      for (const variableName in processEnv) {
-        const normalizedName = String.toUpperCase(variableName);
-        if (
-          ![
-            "PATH",
-            "PATHEXT",
-            "SYSTEMROOT",
-            "WINDIR",
-            "SYSTEMDRIVE",
-            "PROGRAMDATA",
-            "PROGRAMFILES",
-            "PROGRAMFILES(X86)",
-            "COMSPEC",
-            "TMP",
-            "TEMP",
-            "TMPDIR",
-            "LANG",
-            "LC_ALL",
-            "HTTPS_PROXY",
-            "HTTP_PROXY",
-            "NO_PROXY",
-            "NODE_EXTRA_CA_CERTS",
-          ].includes(normalizedName)
-        ) {
-          continue;
-        }
-        const variableValue = processEnv[variableName];
-        if (variableValue !== undefined) {
-          inheritedEnvironment[normalizedName] = variableValue;
-        }
-      }
+      const inheritedEnvironment = Rec.fromEntries(
+        Array.flatMap(
+          Rec.toEntries(processEnv),
+          ([variableName, variableValue]) => {
+            const normalizedName = String.toUpperCase(variableName);
+            return variableValue !== undefined &&
+              inheritedEnvironmentVariableNames.has(normalizedName)
+              ? [[normalizedName, variableValue] as const]
+              : [];
+          },
+        ),
+      );
       const isolatedEnv = {
         ...inheritedEnvironment,
         PATH:
@@ -1071,18 +1091,18 @@ const provider = Effect.gen(function* () {
                   .pipe(Effect.as(undefined)),
               ),
             );
-      const pushedAttributes: Types.Mutable<CodeAttributes> = {
+      const pushedUrls = {
         url: authorizedTarget.url,
         convexCloudUrl: canonicalUrls.convexCloudUrl,
         convexSiteUrl: canonicalUrls.convexSiteUrl,
       };
-      if (authorizedTarget.kind === "cloud") {
-        pushedAttributes.name = authorizedTarget.name;
-      }
-      if (inputHash !== undefined) {
-        pushedAttributes.inputHash = inputHash;
-      }
-      return pushedAttributes;
+      const pushedTarget: CodeAttributes = Match.valueTags(authorizedTarget, {
+        Cloud: ({ name }) => ({ ...pushedUrls, name }),
+        SelfHosted: () => pushedUrls,
+      });
+      return inputHash === undefined
+        ? pushedTarget
+        : { ...pushedTarget, inputHash };
     }, Effect.scoped),
     delete: () => Effect.void,
   } satisfies ProviderServiceInput<

@@ -119,13 +119,6 @@ it.effect(
           variableName: "__proto__",
         },
       });
-      yield* RuntimeMarker.verify({
-        original: BackendModule.UnresolvedEnvironmentVariableNames,
-        copy: copy.UnresolvedEnvironmentVariableNames,
-        typeId: "~@confect/alchemy/Backend/UnresolvedEnvironmentVariableNames",
-        fields: {},
-        wire: { _tag: "UnresolvedEnvironmentVariableNames" },
-      });
     }),
 );
 
@@ -146,50 +139,39 @@ const declaring = <A, E>(declaration: Effect.Effect<A, E, Providers>) =>
     }),
   );
 
-it.effect(
-  "refuses env names that contain __ or / and an env map that Alchemy would resolve later",
-  () =>
-    Effect.gen(function* () {
-      const backendProps = {
-        deployment: {
-          name: "happy-animal-123",
-          url: "https://happy-animal-123.convex.cloud",
-        },
-        deployKey: Redacted.make("prod:happy-animal-123|key"),
-      };
-      for (const variableName of [
-        "__proto__",
-        "__redacted__",
-        "__date__",
-        "__bytes__",
-        "_A__B",
-        "A/B",
-      ]) {
-        const refused = yield* declaring(
-          BackendModule.Backend("Notes", {
-            ...backendProps,
-            env: { READY: "next", [variableName]: "value" },
-          }),
-        );
-        expect(refused).toMatchObject({
-          _tag: "ReservedEnvironmentVariableName",
-          variableName,
-        });
-      }
-      const unresolved = yield* declaring(
+it.effect("refuses env names that contain __ or /", () =>
+  Effect.gen(function* () {
+    const backendProps = {
+      deployment: {
+        name: "happy-animal-123",
+        url: "https://happy-animal-123.convex.cloud",
+      },
+      deployKey: Redacted.make("prod:happy-animal-123|key"),
+    };
+    for (const variableName of [
+      "__proto__",
+      "__redacted__",
+      "__date__",
+      "__bytes__",
+      "_A__B",
+      "A/B",
+    ]) {
+      const refused = yield* declaring(
         BackendModule.Backend("Notes", {
           ...backendProps,
-          env: Output.fromEffect(Effect.succeed({ READY: "value" })) as never,
+          env: { READY: "next", [variableName]: "value" },
         }),
       );
-      expect(
-        BackendModule.UnresolvedEnvironmentVariableNames.is(unresolved),
-      ).toBe(true);
-    }),
+      expect(refused).toMatchObject({
+        _tag: "ReservedEnvironmentVariableName",
+        variableName,
+      });
+    }
+  }),
 );
 
 it.effect(
-  "refuses a reserved env name or an unresolved env map before evaluating any value or calling Convex",
+  "refuses a reserved env name before evaluating any value or calling Convex",
   () =>
     Effect.gen(function* () {
       let evaluated = 0;
@@ -214,22 +196,6 @@ it.effect(
       expect(reserved).toContain("ReservedEnvironmentVariableName");
       expect(reserved).toContain("SERVICE__TOKEN");
       expect(reserved).not.toContain(secret);
-      const unresolved = yield* renderStackFailure(
-        fixture.plan(
-          Confect.Backend("Notes", {
-            selfHostedUrl: "http://127.0.0.1:3210",
-            adminKey: Redacted.make(rawKey),
-            cwd: import.meta.dirname,
-            env: Output.fromEffect(
-              Effect.sync(() => {
-                evaluated++;
-                return { READY: "private" };
-              }),
-            ) as never,
-          }),
-        ),
-      );
-      expect(unresolved).toContain("UnresolvedEnvironmentVariableNames");
       expect(evaluated).toBe(0);
       expect(offline.requests).toEqual([]);
     }),

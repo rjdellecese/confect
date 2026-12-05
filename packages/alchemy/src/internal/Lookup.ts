@@ -1,6 +1,7 @@
 import type { PlatformError } from "@confect/platform";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 
 /**
  * What Convex said about a resource the stack asked for.
@@ -43,9 +44,11 @@ export const runDeletionRequest = (
 ) =>
   runLookupRequest(deletionRequest, deletionConfirmingCodes).pipe(
     Effect.flatMap((requestLookup) =>
-      requestLookup._tag === "Inaccessible"
-        ? Effect.fail(requestLookup.notFoundError)
-        : Effect.void,
+      Match.valueTags(requestLookup, {
+        Found: () => Effect.void,
+        Missing: () => Effect.void,
+        Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
+      }),
     ),
   );
 

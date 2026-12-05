@@ -28,14 +28,21 @@ it.effect(
         original: ProjectModule.TeamIdRequired,
         copy: copy.TeamIdRequired,
         typeId: "~@confect/alchemy/Project/TeamIdRequired",
-        fields: { tokenProjectId: 1 },
+        fields: { tokenProjectId: ProjectId.ProjectId.make(1) },
         wire: { _tag: "TeamIdRequired", tokenProjectId: 1 },
       });
       yield* RuntimeMarker.verify({
         original: ProjectModule.AmbiguousProject,
         copy: copy.AmbiguousProject,
         typeId: "~@confect/alchemy/Project/AmbiguousProject",
-        fields: { teamId: 2, projectName: "notes", projectIds: [1, 4] },
+        fields: {
+          teamId: TeamId.TeamId.make(2),
+          projectName: "notes",
+          projectIds: [
+            ProjectId.ProjectId.make(1),
+            ProjectId.ProjectId.make(4),
+          ],
+        },
         wire: {
           _tag: "AmbiguousProject",
           teamId: 2,

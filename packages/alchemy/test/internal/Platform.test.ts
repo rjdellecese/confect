@@ -28,10 +28,10 @@ const deploymentUrl = "https://happy-otter-123.convex.cloud";
 const adminKey = Redacted.make("convex-self-hosted|admin-test-only-secret");
 
 const cloudTarget = (url: string, credential = deployKey) =>
-  ({ kind: "cloud", name: "happy-otter-123", url, credential }) as const;
+  ({ _tag: "Cloud", name: "happy-otter-123", url, credential }) as const;
 
 const selfHostedTarget = (url: string, credential = adminKey) =>
-  ({ kind: "selfHosted", url, credential }) as const;
+  ({ _tag: "SelfHosted", url, credential }) as const;
 
 const noCredentials = Effect.fail(
   CredentialsUnavailable.make({
@@ -95,7 +95,7 @@ const render = (value: unknown) =>
   );
 
 it.effect(
-  "resolves the access token when a management operation runs and sends it as a bearer token",
+  "resolves the access token and builds the management client once, when a management operation first runs, and sends the token as a bearer token",
   () =>
     Effect.gen(function* () {
       const resolutions: Array<string> = [];
@@ -106,12 +106,16 @@ it.effect(
         }),
       );
       expect(resolutions).toEqual([]);
-      const read = yield* platform.makeManagementClient.pipe(
+      const read = yield* platform.resolveManagementClient.pipe(
         Effect.flatMap((client) =>
           client.getProject(ProjectId.ProjectId.make(42)),
         ),
       );
       expect(read).toEqual(project);
+      expect(resolutions).toEqual(["resolved"]);
+      const firstManagementClient = yield* platform.resolveManagementClient;
+      const secondManagementClient = yield* platform.resolveManagementClient;
+      expect(secondManagementClient).toBe(firstManagementClient);
       expect(resolutions).toEqual(["resolved"]);
       expect(
         Array.map(requests, (request) => [
@@ -129,7 +133,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { platform, requests } = yield* connect(noCredentials);
-      const error = yield* Effect.flip(platform.makeManagementClient);
+      const error = yield* Effect.flip(platform.resolveManagementClient);
       expect(error).toMatchObject({
         _tag: "CredentialsUnavailable",
         message: "No Convex credentials are configured",
@@ -144,24 +148,46 @@ Redacted.wipeUnsafe(wipedAccessToken);
 it.effect.each<{
   readonly name: string;
   readonly accessToken: Redacted.Redacted<string>;
+  readonly message: string;
 }>([
-  { name: "an empty", accessToken: Redacted.make("") },
-  { name: "a blank", accessToken: Redacted.make("   ") },
-  { name: "a spaced", accessToken: Redacted.make("test-only secret") },
-  { name: "a multiline", accessToken: Redacted.make("test-only\nsecret") },
-  { name: "a wiped", accessToken: wipedAccessToken },
+  {
+    name: "an empty",
+    accessToken: Redacted.make(""),
+    message: "The Convex access token is empty",
+  },
+  {
+    name: "a blank",
+    accessToken: Redacted.make("   "),
+    message: "The Convex access token contains whitespace",
+  },
+  {
+    name: "a spaced",
+    accessToken: Redacted.make("test-only secret"),
+    message: "The Convex access token contains whitespace",
+  },
+  {
+    name: "a multiline",
+    accessToken: Redacted.make("test-only\nsecret"),
+    message: "The Convex access token contains whitespace",
+  },
+  {
+    name: "a wiped",
+    accessToken: wipedAccessToken,
+    message: "The Convex access token can no longer be read",
+  },
 ])(
-  "fails a management operation with $name access token before sending it, omitting the value",
-  ({ accessToken }) =>
+  "fails a management operation with $name access token before sending it, naming the problem and omitting the value",
+  ({ accessToken, message }) =>
     Effect.gen(function* () {
       const { platform, requests } = yield* accessToken.pipe(
         credentialsWith,
         connect,
       );
-      const error = yield* Effect.flip(platform.makeManagementClient);
+      const error = yield* Effect.flip(platform.resolveManagementClient);
       expect(error).toMatchObject({
         _tag: "CredentialsUnavailable",
         provider: "Convex",
+        message,
       });
       const shown = yield* render(error);
       expect(shown).not.toContain("secret");
@@ -174,41 +200,41 @@ it.effect.each([
     target: "an ap-southeast-2 deployment",
     origin: "https://happy-otter-123.ap-southeast-2.convex.cloud",
     key: deployKey,
-    kind: "cloud",
+    _tag: "Cloud",
   },
   {
     target: "a ca-central-1 deployment",
     origin: "https://happy-otter-123.ca-central-1.convex.cloud",
     key: deployKey,
-    kind: "cloud",
+    _tag: "Cloud",
   },
   {
     target: "an opaque deploy key",
     origin: deploymentUrl,
     key: Redacted.make("opaque-test-only-key"),
-    kind: "cloud",
+    _tag: "Cloud",
   },
   {
     target: "a self-hosted backend",
     origin: "http://127.0.0.1:3210",
     key: adminKey,
-    kind: "selfHosted",
+    _tag: "SelfHosted",
   },
   {
     target: "a self-hosted backend behind a path",
     origin: "https://convex.example.com/backend",
     key: adminKey,
-    kind: "selfHosted",
+    _tag: "SelfHosted",
   },
 ] as const)(
   "reaches the deployment at its own origin without an access token: $target",
-  ({ origin, key: presentedDeployKey, kind }) =>
+  ({ origin, key: presentedDeployKey, _tag: targetTag }) =>
     Effect.gen(function* () {
       const { platform, requests } = yield* connect(noCredentials, () =>
         Response.json({ environmentVariables: {} }),
       );
       const client = yield* platform.makeDeploymentClient(
-        kind === "cloud"
+        targetTag === "Cloud"
           ? cloudTarget(`${origin}/`, presentedDeployKey)
           : selfHostedTarget(`${origin}/`, presentedDeployKey),
       );
@@ -341,7 +367,7 @@ it.effect(
             ),
           ).pipe(Layer.provide(layer)),
       );
-      yield* platform.makeManagementClient.pipe(
+      yield* platform.resolveManagementClient.pipe(
         Effect.flatMap((client) =>
           client.getProject(ProjectId.ProjectId.make(42)),
         ),

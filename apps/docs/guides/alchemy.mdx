@@ -193,7 +193,7 @@ Effect.gen(function* () {
 
 An empty `env` map and an omitted `env` option both declare no variables.
 
-The backend uses each name as a resource ID, which Alchemy's state stores can't keep when the name contains `__` or `/`. Such a name fails with `ReservedEnvironmentVariableName` before anything is sent to Convex. The names must also be known when you declare the backend, so an `env` map that is itself an `Output` fails with `UnresolvedEnvironmentVariableNames`.
+The backend uses each name as a resource ID, which Alchemy's state stores can't keep when the name contains `__` or `/`. Such a name fails with `ReservedEnvironmentVariableName` before anything is sent to Convex. The names must also be known when you declare the backend, so `env` takes a plain object: only its values may be an `Output`.
 
 For one of those names, or for a plain Convex application, declare a `Convex.EnvironmentVariable` directly. It behaves the same way: it writes when its value changes, needs only `deployment:env:write`, and unsets the variable when removed unless you apply `RemovalPolicy.retain()`. Changing its `name` or `deployment`, or switching between a cloud deployment and a self-hosted backend, replaces it: the stack writes the new variable, then the previous one follows the same removal policy. Changing only `selfHostedUrl` writes the value to the new URL without replacing the variable, because two URLs can reach the same backend:
 

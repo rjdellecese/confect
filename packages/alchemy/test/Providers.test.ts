@@ -36,9 +36,6 @@ it.effect(
       expect(Backend.ReservedEnvironmentVariableName).toBe(
         Confect.ReservedEnvironmentVariableName,
       );
-      expect(Backend.UnresolvedEnvironmentVariableNames).toBe(
-        Confect.UnresolvedEnvironmentVariableNames,
-      );
       expect(Providers.Providers.key).toBe("@confect/alchemy/Providers");
       for (const [moduleProvider, convexNamespaceProvider] of [
         [Project.ProjectProvider, Convex.ProjectProvider],
@@ -59,6 +56,7 @@ it.effect(
           Layer.provide(
             Layer.succeed(Credentials, {
               accessToken: Effect.die("No credentials in test"),
+              managementClient: Effect.die("No credentials in test"),
               tokenDetails: Effect.die("No credentials in test"),
             }),
           ),

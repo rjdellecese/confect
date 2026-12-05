@@ -1,6 +1,5 @@
-import { DeploymentName } from "@confect/platform";
+import { AccessTokenId, DeploymentName } from "@confect/platform";
 import type {
-  AccessTokenId,
   ManagementApi,
   ManagementClient,
   ProjectId,
@@ -21,7 +20,6 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import type { Mutable } from "effect/Types";
 import { lookupDeployment } from "./Deployment.js";
 import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
@@ -193,9 +191,9 @@ const DeployKeyRecoveryRequiredTypeId =
 export class DeployKeyRecoveryRequired extends Schema.TaggedError<DeployKeyRecoveryRequired>()(
   "DeployKeyRecoveryRequired",
   {
-    deploymentName: Schema.String,
+    deploymentName: Schema.NonEmptyString,
     keyName: Schema.String,
-    keyIds: Schema.Array(Schema.Int),
+    keyIds: Schema.Array(AccessTokenId.AccessTokenId),
     reason: Schema.Literals([
       "missing saved secret",
       "unverifiable issuance metadata",
@@ -249,7 +247,7 @@ const EmptyAllowedActionsTypeId =
  */
 export class EmptyAllowedActions extends Schema.TaggedError<EmptyAllowedActions>()(
   "EmptyAllowedActions",
-  { deploymentName: Schema.String },
+  { deploymentName: Schema.NonEmptyString },
 ) {
   /**
    * Marks this value as an `EmptyAllowedActions` for runtime guards.
@@ -290,7 +288,7 @@ const recoveryRequired = (
   reason: DeployKeyRecoveryRequired["reason"],
   deploymentName: string,
   keyName: string,
-  keyIds: ReadonlyArray<number>,
+  keyIds: ReadonlyArray<AccessTokenId.AccessTokenId>,
 ) =>
   DeployKeyRecoveryRequired.make({ reason, deploymentName, keyName, keyIds });
 
@@ -311,9 +309,10 @@ const readSavedDeployKey = (savedKeyAttributes: DeployKeyAttributes) =>
  *
  * @internal
  */
-export const validateDeployKeyTarget = (
-  deployKeyProps: DeployKeyProps,
-): Result.Result<
+export const validateDeployKeyTarget = (deployKeyProps: {
+  readonly deployment: DeployKeyProps["deployment"];
+  readonly allowedActions?: DeployKeyProps["allowedActions"] | undefined;
+}): Result.Result<
   DeploymentName.DeploymentName,
   InvalidTarget | EmptyAllowedActions
 > => {
@@ -385,9 +384,9 @@ export const DeployKeyProvider = () =>
   Provider.effect(
     DeployKey,
     Effect.gen(function* () {
-      const { makeManagementClient } = yield* Platform.make;
+      const { resolveManagementClient } = yield* Platform.make;
       const observeDeploymentKeys = (savedKeyAttributes: DeployKeyAttributes) =>
-        makeManagementClient.pipe(
+        resolveManagementClient.pipe(
           Effect.flatMap((managementClient) =>
             runLookupRequest(
               managementClient.listDeployKeys(
@@ -395,22 +394,33 @@ export const DeployKeyProvider = () =>
               ),
               [],
             ).pipe(
-              Effect.filterOrElse(
-                (keyListLookup) => keyListLookup._tag !== "Inaccessible",
-                (keyListLookup) =>
-                  lookupDeployment(managementClient, {
-                    name: savedKeyAttributes.deploymentName,
-                    projectId: savedKeyAttributes.projectId,
-                  }).pipe(
-                    Effect.map(
-                      (
-                        deploymentLookup,
-                      ): Lookup<ReadonlyArray<DeployKeyMetadata>> =>
-                        deploymentLookup._tag === "Missing"
-                          ? Lookup.Missing()
-                          : keyListLookup,
+              Effect.flatMap((keyListLookup) =>
+                Match.valueTags(keyListLookup, {
+                  Found: (foundKeyList) =>
+                    Effect.succeed<Lookup<ReadonlyArray<DeployKeyMetadata>>>(
+                      foundKeyList,
                     ),
-                  ),
+                  Missing: (missingKeyList) =>
+                    Effect.succeed<Lookup<ReadonlyArray<DeployKeyMetadata>>>(
+                      missingKeyList,
+                    ),
+                  Inaccessible: (inaccessibleKeyList) =>
+                    lookupDeployment(managementClient, {
+                      name: savedKeyAttributes.deploymentName,
+                      projectId: savedKeyAttributes.projectId,
+                    }).pipe(
+                      Effect.map(
+                        (
+                          deploymentLookup,
+                        ): Lookup<ReadonlyArray<DeployKeyMetadata>> =>
+                          Match.valueTags(deploymentLookup, {
+                            Found: () => inaccessibleKeyList,
+                            Missing: () => Lookup.Missing(),
+                            Inaccessible: () => inaccessibleKeyList,
+                          }),
+                      ),
+                    ),
+                }),
               ),
             ),
           ),
@@ -462,34 +472,30 @@ export const DeployKeyProvider = () =>
           ) {
             return { action: "replace" } as const;
           }
-          const requestedKey: Mutable<DeployKeyProps> = {
-            deployment: { name: requestedDeployment.name },
-          };
-          if (requestedFields.name !== undefined) {
-            requestedKey.name = requestedFields.name;
-          }
-          if (requestedFields.allowedActions !== undefined) {
-            requestedKey.allowedActions = requestedFields.allowedActions;
-          }
-          yield* Effect.fromResult(validateDeployKeyTarget(requestedKey));
+          yield* Effect.fromResult(
+            validateDeployKeyTarget({
+              deployment: { name: requestedDeployment.name },
+              allowedActions: requestedFields.allowedActions,
+            }),
+          );
           if (savedDeployKeyAttributes === undefined) {
             return;
           }
           if (
-            requestedKey.deployment.name !==
+            requestedDeployment.name !==
               savedDeployKeyAttributes.deploymentName ||
-            requestedKey.name !== oldDeployKeyProps.name ||
+            requestedFields.name !== oldDeployKeyProps.name ||
             !haveSameRequestedActions(
-              requestedKey.allowedActions,
+              requestedFields.allowedActions,
               oldDeployKeyProps.allowedActions,
             )
           ) {
             return {
               action: "replace",
               deleteFirst:
-                requestedKey.name !== undefined &&
-                requestedKey.name === oldDeployKeyProps.name &&
-                requestedKey.deployment.name ===
+                requestedFields.name !== undefined &&
+                requestedFields.name === oldDeployKeyProps.name &&
+                requestedDeployment.name ===
                   savedDeployKeyAttributes.deploymentName,
             } as const;
           }
@@ -520,7 +526,7 @@ export const DeployKeyProvider = () =>
             oldDeployKeyProps.deployment.name,
           );
           const keyName = yield* makeKeyName(logicalId, oldDeployKeyProps.name);
-          const managementClient = yield* makeManagementClient;
+          const managementClient = yield* resolveManagementClient;
           const deploymentKeys = yield* managementClient
             .listDeployKeys(deploymentName)
             .pipe(Effect.catchTag("NotFound", () => Effect.succeed([])));
@@ -552,7 +558,7 @@ export const DeployKeyProvider = () =>
           const deploymentName = yield* Effect.fromResult(
             validateDeployKeyTarget(newDeployKeyProps),
           );
-          const managementClient = yield* makeManagementClient;
+          const managementClient = yield* resolveManagementClient;
           if (
             savedDeployKeyAttributes !== undefined &&
             savedDeployKeyAttributes.deploymentName === deploymentName
@@ -643,7 +649,7 @@ export const DeployKeyProvider = () =>
           yield* Effect.fromResult(
             readSavedDeployKey(savedDeployKeyAttributes),
           );
-          const managementClient = yield* makeManagementClient;
+          const managementClient = yield* resolveManagementClient;
           yield* managementClient
             .deleteDeployKey(savedDeployKeyAttributes.deploymentName, {
               id: savedDeployKeyAttributes.deployKey,

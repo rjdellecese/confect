@@ -217,7 +217,7 @@ it.effect(
         fields: {
           deploymentName: "happy-otter-123",
           keyName: "ci",
-          keyIds: [7],
+          keyIds: [AccessTokenId.AccessTokenId.make(7)],
           reason: "missing saved secret",
         },
         wire: {
