@@ -2,6 +2,7 @@ import * as Namespace from "alchemy/Namespace";
 import * as Output from "alchemy/Output";
 import * as Array from "effect/Array";
 import type * as Config from "effect/Config";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -11,6 +12,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import { Code } from "./Code.js";
+import type { MemoOptions } from "./Code.js";
 import { EnvironmentVariable } from "./EnvironmentVariable.js";
 
 type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
@@ -66,7 +68,8 @@ export type BackendProps = (
 ) & {
   /**
    * The backend workspace directory, where `@confect/cli` and `convex` are
-   * installed.
+   * installed. A relative path resolves against the directory that the deploy
+   * started in.
    *
    * @category Models
    *
@@ -83,6 +86,30 @@ export type BackendProps = (
   readonly env?: Readonly<
     Record<string, Input<string | Redacted.Redacted<string>>>
   >;
+  /**
+   * The longest that `confect codegen`, and then `convex deploy`, may each run.
+   * A number counts milliseconds; a string such as `"20 minutes"` or a
+   * `Duration` also works. When a command runs longer, its whole process group
+   * is stopped and the push fails with `Convex.CommandTimeout`. Without it, a
+   * command may run indefinitely.
+   *
+   * @category Models
+   */
+  readonly timeout?: Duration.Input;
+  /**
+   * Skips codegen and the push when the hash of their inputs matches the last
+   * push's. `true` hashes every file under `cwd` that `.gitignore` keeps,
+   * including the `confect` and `convex` directories, plus the nearest
+   * lockfile. With `memo.include`, list every file that codegen or the push
+   * reads; see `Convex.MemoOptions`. The backend adds each `env` value to
+   * `memo.environment`, but a backend with `env` still pushes on every deploy,
+   * because the push waits for the variable writes.
+   *
+   * @category Models
+   *
+   * @default false
+   */
+  readonly memo?: MemoOptions | boolean;
 };
 
 const ReservedEnvironmentVariableNameTypeId =
@@ -211,6 +238,31 @@ const environmentEntriesFromEnv = (
     : Result.succeed(environmentEntries);
 };
 
+const memoWithEnvironment = (
+  memo: MemoOptions | true,
+  environmentEntries: ReadonlyArray<
+    readonly [string, Input<string | Redacted.Redacted<string>>]
+  >,
+) => {
+  const memoOptions = memo === true ? {} : memo;
+  return {
+    ...memoOptions,
+    environment: {
+      ...memoOptions.environment,
+      ...Rec.fromEntries(environmentEntries),
+    },
+  };
+};
+
+/**
+ * The `Convex.Code` props that a backend sets only when the caller set them.
+ */
+interface CodeOptions {
+  cwd?: string;
+  timeout?: Duration.Input;
+  memo?: ReturnType<typeof memoWithEnvironment>;
+}
+
 /**
  * Declares a Confect backend on an existing Convex deployment or a self-hosted
  * Convex backend: writes the `env` variables, runs `confect codegen` in `cwd`,
@@ -227,8 +279,10 @@ const environmentEntriesFromEnv = (
  *
  * **Gotchas**
  *
- * - The code is pushed, and every `env` value is written, on every `alchemy
- *   deploy`, even when the properties are unchanged.
+ * - Every `env` value is written on every `alchemy deploy`. Without `memo`, the
+ *   code is pushed on every deploy too, even when nothing changed.
+ * - With `env`, `memo` skips nothing: the push waits for the variable writes,
+ *   which run on every deploy, so the push runs too.
  * - Removing the backend, or a name from `env`, leaves the deployed functions,
  *   data, and variable values in Convex. With `RemovalPolicy.destroy()` on the
  *   backend, removing a name unsets that variable.
@@ -376,12 +430,20 @@ export const Backend = (logicalId: string, backendProps: BackendProps) =>
               adminKey: backendProps.adminKey,
               prepare,
             };
-      const code = yield* Code(
-        "Code",
-        backendProps.cwd === undefined
-          ? codeProps
-          : { ...codeProps, cwd: backendProps.cwd },
-      );
+      const codeOptions: CodeOptions = {};
+      if (backendProps.cwd !== undefined) {
+        codeOptions.cwd = backendProps.cwd;
+      }
+      if (backendProps.timeout !== undefined) {
+        codeOptions.timeout = backendProps.timeout;
+      }
+      if (backendProps.memo !== undefined && backendProps.memo !== false) {
+        codeOptions.memo = memoWithEnvironment(
+          backendProps.memo,
+          environmentEntries,
+        );
+      }
+      const code = yield* Code("Code", { ...codeProps, ...codeOptions });
       return {
         code,
         environment: Rec.fromEntries(environmentVariables),

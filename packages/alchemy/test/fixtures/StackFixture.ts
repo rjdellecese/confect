@@ -4,6 +4,7 @@ import { Convex } from "@confect/alchemy";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { apply } from "alchemy/Apply";
+import { onEvent } from "alchemy/Events";
 import { provideFreshArtifactStore } from "alchemy/Artifacts";
 import * as Drift from "alchemy/Drift";
 import * as Plan from "alchemy/Plan";
@@ -22,12 +23,42 @@ import type { StandardCommand } from "effect/process/ChildProcess";
 import {
   ChildProcessSpawner,
   ExitCode,
+  makeHandle,
+  ProcessId,
 } from "effect/process/ChildProcessSpawner";
+import type { ChildProcessHandle } from "effect/process/ChildProcessSpawner";
+import * as Fiber from "effect/Fiber";
+import type * as Scope from "effect/Scope";
+import * as Sink from "effect/Sink";
+import * as Stream from "effect/Stream";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Digest from "effect/crypto/Digest";
 import type { PlatformError } from "effect/PlatformError";
 
 import { httpClient, serve } from "./Fetch.js";
+
+/**
+ * A child process that writes nothing and exits with the status that `exitCode`
+ * produces, which runs until the process's scope closes.
+ */
+const silentProcess = (exitCode: Effect.Effect<number, PlatformError>) =>
+  Effect.gen(function* () {
+    const exitFiber = yield* Effect.forkScoped(exitCode);
+    const exited = Fiber.join(exitFiber).pipe(Effect.map(ExitCode));
+    return makeHandle({
+      pid: ProcessId(0),
+      exitCode: exited,
+      isRunning: Effect.succeed(true),
+      kill: () => Fiber.interrupt(exitFiber),
+      stdin: Sink.drain,
+      stdout: Stream.empty,
+      stderr: Stream.empty,
+      all: Stream.empty,
+      getInputFd: () => Sink.drain,
+      getOutputFd: () => Stream.empty,
+      unref: Effect.succeed(Effect.void),
+    });
+  });
 
 export const stackFixture = (
   options: {
@@ -36,6 +67,9 @@ export const stackFixture = (
     readonly run?: (
       command: StandardCommand,
     ) => Effect.Effect<number, PlatformError>;
+    readonly spawn?: (
+      command: StandardCommand,
+    ) => Effect.Effect<ChildProcessHandle, PlatformError, Scope.Scope>;
     readonly config?: Readonly<Record<string, string>>;
     readonly state?: Layer.Layer<State, never, StackServices>;
     readonly fileSystem?: Layer.Layer<FileSystem>;
@@ -60,11 +94,17 @@ export const stackFixture = (
           )
         : serve(options.fetch)),
     Layer.mock(ChildProcessSpawner)({
-      exitCode: (command) => {
-        if (command._tag !== "StandardCommand" || options.run === undefined) {
+      spawn: (command) => {
+        if (command._tag !== "StandardCommand") {
           return Effect.die("Unexpected child process in test");
         }
-        return options.run(command).pipe(Effect.map(ExitCode));
+        if (options.spawn !== undefined) {
+          return options.spawn(command);
+        }
+        if (options.run !== undefined) {
+          return silentProcess(options.run(command));
+        }
+        return Effect.die("Unexpected child process in test");
       },
     }),
   );
@@ -133,3 +173,20 @@ export const renderStackFailure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         : Effect.die("Expected a failing stack"),
     ),
   );
+
+/**
+ * Runs `effect`, recording the output lines that resources note while it
+ * applies them.
+ */
+export const recordOutputNotes =
+  (notes: Array<string>) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      onEvent((event) =>
+        event.type === "apply.resource.note" && event.kind === "output"
+          ? Effect.sync(() => {
+              notes.push(event.message);
+            })
+          : Effect.void,
+      ),
+    );

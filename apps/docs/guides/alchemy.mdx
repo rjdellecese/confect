@@ -72,7 +72,7 @@ Run the stack from the directory containing `alchemy.run.ts`:
 pnpm alchemy deploy
 ```
 
-`Confect.Backend` runs `confect codegen`, then `convex deploy`. A codegen failure prevents the push. The deploy key selects the target explicitly, independently of the backend directory's environment files.
+`Confect.Backend` runs `confect codegen`, then `convex deploy`, in `cwd`. A relative `cwd` resolves against the directory where the deploy started. A codegen failure prevents the push. The deploy key selects the target explicitly, independently of the backend directory's environment files. Each line that the commands write appears in the deploy's progress, with the deploy key redacted.
 
 <Warning>
   You can load deploy keys and environment values from a CI secret store or an
@@ -226,9 +226,75 @@ const prepare = {
 
 To set a variable before a `Convex.Code` push, pass the variable's `url` output as the code's `deployment.url` or `selfHostedUrl`. Declaring resources in source order alone does not establish a dependency. `Confect.Backend` handles this ordering for its `env` option.
 
+## Limit how long a command runs
+
+Pass `timeout` to `Convex.Code` or `Confect.Backend` to bound each command they run: the `prepare` command or `confect codegen`, then `convex deploy`. It takes a number of milliseconds, a string such as `"20 minutes"`, or an Effect `Duration`:
+
+```ts
+Effect.gen(function* () {
+  return yield* Confect.Backend("Backend", {
+    deployment,
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+    timeout: "20 minutes",
+  });
+});
+```
+
+When a command runs longer, the resource stops the command's whole process group, or its process tree on Windows, and fails with `CommandTimeout`. On Linux and macOS, it sends `SIGTERM`, then `SIGKILL` one second later if any process remains. The error names the phase and the timeout, and includes the command's last output. Interrupting the deploy stops the running command's process group the same way. A `timeout` that is not a positive, finite duration fails with `InvalidTimeout` before any command runs.
+
+There is no default timeout. `convex deploy` waits while Convex validates the schema and backfills new indexes, which takes longer as the deployment's data grows, so choose a limit that fits your largest deployment.
+
+## Skip unchanged pushes
+
+By default, `Convex.Code` and `Confect.Backend` push on every deploy. Pass `memo` to skip the `prepare` command or codegen, and the push, when a hash of their inputs matches the last push's:
+
+```ts
+Effect.gen(function* () {
+  return yield* Confect.Backend("Backend", {
+    deployment,
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+    memo: {
+      include: [
+        "confect/**",
+        "convex/**",
+        "convex.json",
+        "package.json",
+        "tsconfig.json",
+        "../shared/src/**",
+      ],
+      lockfile: true,
+    },
+  });
+});
+```
+
+The memo is off by default because a change that the hash misses leaves the old code deployed without any error. Alchemy compares the hashes when it plans the deploy. The hash covers:
+
+- The memo's files.
+- `cwd`, the deployment's name and URL or the self-hosted URL, and a digest of the deploy key or admin key.
+- The `prepare` command, or `confect codegen`, and the `convex deploy` arguments.
+- A digest of each value in `memo.environment`.
+
+`memo: true` hashes every file under `cwd` that the `.gitignore` files from `cwd` up to the repository root keep, plus the nearest `bun.lock`, `bun.lockb`, `package-lock.json`, `pnpm-lock.yaml`, or `yarn.lock`. For a Confect backend, that includes the `confect` and `convex` directories, `convex.json`, and `package.json`. To narrow it, pass `include` and `exclude` glob patterns relative to `cwd`, which work like the `memo` option of Alchemy's `Command.Exec`. Setting either one stops hashing the lockfile unless you also set `lockfile: true`. The resource hashes the files after the push, so files that codegen regenerates identically don't cause another push.
+
+Declare every input that codegen or the push reads:
+
+- For a file outside `cwd`, such as a workspace package that the backend imports, add a pattern that starts with `../`.
+- For an environment variable that `auth.config.ts` reads during the push, add its value to `memo.environment` under its name. `Confect.Backend` adds its `env` values. The memo stores only digests, but Alchemy keeps the values in state with the other props.
+
+The resource still pushes when:
+
+- A hashed input changes.
+- A prop comes from an output that the same deploy changes, because Alchemy can't hash it when it plans. `Confect.Backend` writes its `env` variables on every deploy and pushes after the writes, so **a backend with `env` pushes on every deploy**.
+- You run `alchemy deploy --force`.
+
+The memo can't detect code that someone pushed to the deployment outside the stack. Run `alchemy deploy --force` to push your code again.
+
 ## Understand updates and deletion
 
-Code is pushed on every Alchemy deployment, including when resource props have not changed. This deliberately catches source-only edits, workspace dependency changes, and out-of-band code pushes without relying on an incomplete file hash. Convex still performs its normal validation and deployment checks. Removing `Code` or `Backend` does not erase deployed functions or data.
+Without `memo`, code is pushed on every Alchemy deployment, including when resource props have not changed. This catches source-only edits, workspace dependency changes, and out-of-band code pushes without relying on a file hash. To skip unchanged pushes, see [Skip unchanged pushes](#skip-unchanged-pushes). Convex still performs its normal validation and deployment checks. Removing `Code` or `Backend` does not erase deployed functions or data.
 
 `alchemy drift` skips `Convex.Code`, `Convex.EnvironmentVariable`, and both kinds of resources in a `Confect.Backend`: the providers cannot verify the deployed code or a write-only value. Run `alchemy deploy` to reapply them.
 
@@ -252,6 +318,8 @@ A resource whose deployment name, URL, or deploy key, or whose self-hosted URL o
 
 ## Troubleshoot a failed push
 
-Command failures identify the phase and exit status. Child-process output is suppressed to avoid exposing credentials through CLI diagnostics. Run `confect codegen` or the Convex deploy command directly in a trusted terminal to inspect the underlying error. Keep deploy keys and admin keys out of command arguments and terminal recordings.
+Each line that the `prepare` command, `confect codegen`, or `convex deploy` writes to standard output or standard error appears in the deploy's progress as the command runs. The deploy key or admin key is redacted from it, both whole and as the secret after its `|` separator, in raw, base64, and JSON-escaped form. A failed command fails with `CommandFailure`, which reports the phase, the exit status, and up to the last 50 lines and 8,000 characters of the command's output, redacted the same way. A command that runs too long fails with `CommandTimeout`; see [Limit how long a command runs](#limit-how-long-a-command-runs).
+
+Redaction can't recognize a key that a command transforms in some other way. Keep deploy keys and admin keys out of command arguments and terminal recordings.
 
 The integration does not bypass Convex's schema checks or large-index safeguards. Code and environment updates are separate operations, not a transaction: an environment update may have succeeded even if the subsequent code push fails.

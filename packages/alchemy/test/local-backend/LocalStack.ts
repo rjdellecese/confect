@@ -193,11 +193,11 @@ export const sandbox = Effect.gen(function* () {
         ),
       ),
     /**
-     * Runs each command for real after recording its phase in `log`.
+     * Spawns each command for real after recording its phase in `log`.
      */
     runCommands: (log: Array<string>) => (command: StandardCommand) =>
       Effect.sync(() => log.push(commandPhase(command))).pipe(
-        Effect.andThen(childProcessSpawner.exitCode(command)),
+        Effect.andThen(childProcessSpawner.spawn(command)),
       ),
     /**
      * A stack fixture that reaches the local backend through `network`.
