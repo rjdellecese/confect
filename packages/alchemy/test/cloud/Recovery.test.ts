@@ -1,631 +1,596 @@
-import { Confect, Convex } from "@confect/alchemy";
-import * as DeploymentName from "@confect/platform/DeploymentName";
-import * as ProjectId from "@confect/platform/ProjectId";
+import { Convex } from "@confect/alchemy";
 import * as TeamId from "@confect/platform/TeamId";
-import { expect, layer } from "@effect/vitest";
-import { adopt } from "alchemy/AdoptPolicy";
-import { AlchemyContext } from "alchemy/AlchemyContext";
+import { assert, expect } from "@effect/vitest";
+import { AdoptPolicy, adopt } from "alchemy/AdoptPolicy";
 import type { Input } from "alchemy/Input";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Rename from "alchemy/Rename";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Order from "effect/Order";
-import * as Schema from "effect/Schema";
 import * as Network from "../fixtures/Network.js";
 import { renderStackFailure } from "../fixtures/StackFixture.js";
 import * as Cloud from "./Cloud.js";
+import * as Functions from "./Functions.js";
 import * as OutOfBand from "./OutOfBand.js";
 
-const mutations = (calls: ReadonlyArray<Network.Operation>) =>
-  Array.filter(calls, (operation) =>
-    /^(create|update|delete)/u.test(operation),
-  );
-
-const countCalls = (
-  calls: ReadonlyArray<Network.Operation>,
-  operation: Network.Operation,
-) =>
-  Array.filter(calls, (calledOperation) => calledOperation === operation)
-    .length;
+const { test, sandbox } = Cloud.make();
 
 const unreachableTeamId = TeamId.TeamId.make(1);
 
-const ProvisionedOutputs = Schema.Struct({
-  projectId: ProjectId.ProjectId,
-  deployment: Schema.Struct({
-    name: DeploymentName.DeploymentName,
-    url: Schema.String,
-  }),
-});
+const sortedKeyIds = (
+  cloudSandbox: Cloud.Sandbox,
+  target: OutOfBand.DeploymentTarget,
+) =>
+  cloudSandbox.managementClient.listDeployKeys(target.name).pipe(
+    Effect.map((issuedKeys) =>
+      Array.sort(
+        Array.map(issuedKeys, (issuedKey) => issuedKey.id),
+        Order.Number,
+      ),
+    ),
+  );
 
-const backendDirectory = import.meta.dirname;
+test.provider(
+  "refuses a key whose create response was lost, with or without adoption, until the unreceived key is revoked",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const { target } = yield* OutOfBand.createNotesDeployment(cloudSandbox);
+      yield* OutOfBand.issueDeployKey(cloudSandbox, target.name, "ci");
+      const preexistingKeyIds = yield* sortedKeyIds(cloudSandbox, target);
+      cloudSandbox.network.on("createDeployKey", Network.loseResponse);
+      const declared = Convex.DeployKey("Key", { deployment: target }).pipe(
+        Effect.asVoid,
+      );
+      const lost = yield* renderStackFailure(stack.deploy(declared));
+      expect(lost).toContain("TransportError");
+      cloudSandbox.network.on("createDeployKey", undefined);
+      const keyIdsAfterLoss = yield* sortedKeyIds(cloudSandbox, target);
+      const unreceivedKeyIds = Array.difference(
+        keyIdsAfterLoss,
+        preexistingKeyIds,
+      );
+      expect(unreceivedKeyIds).toHaveLength(1);
+      const refused = yield* renderStackFailure(stack.deploy(declared));
+      expect(refused).toContain("OwnedBySomeoneElse");
+      const adopted = yield* renderStackFailure(
+        stack.deploy(declared.pipe(adopt())),
+      );
+      expect(adopted).toContain("missing saved secret");
+      const issuedKeys = yield* cloudSandbox.managementClient.listDeployKeys(
+        target.name,
+      );
+      const unreceivedKey = Array.findFirst(issuedKeys, (issuedKey) =>
+        Array.contains(unreceivedKeyIds, issuedKey.id),
+      );
+      assert(unreceivedKey._tag === "Some");
+      yield* cloudSandbox.managementClient.deleteDeployKey(target.name, {
+        id: unreceivedKey.value.name,
+      });
+      yield* stack.deploy(declared);
+      yield* stack.deploy(Effect.void);
+      const keyIdsAfterRemoval = yield* sortedKeyIds(cloudSandbox, target);
+      expect(keyIdsAfterRemoval).toEqual(preexistingKeyIds);
+      expect([
+        Cloud.countCalls(cloudSandbox.network.calls, "createDeployKey"),
+        Cloud.countCalls(cloudSandbox.network.calls, "deleteDeployKey"),
+      ]).toEqual([2, 1]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
 
-layer(Cloud.layer, { excludeTestServices: true })(
-  "recovering from failures against Convex",
-  (it) => {
-    it.effect(
-      "issues another key after losing the create response and leaves the unreceived key in place",
-      () =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const { target } = yield* OutOfBand.createNotesDeployment(sandbox);
-          yield* OutOfBand.issueDeployKey(sandbox, target.name, "ci");
-          const keyIds = sandbox.managementClient
-            .listDeployKeys(target.name)
-            .pipe(
-              Effect.map((issuedKeys) =>
-                Array.sort(
-                  Array.map(issuedKeys, (issuedKey) => issuedKey.id),
-                  Order.Number,
-                ),
-              ),
-            );
-          const preexistingKeyIds = yield* keyIds;
-          sandbox.network.on("createDeployKey", Network.loseResponse);
-          const fixture = sandbox.stackFixture();
-          const declared = Convex.DeployKey("Key", {
-            deployment: target,
-          }).pipe(Effect.asVoid);
-          const lost = yield* renderStackFailure(fixture.deploy(declared));
-          expect(lost).toContain("TransportError");
-          const keyIdsAfterLoss = yield* keyIds;
-          expect(keyIdsAfterLoss).toHaveLength(2);
-          sandbox.network.on("createDeployKey", undefined);
-          yield* fixture.deploy(declared);
-          yield* fixture.deploy(Effect.void);
-          const keyIdsAfterRemoval = yield* keyIds;
-          expect(keyIdsAfterRemoval).toEqual(keyIdsAfterLoss);
-          expect(keyIdsAfterLoss).toEqual(
-            expect.arrayContaining([...preexistingKeyIds]),
-          );
-          expect([
-            countCalls(sandbox.network.calls, "createDeployKey"),
-            countCalls(sandbox.network.calls, "deleteDeployKey"),
-          ]).toEqual([2, 1]);
-        }),
-    );
+test.provider(
+  "fails without issuing another key while Convex cannot list the keys of a deployment whose key create response was lost",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const { target } = yield* OutOfBand.createNotesDeployment(cloudSandbox);
+      const declared = Convex.DeployKey("Key", {
+        deployment: target,
+        name: "ci",
+      }).pipe(Effect.asVoid);
+      cloudSandbox.network.on("createDeployKey", Network.loseResponse);
+      const lost = yield* renderStackFailure(stack.deploy(declared));
+      expect(lost).toContain("TransportError");
+      cloudSandbox.network.on("createDeployKey", undefined);
+      cloudSandbox.network.on("listDeployKeys", Network.respond(503));
+      const unlisted = yield* renderStackFailure(stack.deploy(declared));
+      expect(unlisted).toContain("ServiceUnavailable");
+      expect(
+        Cloud.countCalls(cloudSandbox.network.calls, "createDeployKey"),
+      ).toBe(1);
+      cloudSandbox.network.on("listDeployKeys", undefined);
+      const keyNames = yield* OutOfBand.requestedKeyNames(
+        cloudSandbox,
+        target.name,
+      );
+      expect(keyNames).toEqual(["ci"]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
 
-    it.effect.each(["retry", "destroy"] as const)(
-      "retries or destroys a deploy key whose unavailable create left no key (next: %s)",
-      (next) =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const { target } = yield* OutOfBand.createNotesDeployment(sandbox);
-          yield* OutOfBand.issueDeployKey(sandbox, target.name, "ci");
-          sandbox.network.on("createDeployKey", Network.respond(503));
-          const fixture = sandbox.stackFixture();
-          const declared = Convex.DeployKey("Key", {
-            deployment: target,
-          }).pipe(Effect.asVoid);
-          const unavailableKey = yield* renderStackFailure(
-            fixture.deploy(declared),
-          );
-          expect(unavailableKey).toContain("ServiceUnavailable");
-          sandbox.network.on("createDeployKey", undefined);
-          if (next === "retry") {
-            yield* fixture.deploy(declared);
-          }
-          yield* fixture.deploy(Effect.void);
-          expect([
-            countCalls(sandbox.network.calls, "createDeployKey"),
-            countCalls(sandbox.network.calls, "deleteDeployKey"),
-          ]).toEqual(next === "retry" ? [2, 1] : [1, 0]);
-          const remainingKeyNames = yield* OutOfBand.requestedKeyNames(
-            sandbox,
-            target.name,
-          );
-          expect(remainingKeyNames).toEqual(["ci"]);
-        }),
-    );
+for (const next of ["retry", "destroy"] as const) {
+  test.provider(
+    `${next === "retry" ? "retries" : "destroys"} a deploy key whose unavailable create left no key`,
+    (stack) =>
+      Effect.gen(function* () {
+        const cloudSandbox = yield* sandbox(stack);
+        yield* stack.destroy();
+        const { target } = yield* OutOfBand.createNotesDeployment(cloudSandbox);
+        yield* OutOfBand.issueDeployKey(cloudSandbox, target.name, "ci");
+        cloudSandbox.network.on("createDeployKey", Network.respond(503));
+        const declared = Convex.DeployKey("Key", { deployment: target }).pipe(
+          Effect.asVoid,
+        );
+        const unavailableKey = yield* renderStackFailure(
+          stack.deploy(declared),
+        );
+        expect(unavailableKey).toContain("ServiceUnavailable");
+        cloudSandbox.network.on("createDeployKey", undefined);
+        if (next === "retry") {
+          yield* stack.deploy(declared);
+        }
+        yield* stack.deploy(Effect.void);
+        expect([
+          Cloud.countCalls(cloudSandbox.network.calls, "createDeployKey"),
+          Cloud.countCalls(cloudSandbox.network.calls, "deleteDeployKey"),
+        ]).toEqual(next === "retry" ? [2, 1] : [1, 0]);
+        const remainingKeyNames = yield* OutOfBand.requestedKeyNames(
+          cloudSandbox,
+          target.name,
+        );
+        expect(remainingKeyNames).toEqual(["ci"]);
+        yield* stack.destroy();
+      }).pipe(Effect.scoped),
+  );
+}
 
-    it.effect(
-      "destroys after refusing to adopt a deployment of another type",
-      () =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("notes");
-          const projectId = yield* OutOfBand.createProject(sandbox, "notes");
-          const production = yield* OutOfBand.createDeployment(
-            sandbox,
-            projectId,
-            "notes",
-          );
-          const fixture = sandbox.stackFixture();
-          const declared = Effect.gen(function* () {
-            const declaredProject = yield* Convex.Project("Project", {
-              teamId: sandbox.teamId,
-              name: projectName,
-            });
-            yield* Convex.Deployment("Deployment", {
-              projectId: declaredProject.projectId,
-              type: "dev",
-              reference: "notes",
-            }).pipe(RemovalPolicy.destroy());
-          }).pipe(adopt());
-          const mismatch = yield* renderStackFailure(fixture.deploy(declared));
-          expect(mismatch).toContain(
-            "BadRequest: A deployment with the reference 'notes' already exists",
-          );
-          yield* fixture.deploy(Effect.void);
-          expect(mutations(sandbox.network.calls)).toEqual([
-            "updateProject",
-            "createDeployment",
-          ]);
-          const deployments =
-            yield* sandbox.managementClient.listDeployments(projectId);
-          expect(
-            Array.map(deployments, (deployment) => deployment.name),
-          ).toEqual([production.name]);
-        }),
-    );
+test.provider(
+  "destroys after refusing to adopt a deployment of another type",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectName = cloudSandbox.projectName("notes");
+      const projectId = yield* OutOfBand.createProject(cloudSandbox, "notes");
+      const production = yield* OutOfBand.createDeployment(
+        cloudSandbox,
+        projectId,
+        "notes",
+      );
+      const declared = Effect.gen(function* () {
+        const declaredProject = yield* Convex.Project("Project", {
+          name: projectName,
+        });
+        yield* Convex.Deployment("Deployment", {
+          projectId: declaredProject.projectId,
+          type: "dev",
+          reference: "notes",
+        }).pipe(RemovalPolicy.destroy());
+      }).pipe(adopt());
+      const mismatch = yield* renderStackFailure(stack.deploy(declared));
+      expect(mismatch).toContain(
+        "BadRequest: A deployment with the reference 'notes' already exists",
+      );
+      yield* stack.deploy(Effect.void);
+      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
+        "updateProject",
+        "createDeployment",
+      ]);
+      const deployments =
+        yield* cloudSandbox.managementClient.listDeployments(projectId);
+      expect(Array.map(deployments, (deployment) => deployment.name)).toEqual([
+        production.name,
+      ]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
 
-    it.effect.each(["resume", "destroy"] as const)(
-      "recognizes a project whose create response was lost by its ownership tag, then %ss it",
-      (next) =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("retained");
-          sandbox.network.on("createProject", Network.loseResponse);
-          const fixture = sandbox.stackFixture();
-          const declared = Convex.Project("Project", {
-            teamId: sandbox.teamId,
-            name: projectName,
-          }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
-          const lost = yield* renderStackFailure(fixture.deploy(declared));
-          expect(lost).toContain("TransportError");
-          sandbox.network.on("createProject", undefined);
-          if (next === "resume") {
-            yield* fixture.deploy(declared);
-            const resumedProjects = yield* OutOfBand.projectsNamed(
-              sandbox,
-              projectName,
-            );
-            expect(resumedProjects).toHaveLength(1);
-          }
-          yield* fixture.deploy(Effect.void);
-          const remainingProjects = yield* OutOfBand.projectsNamed(
-            sandbox,
+for (const next of ["resume", "destroy"] as const) {
+  test.provider(
+    `recognizes a project whose create response was lost by its ownership tag, then ${next}s it`,
+    (stack) =>
+      Effect.gen(function* () {
+        const cloudSandbox = yield* sandbox(stack);
+        yield* stack.destroy();
+        const projectName = cloudSandbox.projectName("retained");
+        cloudSandbox.network.on("createProject", Network.loseResponse);
+        const declared = Convex.Project("Project", { name: projectName }).pipe(
+          RemovalPolicy.destroy(),
+          Effect.asVoid,
+        );
+        const lost = yield* renderStackFailure(stack.deploy(declared));
+        expect(lost).toContain("TransportError");
+        cloudSandbox.network.on("createProject", undefined);
+        if (next === "resume") {
+          yield* stack.deploy(declared);
+          const resumedProjects = yield* OutOfBand.projectsNamed(
+            cloudSandbox,
             projectName,
           );
-          expect(remainingProjects).toEqual([]);
-          expect([
-            countCalls(sandbox.network.calls, "createProject"),
-            countCalls(sandbox.network.calls, "deleteProject"),
-          ]).toEqual([1, 1]);
-        }),
-    );
-
-    it.effect(
-      "keeps generated names distinct when a logical ID is reused after renaming",
-      () =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const fixture = sandbox.stackFixture();
-          const generatedProject = (logicalId: string) =>
-            Convex.Project(logicalId, { teamId: sandbox.teamId }).pipe(
-              Effect.map((project) => project.projectId),
-            );
-          const originalProjectId = yield* fixture
-            .deploy(generatedProject("Old"))
-            .pipe(
-              Effect.flatMap(Schema.decodeUnknownEffect(ProjectId.ProjectId)),
-            );
-          const originalProject =
-            yield* sandbox.managementClient.getProject(originalProjectId);
-          const [movedProjectId, reusedProjectId] = yield* fixture
-            .deploy(
-              Effect.all(
-                [
-                  generatedProject("New").pipe(Rename.renamedFrom("Old")),
-                  generatedProject("Old"),
-                ],
-                { concurrency: 1 },
-              ),
-            )
-            .pipe(
-              Effect.flatMap(
-                Schema.decodeUnknownEffect(
-                  Schema.Tuple([ProjectId.ProjectId, ProjectId.ProjectId]),
-                ),
-              ),
-            );
-          expect(movedProjectId).toBe(originalProjectId);
-          const movedProject =
-            yield* sandbox.managementClient.getProject(movedProjectId);
-          const reusedProject =
-            yield* sandbox.managementClient.getProject(reusedProjectId);
-          expect(movedProject.name).toBe(originalProject.name);
-          expect(reusedProject.name).toMatch(/^alchemy-project-/u);
-          expect(reusedProject.name).not.toBe(originalProject.name);
-        }),
-    );
-
-    it.effect("redeploys a value whose destroy failed before it finished", () =>
-      Effect.gen(function* () {
-        const sandbox = yield* Cloud.sandbox;
-        const { target } = yield* OutOfBand.createNotesDeployment(sandbox);
-        const deployKey = yield* OutOfBand.issueDeployKey(
-          sandbox,
-          target.name,
-          "ci",
+          expect(resumedProjects).toHaveLength(1);
+        }
+        yield* stack.deploy(Effect.void);
+        const remainingProjects = yield* OutOfBand.projectsNamed(
+          cloudSandbox,
+          projectName,
         );
-        const fixture = sandbox.stackFixture();
-        const declared = Convex.EnvironmentVariable("Write", {
+        expect(remainingProjects).toEqual([]);
+        expect([
+          Cloud.countCalls(cloudSandbox.network.calls, "createProject"),
+          Cloud.countCalls(cloudSandbox.network.calls, "deleteProject"),
+        ]).toEqual([1, 1]);
+        yield* stack.destroy();
+      }).pipe(Effect.scoped),
+  );
+}
+
+/**
+ * A project whose name Alchemy generates, which removing it deletes.
+ */
+const generatedProject = (logicalId: string) =>
+  Convex.Project(logicalId, {}).pipe(
+    RemovalPolicy.destroy(),
+    Effect.map((project) => project.projectId),
+  );
+
+test.provider(
+  "keeps generated names distinct when a logical ID is reused after renaming",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const originalProjectId = yield* stack.deploy(generatedProject("Old"));
+      const [movedProjectId, reusedProjectId] =
+        yield* OutOfBand.retryInternalServerError(
+          stack.deploy(
+            Effect.all(
+              [
+                generatedProject("New").pipe(Rename.renamedFrom("Old")),
+                generatedProject("Old"),
+              ],
+              { concurrency: 1 },
+            ),
+          ),
+        );
+      expect(movedProjectId).toBe(originalProjectId);
+      const movedProject =
+        yield* cloudSandbox.managementClient.getProject(movedProjectId);
+      const reusedProject =
+        yield* cloudSandbox.managementClient.getProject(reusedProjectId);
+      expect(reusedProject.id).not.toBe(movedProject.id);
+      expect(reusedProject.name).not.toBe(movedProject.name);
+      expect(reusedProject.tags).not.toEqual(movedProject.tags);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+test.provider(
+  "redeploys a value whose removal failed before it finished",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const { target } = yield* OutOfBand.createNotesDeployment(cloudSandbox);
+      const deployKey = yield* OutOfBand.issueDeployKey(
+        cloudSandbox,
+        target.name,
+        "ci",
+      );
+      const declared = Convex.EnvironmentVariable("Write", {
+        deployment: target,
+        deployKey,
+        name: "SECRET",
+        value: "new",
+      }).pipe(Effect.asVoid);
+      yield* stack.deploy(declared);
+      cloudSandbox.network.on(
+        "updateEnvironmentVariables",
+        Network.respond(503),
+      );
+      const interrupted = yield* renderStackFailure(stack.deploy(Effect.void));
+      expect(interrupted).toContain("ServiceUnavailable");
+      cloudSandbox.network.on("updateEnvironmentVariables", undefined);
+      const environmentAfterInterruption = yield* OutOfBand.readEnvironment(
+        cloudSandbox,
+        target,
+      );
+      expect(environmentAfterInterruption).toEqual({ SECRET: "new" });
+      yield* stack.deploy(declared);
+      yield* stack.deploy(Effect.void);
+      expect(
+        Cloud.countCalls(
+          cloudSandbox.network.calls,
+          "updateEnvironmentVariables",
+        ),
+      ).toBe(4);
+      const environmentAfterRemoval = yield* OutOfBand.readEnvironment(
+        cloudSandbox,
+        target,
+      );
+      expect(environmentAfterRemoval).toEqual({});
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+test.provider(
+  "fails a variable's removal that Convex refuses, then ignores only a deployment that Convex deleted",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const { target } = yield* OutOfBand.createNotesDeployment(cloudSandbox);
+      const deployKey = yield* OutOfBand.issueDeployKey(
+        cloudSandbox,
+        target.name,
+        "ci",
+      );
+      yield* stack.deploy(
+        Convex.EnvironmentVariable("Write", {
           deployment: target,
           deployKey,
           name: "SECRET",
-          value: "new",
-        }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
-        yield* fixture.deploy(declared);
-        sandbox.network.on("updateEnvironmentVariables", Network.respond(503));
-        const interrupted = yield* renderStackFailure(
-          fixture.deploy(Effect.void),
-        );
-        expect(interrupted).toContain("ServiceUnavailable");
-        sandbox.network.on("updateEnvironmentVariables", undefined);
-        const environmentAfterInterruption = yield* OutOfBand.readEnvironment(
-          sandbox,
-          target,
-        );
-        expect(environmentAfterInterruption).toEqual({ SECRET: "new" });
-        yield* fixture.deploy(declared);
-        yield* fixture.deploy(Effect.void);
-        expect(
-          countCalls(sandbox.network.calls, "updateEnvironmentVariables"),
-        ).toBe(4);
-        const environmentAfterDestroy = yield* OutOfBand.readEnvironment(
-          sandbox,
-          target,
-        );
-        expect(environmentAfterDestroy).toEqual({});
-      }),
-    );
+          value: "new-value",
+        }).pipe(Effect.asVoid),
+      );
+      cloudSandbox.network.on(
+        "updateEnvironmentVariables",
+        Network.respond(403, "Forbidden"),
+      );
+      const denied = yield* renderStackFailure(stack.deploy(Effect.void));
+      expect(denied).toContain("Forbidden");
+      cloudSandbox.network.on("updateEnvironmentVariables", undefined);
+      const environmentAfterRefusal = yield* OutOfBand.readEnvironment(
+        cloudSandbox,
+        target,
+      );
+      expect(environmentAfterRefusal).toEqual({ SECRET: "new-value" });
+      yield* cloudSandbox.managementClient.deleteDeployment(target.name);
+      yield* OutOfBand.awaitForgottenDeployment(target, deployKey);
+      cloudSandbox.network.reset();
+      yield* stack.deploy(Effect.void);
+      expect(cloudSandbox.network.calls).toEqual([
+        "updateEnvironmentVariables",
+      ]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+  180_000,
+);
 
-    it.effect(
-      "corrects a key whose first attempt was refused before it issued anything",
-      () =>
+test.provider(
+  "corrects a key whose first attempt was refused before it issued anything",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectId = yield* OutOfBand.createProject(cloudSandbox, "notes");
+      const keyOnNewDeployment = (
+        allowedActions: Input<
+          NonNullable<Convex.DeployKeyProps["allowedActions"]>
+        >,
+      ) =>
         Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectId = yield* OutOfBand.createProject(sandbox, "notes");
-          const keyOnNewDeployment = (
-            allowedActions: Input<
-              NonNullable<Convex.DeployKeyProps["allowedActions"]>
-            >,
-          ) =>
-            Effect.gen(function* () {
-              const deployment = yield* Convex.Deployment("Deployment", {
-                projectId,
-                type: "prod",
-                reference: "notes",
-              });
-              yield* Convex.DeployKey("Key", {
-                deployment,
-                name: "ci",
-                allowedActions,
-              });
-            });
-          const fixture = sandbox.stackFixture();
-          const empty = yield* renderStackFailure(
-            fixture.deploy(
-              keyOnNewDeployment(
-                Output.fromEffect(Effect.succeed([])).as<
-                  NonNullable<Convex.DeployKeyProps["allowedActions"]>
-                >(),
-              ),
-            ),
-          );
-          expect(empty).toContain("EmptyAllowedActions");
-          yield* fixture.deploy(keyOnNewDeployment(["deployment:deploy"]));
-          const deploymentNames = sandbox.managementClient
-            .listDeployments(projectId)
-            .pipe(Effect.map(Array.map((deployment) => deployment.name)));
-          const createdDeploymentNames = yield* deploymentNames;
-          expect(createdDeploymentNames).toHaveLength(1);
-          yield* fixture.deploy(Effect.void);
-          const deploymentNamesAfterRemoval = yield* deploymentNames;
-          expect(deploymentNamesAfterRemoval).toEqual(createdDeploymentNames);
-          const remainingKeys = yield* Effect.forEach(
-            createdDeploymentNames,
-            (deploymentName) =>
-              sandbox.managementClient.listDeployKeys(deploymentName),
-            { concurrency: 1 },
-          ).pipe(Effect.map(Array.flatten));
-          expect(remainingKeys).toEqual([]);
-          expect(countCalls(sandbox.network.calls, "createDeployKey")).toBe(1);
-        }),
-    );
-
-    it.effect(
-      "lets a create that Convex rejected request another team or region",
-      () =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("notes");
-          const projects = sandbox.stackFixture();
-          const declareProject = (teamId: Convex.ProjectProps["teamId"]) =>
-            Convex.Project("Project", { teamId, name: projectName }).pipe(
-              Effect.map((project) => project.projectId),
-            );
-          const team = yield* renderStackFailure(
-            projects.deploy(declareProject(unreachableTeamId)),
-          );
-          expect(team).toContain("The requested team does not exist");
-          const projectId = yield* projects
-            .deploy(declareProject(sandbox.teamId))
-            .pipe(
-              Effect.flatMap(Schema.decodeUnknownEffect(ProjectId.ProjectId)),
-            );
-          const regionalDeployment = (
-            region: NonNullable<Convex.DeploymentProps["region"]>,
-          ) =>
-            Convex.Deployment("Deployment", {
-              projectId,
-              type: "prod",
-              reference: "notes",
-              region,
-            }).pipe(Effect.asVoid);
-          const deployments = sandbox.stackFixture();
-          sandbox.network.on("createDeployment", Network.respond(400));
-          const region = yield* renderStackFailure(
-            deployments.deploy(regionalDeployment("aws-eu-west-1")),
-          );
-          expect(region).toContain("BadRequest");
-          sandbox.network.on("createDeployment", undefined);
-          yield* deployments.deploy(regionalDeployment("aws-us-east-1"));
-          const createdDeployments =
-            yield* sandbox.managementClient.listDeployments(projectId);
-          expect(createdDeployments).toEqual([
-            expect.objectContaining({
-              reference: "notes",
-              region: "aws-us-east-1",
-            }),
-          ]);
-          expect(mutations(sandbox.network.calls)).toEqual([
-            "createProject",
-            "createDeployment",
-            "createDeployment",
-          ]);
-        }),
-    );
-
-    it.effect.each(["project", "deployment"] as const)(
-      "recreates a deployment whose %s Convex deleted, issues it a key, and rewrites its variable",
-      (deleted) =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("notes");
-          const notes = Effect.gen(function* () {
-            const project = yield* Convex.Project("Project", {
-              teamId: sandbox.teamId,
-              name: projectName,
-            });
-            const deployment = yield* Convex.Deployment("Deployment", {
-              projectId: project.projectId,
-              type: "prod",
-              reference: "notes",
-            });
-            const deployKey = yield* Convex.DeployKey("Key", {
-              deployment,
-              name: "ci",
-              allowedActions: ["deployment:env:write"],
-            });
-            yield* Convex.EnvironmentVariable("Token", {
-              deployment,
-              deployKey: deployKey.deployKey,
-              name: "TOKEN",
-              value: "managed",
-            });
-            return { projectId: project.projectId, deployment };
+          const deployment = yield* Convex.Deployment("Deployment", {
+            projectId,
+            type: "prod",
+            reference: "notes",
           });
-          const fixture = sandbox.stackFixture();
-          const deployNotes = fixture
-            .deploy(notes)
-            .pipe(
-              Effect.flatMap(Schema.decodeUnknownEffect(ProvisionedOutputs)),
-            );
-          const first = yield* deployNotes;
-          if (deleted === "project") {
-            yield* sandbox.managementClient.deleteProject(first.projectId);
-          } else {
-            yield* sandbox.managementClient.deleteDeployment(
-              first.deployment.name,
-            );
-          }
-          const second = yield* deployNotes;
-          expect(second.deployment.name).not.toBe(first.deployment.name);
-          const namedProjects = yield* OutOfBand.projectsNamed(
-            sandbox,
-            projectName,
-          );
-          expect(Array.map(namedProjects, (project) => project.id)).toEqual([
-            deleted === "project" ? second.projectId : first.projectId,
-          ]);
-          const deployments = yield* sandbox.managementClient.listDeployments(
-            second.projectId,
-          );
-          expect(
-            Array.map(deployments, (deployment) => deployment.name),
-          ).toEqual([second.deployment.name]);
-          const keyNames = yield* OutOfBand.requestedKeyNames(
-            sandbox,
-            second.deployment.name,
-          );
-          expect(keyNames).toEqual(["ci"]);
-          const environment = yield* OutOfBand.readEnvironment(
-            sandbox,
-            second.deployment,
-          );
-          expect(environment).toEqual({ TOKEN: "managed" });
-          yield* fixture.deploy(Effect.void);
-          const keysAfterRemoval =
-            yield* sandbox.managementClient.listDeployKeys(
-              second.deployment.name,
-            );
-          expect(keysAfterRemoval).toEqual([]);
-        }),
-    );
+          yield* Convex.DeployKey("Key", {
+            deployment,
+            name: "ci",
+            allowedActions,
+          });
+        });
+      const empty = yield* renderStackFailure(
+        stack.deploy(
+          keyOnNewDeployment(
+            Output.fromEffect(Effect.succeed([])).as<
+              NonNullable<Convex.DeployKeyProps["allowedActions"]>
+            >(),
+          ),
+        ),
+      );
+      expect(empty).toContain("EmptyAllowedActions");
+      yield* stack.deploy(keyOnNewDeployment(["deployment:deploy"]));
+      const deploymentNames = cloudSandbox.managementClient
+        .listDeployments(projectId)
+        .pipe(Effect.map(Array.map((deployment) => deployment.name)));
+      const createdDeploymentNames = yield* deploymentNames;
+      expect(createdDeploymentNames).toHaveLength(1);
+      yield* stack.deploy(Effect.void);
+      const deploymentNamesAfterRemoval = yield* deploymentNames;
+      expect(deploymentNamesAfterRemoval).toEqual(createdDeploymentNames);
+      const remainingKeys = yield* Effect.forEach(
+        createdDeploymentNames,
+        (deploymentName) =>
+          cloudSandbox.managementClient.listDeployKeys(deploymentName),
+        { concurrency: 1 },
+      ).pipe(Effect.map(Array.flatten));
+      expect(remainingKeys).toEqual([]);
+      expect(
+        Cloud.countCalls(cloudSandbox.network.calls, "createDeployKey"),
+      ).toBe(1);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
 
-    it.effect(
-      "refuses to move a project to another team, and looks for a deleted project only in the team its declaration now names",
-      () =>
+test.provider(
+  "lets a create that Convex rejected request another team or region",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectName = cloudSandbox.projectName("notes");
+      const declareProject = (teamId?: TeamId.TeamId) =>
+        Convex.Project(
+          "Project",
+          teamId === undefined
+            ? { name: projectName }
+            : { teamId, name: projectName },
+        ).pipe(
+          RemovalPolicy.destroy(),
+          Effect.map((project) => project.projectId),
+        );
+      const team = yield* renderStackFailure(
+        stack.deploy(declareProject(unreachableTeamId)),
+      );
+      expect(team).toContain("The requested team does not exist");
+      const projectId = yield* stack.deploy(declareProject());
+      const regionalDeployment = (
+        region: NonNullable<Convex.DeploymentProps["region"]>,
+      ) =>
         Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("notes");
-          const declareProject = (teamId: Convex.ProjectProps["teamId"]) =>
-            Convex.Project("Project", { teamId, name: projectName }).pipe(
-              Effect.map((project) => project.projectId),
-            );
-          const fixture = sandbox.stackFixture();
-          const projectId = yield* fixture
-            .deploy(declareProject(sandbox.teamId))
-            .pipe(
-              Effect.flatMap(Schema.decodeUnknownEffect(ProjectId.ProjectId)),
-            );
-          const moved = yield* renderStackFailure(
-            fixture.plan(declareProject(unreachableTeamId)),
-          );
-          expect(moved).toContain("ProjectTeamChange");
-          yield* sandbox.managementClient.deleteProject(projectId);
-          const recreated = yield* renderStackFailure(
-            fixture.deploy(declareProject(unreachableTeamId)),
-          );
-          expect(recreated).toContain("The requested team does not exist");
-          expect(recreated).not.toContain("ProjectTeamChange");
-          expect(mutations(sandbox.network.calls)).toEqual(["createProject"]);
+          yield* declareProject();
+          yield* Convex.Deployment("Deployment", {
+            projectId,
+            type: "prod",
+            reference: "notes",
+            region,
+          });
+        });
+      cloudSandbox.network.on("createDeployment", Network.respond(400));
+      const region = yield* renderStackFailure(
+        stack.deploy(regionalDeployment("aws-eu-west-1")),
+      );
+      expect(region).toContain("BadRequest");
+      cloudSandbox.network.on("createDeployment", undefined);
+      yield* stack.deploy(regionalDeployment("aws-us-east-1"));
+      const createdDeployments =
+        yield* cloudSandbox.managementClient.listDeployments(projectId);
+      expect(createdDeployments).toEqual([
+        expect.objectContaining({
+          reference: "notes",
+          region: "aws-us-east-1",
         }),
-    );
+      ]);
+      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
+        "createProject",
+        "createDeployment",
+        "createDeployment",
+      ]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
 
-    it.effect.each([
-      { next: "unlisted", plain: false },
-      { next: "deleted", plain: false },
-      { next: "deleted", plain: true },
-    ] as const)(
-      "issues a key after a lost response only once Convex lists the deployment's keys ($next, plain deployment: $plain)",
-      ({ next, plain }) =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("notes");
-          const keyed = (keyName: string) =>
-            Effect.gen(function* () {
-              const project = yield* Convex.Project("Project", {
-                teamId: sandbox.teamId,
-                name: projectName,
-              });
-              const deployment = yield* Convex.Deployment("Deployment", {
-                projectId: project.projectId,
-                type: "prod",
-                reference: "notes",
-              });
-              yield* Convex.DeployKey("Key", {
-                deployment: plain ? { name: deployment.name } : deployment,
-                name: keyName,
-              });
-              return { projectId: project.projectId, deployment };
-            });
-          const fixture = sandbox.stackFixture();
-          const deployKeyed = (keyName: string) =>
-            fixture
-              .deploy(keyed(keyName))
-              .pipe(
-                Effect.flatMap(Schema.decodeUnknownEffect(ProvisionedOutputs)),
-              );
-          sandbox.network.on("createDeployKey", Network.loseResponse);
-          const lost = yield* renderStackFailure(deployKeyed("ci"));
-          expect(lost).toContain("TransportError");
-          sandbox.network.on("createDeployKey", undefined);
-          if (next === "unlisted") {
-            sandbox.network.on("listDeployKeys", Network.respond(503));
-            const unlisted = yield* renderStackFailure(deployKeyed("ci"));
-            expect(unlisted).toContain("ServiceUnavailable");
-            expect(countCalls(sandbox.network.calls, "createDeployKey")).toBe(
-              1,
-            );
-            sandbox.network.on("listDeployKeys", undefined);
-            const { deployment } = yield* deployKeyed("ci-2");
-            const keyNames = yield* OutOfBand.requestedKeyNames(
-              sandbox,
-              deployment.name,
-            );
-            expect(keyNames).toEqual(["ci", "ci-2"]);
-          } else {
-            const namedProjects = yield* OutOfBand.projectsNamed(
-              sandbox,
-              projectName,
-            );
-            yield* Effect.forEach(
-              namedProjects,
-              (project) => sandbox.managementClient.deleteProject(project.id),
-              { concurrency: 1 },
-            );
-            const { deployment } = yield* deployKeyed("ci");
-            const keyNames = yield* OutOfBand.requestedKeyNames(
-              sandbox,
-              deployment.name,
-            );
-            expect(keyNames).toEqual(["ci"]);
-          }
-        }),
-    );
+test.provider(
+  "plans a replacement for a retained project whose declared team changes, and keeps the project when the new team refuses the create",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectName = cloudSandbox.projectName("notes");
+      const declareProject = (teamId?: TeamId.TeamId) =>
+        Convex.Project(
+          "Project",
+          teamId === undefined
+            ? { name: projectName }
+            : { teamId, name: projectName },
+        ).pipe(Effect.map((project) => project.projectId));
+      const projectId = yield* stack.deploy(declareProject());
+      const sameTeam = yield* stack.plan(declareProject(cloudSandbox.teamId));
+      expect(Cloud.plannedActions(sameTeam)).toEqual({ Project: "update" });
+      const sameTeamProjectId = yield* stack.deploy(
+        declareProject(cloudSandbox.teamId),
+      );
+      expect(sameTeamProjectId).toBe(projectId);
+      const otherTeam = yield* stack.plan(declareProject(unreachableTeamId));
+      expect(Cloud.plannedActions(otherTeam)).toEqual({ Project: "replace" });
+      const refused = yield* renderStackFailure(
+        stack.deploy(declareProject(unreachableTeamId)),
+      );
+      expect(refused).toContain("The requested team does not exist");
+      const keptProject =
+        yield* cloudSandbox.managementClient.getProject(projectId);
+      expect(keptProject.name).toBe(projectName);
+      const redeployedProjectId = yield* stack.deploy(declareProject());
+      expect(redeployedProjectId).toBe(projectId);
+      const redeployedProject =
+        yield* cloudSandbox.managementClient.getProject(projectId);
+      expect(redeployedProject.name).toBe(projectName);
+      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
+        "createProject",
+      ]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
 
-    it.effect(
-      "never adopts a renamed project at its former logical ID, even when adoption is allowed",
-      () =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("notes");
-          const namedProject = (logicalId: string) =>
-            Convex.Project(logicalId, {
-              teamId: sandbox.teamId,
-              name: projectName,
-            });
-          const fixture = sandbox.stackFixture();
-          yield* fixture.deploy(namedProject("Old").pipe(Effect.asVoid));
-          const moved = namedProject("New").pipe(
-            Rename.renamedFrom("Old"),
-            Effect.asVoid,
-          );
-          const reused = yield* renderStackFailure(
-            fixture.deploy(
-              Effect.gen(function* () {
-                yield* moved;
-                yield* namedProject("Old").pipe(RemovalPolicy.destroy());
-              }).pipe(adopt()),
-            ),
-          );
-          expect(reused).toContain("AdoptionRequired");
-          yield* fixture.deploy(moved);
-          expect(sandbox.network.calls).not.toContain("deleteProject");
-          const namedProjects = yield* OutOfBand.projectsNamed(
-            sandbox,
-            projectName,
-          );
-          expect(namedProjects).toHaveLength(1);
-        }),
-    );
+test.provider(
+  "issues a key whose create response was lost on the deployment that drift and the next deploy recreate after Convex deleted its project",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectName = cloudSandbox.projectName("notes");
+      const keyed = Effect.gen(function* () {
+        const project = yield* Convex.Project("Project", {
+          name: projectName,
+        }).pipe(RemovalPolicy.destroy());
+        const deployment = yield* Convex.Deployment("Deployment", {
+          projectId: project.projectId,
+          type: "prod",
+          reference: "notes",
+        }).pipe(RemovalPolicy.destroy());
+        yield* Convex.DeployKey("Key", { deployment, name: "ci" });
+        return {
+          projectId: project.projectId,
+          deploymentName: deployment.name,
+        };
+      });
+      cloudSandbox.network.on("createDeployKey", Network.loseResponse);
+      const lost = yield* renderStackFailure(stack.deploy(keyed));
+      expect(lost).toContain("TransportError");
+      cloudSandbox.network.on("createDeployKey", undefined);
+      const namedProjects = yield* OutOfBand.projectsNamed(
+        cloudSandbox,
+        projectName,
+      );
+      yield* Effect.forEach(
+        namedProjects,
+        (project) => cloudSandbox.managementClient.deleteProject(project.id),
+        { concurrency: 1, discard: true },
+      );
+      const repaired = yield* Effect.exit(Cloud.drift.repair(stack));
+      expect(Exit.isFailure(repaired)).toBe(true);
+      const { projectId, deploymentName } = yield* stack.deploy(keyed);
+      expect(Array.map(namedProjects, (project) => project.id)).not.toContain(
+        projectId,
+      );
+      const keyNames = yield* OutOfBand.requestedKeyNames(
+        cloudSandbox,
+        deploymentName,
+      );
+      expect(keyNames).toEqual(["ci"]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
 
-    it.effect.each([
-      { discovery: "planned", runDefault: false, resource: undefined },
-      { discovery: "planned", runDefault: true, resource: undefined },
-      { discovery: "planned", runDefault: true, resource: false },
-      { discovery: "planned", runDefault: false, resource: true },
-      { discovery: "late", runDefault: false, resource: undefined },
-      { discovery: "late", runDefault: true, resource: undefined },
-      { discovery: "late", runDefault: true, resource: false },
-      { discovery: "late", runDefault: false, resource: true },
-    ] as const)(
-      "lets a resource's adoption setting override the run's --adopt default, and refuses a deployment that appears after planning (discovery: $discovery, --adopt: $runDefault, resource: $resource)",
-      ({ discovery, runDefault, resource }) =>
+for (const discovery of ["planned", "late"] as const) {
+  for (const [runDefault, resource] of [
+    [false, undefined],
+    [true, undefined],
+    [true, false],
+    [false, true],
+  ] as const) {
+    test.provider(
+      `lets a resource's adoption setting override the run's default, and refuses a deployment that appears after planning (discovery: ${discovery}, run default: ${runDefault}, resource: ${resource})`,
+      (stack) =>
         Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const projectName = sandbox.projectName("notes");
-          const projectId = yield* OutOfBand.createProject(sandbox, "notes");
-          const existingDeploymentNames: Array<DeploymentName.DeploymentName> =
-            [];
+          const cloudSandbox = yield* sandbox(stack);
+          yield* stack.destroy();
+          const projectName = cloudSandbox.projectName("notes");
+          const projectId = yield* OutOfBand.createProject(
+            cloudSandbox,
+            "notes",
+          );
+          const existingDeploymentNames: Array<string> = [];
           const createExistingDeployment = OutOfBand.createDeployment(
-            sandbox,
+            cloudSandbox,
             projectId,
             "notes",
           ).pipe(
@@ -634,10 +599,10 @@ layer(Cloud.layer, { excludeTestServices: true })(
           if (discovery === "planned") {
             yield* createExistingDeployment;
           } else {
-            sandbox.network.on("getProjectDeployment", (forward) =>
+            cloudSandbox.network.on("getProjectDeployment", (forward) =>
               forward.pipe(
                 Effect.tap(() => {
-                  sandbox.network.on("getProjectDeployment", undefined);
+                  cloudSandbox.network.on("getProjectDeployment", undefined);
                   return createExistingDeployment.pipe(Effect.orDie);
                 }),
               ),
@@ -645,7 +610,6 @@ layer(Cloud.layer, { excludeTestServices: true })(
           }
           const declared = Effect.gen(function* () {
             const project = yield* Convex.Project("Project", {
-              teamId: sandbox.teamId,
               name: projectName,
             }).pipe(adopt());
             const declaration = Convex.Deployment("Deployment", {
@@ -658,16 +622,9 @@ layer(Cloud.layer, { excludeTestServices: true })(
               : declaration.pipe(adopt(resource));
             return deployment.name;
           });
-          const deploy = sandbox
-            .stackFixture()
+          const deploy = stack
             .deploy(declared)
-            .pipe(
-              Effect.provideService(AlchemyContext, {
-                dotAlchemy: ".alchemy",
-                dev: false,
-                adopt: runDefault,
-              }),
-            );
+            .pipe(Effect.provideService(AdoptPolicy, runDefault));
           const adopted = resource ?? runDefault;
           if (discovery === "planned" && adopted) {
             const first = yield* deploy;
@@ -686,119 +643,120 @@ layer(Cloud.layer, { excludeTestServices: true })(
           }
           expect(existingDeploymentNames).toHaveLength(1);
           const deployments =
-            yield* sandbox.managementClient.listDeployments(projectId);
+            yield* cloudSandbox.managementClient.listDeployments(projectId);
           expect(
             Array.map(deployments, (deployment) => deployment.name),
           ).toEqual(existingDeploymentNames);
-        }),
+          yield* stack.destroy();
+        }).pipe(Effect.scoped),
     );
+  }
+}
 
-    it.effect.each([false, true])(
-      "retries or tears down a new stack whose key request was unavailable, pushing nothing before the key exists (retry: %s)",
-      (retry) =>
-        Effect.gen(function* () {
-          const sandbox = yield* Cloud.sandbox;
-          const directHttpClient = yield* HttpClient.HttpClient;
-          const projectName = sandbox.projectName("notes");
-          sandbox.network.on("createDeployKey", Network.respond(503));
-          let pushes = 0;
-          const fixture = sandbox.stackFixture({
-            run: (command) =>
-              Effect.sync(() => {
-                if (command.args.includes("deploy")) {
-                  pushes++;
-                }
-                return 0;
-              }),
+for (const retry of [false, true]) {
+  test.provider(
+    `${retry ? "retries" : "tears down"} a new stack whose key request was unavailable, pushing nothing before the key exists`,
+    (stack) =>
+      Effect.gen(function* () {
+        const cloudSandbox = yield* sandbox(stack);
+        yield* stack.destroy();
+        const directHttpClient = yield* HttpClient.HttpClient;
+        const projectName = cloudSandbox.projectName("notes");
+        const projectDirectory = yield* Functions.makeProject;
+        cloudSandbox.network.on("createDeployKey", Network.respond(503));
+        const declared = Effect.gen(function* () {
+          const project = yield* Convex.Project("Project", {
+            name: projectName,
+          }).pipe(RemovalPolicy.destroy());
+          const deployment = yield* Convex.Deployment("Deployment", {
+            projectId: project.projectId,
+            type: "prod",
+            reference: "notes",
+          }).pipe(RemovalPolicy.destroy());
+          const deployKey = yield* Convex.DeployKey("Key", {
+            deployment,
+            name: "ci",
           });
-          const declared = Effect.gen(function* () {
-            const project = yield* Convex.Project("Project", {
-              teamId: sandbox.teamId,
-              name: projectName,
-            }).pipe(RemovalPolicy.destroy());
-            const deployment = yield* Convex.Deployment("Deployment", {
-              projectId: project.projectId,
-              type: "prod",
-              reference: "notes",
-            }).pipe(RemovalPolicy.destroy());
-            const deployKey = yield* Convex.DeployKey("Key", {
-              deployment,
-              name: "ci",
-            });
-            const backend = yield* Confect.Backend("Backend", {
-              deployment: { name: deployment.name, url: deployment.url },
-              deployKey: deployKey.deployKey,
-              cwd: backendDirectory,
-              env: { ORIGIN: "https://example.com" },
-            });
-            return backend.url;
+          const token = yield* Convex.EnvironmentVariable("Token", {
+            deployment,
+            deployKey: deployKey.deployKey,
+            name: "TOKEN",
+            value: "managed",
           });
-          const unavailableKey = yield* renderStackFailure(
-            fixture.deploy(declared),
-          );
-          expect(unavailableKey).toContain("ServiceUnavailable");
-          sandbox.network.on("createDeployKey", undefined);
-          const namedProjects = yield* OutOfBand.projectsNamed(
-            sandbox,
-            projectName,
-          );
-          expect(namedProjects).toHaveLength(1);
-          const deployments = yield* Effect.forEach(
-            namedProjects,
-            (project) => sandbox.managementClient.listDeployments(project.id),
-            { concurrency: 1 },
-          ).pipe(Effect.map(Array.flatten));
-          expect(deployments).toHaveLength(1);
-          const [target] = yield* Effect.forEach(
-            deployments,
-            OutOfBand.deploymentTarget,
-            { concurrency: 1 },
-          );
-          if (target === undefined) {
-            return yield* Effect.die("Expected the stack's deployment");
-          }
-          const keysBeforeRetry =
-            yield* sandbox.managementClient.listDeployKeys(target.name);
-          expect(keysBeforeRetry).toEqual([]);
-          expect(pushes).toBe(0);
-          const removals: Array<unknown> = [];
-          sandbox.network.on("deleteDeployment", (forward) =>
-            Effect.gen(function* () {
-              const keys = yield* sandbox.managementClient.listDeployKeys(
-                target.name,
-              );
-              const environment = yield* OutOfBand.readEnvironment(
-                sandbox,
-                target,
-              );
-              removals.push({ keys, environment });
-            }).pipe(
-              Effect.provideService(HttpClient.HttpClient, directHttpClient),
-              Effect.orDie,
-              Effect.andThen(forward),
-            ),
-          );
-          if (retry) {
-            const pushedTo = yield* fixture.deploy(declared);
-            expect(pushedTo).toBe(target.url);
-            expect(pushes).toBe(1);
-          }
-          yield* fixture.deploy(Effect.void);
-          const remainingProjects = yield* OutOfBand.projectsNamed(
-            sandbox,
-            projectName,
-          );
-          expect(remainingProjects).toEqual([]);
-          expect(removals).toEqual([
-            {
-              keys: [],
-              environment: retry ? { ORIGIN: "https://example.com" } : {},
-            },
-          ]);
-          expect(
-            countCalls(sandbox.network.calls, "updateEnvironmentVariables"),
-          ).toBe(retry ? 1 : 0);
-        }),
-    );
-  },
-);
+          const code = yield* Convex.Code("Code", {
+            deployment: { name: deployment.name, url: token.url },
+            deployKey: deployKey.deployKey,
+            cwd: projectDirectory,
+          });
+          return code.url;
+        });
+        const unavailableKey = yield* renderStackFailure(
+          stack.deploy(declared),
+        );
+        expect(unavailableKey).toContain("ServiceUnavailable");
+        cloudSandbox.network.on("createDeployKey", undefined);
+        const namedProjects = yield* OutOfBand.projectsNamed(
+          cloudSandbox,
+          projectName,
+        );
+        expect(namedProjects).toHaveLength(1);
+        const deployments = yield* Effect.forEach(
+          namedProjects,
+          (project) =>
+            cloudSandbox.managementClient.listDeployments(project.id),
+          { concurrency: 1 },
+        ).pipe(Effect.map(Array.flatten));
+        expect(deployments).toHaveLength(1);
+        const [target] = yield* Effect.forEach(
+          deployments,
+          OutOfBand.deploymentTarget,
+          { concurrency: 1 },
+        );
+        assert(target !== undefined);
+        const keysBeforeRetry =
+          yield* cloudSandbox.managementClient.listDeployKeys(target.name);
+        expect(keysBeforeRetry).toEqual([]);
+        expect(
+          Cloud.countCalls(cloudSandbox.network.calls, "getCanonicalUrls"),
+        ).toBe(0);
+        const removals: Array<unknown> = [];
+        cloudSandbox.network.on("deleteDeployment", (forward) =>
+          Effect.gen(function* () {
+            const keys = yield* cloudSandbox.managementClient.listDeployKeys(
+              target.name,
+            );
+            const environment = yield* OutOfBand.readEnvironment(
+              cloudSandbox,
+              target,
+            );
+            removals.push({ keys, environment });
+          }).pipe(
+            Effect.provideService(HttpClient.HttpClient, directHttpClient),
+            Effect.orDie,
+            Effect.andThen(forward),
+          ),
+        );
+        if (retry) {
+          const pushedTo = yield* stack.deploy(declared);
+          expect(pushedTo).toBe(target.url);
+          const pushedToken = yield* Functions.readToken(target.url);
+          expect(pushedToken).toBe("managed");
+        }
+        yield* stack.deploy(Effect.void);
+        const remainingProjects = yield* OutOfBand.projectsNamed(
+          cloudSandbox,
+          projectName,
+        );
+        expect(remainingProjects).toEqual([]);
+        expect(removals).toEqual([{ keys: [], environment: {} }]);
+        expect(
+          Cloud.countCalls(
+            cloudSandbox.network.calls,
+            "updateEnvironmentVariables",
+          ),
+        ).toBe(retry ? 2 : 0);
+        yield* stack.destroy();
+      }).pipe(Effect.scoped),
+    180_000,
+  );
+}

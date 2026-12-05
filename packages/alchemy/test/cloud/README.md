@@ -5,26 +5,44 @@ management and deployment APIs. They create and delete projects, deployments,
 and deploy keys on a real team, so they are opt-in: `pnpm test` and CI don't
 run them.
 
-Use a team set aside for testing. From the repository root, run:
+Use a team set aside for testing and a team access token for it. The tests read
+the team from the token. From the repository root, run:
 
 ```sh
-CONVEX_ACCESS_TOKEN=<token> CONVEX_TEAM_ID=<team ID> pnpm test:alchemy:cloud
+CONVEX_ACCESS_TOKEN=<token> pnpm test:alchemy:cloud
 ```
 
-Each test gets a `Cloud.sandbox`. Projects that a test names start with
-`confect-alchemy-test-`, followed by the run's and the test's random IDs.
-Projects that the providers name themselves start with `alchemy-project-`.
-The sandbox records the ID and requested name of every project the test
-creates, through a stack or directly, and deletes those projects when the test
-ends, even when it fails. The name finds a project whose create response was
-lost.
+Each test file calls `Cloud.make()`, which builds an
+`@alchemy.run/test/Vitest` test API with `Convex.providers()`. Every
+`test.provider` test gets its own scratch stack: `stack.deploy`,
+`stack.plan`, and `stack.destroy` run Alchemy's engine against that stack's
+state, and `Drift.detect` and `Drift.repair` run against the same state.
+Tests destroy their stack when they start and when they finish.
+
+`sandbox(stack)` gives a test its view of Convex outside the stack: a
+management client, the token's team, and project names unique to the test.
+Names that a test chooses start with `confect-alchemy-test-`, followed by the
+run's ID, the stage, and the test's random ID. When the test ends, even when it
+fails, the sandbox deletes every project with the test's prefix and every
+project that the stack's state still records, including projects whose names
+the providers generated.
+
 After the run, the global setup deletes any project left with the run's
-prefix. Before the next run, it deletes `confect-alchemy-test-` projects
-older than an hour, which an interrupted run may have left behind.
+prefix. Before the next run, it deletes `confect-alchemy-test-` projects older
+than an hour, which an interrupted run may have left behind.
 
-Some failures can't be requested from Convex, such as a lost response or a 503. `test/fixtures/Network.ts` wraps the real `HttpClient`: a handler can
-send the request and then lose its response, or answer without sending it.
-Every other request reaches Convex unchanged.
+Some failures can't be requested from Convex, such as a lost response or a 503.
+`test/fixtures/Network.ts` wraps the real `HttpClient` that a file's
+providers use: a handler can send the request and then lose its response, or
+answer without sending it. Every other request reaches Convex unchanged, and
+the network records each operation so that a test can check which calls a
+deploy made. The sandbox's `managementClient` bypasses the network, so
+out-of-band changes and checks don't appear in those records.
 
-`vitest.cloud.config.ts` discovers these tests. The ordinary `@confect/alchemy`
-test project excludes them.
+`Functions.ts` writes a temporary Convex project with one query that returns
+the deployment's `TOKEN` variable. Tests push it with `Convex.Code` and call
+the query to check what reached the deployment.
+
+`vitest.cloud.config.ts` discovers these tests and runs up to four files at
+once; the tests in each file run one after another. The ordinary
+`@confect/alchemy` test project excludes them.

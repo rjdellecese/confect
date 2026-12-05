@@ -12,6 +12,7 @@ export default mergeConfig(
       maxWorkers: 4,
       testTimeout: 120_000,
       hookTimeout: 120_000,
+      silent: "passed-only",
       typecheck: { enabled: false },
       coverage: { enabled: false },
     },

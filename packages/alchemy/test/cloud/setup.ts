@@ -1,5 +1,4 @@
 import type { TestProject } from "vitest/node";
-import * as ManagementClient from "@confect/platform/ManagementClient";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -8,20 +7,21 @@ import type * as HttpClient from "effect/http/HttpClient";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import {
-  credentials,
   deleteProject,
   deleteProjectsNamed,
+  managementClient,
   projectNamePrefix,
   randomId,
-} from "./Cloud.js";
+  tokenTeamId,
+} from "./OutOfBand.js";
 
 const staleAfter = Duration.hours(1);
 
 const deleteStaleProjects = Effect.gen(function* () {
-  const { accessToken, teamId } = yield* credentials;
-  const managementClient = yield* ManagementClient.make(accessToken);
+  const outOfBandManagementClient = yield* managementClient;
+  const teamId = yield* tokenTeamId(outOfBandManagementClient);
   const now = yield* DateTime.now;
-  yield* managementClient.streamProjects(teamId).pipe(
+  yield* outOfBandManagementClient.streamProjects(teamId).pipe(
     Stream.filter(
       (staleProject) =>
         String.startsWith(`${projectNamePrefix}-`)(staleProject.name) &&
@@ -31,17 +31,17 @@ const deleteStaleProjects = Effect.gen(function* () {
         ),
     ),
     Stream.runForEach((staleProject) =>
-      deleteProject(managementClient, staleProject.id),
+      deleteProject(outOfBandManagementClient, staleProject.id),
     ),
   );
 });
 
 const deleteRunProjects = (cloudRunId: string) =>
   Effect.gen(function* () {
-    const { accessToken, teamId } = yield* credentials;
-    const managementClient = yield* ManagementClient.make(accessToken);
+    const outOfBandManagementClient = yield* managementClient;
+    const teamId = yield* tokenTeamId(outOfBandManagementClient);
     yield* deleteProjectsNamed(
-      managementClient,
+      outOfBandManagementClient,
       teamId,
       `${projectNamePrefix}-${cloudRunId}-`,
     );
@@ -54,7 +54,7 @@ const deleteRunProjects = (cloudRunId: string) =>
 export default (project: TestProject) =>
   Effect.gen(function* () {
     yield* deleteStaleProjects;
-    const cloudRunId = randomId();
+    const cloudRunId = randomId(6);
     project.provide("cloudRunId", cloudRunId);
     const context = yield* Effect.context<HttpClient.HttpClient>();
     return () => Effect.runPromiseWith(context)(deleteRunProjects(cloudRunId));

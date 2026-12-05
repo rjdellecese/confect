@@ -8,6 +8,11 @@ import * as Option from "effect/Option";
 
 const routes = [
   {
+    operation: "getTokenDetails",
+    method: "GET",
+    path: /^\/v1\/token_details$/u,
+  },
+  {
     operation: "listProjects",
     method: "GET",
     path: /^\/v1\/teams\/\d+\/projects$/u,
@@ -145,6 +150,11 @@ export interface Network {
    * Replaces one operation's handler, or restores it with `undefined`.
    */
   readonly on: (operation: Operation, handler: Handler | undefined) => void;
+  /**
+   * Forgets the recorded calls and restores every handler, so that a network
+   * shared by several tests starts each one unchanged.
+   */
+  readonly reset: () => void;
 }
 
 /**
@@ -177,6 +187,10 @@ export const make = (): Network => {
       } else {
         handlers.set(operation, handler);
       }
+    },
+    reset: () => {
+      calls.length = 0;
+      handlers.clear();
     },
   };
 };
