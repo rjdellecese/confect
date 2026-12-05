@@ -1,4 +1,9 @@
-import { DeploymentReference, ProjectId } from "@confect/platform";
+import {
+  DeploymentReference,
+  DeploymentType,
+  ProjectId,
+  RegionName,
+} from "@confect/platform";
 import type {
   DeploymentName,
   ManagementApi,
@@ -198,28 +203,11 @@ export const Deployment = Resource<Deployment>("Convex.Deployment", {
 /**
  * The fields that identify a deployment's data. A deployment never changes
  * them.
- *
- * `@confect/platform` exports the deployment types and regions as types only,
- * so the two lists repeat Convex's. A list that names a value Convex does not
- * know fails to typecheck here, and one that lacks a value fails where a
- * deployment's props or Convex's response become a `DeploymentIdentity`.
  */
 const DeploymentIdentity = Schema.Struct({
   projectId: ProjectId.ProjectId,
-  type: Schema.Literals([
-    "dev",
-    "prod",
-    "preview",
-    "custom",
-  ] satisfies ReadonlyArray<ManagementApi.CreateDeploymentType>),
-  region: Schema.optional(
-    Schema.Literals([
-      "aws-us-east-1",
-      "aws-eu-west-1",
-      "aws-ca-central-1",
-      "aws-ap-southeast-2",
-    ] satisfies ReadonlyArray<ManagementApi.RegionName>),
-  ),
+  type: DeploymentType.DeploymentType,
+  region: Schema.optional(RegionName.RegionName),
 });
 
 type DeploymentIdentity = typeof DeploymentIdentity.Type;
