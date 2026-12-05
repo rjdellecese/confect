@@ -59,6 +59,13 @@ export * as DeploymentName from "./DeploymentName.js";
  */
 export * as DeploymentReference from "./DeploymentReference.js";
 /**
+ * The type of a cloud deployment: `"dev"`, `"prod"`, `"preview"`, or
+ * `"custom"`.
+ *
+ * @category Re-exports
+ */
+export * as DeploymentType from "./DeploymentType.js";
+/**
  * The branded `id` of a log stream, with a separate brand for each destination
  * type.
  *
@@ -96,6 +103,12 @@ export * as ProjectId from "./ProjectId.js";
  * @category Re-exports
  */
 export * as ProjectSlug from "./ProjectSlug.js";
+/**
+ * The name of a region that hosts cloud deployments, such as `"aws-us-east-1"`.
+ *
+ * @category Re-exports
+ */
+export * as RegionName from "./RegionName.js";
 /**
  * The branded `syncId` of a data sync.
  *
