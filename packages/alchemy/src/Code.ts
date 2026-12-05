@@ -1095,10 +1095,14 @@ const provider = Effect.gen(function* () {
 });
 
 /**
- * Layer that registers the Alchemy provider for `Convex.Code`, which runs the
- * prepare and deploy commands as child processes.
+ * Creates the layer that registers the Alchemy provider for `Convex.Code`,
+ * which runs the prepare and deploy commands as child processes.
  *
- * `Convex.providers()` includes it; use that instead.
+ * **Gotchas**
+ *
+ * The layer needs the Convex credentials service that `Convex.providers()`
+ * supplies, so compose a stack's providers with `Convex.providers()` rather
+ * than with this layer alone.
  *
  * @category Layers
  */

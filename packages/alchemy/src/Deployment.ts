@@ -465,10 +465,15 @@ const makeDeploymentReference = (
   );
 
 /**
- * Layer that registers the Alchemy provider for `Convex.Deployment`, which
- * calls the Convex management API through the `HttpClient` in context.
+ * Creates the layer that registers the Alchemy provider for
+ * `Convex.Deployment`, which calls the Convex management API through the
+ * `HttpClient` in context.
  *
- * `Convex.providers()` includes it; use that instead.
+ * **Gotchas**
+ *
+ * The layer needs the Convex credentials service that `Convex.providers()`
+ * supplies, so compose a stack's providers with `Convex.providers()` rather
+ * than with this layer alone.
  *
  * @category Layers
  */

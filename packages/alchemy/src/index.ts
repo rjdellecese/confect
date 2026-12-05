@@ -46,7 +46,7 @@ export { ProjectId } from "@confect/platform";
 export { ProjectSlug } from "@confect/platform";
 /**
  * The branded numeric ID of a team, re-exported from `@confect/platform`. Use
- * it to brand the team ID that a project's `teamId` reads from configuration.
+ * it to brand an explicit `teamId` for a `Convex.Project`.
  *
  * @category Re-exports
  */
