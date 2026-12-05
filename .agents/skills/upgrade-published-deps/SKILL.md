@@ -67,9 +67,9 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
 - Preserve existing dependency range styles. Keep caret ranges for stable
   APIs; do not replace them with exact pins merely because they belong to
   the Effect ecosystem. Effect APIs marked unstable may break in minor
-  releases. The CLI and server use these APIs, so keep their `effect` peers
-  and `@effect/platform-node` requirements within the verified minor using
-  tilde ranges. Update their Syncpack rule when migrating to a new minor.
+  releases. The CLI, the server, and the Effect UI bindings use these APIs, so
+  keep their `effect` peers and `@effect/platform-node` requirements within the
+  verified minor using tilde ranges. Update their Syncpack rule when migrating to a new minor.
   Keep existing exact runtime pins, such as the server's AI dependencies, and keep
   `devDependencies` exactly pinned. Do not normalize these different roles
   into one version policy during a routine upgrade.

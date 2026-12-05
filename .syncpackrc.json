@@ -60,8 +60,8 @@
       "dependencyTypes": ["dev"]
     },
     {
-      "label": "CLI and server Effect integrations stay within the verified minor release",
-      "packages": ["@confect/cli", "@confect/server"],
+      "label": "CLI, server, and Effect UI integrations stay within the verified minor release",
+      "packages": ["@confect/cli", "@confect/server", "@confect/ui"],
       "dependencies": ["effect", "@effect/platform-node"],
       "dependencyTypes": ["prod", "peer"],
       "pinVersion": "~4.2.0"
