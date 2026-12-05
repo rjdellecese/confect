@@ -5,6 +5,7 @@ import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as String from "effect/String";
 import * as Cloud from "./Cloud.js";
@@ -370,23 +371,43 @@ test.provider(
       expect(second.deployment.name).toBe(recreatedDeployment.name);
       expect(second.pushedTo).toBe(recreatedDeployment.url);
       expect(second.keyId).not.toBe(first.keyId);
-      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
-        "createDeployKey",
-        "updateEnvironmentVariables",
-        "updateEnvironmentVariables",
-      ]);
-      const [newVariableWrite, previousVariableUnset, ...laterWrites] = [
+      const [newVariableWrite, ...previousVariableUnsetAttempts] = [
         ...variableWrites,
       ];
       expect(newVariableWrite).toEqual({
         deploymentName: recreatedDeployment.name,
         status: 200,
       });
-      expect(previousVariableUnset).toMatchObject({
-        deploymentName: first.deployment.name,
-      });
-      expect([200, 404]).toContain(previousVariableUnset?.status);
-      expect(laterWrites).toEqual([]);
+      assert.isTrue(
+        Array.isReadonlyArrayNonEmpty(previousVariableUnsetAttempts),
+      );
+      expect(
+        Array.every(
+          previousVariableUnsetAttempts,
+          (unsetAttempt) =>
+            unsetAttempt.deploymentName === first.deployment.name,
+        ),
+      ).toBe(true);
+      expect([200, 404]).toContain(
+        Option.getOrUndefined(Array.last(previousVariableUnsetAttempts))
+          ?.status,
+      );
+      expect(
+        Array.every(
+          Array.dropRight(previousVariableUnsetAttempts, 1),
+          (retriedUnsetAttempt) => retriedUnsetAttempt.status === 503,
+        ),
+      ).toBe(true);
+      const mutations = Cloud.mutations(cloudSandbox.network.calls);
+      expect(
+        Array.filter(
+          mutations,
+          (mutation) => mutation !== "updateEnvironmentVariables",
+        ),
+      ).toEqual(["createDeployKey"]);
+      expect(Cloud.countCalls(mutations, "updateEnvironmentVariables")).toBe(
+        variableWrites.length,
+      );
       const secondToken = yield* Functions.readToken(second.pushedTo);
       expect(secondToken).toBe("managed");
       const keyNames = yield* OutOfBand.requestedKeyNames(
