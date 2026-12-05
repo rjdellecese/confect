@@ -1,5 +1,15 @@
 # @confect/cli
 
+## 11.1.0
+
+### Patch Changes
+
+- edcd683: Stop `confect dev` and `confect codegen` from pausing the first time they print build warnings or errors.
+- 9ea0582: Fix `confect dev` occasionally logging "Dependency watcher could not rebuild" and regenerating every module after an edit that lands just as a previous rebuild finishes.
+- a17b45c: Fix `confect dev` missing a save that lands while it is rebuilding. Previously it could, rarely, print "Generated files are up-to-date" while the generated files still reflected the older source, or print nothing while a build was failing, until the next save.
+- 5dce73c: Fix `confect dev` and `confect codegen` failing on Windows when a generated file they need to remove is briefly open in another program. They now retry for about a second, and if the file is still in use they report "Could not remove `<path>` because another program is still using it" instead of a raw file system error.
+- ae43236: Fix `confect dev` and `confect codegen` taking longer to report a file that fails to build the further down the project it sits. Previously the time grew with the number of files ahead of the broken one; now it is the same wherever the file sits. When one file fails to build and an earlier file has a different problem, the build error is now reported first.
+
 ## 11.0.0
 
 ### Major Changes
