@@ -66,6 +66,7 @@
     "skills": "bun run scripts/manageSkills.ts",
     "skills:sync-ignore": "bun run scripts/syncSkillIgnore.ts",
     "test": "vitest run",
+    "test:alchemy:cloud": "pnpm --filter @confect/alchemy test:cloud",
     "test:js:local-backend": "pnpm --filter @confect/js test:local-backend",
     "test:server:local-backend": "pnpm --filter @confect/server test:local-backend",
     "test:server:mock-backend": "pnpm --filter @confect/server test:mock-backend",

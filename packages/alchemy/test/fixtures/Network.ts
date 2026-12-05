@@ -1,11 +1,9 @@
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 
 const routes = [
@@ -128,10 +126,12 @@ export type Handler = (
  */
 export interface Network {
   /**
-   * An `HttpClient` that sends each request through its operation's handler.
-   * Pass it to `stackFixture` as `httpClient`.
+   * Wraps a client that reaches Convex so that each request goes through its
+   * operation's handler.
    */
-  readonly layer: Layer.Layer<HttpClient.HttpClient>;
+  readonly intercept: (
+    httpClient: HttpClient.HttpClient,
+  ) => HttpClient.HttpClient;
   /**
    * Every request's operation, in order.
    */
@@ -143,36 +143,28 @@ export interface Network {
 }
 
 /**
- * Makes a {@link Network} whose client dies on any request outside the Convex
- * operations that the providers call.
+ * Makes a {@link Network} whose intercepted client dies on any request outside
+ * the Convex operations that the providers call.
  */
 export const make = (): Network => {
   const calls: Array<Operation> = [];
   const handlers = new Map<Operation, Handler>();
-  const layer = Layer.effect(
-    HttpClient.HttpClient,
-    HttpClient.HttpClient.pipe(
-      Effect.map(
-        HttpClient.transform((forward, request) =>
-          Option.match(identifyOperation(request), {
-            onNone: () =>
-              Effect.die(
-                `Unexpected request ${request.method} ${new URL(request.url).pathname}`,
-              ),
-            onSome: (operation) => {
-              calls.push(operation);
-              const handler = handlers.get(operation);
-              return handler === undefined
-                ? forward
-                : handler(forward, request);
-            },
-          }),
-        ),
-      ),
-    ),
-  ).pipe(Layer.provide(FetchHttpClient.layer));
+  const intercept = HttpClient.transform(
+    (forward: ConvexResponse, request: HttpClientRequest.HttpClientRequest) =>
+      Option.match(identifyOperation(request), {
+        onNone: () =>
+          Effect.die(
+            `Unexpected request ${request.method} ${new URL(request.url).pathname}`,
+          ),
+        onSome: (operation) => {
+          calls.push(operation);
+          const handler = handlers.get(operation);
+          return handler === undefined ? forward : handler(forward, request);
+        },
+      }),
+  );
   return {
-    layer,
+    intercept,
     calls,
     on: (operation, handler) => {
       if (handler === undefined) {

@@ -7,7 +7,11 @@ export default mergeConfig(
     test: {
       name: "@confect/alchemy",
       root: import.meta.dirname,
-      include: ["test/**/*.test.ts"],
+      include: [
+        "test/*.test.ts",
+        "test/internal/**/*.test.ts",
+        "test/integration/**/*.test.ts",
+      ],
     },
   }),
 );
