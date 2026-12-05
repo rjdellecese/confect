@@ -110,6 +110,22 @@ jobs:
             convex-local-backend-${{ runner.os }}-
       - run: pnpm test:server:local-backend
       - run: pnpm test:js:local-backend
+
+  test-alchemy-local-backend:
+    name: Test (alchemy local-backend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/confect-setup
+      - name: Cache convex local-backend binary and dashboard
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/convex/binaries
+            ~/.cache/convex/dashboard
+          key: convex-local-backend-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            convex-local-backend-${{ runner.os }}-
       - run: pnpm test:alchemy:local-backend
 
   codegen-fixtures:

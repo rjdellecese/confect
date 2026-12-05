@@ -24,8 +24,8 @@ so a rerun starts clean. Requests to the backend go through
 answer them without reaching the backend.
 
 The backend uses ports 3210 and 3211. Run this suite separately from the other
-local-backend suites and the example app. The Packages CI workflow runs the
-local-backend suites in sequence.
+local-backend suites and the example app. The Packages CI workflow runs this
+suite in its own job.
 
 `vitest.local-backend.config.ts` discovers these tests. The ordinary
 `@confect/alchemy` test project excludes them.
