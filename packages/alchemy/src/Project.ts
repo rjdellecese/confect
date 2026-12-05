@@ -273,13 +273,15 @@ export const ProjectProvider = () =>
         requestedTeamId === undefined
           ? tokenDetails.pipe(
               Effect.flatMap((accessTokenDetails) =>
-                accessTokenDetails.type === "teamToken"
-                  ? Effect.succeed(accessTokenDetails.teamId)
-                  : Effect.fail(
-                      TeamIdRequired.make({
-                        tokenProjectId: accessTokenDetails.projectId,
-                      }),
-                    ),
+                Match.value(accessTokenDetails).pipe(
+                  Match.discriminatorsExhaustive("type")({
+                    teamToken: ({ teamId }) => Effect.succeed(teamId),
+                    projectToken: ({ projectId }) =>
+                      Effect.fail(
+                        TeamIdRequired.make({ tokenProjectId: projectId }),
+                      ),
+                  }),
+                ),
               ),
             )
           : Effect.succeed(requestedTeamId);

@@ -336,8 +336,12 @@ const deploymentIdentityFromConvexDeployment = (
 ): DeploymentIdentity => ({
   projectId: convexDeployment.projectId,
   type: convexDeployment.deploymentType,
-  region:
-    convexDeployment.kind === "cloud" ? convexDeployment.region : undefined,
+  region: Match.value(convexDeployment).pipe(
+    Match.discriminatorsExhaustive("kind")({
+      cloud: ({ region }) => region,
+      local: () => undefined,
+    }),
+  ),
 });
 
 /**
@@ -349,29 +353,33 @@ const deploymentAttributesFromConvexDeployment = (
   requestedIdentity: DeploymentIdentity,
 ): Result.Result<DeploymentAttributes, DeploymentError> =>
   Result.gen(function* () {
-    if (convexDeployment.kind !== "cloud") {
-      return yield* Result.fail(
-        UnsupportedLocalDeployment.make({
-          deploymentName: convexDeployment.name,
-        }),
-      );
-    }
+    const cloudDeployment = yield* Match.value(convexDeployment).pipe(
+      Match.discriminatorsExhaustive("kind")({
+        cloud: (cloudConvexDeployment) => Result.succeed(cloudConvexDeployment),
+        local: (localConvexDeployment) =>
+          Result.fail(
+            UnsupportedLocalDeployment.make({
+              deploymentName: localConvexDeployment.name,
+            }),
+          ),
+      }),
+    );
     yield* verifyIdentityUnchanged(
-      convexDeployment.name,
+      cloudDeployment.name,
       requestedIdentity,
-      deploymentIdentityFromConvexDeployment(convexDeployment),
+      deploymentIdentityFromConvexDeployment(cloudDeployment),
     );
     const convexCloudUrl = yield* normalizeConvexCloudUrl(
-      convexDeployment.deploymentUrl,
-      convexDeployment.name,
+      cloudDeployment.deploymentUrl,
+      cloudDeployment.name,
     );
     return {
-      projectId: convexDeployment.projectId,
-      name: convexDeployment.name,
-      reference: convexDeployment.reference,
-      type: convexDeployment.deploymentType,
+      projectId: cloudDeployment.projectId,
+      name: cloudDeployment.name,
+      reference: cloudDeployment.reference,
+      type: cloudDeployment.deploymentType,
       url: convexCloudUrl,
-      region: convexDeployment.region,
+      region: cloudDeployment.region,
     };
   });
 
@@ -515,9 +523,13 @@ export const DeploymentProvider = () =>
             }),
           ),
           Effect.map((convexDeployment) =>
-            convexDeployment.kind === "cloud"
-              ? Option.some(convexDeployment)
-              : Option.none(),
+            Match.value(convexDeployment).pipe(
+              Match.discriminatorsExhaustive("kind")({
+                cloud: (cloudConvexDeployment) =>
+                  Option.some(cloudConvexDeployment),
+                local: () => Option.none(),
+              }),
+            ),
           ),
           Effect.catchTags({
             NotFound: () => Effect.succeedNone,
