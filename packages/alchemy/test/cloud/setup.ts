@@ -1,4 +1,5 @@
 import type { TestProject } from "vitest/node";
+import * as Config from "effect/Config";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -17,14 +18,28 @@ import {
 
 const staleAfter = Duration.hours(1);
 
+/**
+ * Whether the access token's team holds nothing but this suite's projects.
+ *
+ * A test that lets a provider generate a project's name gets one that starts
+ * with the test's own title, which nothing tells apart from a real project. An
+ * interrupted run can leave such a project behind, and only on a dedicated team
+ * is it safe to delete a project for being old.
+ */
+const teamIsDedicated = Config.Boolean(
+  "ALCHEMY_TEST_CONVEX_TEAM_DEDICATED",
+).pipe(Config.withDefault(false));
+
 const deleteStaleProjects = Effect.gen(function* () {
   const outOfBandManagementClient = yield* managementClient;
   const teamId = yield* tokenTeamId(outOfBandManagementClient);
+  const deleteEveryStaleProject = yield* teamIsDedicated;
   const now = yield* DateTime.now;
   yield* outOfBandManagementClient.streamProjects(teamId).pipe(
     Stream.filter(
       (staleProject) =>
-        String.startsWith(`${projectNamePrefix}-`)(staleProject.name) &&
+        (deleteEveryStaleProject ||
+          String.startsWith(`${projectNamePrefix}-`)(staleProject.name)) &&
         Duration.isGreaterThan(
           DateTime.distance(DateTime.makeUnsafe(staleProject.createTime), now),
           staleAfter,

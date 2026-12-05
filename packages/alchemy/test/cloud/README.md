@@ -2,8 +2,8 @@
 
 These tests run `@confect/alchemy`'s providers against the real Convex
 management and deployment APIs. They create and delete projects, deployments,
-and deploy keys on a real team, so they are opt-in: `pnpm test` and CI don't
-run them.
+and deploy keys on a real team, so they are opt-in: `pnpm test` doesn't run
+them. CI runs them in their own workflow; see [Run in CI](#run-in-ci).
 
 Use a team set aside for testing and a team access token for it. The tests read
 the team from the token. From the repository root, run:
@@ -31,6 +31,12 @@ After the run, the global setup deletes any project left with the run's
 prefix. Before the next run, it deletes `confect-alchemy-test-` projects older
 than an hour, which an interrupted run may have left behind.
 
+A project whose name a provider generated starts with its test's title, so
+nothing marks it as the suite's. An interrupted run can leave one behind. On a
+team that holds nothing else, set `ALCHEMY_TEST_CONVEX_TEAM_DEDICATED=true` and
+the setup deletes every project on the team that is older than an hour. Never
+set it with a token for a team that has projects you want to keep.
+
 Some failures can't be requested from Convex, such as a lost response or a 503.
 `test/fixtures/Network.ts` wraps the real `HttpClient` that a file's
 providers use: a handler can send the request and then lose its response, or
@@ -54,3 +60,19 @@ the query to check what reached the deployment.
 `vitest.cloud.config.ts` discovers these tests and runs up to four files at
 once; the tests in each file run one after another. The ordinary
 `@confect/alchemy` test project excludes them.
+
+## Run in CI
+
+The `Alchemy Cloud` workflow runs the suite on pull requests and pushes to
+`main` that change `packages/alchemy`, `packages/platform`, or the lockfile,
+once a night, and on demand. It reads a team access token for a dedicated test
+team from the `ALCHEMY_TEST_CONVEX_ACCESS_TOKEN` repository secret and declares
+the team dedicated.
+
+- Pull requests from forks receive no secrets, so the job passes without
+  running the suite and says so in a notice. Run the workflow by hand on the
+  branch after reviewing it.
+- Runs take turns, because they share one team, and a running one is never
+  cancelled before its teardown.
+- The nightly run catches changes on Convex's side, such as an API that starts
+  to answer a request differently.
