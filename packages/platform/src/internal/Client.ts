@@ -1,10 +1,14 @@
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as String from "effect/String";
+import * as HttpHeaders from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -198,26 +202,137 @@ export const toFailure =
   };
 
 /**
+ * Whether an operation repeats its request after a transient failure:
+ * `"retryTransient"` for an operation that is safe to repeat, and `"sendOnce"`
+ * for one that creates something or issues a credential.
+ *
  * @internal
  */
-export const make = <Api>(
+export type Retry = "retryTransient" | "sendOnce";
+
+/**
+ * @internal
+ */
+export interface RetryOptions {
+  readonly times?: number;
+  readonly schedule?: Schedule.Schedule<unknown, PlatformError.RequestFailure>;
+}
+
+/**
+ * Returns `true` for a failure that a later attempt can avoid: a 429, 500, 502,
+ * 503, or 504 response, or a request that received no response.
+ *
+ * @internal
+ */
+export const isTransient = Match.type<PlatformError.RequestFailure>().pipe(
+  Match.tag(
+    "TransportError",
+    "TooManyRequests",
+    "InternalServerError",
+    "ServiceUnavailable",
+    () => true,
+  ),
+  Match.tag(
+    "HttpError",
+    (error) => error.status === 502 || error.status === 504,
+  ),
+  Match.orElse(() => false),
+);
+
+interface Rejection {
+  readonly failure: PlatformError.RequestFailure;
+  readonly retryAfter: HttpHeaders.RetryAfter | undefined;
+}
+
+const requestedRetry = (
+  failure: Failure,
+): HttpHeaders.RetryAfter | undefined => {
+  const response =
+    failure._tag === "HttpClientError"
+      ? failure.response
+      : "response" in failure
+        ? failure.response
+        : undefined;
+  const header = response?.headers["retry-after"];
+  return header === undefined
+    ? undefined
+    : Result.getOrUndefined(HttpHeaders.parseRetryAfter(header));
+};
+
+const reject =
+  (operation: string) =>
+  (failure: Failure): Effect.Effect<never, Rejection> =>
+    toFailure(operation)(failure).pipe(
+      Effect.mapError((error): Rejection => ({
+        failure: error,
+        retryAfter: requestedRetry(failure),
+      })),
+    );
+
+const honorRetryAfter = (
+  backoff: Schedule.Schedule<unknown, PlatformError.RequestFailure>,
+) =>
+  Schedule.toStep(backoff).pipe(
+    Effect.map(
+      (step) => (now: number, rejection: Rejection) =>
+        step(now, rejection.failure).pipe(
+          Effect.map(([output, delay]): [unknown, Duration.Duration] => [
+            output,
+            rejection.retryAfter === undefined
+              ? delay
+              : Duration.max(
+                  delay,
+                  HttpHeaders.retryAfterDelay(rejection.retryAfter, now),
+                ),
+          ]),
+        ),
+    ),
+    Schedule.fromStep,
+  );
+
+const retryPolicy = (options: RetryOptions | undefined) => ({
+  schedule: honorRetryAfter(
+    options?.schedule ??
+      Schedule.exponential("250 millis").pipe(Schedule.jittered),
+  ),
+  times: options?.times ?? 2,
+  while: (rejection: Rejection) => isTransient(rejection.failure),
+});
+
+/**
+ * Creates the request function of a client whose operations are classified in
+ * `retries`, so that an operation without a classification does not compile.
+ *
+ * @internal
+ */
+export const make = <Api, Operation extends string>(
   baseUrl: string | undefined,
   build: (baseUrl: string) => Api,
+  retries: Readonly<Record<Operation, Retry>>,
+  retryOptions: RetryOptions | undefined,
 ) => {
   const api = baseUrl === undefined ? undefined : build(baseUrl);
+  const policy = retryPolicy(retryOptions);
   return <A>(
-    operation: string,
+    operation: Operation,
     send: (api: Api) => Effect.Effect<A, Failure, Scope.Scope>,
   ): Effect.Effect<A, PlatformError.RequestFailure> => {
     if (api === undefined) {
       return Effect.fail(PlatformError.InvalidRequest.make({ operation }));
     }
-    return Effect.try({
+    const attempt = Effect.try({
       try: () => send(api),
-      catch: () => PlatformError.InvalidRequest.make({ operation }),
-    }).pipe(
-      Effect.flatMap(Effect.catch(toFailure(operation))),
-      Effect.scoped,
+      catch: (): Rejection => ({
+        failure: PlatformError.InvalidRequest.make({ operation }),
+        retryAfter: undefined,
+      }),
+    }).pipe(Effect.flatMap(Effect.catch(reject(operation))), Effect.scoped);
+    return (
+      retries[operation] === "retryTransient"
+        ? Effect.retry(attempt, policy)
+        : attempt
+    ).pipe(
+      Effect.mapError((rejection) => rejection.failure),
       Effect.withSpan(`ConvexPlatform.${operation}`),
     );
   };

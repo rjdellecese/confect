@@ -6,6 +6,7 @@ import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
+import type * as Schedule from "effect/Schedule";
 import type * as Stream from "effect/Stream";
 import * as Struct from "effect/Struct";
 import * as HttpClient from "effect/http/HttpClient";
@@ -19,6 +20,37 @@ import * as SyncResponse from "./internal/SyncResponse.js";
 import { InvalidRequest } from "./PlatformError.js";
 import type { InvalidPagination, RequestFailure } from "./PlatformError.js";
 import type { LogStreamId, LogStreamType } from "./LogStreamId.js";
+
+/**
+ * Options for a deployment client.
+ *
+ * @category Configuration
+ */
+export interface Options {
+  /**
+   * How the client retries an operation that is safe to repeat after a
+   * transient failure: a 429, 500, 502, 503, or 504 response, or a
+   * `TransportError`. By default it retries up to twice, waiting about 250
+   * milliseconds and then 500 milliseconds, each varied by up to 20 percent,
+   * and at least as long as a `Retry-After` header asks.
+   *
+   * @category Configuration
+   */
+  readonly retry?: {
+    /**
+     * The most retries after the first attempt. `0` sends every request once.
+     *
+     * @default 2
+     */
+    readonly times?: number;
+    /**
+     * The delays between attempts, in place of the default backoff. Its input
+     * is the failure being retried, and retrying stops when it ends. A
+     * `Retry-After` header still sets the shortest delay.
+     */
+    readonly schedule?: Schedule.Schedule<unknown, RequestFailure>;
+  };
+}
 
 type Secret = Redacted.Redacted<string>;
 type WithSecretFields<T, Keys extends string> = {
@@ -293,15 +325,28 @@ function logStreamBody(
  *
  * **Details**
  *
- * Each operation is an Effect that sends one request when it runs, inside a
+ * Each operation is an Effect that sends its request when it runs, inside a
  * span named `ConvexPlatform.<operation>`, and validates a success response
  * against the schema generated from the pinned deployment API document.
  * Operations without inputs, such as `getDeploymentInfo`, are Effect values and
  * not methods; running one again sends another request. Interrupting the fiber
- * aborts the request. The client does not retry.
+ * aborts the request or the wait before a retry.
+ *
+ * Operations that create something, issue a secret, or start a data sync send
+ * their request once: `createUsageLimit`, `createIntegration`,
+ * `rotateWebhookSecret`, and `syncData`. Every other operation reads, lists,
+ * updates, deletes, or pauses, and retries a 429, 500, 502, 503, or 504
+ * response or a `TransportError` as `Options.retry` configures. The `stream*`
+ * operations retry each page.
  *
  * Every operation can fail with the errors in `PlatformError.RequestFailure`.
  * The `stream*` operations can also fail with `InvalidPagination`.
+ *
+ * **Gotchas**
+ *
+ * A failed attempt may still have taken effect, so a retry can fail where the
+ * first attempt succeeded. A retried delete whose earlier attempt succeeded
+ * fails with Convex's `NotFound` and a code such as `UsageLimitNotFound`.
  *
  * @category Services
  *
@@ -609,6 +654,31 @@ export interface Service {
   readonly getActiveSync: (syncId: Api.SyncId) => Operation<ActiveDataSync>;
 }
 
+const retries = {
+  listEnvironmentVariables: "retryTransient",
+  updateEnvironmentVariables: "retryTransient",
+  listAuditLogEvents: "retryTransient",
+  getDeploymentInfo: "retryTransient",
+  getCurrentUsage: "retryTransient",
+  listUsageLimits: "retryTransient",
+  createUsageLimit: "sendOnce",
+  updateUsageLimit: "retryTransient",
+  deleteUsageLimit: "retryTransient",
+  updateCanonicalUrl: "retryTransient",
+  getCanonicalUrls: "retryTransient",
+  listIntegrations: "retryTransient",
+  getIntegration: "retryTransient",
+  createIntegration: "sendOnce",
+  updateIntegration: "retryTransient",
+  deleteIntegration: "retryTransient",
+  rotateWebhookSecret: "sendOnce",
+  pauseDeployment: "retryTransient",
+  unpauseDeployment: "retryTransient",
+  syncData: "sendOnce",
+  listActiveSyncs: "retryTransient",
+  getActiveSync: "retryTransient",
+} satisfies Record<Exclude<keyof Service, `stream${string}`>, Client.Retry>;
+
 /**
  * Creates a client for one deployment's API without sending a request.
  *
@@ -647,6 +717,7 @@ export interface Service {
  * @param token - A deploy key or other deployment credential that permits the
  *   operations you call. Don't put an administrative credential in browser
  *   code.
+ * @param options - How to retry transient failures.
  *
  * @returns An Effect that yields the deployment's operations.
  *
@@ -655,6 +726,7 @@ export interface Service {
 export const make = (
   nameOrUrl: string,
   token: Redacted.Redacted<string>,
+  options?: Options,
 ): Effect.Effect<Service, never, HttpClient.HttpClient> =>
   Effect.map(Effect.service(HttpClient.HttpClient), (httpClient) => {
     const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
@@ -664,6 +736,8 @@ export const make = (
       address === undefined ? undefined : `${address}/api/v1`,
       (baseUrl) =>
         Api.make(Client.authorize(httpClient, baseUrl, "Convex", token)),
+      retries,
+      options?.retry,
     );
     const listAuditLogEvents = (query: AuditLogQuery) =>
       request("listAuditLogEvents", (api) =>
@@ -880,11 +954,13 @@ export class DeploymentClient extends Context.Service<
  *
  * @param nameOrUrl - A deployment name or the deployment's full URL.
  * @param token - A deploy key or other deployment credential.
+ * @param options - How to retry transient failures.
  *
  * @returns A layer providing {@link DeploymentClient}.
  */
 export const layer = (
   nameOrUrl: string,
   token: Redacted.Redacted<string>,
+  options?: Options,
 ): Layer.Layer<DeploymentClient, never, HttpClient.HttpClient> =>
-  Layer.effect(DeploymentClient, make(nameOrUrl, token));
+  Layer.effect(DeploymentClient, make(nameOrUrl, token, options));
