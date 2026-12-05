@@ -355,7 +355,7 @@ it.effect(
 );
 
 it.effect(
-  "does not mint another credential when its saved secret or remote key is lost",
+  "refuses a key whose saved secret is lost and reissues one revoked outside the stack",
   () =>
     Effect.gen(function* () {
       for (const lose of ["state", "remote"]) {
@@ -376,14 +376,22 @@ it.effect(
           delete deployKeyState.attr.deployKey;
         }
         const result = yield* Effect.exit(fixture.deploy(declared));
-        expect(Exit.isFailure(result)).toBe(true);
-        if (Exit.isFailure(result)) {
-          const text = Cause.pretty(result.cause);
-          expect(text).toMatch(/(key not found|missing saved secret)/u);
-          expect(text).not.toContain(token);
-          expect(text).not.toContain(deployKey);
+        if (lose === "remote") {
+          expect(Exit.isSuccess(result)).toBe(true);
+          expect(cloud.log).toEqual([
+            `/v1/deployments/${name}/create_deploy_key`,
+            `/v1/deployments/${name}/create_deploy_key`,
+          ]);
+        } else {
+          expect(Exit.isFailure(result)).toBe(true);
+          if (Exit.isFailure(result)) {
+            const text = Cause.pretty(result.cause);
+            expect(text).toContain("missing saved secret");
+            expect(text).not.toContain(token);
+            expect(text).not.toContain(deployKey);
+          }
+          expect(cloud.log).toHaveLength(1);
         }
-        expect(cloud.log).toHaveLength(1);
       }
     }),
 );

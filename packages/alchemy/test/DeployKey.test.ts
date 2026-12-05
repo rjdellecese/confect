@@ -4,9 +4,6 @@ import * as ConvexFake from "./fixtures/ConvexFake";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { assert, expect, it } from "@effect/vitest";
 import { noopSession } from "alchemy/Report";
-import { Stack } from "alchemy/Stack";
-import { inMemoryState } from "alchemy/State";
-import type { ResourceState } from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -61,7 +58,7 @@ const hosted = () => {
 };
 
 it.effect(
-  "distinguishes a missing saved secret, a missing remote key, and an existing unowned name",
+  "reports a missing saved secret and reads an unsaved or unlisted key as absent",
   () =>
     Effect.gen(function* () {
       const { fake, project, hosting } = hosted();
@@ -91,14 +88,14 @@ it.effect(
       const missing = Redacted.make(issued.secret);
       Redacted.wipeUnsafe(missing);
       const read = (attributes: Key.DeployKeyAttributes | undefined) =>
-        provider
-          .read({
-            ...resourceIdentity,
-            olds: oldDeployKeyProps,
-            output: attributes,
-          })
-          .pipe(Effect.flip);
-      const saved = yield* read({ ...tracked, deployKey: missing });
+        provider.read({
+          ...resourceIdentity,
+          olds: oldDeployKeyProps,
+          output: attributes,
+        });
+      const saved = yield* Effect.flip(
+        read({ ...tracked, deployKey: missing }),
+      );
       expectedRecovery(
         saved,
         issued,
@@ -106,25 +103,18 @@ it.effect(
         [metadata.id],
         "Restore its protected state",
       );
-      const collision = yield* read(undefined);
-      expectedRecovery(
-        collision,
-        issued,
-        "key name already exists",
-        [metadata.id],
-        "choose a different name",
-      );
+      const unsaved = yield* read(undefined);
+      expect(unsaved).toBeUndefined();
       yield* fake.client.managementClient.deleteDeployKey(hosting.name, {
         id: deployKey,
       });
-      const notFound = yield* read(tracked);
-      expectedRecovery(
-        notFound,
-        issued,
-        "key not found",
-        [metadata.id],
-        "Verify the deployment and key ID",
-      );
+      const revoked = yield* read(tracked);
+      expect(revoked).toBeUndefined();
+      const revokedWithoutSecret = yield* read({
+        ...tracked,
+        deployKey: missing,
+      });
+      expect(revokedWithoutSecret).toBeUndefined();
     }),
 );
 
@@ -157,7 +147,7 @@ it.effect(
 );
 
 it.effect(
-  "retries an uncertain issuance that left no key and distinguishes ambiguous metadata and unexpectedly granted permissions",
+  "issues another key after a lost response and revokes a new key it cannot verify",
   () =>
     Effect.gen(function* () {
       for (const scenario of [
@@ -184,7 +174,9 @@ it.effect(
             switch (scenario) {
               case "lost response":
                 return issues === 1
-                  ? Effect.fail(ConvexFake.transportError())
+                  ? proceed.pipe(
+                      Effect.andThen(Effect.fail(ConvexFake.transportError())),
+                    )
                   : proceed;
               case "absent metadata":
                 return Effect.succeed({ deployKey: Redacted.make(material) });
@@ -219,30 +211,7 @@ it.effect(
               Effect.andThen(proceed),
             ),
         );
-        const resourceState: ResourceState = {
-          ...resourceIdentity,
-          logicalId: resourceIdentity.id,
-          status: "creating",
-          resourceType: Key.DeployKey.Type,
-          namespace: undefined,
-          downstream: [],
-          bindings: [],
-          providerVersion: 0,
-          props: newDeployKeyProps,
-        };
-        const services = yield* Layer.build(
-          Layer.mergeAll(
-            Layer.succeed(Stack, {
-              name: "fixture",
-              stage: "test",
-              resources: {},
-              actions: {},
-              bindings: {},
-            }),
-            inMemoryState({ fixture: { test: { Key: resourceState } } }),
-            fake.layer,
-          ),
-        );
+        const services = yield* Layer.build(fake.layer);
         const provider = yield* Effect.provide(Key.provider, services);
         const issue = provider
           .reconcile({
@@ -260,25 +229,16 @@ it.effect(
             _tag: "TransportError",
             operation: "createDeployKey",
           });
-          const uncertain = Key.markKeyIssuing(newDeployKeyProps);
-          const recover = provider.read({
-            ...resourceIdentity,
-            olds: { ...newDeployKeyProps, ...uncertain },
-            output: undefined,
-          });
-          const absent = yield* recover;
-          expect(absent).toBeUndefined();
-          const retry = yield* issue;
-          expect(retry).toMatchObject({ name: deployKeyProps.name });
-          expect(minted).toEqual([retry.keyId]);
-          const uncertainKey = yield* Effect.flip(recover);
-          expectedRecovery(
-            uncertainKey,
-            { deploymentName: hosting.name, secret: issued },
-            "issuance uncertain",
-            [retry.keyId],
-            "Check the deployment's keys",
+          const unreceived = Array.map(
+            fake.keys(hosting.name),
+            (issuedKey) => issuedKey.id,
           );
+          expect(unreceived).toHaveLength(1);
+          const retry = yield* issue;
+          expect(Key.isIssuedKeyName(deployKeyProps.name, retry.name)).toBe(
+            true,
+          );
+          expect(minted).toEqual([...unreceived, retry.keyId]);
           expect(revoked).toEqual([]);
         } else {
           const recovery = { deploymentName: hosting.name, secret: issued };
@@ -328,14 +288,14 @@ it.effect(
           deploymentName: "happy-otter-123",
           keyName: "ci",
           keyIds: [7],
-          reason: "key not found",
+          reason: "missing saved secret",
         },
         wire: {
           _tag: "DeployKeyRecoveryRequired",
           deploymentName: "happy-otter-123",
           keyName: "ci",
           keyIds: [7],
-          reason: "key not found",
+          reason: "missing saved secret",
         },
       });
       yield* RuntimeMarker.verify({
@@ -391,31 +351,6 @@ it("refuses an empty action list or a malformed deployment name before calling C
 
 const lifecycle = { ...resourceIdentity, session: noopSession, bindings: [] };
 
-const resourceState = {
-  ...resourceIdentity,
-  logicalId: resourceIdentity.id,
-  resourceType: Key.DeployKey.Type,
-  namespace: undefined,
-  downstream: [],
-  bindings: [],
-  providerVersion: 0,
-};
-
-const engine = (fake: ConvexFake.ConvexFake, current: ResourceState) =>
-  Layer.build(
-    Layer.mergeAll(
-      Layer.succeed(Stack, {
-        name: "fixture",
-        stage: "test",
-        resources: {},
-        actions: {},
-        bindings: {},
-      }),
-      inMemoryState({ fixture: { test: { [resourceIdentity.fqn]: current } } }),
-      fake.layer,
-    ),
-  );
-
 const issuedKeyOps = (fake: ConvexFake.ConvexFake) =>
   Array.filter(
     fake.calls,
@@ -438,11 +373,7 @@ it.effect(
       fake.on("listDeployKeys", (proceed) =>
         ++lists === 2 ? Effect.fail(ConvexFake.transportError()) : proceed,
       );
-      const services = yield* engine(fake, {
-        ...resourceState,
-        status: "creating",
-        props: newDeployKeyProps,
-      });
+      const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Key.provider, services);
       const issue = provider
         .reconcile({
@@ -482,11 +413,7 @@ it.effect(
         deployment: { name: hosting.name },
         name: "writer",
       } satisfies Key.DeployKeyProps;
-      const services = yield* engine(fake, {
-        ...resourceState,
-        status: "creating",
-        props: newDeployKeyProps,
-      });
+      const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Key.provider, services);
       const attributes = yield* provider
         .reconcile({
@@ -542,7 +469,7 @@ it.effect(
 );
 
 it.effect(
-  "refuses to claim an issued key again once its saved state is lost, whether named or generated",
+  "issues a separate key once its saved state is lost, whether named or generated, and leaves the earlier key in place",
   () =>
     Effect.gen(function* () {
       for (const name of ["writer", undefined]) {
@@ -551,11 +478,7 @@ it.effect(
           name === undefined
             ? { deployment: { name: hosting.name } }
             : { deployment: { name: hosting.name }, name };
-        const services = yield* engine(fake, {
-          ...resourceState,
-          status: "creating",
-          props: newDeployKeyProps,
-        });
+        const services = yield* Layer.build(fake.layer);
         const provider = yield* Effect.provide(Key.provider, services);
         const issue = provider
           .reconcile({
@@ -566,29 +489,28 @@ it.effect(
           })
           .pipe(Effect.provide(services));
         const issued = yield* issue;
-        const unrecorded = yield* Effect.flip(
-          provider.read({
-            ...resourceIdentity,
-            olds: newDeployKeyProps,
-            output: undefined,
-          }),
-        );
-        const reissued = yield* Effect.flip(issue);
-        for (const error of [unrecorded, reissued]) {
-          expect(error).toMatchObject({
-            _tag: "DeployKeyRecoveryRequired",
-            reason: "key name already exists",
-            keyName: issued.name,
-            keyIds: [issued.keyId],
-          });
-        }
-        expect(issuedKeyOps(fake)).toEqual(["createDeployKey"]);
+        const unrecorded = yield* provider.read({
+          ...resourceIdentity,
+          olds: newDeployKeyProps,
+          output: undefined,
+        });
+        expect(unrecorded).toBeUndefined();
+        const reissued = yield* issue;
+        expect(reissued.keyId).not.toBe(issued.keyId);
+        expect(Key.isIssuedKeyName(issued.name, reissued.name)).toBe(true);
+        expect(
+          Array.map(fake.keys(hosting.name), (issuedKey) => issuedKey.id),
+        ).toEqual([issued.keyId, reissued.keyId]);
+        expect(issuedKeyOps(fake)).toEqual([
+          "createDeployKey",
+          "createDeployKey",
+        ]);
       }
     }),
 );
 
 it.effect(
-  "ignores similar key labels and refuses, without rotating, every key that already uses the requested name",
+  "issues its own key beside keys that already use or resemble the requested name",
   () =>
     Effect.gen(function* () {
       const { fake, hosting } = hosted();
@@ -596,27 +518,27 @@ it.effect(
         deployment: { name: hosting.name },
         name: "writer",
       } satisfies Key.DeployKeyProps;
-      for (const similar of ["writer-extra", "writer-extra", "writer (copy)"]) {
-        fake.issueKey(hosting.name, similar);
+      for (const existingName of [
+        "writer-extra",
+        "writer-extra",
+        "writer (copy)",
+        "writer",
+        "writer",
+      ]) {
+        fake.issueKey(hosting.name, existingName);
       }
-      const services = yield* engine(fake, {
-        ...resourceState,
-        status: "creating",
-        props: newDeployKeyProps,
-      });
+      const existingKeyIds = Array.map(
+        fake.keys(hosting.name),
+        (existingKey) => existingKey.id,
+      );
+      const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Key.provider, services);
-      const read = provider.read({
+      const unclaimed = yield* provider.read({
         ...resourceIdentity,
         olds: newDeployKeyProps,
         output: undefined,
       });
-      const unclaimed = yield* read;
       expect(unclaimed).toBeUndefined();
-      const taken = [
-        fake.issueKey(hosting.name, "writer").metadata.id,
-        fake.issueKey(hosting.name, "writer").metadata.id,
-      ];
-      const observed = yield* Effect.flip(read);
       const issued = yield* provider
         .reconcile({
           ...lifecycle,
@@ -624,15 +546,10 @@ it.effect(
           olds: undefined,
           output: undefined,
         })
-        .pipe(Effect.provide(services), Effect.flip);
-      for (const error of [observed, issued]) {
-        expect(error).toMatchObject({
-          _tag: "DeployKeyRecoveryRequired",
-          reason: "key name already exists",
-          keyIds: taken,
-        });
-      }
-      expect(issuedKeyOps(fake)).toEqual([]);
+        .pipe(Effect.provide(services));
+      expect(existingKeyIds).not.toContain(issued.keyId);
+      expect(Key.isIssuedKeyName("writer", issued.name)).toBe(true);
+      expect(issuedKeyOps(fake)).toEqual(["createDeployKey"]);
     }),
 );
 
@@ -649,11 +566,7 @@ it.effect(
         name: "writer",
         allowedActions: ["deployment:deploy"],
       } satisfies Key.DeployKeyProps;
-      const services = yield* engine(fake, {
-        ...resourceState,
-        status: "creating",
-        props: oldDeployKeyProps,
-      });
+      const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Key.provider, services);
       const attributes = yield* provider
         .reconcile({
@@ -689,14 +602,9 @@ it.effect(
         });
       }
       const neighbor = fake.issueKey(hosting.name, "neighbor");
-      const deleting = yield* engine(fake, {
-        ...resourceState,
-        status: "deleting",
-        attr: attributes,
-      });
       const destroy = provider
         .delete({ ...lifecycle, olds: oldDeployKeyProps, output: attributes })
-        .pipe(Effect.provide(deleting));
+        .pipe(Effect.provide(services));
       yield* destroy;
       yield* destroy;
       expect(fake.keys(hosting.name)).toEqual([neighbor.metadata]);
@@ -716,11 +624,7 @@ it.effect(
         deployment: { name: hosting.name },
         name: "writer",
       } satisfies Key.DeployKeyProps;
-      const services = yield* engine(fake, {
-        ...resourceState,
-        status: "creating",
-        props: newDeployKeyProps,
-      });
+      const services = yield* Layer.build(fake.layer);
       const provider = yield* Effect.provide(Key.provider, services);
       const attributes = yield* provider
         .reconcile({
@@ -734,14 +638,9 @@ it.effect(
       const lost = { ...attributes };
       Reflect.set(lost, "deployKey", placeholder);
       const lookalike = fake.issueKey(hosting.name, placeholder);
-      const deleting = yield* engine(fake, {
-        ...resourceState,
-        status: "deleting",
-        attr: lost,
-      });
       const destroy = provider
         .delete({ ...lifecycle, olds: newDeployKeyProps, output: lost })
-        .pipe(Effect.provide(deleting));
+        .pipe(Effect.provide(services));
       const refused = yield* Effect.flip(destroy);
       expect(refused).toMatchObject({
         _tag: "DeployKeyRecoveryRequired",

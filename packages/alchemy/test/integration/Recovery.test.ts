@@ -41,7 +41,7 @@ const count = (fake: ConvexFake.ConvexFake, operation: ConvexFake.Operation) =>
     .length;
 
 it.effect(
-  "never reissues or revokes a one-time credential after losing the create response",
+  "issues another key after losing the create response and leaves the unreceived key in place",
   () =>
     Effect.gen(function* () {
       const { fake, target } = existingDeployment();
@@ -54,14 +54,18 @@ it.effect(
       }).pipe(Effect.asVoid);
       const lost = yield* renderStackFailure(fixture.deploy(declared));
       expect(lost).toContain("TransportError");
-      const retry = yield* renderStackFailure(fixture.deploy(declared));
-      expect(retry).toContain("DeployKeyRecoveryRequired");
-      const destroy = yield* Effect.exit(fixture.deploy(Effect.void));
-      expect(destroy._tag).toBe("Failure");
+      const [, unreceivedKey] = fake.keys(target.name);
+      fake.on("createDeployKey", undefined);
+      yield* fixture.deploy(declared);
+      yield* fixture.deploy(Effect.void);
+      expect(fake.keys(target.name)).toMatchObject([
+        { name: "ci" },
+        { id: unreceivedKey?.id },
+      ]);
       expect([
         count(fake, "createDeployKey"),
         count(fake, "deleteDeployKey"),
-      ]).toEqual([1, 0]);
+      ]).toEqual([2, 1]);
     }),
 );
 
@@ -471,7 +475,7 @@ const keyed = (name: string, plain = false) =>
   });
 
 it.effect(
-  "keeps a possibly issued key unresolved until Convex confirms its deployment was deleted",
+  "issues a key after a lost response only once Convex lists the deployment's keys",
   () =>
     Effect.gen(function* () {
       for (const [next, plain] of [
@@ -500,17 +504,15 @@ it.effect(
           );
           const hidden = yield* renderStackFailure(fixture.deploy(keyed("ci")));
           expect(hidden).toMatch(/\bNotFound\b/u);
+          expect(count(fake, "createDeployKey")).toBe(1);
           fake.on("listDeployKeys", undefined);
-          const refused = yield* renderStackFailure(
-            fixture.deploy(keyed("ci-2")),
-          );
-          expect(refused).toContain("may have issued a deploy key");
+          yield* fixture.deploy(keyed("ci-2"));
           expect(
-            Array.filter(
-              fake.calls,
-              (calledOperation) => calledOperation === "createDeployKey",
+            Array.map(
+              fake.keys(fake.deployments()[0].name),
+              (issuedKey) => issuedKey.name,
             ),
-          ).toHaveLength(1);
+          ).toEqual(["ci", "ci-2"]);
         } else {
           fake.deleteProject(fake.projects()[0].id);
           yield* fixture.deploy(keyed("ci", plain));
