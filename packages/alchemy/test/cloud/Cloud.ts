@@ -2,6 +2,7 @@ import * as ManagementClient from "@confect/platform/ManagementClient";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as TeamId from "@confect/platform/TeamId";
 import * as Config from "effect/Config";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -131,9 +132,20 @@ export const sandbox = Effect.gen(function* () {
     HttpClient.HttpClient,
     trackCreatedProjects(network.intercept(httpClient), createdProjectIds),
   );
+  const accessTokenConfig = {
+    CONVEX_ACCESS_TOKEN: Redacted.value(accessToken),
+  };
   return {
     teamId,
     network,
+    /**
+     * The services a provider needs when a test calls its lifecycle methods
+     * directly: `network` and the suite's access token.
+     */
+    layer: Layer.mergeAll(
+      stackHttpClient,
+      ConfigProvider.layer(ConfigProvider.fromUnknown(accessTokenConfig)),
+    ),
     /**
      * A management client for changes and checks outside the stack. Its
      * requests bypass `network`.
@@ -156,10 +168,7 @@ export const sandbox = Effect.gen(function* () {
       stackFixture({
         ...options,
         httpClient: stackHttpClient,
-        config: {
-          CONVEX_ACCESS_TOKEN: Redacted.value(accessToken),
-          ...options.config,
-        },
+        config: { ...accessTokenConfig, ...options.config },
       }),
   };
 });
