@@ -14,8 +14,10 @@ CONVEX_ACCESS_TOKEN=<token> CONVEX_TEAM_ID=<team ID> pnpm test:alchemy:cloud
 Each test gets a `Cloud.sandbox`. Projects that a test names start with
 `confect-alchemy-test-`, followed by the run's and the test's random IDs.
 Projects that the providers name themselves start with `alchemy-project-`.
-The sandbox records the ID of every project the test creates, through a stack
-or directly, and deletes those projects when the test ends, even when it fails.
+The sandbox records the ID and requested name of every project the test
+creates, through a stack or directly, and deletes those projects when the test
+ends, even when it fails. The name finds a project whose create response was
+lost.
 After the run, the global setup deletes any project left with the run's
 prefix. Before the next run, it deletes `confect-alchemy-test-` projects
 older than an hour, which an interrupted run may have left behind.

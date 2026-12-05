@@ -1,4 +1,5 @@
 import * as ManagementClient from "@confect/platform/ManagementClient";
+import * as PlatformError from "@confect/platform/PlatformError";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as TeamId from "@confect/platform/TeamId";
 import * as Config from "effect/Config";
@@ -6,10 +7,12 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
+import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
@@ -56,20 +59,46 @@ export const credentials = Effect.all(
 
 const CreatedProject = Schema.Struct({ projectId: ProjectId.ProjectId });
 
+const ProjectCreation = Schema.fromJsonString(
+  Schema.Struct({ projectName: Schema.String }),
+);
+
 /**
- * Records the ID of every project created through `httpClient`.
+ * The projects created through a sandbox. A project whose create response was
+ * lost has no known ID, so the sandbox also remembers every requested name.
+ */
+interface CreatedProjects {
+  readonly ids: Set<ProjectId.ProjectId>;
+  readonly requestedNames: Set<string>;
+}
+
+const requestedProjectName = (request: HttpClientRequest.HttpClientRequest) =>
+  request.body._tag === "Uint8Array"
+    ? Schema.decodeOption(ProjectCreation)(
+        new TextDecoder().decode(request.body.body),
+      ).pipe(Option.map((projectCreation) => projectCreation.projectName))
+    : Option.none();
+
+/**
+ * Records the name and, once Convex answers, the ID of every project created
+ * through `httpClient`.
  */
 const trackCreatedProjects = (
   httpClient: HttpClient.HttpClient,
-  createdProjectIds: Set<ProjectId.ProjectId>,
+  createdProjects: CreatedProjects,
 ) =>
   HttpClient.transform(httpClient, (response, request) =>
     Option.contains(Network.identifyOperation(request), "createProject")
-      ? response.pipe(
+      ? Effect.sync(() =>
+          Option.map(requestedProjectName(request), (projectName) =>
+            createdProjects.requestedNames.add(projectName),
+          ),
+        ).pipe(
+          Effect.andThen(response),
           Effect.tap((projectResponse) =>
             projectResponse.json.pipe(
               Effect.flatMap(Schema.decodeUnknownEffect(CreatedProject)),
-              Effect.map(({ projectId }) => createdProjectIds.add(projectId)),
+              Effect.map(({ projectId }) => createdProjects.ids.add(projectId)),
               Effect.ignore,
             ),
           ),
@@ -109,28 +138,48 @@ export const deleteProjectsNamed = (
 export const sandbox = Effect.gen(function* () {
   const { accessToken, teamId } = yield* credentials;
   const namePrefix = `${projectNamePrefix}-${inject("cloudRunId")}-${randomId()}`;
-  const createdProjectIds = new Set<ProjectId.ProjectId>();
+  const createdProjects: CreatedProjects = {
+    ids: new Set(),
+    requestedNames: new Set(),
+  };
   const network = Network.make();
   const httpClient = yield* HttpClient.HttpClient;
   const managementClient = yield* ManagementClient.make(accessToken).pipe(
     Effect.provideService(
       HttpClient.HttpClient,
-      trackCreatedProjects(httpClient, createdProjectIds),
+      trackCreatedProjects(httpClient, createdProjects),
     ),
   );
   yield* Effect.addFinalizer(() =>
     Effect.forEach(
-      createdProjectIds,
+      createdProjects.ids,
       (projectId) => deleteProject(managementClient, projectId),
       { concurrency: 1, discard: true },
     ).pipe(
-      Effect.andThen(deleteProjectsNamed(managementClient, teamId, namePrefix)),
+      Effect.andThen(
+        managementClient.streamProjects(teamId).pipe(
+          Stream.filter(
+            (project) =>
+              String.startsWith(namePrefix)(project.name) ||
+              createdProjects.requestedNames.has(project.name),
+          ),
+          Stream.runForEach((project) =>
+            deleteProject(managementClient, project.id),
+          ),
+        ),
+      ),
+      Effect.retry({
+        while: (cleanupFailure) =>
+          PlatformError.InternalServerError.is(cleanupFailure),
+        times: 3,
+        schedule: Schedule.spaced("1 second"),
+      }),
       Effect.orDie,
     ),
   );
   const stackHttpClient = Layer.succeed(
     HttpClient.HttpClient,
-    trackCreatedProjects(network.intercept(httpClient), createdProjectIds),
+    trackCreatedProjects(network.intercept(httpClient), createdProjects),
   );
   const accessTokenConfig = {
     CONVEX_ACCESS_TOKEN: Redacted.value(accessToken),
