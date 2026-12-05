@@ -415,9 +415,9 @@ test.provider(
       let keyListCount = 0;
       cloudSandbox.network.on("listDeployKeys", (forward, request) => {
         keyListCount += 1;
-        return keyListCount === 2
-          ? Network.loseResponse(forward, request)
-          : forward;
+        return keyListCount === 1
+          ? forward
+          : Network.loseResponse(forward, request);
       });
       const issue = Cloud.reconcileThrough(provider)({
         ...lifecycle,
@@ -433,6 +433,7 @@ test.provider(
         _tag: "TransportError",
         operation: "listDeployKeys",
       });
+      cloudSandbox.network.on("listDeployKeys", undefined);
       const keyIdsAfterFailure = yield* listKeyIds(hostingDeployment.name);
       expect(keyIdsAfterFailure).toEqual(unrelatedKeyIds);
       const issued = yield* issue;

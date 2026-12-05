@@ -98,7 +98,7 @@ test.provider(
 );
 
 test.provider(
-  "fails a variable write to a deployment that answers a bare 404 or 503",
+  "fails a variable write to a deployment that answers a bare 404 at once, or a 503 after the platform client's retries",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -135,7 +135,7 @@ test.provider(
           cloudSandbox.network.calls,
           "updateEnvironmentVariables",
         ),
-      ).toBe(3);
+      ).toBe(5);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
   180_000,

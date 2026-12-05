@@ -8,11 +8,7 @@ import { State } from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import type * as HttpClientError from "effect/http/HttpClientError";
-import type * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
@@ -88,7 +84,6 @@ const makeSandbox = (stack: Stack, network: Network.Network) =>
         Effect.andThen(
           OutOfBand.deleteProjectsNamed(managementClient, teamId, namePrefix),
         ),
-        OutOfBand.retryInternalServerError,
         Effect.orDie,
       ),
     );
@@ -245,57 +240,6 @@ interface DriftApi {
 export const drift: DriftApi = Drift;
 
 /**
- * The real responses that Convex sometimes gives a request and not the same
- * request a moment later: a 500 from `updateProject`, and a 503 from a deleted
- * deployment, which otherwise answers 404.
- */
-const transientStatuses: Partial<Record<Network.Operation, number>> = {
-  updateProject: 500,
-  updateEnvironmentVariables: 503,
-};
-
-type ConvexResponse = Effect.Effect<
-  HttpClientResponse.HttpClientResponse,
-  HttpClientError.HttpClientError
->;
-
-const sendUntilSettled = (
-  send: ConvexResponse,
-  transientStatus: number,
-  retriesLeft: number,
-): ConvexResponse =>
-  send.pipe(
-    Effect.filterOrElse(
-      (response) => response.status !== transientStatus || retriesLeft === 0,
-      () =>
-        Effect.sleep("2 seconds").pipe(
-          Effect.andThen(
-            sendUntilSettled(send, transientStatus, retriesLeft - 1),
-          ),
-        ),
-    ),
-  );
-
-/**
- * Sends a request whose response has one of the {@link transientStatuses} again,
- * up to five times two seconds apart, so that the providers and a test's
- * network handlers see Convex's settled answer. A handler that answers without
- * sending the request is unaffected.
- */
-const settleTransientResponses = HttpClient.transform(
-  (send: ConvexResponse, request: HttpClientRequest.HttpClientRequest) =>
-    Option.match(
-      Option.flatMap(Network.identifyOperation(request), (operation) =>
-        Option.fromNullishOr(transientStatuses[operation]),
-      ),
-      {
-        onNone: () => send,
-        onSome: (transientStatus) => sendUntilSettled(send, transientStatus, 5),
-      },
-    ),
-);
-
-/**
  * Makes a test file's Alchemy test API, whose scratch stacks reach Convex
  * through one {@link Network.Network}, and a `sandbox` for out-of-band calls.
  * The network forgets its calls and handlers before each test.
@@ -307,9 +251,7 @@ export const make = () => {
       Layer.provide(
         Layer.effect(
           HttpClient.HttpClient,
-          Effect.map(HttpClient.HttpClient, (httpClient) =>
-            network.intercept(settleTransientResponses(httpClient)),
-          ),
+          Effect.map(HttpClient.HttpClient, network.intercept),
         ),
       ),
     ),

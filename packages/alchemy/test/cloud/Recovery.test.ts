@@ -306,7 +306,7 @@ test.provider(
           cloudSandbox.network.calls,
           "updateEnvironmentVariables",
         ),
-      ).toBe(4);
+      ).toBe(6);
       const environmentAfterRemoval = yield* OutOfBand.readEnvironment(
         cloudSandbox,
         target,

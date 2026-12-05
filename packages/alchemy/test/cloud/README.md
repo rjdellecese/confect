@@ -39,12 +39,13 @@ the network records each operation so that a test can check which calls a
 deploy made. The sandbox's `managementClient` bypasses the network, so
 out-of-band changes and checks don't appear in those records.
 
-Convex sometimes answers `updateProject` with a 500, and a variable write to a
-deleted deployment with a 503 instead of a 404, where the same request a moment
-later gets its usual answer. Below the network, the suite sends those requests
-again, up to five times two seconds apart, so that the providers and a test's
-handlers see Convex's settled answer. A handler that answers without sending
-the request is unaffected.
+Convex sometimes answers a request with a 500 or 503 that the same request a
+moment later doesn't get, such as `updateProject`, or a variable write to a
+deleted deployment that otherwise answers 404. `@confect/platform` sends
+idempotent requests again after those answers, so the suite has no retries of
+its own. The network sits below the platform's retries: it records every
+attempt, and a handler answers every attempt, so a handler that answers with a
+500 fails the request after the platform's last retry.
 
 `Functions.ts` writes a temporary Convex project with one query that returns
 the deployment's `TOKEN` variable. Tests push it with `Convex.Code` and call

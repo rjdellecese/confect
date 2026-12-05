@@ -20,7 +20,8 @@ it.effect(
     Effect.gen(function* () {
       const requests: Array<Request> = [];
       const answers = [
-        () => Response.json({ code: "Internal", message: "" }, { status: 500 }),
+        () =>
+          Response.json({ code: "Forbidden", message: "" }, { status: 403 }),
         () => Response.json(teamTokenDetails),
       ];
       const context = yield* Layer.build(
@@ -42,7 +43,7 @@ it.effect(
       );
       expect(requests).toEqual([]);
       const failure = yield* Effect.flip(tokenDetails);
-      expect(failure).toMatchObject({ _tag: "InternalServerError" });
+      expect(failure).toMatchObject({ _tag: "Forbidden" });
       const firstAnswer = yield* tokenDetails;
       const cachedAnswer = yield* tokenDetails;
       expect(firstAnswer).toEqual(teamTokenDetails);

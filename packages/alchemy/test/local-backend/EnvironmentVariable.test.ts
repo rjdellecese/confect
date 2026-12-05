@@ -207,10 +207,10 @@ layer(LocalStack.layer, { excludeTestServices: true })(
       "drops a first write that Convex never confirmed on destroy without unsetting it",
       () =>
         Effect.gen(function* () {
-          for (const [rejection, refusal] of [
-            ["Unauthorized", undefined],
-            ["Forbidden", Network.respond(403)],
-            ["ServiceUnavailable", Network.respond(503)],
+          for (const [rejection, refusal, attempts] of [
+            ["Unauthorized", undefined, 1],
+            ["Forbidden", Network.respond(403), 1],
+            ["ServiceUnavailable", Network.respond(503), 3],
           ] as const) {
             const sandbox = yield* LocalStack.sandbox;
             const stateDirectory = yield* makeStateDirectory;
@@ -228,9 +228,9 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             expect(failed).toContain(rejection);
             sandbox.network.on("updateEnvironmentVariables", undefined);
             yield* reopen(sandbox, stateDirectory).deploy(Effect.void);
-            expect(sandbox.network.calls).toEqual([
-              "updateEnvironmentVariables",
-            ]);
+            expect(sandbox.network.calls).toEqual(
+              Array.replicate("updateEnvironmentVariables", attempts),
+            );
             yield* sandbox.expectVariables({});
           }
         }),
@@ -293,7 +293,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           yield* reopen(sandbox, stateDirectory).deploy(Effect.void);
           yield* sandbox.expectVariables({ OTHER: "untouched" });
           expect(sandbox.network.calls).toEqual(
-            Array.replicate("updateEnvironmentVariables", 3),
+            Array.replicate("updateEnvironmentVariables", 5),
           );
         }),
     );

@@ -496,8 +496,8 @@ test.provider(
       expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
         "createProject",
         "createDeployment",
-        "deleteDeployment",
-        "deleteProject",
+        ...Array.replicate("deleteDeployment", 3),
+        ...Array.replicate("deleteProject", 3),
       ]);
       const remainingProjects = yield* teamProjects(cloudSandbox, [projectId]);
       expect(remainingProjects).toEqual([]);

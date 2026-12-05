@@ -54,23 +54,6 @@ export const tokenTeamId = (
   );
 
 /**
- * Runs a request or stack operation again, up to three times, after Convex
- * answers with a 500, which it does now and then for a request that succeeds
- * when repeated.
- */
-export const retryInternalServerError = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-) =>
-  effect.pipe(
-    Effect.retry({
-      while: (requestFailure) =>
-        PlatformError.InternalServerError.is(requestFailure),
-      times: 3,
-      schedule: Schedule.spaced("1 second"),
-    }),
-  );
-
-/**
  * Deletes a project, treating one that no longer exists as deleted.
  */
 export const deleteProject = (
