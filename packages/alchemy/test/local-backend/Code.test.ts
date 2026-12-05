@@ -184,7 +184,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "writes a variable before pushing code that depends on it, without writing unrelated names",
+      "writes a variable before pushing code that depends on it, without writing unrelated names or rewriting an unchanged value",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -209,14 +209,9 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           yield* fixture.deploy(declared);
           yield* sandbox.setVariables({ MANAGED: "managed drift" });
           yield* fixture.deploy(declared);
-          expect(log).toEqual([
-            "write MANAGED",
-            "deploy",
-            "write MANAGED",
-            "deploy",
-          ]);
+          expect(log).toEqual(["write MANAGED", "deploy", "deploy"]);
           yield* sandbox.expectVariables({
-            MANAGED: "desired",
+            MANAGED: "managed drift",
             OTHER: "not owned",
           });
         }),

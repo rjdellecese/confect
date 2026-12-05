@@ -40,7 +40,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
   "Confect.Backend on a self-hosted backend",
   (it) => {
     it.effect(
-      "creates or overwrites every env name on every deploy without reading any, then pushes code that reads them",
+      "creates or overwrites every env name on the first deploy without reading any, then pushes code that reads them on every deploy",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -70,20 +70,25 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               ),
             ]),
           );
-          for (const round of [0, 1]) {
-            const names = yield* fixture.deploy(declared);
-            expect(names).toEqual(
-              Array.map(
-                ["ORIGIN", "TOKEN", "CONFIGURED"],
-                sandbox.variableName,
-              ),
-            );
-            const entries = log.slice(round * 5, round * 5 + 5);
-            expect(new Set(entries.slice(0, 3))).toEqual(
-              new Set(["write ORIGIN", "write TOKEN", "write CONFIGURED"]),
-            );
-            expect(entries.slice(3)).toEqual(["prepare", "deploy"]);
-          }
+          const firstNames = yield* fixture.deploy(declared);
+          const secondNames = yield* fixture.deploy(declared);
+          const declaredNames = Array.map(
+            ["ORIGIN", "TOKEN", "CONFIGURED"],
+            sandbox.variableName,
+          );
+          expect([firstNames, secondNames]).toEqual([
+            declaredNames,
+            declaredNames,
+          ]);
+          expect(new Set(log.slice(0, 3))).toEqual(
+            new Set(["write ORIGIN", "write TOKEN", "write CONFIGURED"]),
+          );
+          expect(log.slice(3)).toEqual([
+            "prepare",
+            "deploy",
+            "prepare",
+            "deploy",
+          ]);
           yield* sandbox.expectVariables({
             ORIGIN: "https://example.com",
             TOKEN: secret,
@@ -144,10 +149,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           expect(failed).toContain("which is too large");
           expect(new Set(log)).toEqual(new Set(["write FIRST", "write THIRD"]));
           yield* fixture.deploy(declared("2"));
-          expect(new Set(log.slice(2, 5))).toEqual(
-            new Set(["write FIRST", "write SECOND", "write THIRD"]),
-          );
-          expect(log.slice(5)).toEqual(["prepare", "deploy"]);
+          expect(log.slice(2)).toEqual(["write SECOND", "prepare", "deploy"]);
           yield* sandbox.expectVariables({
             FIRST: "1",
             SECOND: "2",
@@ -158,7 +160,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "retains a name removed from env by default and unsets it after the push under RemovalPolicy.destroy, leaving the other names",
+      "unsets a name removed from env after the push, leaving the other names, and keeps it under RemovalPolicy.retain",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -174,38 +176,31 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               cwd: sandbox.fixturesDirectory,
               env: labelledEnv(sandbox, env),
             }).pipe(Effect.asVoid);
-          yield* fixture.deploy(backend({ KEPT: "a", RETAINED: "b" }));
+          yield* fixture.deploy(backend({ KEPT: "a", UNSET: "b" }));
+          log.length = 0;
           yield* fixture.deploy(backend({ KEPT: "a" }));
-          yield* sandbox.expectVariables({
-            UNRELATED: "kept",
-            KEPT: "a",
-            RETAINED: "b",
-          });
+          expect(log).toEqual(["prepare", "deploy", "unset UNSET"]);
+          yield* sandbox.expectVariables({ UNRELATED: "kept", KEPT: "a" });
           yield* fixture.deploy(
-            backend({ KEPT: "a", UNSET: "c" }).pipe(RemovalPolicy.destroy()),
+            backend({ KEPT: "a", RETAINED: "c" }).pipe(RemovalPolicy.retain()),
           );
           log.length = 0;
           yield* fixture.deploy(backend({ KEPT: "a" }));
-          expect(log).toEqual([
-            "write KEPT",
-            "prepare",
-            "deploy",
-            "unset UNSET",
-          ]);
+          expect(log).toEqual(["prepare", "deploy"]);
           yield* sandbox.expectVariables({
             UNRELATED: "kept",
             KEPT: "a",
-            RETAINED: "b",
+            RETAINED: "c",
           });
         }),
       120_000,
     );
 
     it.effect(
-      "writes a declared value before every push, repairing drift without reading, and unsets it only on explicit destroy",
+      "writes a declared value before the push that needs it, keeps a value changed outside the stack until the declaration changes, and unsets it on removal unless retained",
       () =>
         Effect.gen(function* () {
-          for (const destroy of [false, true]) {
+          for (const retain of [false, true]) {
             const sandbox = yield* LocalStack.sandbox;
             yield* sandbox.setVariables({
               TOKEN: "hidden-original",
@@ -232,8 +227,8 @@ layer(LocalStack.layer, { excludeTestServices: true })(
                   name: sandbox.variableName("TOKEN"),
                   value: Redacted.make(value),
                 });
-                const token = yield* destroy
-                  ? write.pipe(RemovalPolicy.destroy())
+                const token = yield* retain
+                  ? write.pipe(RemovalPolicy.retain())
                   : write;
                 yield* Confect.Backend("Backend", {
                   selfHostedUrl: token.url,
@@ -245,15 +240,19 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             yield* sandbox.setVariables({ TOKEN: "external-drift" });
             yield* fixture.deploy(declared("desired"));
             yield* fixture.deploy(declared("rotated"));
-            expect(pushedValues).toEqual(["desired", "desired", "rotated"]);
+            expect(pushedValues).toEqual([
+              "desired",
+              "external-drift",
+              "rotated",
+            ]);
             yield* fixture.deploy(Effect.void);
             expect(sandbox.network.calls).not.toContain(
               "listEnvironmentVariables",
             );
             yield* sandbox.expectVariables(
-              destroy
-                ? { OTHER: "untouched" }
-                : { OTHER: "untouched", TOKEN: "rotated" },
+              retain
+                ? { OTHER: "untouched", TOKEN: "rotated" }
+                : { OTHER: "untouched" },
             );
           }
         }),
@@ -292,9 +291,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             }
             expect(log).toEqual(retry ? ["prepare", "deploy"] : []);
             yield* fixture.deploy(Effect.void);
-            yield* sandbox.expectVariables({
-              ORIGIN: retry ? "managed" : "original",
-            });
+            yield* sandbox.expectVariables(retry ? {} : { ORIGIN: "original" });
           }
         }),
       120_000,
@@ -328,13 +325,13 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             ...sandbox.target,
             cwd: sandbox.fixturesDirectory,
             env: labelledEnv(sandbox, backendEnv),
-          }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
+          }).pipe(Effect.asVoid);
           yield* reopen().deploy(declared);
           yield* reopen().deploy(declared);
           yield* sandbox.expectVariables(backendEnv);
           expect(
             countCalls(sandbox.network.calls, "updateEnvironmentVariables"),
-          ).toBe(4);
+          ).toBe(2);
           yield* reopen().deploy(Effect.void);
           yield* sandbox.expectVariables({});
         }),

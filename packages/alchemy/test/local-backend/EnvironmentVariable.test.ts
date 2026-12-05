@@ -58,13 +58,13 @@ const destroyedWriter = (
     adminKey,
     name: sandbox.variableName("SECRET"),
     value: Redacted.make("new-value"),
-  }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
+  }).pipe(Effect.asVoid);
 
 layer(LocalStack.layer, { excludeTestServices: true })(
   "Convex.EnvironmentVariable on a self-hosted backend",
   (it) => {
     it.effect(
-      "writes a declared variable on every deploy with its current key without reading it",
+      "writes a declared variable on the first deploy and again only when its value or key changes, without reading it",
       () =>
         Effect.gen(function* () {
           for (const exists of [false, true]) {
@@ -91,7 +91,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               TOKEN: "first",
             });
             const plan = yield* fixture.plan(token(sandbox.adminKey, "first"));
-            expect(plan.resources.Token.action).toBe("update");
+            expect(plan.resources.Token.action).toBe("noop");
             yield* fixture.deploy(token(sandbox.adminKey, "first"));
             const rejected = yield* renderStackFailure(
               fixture.deploy(token(unrecognizedAdminKey, "replacement")),
@@ -107,7 +107,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             });
             expect(
               countCalls(sandbox.network.calls, "updateEnvironmentVariables"),
-            ).toBe(4);
+            ).toBe(3);
             expect(sandbox.network.calls).not.toContain(
               "listEnvironmentVariables",
             );
@@ -116,10 +116,10 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "replaces a renamed variable and unsets the old name only under RemovalPolicy.destroy",
+      "replaces a renamed variable and unsets the old name unless RemovalPolicy.retain keeps it",
       () =>
         Effect.gen(function* () {
-          for (const destroy of [true, false]) {
+          for (const retain of [false, true]) {
             const sandbox = yield* LocalStack.sandbox;
             const fixture = sandbox.stackFixture();
             const writer = (label: string) => {
@@ -129,13 +129,13 @@ layer(LocalStack.layer, { excludeTestServices: true })(
                 value: "initial",
               });
               return (
-                destroy ? declared.pipe(RemovalPolicy.destroy()) : declared
+                retain ? declared.pipe(RemovalPolicy.retain()) : declared
               ).pipe(Effect.asVoid);
             };
             yield* fixture.deploy(writer("A"));
             yield* fixture.deploy(writer("B"));
             yield* sandbox.expectVariables(
-              destroy ? { B: "initial" } : { A: "initial", B: "initial" },
+              retain ? { A: "initial", B: "initial" } : { B: "initial" },
             );
           }
         }),
@@ -153,7 +153,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               adminKey: sandbox.adminKey,
               name: sandbox.variableName("TOKEN"),
               value: "desired",
-            }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
+            }).pipe(Effect.asVoid);
           for (const selfHostedUrl of [
             `${sandbox.url}/`,
             sandbox.url,
@@ -171,7 +171,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "never reads write-only values, skips drift, retains by default, and unsets on explicit destroy",
+      "never reads write-only values, skips drift, writes only a changed value, and unsets on removal unless retained",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -190,17 +190,16 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           const drift = yield* fixture.drift;
           expect(drift.resources.Write.action).toBe("skipped");
           yield* fixture.deploy(Effect.void);
-          expect(sandbox.network.calls).toEqual([
-            "updateEnvironmentVariables",
-            "updateEnvironmentVariables",
-          ]);
-          yield* sandbox.expectVariables({ SECRET: secret });
-          yield* fixture.deploy(stack.pipe(RemovalPolicy.destroy()));
-          yield* fixture.deploy(Effect.void);
           expect(sandbox.network.calls).toEqual(
-            Array.replicate("updateEnvironmentVariables", 4),
+            Array.replicate("updateEnvironmentVariables", 2),
           );
           yield* sandbox.expectVariables({});
+          yield* fixture.deploy(stack.pipe(RemovalPolicy.retain()));
+          yield* fixture.deploy(Effect.void);
+          expect(sandbox.network.calls).toEqual(
+            Array.replicate("updateEnvironmentVariables", 3),
+          );
+          yield* sandbox.expectVariables({ SECRET: secret });
         }),
     );
 
@@ -278,7 +277,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               ...sandbox.target,
               name: sandbox.variableName("SECRET"),
               value: "managed",
-            }).pipe(RemovalPolicy.destroy(), Effect.asVoid),
+            }).pipe(Effect.asVoid),
           );
           sandbox.network.on(
             "updateEnvironmentVariables",
