@@ -379,8 +379,8 @@ layer(BundlerLayer)("check", (it) => {
             'import "~/dependency"; throw new Error("Entry must not execute"); export default {};',
           "src/dependency.ts":
             'throw new Error("Dependency must not execute"); export {};',
-          "broken.ts": 'export { default } from "./src/unparsable";',
-          "src/unparsable.ts": "export default ;",
+          "optional.ts":
+            'import("not-an-installed-package").catch(() => undefined); export default {};',
         });
         const entry = file("entry.ts");
         const checked = Match.value(mode).pipe(
@@ -389,7 +389,7 @@ layer(BundlerLayer)("check", (it) => {
             shared: () => Bundler.withBatch([entry], Bundler.check(entry)),
             fallback: () =>
               Bundler.withBatch(
-                [entry, file("broken.ts")],
+                [entry, file("optional.ts")],
                 Bundler.check(entry),
               ),
           }),
@@ -402,12 +402,16 @@ layer(BundlerLayer)("check", (it) => {
           "export default ;",
         );
         const failed = yield* Effect.result(checked);
+        const failure = {
+          _tag: "BundlerError",
+          cause: { errors: expect.any(globalThis.Array) },
+        };
         expect(failed).toMatchObject({
           _tag: "Failure",
-          failure: {
-            _tag: "BundlerError",
-            cause: { errors: expect.any(globalThis.Array) },
-          },
+          failure:
+            mode === "individual"
+              ? failure
+              : { _tag: "BatchEntryError", entry, error: failure },
         });
         const actual3 = yield* fs.readDirectory(directory);
         expect(actual3).toHaveLength(4);
@@ -1267,15 +1271,70 @@ layer(BundlerLayer)("withBatch", (it) => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect.each([
+    {
+      name: "directly",
+      files: { "third.ts": 'export { value } from "./lib/broken";' },
+    },
+    {
+      name: "through another module",
+      files: {
+        "third.ts": 'export { value } from "./lib/middle.js";',
+        "lib/middle.ts": 'export { value } from "./broken";',
+      },
+    },
+    {
+      name: "through a tsconfig path alias",
+      files: {
+        "tsconfig.json": tsconfigContents,
+        "third.ts": 'export { value } from "~/lib/broken";',
+      },
+    },
+  ])(
+    "ends on the first entry that imports a broken module $name after one individual build",
+    ({ files }) =>
+      Effect.gen(function* () {
+        const { file } = yield* fixture({
+          "first.ts": 'export const value = "first";',
+          "second.ts": 'export const value = "second";',
+          "last.ts": 'export { value } from "./third";',
+          "lib/broken.ts": "export const value = ;",
+          ...files,
+        });
+        const entries = [
+          file("first.ts"),
+          file("second.ts"),
+          file("third.ts"),
+          file("last.ts"),
+        ];
+        const individual = yield* Effect.flip(bundleFixture(file("third.ts")));
+        vi.mocked(bundleRequire).mockClear();
+        const failure = yield* Bundler.withBatch(
+          entries,
+          Effect.forEach(entries, (entry) => bundleFixture(entry), {
+            concurrency: 1,
+          }),
+        ).pipe(Effect.flip);
+        expect(vi.mocked(bundleRequire)).toHaveBeenCalledTimes(1);
+        expect(failure).toMatchObject({
+          _tag: "BatchEntryError",
+          entry: file("third.ts"),
+          error: individual,
+        });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
-    "falls back after a failed build that names no entry and reports only the requested entry's error",
+    "falls back after a failed build whose entries build on their own and reports only the requested entry's error",
     () =>
       Effect.gen(function* () {
         const events: Array<Logger.Options<unknown>> = [];
         const { file, fs } = yield* fixture({
           "first.ts": 'export const value = "valid";',
-          "second.ts": 'export { value } from "./broken";',
-          "broken.ts": "export const value = ;",
+          "second.ts":
+            'import("not-an-installed-package").catch(() => undefined); export { value } from "./throws";',
+          "throws.ts":
+            'throw new Error("Thrown while loading"); export const value = "unreachable";',
         });
         const services6 = yield* Layer.build(
           Logger.layer([
@@ -1296,15 +1355,11 @@ layer(BundlerLayer)("withBatch", (it) => {
             expect(Result.isFailure(second)).toBe(true);
             if (Result.isFailure(second)) {
               expect(second.failure.cause).toMatchObject({
-                errors: [
-                  expect.objectContaining({
-                    location: expect.objectContaining({ file: "broken.ts" }),
-                  }),
-                ],
+                message: "Thrown while loading",
               });
             }
             yield* fs.writeFileString(
-              file("broken.ts"),
+              file("throws.ts"),
               'export const value = "fixed";',
             );
             expect((yield* bundleFixture(file("second.ts"))).module.value).toBe(
@@ -1331,7 +1386,7 @@ layer(BundlerLayer)("withBatch", (it) => {
             Array.map(events, (event) => Cause.pretty(event.cause)),
             "\n",
           ),
-        ).toContain("broken.ts");
+        ).toContain("second.ts");
         expect(
           Array.map(events, (event) => Cause.findErrorOption(event.cause)),
         ).toEqual([
@@ -1341,7 +1396,7 @@ layer(BundlerLayer)("withBatch", (it) => {
               cause: expect.objectContaining({
                 errors: [
                   expect.objectContaining({
-                    location: expect.objectContaining({ file: "broken.ts" }),
+                    location: expect.objectContaining({ file: "second.ts" }),
                   }),
                 ],
               }),
