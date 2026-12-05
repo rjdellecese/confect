@@ -388,7 +388,10 @@ test.provider(
       yield* OutOfBand.awaitForgottenDeployment(target, deployKey);
       cloudSandbox.network.reset();
       yield* stack.deploy(Effect.void);
-      expect(cloudSandbox.network.calls).toEqual([
+      // A deleted deployment sometimes answers 503 before it settles on 404,
+      // and the platform client retries that, so the unset may be sent more
+      // than once.
+      expect(Array.dedupe(cloudSandbox.network.calls)).toEqual([
         "updateEnvironmentVariables",
       ]);
       yield* stack.destroy();
