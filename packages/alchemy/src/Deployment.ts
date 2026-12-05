@@ -164,8 +164,7 @@ export type Deployment = Resource<
  *
  * - With `RemovalPolicy.destroy()`, removing the resource deletes the deployment
  *   and all of its data and files.
- * - Two deployments with the requested reference fail with `AmbiguousDeployment`,
- *   and a local deployment fails with `UnsupportedLocalDeployment`.
+ * - A local deployment fails with `UnsupportedLocalDeployment`.
  *
  * **Example** (Provisioning a project, deployment, and deploy key)
  *
@@ -280,48 +279,6 @@ export class UnsupportedLocalDeployment extends Schema.TaggedError<UnsupportedLo
 
   override get message() {
     return `Local deployments are not supported.`;
-  }
-}
-
-const AmbiguousDeploymentTypeId =
-  "~@confect/alchemy/Deployment/AmbiguousDeployment";
-
-/**
- * A `Convex.Deployment` lookup by reference that matched more than one
- * deployment in the project.
- *
- * @category Errors
- */
-export class AmbiguousDeployment extends Schema.TaggedError<AmbiguousDeployment>()(
-  "AmbiguousDeployment",
-  {
-    projectId: Schema.Int,
-    reference: Schema.String,
-  },
-) {
-  /**
-   * Marks this value as an `AmbiguousDeployment` for runtime guards.
-   *
-   * @category Type IDs
-   */
-  readonly [AmbiguousDeploymentTypeId] = AmbiguousDeploymentTypeId;
-
-  /**
-   * Returns `true` when the value is an `AmbiguousDeployment`.
-   *
-   * **When to use**
-   *
-   * Use when the error may come from another copy of `@confect/alchemy` or
-   * another realm, where `instanceof` does not recognize it.
-   *
-   * @category Guards
-   */
-  static is(value: unknown): value is AmbiguousDeployment {
-    return Predicate.hasProperty(value, AmbiguousDeploymentTypeId);
-  }
-
-  override get message() {
-    return `More than one deployment matches the requested reference.`;
   }
 }
 
@@ -564,27 +521,26 @@ const updateAction = { action: "update" } as const;
  */
 export const provider = Effect.gen(function* () {
   const { makeManagementClient } = yield* Platform.make;
-  const findDeploymentByReference = Effect.fn(function* (
+  const findDeploymentByReference = (
     projectId: ProjectId.ProjectId,
     deploymentReference: DeploymentReference.DeploymentReference,
-  ) {
-    const managementClient = yield* makeManagementClient;
-    const projectDeployments =
-      yield* managementClient.listDeployments(projectId);
-    const matchingDeployments = Array.filter(
-      projectDeployments,
-      (convexDeployment) =>
-        convexDeployment.kind === "cloud" &&
-        convexDeployment.reference === deploymentReference,
+  ) =>
+    makeManagementClient.pipe(
+      Effect.flatMap((managementClient) =>
+        managementClient.getProjectDeployment(projectId, {
+          reference: deploymentReference,
+        }),
+      ),
+      Effect.map((convexDeployment) =>
+        convexDeployment.kind === "cloud"
+          ? Option.some(convexDeployment)
+          : Option.none(),
+      ),
+      Effect.catchTags({
+        NotFound: () => Effect.succeedNone,
+        DeploymentNotFound: () => Effect.succeedNone,
+      }),
     );
-    if (matchingDeployments.length > 1) {
-      return yield* AmbiguousDeployment.make({
-        projectId,
-        reference: deploymentReference,
-      });
-    }
-    return Array.head(matchingDeployments);
-  });
   const lookupSavedDeployment = (
     savedDeploymentAttributes: DeploymentAttributes,
   ) =>
@@ -628,7 +584,7 @@ export const provider = Effect.gen(function* () {
         const candidateDeployment = yield* findDeploymentByReference(
           oldDeploymentProps.projectId,
           deploymentReference,
-        ).pipe(Effect.catchTag("NotFound", () => Effect.succeedNone));
+        );
         if (Option.isNone(candidateDeployment)) {
           return undefined;
         }

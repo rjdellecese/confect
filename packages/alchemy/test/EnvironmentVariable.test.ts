@@ -1,11 +1,11 @@
 import { Convex } from "@confect/alchemy";
 import * as EnvironmentVariable from "@confect/alchemy/EnvironmentVariable";
+import { Credentials } from "../src/internal/Credentials";
 import * as Offline from "./fixtures/Offline";
 import { renderStackFailure, stackFixture } from "./fixtures/StackFixture";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Output from "alchemy/Output";
 import * as Array from "effect/Array";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -48,7 +48,10 @@ it.effect(
       const services = yield* Layer.build(
         Layer.mergeAll(
           offline.layer,
-          ConfigProvider.layer(ConfigProvider.fromUnknown({})),
+          Layer.succeed(
+            Credentials,
+            Effect.die("No management call is expected"),
+          ),
         ),
       );
       const provider = yield* Effect.provide(

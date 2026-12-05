@@ -1,11 +1,12 @@
 import { DeploymentClient, ManagementClient } from "@confect/platform";
-import * as Config from "effect/Config";
-import * as ConfigProvider from "effect/ConfigProvider";
-import * as Context from "effect/Context";
+import { CredentialsUnavailable } from "alchemy/Auth/Resolve";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import * as Schema from "effect/Schema";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import { CONVEX_AUTH_PROVIDER_NAME } from "../AuthProvider.js";
 import type { InvalidTarget } from "../Errors.js";
+import { Credentials } from "./Credentials.js";
 import {
   normalizeConvexCloudUrl,
   normalizeSelfHostedUrl,
@@ -13,18 +14,15 @@ import {
 } from "./Target.js";
 import type { AuthorizedTarget } from "./Target.js";
 
-const accessTokenConfig = Config.schema(
-  Schema.Redacted(Schema.String.check(Schema.isPattern(/^\S+$/u))),
-  "CONVEX_ACCESS_TOKEN",
-);
-
 /**
  * The Convex API clients that the resource providers use.
  *
- * - `makeManagementClient` reads `CONVEX_ACCESS_TOKEN` each time it runs, so only
- *   management operations need an access token. A missing, blank, or
- *   whitespace-containing token fails as a `ConfigError` that names the key and
- *   not the value.
+ * - `makeManagementClient` resolves the access token through the Convex auth
+ *   provider the first time it runs, so only management operations need one.
+ *   Unavailable credentials, or a token that is empty, unreadable, or contains
+ *   whitespace, fail as Alchemy's `CredentialsUnavailable` before anything is
+ *   sent, because a header value with a line break would be quoted in the
+ *   transport's error.
  * - `makeDeploymentClient` checks again that a cloud target's URL is a Convex
  *   cloud origin, or that a self-hosted target's URL is usable, and that the
  *   credential is still usable, failing with `InvalidTarget` before anything is
@@ -33,33 +31,48 @@ const accessTokenConfig = Config.schema(
 interface Platform {
   readonly makeManagementClient: Effect.Effect<
     ManagementClient.Service,
-    Config.ConfigError
+    CredentialsUnavailable
   >;
   readonly makeDeploymentClient: (
     authorizedTarget: AuthorizedTarget,
   ) => Effect.Effect<DeploymentClient.Service, InvalidTarget>;
 }
 
+const unusableAccessToken = () =>
+  CredentialsUnavailable.make({
+    provider: CONVEX_AUTH_PROVIDER_NAME,
+    message: "The Convex access token is empty or contains whitespace",
+  });
+
+const readUsableAccessToken = (accessToken: Redacted.Redacted<string>) =>
+  Result.try({
+    try: () => Redacted.value(accessToken),
+    catch: unusableAccessToken,
+  }).pipe(
+    Result.filterOrFail(
+      (accessTokenValue) =>
+        accessTokenValue.length > 0 && !/[\s\0]/u.test(accessTokenValue),
+      unusableAccessToken,
+    ),
+    Result.map(() => accessToken),
+  );
+
 /**
- * Effect that captures the provider's `HttpClient` and `ConfigProvider`. The
- * calling fiber's `ConfigProvider` takes precedence over the captured one when
- * `makeManagementClient` runs.
+ * Effect that captures the provider's `HttpClient` and access token
+ * credentials.
  *
  * @internal
  */
 export const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
-  const fallbackConfigProvider = yield* ConfigProvider.ConfigProvider;
-  const makeManagementClient = Effect.gen(function* () {
-    const fiberContext = yield* Effect.context<never>();
-    const accessToken = yield* accessTokenConfig.parse(
-      Context.getOrUndefined(fiberContext, ConfigProvider.ConfigProvider) ??
-        fallbackConfigProvider,
-    );
-    return yield* ManagementClient.make(accessToken).pipe(
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-    );
-  });
+  const credentials = yield* Credentials;
+  const makeManagementClient = credentials.pipe(
+    Effect.flatMap(({ accessToken }) =>
+      accessToken.pipe(readUsableAccessToken, Effect.fromResult),
+    ),
+    Effect.flatMap((accessToken) => ManagementClient.make(accessToken)),
+    Effect.provideService(HttpClient.HttpClient, httpClient),
+  );
   const makeDeploymentClient = (authorizedTarget: AuthorizedTarget) =>
     Effect.gen(function* () {
       const deploymentUrl = yield* Effect.fromResult(

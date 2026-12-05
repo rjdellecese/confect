@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import { inject } from "vitest";
+import { Credentials } from "../../src/internal/Credentials.js";
 import * as Network from "../fixtures/Network.js";
 import { stackFixture } from "../fixtures/StackFixture.js";
 
@@ -131,9 +132,20 @@ export const sandbox = Effect.gen(function* () {
     HttpClient.HttpClient,
     trackCreatedProjects(network.intercept(httpClient), createdProjectIds),
   );
+  const accessTokenConfig = {
+    CONVEX_ACCESS_TOKEN: Redacted.value(accessToken),
+  };
   return {
     teamId,
     network,
+    /**
+     * The services a provider needs when a test calls its lifecycle methods
+     * directly: `network` and credentials holding the suite's access token.
+     */
+    layer: Layer.mergeAll(
+      stackHttpClient,
+      Layer.succeed(Credentials, Effect.succeed({ accessToken })),
+    ),
     /**
      * A management client for changes and checks outside the stack. Its
      * requests bypass `network`.
@@ -156,10 +168,7 @@ export const sandbox = Effect.gen(function* () {
       stackFixture({
         ...options,
         httpClient: stackHttpClient,
-        config: {
-          CONVEX_ACCESS_TOKEN: Redacted.value(accessToken),
-          ...options.config,
-        },
+        config: { ...accessTokenConfig, ...options.config },
       }),
   };
 });

@@ -1,9 +1,10 @@
+import { Credentials } from "../../src/internal/Credentials";
 import * as Platform from "../../src/internal/Platform";
 import { httpClient } from "../fixtures/Fetch";
 import { expect, it } from "@effect/vitest";
+import { CredentialsUnavailable } from "alchemy/Auth/Resolve";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -32,13 +33,26 @@ const cloudTarget = (url: string, credential = deployKey) =>
 const selfHostedTarget = (url: string, credential = adminKey) =>
   ({ kind: "selfHosted", url, credential }) as const;
 
+const noCredentials = Effect.fail(
+  CredentialsUnavailable.make({
+    provider: "Convex",
+    message: "No Convex credentials are configured",
+  }),
+);
+
+const credentialsWith = (accessToken: Redacted.Redacted<string>) =>
+  Effect.succeed({ accessToken });
+
 /**
  * Builds the providers' clients over a transport that answers every request
- * with `answer` and records it, with `config` as the configuration that the
- * provider layer sees.
+ * with `answer` and records it, with `credentials` as the access token
+ * resolution that the provider layer sees.
  */
 const connect = (
-  config: Readonly<Record<string, string>>,
+  credentials: Effect.Effect<
+    { readonly accessToken: Redacted.Redacted<string> },
+    CredentialsUnavailable
+  >,
   answer: (request: Request) => Response = () => Response.json(project),
   transport: (
     layer: Layer.Layer<HttpClient.HttpClient>,
@@ -55,7 +69,7 @@ const connect = (
             return Promise.resolve(answer(request));
           }),
         ),
-        ConfigProvider.layer(ConfigProvider.fromUnknown(config)),
+        Layer.succeed(Credentials, credentials),
       ),
     );
     const platform = yield* Platform.make.pipe(Effect.provide(context));
@@ -82,54 +96,75 @@ const render = (value: unknown) =>
   );
 
 it.effect(
-  "reads the access token when a management operation runs, preferring the caller's configuration",
+  "resolves the access token when a management operation runs and sends it as a bearer token",
   () =>
     Effect.gen(function* () {
-      const { platform, requests } = yield* connect({
-        CONVEX_ACCESS_TOKEN: "layer-token",
-      });
-      const projectId = ProjectId.ProjectId.make(42);
-      const read = yield* platform.makeManagementClient.pipe(
-        Effect.flatMap((client) => client.getProject(projectId)),
+      const resolutions: Array<string> = [];
+      const { platform, requests } = yield* connect(
+        Effect.suspend(() => {
+          resolutions.push("resolved");
+          return credentialsWith(Redacted.make("test-only-token"));
+        }),
       );
-      expect(read).toEqual(project);
-      yield* platform.makeManagementClient.pipe(
-        Effect.flatMap((client) => client.getProject(projectId)),
-        Effect.provideService(
-          ConfigProvider.ConfigProvider,
-          ConfigProvider.fromUnknown({ CONVEX_ACCESS_TOKEN: "call-token" }),
+      expect(resolutions).toEqual([]);
+      const read = yield* platform.makeManagementClient.pipe(
+        Effect.flatMap((client) =>
+          client.getProject(ProjectId.ProjectId.make(42)),
         ),
       );
+      expect(read).toEqual(project);
+      expect(resolutions).toEqual(["resolved"]);
       expect(
         Array.map(requests, (request) => [
           request.url,
           request.headers.get("authorization"),
         ]),
       ).toEqual([
-        ["https://api.convex.dev/v1/projects/42", "Bearer layer-token"],
-        ["https://api.convex.dev/v1/projects/42", "Bearer call-token"],
+        ["https://api.convex.dev/v1/projects/42", "Bearer test-only-token"],
       ]);
     }),
 );
 
+it.effect(
+  "fails a management operation with the auth provider's error when no credentials resolve",
+  () =>
+    Effect.gen(function* () {
+      const { platform, requests } = yield* connect(noCredentials);
+      const error = yield* Effect.flip(platform.makeManagementClient);
+      expect(error).toMatchObject({
+        _tag: "CredentialsUnavailable",
+        message: "No Convex credentials are configured",
+      });
+      expect(requests).toHaveLength(0);
+    }),
+);
+
+const wipedAccessToken = Redacted.make("wiped-secret");
+Redacted.wipeUnsafe(wipedAccessToken);
+
 it.effect.each<{
   readonly name: string;
-  readonly config: Readonly<Record<string, string>>;
+  readonly accessToken: Redacted.Redacted<string>;
 }>([
-  { name: "no", config: {} },
-  { name: "an empty", config: { CONVEX_ACCESS_TOKEN: "" } },
-  { name: "a blank", config: { CONVEX_ACCESS_TOKEN: "   " } },
-  { name: "a spaced", config: { CONVEX_ACCESS_TOKEN: "test-only secret" } },
-  { name: "a multiline", config: { CONVEX_ACCESS_TOKEN: "test-only\nsecret" } },
+  { name: "an empty", accessToken: Redacted.make("") },
+  { name: "a blank", accessToken: Redacted.make("   ") },
+  { name: "a spaced", accessToken: Redacted.make("test-only secret") },
+  { name: "a multiline", accessToken: Redacted.make("test-only\nsecret") },
+  { name: "a wiped", accessToken: wipedAccessToken },
 ])(
-  "fails a management operation with $name access token as a ConfigError that omits the value",
-  ({ config }) =>
+  "fails a management operation with $name access token before sending it, omitting the value",
+  ({ accessToken }) =>
     Effect.gen(function* () {
-      const { platform, requests } = yield* connect(config);
+      const { platform, requests } = yield* accessToken.pipe(
+        credentialsWith,
+        connect,
+      );
       const error = yield* Effect.flip(platform.makeManagementClient);
-      expect(error._tag).toBe("ConfigError");
+      expect(error).toMatchObject({
+        _tag: "CredentialsUnavailable",
+        provider: "Convex",
+      });
       const shown = yield* render(error);
-      expect(shown).toContain("CONVEX_ACCESS_TOKEN");
       expect(shown).not.toContain("secret");
       expect(requests).toHaveLength(0);
     }),
@@ -170,7 +205,7 @@ it.effect.each([
   "reaches the deployment at its own origin without an access token: $target",
   ({ origin, key: presentedDeployKey, kind }) =>
     Effect.gen(function* () {
-      const { platform, requests } = yield* connect({}, () =>
+      const { platform, requests } = yield* connect(noCredentials, () =>
         Response.json({ environmentVariables: {} }),
       );
       const client = yield* platform.makeDeploymentClient(
@@ -198,7 +233,7 @@ it.effect(
   "refuses a deployment URL that is not a Convex cloud origin before sending the key",
   () =>
     Effect.gen(function* () {
-      const { platform, requests } = yield* connect({});
+      const { platform, requests } = yield* connect(noCredentials);
       for (const location of [
         "http://happy-otter-123.convex.cloud",
         "https://secret@happy-otter-123.convex.cloud",
@@ -226,7 +261,7 @@ it.effect(
   "refuses a self-hosted URL that is not an http or https URL without credentials, query, or fragment before sending the key",
   () =>
     Effect.gen(function* () {
-      const { platform, requests } = yield* connect({});
+      const { platform, requests } = yield* connect(noCredentials);
       for (const location of [
         "127.0.0.1:3210",
         "happy-otter-123",
@@ -255,7 +290,7 @@ it.effect(
   "refuses an unusable deploy key or admin key before sending anything",
   () =>
     Effect.gen(function* () {
-      const { platform, requests } = yield* connect({});
+      const { platform, requests } = yield* connect(noCredentials);
       const wiped = Redacted.make("prod:happy-otter-123|wiped-secret");
       Redacted.wipeUnsafe(wiped);
       for (const malformedDeployKey of [
@@ -288,7 +323,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { platform, requests } = yield* connect(
-        { CONVEX_ACCESS_TOKEN: "layer-token" },
+        credentialsWith(Redacted.make("test-only-token")),
         (request) =>
           new URL(request.url).origin === deploymentUrl
             ? Response.json({

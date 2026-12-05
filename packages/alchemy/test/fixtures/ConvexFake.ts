@@ -10,7 +10,6 @@ import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
 import * as TeamSlug from "@confect/platform/TeamSlug";
 import * as Array from "effect/Array";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
@@ -20,6 +19,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import { expect } from "vitest";
+import { Credentials } from "../../src/internal/Credentials.js";
 import { serve } from "./Fetch.js";
 
 type Project = ManagementApi.ProjectResponse;
@@ -182,12 +182,10 @@ export interface ConvexFake {
    */
   readonly config: Readonly<globalThis.Record<string, string>>;
   /**
-   * An \`HttpClient\` served by {@link ConvexFake.fetch}, with
-   * {@link
-   * ConvexFake.config} as the \`ConfigProvider\`, for running a provider
-   * outside a stack.
+   * An \`HttpClient\` served by {@link ConvexFake.fetch}, with credentials
+   * holding the fake's access token, for running a provider outside a stack.
    */
-  readonly layer: Layer.Layer<HttpClient.HttpClient>;
+  readonly layer: Layer.Layer<HttpClient.HttpClient | Credentials>;
   /**
    * Platform clients that reach the fake, for changes a test makes outside the
    * stack.
@@ -920,7 +918,10 @@ export const make = (
     config,
     layer: Layer.mergeAll(
       http,
-      ConfigProvider.layer(ConfigProvider.fromUnknown(config)),
+      Layer.succeed(
+        Credentials,
+        Effect.succeed({ accessToken: Redacted.make(accessToken) }),
+      ),
     ),
     client: {
       managementClient: runWithFakeHttpClient(
