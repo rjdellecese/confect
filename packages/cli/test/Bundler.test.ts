@@ -1271,7 +1271,10 @@ layer(BundlerLayer)("withBatch", (it) => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect.each([
+  const brokenModuleImports: ReadonlyArray<{
+    readonly name: string;
+    readonly files: Readonly<Record<string, string>>;
+  }> = [
     {
       name: "directly",
       files: { "third.ts": 'export { value } from "./lib/broken";' },
@@ -1290,7 +1293,9 @@ layer(BundlerLayer)("withBatch", (it) => {
         "third.ts": 'export { value } from "~/lib/broken";',
       },
     },
-  ])(
+  ];
+
+  it.effect.each(brokenModuleImports)(
     "ends on the first entry that imports a broken module $name after one individual build",
     ({ files }) =>
       Effect.gen(function* () {
