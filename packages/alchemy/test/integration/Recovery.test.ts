@@ -12,7 +12,7 @@ import * as String from "effect/String";
 import * as Redacted from "effect/Redacted";
 import * as Record from "effect/Record";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
-import { renderStackFailure, stackFixture } from "./StackFixture.js";
+import { renderStackFailure, stackFixture } from "../fixtures/StackFixture.js";
 import type * as ProjectId from "@confect/platform/ProjectId";
 import * as TeamId from "@confect/platform/TeamId";
 

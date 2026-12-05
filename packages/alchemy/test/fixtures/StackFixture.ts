@@ -16,6 +16,7 @@ import type * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as HttpClient from "effect/http/HttpClient";
 import type { FileSystem } from "effect/FileSystem";
 import type { StandardCommand } from "effect/process/ChildProcess";
 import {
@@ -26,11 +27,12 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Digest from "effect/crypto/Digest";
 import type { PlatformError } from "effect/PlatformError";
 
-import { httpClient, serve } from "../fixtures/Fetch.js";
+import { httpClient, serve } from "./Fetch.js";
 
 export const stackFixture = (
   options: {
     readonly fetch?: (request: Request) => Effect.Effect<Response, unknown>;
+    readonly httpClient?: Layer.Layer<HttpClient.HttpClient>;
     readonly run?: (
       command: StandardCommand,
     ) => Effect.Effect<number, PlatformError>;
@@ -51,11 +53,12 @@ export const stackFixture = (
     Digest.layerWebCrypto,
     ConfigProvider.layer(ConfigProvider.fromUnknown(options.config ?? {})),
     Layer.succeed(Stage, "test"),
-    options.fetch === undefined
-      ? httpClient(() =>
-          Promise.reject(new Error("Unexpected HTTP request in test")),
-        )
-      : serve(options.fetch),
+    options.httpClient ??
+      (options.fetch === undefined
+        ? httpClient(() =>
+            Promise.reject(new Error("Unexpected HTTP request in test")),
+          )
+        : serve(options.fetch)),
     Layer.mock(ChildProcessSpawner)({
       exitCode: (command) => {
         if (command._tag !== "StandardCommand" || options.run === undefined) {

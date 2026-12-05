@@ -12,7 +12,7 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
-import { stackFixture, renderStackFailure } from "./StackFixture.js";
+import { stackFixture, renderStackFailure } from "../fixtures/StackFixture.js";
 import * as DeploymentName from "@confect/platform/DeploymentName";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as TeamId from "@confect/platform/TeamId";

@@ -11,7 +11,7 @@ import * as Context from "effect/Context";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
-import { renderStackFailure, stackFixture } from "./StackFixture.js";
+import { renderStackFailure, stackFixture } from "../fixtures/StackFixture.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
 import * as Array from "effect/Array";
 

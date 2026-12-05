@@ -14,7 +14,7 @@ import type { StandardCommand } from "effect/process/ChildProcess";
 import * as TeamId from "@confect/platform/TeamId";
 import * as CodeStack from "../fixtures/CodeStack.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
-import { stackFixture, renderStackFailure } from "./StackFixture.js";
+import { stackFixture, renderStackFailure } from "../fixtures/StackFixture.js";
 
 const name = "gentle-heron-7";
 const deploymentUrl = `https://${name}.eu-west-1.convex.cloud`;

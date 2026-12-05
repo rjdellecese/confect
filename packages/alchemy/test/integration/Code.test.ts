@@ -16,7 +16,7 @@ import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
 import * as CodeStack from "../fixtures/CodeStack.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
-import { renderStackFailure, stackFixture } from "./StackFixture.js";
+import { renderStackFailure, stackFixture } from "../fixtures/StackFixture.js";
 import { env as processEnv } from "node:process";
 
 const canonicalUrls =

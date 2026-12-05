@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import { adopt } from "alchemy/AdoptPolicy";
-import { stackFixture, renderStackFailure } from "./StackFixture.js";
+import { stackFixture, renderStackFailure } from "../fixtures/StackFixture.js";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
 import * as Array from "effect/Array";
 import * as ProjectSlug from "@confect/platform/ProjectSlug";
