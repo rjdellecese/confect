@@ -259,9 +259,47 @@ class Batch extends Context.Service<
   }
 >()("@confect/cli/Bundler/Batch") {}
 
+const BatchBuildFailedTypeId = "~@confect/cli/Bundler/BatchBuildFailed";
+
+/**
+ * A shared build that esbuild rejected. `entries` are the entry points to build
+ * individually before falling back, as chosen by `entriesToBuildFirst`.
+ */
+class BatchBuildFailed extends Schema.TaggedError<BatchBuildFailed>()(
+  "BatchBuildFailed",
+  {
+    error: BundlerError,
+    entries: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as a failed batch build error for runtime guards.
+   */
+  readonly [BatchBuildFailedTypeId] = BatchBuildFailedTypeId;
+
+  /**
+   * Returns `true` when the value is a `BatchBuildFailed`.
+   */
+  static is(u: unknown): u is BatchBuildFailed {
+    return Predicate.hasProperty(u, BatchBuildFailedTypeId);
+  }
+}
+
 interface ExternalImport {
   readonly path: string;
   readonly original: string;
+}
+
+/**
+ * An import a shared build leaves to esbuild or resolves to a first-party file.
+ * `target` is the path the specifier names, before esbuild completes it with an
+ * extension or an index file; for a specifier that matches a tsconfig `paths`
+ * alias it is the specifier itself.
+ */
+interface FirstPartyImport {
+  readonly importer: string;
+  readonly target: string;
+  readonly alias: boolean;
 }
 
 const batchResolutionPlugin = (
@@ -272,7 +310,19 @@ const batchResolutionPlugin = (
   externalImports: Ref.Ref<
     HashMap.HashMap<string, ReadonlyArray<ExternalImport>>
   >,
+  firstPartyImports: Ref.Ref<Chunk.Chunk<FirstPartyImport>>,
 ): esbuild.Plugin => {
+  const firstParty = (
+    args: esbuild.OnResolveArgs,
+    target: string,
+    alias: boolean,
+  ) =>
+    Effect.runSync(
+      Ref.update(
+        firstPartyImports,
+        Chunk.append({ importer: path.resolve(args.importer), target, alias }),
+      ),
+    );
   const external = (args: esbuild.OnResolveArgs, resolved: string) => {
     const importer = path.resolve(args.importer);
     Effect.runSync(
@@ -302,6 +352,7 @@ const batchResolutionPlugin = (
           return { path: args.path, external: true };
         }
         if (BundleRequire.match(args.path, patterns)) {
+          firstParty(args, args.path, true);
           return undefined;
         }
         if (/[\\/]node_modules[\\/]/.test(args.path)) {
@@ -311,6 +362,7 @@ const batchResolutionPlugin = (
           );
         }
         if (String.startsWith(".")(args.path) || path.isAbsolute(args.path)) {
+          firstParty(args, path.resolve(args.resolveDir, args.path), false);
           return undefined;
         }
 
@@ -330,6 +382,7 @@ const batchResolutionPlugin = (
             .pipe(Effect.orElseSucceed(() => resolved.value)),
         ).then((real) => {
           if (!/[\\/]node_modules[\\/]/.test(real)) {
+            firstParty(args, real, false);
             return { path: real };
           }
           if (args.kind === "require-call" || args.kind === "require-resolve") {
@@ -455,6 +508,7 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
   const externalImports = yield* Ref.make(
     HashMap.empty<string, ReadonlyArray<ExternalImport>>(),
   );
+  const firstPartyImports = yield* Ref.make(Chunk.empty<FirstPartyImport>());
   const discoveredSelfReferences = yield* Effect.forEach(
     Array.dedupe(Array.map(entries, path.dirname)),
     PackageSelfReference.discover,
@@ -488,12 +542,36 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
             [...TypeScriptConfig.aliasPatterns(config), ...selfReferences],
             conditions,
             externalImports,
+            firstPartyImports,
           ),
           BundleRequire.injectFileScopePlugin(),
         ],
       }),
     catch: (cause) => BundlerError.make({ cause }),
-  });
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.flatMap(Ref.get(firstPartyImports), (imports) =>
+        Effect.fail(
+          BatchBuildFailed.make({
+            error,
+            entries: entriesToBuildFirst(path, {
+              cwd,
+              entries: Array.map(
+                artifacts,
+                ([entry, { source }]) => [entry, source] as const,
+              ),
+              aliases: Option.match(config, {
+                onNone: () => [],
+                onSome: ({ aliases }) => aliases,
+              }),
+              imports,
+              error,
+            }),
+          }),
+        ),
+      ),
+    ),
+  );
   const inputPaths = HashSet.fromIterable(
     Array.map(Record.keys(result.metafile.inputs), (input) =>
       path.resolve(cwd, input),
@@ -578,52 +656,174 @@ const SharedBuildFailure = Schema.Struct({
   ),
 });
 
+const moduleStem = (file: string) =>
+  pipe(
+    file,
+    String.replace(/\.(?:[cm]?[jt]sx?|json)$/, ""),
+    String.replace(/[\\/]index$/, ""),
+  );
+
 /**
- * The entries a failed shared build reported an error in, in the order given.
- * An error located in any other file, or nowhere, names no entry.
+ * The part of `specifier` a tsconfig `paths` key's wildcard stands for.
  */
-const entriesWithErrors = Effect.fnUntraced(function* (
-  entryPoints: ReadonlyArray<string>,
-  error: BundlerError,
-) {
-  const path = yield* Path.Path;
-  const fs = yield* FileSystem.FileSystem;
-  const failure = Schema.decodeUnknownOption(SharedBuildFailure)(error.cause);
-  const entries = Array.dedupe(
-    Array.map(entryPoints, (entry) => path.resolve(entry)),
+const aliasedModule = (
+  aliases: ReadonlyArray<string>,
+  specifier: string,
+): Option.Option<string> =>
+  Array.findFirst(aliases, (alias) => {
+    const [prefix, suffix, ...rest] = String.split(alias, "*");
+    return suffix !== undefined &&
+      rest.length === 0 &&
+      specifier.length > prefix.length + suffix.length &&
+      String.startsWith(prefix)(specifier) &&
+      String.endsWith(suffix)(specifier)
+      ? Option.some(
+          moduleStem(
+            String.slice(
+              prefix.length,
+              specifier.length - suffix.length,
+            )(specifier),
+          ),
+        )
+      : Option.none();
+  });
+
+interface ImporterTraversal {
+  readonly pending: Chunk.Chunk<string>;
+  readonly visited: HashSet.HashSet<string>;
+}
+
+/**
+ * The entries to build individually after a failed shared build, in the order
+ * given: for each file esbuild located an error in, that file when it is an
+ * entry, and otherwise the first entry that imports it, directly or through
+ * other files. An error located nowhere selects no entry.
+ *
+ * One entry per file is enough: an error esbuild raises in a file fails every
+ * build that includes the file, so an entry that builds cleanly shows the error
+ * belongs to the shared build alone, and the caller falls back.
+ *
+ * Esbuild reports neither a failed file's importers nor a metafile, so the
+ * imports recorded while resolving stand in for the graph. A relative import
+ * matches a file by path without extension and an aliased one by the path its
+ * wildcard names, so the entry selected may not reach the file; its own build
+ * then succeeds and the caller falls back as well.
+ */
+const entriesToBuildFirst = (
+  path: Path.Path,
+  options: {
+    readonly cwd: string;
+    readonly entries: ReadonlyArray<readonly [entry: string, source: string]>;
+    readonly aliases: ReadonlyArray<string>;
+    readonly imports: Chunk.Chunk<FirstPartyImport>;
+    readonly error: BundlerError;
+  },
+): ReadonlyArray<string> => {
+  const files = pipe(
+    Schema.decodeUnknownOption(SharedBuildFailure)(options.error.cause),
+    Option.match({
+      onNone: () => [],
+      onSome: ({ errors }) =>
+        Array.dedupe(
+          Array.flatMap(errors, ({ location }) =>
+            location === null ? [] : [path.resolve(options.cwd, location.file)],
+          ),
+        ),
+    }),
   );
-  if (Option.isNone(failure) || !Array.isReadonlyArrayNonEmpty(entries)) {
-    return [];
-  }
-  const cwd = yield* fs
-    .realPath(path.dirname(Array.headNonEmpty(entries)))
-    .pipe(Effect.option);
-  if (Option.isNone(cwd)) {
-    return [];
-  }
-  const files = HashSet.fromIterable(
-    Array.flatMap(failure.value.errors, ({ location }) =>
-      location === null ? [] : [path.resolve(cwd.value, location.file)],
+  const recorded = Chunk.toReadonlyArray(options.imports);
+  const importersByStem = Array.groupBy(
+    Array.filter(recorded, ({ alias }) => !alias),
+    ({ target }) => moduleStem(target),
+  );
+  const importersByAliasedModule = Record.toEntries(
+    Array.groupBy(
+      Array.flatMap(recorded, ({ alias, importer, target }) =>
+        alias
+          ? Option.toArray(
+              Option.map(
+                aliasedModule(options.aliases, target),
+                (module) => ({ importer, module }) as const,
+              ),
+            )
+          : [],
+      ),
+      ({ module }) => module,
     ),
   );
-  return yield* Effect.filter(entries, (entry) =>
-    fs.realPath(entry).pipe(
-      Effect.map((source) => HashSet.has(files, source)),
-      Effect.orElseSucceed(() => false),
+  const importersOf = (file: string): ReadonlyArray<string> => {
+    const stem = moduleStem(file);
+    const posixStem = Array.join(String.split(stem, path.sep), "/");
+    return Array.map(
+      [
+        ...(importersByStem[stem] ?? []),
+        ...Array.flatMap(importersByAliasedModule, ([module, importers]) =>
+          String.endsWith(`/${module}`)(posixStem) ? importers : [],
+        ),
+      ],
+      ({ importer }) => importer,
+    );
+  };
+  const reaching = (file: string): HashSet.HashSet<string> =>
+    HashSet.fromIterable(
+      pipe(
+        Iterable.unfold<ImporterTraversal, Option.Option<string>>(
+          { pending: Chunk.of(file), visited: HashSet.empty() },
+          ({ pending, visited }) => {
+            if (!Chunk.isNonEmpty(pending)) {
+              return Option.none();
+            }
+            const current = Chunk.headNonEmpty(pending);
+            const remaining = Chunk.tailNonEmpty(pending);
+            return Option.some(
+              HashSet.has(visited, current)
+                ? [Option.none(), { pending: remaining, visited }]
+                : [
+                    Option.some(current),
+                    {
+                      pending: Chunk.appendAll(
+                        remaining,
+                        Chunk.fromIterable(importersOf(current)),
+                      ),
+                      visited: HashSet.add(visited, current),
+                    },
+                  ],
+            );
+          },
+        ),
+        Iterable.getSomes,
+      ),
+    );
+  const selected = HashSet.fromIterable(
+    Array.flatMap(files, (file) =>
+      Option.toArray(
+        Option.orElse(
+          Array.findFirst(options.entries, ([, source]) => source === file),
+          () => {
+            const reached = reaching(file);
+            return Array.findFirst(options.entries, ([, source]) =>
+              HashSet.has(reached, source),
+            );
+          },
+        ),
+      ),
     ),
   );
-});
+  return Array.flatMap(options.entries, (entry) =>
+    HashSet.has(selected, entry) ? [entry[0]] : [],
+  );
+};
 
 /**
  * Lazily shares one compilation across ordinary bundle calls in this effect.
- * When the compilation fails and reports errors in entries, those entries are
- * built individually first, and the first one that fails ends the effect with a
- * `BatchEntryError` carrying that entry's own error. Different tsconfigs, and
- * failed compilations that name no failing entry, fall back to individual
- * builds. Runtime conditions supplied through NODE_OPTIONS also use individual
- * builds. Imports still run at each caller, and temporary chunks live until the
- * effect finishes. The disposable evaluator, not this scope, owns Node's import
- * cache.
+ * When the compilation fails and reports errors in entries, or in files that
+ * entries import, those entries are built individually first, and the first one
+ * that fails ends the effect with a `BatchEntryError` carrying that entry's own
+ * error. Different tsconfigs, and failed compilations that lead to no failing
+ * entry, fall back to individual builds. Runtime conditions supplied through
+ * NODE_OPTIONS also use individual builds. Imports still run at each caller,
+ * and temporary chunks live until the effect finishes. The disposable
+ * evaluator, not this scope, owns Node's import cache.
  */
 export const withBatch = <A, E, R>(
   entryPoints: ReadonlyArray<string>,
@@ -663,13 +863,10 @@ export const withBatch = <A, E, R>(
                   entryPoints,
                   reason: "CompileFailure",
                 },
-                Cause.fail(error),
+                Cause.fail(BatchBuildFailed.is(error) ? error.error : error),
               );
-              const named = BundlerError.is(error)
-                ? yield* entriesWithErrors(entryPoints, error)
-                : [];
               yield* Effect.forEach(
-                named,
+                BatchBuildFailed.is(error) ? error.entries : [],
                 (entry) =>
                   buildEntry(entry, "check").pipe(
                     Effect.catch((error_) =>
