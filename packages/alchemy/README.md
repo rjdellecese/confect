@@ -18,7 +18,7 @@ Use `Confect.Backend`'s `env` option to set environment variables before the pus
 
 Alchemy state can contain deploy keys and environment values. Keep local `.alchemy/` state out of Git. For shared deployments, use an access-controlled, encrypted [state backend](https://alchemy.run/state-store/) and protect its backups.
 
-Projects and deployments are retained by default. A deploy compares each declaration with the stack's state and calls Convex only for what changed; run `alchemy drift` to repair a project or deployment that was renamed or deleted outside the stack. Changing a deploy key's deployment, name, or allowed actions replaces the key. Code deployment runs on every apply and never deletes data when removed from a stack. All resources are cloud-backed, including in `alchemy dev`.
+Projects and deployments are retained by default. The stack manages only the projects and deployments it created or adopted; one found by its name or reference needs Alchemy adoption. A deploy compares each declaration with the stack's state and calls Convex only for what changed; run `alchemy drift` to repair a project or deployment that was renamed or deleted outside the stack. Changing a deploy key's deployment, name, or allowed actions replaces the key. Code deployment runs on every apply and never deletes data when removed from a stack. All resources are cloud-backed, including in `alchemy dev`.
 
 ## Tests
 
