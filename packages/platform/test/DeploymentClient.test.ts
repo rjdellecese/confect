@@ -17,9 +17,11 @@ import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import { vi } from "vitest";
+import * as ClockStub from "./ClockStub";
 import * as FetchStub from "./FetchStub";
 
 type Fetch = FetchStub.Fetch;
@@ -30,8 +32,9 @@ const connect = (
   fetch: FetchStub.Fetch,
   address = "test-123",
   credential = token,
+  options?: DeploymentClient.Options,
 ) =>
-  DeploymentClient.make(address, credential).pipe(
+  DeploymentClient.make(address, credential, options).pipe(
     Effect.provideServiceEffect(HttpClient.HttpClient, FetchStub.make(fetch)),
   );
 
@@ -928,6 +931,179 @@ it.effect(
         expect(sent).toStrictEqual(input);
       }
     }),
+);
+
+const sentOnce = 1;
+const retriedTwice = 3;
+const webhookId = LogStreamId.LogStreamId("webhook").make("hook");
+const attemptsByOperation = {
+  listEnvironmentVariables: {
+    attempts: retriedTwice,
+    run: (client) => client.listEnvironmentVariables,
+  },
+  updateEnvironmentVariables: {
+    attempts: retriedTwice,
+    run: (client) => client.updateEnvironmentVariables({ API_URL: null }),
+  },
+  listAuditLogEvents: {
+    attempts: retriedTwice,
+    run: (client) => client.listAuditLogEvents({ from: 1 }),
+  },
+  getDeploymentInfo: {
+    attempts: retriedTwice,
+    run: (client) => client.getDeploymentInfo,
+  },
+  getCurrentUsage: {
+    attempts: retriedTwice,
+    run: (client) => client.getCurrentUsage,
+  },
+  listUsageLimits: {
+    attempts: retriedTwice,
+    run: (client) => client.listUsageLimits,
+  },
+  createUsageLimit: {
+    attempts: sentOnce,
+    run: (client) => client.createUsageLimit(limit),
+  },
+  updateUsageLimit: {
+    attempts: retriedTwice,
+    run: (client) => client.updateUsageLimit(usageLimitId, limit),
+  },
+  deleteUsageLimit: {
+    attempts: retriedTwice,
+    run: (client) => client.deleteUsageLimit(usageLimitId),
+  },
+  updateCanonicalUrl: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.updateCanonicalUrl({ requestDestination: "convexSite" }),
+  },
+  getCanonicalUrls: {
+    attempts: retriedTwice,
+    run: (client) => client.getCanonicalUrls,
+  },
+  listIntegrations: {
+    attempts: retriedTwice,
+    run: (client) => client.listIntegrations,
+  },
+  getIntegration: {
+    attempts: retriedTwice,
+    run: (client) => client.getIntegration(webhookId),
+  },
+  createIntegration: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.createIntegration({
+        logStreamType: "webhook",
+        url: "https://logs.example.test",
+        format: "json",
+      }),
+  },
+  updateIntegration: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.updateIntegration(webhookId, {
+        logStreamType: "webhook",
+        format: "jsonl",
+      }),
+  },
+  deleteIntegration: {
+    attempts: retriedTwice,
+    run: (client) => client.deleteIntegration(webhookId),
+  },
+  rotateWebhookSecret: {
+    attempts: sentOnce,
+    run: (client) => client.rotateWebhookSecret(webhookId),
+  },
+  pauseDeployment: {
+    attempts: retriedTwice,
+    run: (client) => client.pauseDeployment,
+  },
+  unpauseDeployment: {
+    attempts: retriedTwice,
+    run: (client) => client.unpauseDeployment,
+  },
+  syncData: {
+    attempts: sentOnce,
+    run: (client) => client.syncData({}),
+  },
+  listActiveSyncs: {
+    attempts: retriedTwice,
+    run: (client) => client.listActiveSyncs(),
+  },
+  getActiveSync: {
+    attempts: retriedTwice,
+    run: (client) => client.getActiveSync(SyncId.SyncId.make("abc")),
+  },
+} satisfies {
+  readonly [
+    Name in Exclude<keyof DeploymentClient.Service, `stream${string}`>
+  ]: {
+    readonly attempts: typeof sentOnce | typeof retriedTwice;
+    readonly run: (
+      client: DeploymentClient.Service,
+    ) => Effect.Effect<unknown, RequestFailure>;
+  };
+};
+
+const operationCases: ReadonlyArray<{
+  readonly name: string;
+  readonly attempts: number;
+  readonly run: (
+    client: DeploymentClient.Service,
+  ) => Effect.Effect<unknown, RequestFailure>;
+}> = Array.map(Record.toEntries(attemptsByOperation), ([name, operation]) => ({
+  name,
+  ...operation,
+}));
+
+it.effect.each(operationCases)(
+  "sends $name $attempts time(s) while the deployment answers 503",
+  ({ attempts, run }) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(new Response(null, { status: 503 })),
+      );
+      const client = yield* connect(fetch);
+      const { delays, skipDelays } = yield* ClockStub.recordDelays;
+      const error = yield* run(client).pipe(
+        Effect.asVoid,
+        skipDelays,
+        Effect.flip,
+      );
+      expect(error).toMatchObject({ _tag: "ServiceUnavailable", status: 503 });
+      expect(fetch).toHaveBeenCalledTimes(attempts);
+      expect(delays).toHaveLength(attempts - 1);
+    }),
+);
+
+it.effect("takes its retry options from make and from layer", () =>
+  Effect.gen(function* () {
+    const fetch = vi
+      .fn<Fetch>(() => Promise.resolve(new Response(null)))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }))
+      .mockResolvedValueOnce(new Response(null, { status: 502 }));
+    const { delays, skipDelays } = yield* ClockStub.recordDelays;
+    const clientWithoutRetries = yield* connect(fetch, undefined, undefined, {
+      retry: { times: 0 },
+    });
+    const error = yield* clientWithoutRetries.pauseDeployment.pipe(
+      skipDelays,
+      Effect.flip,
+    );
+    expect(error).toMatchObject({ _tag: "HttpError", status: 502 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const context = yield* Layer.build(
+      DeploymentClient.layer("test-123", token, {
+        retry: { times: 3, schedule: Schedule.spaced("2 seconds") },
+      }).pipe(Layer.provide(FetchStub.layer(fetch))),
+    );
+    const client = Context.get(context, DeploymentClient.DeploymentClient);
+    yield* client.pauseDeployment.pipe(skipDelays);
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(delays).toEqual([2000, 2000]);
+  }),
 );
 
 it("carries branded IDs, slugs, and references in responses", () => {

@@ -13,6 +13,9 @@ import * as Path from "effect/Path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, expect, layer } from "@effect/vitest";
+import { bundleRequire } from "bundle-require";
+import type * as BundleRequire from "bundle-require";
+import { vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -21,6 +24,13 @@ import * as References from "effect/References";
 import * as Result from "effect/Result";
 import * as Match from "effect/Match";
 import * as Bundler from "@confect/cli/Bundler";
+
+vi.mock("bundle-require", (importOriginal) =>
+  importOriginal<typeof BundleRequire>().then((original) => ({
+    ...original,
+    bundleRequire: vi.fn<typeof original.bundleRequire>(original.bundleRequire),
+  })),
+);
 
 const bundleFixture = Effect.fnUntraced(function* (
   ...args: Parameters<typeof Bundler.bundle>
@@ -369,7 +379,8 @@ layer(BundlerLayer)("check", (it) => {
             'import "~/dependency"; throw new Error("Entry must not execute"); export default {};',
           "src/dependency.ts":
             'throw new Error("Dependency must not execute"); export {};',
-          "broken.ts": "export default ;",
+          "broken.ts": 'export { default } from "./src/unparsable";',
+          "src/unparsable.ts": "export default ;",
         });
         const entry = file("entry.ts");
         const checked = Match.value(mode).pipe(
@@ -1224,12 +1235,46 @@ layer(BundlerLayer)("withBatch", (it) => {
   );
 
   it.effect(
-    "falls back after a failed build and reports only the requested entry's error",
+    "ends on the entry a failed build names after one individual build",
+    () =>
+      Effect.gen(function* () {
+        const { file } = yield* fixture({
+          "first.ts": 'export const value = "first";',
+          "second.ts": 'export const value = "second";',
+          "broken.ts": "export const value = ;",
+          "last.ts": 'export const value = "last";',
+        });
+        const entries = [
+          file("first.ts"),
+          file("second.ts"),
+          file("broken.ts"),
+          file("last.ts"),
+        ];
+        const individual = yield* Effect.flip(bundleFixture(file("broken.ts")));
+        vi.mocked(bundleRequire).mockClear();
+        const failure = yield* Bundler.withBatch(
+          entries,
+          Effect.forEach(entries, (entry) => bundleFixture(entry), {
+            concurrency: 1,
+          }),
+        ).pipe(Effect.flip);
+        expect(vi.mocked(bundleRequire)).toHaveBeenCalledTimes(1);
+        expect(failure).toMatchObject({
+          _tag: "BatchEntryError",
+          entry: file("broken.ts"),
+          error: individual,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "falls back after a failed build that names no entry and reports only the requested entry's error",
     () =>
       Effect.gen(function* () {
         const events: Array<Logger.Options<unknown>> = [];
         const { file, fs } = yield* fixture({
           "first.ts": 'export const value = "valid";',
+          "second.ts": 'export { value } from "./broken";',
           "broken.ts": "export const value = ;",
         });
         const services6 = yield* Layer.build(
@@ -1240,17 +1285,17 @@ layer(BundlerLayer)("withBatch", (it) => {
           ]),
         );
         yield* Bundler.withBatch(
-          [file("first.ts"), file("broken.ts")],
+          [file("first.ts"), file("second.ts")],
           Effect.gen(function* () {
             expect((yield* bundleFixture(file("first.ts"))).module.value).toBe(
               "valid",
             );
-            const broken = yield* bundleFixture(file("broken.ts")).pipe(
+            const second = yield* bundleFixture(file("second.ts")).pipe(
               Effect.result,
             );
-            expect(Result.isFailure(broken)).toBe(true);
-            if (Result.isFailure(broken)) {
-              expect(broken.failure.cause).toMatchObject({
+            expect(Result.isFailure(second)).toBe(true);
+            if (Result.isFailure(second)) {
+              expect(second.failure.cause).toMatchObject({
                 errors: [
                   expect.objectContaining({
                     location: expect.objectContaining({ file: "broken.ts" }),
@@ -1262,7 +1307,7 @@ layer(BundlerLayer)("withBatch", (it) => {
               file("broken.ts"),
               'export const value = "fixed";',
             );
-            expect((yield* bundleFixture(file("broken.ts"))).module.value).toBe(
+            expect((yield* bundleFixture(file("second.ts"))).module.value).toBe(
               "fixed",
             );
           }),
@@ -1276,7 +1321,7 @@ layer(BundlerLayer)("withBatch", (it) => {
           message: [
             "Shared build failed; falling back to individual builds.",
             {
-              entryPoints: [file("first.ts"), file("broken.ts")],
+              entryPoints: [file("first.ts"), file("second.ts")],
               reason: "CompileFailure",
             },
           ],

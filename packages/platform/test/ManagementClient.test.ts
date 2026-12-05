@@ -13,16 +13,23 @@ import * as TeamSlug from "@confect/platform/TeamSlug";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Inspectable from "effect/Inspectable";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
+import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vitest";
+import * as ClockStub from "./ClockStub";
 import * as FetchStub from "./FetchStub";
 
 type Fetch = FetchStub.Fetch;
@@ -30,6 +37,10 @@ type Fetch = FetchStub.Fetch;
 const JsonBody = Schema.fromJsonString(Schema.Json);
 
 const token = Redacted.make("test-management-token");
+
+const withoutRetries = {
+  retry: { times: 0 },
+} satisfies ManagementClient.Options;
 
 const connect = (
   fetch: FetchStub.Fetch,
@@ -172,7 +183,7 @@ it.effect.each([
   "classifies $name without exposing private data",
   ({ fetch, failure, status }) =>
     Effect.gen(function* () {
-      const client = yield* connect(fetch);
+      const client = yield* connect(fetch, withoutRetries);
       const error = yield* client
         .listAuditLogEvents(TeamId.TeamId.make(17), {
           from: 1,
@@ -205,7 +216,7 @@ it.effect(
       const fetch = vi.fn<Fetch>((_request: Request) =>
         Promise.resolve(new Response(body, { status: 504 })),
       );
-      const client = yield* connect(fetch);
+      const client = yield* connect(fetch, withoutRetries);
       const error = yield* client.getTokenDetails.pipe(Effect.flip);
       expect(error).toMatchObject({ _tag: "HttpError", status: 504 });
       expect(pull).not.toHaveBeenCalled();
@@ -662,13 +673,15 @@ it.effect.each([
   "names a $status response and keeps Convex's error code and message",
   ({ status, failure }) =>
     Effect.gen(function* () {
-      const client = yield* connect(() =>
-        Promise.resolve(
-          Response.json(
-            { code: "ExampleCode", message: "Example explanation" },
-            { status },
+      const client = yield* connect(
+        () =>
+          Promise.resolve(
+            Response.json(
+              { code: "ExampleCode", message: "Example explanation" },
+              { status },
+            ),
           ),
-        ),
+        withoutRetries,
       );
       const error = yield* client
         .getProject(ProjectId.ProjectId.make(1))
@@ -680,6 +693,557 @@ it.effect.each([
         code: "ExampleCode",
       });
       expect(error.message).toBe("Example explanation");
+    }),
+);
+
+const fetchFailingBeforeResponse = (
+  failures: ReadonlyArray<number | "transport">,
+  respondAfterFailures: () => Response,
+) => {
+  const fetch = vi.fn<Fetch>(() => Promise.resolve(respondAfterFailures()));
+  for (const failure of failures) {
+    if (failure === "transport") {
+      fetch.mockRejectedValueOnce(new TypeError(privateDetail));
+    } else {
+      fetch.mockResolvedValueOnce(new Response(null, { status: failure }));
+    }
+  }
+  return fetch;
+};
+
+it.effect.each([
+  { name: "a 500", failures: [500] },
+  { name: "a 429 and then a 503", failures: [429, 503] },
+  { name: "a 502 and then a 504", failures: [502, 504] },
+  { name: "a transport failure", failures: ["transport"] },
+] as const)(
+  "retries a read after $name with growing jittered delays",
+  ({ failures }) =>
+    Effect.gen(function* () {
+      const fetch = fetchFailingBeforeResponse(failures, () =>
+        Response.json(project),
+      );
+      const client = yield* connect(fetch);
+      const { delays, skipDelays } = yield* ClockStub.recordDelays;
+      const result = yield* client.getProject(project.id).pipe(skipDelays);
+      expect(result).toEqual(project);
+      expect(fetch).toHaveBeenCalledTimes(failures.length + 1);
+      expect(delays).toHaveLength(failures.length);
+      for (const [index, delay] of delays.entries()) {
+        expect(delay).toBeGreaterThanOrEqual(200 * 2 ** index);
+        expect(delay).toBeLessThanOrEqual(300 * 2 ** index);
+      }
+    }),
+);
+
+it.effect("gives up after two retries and fails with the last error", () =>
+  Effect.gen(function* () {
+    const fetch = fetchFailingBeforeResponse(
+      [500, 429],
+      () => new Response(null, { status: 503 }),
+    );
+    const client = yield* connect(fetch);
+    const { delays, skipDelays } = yield* ClockStub.recordDelays;
+    const error = yield* client
+      .listProjects(project.teamId)
+      .pipe(skipDelays, Effect.flip);
+    expect(error).toBeInstanceOf(PlatformError.ServiceUnavailable);
+    expect(error.operation).toBe("listProjects");
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(delays).toHaveLength(2);
+  }),
+);
+
+it.effect.each([
+  { status: 400, body: null, tag: "BadRequest" },
+  { status: 401, body: null, tag: "Unauthorized" },
+  { status: 403, body: null, tag: "Forbidden" },
+  { status: 404, body: null, tag: "NotFound" },
+  { status: 408, body: null, tag: "RequestTimeout" },
+  { status: 409, body: null, tag: "Conflict" },
+  { status: 501, body: null, tag: "HttpError" },
+  { status: 200, body: privateDetail, tag: "InvalidResponse" },
+] as const)(
+  "does not retry a $status response that fails with $tag",
+  ({ status, body, tag }) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(new Response(body, { status })),
+      );
+      const client = yield* connect(fetch);
+      const { delays, skipDelays } = yield* ClockStub.recordDelays;
+      const error = yield* client
+        .getProject(project.id)
+        .pipe(skipDelays, Effect.flip);
+      expect(error._tag).toBe(tag);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(delays).toEqual([]);
+    }),
+);
+
+it.effect.each([
+  {
+    name: "a 429",
+    respond: () => Promise.resolve(new Response(null, { status: 429 })),
+  },
+  {
+    name: "a 500",
+    respond: () => Promise.resolve(new Response(null, { status: 500 })),
+  },
+  {
+    name: "a transport failure",
+    respond: () => Promise.reject(new TypeError(privateDetail)),
+  },
+])("sends each creation once after $name", ({ respond }) =>
+  Effect.gen(function* () {
+    const fetch = vi.fn<Fetch>(respond);
+    const client = yield* connect(fetch);
+    const { delays, skipDelays } = yield* ClockStub.recordDelays;
+    yield* client
+      .createProject(project.teamId, { projectName: "project" })
+      .pipe(skipDelays, Effect.flip);
+    yield* client
+      .createDeployment(project.id, { type: "dev" })
+      .pipe(skipDelays, Effect.flip);
+    yield* client
+      .createDeployKey(DeploymentName.DeploymentName.make("happy-otter-123"), {
+        name: "ci",
+      })
+      .pipe(skipDelays, Effect.flip);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([]);
+  }),
+);
+
+const otterDeployment = DeploymentName.DeploymentName.make("happy-otter-123");
+const sentOnce = 1;
+const retriedTwice = 3;
+const attemptsByOperation = {
+  createProject: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.createProject(project.teamId, { projectName: "project" }),
+  },
+  getProject: {
+    attempts: retriedTwice,
+    run: (client) => client.getProject(project.id),
+  },
+  updateProject: {
+    attempts: retriedTwice,
+    run: (client) => client.updateProject(project.id, { name: "renamed" }),
+  },
+  listProjects: {
+    attempts: retriedTwice,
+    run: (client) => client.listProjects(project.teamId),
+  },
+  listProjectTags: {
+    attempts: retriedTwice,
+    run: (client) => client.listProjectTags(project.teamId),
+  },
+  listDeployments: {
+    attempts: retriedTwice,
+    run: (client) => client.listDeployments(project.id),
+  },
+  getProjectDeployment: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.getProjectDeployment(project.id, { defaultProd: true }),
+  },
+  getProjectDeploymentBySlug: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.getProjectDeploymentBySlug(project.teamSlug, project.slug, {
+        defaultDev: true,
+      }),
+  },
+  deleteProject: {
+    attempts: retriedTwice,
+    run: (client) => client.deleteProject(project.id),
+  },
+  listDeletedProjects: {
+    attempts: retriedTwice,
+    run: (client) => client.listDeletedProjects(project.teamId),
+  },
+  recoverProject: {
+    attempts: retriedTwice,
+    run: (client) => client.recoverProject(project.teamId, project.id),
+  },
+  getProjectBySlug: {
+    attempts: retriedTwice,
+    run: (client) => client.getProjectBySlug(project.teamSlug, project.slug),
+  },
+  createDeployment: {
+    attempts: sentOnce,
+    run: (client) => client.createDeployment(project.id, { type: "dev" }),
+  },
+  deleteDeployment: {
+    attempts: retriedTwice,
+    run: (client) => client.deleteDeployment(otterDeployment),
+  },
+  getDeployment: {
+    attempts: retriedTwice,
+    run: (client) => client.getDeployment(otterDeployment),
+  },
+  updateDeployment: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.updateDeployment(otterDeployment, { reference: "renamed" }),
+  },
+  transferDeployment: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.transferDeployment(otterDeployment, {
+        destinationProjectId: project.id,
+      }),
+  },
+  listDeploymentClasses: {
+    attempts: retriedTwice,
+    run: (client) => client.listDeploymentClasses(project.teamId),
+  },
+  listDeploymentRegions: {
+    attempts: retriedTwice,
+    run: (client) => client.listDeploymentRegions(project.teamId),
+  },
+  listTeamDeployments: {
+    attempts: retriedTwice,
+    run: (client) => client.listTeamDeployments(project.teamId),
+  },
+  listLocalTeamDeployments: {
+    attempts: retriedTwice,
+    run: (client) => client.listLocalTeamDeployments(project.teamId),
+  },
+  mintAiGatewayJwt: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.mintAiGatewayJwt(otterDeployment, { attribution: {} }),
+  },
+  createDeployKey: {
+    attempts: sentOnce,
+    run: (client) => client.createDeployKey(otterDeployment, { name: "ci" }),
+  },
+  listDeployKeys: {
+    attempts: retriedTwice,
+    run: (client) => client.listDeployKeys(otterDeployment),
+  },
+  deleteDeployKey: {
+    attempts: retriedTwice,
+    run: (client) => client.deleteDeployKey(otterDeployment, { id: "ci" }),
+  },
+  createPreviewDeployKey: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.createPreviewDeployKey(project.id, { name: "preview" }),
+  },
+  listPreviewDeployKeys: {
+    attempts: retriedTwice,
+    run: (client) => client.listPreviewDeployKeys(project.id),
+  },
+  deletePreviewDeployKey: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.deletePreviewDeployKey(project.id, { id: "preview" }),
+  },
+  listPersonalAccessTokens: {
+    attempts: retriedTwice,
+    run: (client) => client.listPersonalAccessTokens(),
+  },
+  createPersonalAccessToken: {
+    attempts: sentOnce,
+    run: (client) => client.createPersonalAccessToken({ name: "ci" }),
+  },
+  deletePersonalAccessToken: {
+    attempts: retriedTwice,
+    run: (client) => client.deletePersonalAccessToken({ id: "ci" }),
+  },
+  listTeamAccessTokens: {
+    attempts: retriedTwice,
+    run: (client) => client.listTeamAccessTokens(project.teamId),
+  },
+  deleteTeamAccessToken: {
+    attempts: retriedTwice,
+    run: (client) => client.deleteTeamAccessToken(project.teamId, { id: "ci" }),
+  },
+  getTokenDetails: {
+    attempts: retriedTwice,
+    run: (client) => client.getTokenDetails,
+  },
+  createCustomDomain: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.createCustomDomain(otterDeployment, {
+        domain: "api.example.test",
+        requestDestination: "convexCloud",
+      }),
+  },
+  deleteCustomDomain: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.deleteCustomDomain(otterDeployment, {
+        domain: "api.example.test",
+        requestDestination: "convexCloud",
+      }),
+  },
+  listCustomDomains: {
+    attempts: retriedTwice,
+    run: (client) => client.listCustomDomains(otterDeployment),
+  },
+  listTeamMembers: {
+    attempts: retriedTwice,
+    run: (client) => client.listTeamMembers(project.teamId),
+  },
+  createTeam: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.createTeam({ name: "team", defaultRegion: "aws-us-east-1" }),
+  },
+  createTeamAccessToken: {
+    attempts: sentOnce,
+    run: (client) => client.createTeamAccessToken(project.teamId),
+  },
+  listAuditLogEvents: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.listAuditLogEvents(project.teamId, { from: 1, to: 2 }),
+  },
+  inviteTeamMember: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.inviteTeamMember(project.teamId, {
+        email: "member@example.test",
+        role: "developer",
+      }),
+  },
+  listPendingTeamInvites: {
+    attempts: retriedTwice,
+    run: (client) => client.listPendingTeamInvites(project.teamId),
+  },
+  cancelTeamMemberInvite: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.cancelTeamMemberInvite(project.teamId, {
+        email: "member@example.test",
+      }),
+  },
+  listDefaultEnvironmentVariables: {
+    attempts: retriedTwice,
+    run: (client) => client.listDefaultEnvironmentVariables(project.id),
+  },
+  updateDefaultEnvironmentVariables: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.updateDefaultEnvironmentVariables(project.id, {
+        API_URL: { prod: "https://api.example.test" },
+      }),
+  },
+  createCustomRole: {
+    attempts: sentOnce,
+    run: (client) =>
+      client.createCustomRole(project.teamId, { name: "role", statements: [] }),
+  },
+  listCustomRoles: {
+    attempts: retriedTwice,
+    run: (client) => client.listCustomRoles(project.teamId),
+  },
+  updateCustomRole: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.updateCustomRole(project.teamId, {
+        id: CustomRoleId.CustomRoleId.make(41),
+        name: "role",
+        statements: [],
+      }),
+  },
+  deleteCustomRole: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.deleteCustomRole(project.teamId, {
+        id: CustomRoleId.CustomRoleId.make(41),
+      }),
+  },
+  updateTeamMemberRole: {
+    attempts: retriedTwice,
+    run: (client) =>
+      client.updateTeamMemberRole(project.teamId, {
+        memberId: MemberId.MemberId.make(7),
+        role: "developer",
+      }),
+  },
+} satisfies {
+  readonly [
+    Name in Exclude<keyof ManagementClient.Service, `stream${string}`>
+  ]: {
+    readonly attempts: typeof sentOnce | typeof retriedTwice;
+    readonly run: (
+      client: ManagementClient.Service,
+    ) => Effect.Effect<unknown, PlatformError.PlatformError>;
+  };
+};
+
+const operationCases: ReadonlyArray<{
+  readonly name: string;
+  readonly attempts: number;
+  readonly run: (
+    client: ManagementClient.Service,
+  ) => Effect.Effect<unknown, PlatformError.PlatformError>;
+}> = Array.map(Record.toEntries(attemptsByOperation), ([name, operation]) => ({
+  name,
+  ...operation,
+}));
+
+it.effect.each(operationCases)(
+  "sends $name $attempts time(s) while Convex answers 500",
+  ({ attempts, run }) =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<Fetch>(() =>
+        Promise.resolve(new Response(null, { status: 500 })),
+      );
+      const client = yield* connect(fetch);
+      const { delays, skipDelays } = yield* ClockStub.recordDelays;
+      const error = yield* run(client).pipe(
+        Effect.asVoid,
+        skipDelays,
+        Effect.flip,
+      );
+      expect(error).toMatchObject({ _tag: "InternalServerError", status: 500 });
+      expect(fetch).toHaveBeenCalledTimes(attempts);
+      expect(delays).toHaveLength(attempts - 1);
+    }),
+);
+
+it.effect.each([
+  { name: "a delay in seconds", header: "30", atLeast: 30_000, atMost: 30_000 },
+  {
+    name: "an HTTP date",
+    header: "Thu, 01 Jan 1970 00:00:45 GMT",
+    atLeast: 45_000,
+    atMost: 45_000,
+  },
+  {
+    name: "a delay shorter than the backoff",
+    header: "0",
+    atLeast: 200,
+    atMost: 300,
+  },
+  { name: "an unreadable value", header: "soon", atLeast: 200, atMost: 300 },
+])(
+  "waits for the longer of the backoff and Retry-After with $name",
+  ({ header, atLeast, atMost }) =>
+    Effect.gen(function* () {
+      const fetch = vi
+        .fn<Fetch>(() => Promise.resolve(Response.json(project)))
+        .mockResolvedValueOnce(
+          new Response(null, {
+            status: 429,
+            headers: { "Retry-After": header },
+          }),
+        );
+      const client = yield* connect(fetch);
+      const { delays, skipDelays } = yield* ClockStub.recordDelays;
+      const result = yield* client.getProject(project.id).pipe(skipDelays);
+      expect(result).toEqual(project);
+      expect(delays).toHaveLength(1);
+      expect(delays[0]).toBeGreaterThanOrEqual(atLeast);
+      expect(delays[0]).toBeLessThanOrEqual(atMost);
+    }),
+);
+
+it.effect("sends the retry only once the Retry-After delay has passed", () =>
+  Effect.gen(function* () {
+    const fetch = vi
+      .fn<Fetch>(() => Promise.resolve(Response.json(project)))
+      .mockResolvedValueOnce(
+        new Response(null, { status: 503, headers: { "Retry-After": "30" } }),
+      );
+    const client = yield* connect(fetch);
+    const delays = yield* Queue.unbounded<Duration.Duration>();
+    const fiber = yield* client
+      .getProject(project.id)
+      .pipe(ClockStub.announceDelays(delays), Effect.forkChild);
+    const delay = yield* Queue.take(delays);
+    expect(Duration.toMillis(delay)).toBe(30_000);
+    yield* TestClock.adjust("29999 millis");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    yield* TestClock.adjust("1 millis");
+    const result = yield* Fiber.join(fiber);
+    expect(result).toEqual(project);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  }),
+);
+
+it.effect("stops retrying when the fiber is interrupted during a delay", () =>
+  Effect.gen(function* () {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(new Response(null, { status: 503 })),
+    );
+    const client = yield* connect(fetch);
+    const delays = yield* Queue.unbounded<Duration.Duration>();
+    const fiber = yield* client
+      .getProject(project.id)
+      .pipe(ClockStub.announceDelays(delays), Effect.forkChild);
+    yield* Queue.take(delays);
+    yield* Fiber.interrupt(fiber);
+    const exit = yield* Fiber.await(fiber);
+    expect(Exit.hasInterrupts(exit)).toBe(true);
+    yield* TestClock.adjust("1 minute");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  }),
+);
+
+it.effect("lets callers change the number of retries and their delays", () =>
+  Effect.gen(function* () {
+    const fetch = vi.fn<Fetch>(() =>
+      Promise.resolve(new Response(null, { status: 500 })),
+    );
+    const { delays, skipDelays } = yield* ClockStub.recordDelays;
+    const clientWithoutRetries = yield* connect(fetch, { retry: { times: 0 } });
+    yield* clientWithoutRetries.getTokenDetails.pipe(skipDelays, Effect.flip);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(delays).toEqual([]);
+    const clientWithCustomRetries = yield* connect(fetch, {
+      retry: { times: 3, schedule: Schedule.spaced("1 second") },
+    });
+    const error = yield* clientWithCustomRetries.getTokenDetails.pipe(
+      skipDelays,
+      Effect.flip,
+    );
+    expect(error).toBeInstanceOf(PlatformError.InternalServerError);
+    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(delays).toEqual([1000, 1000, 1000]);
+  }),
+);
+
+it.effect(
+  "retries a failed page of a stream and continues from its cursor",
+  () =>
+    Effect.gen(function* () {
+      const secondProject = { ...project, id: ProjectId.ProjectId.make(6) };
+      const page = (request: Request) =>
+        Promise.resolve(
+          Response.json(
+            new URL(request.url).searchParams.get("cursor") === "next"
+              ? { items: [secondProject], pagination: { hasMore: false } }
+              : {
+                  items: [project],
+                  pagination: { hasMore: true, nextCursor: "next" },
+                },
+          ),
+        );
+      const fetch = vi
+        .fn<Fetch>(page)
+        .mockImplementationOnce(page)
+        .mockResolvedValueOnce(new Response(null, { status: 500 }));
+      const client = yield* connect(fetch);
+      const { delays, skipDelays } = yield* ClockStub.recordDelays;
+      const projects = yield* client
+        .streamProjects(project.teamId)
+        .pipe(Stream.runCollect, skipDelays);
+      expect(projects).toEqual([project, secondProject]);
+      expect(delays).toHaveLength(1);
+      expect(
+        Array.map(fetch.mock.calls, ([request]) =>
+          new URL(request.url).searchParams.get("cursor"),
+        ),
+      ).toEqual([null, "next", "next"]);
     }),
 );
 
