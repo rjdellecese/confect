@@ -38,12 +38,13 @@ const snapshot = (
   outputHash = "output",
 ): WatchBuild.State =>
   WatchBuild.State.Succeeded({
-    snapshot: { fingerprints, graph, outputHash },
+    snapshot: { fingerprints, graph, outputHash, unstable: HashSet.empty() },
     warnings: [],
   });
 
 const successfulOutcome = WatchBuild.Outcome.Succeeded({
   snapshot: {
+    unstable: HashSet.empty(),
     fingerprints: HashMap.empty(),
     graph: HashMap.empty(),
     outputHash: "output",
@@ -95,6 +96,7 @@ layer(NodeCrypto.layerDigest)("runtime services", (runtimeIt) => {
 it("combines configuration snapshots without losing shared-helper dependents", () => {
   const first = WatchBuild.Outcome.Succeeded({
     snapshot: {
+      unstable: HashSet.empty(),
       fingerprints: HashMap.make(
         ["shared.ts", "shared"],
         ["first.ts", "first"],
@@ -106,6 +108,7 @@ it("combines configuration snapshots without losing shared-helper dependents", (
   });
   const second = WatchBuild.Outcome.Succeeded({
     snapshot: {
+      unstable: HashSet.empty(),
       fingerprints: HashMap.make(
         ["shared.ts", "shared"],
         ["second.ts", "second"],
@@ -132,6 +135,7 @@ it("combines configuration snapshots without losing shared-helper dependents", (
 
 it("retains failed configuration groups beside successful groups", () => {
   const failed = WatchBuild.Outcome.Failed({
+    unstable: HashSet.empty(),
     fingerprints: HashMap.make(["broken.ts", "broken"]),
     failures: [WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" })],
     warnings: [],
@@ -145,6 +149,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const captured = {
+        unstable: HashSet.empty(),
         fingerprints: HashMap.make(["input.ts", "0102"]),
         graph: HashMap.empty<string, HashSet.HashSet<string>>(),
         outputHash: "output",
@@ -167,6 +172,56 @@ it.effect(
       );
       expect(actual3).toBe(false);
       expect(captured.fingerprints).toEqual(HashMap.make(["input.ts", "0102"]));
+    }),
+);
+
+it.effect(
+  "fingerprints inputs again after the build and records the ones that changed",
+  () =>
+    Effect.gen(function* () {
+      const capture = {
+        ...WatchBuild.emptyCapture,
+        fingerprints: HashMap.make(
+          ["stable.ts", "0102"],
+          ["edited.ts", "0102"],
+          ["removed.ts", "0102"],
+        ),
+      };
+      const fs = FileSystem.makeNoop({
+        readFile: (file) =>
+          file === "removed.ts"
+            ? Effect.fail(
+                PlatformError.badArgument({
+                  module: "FileSystem",
+                  method: "readFile",
+                  description: "unavailable",
+                }),
+              )
+            : Effect.succeed(
+                new Uint8Array(file === "stable.ts" ? [1, 2] : [3]),
+              ),
+      });
+      const hashing = Digest.Digest.of({
+        ...crypto,
+        digest: (_algorithm, contents) => Effect.succeed(contents),
+      });
+      const confirmed = yield* WatchBuild.confirmCapture(capture, fs, hashing);
+      expect(confirmed).toEqual({
+        ...capture,
+        fingerprints: HashMap.make(
+          ["stable.ts", "0102"],
+          ["edited.ts", "03"],
+          ["removed.ts", "unreadable"],
+        ),
+        unstable: HashSet.make("edited.ts", "removed.ts"),
+      });
+      expect(capture.fingerprints).toEqual(
+        HashMap.make(
+          ["stable.ts", "0102"],
+          ["edited.ts", "0102"],
+          ["removed.ts", "0102"],
+        ),
+      );
     }),
 );
 
@@ -329,6 +384,7 @@ it("diffs transitive dependencies through both old and new graphs", () => {
   );
   expect(WatchBuild.lastSuccessful(previous)).toEqual(
     Option.some({
+      unstable: HashSet.empty(),
       fingerprints: HashMap.make(["shared.ts", "before"]),
       graph: oldGraph,
       outputHash: "output",
@@ -382,6 +438,7 @@ it("requires full work for the first snapshot, untracked output changes, and fai
   const failed = WatchBuild.observe(
     previous,
     WatchBuild.Outcome.Failed({
+      unstable: HashSet.empty(),
       fingerprints: HashMap.empty(),
       failures: [
         WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" }),
@@ -397,6 +454,55 @@ it("requires full work for the first snapshot, untracked output changes, and fai
   );
 });
 
+it("reports an input that changed during a build once", () => {
+  const inputs = HashMap.make(["source.ts", "source"], ["other.ts", "other"]);
+  const built = (outputHash: string, unstable: HashSet.HashSet<string>) =>
+    WatchBuild.State.Succeeded({
+      snapshot: {
+        fingerprints: inputs,
+        graph: HashMap.empty(),
+        outputHash,
+        unstable,
+      },
+      warnings: [],
+    });
+  const before = built("before", HashSet.empty());
+  const unsettled = built("before", HashSet.make("source.ts"));
+  const after = built("after", HashSet.empty());
+  expect(WatchBuild.diff(before, unsettled, "_generated/")).toEqual(
+    WatchBuild.Change.Affected({ paths: HashSet.make("source.ts") }),
+  );
+  expect(WatchBuild.diff(unsettled, after, "_generated/")).toEqual(
+    WatchBuild.Change.Affected({ paths: HashSet.empty() }),
+  );
+  expect(WatchBuild.diff(before, after, "_generated/")).toEqual(
+    WatchBuild.Change.Full(),
+  );
+  const failure = WatchBuild.Outcome.Failed({
+    fingerprints: inputs,
+    failures: [WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" })],
+    warnings: [],
+    unstable: HashSet.empty(),
+  });
+  expect(
+    WatchBuild.diff(
+      WatchBuild.observe(unsettled, failure),
+      after,
+      "_generated/",
+    ),
+  ).toEqual(WatchBuild.Change.Recovered({ paths: HashSet.empty() }));
+  expect(
+    WatchBuild.diff(WatchBuild.observe(before, failure), after, "_generated/"),
+  ).toEqual(WatchBuild.Change.Full());
+  expect(
+    WatchBuild.diff(
+      unsettled,
+      WatchBuild.observe(unsettled, failure),
+      "_generated/",
+    ),
+  ).toEqual(WatchBuild.Change.Full());
+});
+
 it("distinguishes generated-only recovery from an unexplained output change", () => {
   const before = snapshot(
     HashMap.make(["source.ts", "source"], ["_generated/schema.ts", "before"]),
@@ -410,6 +516,7 @@ it("distinguishes generated-only recovery from an unexplained output change", ()
   const failed = WatchBuild.observe(
     before,
     WatchBuild.Outcome.Failed({
+      unstable: HashSet.empty(),
       fingerprints: inputs,
       failures: [
         WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" }),
@@ -433,6 +540,7 @@ it("distinguishes generated-only recovery from an unexplained output change", ()
   const unexplained = WatchBuild.observe(
     before,
     WatchBuild.Outcome.Failed({
+      unstable: HashSet.empty(),
       fingerprints: WatchBuild.fingerprints(before),
       failures: [
         WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" }),
@@ -454,6 +562,7 @@ it("signals initial build recovery without inventing a second full generation", 
   const failed = WatchBuild.observe(
     WatchBuild.State.Initial(),
     WatchBuild.Outcome.Failed({
+      unstable: HashSet.empty(),
       fingerprints: inputs,
       failures: [
         WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" }),
@@ -469,6 +578,7 @@ it("signals initial build recovery without inventing a second full generation", 
 
 const failedBuild = (inputs: WatchBuild.Fingerprints) =>
   WatchBuild.Outcome.Failed({
+    unstable: HashSet.empty(),
     fingerprints: inputs,
     failures: [WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" })],
     warnings: [],
@@ -517,6 +627,7 @@ it("preserves source edits observed alongside a generated-file recovery", () => 
   const failed = WatchBuild.observe(
     before,
     WatchBuild.Outcome.Failed({
+      unstable: HashSet.empty(),
       fingerprints: HashMap.make(
         ["source.ts", "before"],
         ["_generated/schema.ts", "generated"],
@@ -553,6 +664,7 @@ it("reads diagnostics without exposing historical errors as current errors", () 
   const failed = WatchBuild.observe(
     WatchBuild.State.Initial(),
     WatchBuild.Outcome.Failed({
+      unstable: HashSet.empty(),
       fingerprints: HashMap.empty(),
       failures: [
         WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" }),
@@ -576,6 +688,7 @@ it.effect(
     Effect.gen(function* () {
       const input = result();
       const capture = {
+        unstable: HashSet.empty(),
         fingerprints: HashMap.make(["input.ts", "source"]),
         failures: HashMap.empty<string, WatchBuild.Failure>(),
       };
@@ -629,6 +742,7 @@ it.effect(
       );
       const changed = HashMap.make(["input.ts", "changed"]);
       const failure = WatchBuild.Outcome.Failed({
+        unstable: HashSet.empty(),
         fingerprints: changed,
         failures: [
           WatchBuild.Failure.InvalidBuildResult({ missing: "metafile" }),
@@ -663,6 +777,7 @@ it.effect(
         cause,
       });
       const capture = {
+        unstable: HashSet.empty(),
         fingerprints: HashMap.empty<string, string>(),
         failures: HashMap.make(["input.ts", capturedFailure]),
       };

@@ -19,7 +19,7 @@ import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import { fromBundlerError } from "./BuildError";
+import { fromBundlerError, mapBatchEntryError } from "./BuildError";
 import * as Bundler from "./Bundler";
 import {
   MissingImplFileError,
@@ -542,11 +542,16 @@ export const withImplFiles = Effect.fnUntraced(function* <A, E, R>(
     { concurrency: 1 },
   );
 
+  const entries = Array.flatMap(
+    pairs,
+    ({ implRelativePath, specRelativePath }) =>
+      [
+        [path.resolve(confectDirectory, implRelativePath), implRelativePath],
+        [path.resolve(confectDirectory, specRelativePath), specRelativePath],
+      ] as const,
+  );
   return yield* Bundler.withBatch(
-    Array.flatMap(pairs, ({ implRelativePath, specRelativePath }) => [
-      path.resolve(confectDirectory, implRelativePath),
-      path.resolve(confectDirectory, specRelativePath),
-    ]),
+    Array.map(entries, ([entry]) => entry),
     Effect.gen(function* () {
       const leaves = yield* Effect.forEach(
         pairs,
@@ -575,7 +580,7 @@ export const withImplFiles = Effect.fnUntraced(function* <A, E, R>(
       );
       return yield* use(leaves);
     }),
-  );
+  ).pipe(mapBatchEntryError(entries));
 });
 
 export const validateImplFiles = Effect.fn("LeafModule.validateImplFiles")(
@@ -591,21 +596,24 @@ export const validateAllImpls = Effect.fnUntraced(function* (
 ) {
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
-  const implementationPaths = yield* Effect.forEach(
+  const entries = yield* Effect.forEach(
     leaves,
     ({ relativePath }) =>
       implPathForSpec(relativePath).pipe(
-        Effect.map((implPath) => path.resolve(confectDirectory, implPath)),
+        Effect.map(
+          (implPath) =>
+            [path.resolve(confectDirectory, implPath), implPath] as const,
+        ),
       ),
     { concurrency: 1 },
   );
   yield* Bundler.withBatch(
-    implementationPaths,
+    Array.map(entries, ([entry]) => entry),
     Effect.forEach(leaves, validateImpl, {
       concurrency: VALIDATION_CONCURRENCY,
       discard: true,
     }),
-  );
+  ).pipe(mapBatchEntryError(entries));
 });
 
 /**
@@ -617,10 +625,13 @@ export const loadAll = Effect.gen(function* () {
   const confectDirectory = yield* ConfectDirectory.get;
   const specFiles = yield* discoverLeafSpecFiles;
 
+  const entries = Array.map(
+    specFiles,
+    (relativePath) =>
+      [path.resolve(confectDirectory, relativePath), relativePath] as const,
+  );
   const results = yield* Bundler.withBatch(
-    Array.map(specFiles, (relativePath) =>
-      path.resolve(confectDirectory, relativePath),
-    ),
+    Array.map(entries, ([entry]) => entry),
     Effect.forEach(
       specFiles,
       Effect.fnUntraced(function* (specRelativePath: string) {
@@ -640,7 +651,7 @@ export const loadAll = Effect.gen(function* () {
       }),
       { concurrency: VALIDATION_CONCURRENCY },
     ),
-  );
+  ).pipe(mapBatchEntryError(entries));
 
   yield* validateOrphanImpls(specFiles);
 

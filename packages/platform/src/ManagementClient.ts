@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
+import type * as Schedule from "effect/Schedule";
 import type * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Api from "./internal/_generated/ManagementApi.js";
@@ -24,6 +25,32 @@ export interface Options {
    * @category Configuration
    */
   readonly baseUrl?: string;
+  /**
+   * How the client retries an operation that is safe to repeat after a
+   * transient failure: a 429, 500, 502, 503, or 504 response, or a
+   * `TransportError`. By default it retries up to twice, waiting about 250
+   * milliseconds and then 500 milliseconds, each varied by up to 20 percent,
+   * and at least as long as a `Retry-After` header asks.
+   *
+   * @category Configuration
+   */
+  readonly retry?: {
+    /**
+     * The most retries after the first attempt. `0` sends every request once.
+     *
+     * @default 2
+     */
+    readonly times?: number;
+    /**
+     * The delays between attempts, in place of the default backoff. Its input
+     * is the failure being retried, and retrying stops when it ends. A
+     * `Retry-After` header still sets the shortest delay.
+     */
+    readonly schedule?: Schedule.Schedule<
+      unknown,
+      PlatformError.RequestFailure
+    >;
+  };
 }
 
 type ResponseEffect<A, E = never> = Effect.Effect<
@@ -270,12 +297,20 @@ export type DeployKey = Api.PlatformDeployKeyResponse;
  *
  * **Details**
  *
- * Each operation is an Effect that sends one request when it runs, inside a
+ * Each operation is an Effect that sends its request when it runs, inside a
  * span named `ConvexPlatform.<operation>`, and validates a success response
  * against the schema generated from the pinned management API document.
  * `getTokenDetails` has no inputs, so it is an Effect value and not a method.
- * Interrupting the fiber aborts the request. The client does not retry, and it
- * tells `fetch` not to follow redirects.
+ * Interrupting the fiber aborts the request or the wait before a retry.
+ *
+ * Operations that create something or issue a credential send their request
+ * once: `createProject`, `createDeployment`, `createDeployKey`,
+ * `createPreviewDeployKey`, `createPersonalAccessToken`,
+ * `createTeamAccessToken`, `createTeam`, `createCustomDomain`,
+ * `createCustomRole`, `inviteTeamMember`, and `mintAiGatewayJwt`. Every other
+ * operation reads, lists, updates, or deletes, and retries a 429, 500, 502,
+ * 503, or 504 response or a `TransportError` as `Options.retry` configures. The
+ * `stream*` operations retry each page.
  *
  * Every operation can fail with the errors in `PlatformError.RequestFailure`.
  * The `stream*` operations can also fail with `InvalidPagination`, and
@@ -285,6 +320,12 @@ export type DeployKey = Api.PlatformDeployKeyResponse;
  * Issued credentials, such as the `deployKey` from `createDeployKey`, are
  * `Redacted`. Inputs that identify a credential by its secret accept a
  * `Redacted` value.
+ *
+ * **Gotchas**
+ *
+ * A failed attempt may still have taken effect, so a retry can fail where the
+ * first attempt succeeded. A retried delete whose earlier attempt succeeded
+ * fails with Convex's `NotFound` and a code such as `ProjectNotFound`.
  *
  * @category Services
  *
@@ -1194,6 +1235,63 @@ export interface Service {
   ) => ResponseEffect<void>;
 }
 
+const operationRetryPolicies = {
+  createProject: "sendOnce",
+  getProject: "retryTransient",
+  updateProject: "retryTransient",
+  listProjects: "retryTransient",
+  listProjectTags: "retryTransient",
+  listDeployments: "retryTransient",
+  getProjectDeployment: "retryTransient",
+  getProjectDeploymentBySlug: "retryTransient",
+  deleteProject: "retryTransient",
+  listDeletedProjects: "retryTransient",
+  recoverProject: "retryTransient",
+  getProjectBySlug: "retryTransient",
+  createDeployment: "sendOnce",
+  deleteDeployment: "retryTransient",
+  getDeployment: "retryTransient",
+  updateDeployment: "retryTransient",
+  transferDeployment: "retryTransient",
+  listDeploymentClasses: "retryTransient",
+  listDeploymentRegions: "retryTransient",
+  listTeamDeployments: "retryTransient",
+  listLocalTeamDeployments: "retryTransient",
+  mintAiGatewayJwt: "sendOnce",
+  createDeployKey: "sendOnce",
+  listDeployKeys: "retryTransient",
+  deleteDeployKey: "retryTransient",
+  createPreviewDeployKey: "sendOnce",
+  listPreviewDeployKeys: "retryTransient",
+  deletePreviewDeployKey: "retryTransient",
+  listPersonalAccessTokens: "retryTransient",
+  createPersonalAccessToken: "sendOnce",
+  deletePersonalAccessToken: "retryTransient",
+  listTeamAccessTokens: "retryTransient",
+  deleteTeamAccessToken: "retryTransient",
+  getTokenDetails: "retryTransient",
+  createCustomDomain: "sendOnce",
+  deleteCustomDomain: "retryTransient",
+  listCustomDomains: "retryTransient",
+  listTeamMembers: "retryTransient",
+  createTeam: "sendOnce",
+  createTeamAccessToken: "sendOnce",
+  listAuditLogEvents: "retryTransient",
+  inviteTeamMember: "sendOnce",
+  listPendingTeamInvites: "retryTransient",
+  cancelTeamMemberInvite: "retryTransient",
+  listDefaultEnvironmentVariables: "retryTransient",
+  updateDefaultEnvironmentVariables: "retryTransient",
+  createCustomRole: "sendOnce",
+  listCustomRoles: "retryTransient",
+  updateCustomRole: "retryTransient",
+  deleteCustomRole: "retryTransient",
+  updateTeamMemberRole: "retryTransient",
+} satisfies Record<
+  Exclude<keyof Service, `stream${string}`>,
+  Client.RetryPolicy
+>;
+
 const reveal = (value: string | Redacted.Redacted<string>) =>
   Redacted.isRedacted(value) ? Redacted.value(value) : value;
 
@@ -1249,7 +1347,8 @@ const streamItems = <Q extends { cursor?: string | null }, A, E>(
  *
  * @param token - A Convex access token, such as a team access token. Read it
  *   from a server or CI secret store; don't put it in browser code.
- * @param options - The base URL to send requests to.
+ * @param options - The base URL to send requests to and how to retry transient
+ *   failures.
  *
  * @returns An Effect that yields the management API's operations.
  *
@@ -1266,6 +1365,8 @@ export const make = (
         : Client.normalizeBaseUrl(options.baseUrl),
       (baseUrl) =>
         Api.make(Client.authorize(httpClient, baseUrl, "Bearer", token)),
+      operationRetryPolicies,
+      options?.retry,
     );
 
     const listProjects: Service["listProjects"] = (teamId, query) =>
@@ -1654,7 +1755,8 @@ export class ManagementClient extends Context.Service<
  * @category Layers
  *
  * @param token - A Convex access token, such as a team access token.
- * @param options - The base URL to send requests to.
+ * @param options - The base URL to send requests to and how to retry transient
+ *   failures.
  *
  * @returns A layer providing {@link ManagementClient}.
  */

@@ -8,6 +8,7 @@ import {
   ImplMissingSpecImportError,
   InvalidContextReuseError,
 } from "@confect/cli/CodegenError";
+import { PathInUseError } from "@confect/cli/PathInUseError";
 import { SnapshotError } from "@confect/cli/SnapshotError";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -63,6 +64,20 @@ it("renders malformed snapshot input without inventing a source location", () =>
   expect(rendered).toContain("Invalid generation metadata (InvalidShape).");
   expect(rendered).not.toContain(" for ");
   expect(rendered).not.toContain(" at ");
+});
+
+it("tells the user which path another program kept in use", () => {
+  const rendered = renderCodegenError(
+    PathInUseError.make({
+      path: "confect/_generated/tables/notes.ts",
+      cause: "EBUSY",
+    }),
+  );
+  expect(rendered).toContain("Could not remove ");
+  expect(rendered).toContain("notes.ts");
+  expect(rendered).toContain(
+    " because another program is still using it. Close that program, or remove the file yourself, and try again.",
+  );
 });
 
 it.effect("recovers only modeled codegen failures", () =>

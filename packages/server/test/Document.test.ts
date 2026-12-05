@@ -153,19 +153,62 @@ describe("Document.encode", () => {
   );
 
   it.effect(
-    "reports encoding errors with the bound table name and document ID",
+    "reports encoding errors with the bound table name and supplied document ID",
     () =>
       Effect.gen(function* () {
-        const error = yield* Effect.flip(
-          Document.encode<Table.AnyWithProps>(notes)({
-            ...convexNote,
-            content: 42,
-          }).pipe(Effect.asVoid),
-        );
-        expect(error).toBeInstanceOf(Document.DocumentEncodeError);
-        expect(error.tableName).toBe(notes.tableName);
-        expect(error.id).toBe(convexNote._id);
+        for (const encoding of [
+          Document.encode<Table.AnyWithProps>(
+            { content: 42 },
+            notes,
+            convexNote._id,
+          ),
+          Document.encode<Table.AnyWithProps>(
+            notes,
+            convexNote._id,
+          )({ content: 42 }),
+        ]) {
+          const error = yield* Effect.flip(encoding.pipe(Effect.asVoid));
+          expect(error).toBeInstanceOf(Document.DocumentEncodeError);
+          expect(error.tableName).toBe(notes.tableName);
+          expect(error.id).toBe(convexNote._id);
+          expect(error.message).toBe(
+            `Document with ID '${convexNote._id}' in table 'notes' could not be encoded:\n\n${error.parseError}`,
+          );
+        }
       }),
+  );
+
+  it.effect(
+    "fails with a DocumentEncodeError without an ID when none is supplied",
+    () =>
+      Effect.gen(function* () {
+        for (const encoding of [
+          Document.encode<Table.AnyWithProps>({ content: 42 }, notes),
+          Document.encode<Table.AnyWithProps>(notes)({ content: 42 }),
+        ]) {
+          const error = yield* Effect.flip(encoding.pipe(Effect.asVoid));
+          expect(error).toBeInstanceOf(Document.DocumentEncodeError);
+          expect(error.tableName).toBe(notes.tableName);
+          expect(error).not.toHaveProperty("id");
+          expectTypeOf(error.id).toEqualTypeOf<string | undefined>();
+          expect(error.parseError).toBe('Expected string\n  at ["content"]');
+          expect(error.message).toBe(
+            `Document in table 'notes' could not be encoded:\n\n${error.parseError}`,
+          );
+        }
+      }),
+  );
+
+  it.effect("does not read an ID from the value being encoded", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        Document.encode<Table.AnyWithProps>(notes)({
+          ...convexNote,
+          content: 42,
+        }).pipe(Effect.asVoid),
+      );
+      expect(error).not.toHaveProperty("id");
+    }),
   );
 
   it.effect("encodes documents identically to an uncached encoder", () =>
@@ -253,6 +296,20 @@ it.effect(
           _tag: "DocumentEncodeError",
           tableName: "notes",
           id: "note-id",
+          parseError: "Expected string",
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: Document.DocumentEncodeError,
+        copy: copy.DocumentEncodeError,
+        typeId: "~@confect/server/Document/DocumentEncodeError",
+        fields: {
+          tableName: "notes",
+          parseError: "Expected string",
+        },
+        wire: {
+          _tag: "DocumentEncodeError",
+          tableName: "notes",
           parseError: "Expected string",
         },
       });

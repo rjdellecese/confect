@@ -37,6 +37,11 @@ export type Fingerprints = HashMap.HashMap<string, string>;
 export interface Capture {
   readonly fingerprints: Fingerprints;
   readonly failures: HashMap.HashMap<string, Failure>;
+  /**
+   * Inputs whose contents changed while the build ran, so the build may have
+   * read contents other than the ones fingerprinted.
+   */
+  readonly unstable: HashSet.HashSet<string>;
 }
 /**
  * @internal
@@ -44,12 +49,14 @@ export interface Capture {
 export const emptyCapture: Capture = {
   fingerprints: HashMap.empty(),
   failures: HashMap.empty(),
+  unstable: HashSet.empty(),
 };
 
 export interface Snapshot {
   readonly fingerprints: Fingerprints;
   readonly graph: WatchGraph.WatchGraph;
   readonly outputHash: string;
+  readonly unstable: HashSet.HashSet<string>;
 }
 
 /**
@@ -64,6 +71,7 @@ export type Outcome = Data.TaggedEnum<{
     readonly fingerprints: Fingerprints;
     readonly failures: Array.NonEmptyReadonlyArray<Failure>;
     readonly warnings: ReadonlyArray<esbuild.Message>;
+    readonly unstable: HashSet.HashSet<string>;
   };
 }>;
 /**
@@ -88,17 +96,20 @@ export const combine = (
       hashes: [] as ReadonlyArray<string>,
       failures: [] as ReadonlyArray<Failure>,
       warnings: [] as ReadonlyArray<esbuild.Message>,
+      unstable: HashSet.empty<string>(),
     },
     (state, outcome) =>
       Outcome.$match(outcome, {
-        Failed: ({ fingerprints, failures, warnings }) => ({
+        Failed: ({ fingerprints, failures, warnings, unstable }) => ({
           ...state,
           fingerprints: HashMap.union(state.fingerprints, fingerprints),
           failures: [...state.failures, ...failures],
           warnings: [...state.warnings, ...warnings],
+          unstable: HashSet.union(state.unstable, unstable),
         }),
         Succeeded: ({ snapshot, warnings }) => ({
           ...state,
+          unstable: HashSet.union(state.unstable, snapshot.unstable),
           fingerprints: HashMap.union(
             state.fingerprints,
             snapshot.fingerprints,
@@ -128,12 +139,14 @@ export const combine = (
         fingerprints: combined.fingerprints,
         failures: combined.failures,
         warnings: combined.warnings,
+        unstable: combined.unstable,
       })
     : Outcome.Succeeded({
         snapshot: {
           fingerprints: combined.fingerprints,
           graph: combined.graph,
           outputHash: Array.join(combined.hashes, ":"),
+          unstable: combined.unstable,
         },
         warnings: combined.warnings,
       });
@@ -252,6 +265,52 @@ export const verifyInputs = Effect.fn("WatchBuild.verifyInputs")(function* (
 });
 
 /**
+ * Re-reads every captured input once the build has ended. esbuild reads each
+ * input itself after the capture, so an input edited between the two reads was
+ * built from contents the capture never saw, and esbuild does not rebuild for
+ * an edit it has already read. Such an input is recorded as unstable, with the
+ * fingerprint of the contents found here, so this build reports it and the next
+ * build reports it again only if it changed once more.
+ *
+ * @internal
+ */
+export const confirmCapture = Effect.fn("WatchBuild.confirmCapture")(function* (
+  capture: Capture,
+  fs: FileSystem.FileSystem,
+  digest: Digest.Digest["Service"],
+) {
+  const confirmed = yield* Effect.forEach(
+    capture.fingerprints,
+    ([file, captured]) =>
+      fs.readFile(file).pipe(
+        Effect.flatMap((contents) => digest.digest(Digest.sha256, contents)),
+        Effect.match({
+          onSuccess: Hex.encode,
+          onFailure: () => "unreadable",
+        }),
+        Effect.map((current) => ({
+          file,
+          current,
+          unstable: current !== captured,
+        })),
+      ),
+    { concurrency: 8 },
+  );
+  return {
+    ...capture,
+    fingerprints: HashMap.fromIterable(
+      Array.map(confirmed, ({ file, current }) => [file, current] as const),
+    ),
+    unstable: HashSet.fromIterable(
+      Array.map(
+        Array.filter(confirmed, ({ unstable }) => unstable),
+        ({ file }) => file,
+      ),
+    ),
+  };
+});
+
+/**
  * @internal
  */
 export type State = Data.TaggedEnum<{
@@ -329,6 +388,13 @@ export const outputHash = (state: State): Option.Option<string> =>
     Failed: () => Option.none(),
   });
 
+const unstable = (state: State): HashSet.HashSet<string> =>
+  State.$match(state, {
+    Initial: () => HashSet.empty(),
+    Succeeded: ({ snapshot }) => snapshot.unstable,
+    Failed: ({ observation }) => observation.unstable,
+  });
+
 export type Change = Data.TaggedEnum<{
   Full: object;
   Affected: { readonly paths: HashSet.HashSet<string> };
@@ -350,9 +416,11 @@ export const diff = (
     previousFingerprints.pipe(HashMap.keys, HashSet.fromIterable),
     currentFingerprints.pipe(HashMap.keys, HashSet.fromIterable),
   );
+  const changedDuringBuild = unstable(current);
   const changed = Array.filter(
     Array.fromIterable(files),
     (file) =>
+      HashSet.has(changedDuringBuild, file) ||
       !Equal.equals(
         HashMap.get(previousFingerprints, file),
         HashMap.get(currentFingerprints, file),
@@ -364,14 +432,20 @@ export const diff = (
   );
   const recovered =
     State.$is("Failed")(previous) && State.$is("Succeeded")(current);
+  // The output of a build with unstable inputs may predate their reported
+  // contents, so a later output change needs no untracked input to explain it.
   const untrackedOutput = recovered
     ? Option.match(lastSuccessful(previous), {
         onNone: () => false,
         onSome: (baseline) =>
+          HashSet.isEmpty(baseline.unstable) &&
           Equal.equals(baseline.fingerprints, currentFingerprints) &&
           !Equal.equals(Option.some(baseline.outputHash), outputHash(current)),
       })
     : changed.length === 0 &&
+      !(
+        State.$is("Succeeded")(current) && !HashSet.isEmpty(unstable(previous))
+      ) &&
       !Equal.equals(outputHash(previous), outputHash(current));
   if (
     State.$is("Initial")(previous) ||
@@ -427,6 +501,7 @@ export const parse = Effect.fn("WatchBuild.parse")(function* (
       fingerprints: capture.fingerprints,
       failures,
       warnings: result.warnings,
+      unstable: capture.unstable,
     });
   }
   if (result.metafile === undefined) {
@@ -434,6 +509,7 @@ export const parse = Effect.fn("WatchBuild.parse")(function* (
       fingerprints: capture.fingerprints,
       failures: [Failure.InvalidBuildResult({ missing: "metafile" })],
       warnings: result.warnings,
+      unstable: capture.unstable,
     });
   }
   if (
@@ -444,6 +520,7 @@ export const parse = Effect.fn("WatchBuild.parse")(function* (
       fingerprints: capture.fingerprints,
       failures: [Failure.InvalidBuildResult({ missing: "outputFiles" })],
       warnings: result.warnings,
+      unstable: capture.unstable,
     });
   }
   const hashes = yield* Effect.forEach(
@@ -457,6 +534,7 @@ export const parse = Effect.fn("WatchBuild.parse")(function* (
       fingerprints: capture.fingerprints,
       graph: WatchGraph.make(result.metafile, resolve),
       outputHash: Array.join(hashes, ":"),
+      unstable: capture.unstable,
     },
     warnings: result.warnings,
   });

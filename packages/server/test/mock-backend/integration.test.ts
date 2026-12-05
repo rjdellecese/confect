@@ -36,9 +36,11 @@ import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
 import * as SchemaCompiler from "effect/schema/SchemaCompiler";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import * as Option from "effect/Option";
 import { vi } from "vitest";
 import * as DatabaseReader_ from "@confect/server/DatabaseReader";
+import * as Document from "@confect/server/Document";
 import * as DocumentIds from "@confect/server/DocumentIds";
 import * as DatabaseWriter_ from "@confect/server/DatabaseWriter";
 import * as DatabaseSchema from "@confect/server/DatabaseSchema";
@@ -2292,6 +2294,11 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
 
 const patchNote = (writer: DatabaseWriter) => writer.table(notesTable).patch;
 
+const tooLongText = Str.repeat(101)("a");
+
+const tooLongDiagnostic =
+  'Expected a value with a length of at most 100\n  at ["text"]';
+
 it.layer(TestConfect.layer, { buildPerTest: true })(
   "DatabaseWriter",
   (test) => {
@@ -2323,6 +2330,70 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
         assertEquals(note.text, "patched");
         assert.isFalse(RecordEffect.has<string, unknown>(note, "tag"));
       }),
+    );
+
+    test.effect(
+      "insert fails with a DocumentEncodeError that catchTag handles",
+      () =>
+        Effect.gen(function* () {
+          const c = yield* TestConfect.TestConfect;
+
+          yield* c.run(
+            Effect.gen(function* () {
+              const writer = yield* DatabaseWriter;
+              const reader = yield* DatabaseReader;
+
+              const error = yield* writer
+                .table(notesTable)
+                .insert({ text: tooLongText })
+                .pipe(Effect.catchTag("DocumentEncodeError", Effect.succeed));
+
+              assert(Document.DocumentEncodeError.is(error));
+              expect(error.tableName).toBe("notes");
+              expect(error).not.toHaveProperty("id");
+              expect(error.parseError).toBe(tooLongDiagnostic);
+              expect(error.message).toBe(
+                `Document in table 'notes' could not be encoded:\n\n${tooLongDiagnostic}`,
+              );
+              const stored = yield* reader
+                .table(notesTable)
+                .index("by_creation_time")
+                .collect();
+              expect(stored).toEqual([]);
+            }).pipe(Effect.orDie),
+          );
+        }),
+    );
+
+    test.effect.each(["patch", "replace"] as const)(
+      "%s reports the document ID when encoding fails",
+      (operation) =>
+        Effect.gen(function* () {
+          const c = yield* TestConfect.TestConfect;
+
+          yield* c.run(
+            Effect.gen(function* () {
+              const notes = (yield* DatabaseWriter).table(notesTable);
+              const reader = yield* DatabaseReader;
+
+              const id = yield* notes.insert({ text: "original" });
+
+              const error = yield* notes[operation](id, {
+                text: tooLongText,
+              }).pipe(Effect.flip);
+
+              assert(Document.DocumentEncodeError.is(error));
+              expect(error.tableName).toBe("notes");
+              expect(error.id).toBe(id);
+              expect(error.parseError).toBe(tooLongDiagnostic);
+              expect(error.message).toBe(
+                `Document with ID '${id}' in table 'notes' could not be encoded:\n\n${tooLongDiagnostic}`,
+              );
+              const stored = yield* reader.table(notesTable).get(id);
+              expect(stored.text).toBe("original");
+            }).pipe(Effect.orDie),
+          );
+        }),
     );
 
     test("patch accepts undefined according to field types and compiler optionality", () => {
