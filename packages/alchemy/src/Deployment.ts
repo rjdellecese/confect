@@ -149,9 +149,9 @@ export type Deployment = Resource<
  * only when the declaration changed. Run `alchemy drift` to repair a deployment
  * whose reference was changed, or that was deleted, outside the stack: it
  * restores the reference, or creates a new deployment in the same project. A
- * new deployment has a new name and URL, so the next deploy replaces a
- * `Convex.DeployKey` for it and writes each `Convex.EnvironmentVariable`
- * again.
+ * new deployment has a new name and URL, so drift fails for its
+ * `Convex.DeployKey` resources, and the next deploy replaces them and writes
+ * each `Convex.EnvironmentVariable` to the new deployment.
  *
  * **Gotchas**
  *

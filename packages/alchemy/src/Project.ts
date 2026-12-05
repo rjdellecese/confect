@@ -115,7 +115,9 @@ export type Project = Resource<
  * A deploy compares the declaration with the stack's state and calls Convex
  * only when the declaration changed. Run `alchemy drift` to repair a project
  * that was renamed or deleted outside the stack: it restores the name, or
- * creates the project again in the same team.
+ * creates the project again in the same team. The recreated project has a new
+ * ID, so drift fails for its deployments, and the next deploy creates them in
+ * the new project.
  *
  * **Gotchas**
  *

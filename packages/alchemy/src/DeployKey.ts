@@ -149,10 +149,10 @@ export type DeployKey = Resource<
  *
  * The first deploy issues the key. Removing the resource revokes it. A deploy
  * compares the declaration with the stack's state and calls Convex only when
- * the declaration changed. When the key's deployment changes, for example after
- * `alchemy drift` recreated a deleted `Convex.Deployment`, the next deploy
- * replaces the key. `alchemy drift` issues a new key when Convex no longer
- * lists the saved one.
+ * the declaration changed. `alchemy drift` issues a new key when Convex no
+ * longer lists the saved one. After `alchemy drift` recreated a deleted
+ * `Convex.Deployment`, drift fails for its keys, whose saved declaration names
+ * the deleted deployment; the next deploy replaces them.
  *
  * **Gotchas**
  *

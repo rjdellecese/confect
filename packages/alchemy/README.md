@@ -12,16 +12,20 @@ The resources use [`@confect/platform`](https://confect.dev/clients/platform) fo
 
 See the [deployment guide](https://confect.dev/guides/alchemy) for complete examples, credentials, ownership, and deletion policies.
 
-Use `Confect.Backend`'s `env` option to set environment variables before the push, or declare a `Convex.EnvironmentVariable` for a single name. Each deploy writes the value, including a hidden secret, without reading the previous one, and removing it retains the value by default. Pass `convexCloudUrl` from `Convex.Code` or `Confect.Backend` to a frontend as its Convex URL, and `convexSiteUrl` for HTTP actions; both follow a custom domain.
+Management resources resolve a Convex access token through the `Convex` auth provider: from `CONVEX_ACCESS_TOKEN`, or from an Alchemy profile set up with `alchemy profile edit --add Convex`. A `Convex.Project` without `teamId` uses the token's team.
+
+Use `Confect.Backend`'s `env` option to set environment variables before the push, or declare a `Convex.EnvironmentVariable` for a single name. A deploy writes a value, including a hidden secret, when it differs from the value the stack last wrote, without reading the previous one, and removing it unsets the variable. Pass `convexCloudUrl` from `Convex.Code` or `Confect.Backend` to a frontend as its Convex URL, and `convexSiteUrl` for HTTP actions; both follow a custom domain.
 
 Alchemy state can contain deploy keys and environment values. Keep local `.alchemy/` state out of Git. For shared deployments, use an access-controlled, encrypted [state backend](https://alchemy.run/state-store/) and protect its backups.
 
-Projects and deployments are retained by default. Code deployment runs on every apply and never deletes data when removed from a stack. All resources are cloud-backed, including in `alchemy dev`.
+Projects and deployments are retained by default. A deploy compares each declaration with the stack's state and calls Convex only for what changed; run `alchemy drift` to repair a project or deployment that was renamed or deleted outside the stack. Changing a deploy key's deployment, name, or allowed actions replaces the key. Code deployment runs on every apply and never deletes data when removed from a stack. All resources are cloud-backed, including in `alchemy dev`.
 
 ## Tests
 
-Unit suites are per-module under `test/`. Cross-module lifecycle tests live under `test/integration/` and exercise Alchemy's engine with controlled API/process boundaries; they do not provision cloud resources.
+Unit suites are per-module under `test/` and don't call Convex. `test/local-backend/` runs the environment and code resources against a local Convex backend, and `test/cloud/` runs every resource against the real Convex API with `@alchemy.run/test` scratch stacks; both are opt-in and have their own READMEs.
 
 ```sh
 pnpm exec vitest run --project @confect/alchemy
+pnpm test:alchemy:local-backend
+pnpm test:alchemy:cloud
 ```
