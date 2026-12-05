@@ -13,7 +13,6 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
-import * as Journal from "./internal/Journal.js";
 import * as Platform from "./internal/Platform.js";
 import { authorizeDeploymentTarget } from "./internal/Target.js";
 
@@ -324,11 +323,7 @@ export const provider = Effect.gen(function* () {
   return {
     list: () => Effect.succeed([]),
     diff: () => Effect.succeed({ action: "update" as const }),
-    reconcile: Effect.fn(function* ({
-      news: newCodeProps,
-      fqn: fullyQualifiedName,
-      instanceId,
-    }) {
+    reconcile: Effect.fn(function* ({ news: newCodeProps }) {
       const deploymentTarget = yield* Effect.fromResult(
         authorizeDeploymentTarget(
           newCodeProps.deployment,
@@ -413,10 +408,6 @@ export const provider = Effect.gen(function* () {
         newCodeProps.deployKey,
       ).pipe(
         Effect.flatMap((deploymentClient) => deploymentClient.getCanonicalUrls),
-      );
-      yield* Journal.open(
-        { fullyQualifiedName, instanceId, type: Code.Type },
-        "apply",
       );
       yield* runCommand(
         "deploy",

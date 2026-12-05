@@ -3,13 +3,8 @@ import * as Provider from "alchemy/Provider";
 import type { ProviderServiceInput } from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
-import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
-import * as Journal from "./internal/Journal.js";
 import * as Platform from "./internal/Platform.js";
 import { authorizeDeploymentTarget } from "./internal/Target.js";
 
@@ -33,8 +28,7 @@ export interface EnvironmentVariableProps {
    */
   readonly deployKey: Redacted.Redacted<string>;
   /**
-   * The variable's name. Changing it fails with
-   * `EnvironmentVariableNameChange`.
+   * The variable's name. Changing it replaces the resource.
    *
    * @category Models
    */
@@ -101,13 +95,16 @@ export type EnvironmentVariable = Resource<
  * value in Convex by default; with `RemovalPolicy.destroy()` it unsets the
  * variable.
  *
- * When the deployment changes, for example because a `Convex.Deployment` was
- * recreated after Convex deleted it, the resource writes the value to the new
- * deployment.
+ * Changing `name` or `deployment` replaces the resource: the stack writes the
+ * value under the new name or to the new deployment, and the previous variable
+ * follows the removal policy.
  *
  * **Gotchas**
  *
- * - Moving to another deployment leaves the value on the previous deployment.
+ * - A deployment that is known only during the deploy, such as one the same
+ *   deploy creates, can't be compared when the stack plans. The stack then
+ *   writes the value to it without replacing the resource, so the previous
+ *   deployment keeps its value under either removal policy.
  * - `alchemy drift` skips the resource because it cannot read a write-only value.
  * - Don't let another resource or stack manage the same name. Convex offers no
  *   conditional environment write.
@@ -119,73 +116,8 @@ export const EnvironmentVariable = Resource<EnvironmentVariable>(
   { defaultRemovalPolicy: "retain" },
 );
 
-const EnvironmentVariableNameChangeTypeId =
-  "~@confect/alchemy/EnvironmentVariable/EnvironmentVariableNameChange";
-
-/**
- * A `Convex.EnvironmentVariable` whose `name` changed. Declare a separate
- * resource for the new name, so that removing the old one follows its removal
- * policy.
- *
- * @category Errors
- */
-export class EnvironmentVariableNameChange extends Schema.TaggedError<EnvironmentVariableNameChange>()(
-  "EnvironmentVariableNameChange",
-  {
-    /**
-     * The name the resource manages.
-     *
-     * @category Errors
-     */
-    variableName: Schema.String,
-    /**
-     * The name the resource now declares.
-     *
-     * @category Errors
-     */
-    requestedName: Schema.String,
-  },
-) {
-  /**
-   * Marks this value as an `EnvironmentVariableNameChange` for runtime guards.
-   *
-   * @category Type IDs
-   */
-  readonly [EnvironmentVariableNameChangeTypeId] =
-    EnvironmentVariableNameChangeTypeId;
-
-  /**
-   * Returns `true` when the value is an `EnvironmentVariableNameChange`.
-   *
-   * **When to use**
-   *
-   * Use when the error may come from another copy of `@confect/alchemy` or
-   * another realm, where `instanceof` does not recognize it.
-   *
-   * @category Guards
-   */
-  static is(value: unknown): value is EnvironmentVariableNameChange {
-    return Predicate.hasProperty(value, EnvironmentVariableNameChangeTypeId);
-  }
-
-  override get message() {
-    return `Renaming environment variable ${this.variableName} requires a separate resource.`;
-  }
-}
-
-const verifyNameUnchanged = (
-  savedVariableAttributes: EnvironmentVariableAttributes | undefined,
-  requestedName: string,
-): Result.Result<void, EnvironmentVariableNameChange> =>
-  savedVariableAttributes === undefined ||
-  savedVariableAttributes.name === requestedName
-    ? Result.void
-    : Result.fail(
-        EnvironmentVariableNameChange.make({
-          variableName: savedVariableAttributes.name,
-          requestedName,
-        }),
-      );
+const updateAction = { action: "update" } as const;
+const replaceAction = { action: "replace" } as const;
 
 /**
  * Effect that builds the Alchemy provider for `Convex.EnvironmentVariable`,
@@ -197,140 +129,61 @@ const verifyNameUnchanged = (
  */
 export const provider = Effect.gen(function* () {
   const { makeDeploymentClient } = yield* Platform.make;
+  const writeVariable = (
+    variableProps: EnvironmentVariableProps,
+    value: string | Redacted.Redacted<string> | null,
+  ) =>
+    Effect.fromResult(
+      authorizeDeploymentTarget(
+        variableProps.deployment,
+        variableProps.deployKey,
+        "opaque",
+      ),
+    ).pipe(
+      Effect.tap((deploymentTarget) =>
+        makeDeploymentClient(
+          deploymentTarget.url,
+          variableProps.deployKey,
+        ).pipe(
+          Effect.flatMap((deploymentClient) =>
+            deploymentClient.updateEnvironmentVariables({
+              [variableProps.name]: value,
+            }),
+          ),
+        ),
+      ),
+    );
   return {
     list: () => Effect.succeed([]),
     diff: Effect.fn(function* ({
       news: newVariableProps,
-      output: savedVariableAttributes,
-    }) {
-      if (isResolved(newVariableProps)) {
-        yield* Effect.fromResult(
-          authorizeDeploymentTarget(
-            newVariableProps.deployment,
-            newVariableProps.deployKey,
-            "opaque",
-          ),
-        );
-        yield* Effect.fromResult(
-          verifyNameUnchanged(savedVariableAttributes, newVariableProps.name),
-        );
-      }
-      return { action: "update" as const };
-    }),
-    reconcile: Effect.fn(function* ({
-      fqn: fullyQualifiedName,
-      instanceId,
-      news: newVariableProps,
       olds: oldVariableProps,
-      output: savedVariableAttributes,
     }) {
-      const journal = yield* Journal.open(
-        {
-          fullyQualifiedName,
-          instanceId,
-          type: EnvironmentVariable.Type,
-        },
-        "apply",
-      );
-      let snapshotAfterRejection: Journal.Snapshot = {
-        props: { ...newVariableProps },
-        attr: undefined,
-      };
-      if (savedVariableAttributes !== undefined) {
-        const previousDeployKey: unknown =
-          oldVariableProps?.deployKey ??
-          journal.currentStateRow.props?.deployKey;
-        const recoveredDeployKey = yield* Schema.decodeUnknownEffect(
-          Schema.Redacted(Schema.String),
-        )(previousDeployKey).pipe(
-          Effect.mapError(() => InvalidTarget.make({ field: "deployKey" })),
-        );
-        const previousDeploymentTarget = yield* Effect.fromResult(
-          authorizeDeploymentTarget(
-            {
-              name: oldVariableProps?.deployment.name,
-              url: savedVariableAttributes.url,
-            },
-            recoveredDeployKey,
-            "opaque",
-          ),
-        );
-        snapshotAfterRejection = {
-          props: {
-            ...(oldVariableProps ?? newVariableProps),
-            deployKey: recoveredDeployKey,
-            deployment: previousDeploymentTarget,
-            name: savedVariableAttributes.name,
-          },
-          attr: { ...savedVariableAttributes },
-        };
-        yield* journal.record(snapshotAfterRejection);
+      if (!isResolved(newVariableProps)) {
+        return updateAction;
       }
-      const deploymentTarget = yield* Effect.fromResult(
+      yield* Effect.fromResult(
         authorizeDeploymentTarget(
           newVariableProps.deployment,
           newVariableProps.deployKey,
           "opaque",
         ),
       );
-      yield* Effect.fromResult(
-        verifyNameUnchanged(savedVariableAttributes, newVariableProps.name),
-      );
-      const variableAttributes = {
-        name: newVariableProps.name,
-        url: deploymentTarget.url,
-      };
-      yield* Journal.attemptWrite(
-        journal,
-        { props: { ...newVariableProps }, attr: variableAttributes },
-        snapshotAfterRejection,
-        () =>
-          makeDeploymentClient(
-            deploymentTarget.url,
-            newVariableProps.deployKey,
-          ).pipe(
-            Effect.flatMap((deploymentClient) =>
-              deploymentClient.updateEnvironmentVariables({
-                [newVariableProps.name]: newVariableProps.value,
-              }),
-            ),
-          ),
-      );
-      return variableAttributes;
+      return oldVariableProps !== undefined &&
+        (newVariableProps.name !== oldVariableProps.name ||
+          newVariableProps.deployment.name !== oldVariableProps.deployment.name)
+        ? replaceAction
+        : updateAction;
     }),
-    delete: Effect.fn(function* ({
-      fqn: fullyQualifiedName,
-      instanceId,
-      olds: oldVariableProps,
-      output: savedVariableAttributes,
-    }) {
-      const deploymentTarget = yield* Effect.fromResult(
-        authorizeDeploymentTarget(
-          {
-            name: oldVariableProps.deployment.name,
-            url: savedVariableAttributes.url,
-          },
-          oldVariableProps.deployKey,
-          "opaque",
-        ),
+    reconcile: Effect.fn(function* ({ news: newVariableProps }) {
+      const deploymentTarget = yield* writeVariable(
+        newVariableProps,
+        newVariableProps.value,
       );
-      yield* Journal.open(
-        {
-          fullyQualifiedName,
-          instanceId,
-          type: EnvironmentVariable.Type,
-        },
-        "delete",
-      );
-      yield* makeDeploymentClient(
-        deploymentTarget.url,
-        oldVariableProps.deployKey,
-      ).pipe(
-        Effect.flatMap((deploymentClient) =>
-          deploymentClient.updateEnvironmentVariables({
-            [savedVariableAttributes.name]: null,
-          }),
-        ),
+      return { name: newVariableProps.name, url: deploymentTarget.url };
+    }),
+    delete: Effect.fn(function* ({ olds: oldVariableProps }) {
+      yield* writeVariable(oldVariableProps, null).pipe(
         Effect.catchTag("NotFound", () => Effect.void),
       );
     }),

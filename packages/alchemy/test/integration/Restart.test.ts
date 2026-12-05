@@ -3,12 +3,7 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { it, expect } from "@effect/vitest";
 import { AlchemyContext } from "alchemy/AlchemyContext";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
-import {
-  localState,
-  State,
-  InMemoryService,
-  StateStoreError,
-} from "alchemy/State";
+import { localState } from "alchemy/State";
 import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -81,7 +76,7 @@ const writes = (fake: ConvexFake.ConvexFake) =>
   ).length;
 
 it.effect(
-  "only unsets possibly-applied first writes after recreating every service from disk",
+  "drops a first write that Convex never confirmed on destroy without unsetting it",
   () =>
     Effect.gen(function* () {
       for (const [status, rejection] of [
@@ -111,13 +106,13 @@ it.effect(
         );
         expect(failed).toContain(rejection);
         yield* reopen(stateDirectory, fake).deploy(Effect.void);
-        expect(unsets).toBe(status === 503 ? 1 : 0);
+        expect(unsets).toBe(0);
       }
     }),
 );
 
 it.effect(
-  "after a rejected key change, a new engine unsets the writer using the last valid key",
+  "after a rejected key change, destroys the writer once the stack declares a working key again",
   () =>
     Effect.gen(function* () {
       const stateDirectory = yield* storeDir;
@@ -146,6 +141,12 @@ it.effect(
         reopen(stateDirectory, fake).deploy(writer(deployment, newKey)),
       );
       expect(failed).toContain("Forbidden");
+      const refused = yield* renderStackFailure(
+        reopen(stateDirectory, fake).deploy(Effect.void),
+      );
+      expect(refused).toContain("Forbidden");
+      expect(value()).toBe("new-value");
+      yield* reopen(stateDirectory, fake).deploy(writer(deployment, oldKey));
       yield* reopen(stateDirectory, fake).deploy(Effect.void);
       expect(value()).toBeUndefined();
       expect(cleanupKey).toBe(Redacted.value(oldKey));
@@ -171,35 +172,6 @@ it.effect(
       fake.settle();
       yield* reopen(stateDirectory, fake).deploy(Effect.void);
       expect(writes(fake)).toBe(3);
-    }),
-);
-
-it.effect(
-  "does not write when the state store rejects the cleanup receipt",
-  () =>
-    Effect.gen(function* () {
-      const state = Layer.succeed(
-        State,
-        InMemoryService({}).pipe(
-          Effect.map((store) => ({
-            ...store,
-            set: (request) =>
-              "attr" in request.value && request.value.attr !== undefined
-                ? Effect.fail(
-                    new StateStoreError({ message: "injected state failure" }),
-                  )
-                : store.set(request),
-          })),
-        ),
-      );
-      const { fake, deployment, deployKey } = hosted();
-      const diagnostic = yield* renderStackFailure(
-        stackFixture({ fetch: fake.fetch, config: fake.config, state }).deploy(
-          writer(deployment, deployKey),
-        ),
-      );
-      expect(diagnostic).toContain("checkpoint failed");
-      expect(writes(fake)).toBe(0);
     }),
 );
 

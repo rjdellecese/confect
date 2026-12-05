@@ -8,7 +8,6 @@ import { expect, expectTypeOf, it } from "@effect/vitest";
 import { noopSession } from "alchemy/Report";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as ConvexFake from "./fixtures/ConvexFake";
 import * as RuntimeMarker from "./RuntimeMarker";
@@ -130,26 +129,17 @@ it("keeps a deployment's identity while it exists and recreates it once Convex c
       ),
     ),
   ).toMatchObject({ _tag: "DeploymentIdentityChange", field: "projectId" });
-  expect(
-    outcome(
-      planDeploymentConvergence(
-        { ...desired, projectId: moved },
-        saved,
-        DeploymentObservation.Untracked({ candidateDeployment: Option.none() }),
+  for (const savedDeploymentAttributes of [saved, undefined]) {
+    expect(
+      outcome(
+        planDeploymentConvergence(
+          { ...desired, projectId: moved },
+          savedDeploymentAttributes,
+          DeploymentObservation.Untracked(),
+        ),
       ),
-    ),
-  ).toEqual(DeploymentPlan.Create());
-  expect(
-    outcome(
-      planDeploymentConvergence(
-        { ...desired, type: "dev" },
-        undefined,
-        DeploymentObservation.Untracked({
-          candidateDeployment: Option.some(live),
-        }),
-      ),
-    ),
-  ).toMatchObject({ _tag: "DeploymentIdentityChange", field: "type" });
+    ).toEqual(DeploymentPlan.Create());
+  }
   const hidden = PlatformError.NotFound.make({
     operation: "getDeployment",
     status: 404,

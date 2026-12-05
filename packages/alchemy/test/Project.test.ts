@@ -13,6 +13,7 @@ import * as Stream from "effect/Stream";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { httpClient } from "./fixtures/Fetch.js";
+import { stackContext } from "./fixtures/StackContext.js";
 import * as ConvexFake from "./fixtures/ConvexFake";
 import { noopSession } from "alchemy/Report";
 import * as ProjectId from "@confect/platform/ProjectId";
@@ -130,7 +131,7 @@ it.effect(
         }))?.projectId,
       ).toBe(99);
       expect(cursors).toEqual([]);
-    }),
+    }).pipe(Effect.provide(stackContext)),
 );
 
 it("outputs the project's branded slug", () => {
@@ -176,73 +177,69 @@ it.effect(
 const outcome = <A, E>(result: Result.Result<A, E>) =>
   Result.isSuccess(result) ? result.success : result.failure;
 
-it("keeps, renames, adopts, or creates a project, and refuses a hidden one or another team's", () => {
+it("keeps, renames, tags, or creates a project, and refuses a hidden one, an untracked one, or another team's", () => {
   const { planProjectConvergence, ProjectObservation, ProjectPlan } = Project;
-  const desired = { teamId: TeamId.TeamId.make(7), name: "Notes" };
-  const notes = makeProjectDetails(1, "Notes");
+  const ownershipTag = "alchemy-0123456789abcdef01234567";
+  const desired = {
+    teamId: TeamId.TeamId.make(7),
+    name: "Notes",
+    ownershipTag,
+  };
+  const tagged = (convexProject: ManagementApi.ProjectResponse) => ({
+    ...convexProject,
+    tags: [ownershipTag],
+  });
+  const notes = tagged(makeProjectDetails(1, "Notes"));
   const hidden = PlatformError.NotFound.make({
     operation: "getProject",
     status: 404,
     code: "TeamNotFound",
     message: "TeamNotFound",
   });
-  expect(
-    outcome(
-      planProjectConvergence(
-        desired,
-        ProjectObservation.Tracked({ convexProject: notes }),
-      ),
-    ),
-  ).toEqual(ProjectPlan.Keep({ convexProject: notes }));
-  expect(
-    outcome(
-      planProjectConvergence(
-        desired,
-        ProjectObservation.Tracked({
-          convexProject: makeProjectDetails(1, "Old"),
-        }),
-      ),
-    ),
-  ).toEqual(
-    ProjectPlan.Rename({
-      convexProject: makeProjectDetails(1, "Old"),
-      requestedName: "Notes",
+  const plan = (projectObservation: Project.ProjectObservation) =>
+    outcome(planProjectConvergence(desired, projectObservation));
+  expect(plan(ProjectObservation.Tracked({ convexProject: notes }))).toEqual(
+    ProjectPlan.Keep({ convexProject: notes }),
+  );
+  const renamed = tagged(makeProjectDetails(1, "Old"));
+  expect(plan(ProjectObservation.Tracked({ convexProject: renamed }))).toEqual(
+    ProjectPlan.Update({
+      convexProject: renamed,
+      projectUpdate: { name: "Notes" },
+    }),
+  );
+  const untagged = {
+    ...makeProjectDetails(1, "Notes"),
+    tags: ["team-notes", "alchemy-fedcba9876543210fedcba98"],
+  };
+  expect(plan(ProjectObservation.Tracked({ convexProject: untagged }))).toEqual(
+    ProjectPlan.Update({
+      convexProject: untagged,
+      projectUpdate: { tags: ["team-notes", ownershipTag] },
     }),
   );
   expect(
-    outcome(
-      planProjectConvergence(
-        desired,
-        ProjectObservation.Tracked({
-          convexProject: makeProjectDetails(1, "Notes", 8),
-        }),
-      ),
+    plan(
+      ProjectObservation.Tracked({
+        convexProject: tagged(makeProjectDetails(1, "Notes", 8)),
+      }),
     ),
   ).toMatchObject({ _tag: "ProjectTeamChange", teamId: 8, requestedTeamId: 7 });
   expect(
-    outcome(
-      planProjectConvergence(
-        desired,
-        ProjectObservation.Untracked({ candidateProject: Option.some(notes) }),
-      ),
+    plan(
+      ProjectObservation.Untracked({ candidateProject: Option.some(notes) }),
     ),
-  ).toEqual(ProjectPlan.Adopt({ convexProject: notes }));
+  ).toMatchObject({
+    _tag: "AdoptionRequired",
+    resource: "Convex.Project",
+    existingName: "Notes",
+  });
   expect(
-    outcome(
-      planProjectConvergence(
-        desired,
-        ProjectObservation.Untracked({ candidateProject: Option.none() }),
-      ),
-    ),
+    plan(ProjectObservation.Untracked({ candidateProject: Option.none() })),
   ).toEqual(ProjectPlan.Create({ requestedName: "Notes" }));
-  expect(
-    outcome(
-      planProjectConvergence(
-        desired,
-        ProjectObservation.Hidden({ notFoundError: hidden }),
-      ),
-    ),
-  ).toBe(hidden);
+  expect(plan(ProjectObservation.Hidden({ notFoundError: hidden }))).toBe(
+    hidden,
+  );
 });
 
 const resourceIdentity = { id: "Project", fqn: "Project", instanceId: "01" };
@@ -283,7 +280,7 @@ it.effect(
       });
       expect(recovered).toBeUndefined();
       expect(fake.calls).toEqual(["streamProjects"]);
-    }),
+    }).pipe(Effect.provide(stackContext)),
 );
 
 it.effect(
@@ -312,7 +309,7 @@ it.effect(
       const deleted = yield* read;
       expect(deleted).toBeUndefined();
       expect(fake.calls).toEqual(["getProject", "getProject"]);
-    }),
+    }).pipe(Effect.provide(stackContext)),
 );
 
 it.effect("refuses to delete a project that moved to another team", () =>
@@ -343,7 +340,7 @@ it.effect("refuses to delete a project that moved to another team", () =>
 );
 
 it.effect(
-  "plans from the live project whether it is unchanged, in another team, or deleted",
+  "plans from the live project whether it lacks its ownership tag, is unchanged, is in another team, or was deleted",
   () =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
@@ -360,12 +357,22 @@ it.effect(
           oldBindings: [],
           newBindings: [],
         });
+      const untagged = yield* plan();
+      yield* provider.reconcile({
+        ...resourceIdentity,
+        news: projectProps,
+        olds: projectProps,
+        output: tracked(notes),
+        session: noopSession,
+        bindings: [],
+      });
       const unchanged = yield* plan();
       movedToTeam(fake, 6);
       const moved = yield* plan().pipe(Effect.flip);
       fake.on("getProject", undefined);
       fake.deleteProject(notes.id);
       const deleted = yield* plan();
+      expect(untagged).toEqual({ action: "update" });
       expect(unchanged).toBeUndefined();
       expect(moved).toMatchObject({
         _tag: "ProjectTeamChange",
@@ -373,6 +380,13 @@ it.effect(
         requestedTeamId: 5,
       });
       expect(deleted).toEqual({ action: "update" });
-      expect(fake.calls).toEqual(["getProject", "getProject", "getProject"]);
-    }),
+      expect(fake.calls).toEqual([
+        "getProject",
+        "getProject",
+        "updateProject",
+        "getProject",
+        "getProject",
+        "getProject",
+      ]);
+    }).pipe(Effect.provide(stackContext)),
 );

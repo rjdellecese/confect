@@ -1,5 +1,6 @@
 import type {
   ManagementApi,
+  ManagementClient,
   PlatformError,
   ProjectId,
   ProjectSlug,
@@ -10,18 +11,25 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import type { ProviderServiceInput } from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
+import type { Stack } from "alchemy/Stack";
+import type { Stage } from "alchemy/Stage";
+import { createInternalTags } from "alchemy/Tags";
 import * as Array from "effect/Array";
+import * as Context from "effect/Context";
+import * as Digest from "effect/crypto/Digest";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as String from "effect/String";
+import type * as Types from "effect/Types";
 import { AdoptionRequired } from "./Errors.js";
 import type { Providers } from "./Providers.js";
-import * as Journal from "./internal/Journal.js";
 import {
   Lookup,
   runLookupRequest,
@@ -113,17 +121,22 @@ export type Project = Resource<
  *
  * **Details**
  *
- * The first deploy creates the project. When the team already has a project
- * with the requested name, the resource manages it only with Alchemy adoption,
- * such as `adopt(true)` or `--adopt`. Otherwise the deploy fails, usually with
- * Alchemy's `OwnedBySomeoneElse`; see `AdoptionRequired` for the exception.
- * Removing the resource keeps the project in Convex by default.
+ * The first deploy creates the project with an `alchemy-` tag that records
+ * which stack, stage, and resource own it, so that a later deploy recognizes
+ * the project even when Convex's response to the create was lost. When the team
+ * already has a project with the requested name and without that tag, the
+ * resource manages it only with Alchemy adoption, such as `adopt(true)` or
+ * `--adopt`, and then tags it, replacing an ownership tag that another stack,
+ * stage, or resource left. Removing the resource keeps the project in Convex by
+ * default.
  *
  * When Convex reports that the project was deleted outside the stack, the next
  * deploy creates it again, in the team the declaration names.
  *
  * **Gotchas**
  *
+ * - Convex allows at most five tags on a project, so adopting a project that
+ *   already has five fails with Convex's `TooManyProjectTags` error.
  * - With `RemovalPolicy.destroy()`, removing the resource deletes the project,
  *   its deployments, and their data.
  * - Two projects with the requested name fail with `AmbiguousProject`.
@@ -227,11 +240,12 @@ export class AmbiguousProject extends Schema.TaggedError<AmbiguousProject>()(
 }
 
 /**
- * The team and name a `Convex.Project` should have.
+ * The team, name, and ownership tag a `Convex.Project` should have.
  */
 interface DesiredProject {
   readonly teamId: TeamId.TeamId;
   readonly name: string;
+  readonly ownershipTag: string;
 }
 
 /**
@@ -265,11 +279,10 @@ export const ProjectObservation = Data.taggedEnum<ProjectObservation>();
  */
 export type ProjectPlan = Data.TaggedEnum<{
   Keep: { readonly convexProject: ConvexProject };
-  Rename: {
+  Update: {
     readonly convexProject: ConvexProject;
-    readonly requestedName: string;
+    readonly projectUpdate: ManagementClient.UpdateProjectInput;
   };
-  Adopt: { readonly convexProject: ConvexProject };
   Create: { readonly requestedName: string };
 }>;
 
@@ -303,31 +316,56 @@ const verifyTeamOwnership = (
 export const planProjectConvergence = (
   desiredProject: DesiredProject,
   projectObservation: ProjectObservation,
-): Result.Result<ProjectPlan, ProjectTeamChange | PlatformError.NotFound> =>
-  ProjectObservation.$match(projectObservation, {
-    Tracked: ({ convexProject }) =>
-      verifyTeamOwnership(
-        convexProject.id,
-        convexProject.teamId,
-        desiredProject.teamId,
-      ).pipe(
-        Result.map(() =>
-          convexProject.name === desiredProject.name
-            ? ProjectPlan.Keep({ convexProject })
-            : ProjectPlan.Rename({
-                convexProject,
-                requestedName: desiredProject.name,
-              }),
-        ),
-      ),
+): Result.Result<
+  ProjectPlan,
+  ProjectTeamChange | AdoptionRequired | PlatformError.NotFound
+> => {
+  const planExistingProject = (convexProject: ConvexProject) =>
+    verifyTeamOwnership(
+      convexProject.id,
+      convexProject.teamId,
+      desiredProject.teamId,
+    ).pipe(
+      Result.map(() => {
+        const projectUpdate: Types.Mutable<ManagementClient.UpdateProjectInput> =
+          {};
+        if (convexProject.name !== desiredProject.name) {
+          projectUpdate.name = desiredProject.name;
+        }
+        if (!Array.contains(convexProject.tags, desiredProject.ownershipTag)) {
+          projectUpdate.tags = [
+            ...Array.filter(
+              convexProject.tags,
+              (projectTag) => !isOwnershipTag(projectTag),
+            ),
+            desiredProject.ownershipTag,
+          ];
+        }
+        return projectUpdate.name === undefined &&
+          projectUpdate.tags === undefined
+          ? ProjectPlan.Keep({ convexProject })
+          : ProjectPlan.Update({ convexProject, projectUpdate });
+      }),
+    );
+  return ProjectObservation.$match(projectObservation, {
+    Tracked: ({ convexProject }) => planExistingProject(convexProject),
     Untracked: ({ candidateProject }) =>
-      Result.succeed(
-        Option.isSome(candidateProject)
-          ? ProjectPlan.Adopt({ convexProject: candidateProject.value })
-          : ProjectPlan.Create({ requestedName: desiredProject.name }),
-      ),
+      Option.isNone(candidateProject)
+        ? Result.succeed(
+            ProjectPlan.Create({ requestedName: desiredProject.name }),
+          )
+        : Result.fail(
+            AdoptionRequired.make({
+              resource: Project.Type,
+              existingName: desiredProject.name,
+            }),
+          ),
     Hidden: ({ notFoundError }) => Result.fail(notFoundError),
   });
+};
+
+const isOwnershipTag = (projectTag: string) =>
+  /^alchemy-[\da-f]{24}$/u.test(projectTag);
 
 const updateAction = { action: "update" } as const;
 
@@ -352,6 +390,29 @@ const projectAttributesFromConvexProject = (
  */
 export const provider = Effect.gen(function* () {
   const { makeManagementClient } = yield* Platform.make;
+  const digest = yield* Layer.build(Digest.layerWebCrypto).pipe(
+    Effect.map(Context.get(Digest.Digest)),
+  );
+  const makeOwnershipTag = Effect.fn(function* (fullyQualifiedName: string) {
+    const internalTags = yield* createInternalTags(fullyQualifiedName);
+    const ownershipDigest = yield* digest.digestHex(
+      Digest.sha256,
+      new TextEncoder().encode(
+        Array.join(
+          Array.map(
+            [
+              internalTags["alchemy::stack"],
+              internalTags["alchemy::stage"],
+              internalTags["alchemy::id"],
+            ],
+            (ownershipField) => `${ownershipField.length}:${ownershipField}`,
+          ),
+          "",
+        ),
+      ),
+    );
+    return `alchemy-${String.slice(0, 24)(ownershipDigest)}`;
+  });
   const findProjectByName = Effect.fn(function* (
     teamId: TeamId.TeamId,
     projectName: string,
@@ -429,14 +490,17 @@ export const provider = Effect.gen(function* () {
           oldProjectProps.teamId,
           projectName,
         ).pipe(Effect.catchTag("NotFound", () => Effect.succeedNone));
-        return Option.isSome(candidateProject)
-          ? Unowned(
-              projectAttributesFromConvexProject(
-                candidateProject.value,
-                projectName,
-              ),
-            )
-          : undefined;
+        if (Option.isNone(candidateProject)) {
+          return undefined;
+        }
+        const ownershipTag = yield* makeOwnershipTag(fullyQualifiedName);
+        const candidateAttributes = projectAttributesFromConvexProject(
+          candidateProject.value,
+          projectName,
+        );
+        return Array.contains(candidateProject.value.tags, ownershipTag)
+          ? candidateAttributes
+          : Unowned(candidateAttributes);
       }
       const savedProjectLookup = yield* lookupSavedProject(
         savedProjectAttributes,
@@ -459,6 +523,7 @@ export const provider = Effect.gen(function* () {
       });
     }),
     diff: Effect.fn(function* ({
+      fqn: fullyQualifiedName,
       news: newProjectProps,
       output: savedProjectAttributes,
     }) {
@@ -472,25 +537,26 @@ export const provider = Effect.gen(function* () {
         Missing: () => Effect.succeed(updateAction),
         Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
         Found: ({ value: convexProject }) =>
-          Effect.fromResult(
-            verifyTeamOwnership(
-              convexProject.id,
-              convexProject.teamId,
-              isResolved(newProjectProps)
-                ? newProjectProps.teamId
-                : savedProjectAttributes.teamId,
-            ),
-          ).pipe(
-            Effect.as(
-              convexProject.name !==
-                (savedProjectAttributes.managedName ??
-                  savedProjectAttributes.name) ||
-                convexProject.name !== savedProjectAttributes.name ||
-                convexProject.slug !== savedProjectAttributes.slug
-                ? updateAction
-                : undefined,
-            ),
-          ),
+          Effect.gen(function* () {
+            yield* Effect.fromResult(
+              verifyTeamOwnership(
+                convexProject.id,
+                convexProject.teamId,
+                isResolved(newProjectProps)
+                  ? newProjectProps.teamId
+                  : savedProjectAttributes.teamId,
+              ),
+            );
+            const ownershipTag = yield* makeOwnershipTag(fullyQualifiedName);
+            return convexProject.name !==
+              (savedProjectAttributes.managedName ??
+                savedProjectAttributes.name) ||
+              convexProject.name !== savedProjectAttributes.name ||
+              convexProject.slug !== savedProjectAttributes.slug ||
+              !Array.contains(convexProject.tags, ownershipTag)
+              ? updateAction
+              : undefined;
+          }),
       });
     }),
     reconcile: Effect.fn(function* ({
@@ -499,28 +565,22 @@ export const provider = Effect.gen(function* () {
       news: newProjectProps,
       output: savedProjectAttributes,
     }) {
-      const journalOwner = {
-        fullyQualifiedName,
-        instanceId,
-        type: Project.Type,
-      };
       const desiredProject: DesiredProject = {
         teamId: newProjectProps.teamId,
         name:
           newProjectProps.name ??
           savedProjectAttributes?.managedName ??
           physicalName("project", fullyQualifiedName, instanceId),
+        ownershipTag: yield* makeOwnershipTag(fullyQualifiedName),
       };
-      const projectPlan = yield* observeProject(
+      const projectObservation = yield* observeProject(
         desiredProject,
         savedProjectAttributes,
-      ).pipe(
-        Effect.flatMap((projectObservation) =>
-          Effect.fromResult(
-            planProjectConvergence(desiredProject, projectObservation),
-          ),
-        ),
       );
+      const projectPlan = yield* Effect.fromResult(
+        planProjectConvergence(desiredProject, projectObservation),
+      );
+      const managementClient = yield* makeManagementClient;
       return yield* ProjectPlan.$match(projectPlan, {
         Keep: ({ convexProject }) =>
           Effect.succeed(
@@ -529,65 +589,35 @@ export const provider = Effect.gen(function* () {
               desiredProject.name,
             ),
           ),
-        Rename: ({ convexProject, requestedName }) =>
-          Journal.open(journalOwner, "apply").pipe(
-            Effect.andThen(makeManagementClient),
-            Effect.flatMap((managementClient) =>
-              managementClient.updateProject(convexProject.id, {
-                name: requestedName,
-              }),
+        Update: ({ convexProject, projectUpdate }) =>
+          managementClient
+            .updateProject(convexProject.id, projectUpdate)
+            .pipe(
+              Effect.map((updatedProject) =>
+                projectAttributesFromConvexProject(
+                  updatedProject,
+                  desiredProject.name,
+                ),
+              ),
             ),
-            Effect.map((renamedProject) =>
-              projectAttributesFromConvexProject(renamedProject, requestedName),
-            ),
-          ),
-        Adopt: ({ convexProject }) =>
-          Journal.isAdoptionAllowed(journalOwner).pipe(
-            Effect.flatMap((adoptionAllowed) =>
-              adoptionAllowed
-                ? Effect.succeed(
-                    projectAttributesFromConvexProject(
-                      convexProject,
-                      desiredProject.name,
-                    ),
-                  )
-                : Effect.fail(
-                    AdoptionRequired.make({
-                      resource: Project.Type,
-                      existingName: desiredProject.name,
-                    }),
-                  ),
-            ),
-          ),
         Create: ({ requestedName }) =>
-          Effect.gen(function* () {
-            const journal = yield* Journal.open(journalOwner, "apply");
-            yield* journal.record({
-              props: { ...newProjectProps },
-              attr: undefined,
-            });
-            const managementClient = yield* makeManagementClient;
-            const createdProject = yield* managementClient.createProject(
-              newProjectProps.teamId,
-              {
-                projectName: requestedName,
-              },
-            );
-            return {
-              projectId: createdProject.id,
-              teamId: newProjectProps.teamId,
-              name: requestedName,
-              managedName: requestedName,
-              slug: createdProject.slug,
-            } satisfies ProjectAttributes;
-          }),
+          managementClient
+            .createProject(desiredProject.teamId, {
+              projectName: requestedName,
+              tags: [desiredProject.ownershipTag],
+            })
+            .pipe(
+              Effect.map((createdProject): ProjectAttributes => ({
+                projectId: createdProject.id,
+                teamId: desiredProject.teamId,
+                name: requestedName,
+                managedName: requestedName,
+                slug: createdProject.slug,
+              })),
+            ),
       });
     }),
-    delete: Effect.fn(function* ({
-      output: savedProjectAttributes,
-      fqn: fullyQualifiedName,
-      instanceId,
-    }) {
+    delete: Effect.fn(function* ({ output: savedProjectAttributes }) {
       const savedProjectLookup = yield* lookupSavedProject(
         savedProjectAttributes,
       );
@@ -603,14 +633,6 @@ export const provider = Effect.gen(function* () {
                 savedProjectAttributes.teamId,
               ),
             );
-            yield* Journal.open(
-              {
-                fullyQualifiedName,
-                instanceId,
-                type: Project.Type,
-              },
-              "delete",
-            );
             const managementClient = yield* makeManagementClient;
             yield* runDeletionRequest(
               managementClient.deleteProject(convexProject.id),
@@ -619,7 +641,13 @@ export const provider = Effect.gen(function* () {
           }),
       });
     }),
-  } satisfies ProviderServiceInput<Project>;
+  } satisfies ProviderServiceInput<
+    Project,
+    Stack | Stage,
+    Stack | Stage,
+    never,
+    Stack | Stage
+  >;
 });
 
 /**

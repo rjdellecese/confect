@@ -72,11 +72,17 @@ interface Operations {
   readonly getProject: (projectId: ProjectId.ProjectId) => Project;
   readonly createProject: (
     teamId: TeamId.TeamId,
-    projectInput: { readonly projectName: string },
+    projectInput: {
+      readonly projectName: string;
+      readonly tags?: ReadonlyArray<string> | null | undefined;
+    },
   ) => ManagementApi.PlatformCreateProjectResponse;
   readonly updateProject: (
     projectId: ProjectId.ProjectId,
-    projectUpdate: { readonly name?: string | null | undefined },
+    projectUpdate: {
+      readonly name?: string | null | undefined;
+      readonly tags?: ReadonlyArray<string> | null | undefined;
+    },
   ) => Project;
   readonly deleteProject: (projectId: ProjectId.ProjectId) => void;
   readonly listDeployments: (
@@ -201,7 +207,11 @@ export interface ConvexFake {
   readonly deployments: () => ReadonlyArray<Deployment>;
   readonly keys: (deploymentName: string) => ReadonlyArray<DeployKey>;
   readonly env: (deploymentName: string) => Variables;
-  readonly addProject: (name: string, teamId?: TeamId.TeamId) => Project;
+  readonly addProject: (
+    name: string,
+    teamId?: TeamId.TeamId,
+    tags?: ReadonlyArray<string>,
+  ) => Project;
   readonly addDeployment: (
     projectId: ProjectId.ProjectId,
     deploymentInput: DeploymentInput,
@@ -253,13 +263,19 @@ const everyAction = [
   "deployment:logs:view",
 ];
 
+const maximumProjectTags = 5;
+
 const words = ["happy", "brave", "calm", "eager", "fancy", "grand"];
 const animals = ["otter", "llama", "guanaco", "lemur", "heron", "tapir"];
 
 const Body = {
-  createProject: Schema.Struct({ projectName: Schema.String }),
+  createProject: Schema.Struct({
+    projectName: Schema.String,
+    tags: Schema.Array(Schema.String).pipe(Schema.NullOr, Schema.optionalKey),
+  }),
   updateProject: Schema.Struct({
     name: Schema.String.pipe(Schema.NullOr, Schema.optionalKey),
+    tags: Schema.Array(Schema.String).pipe(Schema.NullOr, Schema.optionalKey),
   }),
   createDeployment: Schema.Struct({
     reference: Schema.String,
@@ -408,7 +424,11 @@ export const make = (
       }
     }
   };
-  const addProject = (name: string, teamId: TeamId.TeamId = teams[0]) => {
+  const addProject = (
+    name: string,
+    teamId: TeamId.TeamId = teams[0],
+    tags: ReadonlyArray<string> = [],
+  ) => {
     const projectId = ProjectId.ProjectId.make(nextId++);
     const project: Project = {
       id: projectId,
@@ -417,7 +437,7 @@ export const make = (
       slug: ProjectSlug.ProjectSlug.make(`project-${projectId}`),
       teamSlug: TeamSlug.TeamSlug.make(`team-${teamId}`),
       createTime: 1,
-      tags: [],
+      tags,
     };
     projects.set(projectId, project);
     return project;
@@ -490,27 +510,35 @@ export const make = (
           )
         : notFound("TeamNotFound"),
     getProject: visibleProject,
-    createProject: (teamId, { projectName }) =>
+    createProject: (teamId, { projectName, tags }) =>
       Effect.suspend(() => {
         if (!member(teamId)) {
           return notFound("TeamNotFound");
         }
-        const project = addProject(projectName, teamId);
+        if ((tags?.length ?? 0) > maximumProjectTags) {
+          return Effect.fail(httpError(400, "TooManyProjectTags"));
+        }
+        const project = addProject(projectName, teamId, tags ?? []);
         return Effect.succeed({
           id: project.id,
           projectId: project.id,
           slug: project.slug,
         });
       }),
-    updateProject: (projectId, { name }) =>
+    updateProject: (projectId, { name, tags }) =>
       visibleProject(projectId).pipe(
+        Effect.filterOrFail(
+          () => (tags?.length ?? 0) <= maximumProjectTags,
+          () => httpError(400, "TooManyProjectTags"),
+        ),
         Effect.map((project) => {
-          const renamed =
-            name === undefined || name === null
-              ? project
-              : { ...project, name };
-          projects.set(projectId, renamed);
-          return renamed;
+          const updated = {
+            ...project,
+            name: name ?? project.name,
+            tags: tags ?? project.tags,
+          };
+          projects.set(projectId, updated);
+          return updated;
         }),
       ),
     deleteProject: (projectId) =>
@@ -545,7 +573,7 @@ export const make = (
               hostedDeployment.deployment.reference ===
                 deploymentInput.reference,
           )
-            ? Effect.fail(httpError(409))
+            ? Effect.fail(httpError(400, "DeploymentReferenceAlreadyExists"))
             : Effect.sync(() => addDeployment(projectId, deploymentInput)),
         ),
       ),

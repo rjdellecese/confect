@@ -29,15 +29,5 @@ it.effect(
           field: "url",
         },
       });
-      yield* RuntimeMarker.verify({
-        original: Errors.RecoveryUnavailable,
-        copy: copy.RecoveryUnavailable,
-        typeId: "~@confect/alchemy/Errors/RecoveryUnavailable",
-        fields: { reason: "not current" },
-        wire: {
-          _tag: "RecoveryUnavailable",
-          reason: "not current",
-        },
-      });
     }),
 );

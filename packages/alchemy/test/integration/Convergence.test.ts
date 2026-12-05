@@ -116,7 +116,7 @@ it.effect(
 );
 
 it.effect(
-  "adopts only an explicitly authorized compatible late discovery",
+  "refuses a project found only after planning, then adopts it on the next deploy only when authorized",
   () =>
     Effect.gen(function* () {
       for (const allowed of [false, true]) {
@@ -144,16 +144,16 @@ it.effect(
           adopt(allowed),
           Effect.map((project) => project.projectId),
         );
+        const late = yield* renderStackFailure(fixture.deploy(declared));
+        expect(late).toContain("AdoptionRequired");
         if (allowed) {
           const projectId = yield* fixture.deploy(declared);
           expect(fake.projects()).toMatchObject([
             { id: projectId, name: "Found" },
           ]);
         } else {
-          const diagnostic = yield* renderStackFailure(
-            fixture.deploy(declared),
-          );
-          expect(diagnostic).toContain("adoption");
+          const planned = yield* renderStackFailure(fixture.deploy(declared));
+          expect(planned).toContain("OwnedBySomeoneElse");
         }
         expect(count(fake, "createProject")).toBe(0);
         expect(fake.projects()).toHaveLength(1);

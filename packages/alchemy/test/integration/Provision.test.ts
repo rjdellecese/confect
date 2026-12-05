@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { identity } from "effect/Function";
 import * as Exit from "effect/Exit";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as ConvexFake from "../fixtures/ConvexFake.js";
 import { stackFixture, renderStackFailure } from "./StackFixture.js";
@@ -33,8 +34,11 @@ const project = {
   teamId: TeamId.TeamId.make(5),
   teamSlug: "workspace",
   createTime: 7,
-  tags: [],
+  tags: Array.empty<string>(),
 };
+const ProjectTags = Schema.Struct({
+  tags: Schema.Array(Schema.String).pipe(Schema.optionalKey),
+});
 const deployment = {
   kind: "cloud",
   deploymentType: "prod",
@@ -79,7 +83,10 @@ const mockManagementApi = () => {
         Effect.gen(function* () {
           const text = yield* Effect.promise(() => request.text());
           expect(text).toContain('"projectName":"Notes"');
-          projects.push(project);
+          const { tags = [] } = yield* Schema.decodeEffect(
+            Schema.fromJsonString(ProjectTags),
+          )(text);
+          projects.push({ ...project, tags: [...tags] });
           return Response.json({
             projectId: ProjectId.ProjectId.make(12),
             id: 12,
@@ -88,11 +95,28 @@ const mockManagementApi = () => {
         }),
       ),
       Match.when("/v1/projects/12", () =>
-        Effect.succeed(
-          projects.length > 0
-            ? Response.json(project)
-            : new Response(null, { status: 404 }),
-        ),
+        Effect.gen(function* () {
+          const found = Array.findFirstIndex(
+            projects,
+            (mockProject) => mockProject.id === project.id,
+          );
+          if (Option.isNone(found)) {
+            return new Response(null, { status: 404 });
+          }
+          const index = found.value;
+          if (request.method === "PATCH") {
+            const { tags } = yield* Effect.promise(() => request.text()).pipe(
+              Effect.flatMap(
+                Schema.decodeEffect(Schema.fromJsonString(ProjectTags)),
+              ),
+            );
+            projects[index] = {
+              ...projects[index],
+              tags: tags === undefined ? projects[index].tags : [...tags],
+            };
+          }
+          return Response.json(projects[index]);
+        }),
       ),
       Match.when("/v1/projects/12/list_deployments", () =>
         Effect.succeed(Response.json(deployments)),
@@ -220,8 +244,8 @@ it.effect(
       expect(cloud.log.at(-1)).toBe(
         `/v1/deployments/${name}/delete_deploy_key`,
       );
-      const rejected = yield* Effect.exit(fixture.plan(provision()));
-      expect(Exit.isFailure(rejected)).toBe(true);
+      const rejected = yield* renderStackFailure(fixture.deploy(provision()));
+      expect(rejected).toContain("OwnedBySomeoneElse");
       yield* fixture.deploy(provision(true).pipe(adopt()));
       yield* fixture.deploy(Effect.void);
       expect(cloud.log.slice(-3)).toEqual([
@@ -326,7 +350,10 @@ it.effect(
         );
         expect(message).toContain("conflicting");
       }
-      expect(cloud.log).toEqual([`/v1/deployments/${name}/create_deploy_key`]);
+      expect(cloud.log).toEqual([
+        "/v1/projects/12",
+        `/v1/deployments/${name}/create_deploy_key`,
+      ]);
     }),
 );
 
@@ -451,7 +478,10 @@ it.effect(
         fresh.plan(existingDeployment.pipe(adopt())),
       );
       expect(deployments).toContain("AmbiguousDeployment");
-      expect(mutations(fake)).toEqual([]);
+      expect(mutations(fake)).toEqual(["updateProject"]);
+      expect(fake.projects()[0].tags).toEqual([
+        expect.stringMatching(/^alchemy-[\da-f]{24}$/u),
+      ]);
     }),
 );
 
@@ -466,7 +496,7 @@ const generated = Effect.gen(function* () {
 });
 
 it.effect.each(["createProject", "createDeployment"] as const)(
-  "finds a %s whose response was lost by its generated name and refuses it without adoption",
+  "finds a %s whose response was lost by its generated name, resuming a tagged project and refusing an untagged deployment without adoption",
   (lost) =>
     Effect.gen(function* () {
       const fake = ConvexFake.make();
@@ -479,19 +509,21 @@ it.effect.each(["createProject", "createDeployment"] as const)(
       const interrupted = yield* renderStackFailure(fixture.deploy(generated));
       expect(interrupted).toContain("TransportError");
       fake.on(lost, undefined);
-      const retried = yield* renderStackFailure(fixture.deploy(generated));
-      expect(retried).toContain("OwnedBySomeoneElse");
+      if (lost === "createProject") {
+        yield* fixture.deploy(generated);
+      } else {
+        const retried = yield* renderStackFailure(fixture.deploy(generated));
+        expect(retried).toContain("OwnedBySomeoneElse");
+      }
       expect(
         Array.filter(fake.calls, (calledOperation) => calledOperation === lost),
       ).toHaveLength(1);
       expect(
         Array.map(fake.projects(), (fakeProject) => fakeProject.name),
       ).toEqual([expect.stringMatching(/^alchemy-project-/u)]);
-      expect(references(fake)).toEqual(
-        lost === "createDeployment"
-          ? [expect.stringMatching(/^alchemy-deployment-/u)]
-          : [],
-      );
+      expect(references(fake)).toEqual([
+        expect.stringMatching(/^alchemy-deployment-/u),
+      ]);
     }),
 );
 
@@ -570,7 +602,12 @@ it.effect.each([undefined, "initial"])(
         },
       );
       yield* fixture.deploy(declareNotes(true, undefined));
-      expect(fake.projects()).toEqual([managedProject]);
+      const [movedProject] = fake.projects();
+      expect(movedProject).toEqual({
+        ...managedProject,
+        tags: [expect.stringMatching(/^alchemy-[\da-f]{24}$/u)],
+      });
+      expect(movedProject.tags).not.toEqual(managedProject.tags);
       expect(fake.deployments()).toEqual([managedDeployment]);
       expect(mutations(fake)).toEqual([
         "createProject",
@@ -601,10 +638,10 @@ it.effect(
           }).pipe(adopt(), Effect.asVoid),
         ),
       );
-      expect(refused).toContain("DeploymentIdentityChange");
+      expect(refused).toContain("DeploymentReferenceAlreadyExists");
       yield* fixture.deploy(Effect.void);
       expect(fake.deployments()).toEqual([live]);
-      expect(mutations(fake)).toEqual([]);
+      expect(mutations(fake)).toEqual(["createDeployment"]);
     }),
 );
 

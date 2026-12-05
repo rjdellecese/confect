@@ -34,10 +34,5 @@ export {
   EnvironmentVariable,
   type EnvironmentVariableProps,
   type EnvironmentVariableAttributes,
-  EnvironmentVariableNameChange,
 } from "./EnvironmentVariable.js";
-export {
-  AdoptionRequired,
-  InvalidTarget,
-  RecoveryUnavailable,
-} from "./Errors.js";
+export { AdoptionRequired, InvalidTarget } from "./Errors.js";

@@ -4,17 +4,23 @@ import * as Schema from "effect/Schema";
 const AdoptionRequiredTypeId = "~@confect/alchemy/Errors/AdoptionRequired";
 
 /**
- * A resource found an existing Convex project or deployment, `existingName`,
- * that it has never managed. It takes over an existing one only with Alchemy
- * adoption, such as `adopt(true)` or `--adopt`.
+ * A `Convex.Project` was about to create a project, `existingName`, after
+ * finding that the team already has a project with that name.
+ *
+ * **Details**
+ *
+ * Alchemy checks ownership when it plans and refuses an existing project with
+ * its own `OwnedBySomeoneElse` unless the deploy allows adoption, such as with
+ * `adopt(true)` or `--adopt`. Convex allows several projects with one name, so
+ * the resource refuses to create a duplicate when it finds one after that
+ * check: a project that appeared after planning, or a same-named project found
+ * after Convex confirms that the tracked one was deleted.
  *
  * **Gotchas**
  *
- * Alchemy checks ownership itself and usually refuses an existing project or
- * deployment with its own `OwnedBySomeoneElse`. A resource fails with
- * `AdoptionRequired` when it finds the existing one after that check: a project
- * or deployment that appeared after planning, or a same-named project found
- * after Convex confirms that the tracked one was deleted.
+ * For a project that appeared after planning, deploy again so that Alchemy's
+ * ownership check sees it. For a tracked project that Convex deleted, rename
+ * the declared project or remove the other one.
  *
  * @category Errors
  */
@@ -105,63 +111,5 @@ export class InvalidTarget extends Schema.TaggedError<InvalidTarget>()(
 
   override get message(): string {
     return `Invalid Convex ${this.field}: use a deployment-specific key and its matching Convex cloud origin.`;
-  }
-}
-
-const RecoveryUnavailableTypeId =
-  "~@confect/alchemy/Errors/RecoveryUnavailable";
-
-/**
- * A resource refused to change Convex because it could not first record the
- * change in the stack's state. Without that record, a deploy interrupted after
- * the change could not tell what Convex holds.
- *
- * **Details**
- *
- * `reason` is `"missing services"` outside an Alchemy stack, `"not current"`
- * when the state does not hold this resource's current entry, and `"read
- * failed"` or `"checkpoint failed"` when the state store fails.
- *
- * @category Errors
- */
-export class RecoveryUnavailable extends Schema.TaggedError<RecoveryUnavailable>()(
-  "RecoveryUnavailable",
-  {
-    /**
-     * Why the state could not record the change.
-     *
-     * @category Errors
-     */
-    reason: Schema.Literals([
-      "missing services",
-      "not current",
-      "read failed",
-      "checkpoint failed",
-    ]),
-  },
-) {
-  /**
-   * Marks this value as a `RecoveryUnavailable` for runtime guards.
-   *
-   * @category Type IDs
-   */
-  readonly [RecoveryUnavailableTypeId] = RecoveryUnavailableTypeId;
-
-  /**
-   * Returns `true` when the value is a `RecoveryUnavailable`.
-   *
-   * **When to use**
-   *
-   * Use when the error may come from another copy of `@confect/alchemy` or
-   * another realm, where `instanceof` does not recognize it.
-   *
-   * @category Guards
-   */
-  static is(value: unknown): value is RecoveryUnavailable {
-    return Predicate.hasProperty(value, RecoveryUnavailableTypeId);
-  }
-
-  override get message() {
-    return `Convex mutation refused: durable recovery state ${this.reason}.`;
   }
 }

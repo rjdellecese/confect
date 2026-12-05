@@ -7,12 +7,10 @@ import * as Code from "@confect/alchemy/Code";
 import * as Writer from "@confect/alchemy/EnvironmentVariable";
 import * as Providers from "@confect/alchemy/Providers";
 import * as ConvexFake from "./fixtures/ConvexFake";
+import { stackContext } from "./fixtures/StackContext";
 import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { noopSession } from "alchemy/Report";
-import { Stack } from "alchemy/Stack";
-import { inMemoryState } from "alchemy/State";
-import type { ResourceState } from "alchemy/State";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -87,32 +85,7 @@ it.effect(
         name: "A",
         value: "red",
       };
-      const resourceState: ResourceState = {
-        status: "creating",
-        resourceType: Writer.EnvironmentVariable.Type,
-        instanceId: resourceIdentity.instanceId,
-        fqn: resourceIdentity.fqn,
-        logicalId: resourceIdentity.id,
-        namespace: undefined,
-        downstream: [],
-        bindings: [],
-        providerVersion: 0,
-        props: newVariableProps,
-      };
-      const rows = { fixture: { test: { id: resourceState } } };
-      const lifecycle = yield* Layer.build(
-        Layer.mergeAll(
-          inMemoryState(rows),
-          Layer.succeed(Stack, {
-            name: "fixture",
-            stage: "test",
-            resources: {},
-            actions: {},
-            bindings: {},
-          }),
-        ),
-      );
-      const write = writer.reconcile({
+      const actual = yield* writer.reconcile({
         ...resourceIdentity,
         session: noopSession,
         bindings: [],
@@ -120,11 +93,7 @@ it.effect(
         olds: undefined,
         output: undefined,
       });
-      const actual = yield* Effect.provide(write, lifecycle);
       expect(actual).toEqual({ name: "A", url: deploymentUrl });
-      rows.fixture.test.id = { ...resourceState, instanceId: "replacement" };
-      const stale = yield* write.pipe(Effect.provide(lifecycle), Effect.flip);
-      expect(stale._tag).toBe("RecoveryUnavailable");
       expect(fake.calls).toEqual([
         "streamProjects",
         "updateEnvironmentVariables",
@@ -138,7 +107,7 @@ it.effect(
         register,
       );
       expect(registered).toHaveProperty("reconcile");
-    }),
+    }).pipe(Effect.provide(stackContext)),
 );
 
 it.effect("registers every resource without management credentials", () =>
@@ -162,5 +131,5 @@ it.effect("registers every resource without management credentials", () =>
       expect(typeof provider?.reconcile).toBe("function");
       expect(typeof provider?.delete).toBe("function");
     }
-  }),
+  }).pipe(Effect.provide(stackContext)),
 );

@@ -126,35 +126,51 @@ it.effect("destroys after refusing to adopt a deployment of another type", () =>
       }).pipe(RemovalPolicy.destroy());
     }).pipe(adopt());
     const mismatch = yield* renderStackFailure(fixture.deploy(declared));
-    expect(mismatch).toContain("DeploymentIdentityChange");
+    expect(mismatch).toContain("DeploymentReferenceAlreadyExists");
     yield* fixture.deploy(Effect.void);
     expect(
       Array.filter(fake.calls, (calledOperation) =>
         /^(?:create|update|delete)/u.test(calledOperation),
       ),
-    ).toEqual([]);
+    ).toEqual(["updateProject", "createDeployment"]);
   }),
 );
 
 it.effect(
-  "never deletes or adopts an unknown project after an interrupted create",
+  "recognizes a project whose create response was lost by its ownership tag, then resumes or destroys it",
   () =>
     Effect.gen(function* () {
-      const fake = ConvexFake.make({ teamId: 3 });
-      fake.on("createProject", (proceed) =>
-        proceed.pipe(Effect.andThen(Effect.fail(ConvexFake.transportError()))),
-      );
-      const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
-      const declare = Convex.Project("Project", {
-        teamId: TeamId.TeamId.make(3),
-        name: "Retained",
-      }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
-      const lost = yield* renderStackFailure(fixture.deploy(declare));
-      expect(lost).toContain("TransportError");
-      const retry = yield* renderStackFailure(fixture.deploy(declare));
-      expect(retry).toContain("adopt");
-      yield* fixture.deploy(Effect.void);
-      expect(count(fake, "deleteProject")).toBe(0);
+      for (const next of ["resume", "destroy"] as const) {
+        const fake = ConvexFake.make({ teamId: 3 });
+        fake.on("createProject", (proceed) =>
+          proceed.pipe(
+            Effect.andThen(Effect.fail(ConvexFake.transportError())),
+          ),
+        );
+        const fixture = stackFixture({
+          fetch: fake.fetch,
+          config: fake.config,
+        });
+        const declare = Convex.Project("Project", {
+          teamId: TeamId.TeamId.make(3),
+          name: "Retained",
+        }).pipe(RemovalPolicy.destroy(), Effect.asVoid);
+        const lost = yield* renderStackFailure(fixture.deploy(declare));
+        expect(lost).toContain("TransportError");
+        fake.on("createProject", undefined);
+        if (next === "resume") {
+          yield* fixture.deploy(declare);
+          expect(Array.map(fake.projects(), (project) => project.name)).toEqual(
+            ["Retained"],
+          );
+        }
+        yield* fixture.deploy(Effect.void);
+        expect(fake.projects()).toEqual([]);
+        expect([
+          count(fake, "createProject"),
+          count(fake, "deleteProject"),
+        ]).toEqual([1, 1]);
+      }
     }),
 );
 
@@ -192,21 +208,33 @@ const authoritativeWriter = ({ target, deployKey }: Existing, name: string) =>
     value: "initial",
   }).pipe(RemovalPolicy.destroy());
 
-it.effect("a name change cannot replace or delete a managed value", () =>
-  Effect.gen(function* () {
-    const existing = existingDeployment();
-    const { fake, target } = existing;
-    fake.setEnv(target.name, "A", "x");
-    const fixture = stackFixture({ fetch: fake.fetch, config: fake.config });
-    yield* fixture.deploy(
-      authoritativeWriter(existing, "A").pipe(Effect.asVoid),
-    );
-    const refused = yield* renderStackFailure(
-      fixture.deploy(authoritativeWriter(existing, "B").pipe(Effect.asVoid)),
-    );
-    expect(refused).toContain("EnvironmentVariableNameChange");
-    expect(count(fake, "updateEnvironmentVariables")).toBe(1);
-  }),
+it.effect(
+  "replaces a renamed variable and unsets the old name only under RemovalPolicy.destroy",
+  () =>
+    Effect.gen(function* () {
+      for (const destroy of [true, false]) {
+        const existing = existingDeployment();
+        const { fake, target, deployKey } = existing;
+        const writer = (name: string) =>
+          destroy
+            ? authoritativeWriter(existing, name)
+            : Convex.EnvironmentVariable("W", {
+                deployment: target,
+                deployKey,
+                name,
+                value: "initial",
+              });
+        const fixture = stackFixture({
+          fetch: fake.fetch,
+          config: fake.config,
+        });
+        yield* fixture.deploy(writer("A").pipe(Effect.asVoid));
+        yield* fixture.deploy(writer("B").pipe(Effect.asVoid));
+        expect(readEnvironmentValues(fake, target.name)).toEqual(
+          destroy ? { B: "initial" } : { A: "initial", B: "initial" },
+        );
+      }
+    }),
 );
 
 it.effect("redeploys a value whose destroy failed before it finished", () =>
@@ -646,7 +674,7 @@ it.effect(
 );
 
 it.effect(
-  "lets a resource's adoption setting override the run's --adopt default, whether the deployment is found before or during the apply",
+  "lets a resource's adoption setting override the run's --adopt default, and refuses a deployment that appears after planning",
   () =>
     Effect.gen(function* () {
       for (const discovery of ["planned", "late"] as const) {
@@ -698,20 +726,20 @@ it.effect(
                 adopt: runDefault,
               }),
             );
-          if (adopted) {
+          if (discovery === "planned" && adopted) {
             const first = yield* deploy;
             const second = yield* deploy;
             expect([first, second]).toEqual([hosted.name, hosted.name]);
           } else {
             const refused = yield* renderStackFailure(deploy);
             expect(refused).toContain(
-              discovery === "late" ? "AdoptionRequired" : "OwnedBySomeoneElse",
+              discovery === "late"
+                ? "DeploymentReferenceAlreadyExists"
+                : "OwnedBySomeoneElse",
             );
           }
           expect(hidden).toBe(false);
-          expect(Array.filter(fake.calls, String.startsWith("create"))).toEqual(
-            [],
-          );
+          expect(fake.deployments()).toEqual([hosted]);
         }
       }
     }),

@@ -19,10 +19,8 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { AdoptionRequired } from "./Errors.js";
 import type { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
-import * as Journal from "./internal/Journal.js";
 import {
   Lookup,
   runLookupRequest,
@@ -150,9 +148,11 @@ export type Deployment = Resource<
  *
  * The first deploy creates the deployment. When the project already has a
  * deployment with the requested reference, the resource manages it only with
- * Alchemy adoption. Otherwise the deploy fails, usually with Alchemy's
- * `OwnedBySomeoneElse`; see `AdoptionRequired` for the exception. Removing the
- * resource keeps the deployment in Convex by default.
+ * Alchemy adoption, such as `adopt(true)` or `--adopt`. Otherwise the deploy
+ * fails with Alchemy's `OwnedBySomeoneElse`, or with Convex's
+ * `DeploymentReferenceAlreadyExists` when that deployment has another type or
+ * region or appeared after planning. Removing the resource keeps the deployment
+ * in Convex by default.
  *
  * When Convex confirms that the deployment was deleted outside the stack, for
  * example together with its project, the next deploy creates a new deployment
@@ -347,8 +347,7 @@ interface DesiredDeployment extends DeploymentIdentity {
  *
  * - `Tracked`: the saved deployment exists.
  * - `Untracked`: nothing is saved, or Convex confirmed the saved deployment was
- *   deleted. `candidateDeployment` is a deployment in the project with the
- *   requested reference.
+ *   deleted.
  * - `Hidden`: the saved deployment answers 404 and its project does not prove
  *   that it was deleted.
  *
@@ -356,7 +355,7 @@ interface DesiredDeployment extends DeploymentIdentity {
  */
 export type DeploymentObservation = Data.TaggedEnum<{
   Tracked: { readonly convexDeployment: ConvexDeployment };
-  Untracked: { readonly candidateDeployment: Option.Option<ConvexDeployment> };
+  Untracked: Record<never, never>;
   Hidden: { readonly notFoundError: PlatformError.NotFound };
 }>;
 
@@ -375,7 +374,6 @@ export const DeploymentObservation = Data.taggedEnum<DeploymentObservation>();
 export type DeploymentPlan = Data.TaggedEnum<{
   Keep: { readonly deploymentAttributes: DeploymentAttributes };
   Rereference: { readonly deploymentAttributes: DeploymentAttributes };
-  Adopt: { readonly deploymentAttributes: DeploymentAttributes };
   Create: Record<never, never>;
 }>;
 
@@ -501,18 +499,7 @@ export const planDeploymentConvergence = (
           ? DeploymentPlan.Keep({ deploymentAttributes })
           : DeploymentPlan.Rereference({ deploymentAttributes });
       }),
-    Untracked: ({ candidateDeployment }) =>
-      Option.isSome(candidateDeployment)
-        ? deploymentAttributesFromConvexDeployment(
-            candidateDeployment.value,
-            desiredDeployment,
-            desiredDeployment.reference,
-          ).pipe(
-            Result.map((deploymentAttributes) =>
-              DeploymentPlan.Adopt({ deploymentAttributes }),
-            ),
-          )
-        : Result.succeed(DeploymentPlan.Create()),
+    Untracked: () => Result.succeed(DeploymentPlan.Create()),
     Hidden: ({ notFoundError }) => Result.fail(notFoundError),
   });
 
@@ -620,15 +607,7 @@ export const provider = Effect.gen(function* () {
             Effect.succeed(DeploymentObservation.Tracked({ convexDeployment })),
           Inaccessible: ({ notFoundError }) =>
             Effect.succeed(DeploymentObservation.Hidden({ notFoundError })),
-          Missing: () =>
-            findDeploymentByReference(
-              desiredDeployment.projectId,
-              desiredDeployment.reference,
-            ).pipe(
-              Effect.map((candidateDeployment) =>
-                DeploymentObservation.Untracked({ candidateDeployment }),
-              ),
-            ),
+          Missing: () => Effect.succeed(DeploymentObservation.Untracked()),
         }),
       ),
     );
@@ -741,11 +720,6 @@ export const provider = Effect.gen(function* () {
       news: newDeploymentProps,
       output: savedDeploymentAttributes,
     }) {
-      const journalOwner = {
-        fullyQualifiedName,
-        instanceId,
-        type: Deployment.Type,
-      };
       const desiredDeployment: DesiredDeployment = {
         projectId: newDeploymentProps.projectId,
         type: newDeploymentProps.type,
@@ -774,8 +748,7 @@ export const provider = Effect.gen(function* () {
         Keep: ({ deploymentAttributes }) =>
           Effect.succeed(deploymentAttributes),
         Rereference: ({ deploymentAttributes }) =>
-          Journal.open(journalOwner, "apply").pipe(
-            Effect.andThen(makeManagementClient),
+          makeManagementClient.pipe(
             Effect.flatMap((managementClient) =>
               managementClient.updateDeployment(deploymentAttributes.name, {
                 reference: desiredDeployment.reference,
@@ -786,26 +759,8 @@ export const provider = Effect.gen(function* () {
               reference: desiredDeployment.reference,
             }),
           ),
-        Adopt: ({ deploymentAttributes }) =>
-          Journal.isAdoptionAllowed(journalOwner).pipe(
-            Effect.flatMap((adoptionAllowed) =>
-              adoptionAllowed
-                ? Effect.succeed(deploymentAttributes)
-                : Effect.fail(
-                    AdoptionRequired.make({
-                      resource: Deployment.Type,
-                      existingName: desiredDeployment.reference,
-                    }),
-                  ),
-            ),
-          ),
         Create: () =>
           Effect.gen(function* () {
-            const journal = yield* Journal.open(journalOwner, "apply");
-            yield* journal.record({
-              props: { ...newDeploymentProps },
-              attr: undefined,
-            });
             const managementClient = yield* makeManagementClient;
             const createdDeployment = yield* managementClient.createDeployment(
               newDeploymentProps.projectId,
@@ -830,11 +785,7 @@ export const provider = Effect.gen(function* () {
           }),
       });
     }),
-    delete: Effect.fn(function* ({
-      output: savedDeploymentAttributes,
-      fqn: fullyQualifiedName,
-      instanceId,
-    }) {
+    delete: Effect.fn(function* ({ output: savedDeploymentAttributes }) {
       const savedDeploymentLookup = yield* lookupSavedDeployment(
         savedDeploymentAttributes,
       );
@@ -849,14 +800,6 @@ export const provider = Effect.gen(function* () {
                 savedDeploymentAttributes,
                 savedDeploymentAttributes.reference,
               ),
-            );
-            yield* Journal.open(
-              {
-                fullyQualifiedName,
-                instanceId,
-                type: Deployment.Type,
-              },
-              "delete",
             );
             const managementClient = yield* makeManagementClient;
             yield* runDeletionRequest(
