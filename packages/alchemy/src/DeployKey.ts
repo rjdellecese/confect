@@ -520,16 +520,16 @@ export const DeployKeyProvider = () =>
           const deploymentKeys = yield* managementClient
             .listDeployKeys(deploymentName)
             .pipe(Effect.catchTag("NotFound", () => Effect.succeed([])));
+          const requestedKeys = Array.filter(deploymentKeys, (deploymentKey) =>
+            isIssuedKeyName(keyName, deploymentKey.name),
+          );
           const candidateKey = Option.orElse(
             Array.findFirst(
-              deploymentKeys,
+              requestedKeys,
               (deploymentKey) =>
                 deploymentKey.id === previousDeployKeyAttributes?.keyId,
             ),
-            () =>
-              Array.findFirst(deploymentKeys, (deploymentKey) =>
-                isIssuedKeyName(keyName, deploymentKey.name),
-              ),
+            () => Array.head(requestedKeys),
           );
           if (Option.isNone(candidateKey)) {
             return undefined;

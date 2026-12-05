@@ -1,11 +1,16 @@
 import * as Key from "@confect/alchemy/DeployKey";
 import * as KeyModule from "../src/DeployKey";
 import type { InvalidTarget } from "../src/Errors";
+import * as Credentials from "../src/internal/Credentials";
+import * as Fetch from "./fixtures/Fetch";
 import * as OfflineProvider from "./fixtures/OfflineProvider";
 import { stackContext } from "./fixtures/StackContext";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { expect, it } from "@effect/vitest";
+import { Unowned } from "alchemy/AdoptPolicy";
 import * as Output from "alchemy/Output";
+import * as Digest from "effect/crypto/Digest";
+import * as Layer from "effect/Layer";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -95,6 +100,114 @@ it.effect(
         field: "deploymentName",
       });
       expect(Cause.pretty(Cause.fail(invalidTarget))).not.toContain(material);
+    }).pipe(Effect.provide(stackContext)),
+);
+
+const listedKey = (id: number, name: string) => ({
+  id,
+  name,
+  creationTime: 100,
+  allowedActions: deployKeyProps.allowedActions,
+});
+
+/**
+ * Calls a provider's optional `read`, which fails with an `Error` that Alchemy
+ * types as `any`.
+ */
+const readThrough =
+  <ReadInput, A, R>(provider: {
+    readonly read?:
+      | ((input: ReadInput) => Effect.Effect<A, Error, R>)
+      | undefined;
+  }) =>
+  (input: ReadInput) =>
+    provider.read === undefined
+      ? Effect.die("The provider implements no read")
+      : provider.read(input);
+
+/**
+ * Reads a key through a provider whose `listDeployKeys` answers `listedKeys`
+ * and records every request.
+ */
+const readListedKeys = (
+  listedKeys: ReadonlyArray<ReturnType<typeof listedKey>>,
+  readInput: {
+    readonly olds: Key.DeployKeyProps;
+    readonly previous: Key.DeployKeyAttributes;
+  },
+) =>
+  Effect.gen(function* () {
+    const requests: Array<string> = [];
+    const services = yield* Layer.build(
+      KeyModule.DeployKeyProvider().pipe(
+        Layer.provide(
+          Redacted.make("test-only-token").pipe(
+            Effect.succeed,
+            Credentials.layer,
+          ),
+        ),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            Fetch.serve((request) =>
+              Effect.sync(() => {
+                const requestPath = new URL(request.url).pathname;
+                requests.push(`${request.method} ${requestPath}`);
+                return String.endsWith("/list_deploy_keys")(requestPath)
+                  ? Response.json(listedKeys)
+                  : Response.json(
+                      { code: "Forbidden", message: "Stop the test here" },
+                      { status: 403 },
+                    );
+              }),
+            ),
+            Digest.layerWebCrypto,
+            Layer.succeedContext(stackContext),
+          ),
+        ),
+      ),
+    );
+    const provider = yield* Effect.provide(
+      KeyModule.DeployKey.Provider,
+      services,
+    );
+    const observed = yield* readThrough(provider)({
+      id: "Key",
+      fqn: "Key",
+      instanceId: "0123456789abcdef0123456789abcdef",
+      output: undefined,
+      ...readInput,
+    });
+    return { observed, requests };
+  });
+
+it.effect(
+  "reads a replacement's key by its own name, never as the generation it replaces",
+  () =>
+    Effect.gen(function* () {
+      const renamed = yield* readListedKeys([listedKey(41, "writer")], {
+        olds: { ...deployKeyProps, name: "deployer" },
+        previous: savedDeployKeyAttributes,
+      });
+      expect(renamed.observed).toBeUndefined();
+      const reissued = yield* readListedKeys(
+        [
+          listedKey(43, "writer (0b7e2f4c-5d1a-4c3e-9f80-2a6b1c9d7e35)"),
+          listedKey(41, "writer"),
+        ],
+        {
+          olds: {
+            ...deployKeyProps,
+            allowedActions: ["deployment:env:write"],
+          },
+          previous: savedDeployKeyAttributes,
+        },
+      );
+      expect(Unowned.is(reissued.observed)).toBe(false);
+      expect(reissued.observed).toEqual(savedDeployKeyAttributes);
+      expect([...renamed.requests, ...reissued.requests]).toEqual([
+        "GET /v1/deployments/test-37/list_deploy_keys",
+        "GET /v1/deployments/test-37/list_deploy_keys",
+      ]);
     }).pipe(Effect.provide(stackContext)),
 );
 
