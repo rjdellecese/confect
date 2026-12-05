@@ -208,7 +208,7 @@ export const toFailure =
  *
  * @internal
  */
-export type Retry = "retryTransient" | "sendOnce";
+export type RetryPolicy = "retryTransient" | "sendOnce";
 
 /**
  * @internal
@@ -244,7 +244,7 @@ interface Rejection {
   readonly retryAfter: HttpHeaders.RetryAfter | undefined;
 }
 
-const requestedRetry = (
+const readRetryAfter = (
   failure: Failure,
 ): HttpHeaders.RetryAfter | undefined => {
   const response =
@@ -253,19 +253,19 @@ const requestedRetry = (
       : "response" in failure
         ? failure.response
         : undefined;
-  const header = response?.headers["retry-after"];
-  return header === undefined
+  const retryAfterHeader = response?.headers["retry-after"];
+  return retryAfterHeader === undefined
     ? undefined
-    : Result.getOrUndefined(HttpHeaders.parseRetryAfter(header));
+    : Result.getOrUndefined(HttpHeaders.parseRetryAfter(retryAfterHeader));
 };
 
-const reject =
+const rejectWithRetryAfter =
   (operation: string) =>
   (failure: Failure): Effect.Effect<never, Rejection> =>
     toFailure(operation)(failure).pipe(
-      Effect.mapError((error): Rejection => ({
-        failure: error,
-        retryAfter: requestedRetry(failure),
+      Effect.mapError((requestFailure): Rejection => ({
+        failure: requestFailure,
+        retryAfter: readRetryAfter(failure),
       })),
     );
 
@@ -290,7 +290,7 @@ const honorRetryAfter = (
     Schedule.fromStep,
   );
 
-const retryPolicy = (options: RetryOptions | undefined) => ({
+const transientRetryOptions = (options: RetryOptions | undefined) => ({
   schedule: honorRetryAfter(
     options?.schedule ??
       Schedule.exponential("250 millis").pipe(Schedule.jittered),
@@ -301,18 +301,19 @@ const retryPolicy = (options: RetryOptions | undefined) => ({
 
 /**
  * Creates the request function of a client whose operations are classified in
- * `retries`, so that an operation without a classification does not compile.
+ * `operationRetryPolicies`, so that an operation without a classification does
+ * not compile.
  *
  * @internal
  */
 export const make = <Api, Operation extends string>(
   baseUrl: string | undefined,
   build: (baseUrl: string) => Api,
-  retries: Readonly<Record<Operation, Retry>>,
+  operationRetryPolicies: Readonly<Record<Operation, RetryPolicy>>,
   retryOptions: RetryOptions | undefined,
 ) => {
   const api = baseUrl === undefined ? undefined : build(baseUrl);
-  const policy = retryPolicy(retryOptions);
+  const transientRetry = transientRetryOptions(retryOptions);
   return <A>(
     operation: Operation,
     send: (api: Api) => Effect.Effect<A, Failure, Scope.Scope>,
@@ -326,10 +327,13 @@ export const make = <Api, Operation extends string>(
         failure: PlatformError.InvalidRequest.make({ operation }),
         retryAfter: undefined,
       }),
-    }).pipe(Effect.flatMap(Effect.catch(reject(operation))), Effect.scoped);
+    }).pipe(
+      Effect.flatMap(Effect.catch(rejectWithRetryAfter(operation))),
+      Effect.scoped,
+    );
     return (
-      retries[operation] === "retryTransient"
-        ? Effect.retry(attempt, policy)
+      operationRetryPolicies[operation] === "retryTransient"
+        ? Effect.retry(attempt, transientRetry)
         : attempt
     ).pipe(
       Effect.mapError((rejection) => rejection.failure),

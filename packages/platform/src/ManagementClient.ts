@@ -1235,7 +1235,7 @@ export interface Service {
   ) => ResponseEffect<void>;
 }
 
-const retries = {
+const operationRetryPolicies = {
   createProject: "sendOnce",
   getProject: "retryTransient",
   updateProject: "retryTransient",
@@ -1287,7 +1287,10 @@ const retries = {
   updateCustomRole: "retryTransient",
   deleteCustomRole: "retryTransient",
   updateTeamMemberRole: "retryTransient",
-} satisfies Record<Exclude<keyof Service, `stream${string}`>, Client.Retry>;
+} satisfies Record<
+  Exclude<keyof Service, `stream${string}`>,
+  Client.RetryPolicy
+>;
 
 const reveal = (value: string | Redacted.Redacted<string>) =>
   Redacted.isRedacted(value) ? Redacted.value(value) : value;
@@ -1362,7 +1365,7 @@ export const make = (
         : Client.normalizeBaseUrl(options.baseUrl),
       (baseUrl) =>
         Api.make(Client.authorize(httpClient, baseUrl, "Bearer", token)),
-      retries,
+      operationRetryPolicies,
       options?.retry,
     );
 

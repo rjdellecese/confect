@@ -654,7 +654,7 @@ export interface Service {
   readonly getActiveSync: (syncId: Api.SyncId) => Operation<ActiveDataSync>;
 }
 
-const retries = {
+const operationRetryPolicies = {
   listEnvironmentVariables: "retryTransient",
   updateEnvironmentVariables: "retryTransient",
   listAuditLogEvents: "retryTransient",
@@ -677,7 +677,10 @@ const retries = {
   syncData: "sendOnce",
   listActiveSyncs: "retryTransient",
   getActiveSync: "retryTransient",
-} satisfies Record<Exclude<keyof Service, `stream${string}`>, Client.Retry>;
+} satisfies Record<
+  Exclude<keyof Service, `stream${string}`>,
+  Client.RetryPolicy
+>;
 
 /**
  * Creates a client for one deployment's API without sending a request.
@@ -736,7 +739,7 @@ export const make = (
       address === undefined ? undefined : `${address}/api/v1`,
       (baseUrl) =>
         Api.make(Client.authorize(httpClient, baseUrl, "Convex", token)),
-      retries,
+      operationRetryPolicies,
       options?.retry,
     );
     const listAuditLogEvents = (query: AuditLogQuery) =>

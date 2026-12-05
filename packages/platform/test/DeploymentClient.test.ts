@@ -1085,10 +1085,13 @@ it.effect("takes its retry options from make and from layer", () =>
       .mockResolvedValueOnce(new Response(null, { status: 502 }))
       .mockResolvedValueOnce(new Response(null, { status: 502 }));
     const { delays, skipDelays } = yield* ClockStub.recordDelays;
-    const once = yield* connect(fetch, undefined, undefined, {
+    const clientWithoutRetries = yield* connect(fetch, undefined, undefined, {
       retry: { times: 0 },
     });
-    const error = yield* once.pauseDeployment.pipe(skipDelays, Effect.flip);
+    const error = yield* clientWithoutRetries.pauseDeployment.pipe(
+      skipDelays,
+      Effect.flip,
+    );
     expect(error).toMatchObject({ _tag: "HttpError", status: 502 });
     expect(fetch).toHaveBeenCalledTimes(1);
     const context = yield* Layer.build(

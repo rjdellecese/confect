@@ -696,11 +696,11 @@ it.effect.each([
     }),
 );
 
-const answering = (
+const fetchFailingBeforeResponse = (
   failures: ReadonlyArray<number | "transport">,
-  settled: () => Response,
+  respondAfterFailures: () => Response,
 ) => {
-  const fetch = vi.fn<Fetch>(() => Promise.resolve(settled()));
+  const fetch = vi.fn<Fetch>(() => Promise.resolve(respondAfterFailures()));
   for (const failure of failures) {
     if (failure === "transport") {
       fetch.mockRejectedValueOnce(new TypeError(privateDetail));
@@ -720,7 +720,9 @@ it.effect.each([
   "retries a read after $name with growing jittered delays",
   ({ failures }) =>
     Effect.gen(function* () {
-      const fetch = answering(failures, () => Response.json(project));
+      const fetch = fetchFailingBeforeResponse(failures, () =>
+        Response.json(project),
+      );
       const client = yield* connect(fetch);
       const { delays, skipDelays } = yield* ClockStub.recordDelays;
       const result = yield* client.getProject(project.id).pipe(skipDelays);
@@ -736,7 +738,7 @@ it.effect.each([
 
 it.effect("gives up after two retries and fails with the last error", () =>
   Effect.gen(function* () {
-    const fetch = answering(
+    const fetch = fetchFailingBeforeResponse(
       [500, 429],
       () => new Response(null, { status: 503 }),
     );
@@ -1193,14 +1195,17 @@ it.effect("lets callers change the number of retries and their delays", () =>
       Promise.resolve(new Response(null, { status: 500 })),
     );
     const { delays, skipDelays } = yield* ClockStub.recordDelays;
-    const once = yield* connect(fetch, { retry: { times: 0 } });
-    yield* once.getTokenDetails.pipe(skipDelays, Effect.flip);
+    const clientWithoutRetries = yield* connect(fetch, { retry: { times: 0 } });
+    yield* clientWithoutRetries.getTokenDetails.pipe(skipDelays, Effect.flip);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(delays).toEqual([]);
-    const patient = yield* connect(fetch, {
+    const clientWithCustomRetries = yield* connect(fetch, {
       retry: { times: 3, schedule: Schedule.spaced("1 second") },
     });
-    const error = yield* patient.getTokenDetails.pipe(skipDelays, Effect.flip);
+    const error = yield* clientWithCustomRetries.getTokenDetails.pipe(
+      skipDelays,
+      Effect.flip,
+    );
     expect(error).toBeInstanceOf(PlatformError.InternalServerError);
     expect(fetch).toHaveBeenCalledTimes(5);
     expect(delays).toEqual([1000, 1000, 1000]);
@@ -1211,12 +1216,12 @@ it.effect(
   "retries a failed page of a stream and continues from its cursor",
   () =>
     Effect.gen(function* () {
-      const second = { ...project, id: ProjectId.ProjectId.make(6) };
+      const secondProject = { ...project, id: ProjectId.ProjectId.make(6) };
       const page = (request: Request) =>
         Promise.resolve(
           Response.json(
             new URL(request.url).searchParams.get("cursor") === "next"
-              ? { items: [second], pagination: { hasMore: false } }
+              ? { items: [secondProject], pagination: { hasMore: false } }
               : {
                   items: [project],
                   pagination: { hasMore: true, nextCursor: "next" },
@@ -1232,7 +1237,7 @@ it.effect(
       const projects = yield* client
         .streamProjects(project.teamId)
         .pipe(Stream.runCollect, skipDelays);
-      expect(projects).toEqual([project, second]);
+      expect(projects).toEqual([project, secondProject]);
       expect(delays).toHaveLength(1);
       expect(
         Array.map(fetch.mock.calls, ([request]) =>
