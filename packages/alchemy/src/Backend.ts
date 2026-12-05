@@ -102,8 +102,7 @@ export type BackendProps = (
    * including the `confect` and `convex` directories, plus the nearest
    * lockfile. With `memo.include`, list every file that codegen or the push
    * reads; see `Convex.MemoOptions`. The backend adds each `env` value to
-   * `memo.environment`, but a backend with `env` still pushes on every deploy,
-   * because the push waits for the variable writes.
+   * `memo.environment`, so changing a value pushes again.
    *
    * @category Models
    *
@@ -275,17 +274,19 @@ interface CodeOptions {
  * `Convex.EnvironmentVariable` per `env` name with the name as its ID. The push
  * starts only after every variable write succeeds, and a codegen failure
  * prevents the push. The variables need only the `deployment:env:write`
- * permission and no adoption, and they follow a deployment that was recreated.
+ * permission and no adoption. A deploy writes a value only when it differs from
+ * the value the stack last wrote.
  *
  * **Gotchas**
  *
- * - Every `env` value is written on every `alchemy deploy`. Without `memo`, the
- *   code is pushed on every deploy too, even when nothing changed.
- * - With `env`, `memo` skips nothing: the push waits for the variable writes,
- *   which run on every deploy, so the push runs too.
- * - Removing the backend, or a name from `env`, leaves the deployed functions,
- *   data, and variable values in Convex. With `RemovalPolicy.destroy()` on the
- *   backend, removing a name unsets that variable.
+ * - Without `memo`, the code is pushed on every `alchemy deploy`, even when
+ *   nothing changed.
+ * - An `env` value changed outside the stack stays until the declared value
+ *   changes.
+ * - Removing the backend leaves the deployed functions and data in Convex.
+ *   Removing the backend, or a name from `env`, unsets those variables after
+ *   the push. With `RemovalPolicy.retain()` on the backend, they keep their
+ *   values.
  * - The variable writes and the push are separate operations. The variables may
  *   have changed even when the push fails.
  * - An `env` name that contains `__` or `/` fails with

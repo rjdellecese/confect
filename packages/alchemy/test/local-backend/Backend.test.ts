@@ -298,6 +298,44 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
+      "with memo, skips an unchanged push even when the backend sets env, and pushes again after an env value changes",
+      () =>
+        Effect.gen(function* () {
+          const sandbox = yield* LocalStack.sandbox;
+          const log: Array<string> = [];
+          sandbox.recordVariableWrites(log);
+          const fixture = sandbox.stackFixture({
+            spawn: sandbox.runCommands(log),
+          });
+          const declared = (origin: string) =>
+            Confect.Backend("Notes", {
+              ...sandbox.target,
+              cwd: sandbox.fixturesDirectory,
+              memo: true,
+              env: labelledEnv(sandbox, { ORIGIN: origin }),
+            }).pipe(Effect.asVoid);
+          yield* fixture.deploy(declared("https://example.com"));
+          const unchangedPlan = yield* fixture.plan(
+            declared("https://example.com"),
+          );
+          yield* fixture.deploy(declared("https://example.com"));
+          expect(log).toEqual(["write ORIGIN", "prepare", "deploy"]);
+          expect(unchangedPlan.resources["Notes/Code"]?.action).toBe("noop");
+          yield* fixture.deploy(declared("https://example.org"));
+          expect(log).toEqual([
+            "write ORIGIN",
+            "prepare",
+            "deploy",
+            "write ORIGIN",
+            "prepare",
+            "deploy",
+          ]);
+          yield* sandbox.expectVariables({ ORIGIN: "https://example.org" });
+        }),
+      180_000,
+    );
+
+    it.effect(
       "keeps each backend env name under its own resource across engines that read local state",
       () =>
         Effect.gen(function* () {

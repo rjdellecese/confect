@@ -353,7 +353,7 @@ const MemoizedCodeProps = Schema.Struct({
 });
 
 it.effect(
-  "with memo, skips codegen and the push when nothing changed, pushes after every env write, and adds the env values to the push's memo",
+  "with memo, skips codegen and the push when nothing changed, including the env values, and pushes again after an env value changes",
   () =>
     Effect.gen(function* () {
       const workspace = yield* CodeStack.workspace;
@@ -395,6 +395,13 @@ it.effect(
         declared({
           ISSUER: "https://issuer.example",
           TOKEN: Redacted.make(secret),
+        }),
+      );
+      expect(runs).toEqual(["prepare", "deploy", "prepare", "deploy"]);
+      yield* fixture.deploy(
+        declared({
+          ISSUER: "https://issuer.example",
+          TOKEN: Redacted.make(`${secret}-rotated`),
         }),
       );
       expect(runs).toEqual([

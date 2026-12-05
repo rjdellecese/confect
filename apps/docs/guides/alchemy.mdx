@@ -287,7 +287,7 @@ Declare every input that codegen or the push reads:
 The resource still pushes when:
 
 - A hashed input changes.
-- A prop comes from an output that the same deploy changes, because Alchemy can't hash it when it plans. `Confect.Backend` writes its `env` variables on every deploy and pushes after the writes, so **a backend with `env` pushes on every deploy**.
+- A prop comes from an output that the same deploy changes, because Alchemy can't hash it when it plans. `Confect.Backend` pushes after its `env` writes, so changing an `env` value pushes again; unchanged values are not written, so they don't prevent a skip.
 - You run `alchemy deploy --force`.
 
 The memo can't detect code that someone pushed to the deployment outside the stack. Run `alchemy deploy --force` to push your code again.
