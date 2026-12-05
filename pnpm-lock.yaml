@@ -373,6 +373,9 @@ importers:
         specifier: workspace:*
         version: link:../platform
     devDependencies:
+      '@alchemy.run/test':
+        specifier: 2.0.0-beta.85
+        version: 2.0.0-beta.85(@effect/vitest@4.1.0(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1))(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(alchemy@2.0.0-beta.85(@effect/platform-bun@4.1.0(effect@4.1.0))(@effect/platform-node@4.1.0(effect@4.1.0)(redis@6.2.1))(@types/react@19.3.3)(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
       '@confect/cli':
         specifier: workspace:*
         version: link:../cli
@@ -941,6 +944,26 @@ packages:
       '@types/react':
         optional: true
       react-devtools-core:
+        optional: true
+
+  '@alchemy.run/test@2.0.0-beta.85':
+    resolution: {integrity: sha512-/dwCV4a30g75dgasqLzOnSHKU3qGInmd87C9QZja8rhr7ooZNF8kl60W0JmPhZqotICzdt9R7bI35MsUFxlLGg==}
+    engines: {bun: '>=1.3'}
+    hasBin: true
+    peerDependencies:
+      '@effect/vitest': ^4.1.0
+      '@opentui/core': ^0.6.6
+      alchemy: 2.0.0-beta.85
+      effect: 4.1.0
+      vitest: ^5.0.4
+    peerDependenciesMeta:
+      '@effect/vitest':
+        optional: true
+      '@opentui/core':
+        optional: true
+      alchemy:
+        optional: true
+      vitest:
         optional: true
 
   '@alloc/quick-lru@5.2.0':
@@ -7676,6 +7699,23 @@ snapshots:
   '@alchemy.run/sigil@0.1.0-alpha.1(@types/react@19.3.3)':
     optionalDependencies:
       '@types/react': 19.3.3
+
+  '@alchemy.run/test@2.0.0-beta.85(@effect/vitest@4.1.0(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1))(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(alchemy@2.0.0-beta.85(@effect/platform-bun@4.1.0(effect@4.1.0))(@effect/platform-node@4.1.0(effect@4.1.0)(redis@6.2.1))(@types/react@19.3.3)(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1))(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)':
+    dependencies:
+      '@effect/platform-bun': 4.1.0(effect@4.1.0)
+      effect: 4.1.0
+    optionalDependencies:
+      '@effect/vitest': 4.1.0(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
+      alchemy: 2.0.0-beta.85(@effect/platform-bun@4.1.0(effect@4.1.0))(@effect/platform-node@4.1.0(effect@4.1.0)(redis@6.2.1))(@types/react@19.3.3)(effect@4.1.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
+      vitest: 5.1.1(@types/node@26.6.11)(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))
+    transitivePeerDependencies:
+      - '@vitest/browser'
+      - '@vitest/browser-preview'
+      - '@vitest/coverage-v8'
+      - '@vitest/ui'
+      - bufferutil
+      - utf-8-validate
+      - vite
 
   '@alloc/quick-lru@5.2.0': {}
 
