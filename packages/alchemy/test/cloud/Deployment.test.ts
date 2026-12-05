@@ -5,11 +5,15 @@ import * as DeploymentReference from "@confect/platform/DeploymentReference";
 import * as ProjectId from "@confect/platform/ProjectId";
 import { expect } from "@effect/vitest";
 import * as Provider from "alchemy/Provider";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
+import * as Rename from "alchemy/Rename";
 import { noopSession } from "alchemy/Report";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import { identity } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Network from "../fixtures/Network.js";
+import { renderStackFailure } from "../fixtures/StackFixture.js";
 import * as Cloud from "./Cloud.js";
 import * as OutOfBand from "./OutOfBand.js";
 
@@ -294,6 +298,151 @@ test.provider(
         "getDeployment",
         "listDeployments",
       ]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+/**
+ * Two projects with generated names and a deployment in one of them, all
+ * deleted when removed. When `secondMoved` is true, the second project moves to
+ * a new logical ID, which renames it to the name generated for that ID.
+ */
+const declareProjectsAndDeployment = (options: {
+  readonly deploymentProject: "First" | "Second";
+  readonly secondName?: string;
+  readonly secondMoved?: boolean;
+}) =>
+  Effect.gen(function* () {
+    const first = yield* Convex.Project("First", {}).pipe(
+      RemovalPolicy.destroy(),
+    );
+    const second = yield* Convex.Project(
+      options.secondMoved === true ? "MovedSecond" : "Second",
+      options.secondName === undefined ? {} : { name: options.secondName },
+    ).pipe(
+      options.secondMoved === true ? Rename.renamedFrom("Second") : identity,
+      RemovalPolicy.destroy(),
+    );
+    const deployment = yield* Convex.Deployment("Deployment", {
+      projectId:
+        options.deploymentProject === "First"
+          ? first.projectId
+          : second.projectId,
+      type: "prod",
+      reference: "notes",
+    }).pipe(RemovalPolicy.destroy());
+    return {
+      firstProjectId: first.projectId,
+      secondProjectId: second.projectId,
+      deploymentName: deployment.name,
+    };
+  });
+
+for (const change of ["rename", "move"] as const) {
+  test.provider(
+    `keeps the deployment of a project whose ${change === "rename" ? "rename" : "move to a new logical ID"} Convex refused on every attempt, planning ${change === "rename" ? "no change" : "an update"} for it on the next deploy`,
+    (stack) =>
+      Effect.gen(function* () {
+        const cloudSandbox = yield* sandbox(stack);
+        yield* stack.destroy();
+        const changed =
+          change === "rename"
+            ? declareProjectsAndDeployment({
+                deploymentProject: "Second",
+                secondName: cloudSandbox.projectName("renamed"),
+              })
+            : declareProjectsAndDeployment({
+                deploymentProject: "Second",
+                secondMoved: true,
+              });
+        const created = yield* stack.deploy(
+          declareProjectsAndDeployment({ deploymentProject: "Second" }),
+        );
+        cloudSandbox.network.on(
+          "updateProject",
+          Network.respond(500, "Internal"),
+        );
+        const refusedChange = yield* renderStackFailure(stack.deploy(changed));
+        expect(refusedChange).toContain("InternalServerError");
+        cloudSandbox.network.on("updateProject", undefined);
+        const resumed = yield* stack.plan(changed);
+        expect(Cloud.plannedActions(resumed)).toMatchObject({
+          Deployment: change === "rename" ? "noop" : "update",
+        });
+        const deployed = yield* stack.deploy(changed);
+        expect(deployed).toEqual(created);
+        const deployments =
+          yield* cloudSandbox.managementClient.listDeployments(
+            created.secondProjectId,
+          );
+        expect(Array.map(deployments, (deployment) => deployment.name)).toEqual(
+          [created.deploymentName],
+        );
+        expect([
+          Cloud.countCalls(cloudSandbox.network.calls, "createDeployment"),
+          Cloud.countCalls(cloudSandbox.network.calls, "deleteDeployment"),
+        ]).toEqual([1, 0]);
+        yield* stack.destroy();
+      }).pipe(Effect.scoped),
+  );
+}
+
+test.provider(
+  "fails with DeploymentIdentityChanged when a project ID unresolved at planning names another project, and replaces the deployment on the next deploy",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const created = yield* stack.deploy(
+        declareProjectsAndDeployment({ deploymentProject: "First" }),
+      );
+      cloudSandbox.network.on(
+        "updateProject",
+        Network.respond(500, "Internal"),
+      );
+      const refusedMove = yield* renderStackFailure(
+        stack.deploy(
+          declareProjectsAndDeployment({
+            deploymentProject: "First",
+            secondMoved: true,
+          }),
+        ),
+      );
+      expect(refusedMove).toContain("InternalServerError");
+      cloudSandbox.network.on("updateProject", undefined);
+      const transferred = declareProjectsAndDeployment({
+        deploymentProject: "Second",
+        secondMoved: true,
+      });
+      const unresolved = yield* stack.plan(transferred);
+      expect(Cloud.plannedActions(unresolved)).toMatchObject({
+        Deployment: "update",
+      });
+      const identityChanged = yield* renderStackFailure(
+        stack.deploy(transferred),
+      );
+      expect(identityChanged).toContain("DeploymentIdentityChanged");
+      const keptDeployment = yield* cloudSandbox.managementClient.getDeployment(
+        created.deploymentName,
+      );
+      expect(keptDeployment.projectId).toBe(created.firstProjectId);
+      const resolved = yield* stack.plan(transferred);
+      expect(Cloud.plannedActions(resolved)).toMatchObject({
+        Deployment: "replace",
+      });
+      const replaced = yield* stack.deploy(transferred);
+      expect(replaced.deploymentName).not.toBe(created.deploymentName);
+      const secondProjectDeployments =
+        yield* cloudSandbox.managementClient.listDeployments(
+          created.secondProjectId,
+        );
+      expect(
+        Array.map(secondProjectDeployments, (deployment) => deployment.name),
+      ).toEqual([replaced.deploymentName]);
+      expect([
+        Cloud.countCalls(cloudSandbox.network.calls, "createDeployment"),
+        Cloud.countCalls(cloudSandbox.network.calls, "deleteDeployment"),
+      ]).toEqual([2, 1]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
 );

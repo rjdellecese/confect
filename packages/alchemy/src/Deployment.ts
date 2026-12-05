@@ -38,7 +38,10 @@ type ConvexDeployment = ManagementApi.PlatformDeploymentResponse;
  *
  * Changing `projectId`, `type`, or `region` replaces the deployment: the stack
  * creates a new, empty deployment, and the previous one and its data follow the
- * removal policy.
+ * removal policy. When one of them is not known until the deploy runs, for
+ * example because the `Convex.Project` is replaced in the same deploy, the
+ * stack plans an update. If the value then differs, the deploy fails with
+ * `DeploymentIdentityChanged`, and the next deploy replaces the deployment.
  *
  * @category Models
  */
@@ -413,7 +416,9 @@ export const lookupDeployment = (
 /**
  * Plans the change from a deployment's saved state to its declaration. A
  * deployment never changes its project, type, or region, so a change to one of
- * them, or one still unresolved, replaces it.
+ * them replaces it. One that is still unresolved, such as the ID of a project
+ * whose last update failed, plans an update instead, and reconcile fails with
+ * `DeploymentIdentityChanged` if the resolved value differs.
  */
 const planDeploymentChange = (
   requestedDeployment: PropsInput<DeploymentProps> | undefined,
@@ -428,7 +433,7 @@ const planDeploymentChange = (
     !isResolved(requestedDeployment.type) ||
     !isResolved(requestedDeployment.region)
   ) {
-    return { action: "replace" } as const;
+    return { action: "update" } as const;
   }
   if (
     requestedDeployment.projectId === savedDeploymentAttributes.projectId &&

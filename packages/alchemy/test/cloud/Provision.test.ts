@@ -159,7 +159,7 @@ test.provider(
 );
 
 test.provider(
-  "refuses an ambiguous project, and plans a replacement for a changed team, project, type, or region without calling Convex",
+  "refuses an ambiguous project, and plans without calling Convex a replacement for a changed team, project, type, or region, updating a deployment whose project ID is not known yet",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -223,7 +223,7 @@ test.provider(
         { concurrency: 1 },
       );
       expect(plans).toEqual([
-        { Project: "replace", Deployment: "replace", Key: "replace" },
+        { Project: "replace", Deployment: "update", Key: "update" },
         { Project: "noop", Deployment: "replace", Key: "replace" },
         { Project: "noop", Deployment: "replace", Key: "replace" },
         { Project: "noop", Deployment: "replace", Key: "replace" },

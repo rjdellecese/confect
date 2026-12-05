@@ -68,7 +68,7 @@ const savedDeployment = {
 } satisfies Deployment.DeploymentAttributes;
 
 it.effect(
-  "replaces a deployment whose project, type, or region changes or is unresolved, deleting first only to reuse a reference in the same project",
+  "replaces a deployment whose project, type, or region changes, deleting first only to reuse a reference in the same project, and updates it while one is unresolved",
   () =>
     Effect.gen(function* () {
       const provider = yield* OfflineProvider.build(
@@ -120,7 +120,7 @@ it.effect(
         { action: "replace", deleteFirst: false },
         { action: "replace", deleteFirst: true },
         { action: "replace", deleteFirst: true },
-        { action: "replace" },
+        { action: "update" },
       ]);
     }).pipe(Effect.provide(stackContext)),
 );
