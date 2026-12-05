@@ -15,6 +15,7 @@
     "@effect/vitest": "4.1.0",
     "@types/node": "26.6.11",
     "alchemy": "2.0.0-beta.85",
+    "confect-local-backend": "workspace:*",
     "convex": "1.51.0",
     "effect": "4.1.0",
     "tsdown": "0.23.7",
@@ -79,6 +80,7 @@
     "dev": "tsdown --watch --no-clean --config-loader unrun",
     "test": "vitest run",
     "test:cloud": "vitest run --config vitest.cloud.config.ts",
+    "test:local-backend": "vitest run --config vitest.local-backend.config.ts",
     "typecheck": "tsrs -b tsconfig.src.json",
     "typecheck:inexact": "tsrs --noEmit --project tsconfig.json --exactOptionalPropertyTypes false"
   },
