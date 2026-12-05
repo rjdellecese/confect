@@ -9,7 +9,7 @@ import * as Predicate from "effect/Predicate";
 const InvalidCursorTypeId = "~@confect/core/PaginationError/InvalidCursor";
 
 /**
- * A pagination failure that Foldkit reports when Convex rejects a cursor for
+ * A pagination failure that a client reports when Convex rejects a cursor for
  * the current query. Match on `_tag: "InvalidCursor"` and restart pagination
  * rather than retrying the rejected cursor. The `cause` field retains the
  * original failure or error data.

@@ -17,8 +17,7 @@
  *
  * This module is framework-free (it imports only `effect/*` and a type from
  * `convex/server`); it lives here for now because the React hook is its only
- * consumer—a second client (e.g. `@confect/foldkit`) should prompt a move down
- * to `@confect/js`.
+ * consumer—a second client should prompt a move down to `@confect/js`.
  *
  * @module
  *

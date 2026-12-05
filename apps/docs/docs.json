@@ -95,8 +95,7 @@
                 "icon": "js",
                 "group": "JS",
                 "pages": ["clients/js/http", "clients/js/websocket"]
-              },
-              "clients/foldkit"
+              }
             ]
           },
           {
@@ -128,17 +127,6 @@
                   "api/reference/core/Spec",
                   "api/reference/core/SystemFields",
                   "api/reference/core/Table"
-                ]
-              },
-              {
-                "group": "@confect/foldkit",
-                "pages": [
-                  "api/reference/foldkit/index",
-                  "api/reference/foldkit/Client",
-                  "api/reference/foldkit/Command",
-                  "api/reference/foldkit/PaginatedQuery",
-                  "api/reference/foldkit/QueryResult",
-                  "api/reference/foldkit/Subscription"
                 ]
               },
               {
@@ -372,10 +360,6 @@
       "destination": "/clients/js/websocket"
     },
     {
-      "source": "/v9/clients/foldkit",
-      "destination": "/clients/foldkit"
-    },
-    {
       "source": "/v9/guides/testing",
       "destination": "/guides/testing"
     },
@@ -510,10 +494,6 @@
     {
       "source": "/v10/clients/js/websocket",
       "destination": "/clients/js/websocket"
-    },
-    {
-      "source": "/v10/clients/foldkit",
-      "destination": "/clients/foldkit"
     },
     {
       "source": "/v10/guides/testing",
