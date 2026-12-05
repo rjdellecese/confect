@@ -4,10 +4,14 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { InvalidTarget } from "../Errors.js";
-import { normalizeConvexCloudUrl, readUsableDeployKey } from "./Target.js";
+import {
+  normalizeConvexCloudUrl,
+  normalizeSelfHostedUrl,
+  readTargetCredential,
+} from "./Target.js";
+import type { AuthorizedTarget } from "./Target.js";
 
 const accessTokenConfig = Config.schema(
   Schema.Redacted(Schema.String.check(Schema.isPattern(/^\S+$/u))),
@@ -21,9 +25,10 @@ const accessTokenConfig = Config.schema(
  *   management operations need an access token. A missing, blank, or
  *   whitespace-containing token fails as a `ConfigError` that names the key and
  *   not the value.
- * - `makeDeploymentClient` checks that `deploymentUrl` is a Convex cloud origin
- *   and that the deploy key is usable, failing with `InvalidTarget` before
- *   anything is sent.
+ * - `makeDeploymentClient` checks again that a cloud target's URL is a Convex
+ *   cloud origin, or that a self-hosted target's URL is usable, and that the
+ *   credential is still usable, failing with `InvalidTarget` before anything is
+ *   sent.
  */
 interface Platform {
   readonly makeManagementClient: Effect.Effect<
@@ -31,8 +36,7 @@ interface Platform {
     Config.ConfigError
   >;
   readonly makeDeploymentClient: (
-    deploymentUrl: string,
-    deployKey: Redacted.Redacted<string>,
+    authorizedTarget: AuthorizedTarget,
   ) => Effect.Effect<DeploymentClient.Service, InvalidTarget>;
 }
 
@@ -56,18 +60,18 @@ export const make = Effect.gen(function* () {
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
   });
-  const makeDeploymentClient = (
-    convexCloudUrl: string,
-    deployKey: Redacted.Redacted<string>,
-  ) =>
+  const makeDeploymentClient = (authorizedTarget: AuthorizedTarget) =>
     Effect.gen(function* () {
-      const convexCloudOrigin = yield* Effect.fromResult(
-        normalizeConvexCloudUrl(convexCloudUrl),
+      const deploymentUrl = yield* Effect.fromResult(
+        authorizedTarget.kind === "cloud"
+          ? normalizeConvexCloudUrl(authorizedTarget.url)
+          : normalizeSelfHostedUrl(authorizedTarget.url),
       );
-      yield* deployKey.pipe(readUsableDeployKey, Effect.fromResult);
-      return yield* DeploymentClient.make(convexCloudOrigin, deployKey).pipe(
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-      );
+      yield* Effect.fromResult(readTargetCredential(authorizedTarget));
+      return yield* DeploymentClient.make(
+        deploymentUrl,
+        authorizedTarget.credential,
+      ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
     });
   return { makeManagementClient, makeDeploymentClient } satisfies Platform;
 });

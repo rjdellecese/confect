@@ -5,21 +5,65 @@ import * as String from "effect/String";
 import { InvalidTarget } from "../Errors.js";
 
 /**
- * The deployment a deployment-scoped resource acts on: its name and its Convex
- * cloud URL, which must name the same deployment.
+ * A Convex cloud deployment, by its name and Convex cloud URL, with a deploy
+ * key for it. Without a name, the URL alone selects the deployment.
  */
-interface AuthorizedDeployment {
-  readonly name: string;
-  readonly url: string;
+interface CloudTarget {
+  readonly deployment: {
+    readonly name?: string | undefined;
+    readonly url: string;
+  };
+  readonly deployKey: Redacted.Redacted<string>;
+  readonly selfHostedUrl?: undefined;
+  readonly adminKey?: undefined;
 }
 
 /**
- * Which deploy keys a resource accepts.
+ * A self-hosted Convex backend, by its URL, with its admin key.
+ */
+interface SelfHostedTarget {
+  readonly selfHostedUrl: string;
+  readonly adminKey: Redacted.Redacted<string>;
+  readonly deployment?: undefined;
+  readonly deployKey?: undefined;
+}
+
+/**
+ * The backend a deployment-scoped resource acts on, as its props give it.
  *
- * - `"scoped"`: only a key that names the target deployment, because `convex
- *   deploy` selects its target from the key.
- * - `"opaque"`: also a credential without a recognizable deployment prefix. The
- *   deployment API then decides whether it grants access.
+ * @internal
+ */
+export type DeploymentTarget = CloudTarget | SelfHostedTarget;
+
+/**
+ * A target whose URL and credential passed the checks for its resource. A cloud
+ * target's URL is the deployment's normalized Convex cloud origin, and a
+ * self-hosted target has no deployment name.
+ *
+ * @internal
+ */
+export type AuthorizedTarget =
+  | {
+      readonly kind: "cloud";
+      readonly name: string;
+      readonly url: string;
+      readonly credential: Redacted.Redacted<string>;
+    }
+  | {
+      readonly kind: "selfHosted";
+      readonly url: string;
+      readonly credential: Redacted.Redacted<string>;
+    };
+
+/**
+ * How a resource uses its credential.
+ *
+ * - `"scoped"`: `convex deploy` reads it from an env file. A deploy key must name
+ *   the target deployment, because the CLI selects its target from the key, and
+ *   any credential must survive the env file unchanged.
+ * - `"opaque"`: it only authorizes deployment API requests, so a deploy key may
+ *   also lack a recognizable deployment prefix. The deployment API then decides
+ *   whether it grants access.
  */
 type DeployKeyScope = "scoped" | "opaque";
 
@@ -29,6 +73,7 @@ const convexCloudUrlRegExp = new RegExp(
   `^https://(${hostnameLabelPattern})(?:\\.[a-z]{2}(?:-[a-z]+)+-[0-9]+)?\\.convex\\.cloud/?$`,
   "u",
 );
+const envFileUnsafeCharacterRegExp = /[\s#'"`\\\0]/u;
 
 /**
  * Returns whether `name` can be a deployment name.
@@ -37,6 +82,16 @@ const convexCloudUrlRegExp = new RegExp(
  */
 export const isDeploymentName = (deploymentName: string) =>
   hostnameLabelRegExp.test(deploymentName);
+
+/**
+ * Returns whether `deploymentTarget` names a self-hosted backend.
+ *
+ * @internal
+ */
+export const isSelfHostedTarget = (
+  deploymentTarget: DeploymentTarget,
+): deploymentTarget is SelfHostedTarget =>
+  deploymentTarget.selfHostedUrl !== undefined;
 
 /**
  * Normalizes a Convex cloud URL to its origin, checking that it names
@@ -62,23 +117,68 @@ export const normalizeConvexCloudUrl = (
 };
 
 /**
+ * Normalizes a self-hosted backend's URL by the rules of `@confect/platform`'s
+ * `DeploymentClient.make`: an `http` or `https` URL without credentials, query,
+ * or fragment, without trailing slashes.
+ *
+ * @internal
+ */
+export const normalizeSelfHostedUrl = (selfHostedUrl: string) =>
+  Result.try({
+    try: () => new URL(selfHostedUrl),
+    catch: () => InvalidTarget.make({ field: "selfHostedUrl" }),
+  }).pipe(
+    Result.filterOrFail(
+      (parsedUrl) =>
+        /^https?:\/\//iu.test(selfHostedUrl) &&
+        parsedUrl.username === "" &&
+        parsedUrl.password === "" &&
+        parsedUrl.search === "" &&
+        parsedUrl.hash === "",
+      () => InvalidTarget.make({ field: "selfHostedUrl" }),
+    ),
+    Result.map(
+      (parsedUrl) =>
+        parsedUrl.origin + String.replace(/\/+$/u, "")(parsedUrl.pathname),
+    ),
+  );
+
+const readUsableCredential = (
+  credential: Redacted.Redacted<string>,
+  field: "deployKey" | "adminKey",
+) =>
+  Result.try({
+    try: () => Redacted.value(credential),
+    catch: () => InvalidTarget.make({ field }),
+  }).pipe(
+    Result.filterOrFail(
+      (credentialValue) =>
+        typeof credentialValue === "string" &&
+        credentialValue.length > 0 &&
+        !/[\s\0]/u.test(credentialValue),
+      () => InvalidTarget.make({ field }),
+    ),
+  );
+
+/**
  * Reads a deploy key, failing when it is empty, unreadable, or contains
  * whitespace.
  *
  * @internal
  */
 export const readUsableDeployKey = (deployKey: Redacted.Redacted<string>) =>
-  Result.try({
-    try: () => Redacted.value(deployKey),
-    catch: () => InvalidTarget.make({ field: "deployKey" }),
-  }).pipe(
-    Result.filterOrFail(
-      (deployKeyValue) =>
-        typeof deployKeyValue === "string" &&
-        deployKeyValue.length > 0 &&
-        !/[\s\0]/u.test(deployKeyValue),
-      () => InvalidTarget.make({ field: "deployKey" }),
-    ),
+  readUsableCredential(deployKey, "deployKey");
+
+/**
+ * Reads a target's credential, failing as its own field when it is empty,
+ * unreadable, or contains whitespace.
+ *
+ * @internal
+ */
+export const readTargetCredential = (authorizedTarget: AuthorizedTarget) =>
+  readUsableCredential(
+    authorizedTarget.credential,
+    authorizedTarget.kind === "cloud" ? "deployKey" : "adminKey",
   );
 
 const verifyDeployKeyTarget = (
@@ -113,39 +213,68 @@ const verifyDeployKeyTarget = (
         secretMaterial !== undefined &&
         secretMaterial.length > 0 &&
         (deployKeyScope === "opaque" ||
-          (extraSegments.length === 0 && !/[\s#'"`\\\0]/u.test(secretMaterial)))
+          (extraSegments.length === 0 &&
+            !envFileUnsafeCharacterRegExp.test(secretMaterial)))
         ? Result.succeed(deployKey)
         : Result.fail(InvalidTarget.make({ field: "deployKey" }));
     }),
   );
 
+const verifyAdminKey = (
+  adminKey: Redacted.Redacted<string>,
+  deployKeyScope: DeployKeyScope,
+) =>
+  readUsableCredential(adminKey, "adminKey").pipe(
+    Result.filterOrFail(
+      (adminKeyValue) =>
+        deployKeyScope === "opaque" ||
+        !envFileUnsafeCharacterRegExp.test(adminKeyValue),
+      () => InvalidTarget.make({ field: "adminKey" }),
+    ),
+  );
+
 /**
- * Checks that `deployment` names one Convex cloud deployment and that
- * `deployKey` may act on it, returning the deployment's name and normalized
- * URL. Without a name, the URL alone selects the deployment.
+ * Checks that `deploymentTarget` names one Convex cloud deployment and that its
+ * deploy key may act on it, or that it names a self-hosted backend by a usable
+ * URL with a usable admin key. Returns the target with its normalized URL and,
+ * for a cloud deployment, its name.
  *
  * @internal
  */
 export const authorizeDeploymentTarget = (
-  deploymentTarget: {
-    readonly name?: string | undefined;
-    readonly url: string;
-  },
-  deployKey: Redacted.Redacted<string>,
+  deploymentTarget: DeploymentTarget,
   deployKeyScope: DeployKeyScope,
-) =>
-  Result.gen(function* () {
-    const convexCloudUrl = yield* normalizeConvexCloudUrl(
-      deploymentTarget.url,
-      deploymentTarget.name,
-    );
-    const deploymentName = String.split(
-      new URL(convexCloudUrl).hostname,
-      ".",
-    )[0];
-    yield* verifyDeployKeyTarget(deployKey, deploymentName, deployKeyScope);
-    return {
-      name: deploymentName,
-      url: convexCloudUrl,
-    } satisfies AuthorizedDeployment;
-  });
+): Result.Result<AuthorizedTarget, InvalidTarget> =>
+  isSelfHostedTarget(deploymentTarget)
+    ? Result.gen(function* () {
+        const selfHostedUrl = yield* normalizeSelfHostedUrl(
+          deploymentTarget.selfHostedUrl,
+        );
+        yield* verifyAdminKey(deploymentTarget.adminKey, deployKeyScope);
+        return {
+          kind: "selfHosted",
+          url: selfHostedUrl,
+          credential: deploymentTarget.adminKey,
+        } as const;
+      })
+    : Result.gen(function* () {
+        const convexCloudUrl = yield* normalizeConvexCloudUrl(
+          deploymentTarget.deployment.url,
+          deploymentTarget.deployment.name,
+        );
+        const deploymentName = String.split(
+          new URL(convexCloudUrl).hostname,
+          ".",
+        )[0];
+        yield* verifyDeployKeyTarget(
+          deploymentTarget.deployKey,
+          deploymentName,
+          deployKeyScope,
+        );
+        return {
+          kind: "cloud",
+          name: deploymentName,
+          url: convexCloudUrl,
+          credential: deploymentTarget.deployKey,
+        } as const;
+      });

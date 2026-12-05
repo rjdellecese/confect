@@ -4,29 +4,58 @@ import type { ProviderServiceInput } from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
+import * as Semaphore from "effect/Semaphore";
 import type { Providers } from "./Providers.js";
 import * as Platform from "./internal/Platform.js";
-import { authorizeDeploymentTarget } from "./internal/Target.js";
+import {
+  authorizeDeploymentTarget,
+  isSelfHostedTarget,
+} from "./internal/Target.js";
 
 /**
- * Desired state of a `Convex.EnvironmentVariable`.
+ * Desired state of a `Convex.EnvironmentVariable`: the variable, and either a
+ * Convex cloud `deployment` with its `deployKey` or a self-hosted backend's
+ * `selfHostedUrl` with its `adminKey`.
  *
  * @category Models
  */
-export interface EnvironmentVariableProps {
-  /**
-   * The target deployment's name and Convex cloud URL. Pass a
-   * `Convex.Deployment` or an object with both fields.
-   *
-   * @category Models
-   */
-  readonly deployment: { readonly name: string; readonly url: string };
-  /**
-   * A deploy key that permits `deployment:env:write`.
-   *
-   * @category Models
-   */
-  readonly deployKey: Redacted.Redacted<string>;
+export type EnvironmentVariableProps = (
+  | {
+      /**
+       * The target deployment's name and Convex cloud URL. Pass a
+       * `Convex.Deployment` or an object with both fields.
+       *
+       * @category Models
+       */
+      readonly deployment: { readonly name: string; readonly url: string };
+      /**
+       * A deploy key that permits `deployment:env:write`.
+       *
+       * @category Models
+       */
+      readonly deployKey: Redacted.Redacted<string>;
+      readonly selfHostedUrl?: never;
+      readonly adminKey?: never;
+    }
+  | {
+      /**
+       * The URL of a self-hosted Convex backend, the value that Convex's CLI
+       * reads from `CONVEX_SELF_HOSTED_URL`.
+       *
+       * @category Models
+       */
+      readonly selfHostedUrl: string;
+      /**
+       * The self-hosted backend's admin key, the value that Convex's CLI reads
+       * from `CONVEX_SELF_HOSTED_ADMIN_KEY`.
+       *
+       * @category Models
+       */
+      readonly adminKey: Redacted.Redacted<string>;
+      readonly deployment?: never;
+      readonly deployKey?: never;
+    }
+) & {
   /**
    * The variable's name. Changing it replaces the resource.
    *
@@ -40,7 +69,7 @@ export interface EnvironmentVariableProps {
    * @category Models
    */
   readonly value: string | Redacted.Redacted<string>;
-}
+};
 
 /**
  * Observed state of a `Convex.EnvironmentVariable`.
@@ -55,8 +84,8 @@ export interface EnvironmentVariableAttributes {
    */
   readonly name: string;
   /**
-   * The deployment's Convex cloud URL. Pass it to a resource that must wait for
-   * the write.
+   * The deployment's Convex cloud URL, or the self-hosted backend's URL without
+   * trailing slashes. Pass it to a resource that must wait for the write.
    *
    * @category Models
    */
@@ -95,9 +124,10 @@ export type EnvironmentVariable = Resource<
  * value in Convex by default; with `RemovalPolicy.destroy()` it unsets the
  * variable.
  *
- * Changing `name` or `deployment` replaces the resource: the stack writes the
- * value under the new name or to the new deployment, and the previous variable
- * follows the removal policy.
+ * Changing `name`, the deployment's name, or between a Convex cloud deployment
+ * and a self-hosted backend replaces the resource: the stack writes the value
+ * under the new name or to the new target, and the previous variable follows
+ * the removal policy.
  *
  * **Gotchas**
  *
@@ -105,6 +135,9 @@ export type EnvironmentVariable = Resource<
  *   deploy creates, can't be compared when the stack plans. The stack then
  *   writes the value to it without replacing the resource, so the previous
  *   deployment keeps its value under either removal policy.
+ * - Changing `selfHostedUrl` writes the value to the new URL without replacing
+ *   the resource, because two URLs can reach the same backend. A different
+ *   backend at the previous URL keeps its value under either removal policy.
  * - `alchemy drift` skips the resource because it cannot read a write-only value.
  * - Don't let another resource or stack manage the same name. Convex offers no
  *   conditional environment write.
@@ -119,6 +152,15 @@ export const EnvironmentVariable = Resource<EnvironmentVariable>(
 const updateAction = { action: "update" } as const;
 const replaceAction = { action: "replace" } as const;
 
+const isSameBackend = (
+  oldVariableProps: EnvironmentVariableProps,
+  newVariableProps: EnvironmentVariableProps,
+) =>
+  isSelfHostedTarget(oldVariableProps) || isSelfHostedTarget(newVariableProps)
+    ? isSelfHostedTarget(oldVariableProps) &&
+      isSelfHostedTarget(newVariableProps)
+    : oldVariableProps.deployment.name === newVariableProps.deployment.name;
+
 /**
  * Effect that builds the Alchemy provider for `Convex.EnvironmentVariable`,
  * which calls the Convex deployment API through the `HttpClient` in context.
@@ -129,27 +171,20 @@ const replaceAction = { action: "replace" } as const;
  */
 export const provider = Effect.gen(function* () {
   const { makeDeploymentClient } = yield* Platform.make;
+  const writePermit = yield* Semaphore.make(1);
   const writeVariable = (
     variableProps: EnvironmentVariableProps,
     value: string | Redacted.Redacted<string> | null,
   ) =>
-    Effect.fromResult(
-      authorizeDeploymentTarget(
-        variableProps.deployment,
-        variableProps.deployKey,
-        "opaque",
-      ),
-    ).pipe(
-      Effect.tap((deploymentTarget) =>
-        makeDeploymentClient(
-          deploymentTarget.url,
-          variableProps.deployKey,
-        ).pipe(
+    Effect.fromResult(authorizeDeploymentTarget(variableProps, "opaque")).pipe(
+      Effect.tap((authorizedTarget) =>
+        makeDeploymentClient(authorizedTarget).pipe(
           Effect.flatMap((deploymentClient) =>
             deploymentClient.updateEnvironmentVariables({
               [variableProps.name]: value,
             }),
           ),
+          Semaphore.withPermits(writePermit, 1),
         ),
       ),
     );
@@ -163,24 +198,20 @@ export const provider = Effect.gen(function* () {
         return updateAction;
       }
       yield* Effect.fromResult(
-        authorizeDeploymentTarget(
-          newVariableProps.deployment,
-          newVariableProps.deployKey,
-          "opaque",
-        ),
+        authorizeDeploymentTarget(newVariableProps, "opaque"),
       );
       return oldVariableProps !== undefined &&
         (newVariableProps.name !== oldVariableProps.name ||
-          newVariableProps.deployment.name !== oldVariableProps.deployment.name)
+          !isSameBackend(oldVariableProps, newVariableProps))
         ? replaceAction
         : updateAction;
     }),
     reconcile: Effect.fn(function* ({ news: newVariableProps }) {
-      const deploymentTarget = yield* writeVariable(
+      const authorizedTarget = yield* writeVariable(
         newVariableProps,
         newVariableProps.value,
       );
-      return { name: newVariableProps.name, url: deploymentTarget.url };
+      return { name: newVariableProps.name, url: authorizedTarget.url };
     }),
     delete: Effect.fn(function* ({ olds: oldVariableProps }) {
       yield* writeVariable(oldVariableProps, null).pipe(
