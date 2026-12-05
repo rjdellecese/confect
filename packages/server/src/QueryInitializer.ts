@@ -2,6 +2,7 @@ import type {
   OrderedQuery as ConvexOrderedQuery,
   QueryInitializer as ConvexQueryInitializer,
   DocumentByInfo,
+  FieldTypeFromFieldPath,
   GenericDocument,
   GenericTableIndexes,
   Indexes,
@@ -34,10 +35,57 @@ import * as Document from "./Document";
 import * as OrderedQuery from "./OrderedQuery";
 import * as QueryStream from "./QueryStream";
 import type * as QueryStreamKeyLabels from "./QueryStreamKeyLabels";
+import * as QueryStreamKeyLayout from "./QueryStreamKeyLayout";
 import * as QueryStreamIndexRange from "./QueryStreamIndexRange";
 import type { QueryStreamOrderDirection as OrderDirection } from "./QueryStreamOrderDirection";
 import type * as Table from "./Table";
 import type { FullIndexScan } from "./internal/FullIndexScan";
+
+// Every nonempty run of an index's fields that starts at its first field.
+type LeadingFieldPaths<
+  FieldPaths extends ReadonlyArray<string>,
+  Leading extends ReadonlyArray<string> = [],
+> = FieldPaths extends readonly [
+  infer Head extends string,
+  ...infer Tail extends ReadonlyArray<string>,
+]
+  ? readonly [...Leading, Head] | LeadingFieldPaths<Tail, [...Leading, Head]>
+  : never;
+
+// The index fields left to order a stream once the leading ones are pinned.
+type RemainingFieldPaths<
+  FieldPaths extends ReadonlyArray<string>,
+  Pinned extends ReadonlyArray<string>,
+> = Pinned extends readonly [
+  string,
+  ...infer PinnedTail extends ReadonlyArray<string>,
+]
+  ? FieldPaths extends readonly [
+      string,
+      ...infer Tail extends ReadonlyArray<string>,
+    ]
+    ? RemainingFieldPaths<Tail, PinnedTail>
+    : []
+  : FieldPaths;
+
+type RemainingKeyLabels<
+  FieldPaths extends ReadonlyArray<string>,
+  Pinned extends ReadonlyArray<string>,
+> =
+  RemainingFieldPaths<FieldPaths, Pinned> extends infer Remaining extends
+    ReadonlyArray<string>
+    ? QueryStreamKeyLabels.QueryStreamKeyLabels<Remaining>
+    : never;
+
+type KeyValues<
+  ConvexDoc extends GenericDocument,
+  FieldPaths extends ReadonlyArray<string>,
+> = {
+  readonly [Position in keyof FieldPaths]: FieldTypeFromFieldPath<
+    ConvexDoc,
+    FieldPaths[Position] & string
+  >;
+};
 
 /**
  * Lookup and query builders for the table selected by `reader.table(handle)`.
@@ -258,6 +306,63 @@ export interface QueryInitializer<
       never
     >;
   } & FullIndexScan<TableInfoWithName<DataModel_, TableName>, Doc>["stream"];
+  /**
+   * Creates a {@link QueryStream.Keyed} stream over a standard index, leaving
+   * its leading fields open. Supplying a key pins those fields, so the keyed
+   * stream stands for one query stream per key. Constructing it does not read
+   * documents.
+   *
+   * **When to use**
+   *
+   * Use to join another stream's documents to this table with
+   * `QueryStream.intersect`, or to read the documents at a dynamic list of keys
+   * with `QueryStream.mergeAt`.
+   *
+   * **Details**
+   *
+   * Name the open fields in index order, starting from the index's first field.
+   * A key is the tuple of their stored values, not decoded values. The type
+   * tracks the ordering labels that remain once those fields are pinned.
+   *
+   * @category Reading
+   *
+   * @param indexName - Standard index name, not a full-text search index.
+   * @param fieldPaths - The index's leading field paths that a key supplies.
+   *
+   * @returns A keyed stream of decoded documents whose streams can fail with
+   *   `DocumentDecodeError` and have no additional service requirements.
+   *
+   * @throws InvalidKeyFieldPathsError if the field paths are not the index's
+   *   leading fields.
+   *
+   * @experimental
+   *
+   * @see {@link QueryInitializer.stream} for a single index range.
+   */
+  readonly keyed: <
+    IndexName extends keyof Indexes<
+      ConvexTableInfoWithName<DataModel_, TableName>
+    > &
+      string,
+    const FieldPaths extends LeadingFieldPaths<
+      NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>
+    >,
+  >(
+    indexName: IndexName,
+    fieldPaths: FieldPaths,
+  ) => QueryStream.Keyed<
+    KeyValues<
+      TableInfoWithName<DataModel_, TableName>["convexDocument"],
+      FieldPaths
+    >,
+    Doc,
+    RemainingKeyLabels<
+      NamedIndex<ConvexTableInfoWithName<DataModel_, TableName>, IndexName>,
+      FieldPaths
+    >,
+    Document.DocumentDecodeError,
+    never
+  >;
 }
 
 /**
@@ -405,6 +510,31 @@ export const make = <
     return OrderedQuery.make(orderedQuery, table);
   };
 
+  // The type-level field tuple appends the `_creationTime` tiebreaker, but
+  // the runtime `table.indexes` record stores only the declared fields—append it here.
+  const streamFieldPaths = (indexName: string): ReadonlyArray<string> =>
+    indexName === "by_id"
+      ? ["_id"]
+      : indexName === "by_creation_time"
+        ? ["_creationTime"]
+        : pipe(
+            Option.fromUndefinedOr(
+              (table.indexes as ReadonlyRecord<string, ReadonlyArray<string>>)[
+                indexName
+              ],
+            ),
+            // An unknown index name is a defect, not an empty field list:
+            // silently empty fields would make key extraction and range
+            // splitting target the wrong fields.
+            Option.getOrThrowWith(
+              () =>
+                new Error(
+                  `QueryInitializer.stream: table "${tableName}" has no index named "${indexName}"`,
+                ),
+            ),
+            Array.append("_creationTime"),
+          );
+
   const stream: QueryInitializerFunction<"stream"> = ((
     indexName: string,
     indexRangeOrOrder?:
@@ -426,40 +556,52 @@ export const make = <
       ? indexRangeOrOrder(QueryStreamIndexRange.builder())
       : QueryStreamIndexRange.builder();
 
-    // The type-level field tuple appends the `_creationTime` tiebreaker, but
-    // the runtime `table.indexes` record stores only the declared fields—append it here.
-    const indexFieldPaths: ReadonlyArray<string> =
-      indexName === "by_id"
-        ? ["_id"]
-        : indexName === "by_creation_time"
-          ? ["_creationTime"]
-          : pipe(
-              Option.fromUndefinedOr(
-                (
-                  table.indexes as ReadonlyRecord<string, ReadonlyArray<string>>
-                )[indexName],
-              ),
-              // An unknown index name is a defect, not an empty field list:
-              // silently empty fields would make key extraction and range
-              // splitting target the wrong fields.
-              Option.getOrThrowWith(
-                () =>
-                  new Error(
-                    `QueryInitializer.stream: table "${tableName}" has no index named "${indexName}"`,
-                  ),
-              ),
-              Array.append("_creationTime"),
-            );
-
     return QueryStream.fromReflection({
       reader: convexDatabaseReader,
       table,
       indexName,
-      indexFieldPaths,
+      indexFieldPaths: streamFieldPaths(indexName),
       indexRange,
       orderDirection,
     });
   }) as QueryInitializerFunction<"stream">;
+
+  // oxlint-disable-next-line quality/no-chained-type-assertions -- The runtime key is an untyped tuple. The public signature ties its width, value types, and remaining labels to the named field paths.
+  const keyed: QueryInitializerFunction<"keyed"> = ((
+    indexName: string,
+    fieldPaths: ReadonlyArray<string>,
+  ) => {
+    const indexFieldPaths = streamFieldPaths(indexName);
+    if (
+      fieldPaths.length > indexFieldPaths.length ||
+      !Array.every(
+        fieldPaths,
+        (fieldPath, position) => fieldPath === indexFieldPaths[position],
+      )
+    ) {
+      throw QueryStream.InvalidKeyFieldPathsError.make({
+        indexName,
+        indexFieldPaths,
+        fieldPaths,
+      });
+    }
+    return new QueryStream.Keyed(
+      Result.getOrThrowWith(
+        QueryStreamKeyLayout.fromIndex(indexFieldPaths, fieldPaths.length),
+        identity,
+      ),
+      fieldPaths.length,
+      (key, orderDirection) =>
+        QueryStream.fromReflection({
+          reader: convexDatabaseReader,
+          table,
+          indexName,
+          indexFieldPaths,
+          indexRange: QueryStreamIndexRange.equalTo(fieldPaths, key),
+          orderDirection,
+        }),
+    );
+  }) as unknown as QueryInitializerFunction<"keyed">;
 
   const search: QueryInitializerFunction<"search"> = (
     indexName,
@@ -477,6 +619,7 @@ export const make = <
     index,
     search,
     stream,
+    keyed,
   };
 };
 
