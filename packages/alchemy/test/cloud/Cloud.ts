@@ -2,7 +2,6 @@ import * as ManagementClient from "@confect/platform/ManagementClient";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as TeamId from "@confect/platform/TeamId";
 import * as Config from "effect/Config";
-import * as ConfigProvider from "effect/ConfigProvider";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -15,6 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import { inject } from "vitest";
+import { Credentials } from "../../src/internal/Credentials.js";
 import * as Network from "../fixtures/Network.js";
 import { stackFixture } from "../fixtures/StackFixture.js";
 
@@ -140,11 +140,11 @@ export const sandbox = Effect.gen(function* () {
     network,
     /**
      * The services a provider needs when a test calls its lifecycle methods
-     * directly: `network` and the suite's access token.
+     * directly: `network` and credentials holding the suite's access token.
      */
     layer: Layer.mergeAll(
       stackHttpClient,
-      ConfigProvider.layer(ConfigProvider.fromUnknown(accessTokenConfig)),
+      Layer.succeed(Credentials, Effect.succeed({ accessToken })),
     ),
     /**
      * A management client for changes and checks outside the stack. Its

@@ -2,6 +2,11 @@
   "name": "@confect/alchemy",
   "description": "Alchemy resources for deploying Convex and Confect applications",
   "version": "11.0.0",
+  "alchemy": {
+    "contributes": [
+      "@confect/alchemy/Contributions"
+    ]
+  },
   "author": "RJ Dellecese",
   "bugs": {
     "url": "https://github.com/rjdellecese/confect/issues"

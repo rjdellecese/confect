@@ -1,3 +1,5 @@
+import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
+import { ProfileStoreLive } from "alchemy/Auth/Profile";
 import * as Provider from "alchemy/Provider";
 import * as Layer from "effect/Layer";
 import * as Project from "./Project.js";
@@ -5,6 +7,8 @@ import * as Deployment from "./Deployment.js";
 import * as DeployKey from "./DeployKey.js";
 import * as Code from "./Code.js";
 import * as EnvironmentVariable from "./EnvironmentVariable.js";
+import { ConvexAuth } from "./AuthProvider.js";
+import * as Credentials from "./internal/Credentials.js";
 
 /**
  * Service tag for the collection of Convex resource providers. Every resource
@@ -24,17 +28,17 @@ export class Providers extends Provider.ProviderCollection<Providers>()(
  * **Details**
  *
  * The providers send their Convex API requests through the stack's
- * `HttpClient`. Management resources read the access token from the
- * `CONVEX_ACCESS_TOKEN` config each time they call the management API, so a
- * stack that only declares `Convex.Code`, `Confect.Backend`, or environment
- * resources needs no access token. To read the token from another source,
- * provide a `ConfigProvider` that supplies `CONVEX_ACCESS_TOKEN`.
+ * `HttpClient`. The layer also registers the Convex auth provider with Alchemy.
+ * Management resources resolve their access token through it when they first
+ * call the management API: from `CONVEX_ACCESS_TOKEN` in the environment,
+ * `.env` or `--env-file` when it is set, otherwise from the selected Alchemy
+ * profile. A stack that only declares `Convex.Code`, `Confect.Backend`, or
+ * environment resources needs no access token.
  *
  * **Gotchas**
  *
- * A missing access token, or one that is blank or contains whitespace, fails
- * the first management operation with a `ConfigError` that names the key and
- * not its value.
+ * Without a token, the first management operation fails, and Alchemy reports
+ * which resource needed Convex credentials and how to configure them.
  *
  * @category Layers
  *
@@ -61,4 +65,9 @@ export const providers = () =>
         EnvironmentVariable.layer,
       ),
     ),
+    Layer.provide(Credentials.fromAuthProvider),
+    Layer.provideMerge(ConvexAuth),
+    Layer.provideMerge(ProfileStoreLive),
+    Layer.provideMerge(CredentialsStoreLive),
+    Layer.orDie,
   );

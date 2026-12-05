@@ -6,13 +6,17 @@ import * as DeployKey from "@confect/alchemy/DeployKey";
 import * as Code from "@confect/alchemy/Code";
 import * as Writer from "@confect/alchemy/EnvironmentVariable";
 import * as Providers from "@confect/alchemy/Providers";
+import { CONVEX_AUTH_PROVIDER_NAME } from "../src/AuthProvider";
+import { Credentials } from "../src/internal/Credentials";
 import { stackContext } from "./fixtures/StackContext";
 import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { AuthProviders } from "alchemy/Auth/AuthProvider";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
+import * as Record from "effect/Record";
 
 it.effect(
   "exports native resources and their provider hooks without building a stack",
@@ -40,7 +44,12 @@ it.effect(
         expect(Layer.isLayer(module.layer)).toBe(true);
       }
       const register = yield* Layer.build(
-        Writer.layer.pipe(Layer.provide(FetchHttpClient.layer)),
+        Writer.layer.pipe(
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(
+            Layer.succeed(Credentials, Effect.die("No credentials in test")),
+          ),
+        ),
       );
       const registered = yield* Effect.provide(
         Writer.EnvironmentVariable.Provider,
@@ -50,26 +59,31 @@ it.effect(
     }).pipe(Effect.provide(stackContext)),
 );
 
-it.effect("registers every resource without management credentials", () =>
-  Effect.gen(function* () {
-    const available = yield* Layer.build(
-      Providers.providers().pipe(
-        Layer.provide(NodeServices.layer),
-        Layer.provide(FetchHttpClient.layer),
-        Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
-      ),
-    );
-    const collection = yield* Effect.provide(Providers.Providers, available);
-    for (const resource of [
-      Convex.Project,
-      Convex.Deployment,
-      Convex.DeployKey,
-      Convex.Code,
-      Convex.EnvironmentVariable,
-    ]) {
-      const provider = collection.get(resource.Type);
-      expect(typeof provider?.reconcile).toBe("function");
-      expect(typeof provider?.delete).toBe("function");
-    }
-  }).pipe(Effect.provide(stackContext)),
+it.effect(
+  "registers every resource and the Convex auth provider without management credentials",
+  () =>
+    Effect.gen(function* () {
+      const authProviders: AuthProviders["Service"] = {};
+      const available = yield* Layer.build(
+        Providers.providers().pipe(
+          Layer.provide(NodeServices.layer),
+          Layer.provide(FetchHttpClient.layer),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
+          Layer.provide(Layer.succeed(AuthProviders, authProviders)),
+        ),
+      );
+      expect(Record.keys(authProviders)).toEqual([CONVEX_AUTH_PROVIDER_NAME]);
+      const collection = yield* Effect.provide(Providers.Providers, available);
+      for (const resource of [
+        Convex.Project,
+        Convex.Deployment,
+        Convex.DeployKey,
+        Convex.Code,
+        Convex.EnvironmentVariable,
+      ]) {
+        const provider = collection.get(resource.Type);
+        expect(typeof provider?.reconcile).toBe("function");
+        expect(typeof provider?.delete).toBe("function");
+      }
+    }).pipe(Effect.provide(stackContext)),
 );

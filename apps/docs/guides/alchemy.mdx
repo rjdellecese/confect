@@ -88,9 +88,11 @@ For shared deployments, use an access-controlled, encrypted
 
 ## Provision a project and deployment
 
-To manage infrastructure too, set `CONVEX_ACCESS_TOKEN` to a team access token and `CONVEX_TEAM_ID` to your team ID. Convex recommends a service account for long-lived automation; see [Platform APIs](https://docs.convex.dev/platform-apis).
+To manage infrastructure too, the providers need a Convex team access token. Convex recommends a service account for long-lived automation; see [Platform APIs](https://docs.convex.dev/platform-apis).
 
-The providers read `CONVEX_ACCESS_TOKEN` from the stack's configuration each time they call the management API. If the token is missing, blank, or contains whitespace, the first project, deployment, or deploy-key operation fails with Effect's `ConfigError`, which names the variable but not its value. To load the token from another source, provide a `ConfigProvider` that supplies `CONVEX_ACCESS_TOKEN`.
+`Convex.providers()` registers a `Convex` auth provider with Alchemy, the way Alchemy's own providers register theirs. It resolves the token the first time a project, deployment, or deploy-key operation runs: from `CONVEX_ACCESS_TOKEN` when the environment, `.env`, or `--env-file` sets it, otherwise from the selected Alchemy profile. To store the token in a profile, run `alchemy profile edit --add Convex`. In CI, only the environment is used. Without a token, that operation fails and Alchemy reports which resource needed Convex credentials. A token that is empty or contains whitespace fails before it is sent.
+
+The example reads your team ID from its own `CONVEX_TEAM_ID` configuration. That name is the example's choice, not something the providers read; pass the team ID however your stack configures it.
 
 Add `TeamId` to the import from `@confect/alchemy`, and replace the stack body with:
 
