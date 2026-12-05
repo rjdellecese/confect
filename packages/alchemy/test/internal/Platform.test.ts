@@ -318,12 +318,18 @@ it.effect(
       const { platform, requests } = yield* connect(noCredentials);
       const wiped = Redacted.make("prod:happy-otter-123|wiped-secret");
       Redacted.wipeUnsafe(wiped);
-      for (const malformedDeployKey of [
-        Redacted.make(""),
-        Redacted.make("prod:happy-otter-123|spaced secret"),
-        Redacted.make("prod:happy-otter-123|line\nsecret"),
-        wiped,
-      ]) {
+      for (const [malformedDeployKey, reason] of [
+        [Redacted.make(""), "empty"],
+        [
+          Redacted.make("prod:happy-otter-123|spaced secret"),
+          "contains whitespace",
+        ],
+        [
+          Redacted.make("prod:happy-otter-123|line\nsecret"),
+          "contains whitespace",
+        ],
+        [wiped, "unreadable"],
+      ] as const) {
         for (const [target, field] of [
           [cloudTarget(deploymentUrl, malformedDeployKey), "deployKey"],
           [
@@ -334,7 +340,11 @@ it.effect(
           const error = yield* Effect.flip(
             platform.makeDeploymentClient(target),
           );
-          expect(error).toMatchObject({ _tag: "InvalidTarget", field });
+          expect(error).toMatchObject({
+            _tag: "InvalidTarget",
+            field,
+            reason,
+          });
           const shown = yield* render(error);
           expect(shown).not.toContain("secret");
         }

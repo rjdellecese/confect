@@ -4,7 +4,7 @@ import * as Match from "effect/Match";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
-import { InvalidTarget } from "../Errors.js";
+import { InvalidTarget } from "../Target.js";
 
 /**
  * A Convex cloud deployment, by its name and Convex cloud URL, with a deploy
@@ -114,13 +114,20 @@ export const normalizeConvexCloudUrl = (
 ) => {
   const urlMatch = convexCloudUrlRegExp.exec(convexCloudUrl);
   if (urlMatch === null || urlMatch[0] !== convexCloudUrl) {
-    return Result.fail(InvalidTarget.make({ field: "url" }));
+    return Result.fail(
+      InvalidTarget.make({ field: "url", reason: "not a Convex cloud origin" }),
+    );
   }
   if (
     expectedDeploymentName !== undefined &&
     expectedDeploymentName !== urlMatch[1]
   ) {
-    return Result.fail(InvalidTarget.make({ field: "deploymentName" }));
+    return Result.fail(
+      InvalidTarget.make({
+        field: "deploymentName",
+        reason: "names another deployment",
+      }),
+    );
   }
   return Result.succeed(String.replace(/\/$/u, "")(convexCloudUrl));
 };
@@ -135,7 +142,8 @@ export const normalizeConvexCloudUrl = (
 export const normalizeSelfHostedUrl = (selfHostedUrl: string) =>
   Result.try({
     try: () => new URL(selfHostedUrl),
-    catch: () => InvalidTarget.make({ field: "selfHostedUrl" }),
+    catch: () =>
+      InvalidTarget.make({ field: "selfHostedUrl", reason: "not a URL" }),
   }).pipe(
     Result.filterOrFail(
       (parsedUrl) =>
@@ -144,7 +152,11 @@ export const normalizeSelfHostedUrl = (selfHostedUrl: string) =>
         parsedUrl.password === "" &&
         parsedUrl.search === "" &&
         parsedUrl.hash === "",
-      () => InvalidTarget.make({ field: "selfHostedUrl" }),
+      () =>
+        InvalidTarget.make({
+          field: "selfHostedUrl",
+          reason: "not a plain http or https URL",
+        }),
     ),
     Result.map(
       (parsedUrl) =>
@@ -158,14 +170,16 @@ const readUsableCredential = (
 ) =>
   Result.try({
     try: () => Redacted.value(credential),
-    catch: () => InvalidTarget.make({ field }),
+    catch: () => InvalidTarget.make({ field, reason: "unreadable" }),
   }).pipe(
     Result.filterOrFail(
       (credentialValue) =>
-        typeof credentialValue === "string" &&
-        credentialValue.length > 0 &&
-        !/[\s\0]/u.test(credentialValue),
-      () => InvalidTarget.make({ field }),
+        typeof credentialValue === "string" && credentialValue.length > 0,
+      () => InvalidTarget.make({ field, reason: "empty" }),
+    ),
+    Result.filterOrFail(
+      (credentialValue) => !/[\s\0]/u.test(credentialValue),
+      () => InvalidTarget.make({ field, reason: "contains whitespace" }),
     ),
   );
 
@@ -211,8 +225,9 @@ const verifyDeployKeyTarget = (
       ) {
         return Result.succeed(deployKey);
       }
-      return isDeploymentName(deploymentName) &&
-        Array.contains(
+      if (
+        !isDeploymentName(deploymentName) ||
+        !Array.contains(
           [
             deploymentName,
             `prod:${deploymentName}`,
@@ -221,14 +236,30 @@ const verifyDeployKeyTarget = (
             `preview:${deploymentName}`,
           ],
           routingPrefix,
-        ) &&
-        secretMaterial !== undefined &&
-        secretMaterial.length > 0 &&
-        (deployKeyScope === "opaque" ||
-          (extraSegments.length === 0 &&
-            !envFileUnsafeCharacterRegExp.test(secretMaterial)))
+        )
+      ) {
+        return Result.fail(
+          InvalidTarget.make({
+            field: "deployKey",
+            reason: "not issued for this deployment",
+          }),
+        );
+      }
+      if (secretMaterial === undefined || secretMaterial.length === 0) {
+        return Result.fail(
+          InvalidTarget.make({ field: "deployKey", reason: "has no secret" }),
+        );
+      }
+      return deployKeyScope === "opaque" ||
+        (extraSegments.length === 0 &&
+          !envFileUnsafeCharacterRegExp.test(secretMaterial))
         ? Result.succeed(deployKey)
-        : Result.fail(InvalidTarget.make({ field: "deployKey" }));
+        : Result.fail(
+            InvalidTarget.make({
+              field: "deployKey",
+              reason: "unsafe in an env file",
+            }),
+          );
     }),
   );
 
@@ -241,7 +272,11 @@ const verifyAdminKey = (
       (adminKeyValue) =>
         deployKeyScope === "opaque" ||
         !envFileUnsafeCharacterRegExp.test(adminKeyValue),
-      () => InvalidTarget.make({ field: "adminKey" }),
+      () =>
+        InvalidTarget.make({
+          field: "adminKey",
+          reason: "unsafe in an env file",
+        }),
     ),
   );
 

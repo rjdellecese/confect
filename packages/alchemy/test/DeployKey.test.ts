@@ -1,6 +1,6 @@
 import * as Key from "@confect/alchemy/DeployKey";
 import * as KeyModule from "../src/DeployKey";
-import type { InvalidTarget } from "../src/Errors";
+import type { InvalidTarget } from "../src/Target";
 import * as Credentials from "../src/internal/Credentials";
 import * as Fetch from "./fixtures/Fetch";
 import * as OfflineProvider from "./fixtures/OfflineProvider";
@@ -262,6 +262,10 @@ it("refuses an empty action list or a malformed deployment name before calling C
   expect(
     Key.validateDeployKeyTarget({ deployment: { name: "Not A Name" } }),
   ).toMatchObject({
-    failure: { _tag: "InvalidTarget", field: "deploymentName" },
+    failure: {
+      _tag: "InvalidTarget",
+      field: "deploymentName",
+      reason: "not a deployment name",
+    },
   });
 });

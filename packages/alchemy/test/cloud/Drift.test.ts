@@ -1,4 +1,4 @@
-import { Convex } from "@confect/alchemy";
+import { Confect, Convex } from "@confect/alchemy";
 import { assert, expect } from "@effect/vitest";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Array from "effect/Array";
@@ -275,7 +275,7 @@ test.provider(
         const deployKey = yield* Convex.DeployKey("Key", {
           deployment,
           name: "ci",
-          allowedActions: ["deployment:deploy", "deployment:env:write"],
+          allowedActions: Confect.backendDeployKeyActions,
         });
         const token = yield* Convex.EnvironmentVariable("Token", {
           deployment,

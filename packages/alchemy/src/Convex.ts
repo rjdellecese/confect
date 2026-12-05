@@ -41,4 +41,4 @@ export {
   type EnvironmentVariableProps,
   type EnvironmentVariableAttributes,
 } from "./EnvironmentVariable.js";
-export { InvalidTarget } from "./Errors.js";
+export { InvalidTarget } from "./Target.js";

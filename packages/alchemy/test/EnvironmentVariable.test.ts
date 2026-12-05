@@ -1,6 +1,6 @@
 import { Convex } from "@confect/alchemy";
 import * as EnvironmentVariable from "@confect/alchemy/EnvironmentVariable";
-import type { InvalidTarget } from "../src/Errors";
+import type { InvalidTarget } from "../src/Target";
 import * as Offline from "./fixtures/Offline";
 import * as OfflineProvider from "./fixtures/OfflineProvider";
 import { stackContext } from "./fixtures/StackContext";

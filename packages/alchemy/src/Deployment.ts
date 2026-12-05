@@ -18,7 +18,7 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import type { InvalidTarget } from "./Errors.js";
+import type { InvalidTarget } from "./Target.js";
 import type { Providers } from "./Providers.js";
 import { propsFields } from "./internal/Diff.js";
 import {
@@ -169,7 +169,7 @@ export type Deployment = Resource<
  * **Example** (Provisioning a project, deployment, and deploy key)
  *
  * ```ts
- * import { Convex } from "@confect/alchemy";
+ * import { Confect, Convex } from "@confect/alchemy";
  * import * as Effect from "effect/Effect";
  *
  * const infrastructure = Effect.gen(function* () {
@@ -183,7 +183,7 @@ export type Deployment = Resource<
  *   });
  *   const key = yield* Convex.DeployKey("DeployKey", {
  *     deployment,
- *     allowedActions: ["deployment:deploy", "deployment:env:write"],
+ *     allowedActions: Confect.backendDeployKeyActions,
  *   });
  *   return { deployment, key };
  * });

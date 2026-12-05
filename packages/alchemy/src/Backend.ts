@@ -14,6 +14,7 @@ import * as String from "effect/String";
 import * as Struct from "effect/Struct";
 import { Code } from "./Code.js";
 import type { MemoOptions } from "./Code.js";
+import type { DeployKeyAction } from "./DeployKey.js";
 import { EnvironmentVariable } from "./EnvironmentVariable.js";
 
 type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
@@ -112,6 +113,38 @@ export type BackendProps = (
    */
   readonly memo?: MemoOptions | boolean;
 };
+
+/**
+ * The deploy key actions that a `Confect.Backend` uses: `deployment:deploy` for
+ * the push and `deployment:env:write` for its `env` variables.
+ *
+ * **When to use**
+ *
+ * Pass it as a `Convex.DeployKey`'s `allowedActions` when the key only deploys
+ * a backend. Without `allowedActions`, Convex grants the key every action the
+ * access token may perform on the deployment.
+ *
+ * **Example** (Issuing a key that can only deploy a backend)
+ *
+ * ```ts
+ * import { Confect, Convex } from "@confect/alchemy";
+ * import * as Effect from "effect/Effect";
+ *
+ * const declareKey = (deployment: { readonly name: string }) =>
+ *   Effect.gen(function* () {
+ *     return yield* Convex.DeployKey("DeployKey", {
+ *       deployment,
+ *       allowedActions: Confect.backendDeployKeyActions,
+ *     });
+ *   });
+ * ```
+ *
+ * @category Deploy keys
+ */
+export const backendDeployKeyActions = [
+  "deployment:deploy",
+  "deployment:env:write",
+] as const satisfies Array.NonEmptyReadonlyArray<DeployKeyAction>;
 
 const ReservedEnvironmentVariableNameTypeId =
   "~@confect/alchemy/Backend/ReservedEnvironmentVariableName";

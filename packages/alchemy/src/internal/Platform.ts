@@ -4,7 +4,7 @@ import type { CredentialsUnavailable } from "alchemy/Auth/Resolve";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Match from "effect/Match";
-import type { InvalidTarget } from "../Errors.js";
+import type { InvalidTarget } from "../Target.js";
 import { Credentials } from "./Credentials.js";
 import {
   normalizeConvexCloudUrl,

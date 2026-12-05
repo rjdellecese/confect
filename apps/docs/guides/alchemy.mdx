@@ -142,7 +142,7 @@ Effect.gen(function* () {
 
   const key = yield* Convex.DeployKey("DeployKey", {
     deployment,
-    allowedActions: ["deployment:deploy", "deployment:env:write"],
+    allowedActions: Confect.backendDeployKeyActions,
   });
 
   const backend = yield* Confect.Backend("Backend", {
@@ -156,7 +156,7 @@ Effect.gen(function* () {
 });
 ```
 
-The backend writes `SERVICE_TOKEN` before it pushes the code; see [Set environment variables](#set-environment-variables). The deploy key needs `deployment:deploy` for the push and `deployment:env:write` for `env`.
+The backend writes `SERVICE_TOKEN` before it pushes the code; see [Set environment variables](#set-environment-variables). `Confect.backendDeployKeyActions` limits the deploy key to what the backend uses: `deployment:deploy` for the push and `deployment:env:write` for `env`. Without `allowedActions`, Convex grants the key every action the access token may perform on the deployment.
 
 Each kind of ID, slug, and deployment reference has its own branded type, so a project's ID can't be passed where a team ID is expected. Resource outputs such as `project.projectId`, `project.slug`, and `deployment.reference` are already branded, while a `reference` you choose for `Convex.Deployment` stays a plain string. To pass an explicit `teamId`, brand it with `TeamId` from `@confect/alchemy`, such as `TeamId.TeamId.make(42)`.
 
@@ -347,7 +347,7 @@ Convex answers 404 both for a deleted resource and for one that the access token
 
 When Convex rejects a request, or the request fails before a response arrives, the resource fails with the error that `@confect/platform`'s clients return, such as `Unauthorized`, `NotFound`, or `ServiceUnavailable`. Each error carries the operation name and HTTP status, and Convex's `code` and `message` when the response includes them. `@confect/platform` exports each error's class and its `is` guard from `PlatformError`. To handle one inside an Effect, catch it by its tag with `Effect.catchTag`. See [Handle a failed operation](/clients/platform#handle-a-failed-operation) for every error and when it occurs.
 
-A resource whose deployment name, URL, or deploy key, or whose self-hosted URL or admin key, is malformed fails with `InvalidTarget` before it sends anything to Convex.
+A resource whose deployment name, URL, or deploy key, or whose self-hosted URL or admin key, is malformed fails with `InvalidTarget` before it sends anything to Convex. Its `field` names the rejected part and its `reason` names the check that failed, such as `"not a Convex cloud origin"` or `"not issued for this deployment"`.
 
 ## Troubleshoot a failed push
 

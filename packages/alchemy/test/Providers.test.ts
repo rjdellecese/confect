@@ -36,6 +36,10 @@ it.effect(
       expect(Backend.ReservedEnvironmentVariableName).toBe(
         Confect.ReservedEnvironmentVariableName,
       );
+      expect(Confect.backendDeployKeyActions).toEqual([
+        "deployment:deploy",
+        "deployment:env:write",
+      ]);
       expect(Providers.Providers.key).toBe("@confect/alchemy/Providers");
       for (const [moduleProvider, convexNamespaceProvider] of [
         [Project.ProjectProvider, Convex.ProjectProvider],

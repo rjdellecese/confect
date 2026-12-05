@@ -21,7 +21,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import { lookupDeployment } from "./Deployment.js";
-import { InvalidTarget } from "./Errors.js";
+import { InvalidTarget } from "./Target.js";
 import type { Providers } from "./Providers.js";
 import { propsFields } from "./internal/Diff.js";
 import { Lookup, runLookupRequest } from "./internal/Lookup.js";
@@ -317,7 +317,12 @@ export const validateDeployKeyTarget = (deployKeyProps: {
   InvalidTarget | EmptyAllowedActions
 > => {
   if (!isDeploymentName(deployKeyProps.deployment.name)) {
-    return Result.fail(InvalidTarget.make({ field: "deploymentName" }));
+    return Result.fail(
+      InvalidTarget.make({
+        field: "deploymentName",
+        reason: "not a deployment name",
+      }),
+    );
   }
   if (deployKeyProps.allowedActions?.length === 0) {
     return Result.fail(
