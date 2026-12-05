@@ -34,6 +34,7 @@ Confect is a library that integrates Effect with the Convex backend platform. It
 - `@confect/server` - Backend bindings to Convex (depends on core)
 - `@confect/js` - Runtime-agnostic JavaScript client (depends on core)
 - `@confect/platform` - Effect clients for the Convex management and deployment APIs (no workspace deps)
+- `@confect/alchemy` - Alchemy resources for Convex infrastructure and application deployments (depends on platform)
 - `@confect/foldkit` - Client-side bindings for Foldkit apps (depends on core, js)
 - `@confect/react` - Client-side React hooks (depends on core)
 - `@confect/cli` - CLI tooling for codegen and dev-mode watching (depends on core, server)
@@ -51,7 +52,7 @@ Follow the [local JSDoc skill](.agents/skills/jsdocs/SKILL.md) for public API do
 ## Tools
 
 - `tools/bench-harness` - Private package that runs `@ark/attest` type benchmarks on tsrs; see its README
-- `tools/local-backend` - Private shared Convex backend harness, fixtures, and Vitest configuration for client and server integration tests; see its README
+- `tools/local-backend` - Private shared Convex backend harness, fixtures, and Vitest configuration for client, server, and Alchemy integration tests; see its README
 
 ## TypeScript
 
@@ -124,7 +125,7 @@ Tests import the public package specifiers (e.g. `@confect/core/Ref`); `vitest.s
 
 ### Running tests
 
-Run `pnpm test` for the default suite, or target a single package with `vitest run --project @confect/<pkg>` (e.g. `vitest run --project @confect/core`). Run tests with `vitest run`, not `vp test`—the Vite+ test runner mishandles type-only test files. Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, and `pnpm test:js:local-backend`. The two local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. Regenerate their shared fixture project with `pnpm codegen:local-backend`.
+Run `pnpm test` for the default suite, or target a single package with `vitest run --project @confect/<pkg>` (e.g. `vitest run --project @confect/core`). Run tests with `vitest run`, not `vp test`—the Vite+ test runner mishandles type-only test files. Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, `pnpm test:js:local-backend`, and `pnpm test:alchemy:local-backend`. The local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. The Alchemy suite deploys to that backend as a self-hosted target; see `packages/alchemy/test/local-backend/README.md`. Regenerate their shared fixture project with `pnpm codegen:local-backend`. `pnpm test:alchemy:cloud` runs `@confect/alchemy`'s provider tests against the real Convex management and deployment APIs through `@alchemy.run/test` scratch stacks. It is opt-in: it needs `CONVEX_ACCESS_TOKEN` for a team set aside for testing, creates and deletes projects in the token's team, and is not part of `pnpm test` or CI; see `packages/alchemy/test/cloud/README.md`.
 
 ## Versioning and Publishing
 
