@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import { identity } from "effect/Function";
 import * as Stream from "effect/Stream";
 import * as Network from "../fixtures/Network.js";
+import { vi } from "vitest";
 import { renderStackFailure } from "../fixtures/StackFixture.js";
 import * as Cloud from "./Cloud.js";
 import * as OutOfBand from "./OutOfBand.js";
@@ -679,6 +680,53 @@ test.provider(
       yield* stack.destroy();
       const secondNames = yield* deployNames;
       expect(new Set([...firstNames, ...secondNames]).size).toBe(6);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+test.provider(
+  "sends Convex a valid deployment reference for an all-numeric instance ID",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectId = yield* OutOfBand.createProject(cloudSandbox, "numeric");
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          vi.spyOn(crypto, "getRandomValues").mockImplementation((array) => {
+            if (array !== null) {
+              new Uint8Array(
+                array.buffer,
+                array.byteOffset,
+                array.byteLength,
+              ).fill(0x12);
+            }
+            return array;
+          }),
+        ),
+        (randomValues) => Effect.sync(() => randomValues.mockRestore()),
+      );
+      yield* stack.deploy(
+        Convex.Deployment("Deployment", { projectId, type: "prod" }).pipe(
+          RemovalPolicy.destroy(),
+          Effect.asVoid,
+        ),
+      );
+      const deploymentInstanceId = yield* persistedInstanceId(
+        stack,
+        "Deployment",
+      );
+      expect(deploymentInstanceId).toMatch(/^\d+$/u);
+      const expectedReference = yield* generatedDeploymentReference(
+        "Deployment",
+        deploymentInstanceId,
+      );
+      const deployments =
+        yield* cloudSandbox.managementClient.listDeployments(projectId);
+      const references = Array.map(deployments, (deployment) =>
+        deployment.kind === "cloud" ? deployment.reference : "",
+      );
+      expect(references).toEqual([expectedReference]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
 );
