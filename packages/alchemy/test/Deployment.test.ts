@@ -27,9 +27,9 @@ it.effect(
         () => import("../src/Deployment"),
       );
       yield* RuntimeMarker.verify({
-        original: DeploymentModule.DeploymentIdentityChange,
-        copy: copy.DeploymentIdentityChange,
-        typeId: "~@confect/alchemy/Deployment/DeploymentIdentityChange",
+        original: DeploymentModule.DeploymentIdentityChanged,
+        copy: copy.DeploymentIdentityChanged,
+        typeId: "~@confect/alchemy/Deployment/DeploymentIdentityChanged",
         fields: {
           deploymentName: "happy-otter-123",
           field: "region",
@@ -37,7 +37,7 @@ it.effect(
           requested: "aws-eu-west-1",
         },
         wire: {
-          _tag: "DeploymentIdentityChange",
+          _tag: "DeploymentIdentityChanged",
           deploymentName: "happy-otter-123",
           field: "region",
           current: "aws-us-east-1",

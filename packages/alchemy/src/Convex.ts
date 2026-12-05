@@ -12,7 +12,7 @@ export {
   DeploymentProvider,
   type DeploymentProps,
   type DeploymentAttributes,
-  DeploymentIdentityChange,
+  DeploymentIdentityChanged,
   UnsupportedLocalDeployment,
 } from "./Deployment.js";
 export {

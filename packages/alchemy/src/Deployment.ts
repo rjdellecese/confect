@@ -192,8 +192,8 @@ export const Deployment = Resource<Deployment>("Convex.Deployment", {
   defaultRemovalPolicy: "retain",
 });
 
-const DeploymentIdentityChangeTypeId =
-  "~@confect/alchemy/Deployment/DeploymentIdentityChange";
+const DeploymentIdentityChangedTypeId =
+  "~@confect/alchemy/Deployment/DeploymentIdentityChanged";
 
 /**
  * A `Convex.Deployment` whose existing deployment has a different `field` than
@@ -203,8 +203,8 @@ const DeploymentIdentityChangeTypeId =
  *
  * @category Errors
  */
-export class DeploymentIdentityChange extends Schema.TaggedError<DeploymentIdentityChange>()(
-  "DeploymentIdentityChange",
+export class DeploymentIdentityChanged extends Schema.TaggedError<DeploymentIdentityChanged>()(
+  "DeploymentIdentityChanged",
   {
     deploymentName: Schema.String,
     field: Schema.Literals(["projectId", "type", "region"]),
@@ -213,14 +213,14 @@ export class DeploymentIdentityChange extends Schema.TaggedError<DeploymentIdent
   },
 ) {
   /**
-   * Marks this value as a `DeploymentIdentityChange` for runtime guards.
+   * Marks this value as a `DeploymentIdentityChanged` for runtime guards.
    *
    * @category Type IDs
    */
-  readonly [DeploymentIdentityChangeTypeId] = DeploymentIdentityChangeTypeId;
+  readonly [DeploymentIdentityChangedTypeId] = DeploymentIdentityChangedTypeId;
 
   /**
-   * Returns `true` when the value is a `DeploymentIdentityChange`.
+   * Returns `true` when the value is a `DeploymentIdentityChanged`.
    *
    * **When to use**
    *
@@ -229,8 +229,8 @@ export class DeploymentIdentityChange extends Schema.TaggedError<DeploymentIdent
    *
    * @category Guards
    */
-  static is(value: unknown): value is DeploymentIdentityChange {
-    return Predicate.hasProperty(value, DeploymentIdentityChangeTypeId);
+  static is(value: unknown): value is DeploymentIdentityChanged {
+    return Predicate.hasProperty(value, DeploymentIdentityChangedTypeId);
   }
 
   override get message() {
@@ -289,7 +289,7 @@ interface DeploymentIdentity {
 }
 
 type DeploymentError =
-  | DeploymentIdentityChange
+  | DeploymentIdentityChanged
   | UnsupportedLocalDeployment
   | InvalidTarget;
 
@@ -297,7 +297,7 @@ const verifyIdentityUnchanged = (
   deploymentName: string,
   requestedIdentity: DeploymentIdentity,
   currentIdentity: DeploymentIdentity,
-): Result.Result<void, DeploymentIdentityChange> => {
+): Result.Result<void, DeploymentIdentityChanged> => {
   const changedField = Array.findFirst(
     ["projectId", "type", "region"] as const,
     (identityField) =>
@@ -308,7 +308,7 @@ const verifyIdentityUnchanged = (
   return Option.isNone(changedField)
     ? Result.void
     : Result.fail(
-        DeploymentIdentityChange.make({
+        DeploymentIdentityChanged.make({
           deploymentName,
           field: changedField.value,
           current: globalThis.String(currentIdentity[changedField.value]),
@@ -568,7 +568,7 @@ export const DeploymentProvider = () =>
           );
           if (
             Result.isFailure(candidateAttributes) &&
-            DeploymentIdentityChange.is(candidateAttributes.failure)
+            DeploymentIdentityChanged.is(candidateAttributes.failure)
           ) {
             return undefined;
           }

@@ -219,7 +219,7 @@ test.provider(
         bindings: [],
       }).pipe(Effect.flip);
       expect(error).toMatchObject({
-        _tag: "DeploymentIdentityChange",
+        _tag: "DeploymentIdentityChanged",
         deploymentName: liveDeployment.name,
         field: "projectId",
         current: `${otherProjectId}`,
@@ -278,7 +278,7 @@ test.provider(
       );
       const transferred = yield* Effect.flip(read);
       expect(transferred).toMatchObject({
-        _tag: "DeploymentIdentityChange",
+        _tag: "DeploymentIdentityChanged",
         field: "projectId",
         current: `${otherProjectId}`,
         requested: `${projectId}`,
