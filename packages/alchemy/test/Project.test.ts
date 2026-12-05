@@ -2,6 +2,7 @@ import * as Project from "@confect/alchemy/Project";
 import * as ProjectModule from "../src/Project";
 import * as OfflineProvider from "./fixtures/OfflineProvider";
 import { stackContext } from "./fixtures/StackContext";
+import { renderStackFailure, stackFixture } from "./fixtures/StackFixture";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { it, expect, expectTypeOf } from "@effect/vitest";
 import * as Output from "alchemy/Output";
@@ -100,4 +101,74 @@ it.effect(
         undefined,
       ]);
     }).pipe(Effect.provide(stackContext)),
+);
+
+const tokenDetailsResponses = {
+  teamToken: {
+    id: 3,
+    teamId: 7,
+    name: "ci",
+    createTime: 100,
+    type: "teamToken",
+  },
+  projectToken: {
+    id: 3,
+    projectId: 12,
+    name: "ci",
+    createTime: 100,
+    type: "projectToken",
+  },
+} as const;
+
+const resolveProjectTeam = (
+  tokenType: keyof typeof tokenDetailsResponses,
+  teamId?: number,
+) =>
+  Effect.gen(function* () {
+    const requests: Array<string> = [];
+    const fixture = stackFixture({
+      config: { CONVEX_ACCESS_TOKEN: "test-only-token" },
+      fetch: (request) =>
+        Effect.sync(() => {
+          const requestPath = new URL(request.url).pathname;
+          requests.push(`${request.method} ${requestPath}`);
+          return requestPath === "/v1/token_details"
+            ? Response.json(tokenDetailsResponses[tokenType])
+            : Response.json(
+                { code: "Forbidden", message: "Stop the test here" },
+                { status: 403 },
+              );
+        }),
+    });
+    const failure = yield* renderStackFailure(
+      fixture.deploy(
+        Project.Project(
+          "Project",
+          teamId === undefined
+            ? { name: "notes" }
+            : { teamId: TeamId.TeamId.make(teamId), name: "notes" },
+        ),
+      ),
+    );
+    return { failure, requests };
+  });
+
+it.effect(
+  "looks for the project in the access token's team unless teamId names one, and requires teamId for a project token",
+  () =>
+    Effect.gen(function* () {
+      const fromTeamToken = yield* resolveProjectTeam("teamToken");
+      const fromProjectToken = yield* resolveProjectTeam("projectToken");
+      const explicitTeam = yield* resolveProjectTeam("projectToken", 9);
+      expect(fromTeamToken.requests).toEqual([
+        "GET /v1/token_details",
+        "GET /v1/teams/7/projects",
+      ]);
+      expect(fromTeamToken.failure).toContain("Forbidden");
+      expect(fromProjectToken.requests).toEqual(["GET /v1/token_details"]);
+      expect(fromProjectToken.failure).toContain("TeamIdRequired");
+      expect(fromProjectToken.failure).not.toContain("test-only-token");
+      expect(explicitTeam.requests).toEqual(["GET /v1/teams/9/projects"]);
+      expect(explicitTeam.failure).toContain("Forbidden");
+    }),
 );
