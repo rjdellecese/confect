@@ -1,13 +1,14 @@
 import { Convex } from "@confect/alchemy";
 import * as EnvironmentVariable from "@confect/alchemy/EnvironmentVariable";
-import { Credentials } from "../src/internal/Credentials";
+import type { InvalidTarget } from "../src/Errors";
 import * as Offline from "./fixtures/Offline";
+import * as OfflineProvider from "./fixtures/OfflineProvider";
+import { stackContext } from "./fixtures/StackContext";
 import { renderStackFailure, stackFixture } from "./fixtures/StackFixture";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Output from "alchemy/Output";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 const cloudTarget = (deploymentName: string) => ({
@@ -41,39 +42,27 @@ it("accepts either a cloud deployment with a deploy key or a self-hosted backend
 });
 
 it.effect(
-  "replaces the variable when its name, its cloud deployment, or its kind of target changes and otherwise writes it again",
+  "replaces the variable when its name, its cloud deployment, or its kind of target changes and otherwise leaves the action to the engine",
   () =>
     Effect.gen(function* () {
-      const offline = Offline.make();
-      const services = yield* Layer.build(
-        Layer.mergeAll(
-          offline.layer,
-          Layer.succeed(
-            Credentials,
-            Effect.die("No management call is expected"),
-          ),
-        ),
+      const provider = yield* OfflineProvider.build(
+        EnvironmentVariable.EnvironmentVariable.Provider,
+        EnvironmentVariable.EnvironmentVariableProvider(),
       );
-      const provider = yield* Effect.provide(
-        EnvironmentVariable.provider,
-        services,
-      );
+      const diff = OfflineProvider.diffThrough<
+        EnvironmentVariable.EnvironmentVariableProps,
+        EnvironmentVariable.EnvironmentVariableAttributes,
+        InvalidTarget
+      >(provider);
       const planAction = (
         oldVariableProps: EnvironmentVariable.EnvironmentVariableProps,
-        newVariableProps: Parameters<typeof provider.diff>[0]["news"],
+        newVariableProps: Parameters<typeof diff>[0]["news"],
       ) =>
-        provider
-          .diff({
-            id: "Variable",
-            fqn: "Variable",
-            instanceId: "first",
-            news: newVariableProps,
-            olds: oldVariableProps,
-            output: { name: oldVariableProps.name, url: "unused" },
-            oldBindings: [],
-            newBindings: [],
-          })
-          .pipe(Effect.map((diff) => diff?.action));
+        diff({
+          news: newVariableProps,
+          olds: oldVariableProps,
+          output: { name: oldVariableProps.name, url: "unused" },
+        }).pipe(Effect.map((plannedDiff) => plannedDiff?.action));
       const variable = { name: "API_URL", value: "https://example.com" };
       const onCloud = { ...cloudTarget("notes-1"), ...variable };
       const onSelfHosted = {
@@ -108,18 +97,17 @@ it.effect(
         { concurrency: 1 },
       );
       expect(actions).toEqual([
-        "update",
+        undefined,
         "replace",
         "replace",
-        "update",
+        undefined,
         "replace",
         "replace",
-        "update",
+        undefined,
         "replace",
-        "update",
+        undefined,
       ]);
-      expect(offline.requests).toEqual([]);
-    }),
+    }).pipe(Effect.provide(stackContext)),
 );
 
 it.effect(

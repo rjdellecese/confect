@@ -13,6 +13,7 @@ import { expect, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AuthProviders } from "alchemy/Auth/AuthProvider";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -39,15 +40,27 @@ it.effect(
         Confect.UnresolvedEnvironmentVariableNames,
       );
       expect(Providers.Providers.key).toBe("@confect/alchemy/Providers");
-      for (const module of [Project, Deployment, DeployKey, Code, Writer]) {
-        expect(Effect.isEffect(module.provider)).toBe(true);
-        expect(Layer.isLayer(module.layer)).toBe(true);
+      for (const [moduleProvider, convexNamespaceProvider] of [
+        [Project.ProjectProvider, Convex.ProjectProvider],
+        [Deployment.DeploymentProvider, Convex.DeploymentProvider],
+        [DeployKey.DeployKeyProvider, Convex.DeployKeyProvider],
+        [Code.CodeProvider, Convex.CodeProvider],
+        [
+          Writer.EnvironmentVariableProvider,
+          Convex.EnvironmentVariableProvider,
+        ],
+      ] as const) {
+        expect(moduleProvider).toBe(convexNamespaceProvider);
+        expect(Layer.isLayer(moduleProvider())).toBe(true);
       }
       const register = yield* Layer.build(
-        Writer.layer.pipe(
+        Writer.EnvironmentVariableProvider().pipe(
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(
-            Layer.succeed(Credentials, Effect.die("No credentials in test")),
+            Layer.succeed(Credentials, {
+              accessToken: Effect.die("No credentials in test"),
+              tokenDetails: Effect.die("No credentials in test"),
+            }),
           ),
         ),
       );
@@ -67,6 +80,7 @@ it.effect(
       const available = yield* Layer.build(
         Providers.providers().pipe(
           Layer.provide(NodeServices.layer),
+          Layer.provide(Digest.layerWebCrypto),
           Layer.provide(FetchHttpClient.layer),
           Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
           Layer.provide(Layer.succeed(AuthProviders, authProviders)),

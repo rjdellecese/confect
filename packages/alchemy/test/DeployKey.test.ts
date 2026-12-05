@@ -1,11 +1,13 @@
 import * as Key from "@confect/alchemy/DeployKey";
 import * as KeyModule from "../src/DeployKey";
-import { Credentials } from "../src/internal/Credentials";
+import type { InvalidTarget } from "../src/Errors";
+import * as OfflineProvider from "./fixtures/OfflineProvider";
+import { stackContext } from "./fixtures/StackContext";
 import * as RuntimeMarker from "./RuntimeMarker";
-import { assert, expect, it } from "@effect/vitest";
+import { expect, it } from "@effect/vitest";
+import * as Output from "alchemy/Output";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
 import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
 import * as AccessTokenId from "@confect/platform/AccessTokenId";
@@ -19,7 +21,6 @@ const deployKeyProps = {
   allowedActions: ["deployment:deploy"],
 } satisfies Key.DeployKeyProps;
 const projectId = ProjectId.ProjectId.make(12);
-const resourceIdentity = { id: "Key", fqn: "Key", instanceId: "first" };
 const material = "private-test-deploy-key";
 const savedDeployKeyAttributes = {
   deploymentName,
@@ -30,39 +31,71 @@ const savedDeployKeyAttributes = {
   allowedActions: deployKeyProps.allowedActions,
 } satisfies Key.DeployKeyAttributes;
 
-const refusingHttpClient = HttpClient.make((request) =>
-  Effect.die(`Unexpected request ${request.method} ${request.url}`),
-);
-
 it.effect(
-  "requires a new resource for a requested change to an already tracked key's permissions",
+  "replaces a key whose deployment, name, or permissions change or are unresolved, revoking first only to reuse its name",
   () =>
     Effect.gen(function* () {
-      const provider = yield* Key.provider.pipe(
-        Effect.provideService(HttpClient.HttpClient, refusingHttpClient),
-        Effect.provideService(
-          Credentials,
-          Effect.die("Unexpected credentials resolution"),
-        ),
+      const provider = yield* OfflineProvider.build(
+        KeyModule.DeployKey.Provider,
+        KeyModule.DeployKeyProvider(),
       );
-      const error = yield* provider
-        .diff({
-          ...resourceIdentity,
-          news: { ...deployKeyProps, allowedActions: ["deployment:env:write"] },
-          olds: deployKeyProps,
-          output: savedDeployKeyAttributes,
-          oldBindings: [],
-          newBindings: [],
-        })
-        .pipe(Effect.flip);
-      assert.instanceOf(error, Key.DeployKeyChangeRequiresNewResource);
-      expect(error).toMatchObject({
-        keyId: AccessTokenId.AccessTokenId.make(41),
-        deploymentName,
-        field: "allowedActions",
+      const diff = OfflineProvider.diffThrough<
+        KeyModule.DeployKeyProps,
+        KeyModule.DeployKeyAttributes,
+        InvalidTarget | KeyModule.EmptyAllowedActions
+      >(provider);
+      const diffs = yield* Effect.forEach(
+        [
+          deployKeyProps,
+          { ...deployKeyProps, allowedActions: ["deployment:deploy"] },
+          { ...deployKeyProps, deployment: { name: "test-37", url: "unused" } },
+          { ...deployKeyProps, name: "deployer" },
+          { ...deployKeyProps, allowedActions: ["deployment:env:write"] },
+          { deployment: deployKeyProps.deployment, name: "writer" },
+          { ...deployKeyProps, deployment: { name: "other-38" } },
+          {
+            ...deployKeyProps,
+            deployment: Output.fromEffect(Effect.succeed({ name: "other-38" })),
+          },
+        ] as const,
+        (newDeployKeyProps) =>
+          diff({
+            olds: deployKeyProps,
+            news: newDeployKeyProps,
+            output: savedDeployKeyAttributes,
+          }),
+        { concurrency: 1 },
+      );
+      expect(diffs).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        { action: "replace", deleteFirst: false },
+        { action: "replace", deleteFirst: true },
+        { action: "replace", deleteFirst: true },
+        { action: "replace", deleteFirst: false },
+        { action: "replace" },
+      ]);
+      const unnamedDiff = yield* diff({
+        olds: { deployment: deployKeyProps.deployment },
+        news: {
+          deployment: deployKeyProps.deployment,
+          allowedActions: ["deployment:deploy"],
+        },
+        output: savedDeployKeyAttributes,
       });
-      expect(Cause.pretty(Cause.fail(error))).not.toContain(material);
-    }),
+      expect(unnamedDiff).toEqual({ action: "replace", deleteFirst: false });
+      const invalidTarget = yield* diff({
+        olds: deployKeyProps,
+        news: { deployment: { name: "Not A Name" } },
+        output: savedDeployKeyAttributes,
+      }).pipe(Effect.flip);
+      expect(invalidTarget).toMatchObject({
+        _tag: "InvalidTarget",
+        field: "deploymentName",
+      });
+      expect(Cause.pretty(Cause.fail(invalidTarget))).not.toContain(material);
+    }).pipe(Effect.provide(stackContext)),
 );
 
 it.effect(
@@ -88,19 +121,6 @@ it.effect(
           keyName: "ci",
           keyIds: [7],
           reason: "missing saved secret",
-        },
-      });
-      yield* RuntimeMarker.verify({
-        original: KeyModule.DeployKeyChangeRequiresNewResource,
-        copy: copy.DeployKeyChangeRequiresNewResource,
-        typeId:
-          "~@confect/alchemy/DeployKey/DeployKeyChangeRequiresNewResource",
-        fields: { deploymentName: "happy-otter-123", keyId: 7, field: "name" },
-        wire: {
-          _tag: "DeployKeyChangeRequiresNewResource",
-          deploymentName: "happy-otter-123",
-          keyId: 7,
-          field: "name",
         },
       });
       yield* RuntimeMarker.verify({

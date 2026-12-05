@@ -2,11 +2,14 @@ import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
 import { ProfileStoreLive } from "alchemy/Auth/Profile";
 import * as Provider from "alchemy/Provider";
 import * as Layer from "effect/Layer";
-import * as Project from "./Project.js";
-import * as Deployment from "./Deployment.js";
-import * as DeployKey from "./DeployKey.js";
-import * as Code from "./Code.js";
-import * as EnvironmentVariable from "./EnvironmentVariable.js";
+import { Code, CodeProvider } from "./Code.js";
+import { DeployKey, DeployKeyProvider } from "./DeployKey.js";
+import { Deployment, DeploymentProvider } from "./Deployment.js";
+import {
+  EnvironmentVariable,
+  EnvironmentVariableProvider,
+} from "./EnvironmentVariable.js";
+import { Project, ProjectProvider } from "./Project.js";
 import { ConvexAuth } from "./AuthProvider.js";
 import * as Credentials from "./internal/Credentials.js";
 
@@ -32,8 +35,9 @@ export class Providers extends Provider.ProviderCollection<Providers>()(
  * Management resources resolve their access token through it when they first
  * call the management API: from `CONVEX_ACCESS_TOKEN` in the environment,
  * `.env` or `--env-file` when it is set, otherwise from the selected Alchemy
- * profile. A stack that only declares `Convex.Code`, `Confect.Backend`, or
- * environment resources needs no access token.
+ * profile. A `Convex.Project` without `teamId` then asks Convex once which team
+ * the token belongs to. A stack that only declares `Convex.Code`,
+ * `Confect.Backend`, or environment resources needs no access token.
  *
  * **Gotchas**
  *
@@ -49,20 +53,20 @@ export const providers = () =>
   Layer.effect(
     Providers,
     Provider.collection([
-      Project.Project,
-      Deployment.Deployment,
-      DeployKey.DeployKey,
-      Code.Code,
-      EnvironmentVariable.EnvironmentVariable,
+      Project,
+      Deployment,
+      DeployKey,
+      Code,
+      EnvironmentVariable,
     ]),
   ).pipe(
     Layer.provide(
       Layer.mergeAll(
-        Project.layer,
-        Deployment.layer,
-        DeployKey.layer,
-        Code.layer,
-        EnvironmentVariable.layer,
+        ProjectProvider(),
+        DeploymentProvider(),
+        DeployKeyProvider(),
+        CodeProvider(),
+        EnvironmentVariableProvider(),
       ),
     ),
     Layer.provide(Credentials.fromAuthProvider),

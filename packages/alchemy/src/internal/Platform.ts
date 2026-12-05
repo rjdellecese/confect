@@ -1,10 +1,7 @@
 import { DeploymentClient, ManagementClient } from "@confect/platform";
-import { CredentialsUnavailable } from "alchemy/Auth/Resolve";
+import type { CredentialsUnavailable } from "alchemy/Auth/Resolve";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
-import * as Redacted from "effect/Redacted";
-import * as Result from "effect/Result";
-import { CONVEX_AUTH_PROVIDER_NAME } from "../AuthProvider.js";
 import type { InvalidTarget } from "../Errors.js";
 import { Credentials } from "./Credentials.js";
 import {
@@ -17,12 +14,12 @@ import type { AuthorizedTarget } from "./Target.js";
 /**
  * The Convex API clients that the resource providers use.
  *
- * - `makeManagementClient` resolves the access token through the Convex auth
- *   provider the first time it runs, so only management operations need one.
- *   Unavailable credentials, or a token that is empty, unreadable, or contains
- *   whitespace, fail as Alchemy's `CredentialsUnavailable` before anything is
- *   sent, because a header value with a line break would be quoted in the
- *   transport's error.
+ * - `makeManagementClient` resolves the access token through {@link Credentials}
+ *   the first time it runs, so only management operations need one. Unavailable
+ *   or unusable credentials fail as Alchemy's `CredentialsUnavailable` before
+ *   anything is sent.
+ * - `tokenDetails` reports the team or project the access token belongs to,
+ *   asking Convex once.
  * - `makeDeploymentClient` checks again that a cloud target's URL is a Convex
  *   cloud origin, or that a self-hosted target's URL is usable, and that the
  *   credential is still usable, failing with `InvalidTarget` before anything is
@@ -36,26 +33,8 @@ interface Platform {
   readonly makeDeploymentClient: (
     authorizedTarget: AuthorizedTarget,
   ) => Effect.Effect<DeploymentClient.Service, InvalidTarget>;
+  readonly tokenDetails: Credentials["Service"]["tokenDetails"];
 }
-
-const unusableAccessToken = () =>
-  CredentialsUnavailable.make({
-    provider: CONVEX_AUTH_PROVIDER_NAME,
-    message: "The Convex access token is empty or contains whitespace",
-  });
-
-const readUsableAccessToken = (accessToken: Redacted.Redacted<string>) =>
-  Result.try({
-    try: () => Redacted.value(accessToken),
-    catch: unusableAccessToken,
-  }).pipe(
-    Result.filterOrFail(
-      (accessTokenValue) =>
-        accessTokenValue.length > 0 && !/[\s\0]/u.test(accessTokenValue),
-      unusableAccessToken,
-    ),
-    Result.map(() => accessToken),
-  );
 
 /**
  * Effect that captures the provider's `HttpClient` and access token
@@ -66,10 +45,7 @@ const readUsableAccessToken = (accessToken: Redacted.Redacted<string>) =>
 export const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const credentials = yield* Credentials;
-  const makeManagementClient = credentials.pipe(
-    Effect.flatMap(({ accessToken }) =>
-      accessToken.pipe(readUsableAccessToken, Effect.fromResult),
-    ),
+  const makeManagementClient = credentials.accessToken.pipe(
     Effect.flatMap((accessToken) => ManagementClient.make(accessToken)),
     Effect.provideService(HttpClient.HttpClient, httpClient),
   );
@@ -86,5 +62,9 @@ export const make = Effect.gen(function* () {
         authorizedTarget.credential,
       ).pipe(Effect.provideService(HttpClient.HttpClient, httpClient));
     });
-  return { makeManagementClient, makeDeploymentClient } satisfies Platform;
+  return {
+    makeManagementClient,
+    makeDeploymentClient,
+    tokenDetails: credentials.tokenDetails,
+  } satisfies Platform;
 });

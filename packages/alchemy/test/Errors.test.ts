@@ -9,17 +9,6 @@ it.effect(
     Effect.gen(function* () {
       const copy = yield* RuntimeMarker.reimport(() => import("../src/Errors"));
       yield* RuntimeMarker.verify({
-        original: Errors.AdoptionRequired,
-        copy: copy.AdoptionRequired,
-        typeId: "~@confect/alchemy/Errors/AdoptionRequired",
-        fields: { resource: "Convex.Project", existingName: "notes" },
-        wire: {
-          _tag: "AdoptionRequired",
-          resource: "Convex.Project",
-          existingName: "notes",
-        },
-      });
-      yield* RuntimeMarker.verify({
         original: Errors.InvalidTarget,
         copy: copy.InvalidTarget,
         typeId: "~@confect/alchemy/Errors/InvalidTarget",

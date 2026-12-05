@@ -1,4 +1,4 @@
-import { Credentials } from "../../src/internal/Credentials";
+import * as Credentials from "../../src/internal/Credentials";
 import * as Platform from "../../src/internal/Platform";
 import { httpClient } from "../fixtures/Fetch";
 import { expect, it } from "@effect/vitest";
@@ -41,7 +41,7 @@ const noCredentials = Effect.fail(
 );
 
 const credentialsWith = (accessToken: Redacted.Redacted<string>) =>
-  Effect.succeed({ accessToken });
+  Effect.succeed(accessToken);
 
 /**
  * Builds the providers' clients over a transport that answers every request
@@ -49,10 +49,7 @@ const credentialsWith = (accessToken: Redacted.Redacted<string>) =>
  * resolution that the provider layer sees.
  */
 const connect = (
-  credentials: Effect.Effect<
-    { readonly accessToken: Redacted.Redacted<string> },
-    CredentialsUnavailable
-  >,
+  credentials: Effect.Effect<Redacted.Redacted<string>, CredentialsUnavailable>,
   answer: (request: Request) => Response = () => Response.json(project),
   transport: (
     layer: Layer.Layer<HttpClient.HttpClient>,
@@ -61,15 +58,17 @@ const connect = (
   Effect.gen(function* () {
     const requests: Array<Request> = [];
     const context = yield* Layer.build(
-      Layer.mergeAll(
-        transport(
-          httpClient((requestInput, requestInit) => {
-            const request = new Request(requestInput, requestInit);
-            requests.push(request);
-            return Promise.resolve(answer(request));
-          }),
+      credentials.pipe(
+        Credentials.layer,
+        Layer.provideMerge(
+          transport(
+            httpClient((requestInput, requestInit) => {
+              const request = new Request(requestInput, requestInit);
+              requests.push(request);
+              return Promise.resolve(answer(request));
+            }),
+          ),
         ),
-        Layer.succeed(Credentials, credentials),
       ),
     );
     const platform = yield* Platform.make.pipe(Effect.provide(context));

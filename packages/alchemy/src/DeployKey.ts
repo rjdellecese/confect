@@ -5,9 +5,10 @@ import type {
   ManagementClient,
   ProjectId,
 } from "@confect/platform";
+import { unownedUnlessPrevious } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
+import { createPhysicalName } from "alchemy/PhysicalName";
 import * as Provider from "alchemy/Provider";
-import type { ProviderServiceInput } from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -16,15 +17,16 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
-import type * as Redacted from "effect/Redacted";
+import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import type { Mutable } from "effect/Types";
 import { lookupDeployment } from "./Deployment.js";
 import { InvalidTarget } from "./Errors.js";
 import type { Providers } from "./Providers.js";
+import { propsFields } from "./internal/Diff.js";
 import { Lookup, runLookupRequest } from "./internal/Lookup.js";
-import { physicalName } from "./internal/PhysicalName.js";
 import * as Platform from "./internal/Platform.js";
 import { isDeploymentName, readUsableDeployKey } from "./internal/Target.js";
 
@@ -44,10 +46,11 @@ export type DeployKeyAction = NonNullable<
  *
  * **Gotchas**
  *
- * Convex cannot edit an issued key. Changing `name` or `allowedActions` after
- * the key exists, or moving it to another deployment that still exists, fails
- * with `DeployKeyChangeRequiresNewResource`; declare another `Convex.DeployKey`
- * instead.
+ * Convex cannot edit an issued key, so changing `deployment`, `name`, or
+ * `allowedActions` replaces the key: the stack issues a new key and then
+ * revokes the previous one. When the key keeps an explicit `name` on the same
+ * deployment, the stack revokes the previous key first, so that Convex issues
+ * the new key under that name.
  *
  * @category Models
  */
@@ -61,8 +64,8 @@ export interface DeployKeyProps {
   readonly deployment: { readonly name: string };
   /**
    * The key's name in Convex. When omitted, the resource generates a stable
-   * name that starts with `alchemy-key-`. Convex can append a ` (<uuid>)`
-   * suffix to keep the name unique.
+   * name from the stack, logical ID, and stage. Convex appends a ` (<uuid>)`
+   * suffix when another key on the deployment already has the name.
    *
    * @category Models
    */
@@ -144,19 +147,21 @@ export type DeployKey = Resource<
  *
  * **Details**
  *
- * The first deploy issues the key. Removing the resource revokes it. When
- * Convex no longer lists the key, or confirms that the key's deployment was
- * deleted, for example after a `Convex.Deployment` was recreated, the next
- * deploy issues a key for the deployment the resource now names. A deleted key
- * no longer works, so this rotates nothing that still grants access.
+ * The first deploy issues the key. Removing the resource revokes it. A deploy
+ * compares the declaration with the stack's state and calls Convex only when
+ * the declaration changed. When the key's deployment changes, for example after
+ * `alchemy drift` recreated a deleted `Convex.Deployment`, the next deploy
+ * replaces the key. `alchemy drift` issues a new key when Convex no longer
+ * lists the saved one.
  *
  * **Gotchas**
  *
  * - Convex returns a key only when it is issued, so the key lives in Alchemy
  *   state. Protect that state and never return the key as a stack output.
  * - When Convex's response to a key request is lost, Convex may have issued a key
- *   that the stack never received. The next deploy issues another one, and the
- *   unreceived key stays on the deployment until you revoke it.
+ *   that the stack never received. The next deploy finds that key by its name
+ *   and refuses it with Alchemy's `OwnedBySomeoneElse`, because its secret is
+ *   gone. Revoke the key in Convex and deploy again.
  *
  * @category Resources
  */
@@ -230,55 +235,6 @@ export class DeployKeyRecoveryRequired extends Schema.TaggedError<DeployKeyRecov
           "The newly issued deploy key did not have the requested permissions. Verify the requested actions and the issuing token's permissions before retrying.",
       }),
     );
-  }
-}
-
-const DeployKeyChangeRequiresNewResourceTypeId =
-  "~@confect/alchemy/DeployKey/DeployKeyChangeRequiresNewResource";
-
-/**
- * A `Convex.DeployKey` whose deployment, `name`, or `allowedActions` changed
- * after the key was issued. Convex cannot edit an issued key; declare a
- * separate `Convex.DeployKey` for the new settings.
- *
- * @category Errors
- */
-export class DeployKeyChangeRequiresNewResource extends Schema.TaggedError<DeployKeyChangeRequiresNewResource>()(
-  "DeployKeyChangeRequiresNewResource",
-  {
-    deploymentName: Schema.String,
-    keyId: Schema.Int,
-    field: Schema.Literals(["deployment", "name", "allowedActions"]),
-  },
-) {
-  /**
-   * Marks this value as a `DeployKeyChangeRequiresNewResource` for runtime
-   * guards.
-   *
-   * @category Type IDs
-   */
-  readonly [DeployKeyChangeRequiresNewResourceTypeId] =
-    DeployKeyChangeRequiresNewResourceTypeId;
-
-  /**
-   * Returns `true` when the value is a `DeployKeyChangeRequiresNewResource`.
-   *
-   * **When to use**
-   *
-   * Use when the error may come from another copy of `@confect/alchemy` or
-   * another realm, where `instanceof` does not recognize it.
-   *
-   * @category Guards
-   */
-  static is(value: unknown): value is DeployKeyChangeRequiresNewResource {
-    return Predicate.hasProperty(
-      value,
-      DeployKeyChangeRequiresNewResourceTypeId,
-    );
-  }
-
-  override get message() {
-    return `Changing deploy-key ${this.field} requires a separate resource.`;
   }
 }
 
@@ -377,40 +333,6 @@ export const validateDeployKeyTarget = (
 };
 
 /**
- * Refuses a change that Convex cannot apply to an issued key. A change of
- * deployment is checked separately, because it is allowed once Convex confirms
- * the old deployment was deleted.
- *
- * @internal
- */
-export const verifyDeployKeyUnchanged = (
-  newDeployKeyProps: DeployKeyProps,
-  oldDeployKeyProps: DeployKeyProps,
-  savedKeyAttributes: DeployKeyAttributes,
-) => {
-  const changedField =
-    newDeployKeyProps.name !== oldDeployKeyProps.name
-      ? "name"
-      : (newDeployKeyProps.allowedActions === undefined) !==
-            (oldDeployKeyProps.allowedActions === undefined) ||
-          !haveSameActions(
-            newDeployKeyProps.allowedActions ?? [],
-            oldDeployKeyProps.allowedActions ?? [],
-          )
-        ? "allowedActions"
-        : undefined;
-  return changedField === undefined
-    ? Result.void
-    : Result.fail(
-        DeployKeyChangeRequiresNewResource.make({
-          deploymentName: savedKeyAttributes.deploymentName,
-          keyId: savedKeyAttributes.keyId,
-          field: changedField,
-        }),
-      );
-};
-
-/**
  * Returns whether `actual` is the key name Convex gave a key requested as
  * `requested`: the same name, or the name with a ` (<uuid>)` suffix.
  *
@@ -423,335 +345,322 @@ export const isIssuedKeyName = (requestedName: string, actualName: string) =>
       String.slice(requestedName.length)(actualName),
     ));
 
-/**
- * Finds the key that saved attributes track among a deployment's keys, or none
- * when Convex no longer lists it.
- */
-const findTrackedKey = (
-  deploymentKeys: ReadonlyArray<DeployKeyMetadata>,
-  deployKeyProps: DeployKeyProps,
+const haveSameRequestedActions = (
+  leftActions: ReadonlyArray<string> | undefined,
+  rightActions: ReadonlyArray<string> | undefined,
+) =>
+  leftActions === undefined || rightActions === undefined
+    ? leftActions === rightActions
+    : haveSameActions(leftActions, rightActions);
+
+const keyAttributesFromMetadata = (
+  keyMetadata: DeployKeyMetadata,
   savedKeyAttributes: DeployKeyAttributes,
-): Result.Result<
-  Option.Option<DeployKeyAttributes>,
-  DeployKeyRecoveryRequired | DeployKeyChangeRequiresNewResource
-> =>
-  Result.gen(function* () {
-    const trackedKey = Array.findFirst(
-      deploymentKeys,
-      (deploymentKey) =>
-        deploymentKey.id === savedKeyAttributes.keyId &&
-        deploymentKey.name === savedKeyAttributes.name,
-    );
-    if (Option.isNone(trackedKey)) {
-      return Option.none();
-    }
-    yield* readSavedDeployKey(savedKeyAttributes);
-    if (
-      deployKeyProps.allowedActions !== undefined &&
-      !haveSameActions(
-        deployKeyProps.allowedActions,
-        trackedKey.value.allowedActions,
-      )
-    ) {
-      return yield* Result.fail(
-        DeployKeyChangeRequiresNewResource.make({
-          deploymentName: savedKeyAttributes.deploymentName,
-          keyId: savedKeyAttributes.keyId,
-          field: "allowedActions",
-        }),
-      );
-    }
-    return Option.some({
-      ...savedKeyAttributes,
-      allowedActions: trackedKey.value.allowedActions,
-    });
-  });
-
-const updateAction = { action: "update" } as const;
-
-/**
- * Effect that builds the Alchemy provider for `Convex.DeployKey`, which calls
- * the Convex management API through the `HttpClient` in context.
- *
- * `Convex.providers()` installs it; use that instead.
- *
- * @internal
- */
-export const provider = Effect.gen(function* () {
-  const { makeManagementClient } = yield* Platform.make;
-  const lookupKeysForSavedDeployment = (
-    savedKeyAttributes: DeployKeyAttributes,
-  ) =>
-    makeManagementClient.pipe(
-      Effect.flatMap((managementClient) =>
-        runLookupRequest(
-          managementClient.listDeployKeys(savedKeyAttributes.deploymentName),
-          [],
-        ).pipe(
-          Effect.filterOrElse(
-            (keyListLookup) => keyListLookup._tag !== "Inaccessible",
-            (keyListLookup) =>
-              lookupDeployment(managementClient, {
-                name: savedKeyAttributes.deploymentName,
-                projectId: savedKeyAttributes.projectId,
-              }).pipe(
-                Effect.map(
-                  (
-                    deploymentLookup,
-                  ): Lookup<ReadonlyArray<DeployKeyMetadata>> =>
-                    deploymentLookup._tag === "Missing"
-                      ? Lookup.Missing()
-                      : keyListLookup,
-                ),
-              ),
-          ),
-        ),
-      ),
-    );
-  return {
-    list: () => Effect.succeed([]),
-    read: Effect.fn(function* ({
-      olds: oldDeployKeyProps,
-      output: savedDeployKeyAttributes,
-    }) {
-      if (savedDeployKeyAttributes === undefined) {
-        return undefined;
-      }
-      const keyListLookup = yield* lookupKeysForSavedDeployment(
-        savedDeployKeyAttributes,
-      );
-      return yield* Match.valueTags(keyListLookup, {
-        Missing: () => Effect.undefined,
-        Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
-        Found: ({ value: deploymentKeys }) =>
-          Effect.fromResult(
-            findTrackedKey(
-              deploymentKeys,
-              oldDeployKeyProps,
-              savedDeployKeyAttributes,
-            ),
-          ).pipe(Effect.map(Option.getOrUndefined)),
-      });
-    }),
-    diff: Effect.fn(function* ({
-      news: newDeployKeyProps,
-      olds: oldDeployKeyProps,
-      output: savedDeployKeyAttributes,
-    }) {
-      if (isResolved(newDeployKeyProps)) {
-        yield* Effect.fromResult(validateDeployKeyTarget(newDeployKeyProps));
-      }
-      if (savedDeployKeyAttributes === undefined) {
-        return;
-      }
-      if (isResolved(newDeployKeyProps)) {
-        yield* Effect.fromResult(
-          verifyDeployKeyUnchanged(
-            newDeployKeyProps,
-            oldDeployKeyProps,
-            savedDeployKeyAttributes,
-          ),
-        );
-      }
-      const keyListLookup = yield* lookupKeysForSavedDeployment(
-        savedDeployKeyAttributes,
-      );
-      return yield* Match.valueTags(keyListLookup, {
-        Missing: () => Effect.succeed(updateAction),
-        Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
-        Found: ({ value: deploymentKeys }) =>
-          Effect.gen(function* () {
-            if (
-              isResolved(newDeployKeyProps) &&
-              newDeployKeyProps.deployment.name !==
-                savedDeployKeyAttributes.deploymentName
-            ) {
-              return yield* DeployKeyChangeRequiresNewResource.make({
-                deploymentName: savedDeployKeyAttributes.deploymentName,
-                keyId: savedDeployKeyAttributes.keyId,
-                field: "deployment",
-              });
-            }
-            const trackedKeyAttributes = yield* Effect.fromResult(
-              findTrackedKey(
-                deploymentKeys,
-                oldDeployKeyProps,
-                savedDeployKeyAttributes,
-              ),
-            );
-            return Option.match(trackedKeyAttributes, {
-              onNone: () => updateAction,
-              onSome: (trackedKey) =>
-                haveSameActions(
-                  trackedKey.allowedActions,
-                  savedDeployKeyAttributes.allowedActions,
-                )
-                  ? undefined
-                  : updateAction,
-            });
-          }),
-      });
-    }),
-    reconcile: Effect.fn(function* ({
-      fqn: fullyQualifiedName,
-      instanceId,
-      news: newDeployKeyProps,
-      output: savedDeployKeyAttributes,
-      olds: oldDeployKeyProps,
-    }) {
-      const deploymentName = yield* Effect.fromResult(
-        validateDeployKeyTarget(newDeployKeyProps),
-      );
-      if (
-        savedDeployKeyAttributes !== undefined &&
-        oldDeployKeyProps !== undefined
-      ) {
-        yield* Effect.fromResult(
-          verifyDeployKeyUnchanged(
-            newDeployKeyProps,
-            oldDeployKeyProps,
-            savedDeployKeyAttributes,
-          ),
-        );
-      }
-      const managementClient = yield* makeManagementClient;
-      let retainedKeyAttributes = savedDeployKeyAttributes;
-      if (
-        savedDeployKeyAttributes !== undefined &&
-        savedDeployKeyAttributes.deploymentName !== deploymentName
-      ) {
-        const previousDeployment = yield* lookupDeployment(managementClient, {
-          name: savedDeployKeyAttributes.deploymentName,
-          projectId: savedDeployKeyAttributes.projectId,
-        });
-        retainedKeyAttributes = yield* Match.valueTags(previousDeployment, {
-          Missing: () => Effect.undefined,
-          Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
-          Found: () =>
-            Effect.fail(
-              DeployKeyChangeRequiresNewResource.make({
-                deploymentName: savedDeployKeyAttributes.deploymentName,
-                keyId: savedDeployKeyAttributes.keyId,
-                field: "deployment",
-              }),
-            ),
-        });
-      }
-      const keysBeforeIssuance =
-        yield* managementClient.listDeployKeys(deploymentName);
-      if (retainedKeyAttributes !== undefined) {
-        const trackedKeyAttributes = yield* Effect.fromResult(
-          findTrackedKey(
-            keysBeforeIssuance,
-            newDeployKeyProps,
-            retainedKeyAttributes,
-          ),
-        );
-        if (Option.isSome(trackedKeyAttributes)) {
-          return trackedKeyAttributes.value;
-        }
-      }
-      const keyName =
-        newDeployKeyProps.name ??
-        physicalName("key", fullyQualifiedName, instanceId);
-      const { projectId } =
-        yield* managementClient.getDeployment(deploymentName);
-      const { deployKey } = yield* managementClient.createDeployKey(
-        deploymentName,
-        newDeployKeyProps.allowedActions === undefined
-          ? { name: keyName }
-          : {
-              name: keyName,
-              allowedActions: [...newDeployKeyProps.allowedActions],
-            },
-      );
-      return yield* Effect.gen(function* () {
-        yield* deployKey.pipe(readUsableDeployKey, Effect.fromResult);
-        const keysAfterIssuance =
-          yield* managementClient.listDeployKeys(deploymentName);
-        const addedKeys = Array.filter(
-          keysAfterIssuance,
-          (deploymentKey) =>
-            !Array.some(
-              keysBeforeIssuance,
-              (previousKey) => previousKey.id === deploymentKey.id,
-            ) && isIssuedKeyName(keyName, deploymentKey.name),
-        );
-        const [createdKey] = addedKeys;
-        if (createdKey === undefined || addedKeys.length !== 1) {
-          return yield* recoveryRequired(
-            "unverifiable issuance metadata",
-            deploymentName,
-            keyName,
-            Array.map(addedKeys, (addedKey) => addedKey.id),
-          );
-        }
-        if (
-          newDeployKeyProps.allowedActions !== undefined &&
-          !haveSameActions(
-            createdKey.allowedActions,
-            newDeployKeyProps.allowedActions,
-          )
-        ) {
-          return yield* recoveryRequired(
-            "issued permissions differ",
-            deploymentName,
-            keyName,
-            [createdKey.id],
-          );
-        }
-        return {
-          deploymentName,
-          projectId,
-          name: createdKey.name,
-          keyId: createdKey.id,
-          deployKey,
-          allowedActions: createdKey.allowedActions,
-        } satisfies DeployKeyAttributes;
-      }).pipe(
-        Effect.tapError(() =>
-          managementClient
-            .deleteDeployKey(deploymentName, { id: deployKey })
-            .pipe(Effect.catchTag("NotFound", () => Effect.void)),
-        ),
-      );
-    }),
-    delete: Effect.fn(function* ({ output: savedDeployKeyAttributes }) {
-      const keyListLookup = yield* lookupKeysForSavedDeployment(
-        savedDeployKeyAttributes,
-      );
-      return yield* Match.valueTags(keyListLookup, {
-        Missing: () => Effect.void,
-        Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
-        Found: ({ value: deploymentKeys }) =>
-          Array.some(
-            deploymentKeys,
-            (deploymentKey) =>
-              deploymentKey.id === savedDeployKeyAttributes.keyId,
-          )
-            ? Effect.gen(function* () {
-                yield* Effect.fromResult(
-                  readSavedDeployKey(savedDeployKeyAttributes),
-                );
-                const managementClient = yield* makeManagementClient;
-                yield* managementClient
-                  .deleteDeployKey(savedDeployKeyAttributes.deploymentName, {
-                    id: savedDeployKeyAttributes.deployKey,
-                  })
-                  .pipe(Effect.catchTag("NotFound", () => Effect.void));
-              })
-            : Effect.void,
-      });
-    }),
-  } satisfies ProviderServiceInput<DeployKey>;
+): DeployKeyAttributes => ({
+  ...savedKeyAttributes,
+  keyId: keyMetadata.id,
+  name: keyMetadata.name,
+  allowedActions: keyMetadata.allowedActions,
 });
 
+const makeKeyName = (logicalId: string, requestedName?: string) =>
+  requestedName === undefined
+    ? createPhysicalName({ id: logicalId, lowercase: true })
+    : Effect.succeed(requestedName);
+
 /**
- * Layer that registers {@link provider} as the Alchemy provider for
- * `Convex.DeployKey`.
+ * Layer that registers the Alchemy provider for `Convex.DeployKey`, which calls
+ * the Convex management API through the `HttpClient` in context.
  *
  * `Convex.providers()` includes it; use that instead.
  *
- * @internal
+ * @category Layers
  */
-export const layer = Provider.effect(DeployKey, provider);
+// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's provider packages export each provider layer as a function, such as Neon's `ProjectProvider()`, so this keeps the same call shape.
+export const DeployKeyProvider = () =>
+  Provider.effect(
+    DeployKey,
+    Effect.gen(function* () {
+      const { makeManagementClient } = yield* Platform.make;
+      const observeDeploymentKeys = (savedKeyAttributes: DeployKeyAttributes) =>
+        makeManagementClient.pipe(
+          Effect.flatMap((managementClient) =>
+            runLookupRequest(
+              managementClient.listDeployKeys(
+                savedKeyAttributes.deploymentName,
+              ),
+              [],
+            ).pipe(
+              Effect.filterOrElse(
+                (keyListLookup) => keyListLookup._tag !== "Inaccessible",
+                (keyListLookup) =>
+                  lookupDeployment(managementClient, {
+                    name: savedKeyAttributes.deploymentName,
+                    projectId: savedKeyAttributes.projectId,
+                  }).pipe(
+                    Effect.map(
+                      (
+                        deploymentLookup,
+                      ): Lookup<ReadonlyArray<DeployKeyMetadata>> =>
+                        deploymentLookup._tag === "Missing"
+                          ? Lookup.Missing()
+                          : keyListLookup,
+                    ),
+                  ),
+              ),
+            ),
+          ),
+          Effect.flatMap((keyListLookup) =>
+            Match.valueTags(keyListLookup, {
+              Found: ({ value: deploymentKeys }) =>
+                Effect.succeedSome(deploymentKeys),
+              Missing: () =>
+                Effect.succeedNone as Effect.Effect<
+                  Option.Option<ReadonlyArray<DeployKeyMetadata>>
+                >,
+              Inaccessible: ({ notFoundError }) => Effect.fail(notFoundError),
+            }),
+          ),
+        );
+      const observeTrackedKey = (savedKeyAttributes: DeployKeyAttributes) =>
+        observeDeploymentKeys(savedKeyAttributes).pipe(
+          Effect.map(
+            Option.flatMap((deploymentKeys) =>
+              Array.findFirst(
+                deploymentKeys,
+                (deploymentKey) =>
+                  deploymentKey.id === savedKeyAttributes.keyId,
+              ),
+            ),
+          ),
+        );
+      return {
+        stables: ["deploymentName", "projectId"],
+        diff: Effect.fn(function* ({
+          news: newDeployKeyProps,
+          olds: oldDeployKeyProps,
+          output: savedDeployKeyAttributes,
+        }) {
+          const requestedFields =
+            propsFields<DeployKeyProps>(newDeployKeyProps);
+          const requestedDeployment =
+            requestedFields === undefined
+              ? undefined
+              : propsFields<DeployKeyProps["deployment"]>(
+                  requestedFields.deployment,
+                );
+          if (
+            requestedFields === undefined ||
+            requestedDeployment === undefined ||
+            !isResolved(requestedDeployment.name) ||
+            !isResolved(requestedFields.name) ||
+            !isResolved(requestedFields.allowedActions)
+          ) {
+            return { action: "replace" } as const;
+          }
+          const requestedKey: Mutable<DeployKeyProps> = {
+            deployment: { name: requestedDeployment.name },
+          };
+          if (requestedFields.name !== undefined) {
+            requestedKey.name = requestedFields.name;
+          }
+          if (requestedFields.allowedActions !== undefined) {
+            requestedKey.allowedActions = requestedFields.allowedActions;
+          }
+          yield* Effect.fromResult(validateDeployKeyTarget(requestedKey));
+          if (savedDeployKeyAttributes === undefined) {
+            return;
+          }
+          if (
+            requestedKey.deployment.name !==
+              savedDeployKeyAttributes.deploymentName ||
+            requestedKey.name !== oldDeployKeyProps.name ||
+            !haveSameRequestedActions(
+              requestedKey.allowedActions,
+              oldDeployKeyProps.allowedActions,
+            )
+          ) {
+            return {
+              action: "replace",
+              deleteFirst:
+                requestedKey.name !== undefined &&
+                requestedKey.name === oldDeployKeyProps.name &&
+                requestedKey.deployment.name ===
+                  savedDeployKeyAttributes.deploymentName,
+            } as const;
+          }
+        }),
+        read: Effect.fn(function* ({
+          id: logicalId,
+          olds: oldDeployKeyProps,
+          output: savedDeployKeyAttributes,
+          previous: previousDeployKeyAttributes,
+        }) {
+          if (savedDeployKeyAttributes !== undefined) {
+            const trackedKey = yield* observeTrackedKey(
+              savedDeployKeyAttributes,
+            );
+            return Option.getOrUndefined(
+              Option.map(trackedKey, (observedKey) =>
+                keyAttributesFromMetadata(
+                  observedKey,
+                  savedDeployKeyAttributes,
+                ),
+              ),
+            );
+          }
+          if (!isDeploymentName(oldDeployKeyProps.deployment.name)) {
+            return undefined;
+          }
+          const deploymentName = DeploymentName.DeploymentName.make(
+            oldDeployKeyProps.deployment.name,
+          );
+          const keyName = yield* makeKeyName(logicalId, oldDeployKeyProps.name);
+          const managementClient = yield* makeManagementClient;
+          const deploymentKeys = yield* managementClient
+            .listDeployKeys(deploymentName)
+            .pipe(Effect.catchTag("NotFound", () => Effect.succeed([])));
+          const candidateKey = Option.orElse(
+            Array.findFirst(
+              deploymentKeys,
+              (deploymentKey) =>
+                deploymentKey.id === previousDeployKeyAttributes?.keyId,
+            ),
+            () =>
+              Array.findFirst(deploymentKeys, (deploymentKey) =>
+                isIssuedKeyName(keyName, deploymentKey.name),
+              ),
+          );
+          if (Option.isNone(candidateKey)) {
+            return undefined;
+          }
+          if (candidateKey.value.id === previousDeployKeyAttributes?.keyId) {
+            return keyAttributesFromMetadata(
+              candidateKey.value,
+              previousDeployKeyAttributes,
+            );
+          }
+          const { projectId } =
+            yield* managementClient.getDeployment(deploymentName);
+          return unownedUnlessPrevious(
+            {
+              deploymentName,
+              projectId,
+              keyId: candidateKey.value.id,
+              name: candidateKey.value.name,
+              deployKey: Redacted.make(""),
+              allowedActions: candidateKey.value.allowedActions,
+            } satisfies DeployKeyAttributes,
+            previousDeployKeyAttributes,
+            "keyId",
+          );
+        }),
+        reconcile: Effect.fn(function* ({
+          id: logicalId,
+          news: newDeployKeyProps,
+          output: savedDeployKeyAttributes,
+        }) {
+          const deploymentName = yield* Effect.fromResult(
+            validateDeployKeyTarget(newDeployKeyProps),
+          );
+          const managementClient = yield* makeManagementClient;
+          if (
+            savedDeployKeyAttributes !== undefined &&
+            savedDeployKeyAttributes.deploymentName === deploymentName
+          ) {
+            const trackedKey = yield* observeTrackedKey(
+              savedDeployKeyAttributes,
+            );
+            if (Option.isSome(trackedKey)) {
+              yield* Effect.fromResult(
+                readSavedDeployKey(savedDeployKeyAttributes),
+              );
+              return keyAttributesFromMetadata(
+                trackedKey.value,
+                savedDeployKeyAttributes,
+              );
+            }
+          }
+          const keyName = yield* makeKeyName(logicalId, newDeployKeyProps.name);
+          const keysBeforeIssuance =
+            yield* managementClient.listDeployKeys(deploymentName);
+          const { projectId } =
+            yield* managementClient.getDeployment(deploymentName);
+          const { deployKey } = yield* managementClient.createDeployKey(
+            deploymentName,
+            newDeployKeyProps.allowedActions === undefined
+              ? { name: keyName }
+              : {
+                  name: keyName,
+                  allowedActions: [...newDeployKeyProps.allowedActions],
+                },
+          );
+          return yield* Effect.gen(function* () {
+            yield* deployKey.pipe(readUsableDeployKey, Effect.fromResult);
+            const keysAfterIssuance =
+              yield* managementClient.listDeployKeys(deploymentName);
+            const addedKeys = Array.filter(
+              keysAfterIssuance,
+              (deploymentKey) =>
+                !Array.some(
+                  keysBeforeIssuance,
+                  (previousKey) => previousKey.id === deploymentKey.id,
+                ) && isIssuedKeyName(keyName, deploymentKey.name),
+            );
+            const [createdKey] = addedKeys;
+            if (createdKey === undefined || addedKeys.length !== 1) {
+              return yield* recoveryRequired(
+                "unverifiable issuance metadata",
+                deploymentName,
+                keyName,
+                Array.map(addedKeys, (addedKey) => addedKey.id),
+              );
+            }
+            if (
+              newDeployKeyProps.allowedActions !== undefined &&
+              !haveSameActions(
+                createdKey.allowedActions,
+                newDeployKeyProps.allowedActions,
+              )
+            ) {
+              return yield* recoveryRequired(
+                "issued permissions differ",
+                deploymentName,
+                keyName,
+                [createdKey.id],
+              );
+            }
+            return {
+              deploymentName,
+              projectId,
+              name: createdKey.name,
+              keyId: createdKey.id,
+              deployKey,
+              allowedActions: createdKey.allowedActions,
+            } satisfies DeployKeyAttributes;
+          }).pipe(
+            Effect.tapError(() =>
+              managementClient
+                .deleteDeployKey(deploymentName, { id: deployKey })
+                .pipe(Effect.catchTag("NotFound", () => Effect.void)),
+            ),
+          );
+        }),
+        delete: Effect.fn(function* ({ output: savedDeployKeyAttributes }) {
+          const trackedKey = yield* observeTrackedKey(savedDeployKeyAttributes);
+          if (Option.isNone(trackedKey)) {
+            return;
+          }
+          yield* Effect.fromResult(
+            readSavedDeployKey(savedDeployKeyAttributes),
+          );
+          const managementClient = yield* makeManagementClient;
+          yield* managementClient
+            .deleteDeployKey(savedDeployKeyAttributes.deploymentName, {
+              id: savedDeployKeyAttributes.deployKey,
+            })
+            .pipe(Effect.catchTag("NotFound", () => Effect.void));
+        }),
+      };
+    }),
+  );

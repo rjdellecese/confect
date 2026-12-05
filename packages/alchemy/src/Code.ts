@@ -390,15 +390,7 @@ export const deployInvocation = (
       }
     : { args: ["deploy", "--env-file", envFile], env: {} };
 
-/**
- * Effect that builds the Alchemy provider for `Convex.Code`, which runs the
- * prepare and deploy commands as child processes.
- *
- * `Convex.providers()` installs it; use that instead.
- *
- * @internal
- */
-export const provider = Effect.gen(function* () {
+const provider = Effect.gen(function* () {
   const { makeDeploymentClient } = yield* Platform.make;
   return {
     list: () => Effect.succeed([]),
@@ -513,11 +505,12 @@ export const provider = Effect.gen(function* () {
 });
 
 /**
- * Layer that registers {@link provider} as the Alchemy provider for
- * `Convex.Code`.
+ * Layer that registers the Alchemy provider for `Convex.Code`, which runs the
+ * prepare and deploy commands as child processes.
  *
  * `Convex.providers()` includes it; use that instead.
  *
- * @internal
+ * @category Layers
  */
-export const layer = Provider.effect(Code, provider);
+// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's provider packages export each provider layer as a function, such as Neon's `ProjectProvider()`, so this keeps the same call shape.
+export const CodeProvider = () => Provider.effect(Code, provider);

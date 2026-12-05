@@ -1,30 +1,14 @@
 import * as Project from "@confect/alchemy/Project";
 import * as ProjectModule from "../src/Project";
+import * as OfflineProvider from "./fixtures/OfflineProvider";
+import { stackContext } from "./fixtures/StackContext";
 import * as RuntimeMarker from "./RuntimeMarker";
-import type { ManagementApi } from "@confect/platform";
-import * as PlatformError from "@confect/platform/PlatformError";
 import { it, expect, expectTypeOf } from "@effect/vitest";
+import * as Output from "alchemy/Output";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as ProjectId from "@confect/platform/ProjectId";
 import * as ProjectSlug from "@confect/platform/ProjectSlug";
 import * as TeamId from "@confect/platform/TeamId";
-import * as TeamSlug from "@confect/platform/TeamSlug";
-
-const makeProjectDetails = (
-  projectNumber: number,
-  name: string,
-  teamId = 7,
-) => ({
-  id: ProjectId.ProjectId.make(projectNumber),
-  teamId: TeamId.TeamId.make(teamId),
-  name,
-  slug: ProjectSlug.ProjectSlug.make(`project-${projectNumber}`),
-  teamSlug: TeamSlug.TeamSlug.make("team"),
-  createTime: 1,
-  tags: [],
-});
 
 it("outputs the project's branded slug", () => {
   expectTypeOf<
@@ -40,16 +24,11 @@ it.effect(
         () => import("../src/Project"),
       );
       yield* RuntimeMarker.verify({
-        original: ProjectModule.ProjectTeamChange,
-        copy: copy.ProjectTeamChange,
-        typeId: "~@confect/alchemy/Project/ProjectTeamChange",
-        fields: { projectId: 1, teamId: 2, requestedTeamId: 3 },
-        wire: {
-          _tag: "ProjectTeamChange",
-          projectId: 1,
-          teamId: 2,
-          requestedTeamId: 3,
-        },
+        original: ProjectModule.TeamIdRequired,
+        copy: copy.TeamIdRequired,
+        typeId: "~@confect/alchemy/Project/TeamIdRequired",
+        fields: { tokenProjectId: 1 },
+        wire: { _tag: "TeamIdRequired", tokenProjectId: 1 },
       });
       yield* RuntimeMarker.verify({
         original: ProjectModule.AmbiguousProject,
@@ -66,70 +45,59 @@ it.effect(
     }),
 );
 
-const outcome = <A, E>(result: Result.Result<A, E>) =>
-  Result.isSuccess(result) ? result.success : result.failure;
+const savedProject = {
+  projectId: ProjectId.ProjectId.make(42),
+  teamId: TeamId.TeamId.make(7),
+  name: "notes",
+  slug: ProjectSlug.ProjectSlug.make("notes"),
+} satisfies Project.ProjectAttributes;
 
-it("keeps, renames, tags, or creates a project, and refuses a hidden one, an untracked one, or another team's", () => {
-  const { planProjectConvergence, ProjectObservation, ProjectPlan } = Project;
-  const ownershipTag = "alchemy-0123456789abcdef01234567";
-  const desired = {
-    teamId: TeamId.TeamId.make(7),
-    name: "Notes",
-    ownershipTag,
-  };
-  const tagged = (convexProject: ManagementApi.ProjectResponse) => ({
-    ...convexProject,
-    tags: [ownershipTag],
-  });
-  const notes = tagged(makeProjectDetails(1, "Notes"));
-  const hidden = PlatformError.NotFound.make({
-    operation: "getProject",
-    status: 404,
-    code: "TeamNotFound",
-    message: "TeamNotFound",
-  });
-  const plan = (projectObservation: Project.ProjectObservation) =>
-    outcome(planProjectConvergence(desired, projectObservation));
-  expect(plan(ProjectObservation.Tracked({ convexProject: notes }))).toEqual(
-    ProjectPlan.Keep({ convexProject: notes }),
-  );
-  const renamed = tagged(makeProjectDetails(1, "Old"));
-  expect(plan(ProjectObservation.Tracked({ convexProject: renamed }))).toEqual(
-    ProjectPlan.Update({
-      convexProject: renamed,
-      projectUpdate: { name: "Notes" },
-    }),
-  );
-  const untagged = {
-    ...makeProjectDetails(1, "Notes"),
-    tags: ["team-notes", "alchemy-fedcba9876543210fedcba98"],
-  };
-  expect(plan(ProjectObservation.Tracked({ convexProject: untagged }))).toEqual(
-    ProjectPlan.Update({
-      convexProject: untagged,
-      projectUpdate: { tags: ["team-notes", ownershipTag] },
-    }),
-  );
-  expect(
-    plan(
-      ProjectObservation.Tracked({
-        convexProject: tagged(makeProjectDetails(1, "Notes", 8)),
-      }),
-    ),
-  ).toMatchObject({ _tag: "ProjectTeamChange", teamId: 8, requestedTeamId: 7 });
-  expect(
-    plan(
-      ProjectObservation.Untracked({ candidateProject: Option.some(notes) }),
-    ),
-  ).toMatchObject({
-    _tag: "AdoptionRequired",
-    resource: "Convex.Project",
-    existingName: "Notes",
-  });
-  expect(
-    plan(ProjectObservation.Untracked({ candidateProject: Option.none() })),
-  ).toEqual(ProjectPlan.Create({ requestedName: "Notes" }));
-  expect(plan(ProjectObservation.Hidden({ notFoundError: hidden }))).toBe(
-    hidden,
-  );
-});
+it.effect(
+  "replaces a project only when an explicit teamId changes, comparing the declaration with the saved state",
+  () =>
+    Effect.gen(function* () {
+      const provider = yield* OfflineProvider.build(
+        Project.Project.Provider,
+        Project.ProjectProvider(),
+      );
+      const diff = OfflineProvider.diffThrough<
+        Project.ProjectProps,
+        Project.ProjectAttributes
+      >(provider);
+      const actions = yield* Effect.forEach(
+        [
+          [{ teamId: savedProject.teamId }, { teamId: savedProject.teamId }],
+          [{}, {}],
+          [{ teamId: savedProject.teamId }, {}],
+          [{}, { teamId: TeamId.TeamId.make(8) }],
+          [
+            { teamId: savedProject.teamId },
+            { teamId: TeamId.TeamId.make(8), name: "notes" },
+          ],
+          [{ name: "notes" }, { name: "renamed" }],
+          [
+            {},
+            {
+              teamId: Output.fromEffect(Effect.succeed(TeamId.TeamId.make(8))),
+            },
+          ],
+        ] as const,
+        ([oldProjectProps, newProjectProps]) =>
+          diff({
+            olds: oldProjectProps,
+            news: newProjectProps,
+            output: savedProject,
+          }).pipe(Effect.map((plannedDiff) => plannedDiff?.action)),
+        { concurrency: 1 },
+      );
+      expect(actions).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        "replace",
+        "replace",
+        undefined,
+        undefined,
+      ]);
+    }).pipe(Effect.provide(stackContext)),
+);

@@ -1,13 +1,15 @@
 export { providers, Providers } from "./Providers.js";
 export {
   Project,
+  ProjectProvider,
   type ProjectProps,
   type ProjectAttributes,
-  ProjectTeamChange,
+  TeamIdRequired,
   AmbiguousProject,
 } from "./Project.js";
 export {
   Deployment,
+  DeploymentProvider,
   type DeploymentProps,
   type DeploymentAttributes,
   DeploymentIdentityChange,
@@ -15,15 +17,16 @@ export {
 } from "./Deployment.js";
 export {
   DeployKey,
+  DeployKeyProvider,
   type DeployKeyAction,
   type DeployKeyProps,
   type DeployKeyAttributes,
   DeployKeyRecoveryRequired,
-  DeployKeyChangeRequiresNewResource,
   EmptyAllowedActions,
 } from "./DeployKey.js";
 export {
   Code,
+  CodeProvider,
   type CodeProps,
   type CodeAttributes,
   type PrepareCommand,
@@ -31,7 +34,8 @@ export {
 } from "./Code.js";
 export {
   EnvironmentVariable,
+  EnvironmentVariableProvider,
   type EnvironmentVariableProps,
   type EnvironmentVariableAttributes,
 } from "./EnvironmentVariable.js";
-export { AdoptionRequired, InvalidTarget } from "./Errors.js";
+export { InvalidTarget } from "./Errors.js";
