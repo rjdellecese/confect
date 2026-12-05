@@ -1,12 +1,12 @@
 ---
 icon: "cloud-upload"
 title: "Deploy with Alchemy"
-description: "Provision Convex cloud resources and deploy a Confect backend as part of an Alchemy stack."
+description: "Provision Convex cloud resources and deploy a Confect backend to Convex cloud or a self-hosted backend as part of an Alchemy stack."
 ---
 
-`@confect/alchemy` integrates Convex cloud deployments with [Alchemy](https://alchemy.run). Use `Convex` resources for plain Convex applications, or `Confect.Backend` to run Confect codegen before pushing your backend. Your existing tables, specs, impls, and client code do not change.
+`@confect/alchemy` integrates Convex cloud deployments and self-hosted Convex backends with [Alchemy](https://alchemy.run). Use `Convex` resources for plain Convex applications, or `Confect.Backend` to run Confect codegen before pushing your backend. Your existing tables, specs, impls, and client code do not change.
 
-This integration supports Alchemy `2.0.0-beta.85` and Effect v4.1 or later. With `Confect.Backend`, keep Effect on 4.1.x, which `@confect/cli` and `@confect/server` require. It does not start a local Convex backend or infer infrastructure from your function implementations. Resources remain cloud-backed when used with `alchemy dev`.
+This integration supports Alchemy `2.0.0-beta.85` and Effect v4.1 or later. With `Confect.Backend`, keep Effect on 4.1.x, which `@confect/cli` and `@confect/server` require. It does not start a local Convex backend or infer infrastructure from your function implementations. Under `alchemy dev`, resources keep the cloud deployment or self-hosted backend you declare.
 
 ## Install
 
@@ -86,7 +86,25 @@ For shared deployments, use an access-controlled, encrypted
 
 </Warning>
 
-## Provision a project and deployment
+## Deploy to a self-hosted backend
+
+To deploy to a [self-hosted Convex backend](https://docs.convex.dev/self-hosting), pass `selfHostedUrl` and `adminKey` instead of `deployment` and `deployKey`. They take the values that the Convex CLI reads from `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`. Replace the stack body with:
+
+```ts
+Effect.gen(function* () {
+  const backend = yield* Confect.Backend("Backend", {
+    selfHostedUrl: yield* Config.String("CONVEX_SELF_HOSTED_URL"),
+    adminKey: yield* Config.Redacted("CONVEX_SELF_HOSTED_ADMIN_KEY"),
+    cwd: "apps/backend",
+  });
+
+  return { convexUrl: backend.convexCloudUrl };
+});
+```
+
+`Convex.EnvironmentVariable` and `Convex.Code` accept the same two props. A resource takes either the cloud pair or the self-hosted pair; mixing them fails to typecheck.
+
+The URL can be any `http` or `https` URL without credentials, a query, or a fragment, the same URLs that `@confect/platform`'s deployment client accepts. Trailing slashes are dropped. The push goes to that URL, independently of the backend directory's environment files. A self-hosted backend has no deployment name, so `backend.name` is `undefined`. The project, deployment, and deploy key resources manage Convex cloud only. An admin key controls the whole backend. Alchemy can persist it in state like a deploy key, so the same precautions apply.
 
 To manage infrastructure too, the providers need a Convex team access token. Convex recommends a service account for long-lived automation; see [Platform APIs](https://docs.convex.dev/platform-apis).
 
@@ -137,7 +155,7 @@ One stack should own each project and deployment. For a project shared by severa
 
 Pass `backend.convexCloudUrl` to your frontend resource's build environment as its Convex URL, such as `VITE_CONVEX_URL`, and `backend.convexSiteUrl` as the URL for HTTP actions. Using these outputs also makes the frontend wait for the push. Never pass the deploy key to the frontend.
 
-Before each push, the backend reads both URLs from Convex. They follow the deployment's `CONVEX_CLOUD_URL` and `CONVEX_SITE_URL` overrides, which is how Convex serves a [custom domain](https://docs.convex.dev/production/custom-domains). Without an override, they are the deployment's default `.convex.cloud` and `.convex.site` URLs. `backend.url` always stays the Convex cloud address from `deployment.url`. `Convex.Code` has the same three outputs.
+Before each push, the backend reads both URLs from Convex. They follow the deployment's `CONVEX_CLOUD_URL` and `CONVEX_SITE_URL` overrides, which is how Convex serves a [custom domain](https://docs.convex.dev/production/custom-domains). Without an override, they are the deployment's default `.convex.cloud` and `.convex.site` URLs. For a self-hosted backend, they are the URLs the backend reports for itself. `backend.url` always stays the Convex cloud address from `deployment.url`, or the self-hosted backend's URL from `selfHostedUrl`. `Convex.Code` has the same three outputs.
 
 ## Set environment variables
 
@@ -164,7 +182,7 @@ Alchemy removes a name only after the rest of the deploy, including the push, su
 
 The backend uses each name as a resource ID, which Alchemy's state stores can't keep when the name contains `__` or `/`. Such a name fails with `ReservedEnvironmentVariableName` before anything is sent to Convex. The names must also be known when you declare the backend, so an `env` map that is itself an `Output` fails with `UnresolvedEnvironmentVariableNames`.
 
-For one of those names, or for a plain Convex application, declare a `Convex.EnvironmentVariable` directly. It behaves the same way: it writes on every deploy, needs only `deployment:env:write`, and retains its value unless you apply `RemovalPolicy.destroy()`. Changing its `name` or `deployment` replaces it, and the previous variable follows the same removal policy:
+For one of those names, or for a plain Convex application, declare a `Convex.EnvironmentVariable` directly. It behaves the same way: it writes on every deploy, needs only `deployment:env:write`, and retains its value unless you apply `RemovalPolicy.destroy()`. Changing its `name` or `deployment`, or switching between a cloud deployment and a self-hosted backend, replaces it, and the previous variable follows the same removal policy. Changing only `selfHostedUrl` writes the value to the new URL without replacing the variable, because two URLs can reach the same backend:
 
 ```ts
 Effect.gen(function* () {
@@ -177,7 +195,7 @@ Effect.gen(function* () {
 });
 ```
 
-To make a backend's push wait for that write, pass the variable's `url` output as the backend's `deployment.url`. Don't let another resource or stack manage the same name: Convex does not offer a conditional environment write.
+To make a backend's push wait for that write, pass the variable's `url` output as the backend's `deployment.url`, or as its `selfHostedUrl` for a self-hosted backend. Don't let another resource or stack manage the same name: Convex does not offer a conditional environment write.
 
 ## Use plain Convex
 
@@ -206,7 +224,7 @@ const prepare = {
 } satisfies Convex.PrepareCommand;
 ```
 
-To set a variable before a `Convex.Code` push, pass the variable's `url` output as the code's `deployment.url`. Declaring resources in source order alone does not establish a dependency. `Confect.Backend` handles this ordering for its `env` option.
+To set a variable before a `Convex.Code` push, pass the variable's `url` output as the code's `deployment.url` or `selfHostedUrl`. Declaring resources in source order alone does not establish a dependency. `Confect.Backend` handles this ordering for its `env` option.
 
 ## Understand updates and deletion
 
@@ -230,10 +248,10 @@ Deploy-key secrets are only available when created, so each key lives in Alchemy
 
 When Convex rejects a request, or the request fails before a response arrives, the resource fails with the error that `@confect/platform`'s clients return, such as `Unauthorized`, `NotFound`, or `ServiceUnavailable`. Each error carries the operation name and HTTP status, and Convex's `code` and `message` when the response includes them. `@confect/platform` exports each error's class and its `is` guard from `PlatformError`. To handle one inside an Effect, catch it by its tag with `Effect.catchTag`. See [Handle a failed operation](/clients/platform#handle-a-failed-operation) for every error and when it occurs.
 
-A resource whose deployment name, URL, or deploy key is malformed fails with `InvalidTarget` before it sends anything to Convex.
+A resource whose deployment name, URL, or deploy key, or whose self-hosted URL or admin key, is malformed fails with `InvalidTarget` before it sends anything to Convex.
 
 ## Troubleshoot a failed push
 
-Command failures identify the phase and exit status. Child-process output is suppressed to avoid exposing credentials through CLI diagnostics. Run `confect codegen` or the Convex deploy command directly in a trusted terminal to inspect the underlying error. Keep deploy keys out of command arguments and terminal recordings.
+Command failures identify the phase and exit status. Child-process output is suppressed to avoid exposing credentials through CLI diagnostics. Run `confect codegen` or the Convex deploy command directly in a trusted terminal to inspect the underlying error. Keep deploy keys and admin keys out of command arguments and terminal recordings.
 
 The integration does not bypass Convex's schema checks or large-index safeguards. Code and environment updates are separate operations, not a transaction: an environment update may have succeeded even if the subsequent code push fails.

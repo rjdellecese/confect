@@ -72,8 +72,10 @@ const InvalidTargetTypeId = "~@confect/alchemy/Errors/InvalidTarget";
 /**
  * A deployment-scoped resource whose target is malformed: a deployment name
  * that is not a hostname label, a URL that is not a Convex cloud origin, a URL
- * for a different deployment than `name`, or a deploy key that is empty,
- * unreadable, or issued for another deployment.
+ * for a different deployment than `name`, a deploy key that is empty,
+ * unreadable, or issued for another deployment, a self-hosted URL that is not
+ * an `http` or `https` URL without credentials, query, or fragment, or an admin
+ * key that is empty, unreadable, or contains whitespace.
  *
  * @category Errors
  */
@@ -85,7 +87,13 @@ export class InvalidTarget extends Schema.TaggedError<InvalidTarget>()(
      *
      * @category Errors
      */
-    field: Schema.Literals(["deploymentName", "url", "deployKey"]),
+    field: Schema.Literals([
+      "deploymentName",
+      "url",
+      "deployKey",
+      "selfHostedUrl",
+      "adminKey",
+    ]),
   },
 ) {
   /**
@@ -110,6 +118,8 @@ export class InvalidTarget extends Schema.TaggedError<InvalidTarget>()(
   }
 
   override get message(): string {
-    return `Invalid Convex ${this.field}: use a deployment-specific key and its matching Convex cloud origin.`;
+    return this.field === "selfHostedUrl" || this.field === "adminKey"
+      ? `Invalid Convex ${this.field}: use the self-hosted backend's http or https URL, without credentials, query, or fragment, and its admin key.`
+      : `Invalid Convex ${this.field}: use a deployment-specific key and its matching Convex cloud origin.`;
   }
 }

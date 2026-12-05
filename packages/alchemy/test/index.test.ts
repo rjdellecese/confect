@@ -57,3 +57,28 @@ it("accepts a supplied deploy key without a management token", () => {
   );
   expect(Effect.isEffect(stack)).toBe(true);
 });
+
+it("accepts a self-hosted backend's URL and admin key without a management token", () => {
+  const stack = Alchemy.Stack(
+    "Notes",
+    { providers: Convex.providers(), state: Alchemy.localState() },
+    Effect.gen(function* () {
+      const target = {
+        selfHostedUrl: yield* Config.String("CONVEX_SELF_HOSTED_URL"),
+        adminKey: yield* Config.Redacted("CONVEX_SELF_HOSTED_ADMIN_KEY"),
+      };
+      const token = yield* Convex.EnvironmentVariable("ServiceToken", {
+        ...target,
+        name: "SERVICE_TOKEN",
+        value: yield* Config.Redacted("SERVICE_TOKEN"),
+      });
+      const backend = yield* Confect.Backend("Backend", {
+        selfHostedUrl: token.url,
+        adminKey: target.adminKey,
+        cwd: "apps/backend",
+      });
+      return { url: backend.convexCloudUrl };
+    }),
+  );
+  expect(Effect.isEffect(stack)).toBe(true);
+});

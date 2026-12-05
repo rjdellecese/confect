@@ -25,6 +25,13 @@ const project = {
 };
 const deployKey = Redacted.make("prod:happy-otter-123|deploy-test-only-secret");
 const deploymentUrl = "https://happy-otter-123.convex.cloud";
+const adminKey = Redacted.make("convex-self-hosted|admin-test-only-secret");
+
+const cloudTarget = (url: string, credential = deployKey) =>
+  ({ kind: "cloud", name: "happy-otter-123", url, credential }) as const;
+
+const selfHostedTarget = (url: string, credential = adminKey) =>
+  ({ kind: "selfHosted", url, credential }) as const;
 
 const noCredentials = Effect.fail(
   CredentialsUnavailable.make({
@@ -168,27 +175,43 @@ it.effect.each([
     target: "an ap-southeast-2 deployment",
     origin: "https://happy-otter-123.ap-southeast-2.convex.cloud",
     key: deployKey,
+    kind: "cloud",
   },
   {
     target: "a ca-central-1 deployment",
     origin: "https://happy-otter-123.ca-central-1.convex.cloud",
     key: deployKey,
+    kind: "cloud",
   },
   {
     target: "an opaque deploy key",
     origin: deploymentUrl,
     key: Redacted.make("opaque-test-only-key"),
+    kind: "cloud",
   },
-])(
+  {
+    target: "a self-hosted backend",
+    origin: "http://127.0.0.1:3210",
+    key: adminKey,
+    kind: "selfHosted",
+  },
+  {
+    target: "a self-hosted backend behind a path",
+    origin: "https://convex.example.com/backend",
+    key: adminKey,
+    kind: "selfHosted",
+  },
+] as const)(
   "reaches the deployment at its own origin without an access token: $target",
-  ({ origin, key: presentedDeployKey }) =>
+  ({ origin, key: presentedDeployKey, kind }) =>
     Effect.gen(function* () {
       const { platform, requests } = yield* connect(noCredentials, () =>
         Response.json({ environmentVariables: {} }),
       );
       const client = yield* platform.makeDeploymentClient(
-        `${origin}/`,
-        presentedDeployKey,
+        kind === "cloud"
+          ? cloudTarget(`${origin}/`, presentedDeployKey)
+          : selfHostedTarget(`${origin}/`, presentedDeployKey),
       );
       const variables = yield* client.listEnvironmentVariables;
       expect(variables).toEqual({ environmentVariables: {} });
@@ -224,7 +247,7 @@ it.effect(
         "not a secret URL",
       ]) {
         const error = yield* Effect.flip(
-          platform.makeDeploymentClient(location, deployKey),
+          platform.makeDeploymentClient(cloudTarget(location)),
         );
         expect(error).toMatchObject({ _tag: "InvalidTarget", field: "url" });
         const shown = yield* render(error);
@@ -234,29 +257,65 @@ it.effect(
     }),
 );
 
-it.effect("refuses an unusable deploy key before sending anything", () =>
-  Effect.gen(function* () {
-    const { platform, requests } = yield* connect(noCredentials);
-    const wiped = Redacted.make("prod:happy-otter-123|wiped-secret");
-    Redacted.wipeUnsafe(wiped);
-    for (const malformedDeployKey of [
-      Redacted.make(""),
-      Redacted.make("prod:happy-otter-123|spaced secret"),
-      Redacted.make("prod:happy-otter-123|line\nsecret"),
-      wiped,
-    ]) {
-      const error = yield* Effect.flip(
-        platform.makeDeploymentClient(deploymentUrl, malformedDeployKey),
-      );
-      expect(error).toMatchObject({
-        _tag: "InvalidTarget",
-        field: "deployKey",
-      });
-      const shown = yield* render(error);
-      expect(shown).not.toContain("secret");
-    }
-    expect(requests).toHaveLength(0);
-  }),
+it.effect(
+  "refuses a self-hosted URL that is not an http or https URL without credentials, query, or fragment before sending the key",
+  () =>
+    Effect.gen(function* () {
+      const { platform, requests } = yield* connect(noCredentials);
+      for (const location of [
+        "127.0.0.1:3210",
+        "happy-otter-123",
+        "ftp://convex.example.com",
+        "http://secret@convex.example.com",
+        "http://user:secret@convex.example.com",
+        "http://convex.example.com/?secret=value",
+        "http://convex.example.com/#secret",
+        "not a secret URL",
+      ]) {
+        const error = yield* Effect.flip(
+          platform.makeDeploymentClient(selfHostedTarget(location)),
+        );
+        expect(error).toMatchObject({
+          _tag: "InvalidTarget",
+          field: "selfHostedUrl",
+        });
+        const shown = yield* render(error);
+        expect(shown).not.toContain("secret");
+      }
+      expect(requests).toHaveLength(0);
+    }),
+);
+
+it.effect(
+  "refuses an unusable deploy key or admin key before sending anything",
+  () =>
+    Effect.gen(function* () {
+      const { platform, requests } = yield* connect(noCredentials);
+      const wiped = Redacted.make("prod:happy-otter-123|wiped-secret");
+      Redacted.wipeUnsafe(wiped);
+      for (const malformedDeployKey of [
+        Redacted.make(""),
+        Redacted.make("prod:happy-otter-123|spaced secret"),
+        Redacted.make("prod:happy-otter-123|line\nsecret"),
+        wiped,
+      ]) {
+        for (const [target, field] of [
+          [cloudTarget(deploymentUrl, malformedDeployKey), "deployKey"],
+          [
+            selfHostedTarget("http://127.0.0.1:3210", malformedDeployKey),
+            "adminKey",
+          ],
+        ] as const) {
+          const error = yield* Effect.flip(
+            platform.makeDeploymentClient(target),
+          );
+          expect(error).toMatchObject({ _tag: "InvalidTarget", field });
+          const shown = yield* render(error);
+          expect(shown).not.toContain("secret");
+        }
+      }
+      expect(requests).toHaveLength(0);
+    }),
 );
 
 it.effect(
@@ -289,7 +348,7 @@ it.effect(
         ),
       );
       yield* platform
-        .makeDeploymentClient(deploymentUrl, deployKey)
+        .makeDeploymentClient(cloudTarget(deploymentUrl))
         .pipe(Effect.flatMap((client) => client.getCanonicalUrls));
       expect(
         Array.map(requests, (request) => request.headers.get("x-build")),

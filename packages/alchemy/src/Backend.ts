@@ -15,30 +15,55 @@ import { EnvironmentVariable } from "./EnvironmentVariable.js";
 
 type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
 /**
- * Desired state of a `Confect.Backend`. Each value may be a plain value, an
- * Effect `Config`, or the output of another resource.
+ * Desired state of a `Confect.Backend`: the backend workspace, its `env`, and
+ * either an existing Convex cloud `deployment` with its `deployKey` or a
+ * self-hosted backend's `selfHostedUrl` with its `adminKey`. Each value may be
+ * a plain value, an Effect `Config`, or the output of another resource.
  *
  * @category Models
  */
-export interface BackendProps {
-  /**
-   * The name and Convex cloud URL of the existing deployment to push to, which
-   * must refer to the same deployment. Use the deployment's `.convex.cloud`
-   * address even when it serves a custom domain.
-   *
-   * @category Models
-   */
-  readonly deployment: {
-    readonly name: Input<string>;
-    readonly url: Input<string>;
-  };
-  /**
-   * A deploy key issued for this deployment. With `env`, it must also permit
-   * `deployment:env:write`.
-   *
-   * @category Models
-   */
-  readonly deployKey: Input<Redacted.Redacted<string>>;
+export type BackendProps = (
+  | {
+      /**
+       * The name and Convex cloud URL of the existing deployment to push to,
+       * which must refer to the same deployment. Use the deployment's
+       * `.convex.cloud` address even when it serves a custom domain.
+       *
+       * @category Models
+       */
+      readonly deployment: {
+        readonly name: Input<string>;
+        readonly url: Input<string>;
+      };
+      /**
+       * A deploy key issued for this deployment. With `env`, it must also
+       * permit `deployment:env:write`.
+       *
+       * @category Models
+       */
+      readonly deployKey: Input<Redacted.Redacted<string>>;
+      readonly selfHostedUrl?: never;
+      readonly adminKey?: never;
+    }
+  | {
+      /**
+       * The URL of the self-hosted Convex backend to push to, the value that
+       * Convex's CLI reads from `CONVEX_SELF_HOSTED_URL`.
+       *
+       * @category Models
+       */
+      readonly selfHostedUrl: Input<string>;
+      /**
+       * The self-hosted backend's admin key, the value that Convex's CLI reads
+       * from `CONVEX_SELF_HOSTED_ADMIN_KEY`.
+       *
+       * @category Models
+       */
+      readonly adminKey: Input<Redacted.Redacted<string>>;
+      readonly deployment?: never;
+      readonly deployKey?: never;
+    }
+) & {
   /**
    * The backend workspace directory, where `@confect/cli` and `convex` are
    * installed.
@@ -58,7 +83,7 @@ export interface BackendProps {
   readonly env?: Readonly<
     Record<string, Input<string | Redacted.Redacted<string>>>
   >;
-}
+};
 
 const ReservedEnvironmentVariableNameTypeId =
   "~@confect/alchemy/Backend/ReservedEnvironmentVariableName";
@@ -187,9 +212,9 @@ const environmentEntriesFromEnv = (
 };
 
 /**
- * Declares a Confect backend on an existing Convex deployment: writes the `env`
- * variables, runs `confect codegen` in `cwd`, then pushes the code with `convex
- * deploy`.
+ * Declares a Confect backend on an existing Convex deployment or a self-hosted
+ * Convex backend: writes the `env` variables, runs `confect codegen` in `cwd`,
+ * then pushes the code with `convex deploy`.
  *
  * **Details**
  *
@@ -246,15 +271,43 @@ const environmentEntriesFromEnv = (
  * );
  * ```
  *
+ * **Example** (Deploying a Confect backend to a self-hosted backend)
+ *
+ * ```ts
+ * import { Confect, Convex } from "@confect/alchemy";
+ * import * as Alchemy from "alchemy";
+ * import * as Config from "effect/Config";
+ * import * as Effect from "effect/Effect";
+ *
+ * export default Alchemy.Stack(
+ *   "Notes",
+ *   {
+ *     providers: Convex.providers(),
+ *     state: Alchemy.localState(),
+ *   },
+ *   Effect.gen(function* () {
+ *     const backend = yield* Confect.Backend("Backend", {
+ *       selfHostedUrl: yield* Config.String("CONVEX_SELF_HOSTED_URL"),
+ *       adminKey: yield* Config.Redacted("CONVEX_SELF_HOSTED_ADMIN_KEY"),
+ *       cwd: "apps/backend",
+ *     });
+ *
+ *     return { convexUrl: backend.convexCloudUrl };
+ *   }),
+ * );
+ * ```
+ *
  * @category Resources
  *
  * @param logicalId - The name of the namespace that holds the backend's
  *   resources.
- * @param backendProps - The target deployment, its deploy key, the backend
- *   workspace, and the environment variables to write.
+ * @param backendProps - The target deployment and its deploy key, or the
+ *   self-hosted backend and its admin key, the backend workspace, and the
+ *   environment variables to write.
  *
  * @returns An Effect of the `code` resource, the `environment` variable
- *   resources by name, the deployment's `name` and Convex cloud `url`, and the
+ *   resources by name, the deployment's `name`, which is `undefined` for a
+ *   self-hosted backend, its Convex cloud or self-hosted `url`, and the
  *   `convexCloudUrl` and `convexSiteUrl` that clients use. Pass
  *   `convexCloudUrl` to a frontend that must wait for the push.
  */
@@ -265,14 +318,23 @@ export const Backend = (logicalId: string, backendProps: BackendProps) =>
       const environmentEntries = yield* Effect.fromResult(
         environmentEntriesFromEnv(backendProps.env),
       ).pipe(Effect.orDie);
+      const backendTarget =
+        backendProps.selfHostedUrl === undefined
+          ? {
+              deployment: backendProps.deployment,
+              deployKey: backendProps.deployKey,
+            }
+          : {
+              selfHostedUrl: backendProps.selfHostedUrl,
+              adminKey: backendProps.adminKey,
+            };
       const environmentVariables = yield* Namespace.push(
         "Environment",
         Effect.forEach(
           environmentEntries,
           ([variableName, variableValue]) =>
             EnvironmentVariable(variableName, {
-              deployment: backendProps.deployment,
-              deployKey: backendProps.deployKey,
+              ...backendTarget,
               name: variableName,
               value: variableValue,
             }).pipe(
@@ -288,21 +350,32 @@ export const Backend = (logicalId: string, backendProps: BackendProps) =>
         environmentVariables,
         ([, environmentVariable]) => environmentVariable.url,
       );
-      const codeProps = {
-        deployment: {
-          name: backendProps.deployment.name,
-          url: Array.isReadonlyArrayNonEmpty(writtenVariableUrls)
-            ? Output.map(
-                Output.all(...writtenVariableUrls).as<
-                  Array.NonEmptyReadonlyArray<string>
-                >(),
-                Array.headNonEmpty,
-              )
-            : backendProps.deployment.url,
-        },
-        deployKey: backendProps.deployKey,
-        prepare: { command: "confect", args: ["codegen"] },
-      };
+      const writtenVariableUrl = Array.isReadonlyArrayNonEmpty(
+        writtenVariableUrls,
+      )
+        ? Output.map(
+            Output.all(...writtenVariableUrls).as<
+              Array.NonEmptyReadonlyArray<string>
+            >(),
+            Array.headNonEmpty,
+          )
+        : undefined;
+      const prepare = { command: "confect", args: ["codegen"] };
+      const codeProps =
+        backendProps.selfHostedUrl === undefined
+          ? {
+              deployment: {
+                name: backendProps.deployment.name,
+                url: writtenVariableUrl ?? backendProps.deployment.url,
+              },
+              deployKey: backendProps.deployKey,
+              prepare,
+            }
+          : {
+              selfHostedUrl: writtenVariableUrl ?? backendProps.selfHostedUrl,
+              adminKey: backendProps.adminKey,
+              prepare,
+            };
       const code = yield* Code(
         "Code",
         backendProps.cwd === undefined

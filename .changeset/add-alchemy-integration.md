@@ -8,6 +8,8 @@ Use `Confect.Backend`'s `env` option, or declare a `Convex.EnvironmentVariable` 
 
 Pass `Convex.providers()` as the stack's providers. It registers a `Convex` Alchemy auth provider, so the access token comes from `CONVEX_ACCESS_TOKEN` in the environment or from an Alchemy profile (`alchemy profile edit --add Convex`). They call Convex through `@confect/platform`'s clients over the stack's `HttpClient`, resolve a Convex access token only when a management operation runs, and fail with `@confect/platform`'s request errors, such as `NotFound`, which you can catch by tag.
 
+`Convex.EnvironmentVariable`, `Convex.Code`, and `Confect.Backend` also deploy to a self-hosted Convex backend when you pass `selfHostedUrl` and `adminKey` in place of `deployment` and `deployKey`, the same pair the Convex CLI reads from `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`. A self-hosted target has no deployment name, so its `name` output is `undefined`.
+
 Use `Convex.PrepareCommand` to type a reusable preparation step for `Convex.Code`. A `DeployKeyRecoveryRequired` failure includes a typed `reason` and recovery instructions without exposing the credential.
 
 The integration requires Alchemy `2.0.0-beta.85` and stable Effect `^4.1.0`. On Node.js, install `@effect/platform-node` in the stack workspace and use Node.js 24.11.1 or later on 24.x, or 25.1.0 or later.

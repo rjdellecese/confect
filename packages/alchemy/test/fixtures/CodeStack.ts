@@ -5,23 +5,6 @@ import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { Path } from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as ConvexFake from "./ConvexFake.js";
-
-/**
- * A deployment that the fake hosts, with a deploy key the fake issued for it,
- * so that `Convex.Code` can confirm its canonical URL.
- */
-export const hostedTarget = () => {
-  const fake = ConvexFake.make();
-  const project = fake.addProject("Notes");
-  const { name } = fake.addDeployment(project.id, { reference: "notes" });
-  const { deployKey } = fake.issueKey(name, "push");
-  return {
-    fake,
-    deployment: { name, url: `https://${name}.convex.cloud` },
-    deployKey,
-  };
-};
 
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
