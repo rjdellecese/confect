@@ -180,7 +180,6 @@ test.provider(
       );
       yield* stack.deploy(Effect.void);
       expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
-        "updateProject",
         "createDeployment",
       ]);
       const deployments =
@@ -192,9 +191,9 @@ test.provider(
     }).pipe(Effect.scoped),
 );
 
-for (const next of ["resume", "destroy"] as const) {
+for (const next of ["adopt", "remove"] as const) {
   test.provider(
-    `recognizes a project whose create response was lost by its ownership tag, then ${next}s it`,
+    `refuses a project whose create response was lost, then ${next === "adopt" ? "adopts and deletes it" : "leaves it in Convex when the declaration is removed"}`,
     (stack) =>
       Effect.gen(function* () {
         const cloudSandbox = yield* sandbox(stack);
@@ -208,24 +207,26 @@ for (const next of ["resume", "destroy"] as const) {
         const lost = yield* renderStackFailure(stack.deploy(declared));
         expect(lost).toContain("TransportError");
         cloudSandbox.network.on("createProject", undefined);
-        if (next === "resume") {
-          yield* stack.deploy(declared);
-          const resumedProjects = yield* OutOfBand.projectsNamed(
+        const refused = yield* renderStackFailure(stack.deploy(declared));
+        expect(refused).toContain("OwnedBySomeoneElse");
+        if (next === "adopt") {
+          yield* stack.deploy(declared.pipe(adopt()));
+          const adoptedProjects = yield* OutOfBand.projectsNamed(
             cloudSandbox,
             projectName,
           );
-          expect(resumedProjects).toHaveLength(1);
+          expect(adoptedProjects).toHaveLength(1);
         }
         yield* stack.deploy(Effect.void);
         const remainingProjects = yield* OutOfBand.projectsNamed(
           cloudSandbox,
           projectName,
         );
-        expect(remainingProjects).toEqual([]);
+        expect(remainingProjects).toHaveLength(next === "adopt" ? 0 : 1);
         expect([
           Cloud.countCalls(cloudSandbox.network.calls, "createProject"),
           Cloud.countCalls(cloudSandbox.network.calls, "deleteProject"),
-        ]).toEqual([1, 1]);
+        ]).toEqual([1, next === "adopt" ? 1 : 0]);
         yield* stack.destroy();
       }).pipe(Effect.scoped),
   );
@@ -263,7 +264,42 @@ test.provider(
         yield* cloudSandbox.managementClient.getProject(reusedProjectId);
       expect(reusedProject.id).not.toBe(movedProject.id);
       expect(reusedProject.name).not.toBe(movedProject.name);
-      expect(reusedProject.tags).not.toEqual(movedProject.tags);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+test.provider(
+  "refuses a new project at a renamed project's former logical ID that requests the same name",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectName = cloudSandbox.projectName("notes");
+      const namedProject = (logicalId: string) =>
+        Convex.Project(logicalId, { name: projectName }).pipe(
+          RemovalPolicy.destroy(),
+          Effect.map((project) => project.projectId),
+        );
+      const movedProject = namedProject("New").pipe(Rename.renamedFrom("Old"));
+      const originalProjectId = yield* stack.deploy(namedProject("Old"));
+      const refused = yield* renderStackFailure(
+        stack.deploy(
+          Effect.all([movedProject, namedProject("Old")], { concurrency: 1 }),
+        ),
+      );
+      expect(refused).toContain("OwnedBySomeoneElse");
+      const movedProjectId = yield* stack.deploy(movedProject);
+      expect(movedProjectId).toBe(originalProjectId);
+      const namedProjects = yield* OutOfBand.projectsNamed(
+        cloudSandbox,
+        projectName,
+      );
+      expect(Array.map(namedProjects, (project) => project.id)).toEqual([
+        originalProjectId,
+      ]);
+      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
+        "createProject",
+      ]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
 );
@@ -476,7 +512,7 @@ test.provider(
 );
 
 test.provider(
-  "plans a replacement for a retained project whose declared team changes, and keeps the project when the new team refuses the create",
+  "plans a replacement for a retained project whose declared team changes, keeps the project when the new team refuses the create, and takes it back only with adoption",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -505,13 +541,76 @@ test.provider(
       const keptProject =
         yield* cloudSandbox.managementClient.getProject(projectId);
       expect(keptProject.name).toBe(projectName);
-      const redeployedProjectId = yield* stack.deploy(declareProject());
+      const unadopted = yield* renderStackFailure(
+        stack.deploy(declareProject()),
+      );
+      expect(unadopted).toContain("OwnedBySomeoneElse");
+      const redeployedProjectId = yield* stack.deploy(
+        declareProject().pipe(adopt()),
+      );
       expect(redeployedProjectId).toBe(projectId);
       const redeployedProject =
         yield* cloudSandbox.managementClient.getProject(projectId);
       expect(redeployedProject.name).toBe(projectName);
       expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
         "createProject",
+      ]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+test.provider(
+  "never deletes a destroyed-on-removal project whose team change was refused, and takes it back by adopting it under the retain policy for one deploy",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectName = cloudSandbox.projectName("notes");
+      const declareProject = (
+        removalPolicy: "destroy" | "retain",
+        teamId?: TeamId.TeamId,
+      ) =>
+        Convex.Project(
+          "Project",
+          teamId === undefined
+            ? { name: projectName }
+            : { teamId, name: projectName },
+        ).pipe(
+          removalPolicy === "retain"
+            ? RemovalPolicy.retain()
+            : RemovalPolicy.destroy(),
+          Effect.map((project) => project.projectId),
+        );
+      const projectId = yield* stack.deploy(declareProject("destroy"));
+      const refused = yield* renderStackFailure(
+        stack.deploy(declareProject("destroy", unreachableTeamId)),
+      );
+      expect(refused).toContain("The requested team does not exist");
+      const reverted = yield* renderStackFailure(
+        stack.deploy(declareProject("destroy")),
+      );
+      expect(reverted).toContain("OwnedBySomeoneElse");
+      const survivingProject =
+        yield* cloudSandbox.managementClient.getProject(projectId);
+      expect(survivingProject.name).toBe(projectName);
+      const adoptedProjectId = yield* stack.deploy(
+        declareProject("retain").pipe(adopt()),
+      );
+      expect(adoptedProjectId).toBe(projectId);
+      const restoredProjectId = yield* stack.deploy(declareProject("destroy"));
+      expect(restoredProjectId).toBe(projectId);
+      const keptProject =
+        yield* cloudSandbox.managementClient.getProject(projectId);
+      expect(keptProject.name).toBe(projectName);
+      yield* stack.deploy(Effect.void);
+      const remainingProjects = yield* OutOfBand.projectsNamed(
+        cloudSandbox,
+        projectName,
+      );
+      expect(remainingProjects).toEqual([]);
+      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
+        "createProject",
+        "deleteProject",
       ]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),

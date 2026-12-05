@@ -92,7 +92,7 @@ test.provider(
 );
 
 test.provider(
-  "plans without calling Convex, reads an untagged project as unowned, and tags it once adopted",
+  "plans without calling Convex, reads a project found only by its name as unowned, and manages it only by its saved ID",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -126,29 +126,36 @@ test.provider(
         olds: projectProps,
         output: undefined,
       });
-      const untagged = yield* read;
-      expect(Unowned.is(untagged)).toBe(true);
-      expect(untagged).toMatchObject(savedAttributes(notes));
-      yield* Cloud.reconcileThrough(provider)({
-        ...resourceIdentity,
-        news: projectProps,
-        olds: projectProps,
-        output: savedAttributes(notes),
-        session: noopSession,
-        bindings: [],
+      const found = yield* read;
+      expect(Unowned.is(found)).toBe(true);
+      expect(found).toMatchObject(savedAttributes(notes));
+      const reconcile = (output: Project.ProjectAttributes | undefined) =>
+        Cloud.reconcileThrough(provider)({
+          ...resourceIdentity,
+          news: projectProps,
+          olds: projectProps,
+          output,
+          session: noopSession,
+          bindings: [],
+        });
+      const refused = yield* Effect.flip(reconcile(undefined));
+      expect(refused).toMatchObject({
+        _tag: "OwnedBySomeoneElse",
+        physicalName: notes.name,
       });
-      const tagged = yield* cloudSandbox.managementClient.getProject(notes.id);
-      expect(tagged.tags).toEqual([
-        expect.stringMatching(/^alchemy-[\da-f]{24}$/u),
-      ]);
-      const owned = yield* read;
-      expect(Unowned.is(owned)).toBe(false);
-      expect(owned).toEqual(savedAttributes(notes));
+      const adopted = yield* reconcile(savedAttributes(notes));
+      expect(adopted).toEqual(savedAttributes(notes));
+      const foundAgain = yield* read;
+      expect(Unowned.is(foundAgain)).toBe(true);
+      const untouchedProject = yield* cloudSandbox.managementClient.getProject(
+        notes.id,
+      );
+      expect(untouchedProject.tags).toEqual(notes.tags);
       expect(cloudSandbox.network.calls).toEqual([
         "getTokenDetails",
         "listProjects",
+        "listProjects",
         "getProject",
-        "updateProject",
         "listProjects",
       ]);
       yield* stack.destroy();

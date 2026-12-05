@@ -7,7 +7,6 @@ import * as OfflineProvider from "./fixtures/OfflineProvider";
 import { stackContext } from "./fixtures/StackContext";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { expect, it } from "@effect/vitest";
-import { Unowned } from "alchemy/AdoptPolicy";
 import * as Output from "alchemy/Output";
 import * as Digest from "effect/crypto/Digest";
 import * as Layer from "effect/Layer";
@@ -189,21 +188,14 @@ it.effect(
         previous: savedDeployKeyAttributes,
       });
       expect(renamed.observed).toBeUndefined();
-      const reissued = yield* readListedKeys(
-        [
-          listedKey(43, "writer (0b7e2f4c-5d1a-4c3e-9f80-2a6b1c9d7e35)"),
-          listedKey(41, "writer"),
-        ],
-        {
-          olds: {
-            ...deployKeyProps,
-            allowedActions: ["deployment:env:write"],
-          },
-          previous: savedDeployKeyAttributes,
+      const reissued = yield* readListedKeys([listedKey(41, "writer")], {
+        olds: {
+          ...deployKeyProps,
+          allowedActions: ["deployment:env:write"],
         },
-      );
-      expect(Unowned.is(reissued.observed)).toBe(false);
-      expect(reissued.observed).toEqual(savedDeployKeyAttributes);
+        previous: savedDeployKeyAttributes,
+      });
+      expect(reissued.observed).toBeUndefined();
       expect([...renamed.requests, ...reissued.requests]).toEqual([
         "GET /v1/deployments/test-37/list_deploy_keys",
         "GET /v1/deployments/test-37/list_deploy_keys",

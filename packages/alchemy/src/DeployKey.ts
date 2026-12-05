@@ -5,7 +5,7 @@ import type {
   ManagementClient,
   ProjectId,
 } from "@confect/platform";
-import { unownedUnlessPrevious } from "alchemy/AdoptPolicy";
+import { Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
 import { createPhysicalName } from "alchemy/PhysicalName";
 import * as Provider from "alchemy/Provider";
@@ -524,40 +524,25 @@ export const DeployKeyProvider = () =>
           const deploymentKeys = yield* managementClient
             .listDeployKeys(deploymentName)
             .pipe(Effect.catchTag("NotFound", () => Effect.succeed([])));
-          const requestedKeys = Array.filter(deploymentKeys, (deploymentKey) =>
-            isIssuedKeyName(keyName, deploymentKey.name),
-          );
-          const candidateKey = Option.orElse(
-            Array.findFirst(
-              requestedKeys,
-              (deploymentKey) =>
-                deploymentKey.id === previousDeployKeyAttributes?.keyId,
-            ),
-            () => Array.head(requestedKeys),
+          const candidateKey = Array.findFirst(
+            deploymentKeys,
+            (deploymentKey) =>
+              deploymentKey.id !== previousDeployKeyAttributes?.keyId &&
+              isIssuedKeyName(keyName, deploymentKey.name),
           );
           if (Option.isNone(candidateKey)) {
             return undefined;
           }
-          if (candidateKey.value.id === previousDeployKeyAttributes?.keyId) {
-            return keyAttributesFromMetadata(
-              candidateKey.value,
-              previousDeployKeyAttributes,
-            );
-          }
           const { projectId } =
             yield* managementClient.getDeployment(deploymentName);
-          return unownedUnlessPrevious(
-            {
-              deploymentName,
-              projectId,
-              keyId: candidateKey.value.id,
-              name: candidateKey.value.name,
-              deployKey: Redacted.make(""),
-              allowedActions: candidateKey.value.allowedActions,
-            } satisfies DeployKeyAttributes,
-            previousDeployKeyAttributes,
-            "keyId",
-          );
+          return Unowned({
+            deploymentName,
+            projectId,
+            keyId: candidateKey.value.id,
+            name: candidateKey.value.name,
+            deployKey: Redacted.make(""),
+            allowedActions: candidateKey.value.allowedActions,
+          } satisfies DeployKeyAttributes);
         }),
         reconcile: Effect.fn(function* ({
           id: logicalId,

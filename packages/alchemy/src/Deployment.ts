@@ -5,7 +5,7 @@ import type {
   ManagementClient,
   ProjectId,
 } from "@confect/platform";
-import { unownedUnlessPrevious } from "alchemy/AdoptPolicy";
+import { Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
 import type { PropsInput } from "alchemy/Input";
 import { createPhysicalName } from "alchemy/PhysicalName";
@@ -535,7 +535,6 @@ export const DeploymentProvider = () =>
           id: logicalId,
           olds: oldDeploymentProps,
           output: savedDeploymentAttributes,
-          previous: previousDeploymentAttributes,
         }) {
           if (savedDeploymentAttributes !== undefined) {
             const trackedDeployment = yield* observeTrackedDeployment(
@@ -574,11 +573,7 @@ export const DeploymentProvider = () =>
           }
           const adoptableAttributes =
             yield* Effect.fromResult(candidateAttributes);
-          return unownedUnlessPrevious(
-            adoptableAttributes,
-            previousDeploymentAttributes,
-            "name",
-          );
+          return Unowned(adoptableAttributes);
         }),
         reconcile: Effect.fn(function* ({
           id: logicalId,

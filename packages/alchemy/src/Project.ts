@@ -4,22 +4,19 @@ import type {
   ProjectSlug,
   TeamId,
 } from "@confect/platform";
-import { OwnedBySomeoneElse, unownedUnlessPrevious } from "alchemy/AdoptPolicy";
+import { OwnedBySomeoneElse, Unowned } from "alchemy/AdoptPolicy";
 import { isResolved } from "alchemy/Diff";
 import type { PropsInput } from "alchemy/Input";
 import { createPhysicalName } from "alchemy/PhysicalName";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
-import { createInternalTags } from "alchemy/Tags";
 import * as Array from "effect/Array";
-import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as String from "effect/String";
 import type { Providers } from "./Providers.js";
 import { propsFields } from "./internal/Diff.js";
 import { runDeletionRequest, runLookupRequest } from "./internal/Lookup.js";
@@ -103,14 +100,11 @@ export type Project = Resource<
  *
  * **Details**
  *
- * The first deploy creates the project with an `alchemy-` tag that records
- * which stack, stage, and resource own it, so that a later deploy recognizes
- * the project even when Convex's response to the create was lost. When the team
- * already has a project with the requested name and without that tag, the
- * resource manages it only with Alchemy adoption, such as `adopt(true)` or
- * `--adopt`, and then tags it, replacing an ownership tag that another stack,
- * stage, or resource left. Removing the resource keeps the project in Convex by
- * default.
+ * The resource manages the project whose ID the stack saved when it created or
+ * adopted it. A name is not evidence of ownership: when the team already has a
+ * project with the requested name, the deploy fails with Alchemy's
+ * `OwnedBySomeoneElse` unless it runs with adoption, such as `adopt(true)` or
+ * `--adopt`. Removing the resource keeps the project in Convex by default.
  *
  * A deploy compares the declaration with the stack's state and calls Convex
  * only when the declaration changed. Run `alchemy drift` to repair a project
@@ -123,8 +117,15 @@ export type Project = Resource<
  *
  * - Without `teamId`, the access token must be a team token. A project token
  *   fails with `TeamIdRequired`.
- * - Convex allows at most five tags on a project, so adopting a project that
- *   already has five fails with Convex's `TooManyProjectTags` error.
+ * - When Convex's response to a create is lost, the stack never saves the new
+ *   project's ID, so the next deploy needs adoption to manage that project.
+ *   Declaring a project again after removing it from a stack also needs
+ *   adoption.
+ * - Changing `teamId` creates the new project before the previous one follows the
+ *   removal policy. When Convex refuses that create, declaring the previous
+ *   team again needs adoption, and under `RemovalPolicy.destroy()` that
+ *   adoption would delete the project. Adopt it with `RemovalPolicy.retain()`
+ *   for one deploy, then restore the policy.
  * - With `RemovalPolicy.destroy()`, removing or replacing the resource deletes
  *   the project, its deployments, and their data.
  * - Two projects with the requested name fail with `AmbiguousProject`.
@@ -229,9 +230,6 @@ export class AmbiguousProject extends Schema.TaggedError<AmbiguousProject>()(
   }
 }
 
-const isOwnershipTag = (projectTag: string) =>
-  /^alchemy-[\da-f]{24}$/u.test(projectTag);
-
 const projectAttributesFromConvexProject = (
   convexProject: ConvexProject,
 ): ProjectAttributes => ({
@@ -280,30 +278,6 @@ export const ProjectProvider = () =>
     Project,
     Effect.gen(function* () {
       const { makeManagementClient, tokenDetails } = yield* Platform.make;
-      const digest = yield* Digest.Digest;
-      const makeOwnershipTag = Effect.fn(function* (
-        fullyQualifiedName: string,
-      ) {
-        const internalTags = yield* createInternalTags(fullyQualifiedName);
-        const ownershipDigest = yield* digest.digestHex(
-          Digest.sha256,
-          new TextEncoder().encode(
-            Array.join(
-              Array.map(
-                [
-                  internalTags["alchemy::stack"],
-                  internalTags["alchemy::stage"],
-                  internalTags["alchemy::id"],
-                ],
-                (ownershipField) =>
-                  `${ownershipField.length}:${ownershipField}`,
-              ),
-              "",
-            ),
-          ),
-        );
-        return `alchemy-${String.slice(0, 24)(ownershipDigest)}`;
-      });
       const resolveTeamId = (requestedTeamId: TeamId.TeamId | undefined) =>
         requestedTeamId === undefined
           ? tokenDetails.pipe(
@@ -376,10 +350,8 @@ export const ProjectProvider = () =>
           ),
         read: Effect.fn(function* ({
           id: logicalId,
-          fqn: fullyQualifiedName,
           olds: oldProjectProps,
           output: savedProjectAttributes,
-          previous: previousProjectAttributes,
         }) {
           if (savedProjectAttributes !== undefined) {
             const trackedProject = yield* observeTrackedProject(
@@ -398,24 +370,14 @@ export const ProjectProvider = () =>
             teamId,
             projectName,
           ).pipe(Effect.catchTag("NotFound", () => Effect.succeedNone));
-          if (Option.isNone(candidateProject)) {
-            return undefined;
-          }
-          const ownershipTag = yield* makeOwnershipTag(fullyQualifiedName);
-          const candidateAttributes = projectAttributesFromConvexProject(
-            candidateProject.value,
+          return Option.getOrUndefined(
+            Option.map(candidateProject, (convexProject) =>
+              Unowned(projectAttributesFromConvexProject(convexProject)),
+            ),
           );
-          return Array.contains(candidateProject.value.tags, ownershipTag)
-            ? candidateAttributes
-            : unownedUnlessPrevious(
-                candidateAttributes,
-                previousProjectAttributes,
-                "projectId",
-              );
         }),
         reconcile: Effect.fn(function* ({
           id: logicalId,
-          fqn: fullyQualifiedName,
           news: newProjectProps,
           output: savedProjectAttributes,
         }) {
@@ -424,7 +386,6 @@ export const ProjectProvider = () =>
             logicalId,
             newProjectProps.name,
           );
-          const ownershipTag = yield* makeOwnershipTag(fullyQualifiedName);
           const trackedProject =
             savedProjectAttributes === undefined
               ? Option.none<ConvexProject>()
@@ -432,25 +393,22 @@ export const ProjectProvider = () =>
           const teamId = Option.isSome(trackedProject)
             ? trackedProject.value.teamId
             : yield* resolveTeamId(newProjectProps.teamId);
-          const observedProject = Option.isSome(trackedProject)
-            ? trackedProject
-            : yield* findProjectByName(teamId, projectName);
-          if (
-            Option.isSome(observedProject) &&
-            Option.isNone(trackedProject) &&
-            !Array.contains(observedProject.value.tags, ownershipTag)
-          ) {
-            return yield* new OwnedBySomeoneElse({
-              message: `Convex project "${projectName}" exists without this resource's ownership tag. Deploy with adoption to manage it.`,
-              resourceType: Project.Type,
-              logicalId,
-              physicalName: projectName,
-            });
-          }
-          if (Option.isNone(observedProject)) {
+          if (Option.isNone(trackedProject)) {
+            const sameNameProject = yield* findProjectByName(
+              teamId,
+              projectName,
+            );
+            if (Option.isSome(sameNameProject)) {
+              return yield* new OwnedBySomeoneElse({
+                message: `Convex project "${projectName}" exists, but this stack has not saved its ID. Deploy with adoption to manage it.`,
+                resourceType: Project.Type,
+                logicalId,
+                physicalName: projectName,
+              });
+            }
             const createdProject = yield* managementClient.createProject(
               teamId,
-              { projectName, tags: [ownershipTag] },
+              { projectName },
             );
             return {
               projectId: createdProject.id,
@@ -459,24 +417,13 @@ export const ProjectProvider = () =>
               slug: createdProject.slug,
             } satisfies ProjectAttributes;
           }
-          const convexProject = observedProject.value;
-          const projectTags = Array.contains(convexProject.tags, ownershipTag)
-            ? undefined
-            : [
-                ...Array.filter(
-                  convexProject.tags,
-                  (projectTag) => !isOwnershipTag(projectTag),
-                ),
-                ownershipTag,
-              ];
-          if (convexProject.name === projectName && projectTags === undefined) {
+          const convexProject = trackedProject.value;
+          if (convexProject.name === projectName) {
             return projectAttributesFromConvexProject(convexProject);
           }
           const updatedProject = yield* managementClient.updateProject(
             convexProject.id,
-            projectTags === undefined
-              ? { name: projectName }
-              : { name: projectName, tags: projectTags },
+            { name: projectName },
           );
           return projectAttributesFromConvexProject(updatedProject);
         }),

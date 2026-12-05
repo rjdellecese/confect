@@ -208,7 +208,6 @@ test.provider(
       yield* cloudSandbox.managementClient.deleteProject(duplicateProjectId);
       yield* stack.deploy(declare());
       expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
-        "updateProject",
         "createDeployKey",
       ]);
       const callsBeforePlanning = cloudSandbox.network.calls.length;
@@ -389,21 +388,14 @@ test.provider(
         stack.plan(existingProject.pipe(adopt())),
       );
       expect(ambiguous).toContain("AmbiguousProject");
-      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
-        "updateProject",
-      ]);
-      const adoptedProject =
-        yield* cloudSandbox.managementClient.getProject(projectId);
-      expect(adoptedProject.tags).toEqual([
-        expect.stringMatching(/^alchemy-[\da-f]{24}$/u),
-      ]);
+      expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
 );
 
 for (const lostOperation of ["createProject", "createDeployment"] as const) {
   test.provider(
-    `finds a resource whose ${lostOperation} response was lost by its generated name, ${lostOperation === "createProject" ? "resuming the tagged project" : "refusing the untagged deployment without adoption"}`,
+    `refuses a resource whose ${lostOperation} response was lost until a deploy adopts it by its generated name`,
     (stack) =>
       Effect.gen(function* () {
         const cloudSandbox = yield* sandbox(stack);
@@ -422,12 +414,9 @@ for (const lostOperation of ["createProject", "createDeployment"] as const) {
         const interrupted = yield* renderStackFailure(stack.deploy(generated));
         expect(interrupted).toContain("TransportError");
         cloudSandbox.network.on(lostOperation, undefined);
-        if (lostOperation === "createProject") {
-          yield* stack.deploy(generated);
-        } else {
-          const retried = yield* renderStackFailure(stack.deploy(generated));
-          expect(retried).toContain("OwnedBySomeoneElse");
-        }
+        const retried = yield* renderStackFailure(stack.deploy(generated));
+        expect(retried).toContain("OwnedBySomeoneElse");
+        yield* stack.deploy(generated.pipe(adopt()));
         expect(
           Cloud.countCalls(cloudSandbox.network.calls, lostOperation),
         ).toBe(1);
@@ -457,9 +446,6 @@ for (const lostOperation of ["createProject", "createDeployment"] as const) {
             deployment.kind === "cloud" ? deployment.reference : undefined,
           ),
         ).toEqual([expectedReference]);
-        if (lostOperation === "createDeployment") {
-          yield* stack.deploy(generated.pipe(adopt()));
-        }
         yield* stack.destroy();
       }).pipe(Effect.scoped),
   );
@@ -532,7 +518,7 @@ const declareNotes = (moved: boolean) =>
   });
 
 test.provider(
-  "renames a project and deployment whose logical IDs move to the names generated for their new IDs, and tags the project for its new ID",
+  "renames a project and deployment whose logical IDs move to the names generated for their new IDs",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -563,9 +549,7 @@ test.provider(
       expect(movedProject).toMatchObject({
         name: yield* generatedProjectName("MovedProject", projectInstanceId),
         slug: managedProject.slug,
-        tags: [expect.stringMatching(/^alchemy-[\da-f]{24}$/u)],
       });
-      expect(movedProject.tags).not.toEqual(managedProject.tags);
       const movedDeployment =
         yield* cloudSandbox.managementClient.getDeployment(deploymentName);
       expect(movedDeployment).toMatchObject({
