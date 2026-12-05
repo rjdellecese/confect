@@ -34,6 +34,11 @@ const routes = [
     path: /^\/v1\/projects\/\d+\/list_deployments$/u,
   },
   {
+    operation: "getProjectDeployment",
+    method: "GET",
+    path: /^\/v1\/projects\/\d+\/deployment$/u,
+  },
+  {
     operation: "createDeployment",
     method: "POST",
     path: /^\/v1\/projects\/\d+\/create_deployment$/u,

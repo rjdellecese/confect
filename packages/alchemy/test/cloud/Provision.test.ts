@@ -13,6 +13,7 @@ import * as Exit from "effect/Exit";
 import { identity } from "effect/Function";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as String from "effect/String";
 import * as Network from "../fixtures/Network.js";
 import { renderStackFailure } from "../fixtures/StackFixture.js";
 import * as Cloud from "./Cloud.js";
@@ -277,7 +278,9 @@ layer(Cloud.layer, { excludeTestServices: true })(
             );
             const issuedKey = Array.findFirst(
               issuedKeys,
-              (candidateKey) => candidateKey.name === `writer-${lostCopy}`,
+              (candidateKey) =>
+                candidateKey.name === `writer-${lostCopy}` ||
+                String.startsWith(`writer-${lostCopy} (`)(candidateKey.name),
             );
             if (lostCopy === "remote") {
               if (issuedKey._tag === "Some") {

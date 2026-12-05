@@ -56,17 +56,6 @@ it.effect(
           deploymentName: "local-notes",
         },
       });
-      yield* RuntimeMarker.verify({
-        original: DeploymentModule.AmbiguousDeployment,
-        copy: copy.AmbiguousDeployment,
-        typeId: "~@confect/alchemy/Deployment/AmbiguousDeployment",
-        fields: { projectId: 1, reference: "dev/notes" },
-        wire: {
-          _tag: "AmbiguousDeployment",
-          projectId: 1,
-          reference: "dev/notes",
-        },
-      });
     }),
 );
 

@@ -12,7 +12,6 @@ export {
   type DeploymentAttributes,
   DeploymentIdentityChange,
   UnsupportedLocalDeployment,
-  AmbiguousDeployment,
 } from "./Deployment.js";
 export {
   DeployKey,
