@@ -19,7 +19,9 @@ import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 
 type CloudBackendProps = Extract<BackendProps, { readonly deployKey: unknown }>;
@@ -281,9 +283,9 @@ it.live("stops after a failed prepare phase, with no private diagnostics", () =>
       const offline = Offline.make();
       const fixture = stackFixture({
         httpClient: offline.layer,
-        run: (command) =>
+        spawn: (command) =>
           Effect.sync(() => commandArguments.push(...command.args)).pipe(
-            Effect.andThen(spawner.exitCode(command)),
+            Effect.andThen(spawner.spawn(command)),
           ),
       });
       const diagnostic = yield* renderStackFailure(
@@ -308,4 +310,107 @@ it.live("stops after a failed prepare phase, with no private diagnostics", () =>
       expect(offline.requests).toEqual([]);
     }
   }),
+);
+
+it.live(
+  "passes its timeout to codegen, stopping a command that runs too long",
+  () =>
+    Effect.gen(function* () {
+      const services = yield* Layer.build(NodeServices.layer);
+      const spawner = Context.get(services, ChildProcessSpawner);
+      const fileSystem = Context.get(services, FileSystem);
+      const workspace = yield* CodeStack.workspace;
+      yield* fileSystem.writeFileString(
+        workspace.scripts.confect,
+        "console.log('generating');\nsetInterval(() => {}, 1000);\n",
+      );
+      const offline = Offline.make();
+      const diagnostic = yield* renderStackFailure(
+        stackFixture({
+          httpClient: offline.layer,
+          spawn: (command) => spawner.spawn(command),
+        }).deploy(
+          Confect.Backend("Backend", {
+            selfHostedUrl: "http://127.0.0.1:3210",
+            adminKey: Redacted.make(rawKey),
+            cwd: workspace.cwd,
+            timeout: "500 millis",
+          }).pipe(Effect.asVoid),
+        ),
+      );
+      expect(diagnostic).toContain(
+        "The prepare command did not finish within 500ms, so its processes were stopped.",
+      );
+      expect(diagnostic).toContain("generating");
+      expect(offline.requests).toEqual([]);
+    }),
+);
+
+const MemoizedCodeProps = Schema.Struct({
+  memo: Schema.Struct({
+    environment: Schema.Record(Schema.String, Schema.Unknown),
+  }),
+});
+
+it.effect(
+  "with memo, skips codegen and the push when nothing changed, pushes after every env write, and adds the env values to the push's memo",
+  () =>
+    Effect.gen(function* () {
+      const workspace = yield* CodeStack.workspace;
+      const runs: Array<string> = [];
+      const fixture = stackFixture({
+        fetch: (request) =>
+          Effect.sync(() =>
+            new URL(request.url).pathname === "/api/v1/get_canonical_urls"
+              ? Response.json({
+                  convexCloudUrl: "http://127.0.0.1:3210",
+                  convexSiteUrl: "http://127.0.0.1:3211",
+                })
+              : new Response(null, { status: 200 }),
+          ),
+        run: (command) =>
+          Effect.sync(() => {
+            runs.push(command.args.includes("codegen") ? "prepare" : "deploy");
+            return 0;
+          }),
+      });
+      const declared = (env: NonNullable<Confect.BackendProps["env"]>) =>
+        Confect.Backend("Backend", {
+          selfHostedUrl: "http://127.0.0.1:3210",
+          adminKey: Redacted.make(rawKey),
+          cwd: workspace.cwd,
+          memo: true,
+          env,
+        }).pipe(Effect.asVoid);
+      yield* fixture.deploy(declared({}));
+      yield* fixture.deploy(declared({}));
+      expect(runs).toEqual(["prepare", "deploy"]);
+      yield* fixture.deploy(
+        declared({
+          ISSUER: "https://issuer.example",
+          TOKEN: Redacted.make(secret),
+        }),
+      );
+      yield* fixture.deploy(
+        declared({
+          ISSUER: "https://issuer.example",
+          TOKEN: Redacted.make(secret),
+        }),
+      );
+      expect(runs).toEqual([
+        "prepare",
+        "deploy",
+        "prepare",
+        "deploy",
+        "prepare",
+        "deploy",
+      ]);
+      const codeProps = yield* Schema.decodeUnknownEffect(MemoizedCodeProps)(
+        fixture.rows.Fixture?.test?.["Backend/Code"]?.props,
+      );
+      expect(Record.keys(codeProps.memo.environment)).toEqual([
+        "ISSUER",
+        "TOKEN",
+      ]);
+    }),
 );

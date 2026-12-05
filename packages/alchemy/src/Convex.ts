@@ -30,7 +30,10 @@ export {
   type CodeProps,
   type CodeAttributes,
   type PrepareCommand,
+  type MemoOptions,
   CommandFailure,
+  CommandTimeout,
+  InvalidTimeout,
 } from "./Code.js";
 export {
   EnvironmentVariable,

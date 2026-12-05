@@ -49,7 +49,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           sandbox.recordVariableWrites(log);
           const fixture = sandbox.stackFixture({
             config: { value: secret },
-            run: sandbox.runCommands(log),
+            spawn: sandbox.runCommands(log),
           });
           const declared = Confect.Backend("Notes", {
             ...sandbox.target,
@@ -123,7 +123,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           const log: Array<string> = [];
           sandbox.recordVariableWrites(log);
           const fixture = sandbox.stackFixture({
-            run: sandbox.runCommands(log),
+            spawn: sandbox.runCommands(log),
           });
           const declared = (secondValue: string) =>
             Confect.Backend("Notes", {
@@ -168,7 +168,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           const log: Array<string> = [];
           sandbox.recordVariableWrites(log);
           const fixture = sandbox.stackFixture({
-            run: sandbox.runCommands(log),
+            spawn: sandbox.runCommands(log),
           });
           const backend = (env: NonNullable<Confect.BackendProps["env"]>) =>
             Confect.Backend("Notes", {
@@ -207,9 +207,9 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               OTHER: "untouched",
             });
             const pushedValues: Array<string | undefined> = [];
-            const runCommand = sandbox.runCommands([]);
+            const spawnCommand = sandbox.runCommands([]);
             const fixture = sandbox.stackFixture({
-              run: (command) =>
+              spawn: (command) =>
                 (command.args.includes("deploy")
                   ? sandbox.variables.pipe(
                       Effect.map((variables) =>
@@ -218,7 +218,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
                       Effect.orDie,
                     )
                   : Effect.void
-                ).pipe(Effect.andThen(runCommand(command))),
+                ).pipe(Effect.andThen(spawnCommand(command))),
             });
             const declared = (value: string) =>
               Effect.gen(function* () {
@@ -268,7 +268,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             yield* sandbox.setVariables({ ORIGIN: "original" });
             const log: Array<string> = [];
             const fixture = sandbox.stackFixture({
-              run: sandbox.runCommands(log),
+              spawn: sandbox.runCommands(log),
             });
             const backend = (selfHostedUrl: string) =>
               Confect.Backend("Backend", {
@@ -309,7 +309,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           );
           const reopen = () =>
             sandbox.stackFixture({
-              run: sandbox.runCommands([]),
+              spawn: sandbox.runCommands([]),
               state: localState().pipe(
                 Layer.provide(
                   Layer.succeed(AlchemyContext, {
@@ -354,7 +354,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             ).pipe(Effect.orDie),
           );
           const fixture = sandbox.stackFixture({
-            run: sandbox.runCommands([]),
+            spawn: sandbox.runCommands([]),
           });
           const declared = Confect.Backend("Notes", {
             ...sandbox.target,

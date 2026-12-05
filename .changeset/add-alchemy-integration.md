@@ -10,6 +10,8 @@ Pass `Convex.providers()` as the stack's providers. It registers a `Convex` Alch
 
 `Convex.EnvironmentVariable`, `Convex.Code`, and `Confect.Backend` also deploy to a self-hosted Convex backend when you pass `selfHostedUrl` and `adminKey` in place of `deployment` and `deployKey`, the same pair the Convex CLI reads from `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`. A self-hosted target has no deployment name, so its `name` output is `undefined`.
 
+`Convex.Code` and `Confect.Backend` stream each line that the preparation step, `confect codegen`, and `convex deploy` write to Alchemy's deploy progress, with the deploy key or admin key redacted. A failed command's `CommandFailure` includes the end of its output, redacted the same way. A relative `cwd` resolves against the directory where the deploy started. An optional `timeout` stops a command that runs too long, together with its process group, and fails with `CommandTimeout`. The opt-in `memo` option skips the preparation step and the push when a hash of the declared files and environment values, the target, a digest of the key, and the commands matches the last push's; see `Convex.MemoOptions`.
+
 Use `Convex.PrepareCommand` to type a reusable preparation step for `Convex.Code`. A `DeployKeyRecoveryRequired` failure includes a typed `reason` and recovery instructions without exposing the credential.
 
 The integration requires Alchemy `2.0.0-beta.85` and stable Effect `^4.1.0`. On Node.js, install `@effect/platform-node` in the stack workspace and use Node.js 24.11.1 or later on 24.x, or 25.1.0 or later.

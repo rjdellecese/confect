@@ -17,7 +17,10 @@ import * as String from "effect/String";
 import { env as processEnv } from "node:process";
 import * as CodeStack from "../fixtures/CodeStack.js";
 import * as Network from "../fixtures/Network.js";
-import { renderStackFailure } from "../fixtures/StackFixture.js";
+import {
+  recordOutputNotes,
+  renderStackFailure,
+} from "../fixtures/StackFixture.js";
 import * as LocalStack from "./LocalStack.js";
 
 const nodeServices = Layer.build(NodeServices.layer);
@@ -35,7 +38,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           const sandbox = yield* LocalStack.sandbox;
           const log: Array<string> = [];
           const fixture = sandbox.stackFixture({
-            run: sandbox.runCommands(log),
+            spawn: sandbox.runCommands(log),
           });
           const code = Convex.Code("Push", {
             ...sandbox.target,
@@ -51,6 +54,103 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             "getCanonicalUrls",
             "getCanonicalUrls",
           ]);
+        }),
+    );
+
+    it.effect(
+      "streams the CLIs' output to the deploy's progress without the admin key, and with memo skips an unchanged push until a declared input changes",
+      () =>
+        Effect.gen(function* () {
+          const sandbox = yield* LocalStack.sandbox;
+          const services = yield* nodeServices;
+          const fileSystem = Context.get(services, FileSystem);
+          const path = Context.get(services, Path);
+          const outsideDirectory = yield* fileSystem.makeTempDirectoryScoped({
+            prefix: "confect-memo-",
+          });
+          const outsideInput = path.join(outsideDirectory, "shared.ts");
+          yield* fileSystem.writeFileString(
+            outsideInput,
+            "export const version = 1;\n",
+          );
+          const log: Array<string> = [];
+          const fixture = sandbox.stackFixture({
+            spawn: sandbox.runCommands(log),
+          });
+          const memoizedPush = (issuer: string, notes: Array<string> = []) =>
+            fixture
+              .deploy(
+                Convex.Code("Push", {
+                  ...sandbox.target,
+                  cwd: sandbox.fixturesDirectory,
+                  prepare: { command: "confect", args: ["codegen"] },
+                  timeout: "5 minutes",
+                  memo: {
+                    include: ["**/*", outsideInput],
+                    lockfile: true,
+                    environment: { ISSUER: Redacted.make(issuer) },
+                  },
+                }).pipe(Effect.asVoid),
+              )
+              .pipe(recordOutputNotes(notes));
+          const notes: Array<string> = [];
+          yield* memoizedPush("issuer-one", notes);
+          expect(log).toEqual(["prepare", "deploy"]);
+          expect(
+            Array.some(notes, String.includes("Deployed Convex functions")),
+          ).toBe(true);
+          expect(
+            Array.some(
+              notes,
+              String.includes(Redacted.value(sandbox.adminKey)),
+            ),
+          ).toBe(false);
+          const skippedNotes: Array<string> = [];
+          yield* memoizedPush("issuer-one", skippedNotes);
+          expect(log).toHaveLength(2);
+          expect(skippedNotes).toEqual([]);
+          yield* fileSystem.writeFileString(
+            outsideInput,
+            "export const version = 2;\n",
+          );
+          yield* memoizedPush("issuer-one");
+          expect(log).toHaveLength(4);
+          yield* memoizedPush("issuer-two");
+          expect(log).toHaveLength(6);
+          yield* memoizedPush("issuer-two");
+          expect(log).toHaveLength(6);
+          expect(sandbox.network.calls).toEqual([
+            "getCanonicalUrls",
+            "getCanonicalUrls",
+            "getCanonicalUrls",
+          ]);
+        }),
+    );
+
+    it.effect(
+      "reports the end of a failed CLI's output with the phase and status, and does not push",
+      () =>
+        Effect.gen(function* () {
+          const sandbox = yield* LocalStack.sandbox;
+          const log: Array<string> = [];
+          const diagnostic = yield* renderStackFailure(
+            sandbox.stackFixture({ spawn: sandbox.runCommands(log) }).deploy(
+              Convex.Code("Push", {
+                ...sandbox.target,
+                cwd: sandbox.fixturesDirectory,
+                prepare: { command: "confect", args: ["no-such-subcommand"] },
+              }).pipe(Effect.asVoid),
+            ),
+          );
+          expect(log).toEqual(["prepare"]);
+          expect(diagnostic).toContain(
+            "The prepare command exited with status 1.",
+          );
+          expect(diagnostic).toContain(
+            'Unknown subcommand "no-such-subcommand"',
+          );
+          expect(diagnostic).not.toContain(Redacted.value(sandbox.adminKey));
+          expect(sandbox.network.calls).toEqual([]);
         }),
     );
 
@@ -97,7 +197,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           );
           const log: Array<string> = [];
           yield* sandbox
-            .stackFixture({ run: sandbox.runCommands(log) })
+            .stackFixture({ spawn: sandbox.runCommands(log) })
             .deploy(pushed(sandbox));
           expect(log).toEqual(["deploy"]);
         }),
@@ -110,7 +210,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           const sandbox = yield* LocalStack.sandbox;
           const log: Array<string> = [];
           const fixture = sandbox.stackFixture({
-            run: sandbox.runCommands(log),
+            spawn: sandbox.runCommands(log),
           });
           sandbox.network.on("getCanonicalUrls", Network.respond(503));
           const unavailable = yield* renderStackFailure(
@@ -140,7 +240,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             ).pipe(Effect.orDie),
           );
           const fixture = sandbox.stackFixture({
-            run: sandbox.runCommands([]),
+            spawn: sandbox.runCommands([]),
           });
           const selfHostedUrl = String.replace(
             "127.0.0.1",
@@ -192,7 +292,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           const log: Array<string> = [];
           sandbox.recordVariableWrites(log);
           const fixture = sandbox.stackFixture({
-            run: sandbox.runCommands(log),
+            spawn: sandbox.runCommands(log),
           });
           const declared = Effect.gen(function* () {
             const variable = yield* Convex.EnvironmentVariable("Managed", {
@@ -240,8 +340,9 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               Effect.gen(function* () {
                 expect(command.options.cwd).toBe(sandbox.fixturesDirectory);
                 expect(command.options.shell).not.toBe(true);
-                expect(command.options.stdout).toBe("ignore");
-                expect(command.options.stderr).toBe("ignore");
+                expect(command.options.stdin).toBe("ignore");
+                expect(command.options.stdout).toBe("pipe");
+                expect(command.options.stderr).toBe("pipe");
                 expect(command.args.slice(1, -1)).toEqual([
                   "deploy",
                   "--env-file",

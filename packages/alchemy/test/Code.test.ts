@@ -4,17 +4,29 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as CodeModule from "../src/Code";
 import * as RuntimeMarker from "./RuntimeMarker";
+import * as CodeStack from "./fixtures/CodeStack";
 import * as Offline from "./fixtures/Offline";
-import { renderStackFailure, stackFixture } from "./fixtures/StackFixture";
+import {
+  recordOutputNotes,
+  renderStackFailure,
+  stackFixture,
+} from "./fixtures/StackFixture";
 import { expect, expectTypeOf, it } from "@effect/vitest";
+import { onEvent } from "alchemy/Events";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import { Path } from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
+import { createConnection } from "node:net";
 
 const deploymentName = "happy-rabbit-17";
 const deployment = {
@@ -62,12 +74,27 @@ it.effect(
         original: CodeModule.CommandFailure,
         copy: copy.CommandFailure,
         typeId: "~@confect/alchemy/Code/CommandFailure",
-        fields: { phase: "deploy", exitStatus: 1 },
+        fields: { phase: "deploy", exitStatus: 1, output: "✖ Failed" },
         wire: {
           _tag: "CommandFailure",
           phase: "deploy",
           exitStatus: 1,
+          output: "✖ Failed",
         },
+      });
+      yield* RuntimeMarker.verify({
+        original: CodeModule.CommandTimeout,
+        copy: copy.CommandTimeout,
+        typeId: "~@confect/alchemy/Code/CommandTimeout",
+        fields: { phase: "prepare", timeout: "5m" },
+        wire: { _tag: "CommandTimeout", phase: "prepare", timeout: "5m" },
+      });
+      yield* RuntimeMarker.verify({
+        original: CodeModule.InvalidTimeout,
+        copy: copy.InvalidTimeout,
+        typeId: "~@confect/alchemy/Code/InvalidTimeout",
+        fields: {},
+        wire: { _tag: "InvalidTimeout" },
       });
     }),
 );
@@ -364,8 +391,8 @@ it.effect(
     }),
 );
 
-it.effect(
-  "runs real commands without keeping their output and reports only the phase and status",
+it.live(
+  "streams real commands' output with the key redacted, and reports its end with the phase and status",
   () =>
     Effect.gen(function* () {
       const services = yield* Layer.build(NodeServices.layer);
@@ -373,27 +400,59 @@ it.effect(
       const offline = Offline.make();
       const fixture = stackFixture({
         httpClient: offline.layer,
-        run: (command) => spawner.exitCode(command),
+        spawn: (command) => spawner.spawn(command),
       });
-      const prepared = (command: string, ...commandArguments: Array<string>) =>
+      const adminKey = "convex-self-hosted|private-admin-secret";
+      const prepared = (
+        notes: Array<string>,
+        command: string,
+        ...commandArguments: Array<string>
+      ) =>
         renderStackFailure(
-          fixture.deploy(
-            Convex.Code("Push", {
-              selfHostedUrl,
-              adminKey: Redacted.make("convex-self-hosted|admin"),
-              cwd: import.meta.dirname,
-              prepare: { command, args: commandArguments },
-            }).pipe(Effect.asVoid),
-          ),
+          fixture
+            .deploy(
+              Convex.Code("Push", {
+                selfHostedUrl,
+                adminKey: Redacted.make(adminKey),
+                cwd: import.meta.dirname,
+                prepare: { command, args: commandArguments },
+              }).pipe(Effect.asVoid),
+            )
+            .pipe(recordOutputNotes(notes)),
         );
+      const notes: Array<string> = [];
       const exited = yield* prepared(
+        notes,
         process.execPath,
         "-e",
-        "process.stdout.write('private-output'); process.stderr.write('private-output'); process.exit(6)",
+        Array.join(
+          [
+            "const key = process.argv[1];",
+            "console.log('starting');",
+            "console.log(`key ${key}`);",
+            "console.error(`secret ${key.split('|')[1]}`);",
+            "console.error(`encoded ${Buffer.from(key).toString('base64')}`);",
+            "process.exit(6);",
+          ],
+          "\n",
+        ),
+        adminKey,
       );
       expect(exited).toContain("The prepare command exited with status 6.");
-      expect(exited).not.toContain("private-output");
+      expect(notes).toContain("starting");
+      expect(notes).toContain("key [REDACTED]");
+      expect(notes).toContain("secret [REDACTED]");
+      expect(notes).toContain("encoded [REDACTED]");
+      for (const reported of [exited, ...notes]) {
+        expect(reported).not.toContain("private-admin-secret");
+        expect(reported).not.toContain(
+          Buffer.from(adminKey).toString("base64"),
+        );
+      }
+      expect(exited).toContain("starting");
+      expect(exited).toContain("key [REDACTED]");
       const terminated = yield* prepared(
+        [],
         process.execPath,
         "-e",
         "process.kill(process.pid, 'SIGTERM')",
@@ -401,10 +460,280 @@ it.effect(
       expect(terminated).toContain("CommandFailure");
       expect(terminated).toContain("prepare");
       const missing = yield* prepared(
+        [],
         `${import.meta.dirname}/missing-private-binary`,
       );
       expect(missing).toContain("Could not run the prepare command.");
       expect(missing).not.toContain("missing-private-binary");
       expect(offline.requests).toEqual([]);
+    }),
+);
+
+/**
+ * A prepare script that starts a descendant in its process group, which listens
+ * on a local port and prints it, and then waits until it is stopped.
+ */
+const listeningDescendant = Array.join(
+  [
+    "const { spawn } = require('node:child_process');",
+    "spawn(process.execPath, ['-e', `",
+    "  const server = require('node:net').createServer();",
+    "  server.listen(0, '127.0.0.1', () => console.log('listening ' + server.address().port));",
+    "`], { stdio: 'inherit' });",
+    "setInterval(() => {}, 1000);",
+  ],
+  "\n",
+);
+
+const listeningPort = (notes: ReadonlyArray<string>) => {
+  const listening = Array.findFirst(notes, String.startsWith("listening "));
+  return listening._tag === "Some"
+    ? Number(String.slice("listening ".length)(listening.value))
+    : undefined;
+};
+
+const acceptsConnections = (port: number) =>
+  Effect.callback<boolean>((resume) => {
+    const socket = createConnection({ port, host: "127.0.0.1" });
+    socket.once("connect", () => {
+      socket.destroy();
+      resume(Effect.succeed(true));
+    });
+    socket.once("error", () => resume(Effect.succeed(false)));
+  });
+
+it.live(
+  "stops a command's whole process group when it exceeds the timeout, and reports what it wrote",
+  () =>
+    Effect.gen(function* () {
+      const services = yield* Layer.build(NodeServices.layer);
+      const spawner = Context.get(services, ChildProcessSpawner);
+      const offline = Offline.make();
+      const notes: Array<string> = [];
+      const diagnostic = yield* renderStackFailure(
+        stackFixture({
+          httpClient: offline.layer,
+          spawn: (command) => spawner.spawn(command),
+        })
+          .deploy(
+            Convex.Code("Push", {
+              selfHostedUrl,
+              adminKey: Redacted.make("convex-self-hosted|admin"),
+              cwd: import.meta.dirname,
+              timeout: "2 seconds",
+              prepare: {
+                command: process.execPath,
+                args: ["-e", listeningDescendant],
+              },
+            }).pipe(Effect.asVoid),
+          )
+          .pipe(recordOutputNotes(notes)),
+      );
+      expect(diagnostic).toContain("CommandTimeout");
+      expect(diagnostic).toContain(
+        "The prepare command did not finish within 2s, so its processes were stopped.",
+      );
+      expect(diagnostic).toContain("listening ");
+      const port = listeningPort(notes);
+      expect(port).toBeTypeOf("number");
+      if (port !== undefined) {
+        const reachable = yield* acceptsConnections(port);
+        expect(reachable).toBe(false);
+      }
+      expect(offline.requests).toEqual([]);
+    }),
+);
+
+it.live(
+  "stops a command's whole process group when the push is interrupted",
+  () =>
+    Effect.gen(function* () {
+      const services = yield* Layer.build(NodeServices.layer);
+      const spawner = Context.get(services, ChildProcessSpawner);
+      const listening = yield* Deferred.make<number>();
+      const push = yield* stackFixture({
+        httpClient: Offline.make().layer,
+        spawn: (command) => spawner.spawn(command),
+      })
+        .deploy(
+          Convex.Code("Push", {
+            selfHostedUrl,
+            adminKey: Redacted.make("convex-self-hosted|admin"),
+            cwd: import.meta.dirname,
+            prepare: {
+              command: process.execPath,
+              args: ["-e", listeningDescendant],
+            },
+          }).pipe(Effect.asVoid),
+        )
+        .pipe(
+          onEvent((event) => {
+            const port =
+              event.type === "apply.resource.note"
+                ? listeningPort([event.message])
+                : undefined;
+            return port === undefined
+              ? Effect.void
+              : Deferred.succeed(listening, port).pipe(Effect.asVoid);
+          }),
+          Effect.forkChild,
+        );
+      const port = yield* Deferred.await(listening);
+      const reachableWhileRunning = yield* acceptsConnections(port);
+      expect(reachableWhileRunning).toBe(true);
+      yield* Fiber.interrupt(push);
+      const reachableAfterInterruption = yield* acceptsConnections(port);
+      expect(reachableAfterInterruption).toBe(false);
+    }),
+);
+
+it.effect(
+  "rejects a timeout that is not a positive, finite duration before running anything",
+  () =>
+    Effect.gen(function* () {
+      let runs = 0;
+      const offline = Offline.make();
+      const fixture = stackFixture({
+        httpClient: offline.layer,
+        run: () => Effect.sync(() => ++runs),
+      });
+      for (const timeout of [0, -5, "Infinity", "0 seconds"] as const) {
+        const diagnostic = yield* renderStackFailure(
+          fixture.deploy(
+            Convex.Code("Push", {
+              selfHostedUrl,
+              adminKey: Redacted.make("convex-self-hosted|admin"),
+              cwd: import.meta.dirname,
+              timeout,
+              prepare: { command: "generate", args: [] },
+            }).pipe(Effect.asVoid),
+          ),
+        );
+        expect(diagnostic).toContain(
+          "Invalid Convex.Code timeout: use a positive, finite duration.",
+        );
+      }
+      expect(runs).toBe(0);
+      expect(offline.requests).toEqual([]);
+    }),
+);
+
+/**
+ * Answers a self-hosted backend's canonical URL request with its own origin,
+ * recording each request.
+ */
+const canonicalUrls = (requests: Array<string>) => (request: Request) =>
+  Effect.sync(() => {
+    const requestUrl = new URL(request.url);
+    requests.push(`${request.method} ${requestUrl.pathname}`);
+    return requestUrl.pathname === "/api/v1/get_canonical_urls"
+      ? Response.json({
+          convexCloudUrl: requestUrl.origin,
+          convexSiteUrl: `${requestUrl.origin}/site`,
+        })
+      : new Response(null, { status: 200 });
+  });
+
+const PushedOutputs = Schema.Struct({
+  convexCloudUrl: Schema.String,
+  inputHash: Schema.optional(Schema.String),
+});
+
+it.effect(
+  "with memo, skips an unchanged push and keeps its outputs, and pushes when a hashed file, the target, the key, or a declared environment value changes",
+  () =>
+    Effect.gen(function* () {
+      const services = yield* Layer.build(NodeServices.layer);
+      const fileSystem = Context.get(services, FileSystem);
+      const path = Context.get(services, Path);
+      const { cwd: workingDirectory } = yield* CodeStack.workspace;
+      const source = path.join(workingDirectory, "convex", "notes.ts");
+      yield* fileSystem.makeDirectory(path.dirname(source), {
+        recursive: true,
+      });
+      yield* fileSystem.writeFileString(source, "export const version = 1;\n");
+      const requests: Array<string> = [];
+      const runs: Array<string> = [];
+      const fixture = stackFixture({
+        fetch: canonicalUrls(requests),
+        run: (command) =>
+          Effect.sync(() => {
+            runs.push(command.args.includes("deploy") ? "deploy" : "prepare");
+            return 0;
+          }),
+      });
+      const adminKey = "convex-self-hosted|private-admin-secret";
+      const pushed = (
+        options: {
+          readonly url?: string;
+          readonly key?: string;
+          readonly issuer?: string;
+          readonly memo?: false;
+        } = {},
+      ) =>
+        fixture
+          .deploy(
+            Convex.Code("Push", {
+              selfHostedUrl: options.url ?? selfHostedUrl,
+              adminKey: Redacted.make(options.key ?? adminKey),
+              cwd: workingDirectory,
+              prepare: { command: "confect", args: ["codegen"] },
+              memo:
+                options.memo ??
+                ({
+                  include: ["convex/**"],
+                  environment: {
+                    ISSUER: Redacted.make(options.issuer ?? "issuer-one"),
+                  },
+                } as const),
+            }).pipe(
+              Effect.map((code) => ({
+                convexCloudUrl: code.convexCloudUrl,
+                inputHash: code.inputHash,
+              })),
+            ),
+          )
+          .pipe(Effect.flatMap(Schema.decodeUnknownEffect(PushedOutputs)));
+      const pushes = () =>
+        Array.filter(runs, (phase) => phase === "deploy").length;
+      const first = yield* pushed();
+      expect(runs).toEqual(["prepare", "deploy"]);
+      expect(first.inputHash).toMatch(/^[0-9a-f]{64}$/u);
+      const unchanged = yield* pushed();
+      expect(unchanged).toEqual(first);
+      expect(runs).toEqual(["prepare", "deploy"]);
+      expect(requests).toEqual(["GET /api/v1/get_canonical_urls"]);
+      yield* fileSystem.writeFileString(
+        path.join(workingDirectory, "README.md"),
+        "Not a declared input.\n",
+      );
+      yield* pushed();
+      expect(pushes()).toBe(1);
+      yield* fileSystem.writeFileString(source, "export const version = 2;\n");
+      yield* pushed();
+      expect(pushes()).toBe(2);
+      yield* pushed();
+      expect(pushes()).toBe(2);
+      yield* pushed({ key: "convex-self-hosted|rotated-admin-secret" });
+      expect(pushes()).toBe(3);
+      yield* pushed({ key: "convex-self-hosted|rotated-admin-secret" });
+      expect(pushes()).toBe(3);
+      yield* pushed({
+        key: "convex-self-hosted|rotated-admin-secret",
+        issuer: "issuer-two",
+      });
+      expect(pushes()).toBe(4);
+      const moved = yield* pushed({
+        url: "http://localhost:3210",
+        key: "convex-self-hosted|rotated-admin-secret",
+        issuer: "issuer-two",
+      });
+      expect(pushes()).toBe(5);
+      expect(moved.convexCloudUrl).toBe("http://localhost:3210");
+      expect(requests).toHaveLength(5);
+      const withoutMemo = yield* pushed({ memo: false });
+      yield* pushed({ memo: false });
+      expect(pushes()).toBe(7);
+      expect(withoutMemo.inputHash).toBeUndefined();
     }),
 );
