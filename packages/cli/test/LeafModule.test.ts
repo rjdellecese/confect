@@ -777,6 +777,49 @@ export default GroupImpl.make(
   );
 
   it.effect(
+    "reports an impl's build error ahead of validation errors in earlier impls",
+    () =>
+      Effect.gen(function* () {
+        const early = Array.map(Array.range(0, 4), (index) => `_early${index}`);
+        const result = yield* Effect.result(
+          withTempFiles(
+            [
+              ...Array.flatMap([...early, "_late"], (stem) => [
+                {
+                  relativePath: `groups/${stem}.spec.ts`,
+                  contents: `export { default } from "./notes.spec";\n`,
+                },
+              ]),
+              ...Array.map(early, (stem) => ({
+                relativePath: `groups/${stem}.impl.ts`,
+                contents: `import spec from "./${stem}.spec";
+export default spec;
+`,
+              })),
+              {
+                relativePath: "groups/_late.impl.ts",
+                contents: `import spec from "./_late.spec";
+export default GroupImpl.make(
+`,
+              },
+            ],
+            validateImplFiles(
+              Array.map([...early, "_late"], (stem) =>
+                ImplModulePath.make(`groups/${stem}.impl.ts`),
+              ),
+            ),
+          ),
+        );
+
+        assert(result._tag === "Failure");
+        expect(result.failure).toMatchObject({
+          _tag: "BundleFailedError",
+          file: "groups/_late.impl.ts",
+        });
+      }),
+  );
+
+  it.effect(
     "rejects impl whose default export is not piped through GroupImpl.finalize",
     () =>
       Effect.gen(function* () {
