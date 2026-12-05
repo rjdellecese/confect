@@ -1233,6 +1233,21 @@ const fillMergeSource = <Doc, E>(
     BudgetLimited: () => Effect.succeed(source),
   });
 
+const advanceMergeSource = <Doc, E>(
+  source: MergeSource<Doc, E>,
+): MergeSource<Doc, E> =>
+  source._tag === "Buffered"
+    ? Option.match(Chunk.head(source.tail), {
+        onNone: () => MergeSource.NeedsPull({ pull: source.pull }),
+        onSome: (head) =>
+          MergeSource.Buffered({
+            pull: source.pull,
+            head,
+            tail: Chunk.drop(source.tail, 1),
+          }),
+      })
+    : source;
+
 /**
  * One step of the k-way merge as a pure unfold: fill every source, emit the
  * earliest head (ties go to the earliest source, keeping the merge stable), and
@@ -1290,17 +1305,7 @@ const mergeStep =
           Tuple.make(
             element,
             Array.map(filled, (source, sourceIndex) =>
-              sourceIndex === index && source._tag === "Buffered"
-                ? Option.match(Chunk.head(source.tail), {
-                    onNone: () => MergeSource.NeedsPull({ pull: source.pull }),
-                    onSome: (head) =>
-                      MergeSource.Buffered({
-                        pull: source.pull,
-                        head,
-                        tail: Chunk.drop(source.tail, 1),
-                      }),
-                  })
-                : source,
+              sourceIndex === index ? advanceMergeSource(source) : source,
             ),
           ),
         ),
@@ -1511,6 +1516,287 @@ export function mergeAt<
     },
   );
 }
+
+/**
+ * The element of a {@link union}: a value found in the left stream, the right
+ * stream, or at the same key in both.
+ *
+ * @category Models
+ *
+ * @experimental
+ */
+export type OneOrBoth<Left, Right> = Data.TaggedEnum<{
+  Left: {
+    /**
+     * The value at a key only the left stream holds.
+     *
+     * @category Getters
+     */
+    readonly left: Left;
+  };
+  Right: {
+    /**
+     * The value at a key only the right stream holds.
+     *
+     * @category Getters
+     */
+    readonly right: Right;
+  };
+  Both: {
+    /**
+     * The left stream's value at a key both streams hold.
+     *
+     * @category Getters
+     */
+    readonly left: Left;
+    /**
+     * The right stream's value at the same key.
+     *
+     * @category Getters
+     */
+    readonly right: Right;
+  };
+}>;
+
+/**
+ * One step of the two-way union as a pure unfold: fill both sources, emit the
+ * earlier head, or both heads as one element when their keys are equal, and
+ * return the sources with the emitted heads consumed. A side whose head was
+ * filtered out contributes no value. `undefined` when both sources are
+ * exhausted or an input stopped before its next key was known.
+ */
+const unionStep =
+  <Left, Right, E>(
+    keyOrder: Order.Order<QueryStreamKeyValues.QueryStreamKeyValues>,
+  ) =>
+  ([leftSource, rightSource]: readonly [
+    MergeSource<Left, E>,
+    MergeSource<Right, E>,
+  ]): Effect.Effect<
+    | readonly [
+        Element<OneOrBoth<Left, Right>>,
+        readonly [MergeSource<Left, E>, MergeSource<Right, E>],
+      ]
+    | undefined,
+    E,
+    QueryStreamReadBudget.QueryStreamReadBudget
+  > =>
+    Effect.gen(function* () {
+      const readBudget = yield* QueryStreamReadBudget.QueryStreamReadBudget;
+      const [leftFilled, rightFilled] = yield* Effect.all(
+        [fillMergeSource(leftSource), fillMergeSource(rightSource)],
+        { concurrency: (yield* readBudget.isUnlimited) ? "unbounded" : 1 },
+      );
+      if (
+        leftFilled._tag === "BudgetLimited" ||
+        rightFilled._tag === "BudgetLimited"
+      ) {
+        return undefined;
+      }
+      const leftHead =
+        leftFilled._tag === "Buffered"
+          ? Option.some(leftFilled.head)
+          : Option.none<Element<Left>>();
+      const rightHead =
+        rightFilled._tag === "Buffered"
+          ? Option.some(rightFilled.head)
+          : Option.none<Element<Right>>();
+      const ordering = Option.match(leftHead, {
+        onNone: () => 1,
+        onSome: (leftElement) =>
+          Option.match(rightHead, {
+            onNone: () => -1,
+            onSome: (rightElement) =>
+              keyOrder(leftElement.keyValues, rightElement.keyValues),
+          }),
+      });
+      const takenLeft = Option.filter(leftHead, () => ordering <= 0);
+      const takenRight = Option.filter(rightHead, () => ordering >= 0);
+      const leftDoc = Option.flatMap(takenLeft, ({ doc }) => doc);
+      const rightDoc = Option.flatMap(takenRight, ({ doc }) => doc);
+
+      return Option.getOrUndefined(
+        Option.map(
+          Option.orElse(
+            Option.map(takenLeft, ({ keyValues }) => keyValues),
+            () => Option.map(takenRight, ({ keyValues }) => keyValues),
+          ),
+          (keyValues) =>
+            Tuple.make(
+              new Element({
+                keyValues,
+                doc: Option.match(leftDoc, {
+                  onNone: () =>
+                    Option.map(rightDoc, (right): OneOrBoth<Left, Right> => ({
+                      _tag: "Right",
+                      right,
+                    })),
+                  onSome: (left) =>
+                    Option.some(
+                      Option.match(rightDoc, {
+                        onNone: (): OneOrBoth<Left, Right> => ({
+                          _tag: "Left",
+                          left,
+                        }),
+                        onSome: (right): OneOrBoth<Left, Right> => ({
+                          _tag: "Both",
+                          left,
+                          right,
+                        }),
+                      }),
+                    ),
+                }),
+              }),
+              Tuple.make(
+                ordering <= 0 ? advanceMergeSource(leftFilled) : leftFilled,
+                ordering >= 0 ? advanceMergeSource(rightFilled) : rightFilled,
+              ),
+            ),
+        ),
+      );
+    });
+
+/**
+ * Merges two query streams by their stored keys, emitting each key once and
+ * saying which stream held it: `Left`, `Right`, or `Both` when the two streams
+ * hold the same key. Keys are emitted in the streams' shared direction.
+ *
+ * **When to use**
+ *
+ * Use to read documents matching either of two index ranges that can overlap,
+ * without the duplicates {@link merge} emits, or to learn which range a
+ * document came from.
+ *
+ * **Details**
+ *
+ * Keys include implicit document IDs, so two streams hold the same key when
+ * they reach the same document, or when both derive from the same document's
+ * key. The combined element has that one key, so a page never ends between its
+ * two halves. A document filtered out of one stream counts as absent from it.
+ *
+ * **Gotchas**
+ *
+ * Inputs must agree on direction, visible labels, and implicit ID positions; an
+ * unchecked mismatch throws at composition time.
+ *
+ * @category Merging
+ *
+ * @param self - Left query stream in the data-first form.
+ * @param that - Right query stream with the same key layout and direction.
+ *
+ * @returns A lazy ordered stream (or pipeable function) of {@link OneOrBoth}
+ *   elements with the union of both inputs' errors and requirements.
+ *
+ * @throws IncompatibleStreamsError if runtime layouts or directions differ.
+ *
+ * @experimental
+ *
+ * @see {@link merge} to interleave any number of disjoint streams.
+ */
+export const union = dual<
+  <
+    Right,
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+    E2,
+    R2,
+  >(
+    that: QueryStream<Right, KeyLabels, OrderDirection, E2, R2>,
+  ) => <Left, E, R>(
+    self: QueryStream<Left, KeyLabels, OrderDirection, E, R>,
+  ) => QueryStream<
+    OneOrBoth<Left, Right>,
+    KeyLabels,
+    OrderDirection,
+    E | E2,
+    R | R2
+  >,
+  <
+    Left,
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+    E,
+    R,
+    Right,
+    E2,
+    R2,
+  >(
+    self: QueryStream<Left, KeyLabels, OrderDirection, E, R>,
+    that: QueryStream<Right, KeyLabels, NoInfer<OrderDirection>, E2, R2>,
+  ) => QueryStream<
+    OneOrBoth<Left, Right>,
+    KeyLabels,
+    OrderDirection,
+    E | E2,
+    R | R2
+  >
+>(2, (self, that) => {
+  if (
+    that.orderDirection !== self.orderDirection ||
+    !QueryStreamKeyLayout.Equivalence(that.keyLayout, self.keyLayout)
+  ) {
+    throw IncompatibleStreamsError.make({
+      expectedOrderDirection: self.orderDirection,
+      actualOrderDirection: that.orderDirection,
+      expectedKeyLayout: self.keyLayout,
+      actualKeyLayout: that.keyLayout,
+    });
+  }
+  return unionUnchecked(self, that);
+});
+
+/**
+ * `union` without the compatibility check, for rebuilding a union whose sides
+ * were validated when it was built.
+ */
+const unionUnchecked = <
+  Left,
+  KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+  E,
+  R,
+  Right,
+  E2,
+  R2,
+>(
+  self: QueryStream<Left, KeyLabels, OrderDirection, E, R>,
+  that: QueryStream<Right, KeyLabels, OrderDirection, E2, R2>,
+): QueryStream<
+  OneOrBoth<Left, Right>,
+  KeyLabels,
+  OrderDirection,
+  E | E2,
+  R | R2
+> =>
+  new QueryStream(
+    self.orderDirection,
+    self.keyLayout,
+    Stream.unwrap(
+      Effect.map(
+        Effect.all(
+          [Stream.toPull(self.annotated), Stream.toPull(that.annotated)],
+          { concurrency: 1 },
+        ),
+        ([leftPull, rightPull]) =>
+          Stream.unfold(
+            Tuple.make(
+              MergeSource.NeedsPull({ pull: leftPull }),
+              MergeSource.NeedsPull({ pull: rightPull }),
+            ),
+            unionStep<Left, Right, E | E2>(
+              QueryStreamKeyValues.Order(self.orderDirection),
+            ),
+          ),
+      ),
+    ),
+    undefined,
+    (parsedBounds) =>
+      unionUnchecked(
+        narrowByParsedBounds(self, parsedBounds),
+        narrowByParsedBounds(that, parsedBounds),
+      ),
+    () => unionUnchecked(reverse(self), reverse(that)),
+  );
 
 /**
  * Derive a stream by transforming each present document into `Some` (keep,
@@ -2074,6 +2360,232 @@ const makeIntersect = <
     keyed.keyLayout,
     Option.none(),
     { lower: Option.none(), upper: Option.none() },
+  );
+
+/**
+ * Joins each outer document to the documents of a keyed stream that share its
+ * key, keeping outer documents without a match. Emits one `[outer,
+ * Option.some(inner)]` pair per match, and a single `[outer, Option.none()]`
+ * for an outer document with no match.
+ *
+ * **When to use**
+ *
+ * Use when every outer document must appear in the result, for example each
+ * note with its comments, including notes nobody has commented on.
+ *
+ * **Details**
+ *
+ * Keys, ordering, direction, and read accounting are those of
+ * {@link intersect}. The unmatched pair is keyed by the outer key followed by
+ * null inner components, so it sorts first within its outer document. An outer
+ * document filtered out before the join remains absent.
+ *
+ * **Gotchas**
+ *
+ * Pagination, narrowing, and reversal can rerun `key`, so keep it deterministic
+ * and read-only.
+ *
+ * @category Sequencing
+ *
+ * @param self - Outer query stream in the data-first form.
+ * @param key - Deterministic callback returning the key tuple to look up for an
+ *   outer document.
+ * @param keyed - Keyed stream from the table reader's `keyed` method.
+ *
+ * @returns A query stream (or pipeable function) of pairs whose second
+ *   component is `None` for an unmatched outer document, with concatenated
+ *   outer/inner keys and the union of both sides' errors and requirements.
+ *
+ * @experimental
+ *
+ * @see {@link intersect} to drop outer documents without a match.
+ * @see {@link exclude} to keep only outer documents without a match.
+ */
+export const diff = dual<
+  <
+    Doc,
+    const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+    Doc2,
+    InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E2,
+    R2,
+  >(
+    key: (doc: Doc) => Key,
+    keyed: Keyed<Key, Doc2, InnerKeyLabels, E2, R2>,
+  ) => <
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E,
+    R,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+  >(
+    self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+  ) => QueryStream<
+    readonly [Doc, Option.Option<Doc2>],
+    QueryStreamKeyLabels.Concat<KeyLabels, InnerKeyLabels>,
+    OrderDirection,
+    E | E2,
+    R | R2
+  >,
+  <
+    Doc,
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E,
+    R,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+    const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+    Doc2,
+    InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E2,
+    R2,
+  >(
+    self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+    key: (doc: Doc) => Key,
+    keyed: Keyed<Key, Doc2, InnerKeyLabels, E2, R2>,
+  ) => QueryStream<
+    readonly [Doc, Option.Option<Doc2>],
+    QueryStreamKeyLabels.Concat<KeyLabels, InnerKeyLabels>,
+    OrderDirection,
+    E | E2,
+    R | R2
+  >
+>(3, (self, key, keyed): Any =>
+  makeFlatMap(
+    self,
+    (doc) =>
+      transform(keyed.streamAt(key(doc), self.orderDirection), (inner) =>
+        Option.some(Tuple.make(doc, Option.some(inner))),
+      ),
+    keyed.keyLayout,
+    Option.some((doc) => Tuple.make(doc, Option.none())),
+    { lower: Option.none(), upper: Option.none() },
+  ),
+);
+
+/**
+ * Keeps the outer documents whose key has no document in a keyed stream. The
+ * result keeps the outer stream's values, keys, and layout.
+ *
+ * **When to use**
+ *
+ * Use to find what is missing from another index, for example notes without any
+ * comments.
+ *
+ * **Details**
+ *
+ * Each outer document costs at most one read of the keyed stream, which counts
+ * toward pagination budgets. An excluded document still counts as read and
+ * advances cursors, as with {@link filter}.
+ *
+ * **Gotchas**
+ *
+ * Pagination, narrowing, and reversal can rerun `key`, so keep it deterministic
+ * and read-only.
+ *
+ * @category Filtering
+ *
+ * @param self - Outer query stream in the data-first form.
+ * @param key - Deterministic callback returning the key tuple to look up for an
+ *   outer document.
+ * @param keyed - Keyed stream from the table reader's `keyed` method.
+ *
+ * @returns A query stream (or pipeable function) with the outer stream's layout
+ *   and direction and the union of both sides' errors and requirements.
+ *
+ * @experimental
+ *
+ * @see {@link diff} to keep matched outer documents as well.
+ */
+export const exclude = dual<
+  <
+    Doc,
+    const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+    InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E2,
+    R2,
+  >(
+    key: (doc: Doc) => Key,
+    keyed: Keyed<Key, unknown, InnerKeyLabels, E2, R2>,
+  ) => <
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E,
+    R,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+  >(
+    self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+  ) => QueryStream<Doc, KeyLabels, OrderDirection, E | E2, R | R2>,
+  <
+    Doc,
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E,
+    R,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+    const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+    InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E2,
+    R2,
+  >(
+    self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+    key: (doc: Doc) => Key,
+    keyed: Keyed<Key, unknown, InnerKeyLabels, E2, R2>,
+  ) => QueryStream<Doc, KeyLabels, OrderDirection, E | E2, R | R2>
+>(3, (self, key, keyed) => makeExclude(self, key, keyed));
+
+const makeExclude = <
+  Doc,
+  KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  E,
+  R,
+  OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+  Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+  InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  E2,
+  R2,
+>(
+  self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+  key: (doc: Doc) => Key,
+  keyed: Keyed<Key, unknown, InnerKeyLabels, E2, R2>,
+): QueryStream<Doc, KeyLabels, OrderDirection, E | E2, R | R2> =>
+  new QueryStream(
+    self.orderDirection,
+    self.keyLayout,
+    self.annotated.pipe(
+      // `None` marks an outer document left undecided by the read budget.
+      Stream.mapEffect(({ doc, keyValues }) =>
+        Option.match(doc, {
+          onNone: () => Effect.succeedSome(new Element({ doc, keyValues })),
+          onSome: (outer) =>
+            Effect.gen(function* () {
+              const match = yield* Stream.runHead(
+                Stream.filter(
+                  keyed.streamAt(key(outer), self.orderDirection).annotated,
+                  (inner) => Option.isSome(inner.doc),
+                ),
+              );
+              if (Option.isSome(match)) {
+                return Option.some(
+                  new Element({ doc: Option.none<Doc>(), keyValues }),
+                );
+              }
+              // A read the budget stopped has not shown the key to be
+              // absent, so the stream ends before this document.
+              const readBudget =
+                yield* QueryStreamReadBudget.QueryStreamReadBudget;
+              return (yield* readBudget.isStopped)
+                ? Option.none<Element<Doc>>()
+                : Option.some(new Element({ doc, keyValues }));
+            }),
+        }),
+      ),
+      Stream.takeWhileFilter(
+        Filter.fromPredicateOption(
+          (element: Option.Option<Element<Doc>>) => element,
+        ),
+      ),
+    ),
+    undefined,
+    (parsedBounds) =>
+      makeExclude(narrowByParsedBounds(self, parsedBounds), key, keyed),
+    () => makeExclude(reverse(self), key, keyed),
   );
 
 /**
