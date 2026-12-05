@@ -20,7 +20,6 @@
     "oxfmt": {
       "initialization_options": {
         "settings": {
-          "fmt.configPath": "./oxfmt.config.ts",
           "run": "onSave"
         }
       }
