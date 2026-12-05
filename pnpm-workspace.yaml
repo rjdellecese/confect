@@ -19,13 +19,13 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - effect-oxlint@0.3.4
   - eslint-plugin-jsdoc@64.3.10
-  - foldkit@0.170.0
-  - "@effect/ai-openai-compat@4.1.0"
-  - "@effect/ai-openrouter@4.1.0"
-  - "@effect/platform-node-shared@4.1.0"
-  - "@effect/platform-node@4.1.0"
-  - "@effect/vitest@4.1.0"
-  - effect@4.1.0
+  - "@effect/ai-openai-compat@4.2.0"
+  - "@effect/ai-openrouter@4.2.0"
+  - "@effect/platform-bun@4.2.0"
+  - "@effect/platform-node-shared@4.2.0"
+  - "@effect/platform-node@4.2.0"
+  - "@effect/vitest@4.2.0"
+  - effect@4.2.0
   - exsolve@1.2.0
   - "@effect/tsgo-darwin-arm64@0.67.1"
   - "@effect/tsgo-darwin-x64@0.67.1"
@@ -39,7 +39,7 @@ minimumReleaseAgeExclude:
 
 overrides:
   convex: 1.51.0
-  effect: 4.1.0
+  effect: 4.2.0
   react: 19.3.1
   react-dom: 19.3.1
 

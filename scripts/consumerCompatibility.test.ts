@@ -79,44 +79,24 @@ test("requires local candidate provenance, not merely matching registry versions
   ).not.toEqual([]);
 });
 
-test("both advertised profiles include the whole backend and CLI graph", () => {
+test("the advertised profile includes the whole backend and CLI graph", () => {
   expect(profiles.react.packages).toEqual(["core", "server", "cli", "react"]);
-  expect(profiles.foldkit.packages).toEqual([
-    "core",
-    "server",
-    "cli",
-    "js",
-    "foldkit",
-  ]);
-  expect(consumerDependencies("foldkit", "baseline")).toMatchObject({
-    foldkit: "0.170.0",
-    effect: "4.1.0",
-    "@effect/platform-browser": "4.1.0",
-  });
-  expect(consumerDependencies("foldkit", "fresh")).toMatchObject({
-    foldkit: "^0.170.0",
-    effect: "~4.1.0",
-    "@effect/platform-browser": "~4.1.0",
-  });
 });
 
-test.each(["react", "foldkit"] as const)(
-  "%s consumers require mutation-capable Convex storage",
-  (profile) => {
-    expect(consumerDependencies(profile, "baseline").convex).toBe("1.48.0");
-    expect(consumerDependencies(profile, "fresh").convex).toBe("^1.48.0");
-  },
-);
+test("react consumers require mutation-capable Convex storage", () => {
+  expect(consumerDependencies("react", "baseline").convex).toBe("1.48.0");
+  expect(consumerDependencies("react", "fresh").convex).toBe("^1.48.0");
+});
 
 test("the coherent baseline selects both moving Node companions; fresh resolution does not", () => {
   expect(consumerDependencies("react", "baseline")).toMatchObject({
-    effect: "4.1.0",
-    "@effect/platform-node": "4.1.0",
-    "@effect/platform-node-shared": "4.1.0",
+    effect: "4.2.0",
+    "@effect/platform-node": "4.2.0",
+    "@effect/platform-node-shared": "4.2.0",
   });
   expect(consumerDependencies("react", "fresh")).toMatchObject({
-    effect: "~4.1.0",
-    "@effect/platform-node": "~4.1.0",
+    effect: "~4.2.0",
+    "@effect/platform-node": "~4.2.0",
   });
   expect(consumerDependencies("react", "fresh")).not.toHaveProperty(
     "@effect/platform-node-shared",
@@ -128,12 +108,12 @@ const checkPeers = (packages: ReadonlyArray<InstalledPackage>) =>
 
 layer(NodeServices.layer)("consumer peer compatibility", (it) => {
   it.effect.each(["4.0.0", "4.0.1", "4.0.3"])(
-    "rejects the recorded Foldkit full-app peer edges at Effect %s",
+    "rejects an exact-pinned host peer beside a caret peer at Effect %s",
     (version) =>
       Effect.gen(function* () {
         const problems = yield* checkPeers([
           effect(version),
-          peer("foldkit", "4.0.0"),
+          peer("exact-host", "4.0.0"),
           peer("@confect/server", "^4.0.1"),
         ]);
         expect(
@@ -141,7 +121,7 @@ layer(NodeServices.layer)("consumer peer compatibility", (it) => {
         ).toMatchObject([
           {
             _tag: "InvalidPeer",
-            package: version === "4.0.0" ? "@confect/server" : "foldkit",
+            package: version === "4.0.0" ? "@confect/server" : "exact-host",
           },
         ]);
       }),

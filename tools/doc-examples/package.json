@@ -3,15 +3,13 @@
   "version": "0.0.0",
   "devDependencies": {
     "@confect/core": "workspace:*",
-    "@confect/foldkit": "workspace:*",
     "@confect/js": "workspace:*",
     "@confect/platform": "workspace:*",
     "@confect/react": "workspace:*",
     "@confect/server": "workspace:*",
     "@confect/test": "workspace:*",
     "@effect/docgen": "4.1.0",
-    "effect": "4.1.0",
-    "foldkit": "0.170.0"
+    "effect": "4.2.0"
   },
   "homepage": "https://confect.dev",
   "private": true,

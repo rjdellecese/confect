@@ -12,8 +12,6 @@ Build first, then select one application, resolution lane, and package manager:
 pnpm build
 pnpm check:consumers --profile react --lane baseline --manager npm
 pnpm check:consumers --profile react --lane fresh --manager pnpm
-pnpm check:consumers --profile foldkit --lane baseline --manager npm
-pnpm check:consumers --profile foldkit --lane fresh --manager pnpm
 ```
 
 Each invocation creates an isolated temporary directory, runs real `pnpm pack`
@@ -43,15 +41,13 @@ smoke runs. No workspace aliases are used.
 
 ## Profiles and claims
 
-`consumerCompatibility.ts` owns the small profile definition. Both profiles
-include core, server, and CLI; React adds `@confect/react`, while Foldkit adds
-`@confect/js`, `@confect/foldkit`, and Foldkit's browser platform peer. These are
-whole applications, not independently installable client and backend snippets.
+`consumerCompatibility.ts` owns the small profile definition. The React profile
+includes core, server, CLI, and `@confect/react`. It is a whole application, not
+independently installable client and backend snippets.
 
-- **Baseline** selects Effect 4.1.0, platform-node 4.1.0 **and node-shared 4.1.0**,
+- **Baseline** selects Effect 4.2.0, platform-node 4.2.0 **and node-shared 4.2.0**,
   plus Convex 1.48.0. It is a coherent minimum-Effect baseline with a selected
-  React 19.3.0 host or Foldkit 0.170.0 and platform-browser 4.1.0, not a claim
-  that every package is at its absolute minimum.
+  React 19.3.0 host, not a claim that every package is at its absolute minimum.
   Unrelated transitive dependencies still resolve normally; this is not a frozen
   lockfile or a proof of every allowed version.
 - **Fresh** uses the declared host ranges and normal fresh resolution, with no
@@ -60,18 +56,10 @@ whole applications, not independently installable client and backend snippets.
   delay is disabled for this isolated compatibility probe so new upstream
   releases are visible.
 
-### Supported Foldkit graph
-
-The Foldkit profile selects `foldkit: ^0.170.0` and
-`@effect/platform-browser: ~4.1.0` in the fresh lane, alongside Effect `~4.1.0`.
-These ranges admit patch releases within the verified minor versions. The
-adapter, Foldkit, server, and CLI can share one Effect installation without
-overrides.
-
-The Packages workflow requires all eight rows: two profiles × two managers ×
-two lanes. Neither profile is an expected failure, and neither uses
-`continue-on-error`. The daily compatibility automation also checks both
-profiles with fresh npm and pnpm resolution, even when main has not changed.
+The Packages workflow requires all four rows: two managers × two lanes. No row
+is an expected failure, and none uses `continue-on-error`. The daily
+compatibility automation also checks the profile with fresh npm and pnpm
+resolution, even when main has not changed.
 
 ## Reports and final candidate artifacts
 
@@ -95,5 +83,5 @@ profile against those exact artifacts.
 
 Run `pnpm exec vitest run --project scripts` for the fast regression tests in
 `consumerCompatibility.test.ts` and `checkConsumers.test.ts`. They cover the
-recorded Foldkit conflict, transitive-minimum drift, warning-only installers,
+exact-pinned host peer conflict, transitive-minimum drift, warning-only installers,
 unpublished cohort rewriting, nested resolution, and configuration isolation.

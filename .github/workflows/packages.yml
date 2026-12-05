@@ -59,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project @confect/core --project @confect/foldkit --project @confect/js --project @confect/platform --project @confect/react --project @confect/server --coverage
+      - run: pnpm exec vitest run --project @confect/core --project @confect/js --project @confect/platform --project @confect/react --project @confect/server --coverage
 
   test-cli:
     name: Test (cli, ${{ matrix.os }})
@@ -156,13 +156,13 @@ jobs:
       - run: pnpm check:pack-contents
 
   packed-consumers:
-    name: Packed ${{ matrix.profile == 'react' && 'React' || 'Foldkit' }} app (${{ matrix.manager }}, ${{ matrix.lane }})
+    name: Packed React app (${{ matrix.manager }}, ${{ matrix.lane }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        profile: [react, foldkit]
+        profile: [react]
         manager: [npm, pnpm]
         lane: [baseline, fresh]
     steps:
