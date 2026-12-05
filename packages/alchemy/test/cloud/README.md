@@ -39,6 +39,13 @@ the network records each operation so that a test can check which calls a
 deploy made. The sandbox's `managementClient` bypasses the network, so
 out-of-band changes and checks don't appear in those records.
 
+Convex sometimes answers `updateProject` with a 500, and a variable write to a
+deleted deployment with a 503 instead of a 404, where the same request a moment
+later gets its usual answer. Below the network, the suite sends those requests
+again, up to five times two seconds apart, so that the providers and a test's
+handlers see Convex's settled answer. A handler that answers without sending
+the request is unaffected.
+
 `Functions.ts` writes a temporary Convex project with one query that returns
 the deployment's `TOKEN` variable. Tests push it with `Convex.Code` and call
 the query to check what reached the deployment.

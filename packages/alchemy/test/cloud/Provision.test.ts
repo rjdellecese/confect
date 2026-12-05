@@ -553,9 +553,7 @@ test.provider(
       );
       expect(managedProject.name).toBe(generatedName);
       cloudSandbox.network.reset();
-      const moved = yield* OutOfBand.retryInternalServerError(
-        stack.deploy(declareNotes(true)),
-      );
+      const moved = yield* stack.deploy(declareNotes(true));
       expect(moved).toEqual({ projectId, deploymentName });
       expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual(
         expect.arrayContaining(["updateProject", "updateDeployment"]),

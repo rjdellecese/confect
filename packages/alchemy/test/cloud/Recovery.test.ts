@@ -247,18 +247,15 @@ test.provider(
       const cloudSandbox = yield* sandbox(stack);
       yield* stack.destroy();
       const originalProjectId = yield* stack.deploy(generatedProject("Old"));
-      const [movedProjectId, reusedProjectId] =
-        yield* OutOfBand.retryInternalServerError(
-          stack.deploy(
-            Effect.all(
-              [
-                generatedProject("New").pipe(Rename.renamedFrom("Old")),
-                generatedProject("Old"),
-              ],
-              { concurrency: 1 },
-            ),
-          ),
-        );
+      const [movedProjectId, reusedProjectId] = yield* stack.deploy(
+        Effect.all(
+          [
+            generatedProject("New").pipe(Rename.renamedFrom("Old")),
+            generatedProject("Old"),
+          ],
+          { concurrency: 1 },
+        ),
+      );
       expect(movedProjectId).toBe(originalProjectId);
       const movedProject =
         yield* cloudSandbox.managementClient.getProject(movedProjectId);
