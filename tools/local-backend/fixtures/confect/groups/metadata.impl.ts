@@ -106,11 +106,11 @@ const actionMetadata = FunctionImpl.make(metadataSpec, "actionMetadata", () =>
   }),
 );
 
-const observeExecution = MiddlewareImpl.make(ObserveExecution, (effect) =>
+const observeExecution = MiddlewareImpl.make(ObserveExecution, (handler) =>
   Effect.gen(function* () {
     const execution = yield* ExecutionMetadata;
     yield* execution.getFunction();
-    return yield* effect;
+    return yield* handler;
   }),
 );
 

@@ -3,6 +3,6 @@ import { MiddlewareImpl } from "../_generated/server";
 import { insertMarker } from "./insertMarker";
 import RecordFirst from "./RecordFirst.spec";
 
-export default MiddlewareImpl.make(RecordFirst, (effect) =>
-  insertMarker("first").pipe(Effect.andThen(effect)),
+export default MiddlewareImpl.make(RecordFirst, (handler) =>
+  insertMarker("first").pipe(Effect.andThen(handler)),
 );
