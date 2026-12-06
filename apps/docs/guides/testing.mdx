@@ -54,7 +54,7 @@ export const layer = TestConfect_.layer<typeof confectSchema>(
 );
 ```
 
-The module glob collects the `.ts` and `.js` files in `convex/`, including the `_generated` directory, which `convex-test` uses to locate your functions. The negated pattern leaves out file names with more than one dot, such as `notes.test.ts` and `dataModel.d.ts`.
+The module glob collects the `.ts` and `.js` files in `convex/`, including the `_generated` directory, which `convex-test` uses to locate your functions. The negated pattern leaves out file and directory names with more than one dot, such as `notes.test.ts` and `dataModel.d.ts`.
 
 <Warning>
   Don't use extglobs such as `!(*.*.*)` in the module glob. Vite 8 doesn't
