@@ -182,7 +182,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  convex: 1.51.0
+  convex: 1.51.1
   effect: 4.2.0
   react: 19.3.1
   react-dom: 19.3.1
@@ -324,13 +324,13 @@ importers:
         version: link:../../packages/server
       '@convex-dev/workpool':
         specifier: 0.5.0
-        version: 0.5.0(convex-helpers@0.1.137(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3))(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)
+        version: 0.5.0(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
       convex-helpers:
         specifier: 0.1.137
-        version: 0.1.137(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)
+        version: 0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -395,7 +395,7 @@ importers:
     devDependencies:
       '@convex-dev/workpool':
         specifier: 0.5.0
-        version: 0.5.0(convex-helpers@0.1.137(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3))(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)
+        version: 0.5.0(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       '@effect/tsgo':
         specifier: 0.74.1
         version: 0.74.1
@@ -409,8 +409,8 @@ importers:
         specifier: 5.1.1
         version: 5.1.1(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/ui@5.1.1)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -436,8 +436,8 @@ importers:
   packages/core:
     dependencies:
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.0
@@ -473,8 +473,8 @@ importers:
         specifier: workspace:^
         version: link:../core
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.0
@@ -547,8 +547,8 @@ importers:
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.3)
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -589,8 +589,8 @@ importers:
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0)
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.0
@@ -621,7 +621,7 @@ importers:
         version: link:../../tools/test-types
       convex-test:
         specifier: 0.0.75
-        version: 0.0.75(convex@1.51.0(react@19.3.1))
+        version: 0.0.75(convex@1.51.1(react@19.3.1))
       dotenv:
         specifier: 18.0.10
         version: 18.0.10
@@ -662,8 +662,8 @@ importers:
         specifier: workspace:*
         version: link:../../..
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -687,11 +687,11 @@ importers:
         specifier: workspace:^
         version: link:../server
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
       convex-test:
         specifier: '>=0.0.67 <0.1.0'
-        version: 0.0.75(convex@1.51.0(react@19.3.1))
+        version: 0.0.75(convex@1.51.1(react@19.3.1))
     devDependencies:
       '@types/node':
         specifier: 26.6.11
@@ -757,8 +757,8 @@ importers:
         specifier: 26.6.11
         version: 26.6.11
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
       cross-env:
         specifier: 10.1.0
         version: 10.1.0
@@ -781,8 +781,8 @@ importers:
         specifier: workspace:*
         version: link:../../../packages/server
       convex:
-        specifier: 1.51.0
-        version: 1.51.0(react@19.3.1)
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
       effect:
         specifier: 4.2.0
         version: 4.2.0
@@ -1018,12 +1018,12 @@ packages:
   '@convex-dev/batch-worker@0.3.6':
     resolution: {integrity: sha512-tR+9DaHR3jG3oqkIFX0ok/6944h7UHEQgT6HTmiuxU+lERYuYMsxA2IWwFD5yTFbCpO3YJhqXU4QdGY90sgUqQ==}
     peerDependencies:
-      convex: 1.51.0
+      convex: 1.51.1
 
   '@convex-dev/workpool@0.5.0':
     resolution: {integrity: sha512-BKa4ZPOP22+IQGC09J3WvOI4sY4Yg0C1ZsitjfAYvP9UQRxRz4XnH77HeBwOkYO4TO3/hyy5HfSF5UtWUBBXXQ==}
     peerDependencies:
-      convex: 1.51.0
+      convex: 1.51.1
       convex-helpers: ^0.1.94
 
   '@effect/ai-openai-compat@4.2.0':
@@ -4230,7 +4230,7 @@ packages:
     hasBin: true
     peerDependencies:
       '@standard-schema/spec': ^1.0.0
-      convex: 1.51.0
+      convex: 1.51.1
       hono: ^4.0.5
       prettier: ^3.0.0
       react: 19.3.1
@@ -4253,10 +4253,10 @@ packages:
   convex-test@0.0.75:
     resolution: {integrity: sha512-gdy/Hbk9ElB0cc8YDMUsNaI1b1sJlCAkgg1e8nUAzMHuJQWjrErs53IFsyWHene+Grbhi/S9s8lK5WE81/CFoA==}
     peerDependencies:
-      convex: 1.51.0
+      convex: 1.51.1
 
-  convex@1.51.0:
-    resolution: {integrity: sha512-Y5gS+JmT2JBq76S3CrQDrdL/Ijs4ZRKsvz3cu5EmHf/QxW18QrHunb5j9WC6lAbWbWc/gvmqpa5lvXzLXFQVJA==}
+  convex@1.51.1:
+    resolution: {integrity: sha512-LAtNLHcSmLJrzIGi+NieEqeDrRv5APTeNFaNsp7PVY98LM4e5VDZer8JRoGe0mXCcg2oAVOUTsP4QjivKkOiow==}
     engines: {node: '>=22.0.0', npm: '>=7.0.0'}
     hasBin: true
     peerDependencies:
@@ -6129,11 +6129,6 @@ packages:
     engines: {node: '>=14'}
     hasBin: true
 
-  prettier@3.9.5:
-    resolution: {integrity: sha512-/FVl766LpUfB5vXgCYOYa0MeV/441Ia99AeICQIQFTY/Nw0roZwULcXpku5i1/m5kt/baz+s4Zogspd839HSMg==}
-    engines: {node: '>=14'}
-    hasBin: true
-
   pretty-format@27.5.1:
     resolution: {integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==}
     engines: {node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0}
@@ -7648,10 +7643,10 @@ snapshots:
       - eslint
       - eslint-plugin-perfectionist
 
-  '@convex-dev/batch-worker@0.3.6(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)':
+  '@convex-dev/batch-worker@0.3.6(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)':
     dependencies:
-      convex: 1.51.0(react@19.3.1)
-      convex-helpers: 0.1.137(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)
+      convex: 1.51.1(react@19.3.1)
+      convex-helpers: 0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
     transitivePeerDependencies:
       - '@standard-schema/spec'
       - hono
@@ -7660,11 +7655,11 @@ snapshots:
       - typescript
       - zod
 
-  '@convex-dev/workpool@0.5.0(convex-helpers@0.1.137(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3))(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)':
+  '@convex-dev/workpool@0.5.0(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)':
     dependencies:
-      '@convex-dev/batch-worker': 0.3.6(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)
-      convex: 1.51.0(react@19.3.1)
-      convex-helpers: 0.1.137(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3)
+      '@convex-dev/batch-worker': 0.3.6(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
+      convex: 1.51.1(react@19.3.1)
+      convex-helpers: 0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
     transitivePeerDependencies:
       - '@standard-schema/spec'
       - hono
@@ -10291,22 +10286,22 @@ snapshots:
 
   convert-source-map@2.0.0: {}
 
-  convex-helpers@0.1.137(convex@1.51.0(react@19.3.1))(prettier@3.9.5)(react@19.3.1)(typescript@5.9.3):
+  convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3):
     dependencies:
-      convex: 1.51.0(react@19.3.1)
+      convex: 1.51.1(react@19.3.1)
     optionalDependencies:
-      prettier: 3.9.5
+      prettier: 3.10.1
       react: 19.3.1
       typescript: 5.9.3
 
-  convex-test@0.0.75(convex@1.51.0(react@19.3.1)):
+  convex-test@0.0.75(convex@1.51.1(react@19.3.1)):
     dependencies:
-      convex: 1.51.0(react@19.3.1)
+      convex: 1.51.1(react@19.3.1)
 
-  convex@1.51.0(react@19.3.1):
+  convex@1.51.1(react@19.3.1):
     dependencies:
       esbuild: 0.27.0
-      prettier: 3.9.5
+      prettier: 3.10.1
       ws: 8.21.0
     optionalDependencies:
       react: 19.3.1
@@ -12753,8 +12748,6 @@ snapshots:
   prettier@3.10.1: {}
 
   prettier@3.6.2: {}
-
-  prettier@3.9.5: {}
 
   pretty-format@27.5.1:
     dependencies:
