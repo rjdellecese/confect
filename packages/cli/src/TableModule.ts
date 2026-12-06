@@ -17,6 +17,7 @@ import {
   InvalidTableFilenameError,
 } from "./CodegenError";
 import { ConfectDirectory } from "./ConfectDirectory";
+import { retryWhileRefused } from "./utils";
 
 export const TABLES_DIRNAME = "tables";
 
@@ -42,6 +43,12 @@ const tableNameFromRelativePath = Effect.fnUntraced(function* (
 });
 
 /**
+ * Lists the table modules under `confect/tables/`, or none when the directory
+ * is missing. Windows refuses to inspect a directory that has been deleted
+ * while another process, such as esbuild's watcher, still holds a handle inside
+ * it, so a refused scan is retried for about a second until the deletion
+ * completes before the refusal is reported.
+ *
  * @internal
  */
 export const discoverTableFiles = Effect.gen(function* () {
@@ -50,13 +57,12 @@ export const discoverTableFiles = Effect.gen(function* () {
   const confectDirectory = yield* ConfectDirectory.get;
   const tablesDirectory = path.join(confectDirectory, TABLES_DIRNAME);
 
-  if (!(yield* fs.exists(tablesDirectory))) {
-    return [] as ReadonlyArray<string>;
-  }
-
-  const allPaths = yield* fs.readDirectory(tablesDirectory, {
-    recursive: true,
-  });
+  const allPaths = yield* Effect.gen(function* () {
+    if (!(yield* fs.exists(tablesDirectory))) {
+      return [] as ReadonlyArray<string>;
+    }
+    return yield* fs.readDirectory(tablesDirectory, { recursive: true });
+  }).pipe(retryWhileRefused("PermissionDenied"));
 
   return pipe(
     allPaths,

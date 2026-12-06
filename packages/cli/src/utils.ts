@@ -114,6 +114,28 @@ export const writeFileString = Effect.fnUntraced(function* (
 });
 
 /**
+ * Retries a file system operation for about a second while it fails with the
+ * given reason, then fails with the last error. Windows reports some conditions
+ * that clear once another process lets go of a path, such as a file held open
+ * without delete sharing or a directory still pending deletion, as refusals
+ * rather than as their eventual outcome.
+ *
+ * @internal
+ */
+export const retryWhileRefused =
+  (reason: PlatformError["reason"]["_tag"]) =>
+  <A, R>(
+    operation: Effect.Effect<A, PlatformError, R>,
+  ): Effect.Effect<A, PlatformError, R> =>
+    operation.pipe(
+      Effect.retry({
+        schedule: Schedule.spaced("10 millis"),
+        times: 100,
+        while: (error) => error.reason._tag === reason,
+      }),
+    );
+
+/**
  * Removes a path, tolerating one that is already gone. Windows refuses to
  * remove a file while another process has it open without delete sharing, as
  * esbuild does for the moment it reads an input, so a refused removal is
@@ -135,11 +157,7 @@ export const removePathIfExists = Effect.fnUntraced(function* (
   }
 
   yield* fs.remove(filePath).pipe(
-    Effect.retry({
-      schedule: Schedule.spaced("10 millis"),
-      times: 100,
-      while: (error) => error.reason._tag === "Busy",
-    }),
+    retryWhileRefused("Busy"),
     Effect.catchTag("PlatformError", (error) =>
       Match.value(error.reason._tag).pipe(
         Match.when("NotFound", () => Effect.void),
