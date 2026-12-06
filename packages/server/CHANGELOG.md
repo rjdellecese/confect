@@ -1,5 +1,19 @@
 # @confect/server
 
+## 11.1.0
+
+### Minor Changes
+
+- f022e3d: Require Effect 4.2. `@confect/server` and `@confect/cli` now peer on `effect` `~4.2.0`, and `@confect/server` on `@effect/platform-node` `~4.2.0`. Upgrade `effect` and `@effect/platform-node` to 4.2 alongside this release.
+
+  `@confect/foldkit` is no longer published; 11.0.0 is its last release. Foldkit requires Effect 4.1, so apps that use it stay on Confect 11.0.
+
+### Patch Changes
+
+- d9744a0: Fix `insert` and `replace` on a `DatabaseWriter` table failing with an unrelated "Schema validation failed" defect when the document cannot be encoded. Both now fail with the `DocumentEncodeError` their signatures declare, so `Effect.catchTag("DocumentEncodeError", …)` handles it and `parseError` carries the schema diagnostic.
+
+  `DocumentEncodeError.id` is now optional. It holds the document ID passed to `patch` or `replace` and is absent when an `insert` fails, because the document has no ID yet. Code that reads `id` as a `string` needs to handle `undefined`.
+
 ## 11.0.0
 
 ### Major Changes
