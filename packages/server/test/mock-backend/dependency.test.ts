@@ -247,11 +247,11 @@ describe("Dependency", () => {
           FunctionImpl.make(group, "query", ({ name }) => greet(name)),
         ),
         Layer.provide(
-          MiddlewareImpl.make(Observe, (effect) =>
+          MiddlewareImpl.make(Observe, (handler) =>
             Effect.gen(function* () {
               const greeter = yield* Greeter;
               seen.push(greeter.greet("middleware"));
-              return yield* effect;
+              return yield* handler;
             }),
           ),
         ),

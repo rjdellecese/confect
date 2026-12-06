@@ -16,8 +16,8 @@ import type * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
  * @internal
  */
 export interface ResolvedMiddleware {
-  readonly wrapHandlerEffect: (
-    handlerEffect: Effect.Effect<MiddlewareSpec.SuccessValue, any, any>,
+  readonly wrapHandler: (
+    handler: Effect.Effect<MiddlewareSpec.SuccessValue, any, any>,
     invocation: MiddlewareSpec.MiddlewareOptions["invocation"],
   ) => Effect.Effect<MiddlewareSpec.SuccessValue, any, any>;
   readonly error?: Schema.Codec<any, any>;
@@ -81,19 +81,19 @@ export const resolve = (
         );
       }
 
-      const wrapHandlerEffect: ResolvedMiddleware["wrapHandlerEffect"] = (
-        handlerEffect,
+      const wrapHandler: ResolvedMiddleware["wrapHandler"] = (
+        handler,
         invocation,
       ) =>
         middlewareImpl(
-          handlerEffect,
+          handler,
           "options" in middlewareSpec
             ? { options, invocation }
             : { invocation },
         );
       return "error" in middlewareSpec && middlewareSpec.error !== undefined
-        ? { wrapHandlerEffect, error: middlewareSpec.error }
-        : { wrapHandlerEffect };
+        ? { wrapHandler, error: middlewareSpec.error }
+        : { wrapHandler };
     },
   );
   const dependencyLayer =
@@ -104,9 +104,9 @@ export const resolve = (
     ? middlewares
     : [
         {
-          wrapHandlerEffect: (handlerEffect) =>
+          wrapHandler: (handler) =>
             // oxlint-disable-next-line effecttsgo/strict-effect-provide -- This Convex entry point provides the group's dependency layers per invocation, before the terminal runner executes the handler.
-            Effect.provide(handlerEffect, dependencyLayer, { local: true }),
+            Effect.provide(handler, dependencyLayer, { local: true }),
         },
         ...middlewares,
       ];

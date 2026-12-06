@@ -47,7 +47,8 @@ const partitionRegistryItems = (registryItems: RegistryItems.RegistryItems) => {
       functionRegistryItems[key] = value;
     }
   }
-  const dependencyRegistryItems = DependencyRegistryItem.sorted(registryItems);
+  const dependencyRegistryItems =
+    DependencyRegistryItem.inRegistrationOrder(registryItems);
   return {
     functionRegistryItems,
     middlewareRegistryItems,

@@ -151,7 +151,7 @@ export const layer = <Services, Requirements = never>(
     Effect.gen(function* () {
       const registry = yield* Registry.Registry;
       yield* Ref.update(registry, (registryItems) =>
-        DependencyRegistryItem.append(
+        DependencyRegistryItem.registerLayer(
           registryItems,
           // oxlint-disable-next-line quality/no-chained-type-assertions -- The markers in the returned layer's type carry these services and requirements, and `GroupImpl.finalize` requires every one to be provided.
           dependencies as unknown as Layer.Layer<never>,

@@ -49,8 +49,8 @@ const GreeterLive = Layer.effect(
 const PunctuationLive = Layer.succeed(Punctuation, { mark: "!" });
 
 const wrap = <E>(
-  effect: Effect.Effect<MiddlewareSpec.SuccessValue, E, Viewer>,
-) => Effect.provideService(effect, Viewer, "ada");
+  handler: Effect.Effect<MiddlewareSpec.SuccessValue, E, Viewer>,
+) => Effect.provideService(handler, Viewer, "ada");
 
 const greet = FunctionSpec.publicQuery({
   name: "greet",
@@ -108,10 +108,10 @@ describe("FunctionImpl.make", () => {
 
 describe("MiddlewareImpl", () => {
   it("requires a dependency for each other service an implementation uses", () => {
-    const made = BoundMiddlewareImpl.make(ProvideViewer, (effect) =>
+    const made = BoundMiddlewareImpl.make(ProvideViewer, (handler) =>
       Effect.gen(function* () {
         const greeter = yield* Greeter;
-        return yield* Effect.provideService(effect, Viewer, greeter.greet(""));
+        return yield* Effect.provideService(handler, Viewer, greeter.greet(""));
       }),
     );
     expectTypeOf(made).toEqualTypeOf<
@@ -130,10 +130,11 @@ describe("MiddlewareImpl", () => {
     expectTypeOf(provided).toEqualTypeOf<typeof made>();
 
     const byType = BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
-      query: (effect) => Effect.andThen(Effect.service(Greeter), wrap(effect)),
-      mutation: (effect) =>
-        Effect.andThen(Effect.service(Punctuation), wrap(effect)),
-      action: (effect) => wrap(effect),
+      query: (handler) =>
+        Effect.andThen(Effect.service(Greeter), wrap(handler)),
+      mutation: (handler) =>
+        Effect.andThen(Effect.service(Punctuation), wrap(handler)),
+      action: (handler) => wrap(handler),
     });
     expectTypeOf(byType).toEqualTypeOf<
       Layer.Layer<
@@ -145,20 +146,20 @@ describe("MiddlewareImpl", () => {
   });
   it("checks each function type's implementation against its own services", () => {
     const byType = BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
-      query: (effect) => wrap(effect),
-      mutation: (effect) =>
-        Effect.andThen(Effect.service(DatabaseWriter), wrap(effect)),
-      action: (effect) => wrap(effect),
+      query: (handler) => wrap(handler),
+      mutation: (handler) =>
+        Effect.andThen(Effect.service(DatabaseWriter), wrap(handler)),
+      action: (handler) => wrap(handler),
     });
     expectTypeOf(byType).toEqualTypeOf<
       Layer.Layer<MiddlewareImpl.MiddlewareImpl<"ProvideViewer">>
     >();
     BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
       // @ts-expect-error A query implementation cannot use the database writer.
-      query: (effect) =>
-        Effect.andThen(Effect.service(DatabaseWriter), wrap(effect)),
-      mutation: (effect) => wrap(effect),
-      action: (effect) => wrap(effect),
+      query: (handler) =>
+        Effect.andThen(Effect.service(DatabaseWriter), wrap(handler)),
+      mutation: (handler) => wrap(handler),
+      action: (handler) => wrap(handler),
     });
   });
 
@@ -166,7 +167,7 @@ describe("MiddlewareImpl", () => {
     const rejected = BoundMiddlewareImpl.make(
       ProvideViewer,
       // @ts-expect-error The middleware must provide Viewer itself.
-      (effect) => effect,
+      (handler) => handler,
     );
     expect(Layer.isLayer(rejected)).toBe(true);
   });

@@ -52,7 +52,7 @@ export const registryKey = (index: number): string => `dependency:${index}`;
  *
  * @internal
  */
-export const sorted = (
+export const inRegistrationOrder = (
   registryItems: RegistryItems,
 ): ReadonlyArray<DependencyRegistryItem> =>
   pipe(
@@ -71,11 +71,11 @@ export const sorted = (
  *
  * @internal
  */
-export const append = (
+export const registerLayer = (
   registryItems: RegistryItems,
   layer: Layer.Layer<never>,
 ): RegistryItems => {
-  const index = sorted(registryItems).length;
+  const index = inRegistrationOrder(registryItems).length;
   return {
     ...registryItems,
     [registryKey(index)]: Object.assign(new DependencyRegistryItemProto(), {

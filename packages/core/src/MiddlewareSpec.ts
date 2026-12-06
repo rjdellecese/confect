@@ -93,15 +93,15 @@ export interface MiddlewareImpl<Provides_, E, R, Options_ = never> {
    *
    * @category Models
    *
-   * @param effect - The downstream middleware and handler, with an opaque
-   *   result.
+   * @param handler - The function handler, already wrapped by any middleware
+   *   that runs after this one, with an opaque result.
    * @param context - The decoded invocation and this attachment's options.
    *
    * @returns The replacement effect, preserving downstream success and
    *   failures.
    */
   (
-    effect: Effect.Effect<SuccessValue, E | unhandled, Provides_>,
+    handler: Effect.Effect<SuccessValue, E | unhandled, Provides_>,
     context: MiddlewareOptions<Options_>,
   ): Effect.Effect<SuccessValue, E | unhandled, R>;
 }
@@ -162,7 +162,7 @@ export type MiddlewareOptions<Options_ = never> = {
  */
 export interface AnyMiddlewareImpl {
   (
-    effect: Effect.Effect<SuccessValue, any, any>,
+    handler: Effect.Effect<SuccessValue, any, any>,
     context: MiddlewareOptions | MiddlewareOptions<unknown>,
   ): Effect.Effect<SuccessValue, any, any>;
 }

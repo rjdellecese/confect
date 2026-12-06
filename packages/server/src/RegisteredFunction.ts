@@ -162,7 +162,7 @@ export const toConvexDefinition = <
  * @internal
  */
 export const applyMiddleware = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
+  handler: Effect.Effect<A, E, R>,
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>,
   invocation: MiddlewareSpec.MiddlewareOptions["invocation"],
 ): Effect.Effect<A, any, R> =>
@@ -171,9 +171,9 @@ export const applyMiddleware = <A, E, R>(
     ResolvedMiddleware.ResolvedMiddleware,
     Effect.Effect<any, any, R>
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Each wrapper can add its spec's own error; the heterogeneous chain has no narrower error type until the combined error codec validates it.
-  >(resolvedMiddlewares, effect, (wrapped, middleware) =>
+  >(resolvedMiddlewares, handler, (wrappedHandler, middleware) =>
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context, typescript/no-unsafe-return, typescript/no-unsafe-argument -- The public wrapper signature preserves the opaque success and its spec controls service provisioning; registration erases those types before composition.
-    middleware.wrapHandlerEffect(wrapped, invocation),
+    middleware.wrapHandler(wrappedHandler, invocation),
   );
 
 /**

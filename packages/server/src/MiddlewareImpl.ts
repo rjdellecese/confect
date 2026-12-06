@@ -440,8 +440,8 @@ export const forSchema = <
       impls as MiddlewareRegistryItem.MiddlewareRegistryItem["impls"],
     ),
   provides: (middlewareSpec, tag, effect) =>
-    sharedLayer(middlewareSpec, (handlerEffect) =>
-      Effect.provideServiceEffect(handlerEffect, tag, effect),
+    sharedLayer(middlewareSpec, (handler) =>
+      Effect.provideServiceEffect(handler, tag, effect),
     ),
 });
 
