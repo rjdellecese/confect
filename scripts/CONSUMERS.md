@@ -12,6 +12,8 @@ Build first, then select one application, resolution lane, and package manager:
 pnpm build
 pnpm check:consumers --profile react --lane baseline --manager npm
 pnpm check:consumers --profile react --lane fresh --manager pnpm
+pnpm check:consumers --profile ui --lane baseline --manager npm
+pnpm check:consumers --profile ui --lane fresh --manager pnpm
 ```
 
 Each invocation creates an isolated temporary directory, runs real `pnpm pack`
@@ -41,13 +43,15 @@ smoke runs. No workspace aliases are used.
 
 ## Profiles and claims
 
-`consumerCompatibility.ts` owns the small profile definition. The React profile
-includes core, server, CLI, and `@confect/react`. It is a whole application, not
-independently installable client and backend snippets.
+`consumerCompatibility.ts` owns the small profile definition. Both profiles
+include core, server, and CLI; React adds `@confect/react`, while Effect UI adds
+`@confect/js` and `@confect/ui`. These are whole applications, not independently
+installable client and backend snippets.
 
 - **Baseline** selects Effect 4.2.0, platform-node 4.2.0 **and node-shared 4.2.0**,
   plus Convex 1.48.0. It is a coherent minimum-Effect baseline with a selected
-  React 19.3.0 host, not a claim that every package is at its absolute minimum.
+  React 19.3.0 host in the React profile, not a claim that every package is at
+  its absolute minimum. Effect is the Effect UI profile's only host.
   Unrelated transitive dependencies still resolve normally; this is not a frozen
   lockfile or a proof of every allowed version.
 - **Fresh** uses the declared host ranges and normal fresh resolution, with no
@@ -56,10 +60,10 @@ independently installable client and backend snippets.
   delay is disabled for this isolated compatibility probe so new upstream
   releases are visible.
 
-The Packages workflow requires all four rows: two managers × two lanes. No row
-is an expected failure, and none uses `continue-on-error`. The daily
-compatibility automation also checks the profile with fresh npm and pnpm
-resolution, even when main has not changed.
+The Packages workflow requires all eight rows: two profiles × two managers ×
+two lanes. Neither profile is an expected failure, and neither uses
+`continue-on-error`. The daily compatibility automation also checks both
+profiles with fresh npm and pnpm resolution, even when main has not changed.
 
 ## Reports and final candidate artifacts
 

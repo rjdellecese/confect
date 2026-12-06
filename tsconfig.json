@@ -23,6 +23,8 @@
       "@confect/js/*": ["./packages/js/src/*"],
       "@confect/platform": ["./packages/platform/src/index.ts"],
       "@confect/platform/*": ["./packages/platform/src/*"],
+      "@confect/ui": ["./packages/ui/src/index.ts"],
+      "@confect/ui/*": ["./packages/ui/src/*"],
       "@confect/react": ["./packages/react/src/index.ts"],
       "@confect/react/*": ["./packages/react/src/*"],
       "@confect/cli": ["./packages/cli/src/index.ts"],
