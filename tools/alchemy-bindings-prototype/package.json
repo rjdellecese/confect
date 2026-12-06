@@ -1,0 +1,18 @@
+{
+  "name": "confect-alchemy-bindings-prototype",
+  "description": "Prototype: Alchemy bindings inside Confect functions.",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@alchemy.run/convex": "2.0.0-beta.88",
+    "@confect/core": "workspace:*",
+    "@confect/server": "workspace:*",
+    "alchemy": "2.0.0-beta.88",
+    "convex": "1.51.0",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "@confect/cli": "workspace:*"
+  }
+}
