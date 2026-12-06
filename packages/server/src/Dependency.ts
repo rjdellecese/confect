@@ -166,8 +166,8 @@ export const layer = <Services, Requirements = never>(
       yield* Ref.update(registry, (registryItems) =>
         DependencyRegistryItem.append(
           registryItems,
-          // oxlint-disable-next-line quality/no-chained-type-assertions -- The markers in the returned layer's type carry the erased services and requirements, and `GroupImpl.finalize` requires every one to be provided.
-          dependencies as unknown as DependencyRegistryItem.ErasedLayer,
+          // oxlint-disable-next-line quality/no-chained-type-assertions -- The markers in the returned layer's type carry these services and requirements, and `GroupImpl.finalize` requires every one to be provided.
+          dependencies as unknown as Layer.Layer<never>,
         ),
       );
       // The markers have no runtime value: registering the layer is the whole
@@ -189,8 +189,9 @@ export const layer = <Services, Requirements = never>(
  * **Details**
  *
  * The services and requirements of each layer were checked when it was
- * registered and are erased here. A layer may still require services that an
- * earlier one in the array builds, so provide each to those after it.
+ * registered and are not in the returned types. A layer may still require
+ * services that an earlier one in the array builds, so provide each to those
+ * after it.
  *
  * @category Accessors
  *

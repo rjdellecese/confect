@@ -16,25 +16,17 @@ export const TypeId = "~@confect/server/DependencyRegistryItem";
 export type TypeId = typeof TypeId;
 
 /**
- * A registered dependency layer with its services and requirements erased.
- * `Dependency.layer` carries both in the group's types as markers, and
- * `GroupImpl.finalize` accepts the group only once every marker is provided, so
- * the composed layers require nothing further.
- *
- * @internal
- */
-export type ErasedLayer = Layer.Layer<never>;
-
-/**
  * A dependency layer registered by `Dependency.layer`, with its position among
- * the group's dependency layers.
+ * the group's dependency layers. The layer is typed as providing and requiring
+ * nothing: its services and requirements live in the group's types as
+ * `Dependency` markers instead.
  *
  * @internal
  */
 export interface DependencyRegistryItem {
   readonly [TypeId]: TypeId;
   readonly index: number;
-  readonly layer: ErasedLayer;
+  readonly layer: Layer.Layer<never>;
 }
 
 class DependencyRegistryItemProto {
@@ -81,7 +73,7 @@ export const sorted = (
  */
 export const append = (
   registryItems: RegistryItems,
-  layer: ErasedLayer,
+  layer: Layer.Layer<never>,
 ): RegistryItems => {
   const index = sorted(registryItems).length;
   return {
@@ -94,15 +86,19 @@ export const append = (
 };
 
 /**
- * Composes a group's dependency layers into the one layer provided to each of
- * its handlers. A layer registered earlier is built first and feeds the layers
- * registered after it, which is the order `Layer.provide` builds them in.
+ * Merges a group's dependency layers into the one layer provided to each of its
+ * handlers, providing each layer to those registered after it. A layer
+ * registered earlier is the one `Layer.provide` builds first, so it feeds the
+ * later ones. `Dependency.layer` carries every layer's services and
+ * requirements in the group's types as markers, and `GroupImpl.finalize`
+ * accepts the group only once each marker is provided, so the merged layer
+ * requires nothing further.
  *
  * @internal
  */
-export const composeLayers = (
+export const provideMergeInRegistrationOrder = (
   dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem>,
-): ErasedLayer | undefined =>
+): Layer.Layer<never> | undefined =>
   Array.isReadonlyArrayNonEmpty(dependencyRegistryItems)
     ? Array.reduce(
         Array.tailNonEmpty(dependencyRegistryItems),

@@ -173,7 +173,7 @@ export const applyMiddleware = <A, E, R>(
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Each wrapper can add its spec's own error; the heterogeneous chain has no narrower error type until the combined error codec validates it.
   >(resolvedMiddlewares, effect, (wrapped, middleware) =>
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context, typescript/no-unsafe-return, typescript/no-unsafe-argument -- The public wrapper signature preserves the opaque success and its spec controls service provisioning; registration erases those types before composition.
-    middleware.wrapDownstreamEffect(wrapped, invocation),
+    middleware.wrapHandlerEffect(wrapped, invocation),
   );
 
 /**

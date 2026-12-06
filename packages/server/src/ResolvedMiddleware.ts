@@ -16,8 +16,8 @@ import type * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
  * @internal
  */
 export interface ResolvedMiddleware {
-  readonly wrapDownstreamEffect: (
-    downstreamEffect: Effect.Effect<MiddlewareSpec.SuccessValue, any, any>,
+  readonly wrapHandlerEffect: (
+    handlerEffect: Effect.Effect<MiddlewareSpec.SuccessValue, any, any>,
     invocation: MiddlewareSpec.MiddlewareOptions["invocation"],
   ) => Effect.Effect<MiddlewareSpec.SuccessValue, any, any>;
   readonly error?: Schema.Codec<any, any>;
@@ -81,31 +81,32 @@ export const resolve = (
         );
       }
 
-      const wrapDownstreamEffect: ResolvedMiddleware["wrapDownstreamEffect"] = (
-        downstreamEffect,
+      const wrapHandlerEffect: ResolvedMiddleware["wrapHandlerEffect"] = (
+        handlerEffect,
         invocation,
       ) =>
         middlewareImpl(
-          downstreamEffect,
+          handlerEffect,
           "options" in middlewareSpec
             ? { options, invocation }
             : { invocation },
         );
       return "error" in middlewareSpec && middlewareSpec.error !== undefined
-        ? { wrapDownstreamEffect, error: middlewareSpec.error }
-        : { wrapDownstreamEffect };
+        ? { wrapHandlerEffect, error: middlewareSpec.error }
+        : { wrapHandlerEffect };
     },
   );
-  const dependencyLayer = DependencyRegistryItem.composeLayers(
-    dependencyRegistryItems,
-  );
+  const dependencyLayer =
+    DependencyRegistryItem.provideMergeInRegistrationOrder(
+      dependencyRegistryItems,
+    );
   return dependencyLayer === undefined
     ? middlewares
     : [
         {
-          wrapDownstreamEffect: (downstreamEffect) =>
+          wrapHandlerEffect: (handlerEffect) =>
             // oxlint-disable-next-line effecttsgo/strict-effect-provide -- This Convex entry point provides the group's dependency layers per invocation, before the terminal runner executes the handler.
-            Effect.provide(downstreamEffect, dependencyLayer, { local: true }),
+            Effect.provide(handlerEffect, dependencyLayer, { local: true }),
         },
         ...middlewares,
       ];
