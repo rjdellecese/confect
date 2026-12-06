@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type * as DatabaseSchema from "./DatabaseSchema";
+import type * as Dependencies from "./Dependencies";
 import type * as Handler from "./Handler";
 import { setNestedProperty } from "./internal/utils";
 import * as FunctionRegistryItem from "./FunctionRegistryItem";
@@ -32,6 +33,22 @@ export interface FunctionImpl<Name_ extends string> {
 export const FunctionImpl = <Name_ extends string>({ name }: { name: Name_ }) =>
   Context.Service<FunctionImpl<Name_>>(`@confect/server/FunctionImpl/${name}`);
 
+type Available<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  Group extends GroupSpec.AnyWithProps,
+  Name_ extends string,
+> =
+  | Handler.Services<
+      DatabaseSchema_,
+      FunctionSpec.WithName<GroupSpec.Functions<Group>, Name_>
+    >
+  | MiddlewareSpec.Provides<
+      | GroupSpec.MiddlewareSpecs<Group>
+      | FunctionSpec.MiddlewareSpecs<
+          FunctionSpec.WithName<GroupSpec.Functions<Group>, Name_>
+        >
+    >;
+
 /**
  * Application-typed function builder exported as `FunctionImpl` by
  * `_generated/server`. Its handlers see the database services for the
@@ -54,7 +71,8 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
    * A Confect handler accepts decoded arguments and returns an Effect with the
    * spec's declared result and error types. It can use the services available
    * in its runtime and those provided by middleware attached to the group or
-   * function.
+   * function. Any other service it uses becomes a requirement of the returned
+   * layer, satisfied by a `Dependencies.layer` that builds the service.
    *
    * @category Layers
    *
@@ -68,6 +86,7 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
   readonly make: <
     Group extends GroupSpec.AnyWithProps,
     const Name_ extends FunctionSpec.Name<GroupSpec.Functions<Group>>,
+    Dependencies_ = never,
   >(
     group: Group,
     name: Name_,
@@ -75,14 +94,21 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
       DatabaseSchema_,
       GroupSpec.Functions<Group>,
       Name_,
-      MiddlewareSpec.Provides<
-        | GroupSpec.MiddlewareSpecs<Group>
-        | FunctionSpec.MiddlewareSpecs<
-            FunctionSpec.WithName<GroupSpec.Functions<Group>, Name_>
-          >
-      >
-    >,
-  ) => Layer.Layer<FunctionImpl<Name_>>;
+      Available<DatabaseSchema_, Group, Name_> | Dependencies_
+    > &
+      Dependencies.Check<
+        DatabaseSchema_,
+        Dependencies_,
+        Available<DatabaseSchema_, Group, Name_>
+      >,
+  ) => Layer.Layer<
+    FunctionImpl<Name_>,
+    never,
+    Dependencies.Missing<
+      Dependencies_,
+      Available<DatabaseSchema_, Group, Name_>
+    >
+  >;
 }
 
 /**

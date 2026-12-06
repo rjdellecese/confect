@@ -146,6 +146,42 @@ export type ActionServices<
     >;
 
 /**
+ * Every service Confect provides to a handler of some function type. A service
+ * in this union that a function's own type lacks cannot be supplied any other
+ * way.
+ *
+ * @category Models
+ */
+export type AnyServices<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> =
+  | QueryServices<DatabaseSchema_>
+  | MutationServices<DatabaseSchema_>
+  | ActionServices<DatabaseSchema_>;
+
+/**
+ * The services Confect provides to the handler of `FunctionSpec_` in its
+ * runtime, before any that middleware or dependency layers add.
+ *
+ * @category Models
+ */
+export type Services<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  FunctionSpec_ extends FunctionSpec.AnyWithProps,
+> =
+  FunctionSpec_ extends FunctionSpec.WithFunctionType<FunctionSpec_, "query">
+    ? QueryServices<DatabaseSchema_>
+    : FunctionSpec_ extends FunctionSpec.WithFunctionType<
+          FunctionSpec_,
+          "mutation"
+        >
+      ? MutationServices<DatabaseSchema_>
+      : FunctionSpec_ extends FunctionSpec.WithRuntimeAndFunctionType<
+            FunctionSpec_,
+            RuntimeAndFunctionType.NodeAction
+          >
+        ? ActionServices<DatabaseSchema_> | NodeServices.NodeServices
+        : ActionServices<DatabaseSchema_>;
+
+/**
  * @internal
  */
 export type ConfectProvenanceQuery<

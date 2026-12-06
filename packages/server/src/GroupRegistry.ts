@@ -5,6 +5,7 @@ import * as Ref from "effect/Ref";
 import * as Registry from "./Registry";
 import type * as RegistryItems from "./RegistryItems";
 import type * as GroupImpl from "./GroupImpl";
+import * as DependencyRegistryItem from "./DependencyRegistryItem";
 import * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
 
 /**
@@ -12,8 +13,18 @@ import * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
  */
 export const make = (
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
-) => {
-  const registryItems = Effect.gen(function* () {
+) => groupLayer.pipe(items, partitionRegistryItems);
+
+/**
+ * Builds the group layer against an empty registry and returns everything its
+ * function, middleware, and dependency layers registered.
+ *
+ * @internal
+ */
+export const items = (
+  groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
+): RegistryItems.RegistryItems =>
+  Effect.gen(function* () {
     const registry = yield* Registry.Registry;
     return yield* Ref.get(registry);
   }).pipe(
@@ -30,9 +41,6 @@ export const make = (
     Effect.runSync,
   );
 
-  return partitionRegistryItems(registryItems);
-};
-
 const partitionRegistryItems = (registryItems: RegistryItems.RegistryItems) => {
   const middlewareRegistryItems = new Map<
     string,
@@ -42,9 +50,15 @@ const partitionRegistryItems = (registryItems: RegistryItems.RegistryItems) => {
   for (const [key, value] of Record.toEntries(registryItems)) {
     if (MiddlewareRegistryItem.isMiddlewareRegistryItem(value)) {
       middlewareRegistryItems.set(value.middlewareSpec.key, value);
-    } else {
+    } else if (!DependencyRegistryItem.isDependencyRegistryItem(value)) {
       functionRegistryItems[key] = value;
     }
   }
-  return { functionRegistryItems, middlewareRegistryItems };
+  return {
+    functionRegistryItems,
+    middlewareRegistryItems,
+    dependencies: DependencyRegistryItem.compose(
+      DependencyRegistryItem.layers(registryItems),
+    ),
+  };
 };

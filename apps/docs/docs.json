@@ -60,6 +60,7 @@
               "server/functions",
               "server/error-handling",
               "server/middleware",
+              "server/dependencies",
               "server/plain-convex-functions",
               "server/node-actions",
               "server/ai-gateway",
@@ -166,6 +167,7 @@
                   "api/reference/server/DatabaseReader",
                   "api/reference/server/DatabaseSchema",
                   "api/reference/server/DatabaseWriter",
+                  "api/reference/server/Dependencies",
                   "api/reference/server/Document",
                   "api/reference/server/DocumentIds",
                   "api/reference/server/ExecutionMetadata",
@@ -270,6 +272,10 @@
     {
       "source": "/v9/server/middleware",
       "destination": "/server/middleware"
+    },
+    {
+      "source": "/v9/server/dependencies",
+      "destination": "/server/dependencies"
     },
     {
       "source": "/v9/server/plain-convex-functions",
@@ -410,6 +416,10 @@
     {
       "source": "/v10/server/middleware",
       "destination": "/server/middleware"
+    },
+    {
+      "source": "/v10/server/dependencies",
+      "destination": "/server/dependencies"
     },
     {
       "source": "/v10/server/plain-convex-functions",

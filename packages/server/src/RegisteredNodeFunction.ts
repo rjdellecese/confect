@@ -36,7 +36,7 @@ import { mapLeaves } from "./internal/utils";
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
 ): RegisteredFunctions.FromGroupSpec<Group> => {
-  const { functionRegistryItems, middlewareRegistryItems } =
+  const { functionRegistryItems, ...registered } =
     GroupRegistry.make(groupLayer);
   return mapLeaves<FunctionRegistryItem.AnyWithProps, RegisteredFunction.Any>(
     functionRegistryItems,
@@ -45,10 +45,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
       Match.value(item).pipe(
         Match.tag("Convex", ({ handler }) => handler),
         Match.tag("Confect", (confect) =>
-          make(
-            confect,
-            ResolvedMiddleware.resolve(confect, middlewareRegistryItems),
-          ),
+          make(confect, ResolvedMiddleware.resolve(confect, registered)),
         ),
         Match.exhaustive,
       ),

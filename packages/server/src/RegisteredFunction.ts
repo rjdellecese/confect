@@ -2,7 +2,7 @@ import * as Array from "effect/Array";
 import type { FunctionSpec } from "@confect/core";
 import type * as FunctionProvenance from "@confect/core/FunctionProvenance";
 import * as Lazy from "@confect/core/Lazy";
-import * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
+import type * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
 import {
   compileArgsSchema,
   compileReturnsSchema,
@@ -151,12 +151,12 @@ export const toConvexDefinition = <
 };
 
 /**
- * Wrap a function's handler effect in its resolved middleware chain, per
- * invocation, after args decode. Iterated innermost-first so that the
- * first-attached (group-level, in attachment order) middleware ends up
- * outermost and runs first. Erased types: the public safety story lives at the
- * `MiddlewareSpec.MiddlewareImpl`/`MiddlewareImpl.make` signatures, and the
- * composed effect's error channel is re-accounted by
+ * Wrap a function's handler effect in its resolved chain of middleware and
+ * dependency layers, per invocation, after args decode. Iterated
+ * innermost-first so that the first-attached (group-level, in attachment order)
+ * middleware ends up outermost and runs first. Erased types: the public safety
+ * story lives at the `MiddlewareSpec.MiddlewareImpl`/`MiddlewareImpl.make`
+ * signatures, and the composed effect's error channel is re-accounted by
  * {@link combineErrorSchemas}.
  *
  * @internal
@@ -171,14 +171,10 @@ export const applyMiddleware = <A, E, R>(
     ResolvedMiddleware.ResolvedMiddleware,
     Effect.Effect<any, any, R>
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Each wrapper can add its spec's own error; the heterogeneous chain has no narrower error type until the combined error codec validates it.
-  >(resolvedMiddlewares, effect, (wrapped, middleware) => {
-    const context =
-      "options" in middleware.middlewareSpec
-        ? { options: middleware.options, invocation }
-        : { invocation };
+  >(resolvedMiddlewares, effect, (wrapped, middleware) =>
     // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context, typescript/no-unsafe-return, typescript/no-unsafe-argument -- The public wrapper signature preserves the opaque success and its spec controls service provisioning; registration erases those types before composition.
-    return middleware.middlewareImpl(wrapped, context);
-  });
+    middleware.wrap(wrapped, invocation),
+  );
 
 /**
  * The error-schema allowlist for a function with middleware: the function's own
@@ -194,8 +190,8 @@ export const combineErrorSchemas = (
 ): Schema.Codec<any, any> | undefined => {
   const schemas = [
     ...(error !== undefined ? [error] : []),
-    ...MiddlewareSpec.errorSchemas(
-      Array.map(resolvedMiddlewares, ({ middlewareSpec }) => middlewareSpec),
+    ...Array.flatMap(resolvedMiddlewares, ({ error: wrapperError }) =>
+      wrapperError === undefined ? [] : [wrapperError],
     ),
   ];
   return schemas.length === 0

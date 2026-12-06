@@ -89,7 +89,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   tableNames: ReadonlyArray<string>,
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
 ): FromGroupSpec<Group> => {
-  const { functionRegistryItems, middlewareRegistryItems } =
+  const { functionRegistryItems, ...registered } =
     GroupRegistry.make(groupLayer);
   return mapLeaves<
     FunctionRegistryItem.AnyWithProps,
@@ -106,7 +106,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
           RegisteredConvexFunction.prepare(
             tableNames,
             confect,
-            ResolvedMiddleware.resolve(confect, middlewareRegistryItems),
+            ResolvedMiddleware.resolve(confect, registered),
           ),
         ),
         Match.exhaustive,

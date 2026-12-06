@@ -1,0 +1,121 @@
+---
+icon: "package"
+title: "Dependencies"
+description: "Provide your own Effect services to a group's handlers and middleware with ordinary layers, built for each function invocation."
+---
+
+A handler can use any Effect service, not only the ones [Confect provides](/concepts/services). When a handler uses a service of your own, the group needs a layer that builds it. `Dependencies.layer` registers that layer with the group, and Confect builds it for each invocation of the group's functions.
+
+## Providing a service
+
+Write the service and its layer as you would in any Effect program.
+
+```ts confect/Greeter.ts
+import * as Config from "effect/Config";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+export class Greeter extends Context.Service<
+  Greeter,
+  { readonly greet: (name: string) => string }
+>()("confect/Greeter/Greeter") {}
+
+export const GreeterLive = Layer.effect(
+  Greeter,
+  Effect.gen(function* () {
+    const greeting = yield* Config.String("GREETING");
+    return { greet: (name) => `${greeting}, ${name}` };
+  }),
+).pipe(Layer.orDie);
+```
+
+Use the service in a handler, then provide the layer to the group through `Dependencies.layer` before `GroupImpl.finalize`.
+
+```ts confect/greetings.impl.ts
+import { Dependencies } from "@confect/server";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import { Greeter, GreeterLive } from "./Greeter";
+import greetings from "./greetings.spec";
+
+const greet = FunctionImpl.make(greetings, "greet", ({ name }) =>
+  Effect.gen(function* () {
+    const greeter = yield* Greeter;
+    return greeter.greet(name);
+  }),
+);
+
+export default GroupImpl.make(greetings).pipe(
+  Layer.provide(greet),
+  Layer.provide(Dependencies.layer(GreeterLive)),
+  GroupImpl.finalize,
+);
+```
+
+A group that uses a service without a dependency layer for it does not compile: `GroupImpl.finalize` reports the missing `Dependencies.Dependency<Greeter>`. Providing `GreeterLive` directly, without `Dependencies.layer`, does not satisfy it. A group layer is built once when Convex loads the module, before any function runs, so a service built there could not read the request or be released when it ends.
+
+The services are also available to the group's [middleware](/server/middleware) implementations.
+
+## When layers are built
+
+Confect builds a group's dependency layers at the start of each invocation of a query, mutation, action, or Node action, and closes their scope when the invocation ends. Finalizers registered with `Effect.acquireRelease` or `Effect.addFinalizer` run then.
+
+Nothing carries over between invocations. Convex does not guarantee that module state survives from one function execution to the next, so a dependency layer is not a place to cache a value or to start work that outlives the call.
+
+A dependency layer cannot fail. Handle a constructor's errors in the layer, for example with `Layer.orDie`, which fails the invocation with a defect.
+
+## Layers that depend on each other
+
+Compose layers with the usual `Layer` combinators before registering them:
+
+```ts
+Layer.provide(
+  Dependencies.layer(GreeterLive.pipe(Layer.provide(TranslatorLive))),
+);
+```
+
+Or register them separately. A layer can use the services of a dependency layer provided after it:
+
+```ts
+export default GroupImpl.make(greetings).pipe(
+  Layer.provide(greet),
+  Layer.provide(Dependencies.layer(GreeterLive)),
+  Layer.provide(Dependencies.layer(TranslatorLive)),
+  GroupImpl.finalize,
+);
+```
+
+To share dependencies between groups, export the registered layer from a module and provide it in each group:
+
+```ts confect/AppDependencies.ts
+import { Dependencies } from "@confect/server";
+import * as Layer from "effect/Layer";
+
+import { GreeterLive } from "./Greeter";
+import { TranslatorLive } from "./Translator";
+
+export default Dependencies.layer(
+  GreeterLive.pipe(Layer.provideMerge(TranslatorLive)),
+);
+```
+
+## Limits
+
+- A layer's constructor cannot use the services of a single invocation, such as `DatabaseReader` or `Auth`. The methods of the service it builds can: declare them in the method's return type and the handler supplies them when it calls the method.
+- A handler or middleware that uses a Confect service its function type lacks, such as `DatabaseWriter` in a query, is still rejected where it is written. No dependency layer can provide those services.
+- [Plain Convex functions](/server/plain-convex-functions) in the group do not receive dependencies.
+
+## Reading a group's layers
+
+`Dependencies.layers` returns the layers a finalized group registered, in the order Confect builds them, without building any. Deployment tooling can use it to run the same constructors outside Convex, for example to discover the resources they bind before the functions are pushed.
+
+```ts
+import { Dependencies } from "@confect/server";
+
+import greetings from "./confect/greetings.impl";
+
+const layers = Dependencies.layers(greetings);
+```

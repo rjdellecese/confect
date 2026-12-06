@@ -139,6 +139,13 @@ export * as Document from "./Document";
  */
 export * as ExecutionMetadata from "./ExecutionMetadata";
 /**
+ * Layers that provide an application's own Effect services to the handlers and
+ * middleware of a group.
+ *
+ * @category Function implementation
+ */
+export * as Dependencies from "./Dependencies";
+/**
  * Layers that implement individual group functions. Use the builder from
  * `_generated/server` to type handlers against the application schema.
  *
