@@ -5,9 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type * as Types from "effect/Types";
 import * as DependencyRegistryItem from "./DependencyRegistryItem";
-import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as GroupImpl from "./GroupImpl";
-import type * as Handler from "./Handler";
 import * as GroupRegistry from "./GroupRegistry";
 import * as Registry from "./Registry";
 
@@ -42,39 +40,28 @@ export type FromServices<Services> = Services extends unknown
 
 /**
  * The markers a handler or middleware implementation requires: one for each of
- * its `Requirements` that is not among the `ProvidedServices` Confect and
+ * its `Requirements` that is not among the `AvailableServices` Confect and
  * middleware already give it.
  *
  * @category Models
  */
-export type FromRequirements<Requirements, ProvidedServices> = FromServices<
-  Exclude<Requirements, ProvidedServices>
+export type FromRequirements<Requirements, AvailableServices> = FromServices<
+  Exclude<Requirements, AvailableServices>
 >;
 
 /**
  * Constrains the `Requirements` inferred for a handler or middleware
- * implementation to those a dependency layer can provide. When they include one
- * of the `UnprovidableServices`, the constraint becomes `never` and the
- * implementation is rejected where it uses the service.
+ * implementation to services a dependency layer can supply. When they include
+ * one of the `IneligibleServices`, the constraint becomes `never` and the
+ * implementation is rejected where it uses that service.
  *
  * @category Models
  */
-export type ProvidableRequirements<Requirements, UnprovidableServices> = [
-  Extract<Requirements, UnprovidableServices>,
+export type EligibleRequirements<Requirements, IneligibleServices> = [
+  Extract<Requirements, IneligibleServices>,
 ] extends [never]
   ? unknown
   : never;
-
-/**
- * The Confect services that belong to other function types than the one whose
- * `ProvidedServices` are given. No dependency layer can provide them.
- *
- * @category Models
- */
-export type UnprovidedConfectServices<
-  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  ProvidedServices,
-> = Exclude<Handler.AnyServices<DatabaseSchema_>, ProvidedServices>;
 
 /**
  * Registers a layer whose services are provided to every Confect function and

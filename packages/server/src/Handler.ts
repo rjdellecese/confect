@@ -158,6 +158,18 @@ export type AnyServices<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> =
   | ActionServices<DatabaseSchema_>;
 
 /**
+ * The Confect services a handler or middleware implementation cannot use: every
+ * service in {@link AnyServices} that is not among its `AvailableServices`,
+ * because Confect provides it only to other function types.
+ *
+ * @category Models
+ */
+export type UnavailableServices<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  AvailableServices,
+> = Exclude<AnyServices<DatabaseSchema_>, AvailableServices>;
+
+/**
  * The services Confect provides to the handler of `FunctionSpec_` in its
  * runtime, before any that middleware or dependency layers add.
  *

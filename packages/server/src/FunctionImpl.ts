@@ -33,7 +33,12 @@ export interface FunctionImpl<Name_ extends string> {
 export const FunctionImpl = <Name_ extends string>({ name }: { name: Name_ }) =>
   Context.Service<FunctionImpl<Name_>>(`@confect/server/FunctionImpl/${name}`);
 
-type ProvidedServices<
+/**
+ * The services the handler of function `Name_` can use without a dependency
+ * layer: those Confect provides to its function type, and those provided by
+ * middleware attached to the group or the function.
+ */
+type AvailableServices<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   Group extends GroupSpec.AnyWithProps,
   Name_ extends string,
@@ -86,11 +91,11 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
   readonly make: <
     Group extends GroupSpec.AnyWithProps,
     const Name_ extends FunctionSpec.Name<GroupSpec.Functions<Group>>,
-    Requirements extends Dependency.ProvidableRequirements<
+    Requirements extends Dependency.EligibleRequirements<
       Requirements,
-      Dependency.UnprovidedConfectServices<
+      Handler.UnavailableServices<
         DatabaseSchema_,
-        ProvidedServices<DatabaseSchema_, Group, Name_>
+        AvailableServices<DatabaseSchema_, Group, Name_>
       >
     > = never,
   >(
@@ -100,14 +105,14 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
       DatabaseSchema_,
       GroupSpec.Functions<Group>,
       Name_,
-      ProvidedServices<DatabaseSchema_, Group, Name_> | Requirements
+      AvailableServices<DatabaseSchema_, Group, Name_> | Requirements
     >,
   ) => Layer.Layer<
     FunctionImpl<Name_>,
     never,
     Dependency.FromRequirements<
       Requirements,
-      ProvidedServices<DatabaseSchema_, Group, Name_>
+      AvailableServices<DatabaseSchema_, Group, Name_>
     >
   >;
 }
