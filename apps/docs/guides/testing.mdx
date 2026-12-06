@@ -46,9 +46,21 @@ export const TestConfect = TestConfect_.TestConfect<typeof confectSchema>();
 export const layer = TestConfect_.layer<typeof confectSchema>(
   tableNames,
   convexSchema,
-  import.meta.glob("../convex/**/!(*.*.*)*.*s"),
+  import.meta.glob([
+    "../convex/**/*.ts",
+    "../convex/**/*.js",
+    "!../convex/**/*.*.*",
+  ]),
 );
 ```
+
+The module glob collects the `.ts` and `.js` files in `convex/`, including the `_generated` directory, which `convex-test` uses to locate your functions. The negated pattern leaves out file names with more than one dot, such as `notes.test.ts` and `dataModel.d.ts`.
+
+<Warning>
+  Don't use extglobs such as `!(*.*.*)` in the module glob. Vite 8 doesn't
+  support them in `import.meta.glob`, so the glob matches none of your modules
+  and `convex-test` fails with `Could not find the "_generated" directory`.
+</Warning>
 
 Every time the `TestConfect` layer is constructed, a new test database is created. If you want a clean database for each test, provide the layer on a per-test basis (as shown below). If you want to share state across tests in a describe block, you can provide the layer at a higher scope instead.
 
