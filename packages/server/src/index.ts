@@ -144,7 +144,7 @@ export * as ExecutionMetadata from "./ExecutionMetadata";
  *
  * @category Function implementation
  */
-export * as Dependencies from "./Dependencies";
+export * as Dependency from "./Dependency";
 /**
  * Layers that implement individual group functions. Use the builder from
  * `_generated/server` to type handlers against the application schema.

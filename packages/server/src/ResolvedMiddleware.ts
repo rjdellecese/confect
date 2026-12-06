@@ -4,7 +4,7 @@ import type * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import type * as Schema from "effect/Schema";
-import type * as DependencyRegistryItem from "./DependencyRegistryItem";
+import * as DependencyRegistryItem from "./DependencyRegistryItem";
 import type * as FunctionRegistryItem from "./FunctionRegistryItem";
 import type * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
 
@@ -16,24 +16,11 @@ import type * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
  * @internal
  */
 export interface ResolvedMiddleware {
-  readonly wrap: (
-    effect: Effect.Effect<MiddlewareSpec.SuccessValue, any, any>,
+  readonly wrapDownstreamEffect: (
+    downstreamEffect: Effect.Effect<MiddlewareSpec.SuccessValue, any, any>,
     invocation: MiddlewareSpec.MiddlewareOptions["invocation"],
   ) => Effect.Effect<MiddlewareSpec.SuccessValue, any, any>;
   readonly error?: Schema.Codec<any, any>;
-}
-
-/**
- * The parts of a group's registry that wrap its handlers.
- *
- * @internal
- */
-export interface Registered {
-  readonly middlewareRegistryItems: ReadonlyMap<
-    string,
-    MiddlewareRegistryItem.MiddlewareRegistryItem
-  >;
-  readonly dependencies: DependencyRegistryItem.ErasedLayer | undefined;
 }
 
 /* oxlint-disable effecttsgo/any-unknown-in-error-context -- Each wrapper's public signature preserves the opaque success and its spec controls service provisioning; registration erases those types before the chain is composed, and the combined error codec validates what the chain fails with. */
@@ -51,14 +38,18 @@ export interface Registered {
  * middleware and both the middleware and the handler can use their services.
  * Each invocation builds them with its own memo map and closes their scope when
  * the wrapped effect finishes; nothing is shared between invocations.
- * `Dependencies.layer` and the `FunctionImpl`/`MiddlewareImpl` builders check
+ * `Dependency.layer` and the `FunctionImpl`/`MiddlewareImpl` builders check
  * that the layers cover what the handlers and middleware require.
  *
  * @internal
  */
 export const resolve = (
   functionRegistryItem: FunctionRegistryItem.ConfectFunctionRegistryItem,
-  { middlewareRegistryItems, dependencies }: Registered,
+  middlewareRegistryItems: ReadonlyMap<
+    string,
+    MiddlewareRegistryItem.MiddlewareRegistryItem
+  >,
+  dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem.DependencyRegistryItem>,
 ): ReadonlyArray<ResolvedMiddleware> => {
   Result.getOrThrowWith(
     MiddlewareAttachment.validateAll(
@@ -90,25 +81,31 @@ export const resolve = (
         );
       }
 
-      const wrap: ResolvedMiddleware["wrap"] = (effect, invocation) =>
+      const wrapDownstreamEffect: ResolvedMiddleware["wrapDownstreamEffect"] = (
+        downstreamEffect,
+        invocation,
+      ) =>
         middlewareImpl(
-          effect,
+          downstreamEffect,
           "options" in middlewareSpec
             ? { options, invocation }
             : { invocation },
         );
       return "error" in middlewareSpec && middlewareSpec.error !== undefined
-        ? { wrap, error: middlewareSpec.error }
-        : { wrap };
+        ? { wrapDownstreamEffect, error: middlewareSpec.error }
+        : { wrapDownstreamEffect };
     },
   );
-  return dependencies === undefined
+  const dependencyLayer = DependencyRegistryItem.composeLayers(
+    dependencyRegistryItems,
+  );
+  return dependencyLayer === undefined
     ? middlewares
     : [
         {
-          wrap: (effect) =>
+          wrapDownstreamEffect: (downstreamEffect) =>
             // oxlint-disable-next-line effecttsgo/strict-effect-provide -- This Convex entry point provides the group's dependency layers per invocation, before the terminal runner executes the handler.
-            Effect.provide(effect, dependencies, { local: true }),
+            Effect.provide(downstreamEffect, dependencyLayer, { local: true }),
         },
         ...middlewares,
       ];

@@ -167,7 +167,7 @@
                   "api/reference/server/DatabaseReader",
                   "api/reference/server/DatabaseSchema",
                   "api/reference/server/DatabaseWriter",
-                  "api/reference/server/Dependencies",
+                  "api/reference/server/Dependency",
                   "api/reference/server/Document",
                   "api/reference/server/DocumentIds",
                   "api/reference/server/ExecutionMetadata",

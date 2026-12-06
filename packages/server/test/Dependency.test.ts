@@ -1,6 +1,6 @@
 import { FunctionSpec, GroupSpec, MiddlewareSpec } from "@confect/core";
 import {
-  Dependencies,
+  Dependency,
   FunctionImpl,
   GroupImpl,
   MiddlewareImpl,
@@ -22,15 +22,15 @@ import {
 class Greeter extends Context.Service<
   Greeter,
   { readonly greet: (name: string) => string }
->()("@confect/server/test/Dependencies.test/Greeter") {}
+>()("@confect/server/test/Dependency.test/Greeter") {}
 
 class Punctuation extends Context.Service<
   Punctuation,
   { readonly mark: string }
->()("@confect/server/test/Dependencies.test/Punctuation") {}
+>()("@confect/server/test/Dependency.test/Punctuation") {}
 
 class Viewer extends Context.Service<Viewer, string>()(
-  "@confect/server/test/Dependencies.test/Viewer",
+  "@confect/server/test/Dependency.test/Viewer",
 ) {}
 
 class ProvideViewer extends MiddlewareSpec.MiddlewareSpec<
@@ -47,6 +47,10 @@ const GreeterLive = Layer.effect(
   })),
 );
 const PunctuationLive = Layer.succeed(Punctuation, { mark: "!" });
+
+const wrap = <E>(
+  effect: Effect.Effect<MiddlewareSpec.SuccessValue, E, Viewer>,
+) => Effect.provideService(effect, Viewer, "ada");
 
 const greet = FunctionSpec.publicQuery({
   name: "greet",
@@ -88,14 +92,14 @@ describe("FunctionImpl.make", () => {
       Layer.Layer<
         FunctionImpl.FunctionImpl<"greet">,
         never,
-        Dependencies.Dependency<Greeter>
+        Dependency.Dependency<Greeter>
       >
     >();
   });
 
   it("rejects a Confect service the function type does not provide", () => {
-    // @ts-expect-error A query cannot use the database writer, and no dependency layer can provide it.
     const rejected = BoundFunctionImpl.make(spec, "greet", ({ name }) =>
+      // @ts-expect-error A query cannot use the database writer, and no dependency layer can provide it.
       Effect.as(Effect.service(DatabaseWriter), name),
     );
     expect(Layer.isLayer(rejected)).toBe(true);
@@ -114,7 +118,7 @@ describe("MiddlewareImpl", () => {
       Layer.Layer<
         MiddlewareImpl.MiddlewareImpl<"ProvideViewer">,
         never,
-        Dependencies.Dependency<Greeter>
+        Dependency.Dependency<Greeter>
       >
     >();
 
@@ -125,9 +129,6 @@ describe("MiddlewareImpl", () => {
     );
     expectTypeOf(provided).toEqualTypeOf<typeof made>();
 
-    const wrap = <E>(
-      effect: Effect.Effect<MiddlewareSpec.SuccessValue, E, Viewer>,
-    ) => Effect.provideService(effect, Viewer, "ada");
     const byType = BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
       query: (effect) => Effect.andThen(Effect.service(Greeter), wrap(effect)),
       mutation: (effect) =>
@@ -138,26 +139,53 @@ describe("MiddlewareImpl", () => {
       Layer.Layer<
         MiddlewareImpl.MiddlewareImpl<"ProvideViewer">,
         never,
-        Dependencies.Dependency<Greeter> | Dependencies.Dependency<Punctuation>
+        Dependency.Dependency<Greeter> | Dependency.Dependency<Punctuation>
       >
     >();
+  });
+  it("checks each function type's implementation against its own services", () => {
+    const byType = BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
+      query: (effect) => wrap(effect),
+      mutation: (effect) =>
+        Effect.andThen(Effect.service(DatabaseWriter), wrap(effect)),
+      action: (effect) => wrap(effect),
+    });
+    expectTypeOf(byType).toEqualTypeOf<
+      Layer.Layer<MiddlewareImpl.MiddlewareImpl<"ProvideViewer">>
+    >();
+    BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
+      // @ts-expect-error A query implementation cannot use the database writer.
+      query: (effect) =>
+        Effect.andThen(Effect.service(DatabaseWriter), wrap(effect)),
+      mutation: (effect) => wrap(effect),
+      action: (effect) => wrap(effect),
+    });
+  });
+
+  it("rejects an implementation that leaves its provided service to a dependency", () => {
+    const rejected = BoundMiddlewareImpl.make(
+      ProvideViewer,
+      // @ts-expect-error The middleware must provide Viewer itself.
+      (effect) => effect,
+    );
+    expect(Layer.isLayer(rejected)).toBe(true);
   });
 });
 
 describe("layer", () => {
   it("turns a layer's services and requirements into markers", () => {
-    expectTypeOf(GreeterLive.pipe(Dependencies.layer)).toEqualTypeOf<
+    expectTypeOf(GreeterLive.pipe(Dependency.layer)).toEqualTypeOf<
       Layer.Layer<
-        Dependencies.Dependency<Greeter>,
+        Dependency.Dependency<Greeter>,
         never,
-        Dependencies.Dependency<Punctuation>
+        Dependency.Dependency<Punctuation>
       >
     >();
     expectTypeOf(
-      GreeterLive.pipe(Layer.provideMerge(PunctuationLive), Dependencies.layer),
+      GreeterLive.pipe(Layer.provideMerge(PunctuationLive), Dependency.layer),
     ).toEqualTypeOf<
       Layer.Layer<
-        Dependencies.Dependency<Greeter> | Dependencies.Dependency<Punctuation>
+        Dependency.Dependency<Greeter> | Dependency.Dependency<Punctuation>
       >
     >();
   });
@@ -165,7 +193,7 @@ describe("layer", () => {
   it("rejects a layer that can fail", () => {
     const failing = Layer.effect(Greeter, Effect.fail("unavailable"));
     // @ts-expect-error A dependency layer must handle its own construction errors.
-    const rejected = Dependencies.layer(failing);
+    const rejected = Dependency.layer(failing);
     expect(Layer.isLayer(rejected)).toBe(true);
   });
 
@@ -178,7 +206,7 @@ describe("layer", () => {
       Layer.provide(GreeterLive),
       Layer.provide(PunctuationLive),
     );
-    const partial = group.pipe(Layer.provide(Dependencies.layer(GreeterLive)));
+    const partial = group.pipe(Layer.provide(Dependency.layer(GreeterLive)));
     // @ts-expect-error No dependency layer provides Greeter.
     GroupImpl.finalize(group);
     // @ts-expect-error The service's own layer does not register it as a dependency.
@@ -187,8 +215,8 @@ describe("layer", () => {
     GroupImpl.finalize(partial);
     expectTypeOf(
       group.pipe(
-        Layer.provide(Dependencies.layer(GreeterLive)),
-        Layer.provide(Dependencies.layer(PunctuationLive)),
+        Layer.provide(Dependency.layer(GreeterLive)),
+        Layer.provide(Dependency.layer(PunctuationLive)),
         GroupImpl.finalize,
       ),
     ).toEqualTypeOf<Layer.Layer<GroupImpl.GroupImpl<"Finalized">>>();
@@ -204,13 +232,13 @@ describe("layer", () => {
     const group = GroupImpl.make(spec).pipe(
       Layer.provide(greetImpl),
       Layer.provide(viewerImpl),
-      Layer.provide(Dependencies.layer(NeedsReader)),
+      Layer.provide(Dependency.layer(NeedsReader)),
     );
     expectTypeOf(group).toEqualTypeOf<
       Layer.Layer<
         GroupImpl.GroupImpl<"Unfinalized">,
         never,
-        Dependencies.Dependency<DatabaseReader>
+        Dependency.Dependency<DatabaseReader>
       >
     >();
     // @ts-expect-error A dependency layer is built outside the handler, where DatabaseReader is not available.
@@ -231,11 +259,11 @@ describe("layers", () => {
     const group = GroupImpl.make(spec).pipe(
       Layer.provide(greetImpl),
       Layer.provide(viewerImpl),
-      Layer.provide(Dependencies.layer(Counted)),
-      Layer.provide(Dependencies.layer(PunctuationLive)),
+      Layer.provide(Dependency.layer(Counted)),
+      Layer.provide(Dependency.layer(PunctuationLive)),
       GroupImpl.finalize,
     );
-    expect(Dependencies.layers(group)).toEqual([PunctuationLive, Counted]);
+    expect(Dependency.layers(group)).toEqual([PunctuationLive, Counted]);
     expect(built).toBe(0);
   });
 
@@ -247,6 +275,6 @@ describe("layers", () => {
       ),
       GroupImpl.finalize,
     );
-    expect(Dependencies.layers(group)).toEqual([]);
+    expect(Dependency.layers(group)).toEqual([]);
   });
 });

@@ -1,3 +1,4 @@
+import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -10,7 +11,7 @@ import type * as Handler from "./Handler";
 import * as GroupRegistry from "./GroupRegistry";
 import * as Registry from "./Registry";
 
-const TypeId = "~@confect/server/Dependencies/Dependency";
+const TypeId = "~@confect/server/Dependency/Dependency";
 
 /**
  * Marks a service that a group's handlers or dependency layers still need.
@@ -19,8 +20,8 @@ const TypeId = "~@confect/server/Dependencies/Dependency";
  *
  * `FunctionImpl.make` and `MiddlewareImpl` builders require one marker for each
  * service their code uses beyond those Confect and middleware provide.
- * `Dependencies.layer` provides the markers for the services its layer builds.
- * No value exists for a marker at runtime.
+ * `Dependency.layer` provides the markers for the services its layer builds. No
+ * value exists for a marker at runtime.
  *
  * @category Models
  */
@@ -31,60 +32,49 @@ export interface Dependency<in out Service> {
 }
 
 /**
- * Maps each service in a union to its {@link Dependency} marker.
+ * The {@link Dependency} marker of each service in a union.
  *
  * @category Models
  */
-export type Of<Services> = Services extends unknown
+export type FromServices<Services> = Services extends unknown
   ? Dependency<Services>
   : never;
 
 /**
- * The markers for the services in `Requirements` that Confect does not itself
- * make `Available` to a handler or middleware, and which a dependency layer
- * must therefore provide.
+ * The markers a handler or middleware implementation requires: one for each of
+ * its `Requirements` that is not among the `ProvidedServices` Confect and
+ * middleware already give it.
  *
  * @category Models
  */
-export type Missing<Requirements, Available> = Of<
-  Exclude<Requirements, Available>
+export type FromRequirements<Requirements, ProvidedServices> = FromServices<
+  Exclude<Requirements, ProvidedServices>
 >;
 
 /**
- * Names a Confect service that a handler or middleware uses although its
- * function type does not provide it. The type has no values, so the handler it
- * is intersected with is rejected where it is written.
+ * Constrains the `Requirements` inferred for a handler or middleware
+ * implementation to those a dependency layer can provide. When they include one
+ * of the `UnprovidableServices`, the constraint becomes `never` and the
+ * implementation is rejected where it uses the service.
  *
  * @category Models
  */
-export interface Unavailable<Service> {
-  readonly "~@confect/server/Dependencies/Unavailable": Service;
-}
-
-/**
- * Accepts `Requirements` unless they include a Confect service that is not
- * `Available`. Such a service belongs to another function type, and no
- * dependency layer can provide it.
- *
- * @category Models
- */
-export type Check<
-  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  Requirements,
-  Available,
-> = [
-  Extract<
-    Exclude<Requirements, Available>,
-    Handler.AnyServices<DatabaseSchema_>
-  >,
+export type ProvidableRequirements<Requirements, UnprovidableServices> = [
+  Extract<Requirements, UnprovidableServices>,
 ] extends [never]
   ? unknown
-  : Unavailable<
-      Extract<
-        Exclude<Requirements, Available>,
-        Handler.AnyServices<DatabaseSchema_>
-      >
-    >;
+  : never;
+
+/**
+ * The Confect services that belong to other function types than the one whose
+ * `ProvidedServices` are given. No dependency layer can provide them.
+ *
+ * @category Models
+ */
+export type UnprovidedConfectServices<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  ProvidedServices,
+> = Exclude<Handler.AnyServices<DatabaseSchema_>, ProvidedServices>;
 
 /**
  * Registers a layer whose services are provided to every Confect function and
@@ -119,9 +109,10 @@ export type Check<
  *
  * @example
  *   ```ts
- *   import { Dependencies, FunctionImpl, GroupImpl } from "@confect/server";
+ *   import { Dependency, FunctionImpl, GroupImpl } from "@confect/server";
  *   import { FunctionSpec, GroupSpec } from "@confect/core";
  *   import * as Config from "effect/Config";
+ *   import * as Array from "effect/Array";
  *   import * as Context from "effect/Context";
  *   import * as Effect from "effect/Effect";
  *   import * as Layer from "effect/Layer";
@@ -154,7 +145,7 @@ export type Check<
  *
  *   export default GroupImpl.make(spec).pipe(
  *   Layer.provide(greet),
- *   Layer.provide(Dependencies.layer(GreeterLive)),
+ *   Layer.provide(Dependency.layer(GreeterLive)),
  *   GroupImpl.finalize,
  *   );
  *   ```
@@ -168,20 +159,20 @@ export type Check<
  */
 export const layer = <Services, Requirements = never>(
   dependencies: Layer.Layer<Services, never, Requirements>,
-): Layer.Layer<Of<Services>, never, Of<Requirements>> =>
+): Layer.Layer<FromServices<Services>, never, FromServices<Requirements>> =>
   Layer.effectContext(
     Effect.gen(function* () {
       const registry = yield* Registry.Registry;
-      yield* Ref.update(registry, (items) =>
+      yield* Ref.update(registry, (registryItems) =>
         DependencyRegistryItem.append(
-          items,
+          registryItems,
           // oxlint-disable-next-line quality/no-chained-type-assertions -- The markers in the returned layer's type carry the erased services and requirements, and `GroupImpl.finalize` requires every one to be provided.
           dependencies as unknown as DependencyRegistryItem.ErasedLayer,
         ),
       );
       // The markers have no runtime value: registering the layer is the whole
       // effect, and the handlers receive its services per invocation.
-      return Context.empty() as Context.Context<Of<Services>>;
+      return Context.empty() as Context.Context<FromServices<Services>>;
     }),
   );
 
@@ -211,4 +202,7 @@ export const layer = <Services, Requirements = never>(
 export const layers = (
   group: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
 ): ReadonlyArray<Layer.Layer<never>> =>
-  group.pipe(GroupRegistry.items, DependencyRegistryItem.layers);
+  Array.map(
+    GroupRegistry.make(group).dependencyRegistryItems,
+    (dependencyRegistryItem) => dependencyRegistryItem.layer,
+  );

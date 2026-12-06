@@ -17,7 +17,7 @@ export type TypeId = typeof TypeId;
 
 /**
  * A registered dependency layer with its services and requirements erased.
- * `Dependencies.layer` carries both in the group's types as markers, and
+ * `Dependency.layer` carries both in the group's types as markers, and
  * `GroupImpl.finalize` accepts the group only once every marker is provided, so
  * the composed layers require nothing further.
  *
@@ -26,8 +26,8 @@ export type TypeId = typeof TypeId;
 export type ErasedLayer = Layer.Layer<never>;
 
 /**
- * A dependency layer registered by `Dependencies.layer`, with its position
- * among the group's dependency layers.
+ * A dependency layer registered by `Dependency.layer`, with its position among
+ * the group's dependency layers.
  *
  * @internal
  */
@@ -56,13 +56,15 @@ export const isDependencyRegistryItem = (
 export const registryKey = (index: number): string => `dependency:${index}`;
 
 /**
- * The group's dependency layers, in the order they registered.
+ * The group's dependency registry items, in the order they registered.
  *
  * @internal
  */
-export const layers = (items: RegistryItems): ReadonlyArray<ErasedLayer> =>
+export const sorted = (
+  registryItems: RegistryItems,
+): ReadonlyArray<DependencyRegistryItem> =>
   pipe(
-    Record.values(items),
+    Record.values(registryItems),
     Array.filter(isDependencyRegistryItem),
     Array.sort(
       Order.mapInput(
@@ -70,21 +72,20 @@ export const layers = (items: RegistryItems): ReadonlyArray<ErasedLayer> =>
         ({ index }: DependencyRegistryItem) => index,
       ),
     ),
-    Array.map(({ layer }) => layer),
   );
 
 /**
- * Registers `layer` after the dependency layers already in `items`.
+ * Registers `layer` after the dependency layers already in `registryItems`.
  *
  * @internal
  */
 export const append = (
-  items: RegistryItems,
+  registryItems: RegistryItems,
   layer: ErasedLayer,
 ): RegistryItems => {
-  const index = layers(items).length;
+  const index = sorted(registryItems).length;
   return {
-    ...items,
+    ...registryItems,
     [registryKey(index)]: Object.assign(new DependencyRegistryItemProto(), {
       index,
       layer,
@@ -99,13 +100,13 @@ export const append = (
  *
  * @internal
  */
-export const compose = (
-  dependencyLayers: ReadonlyArray<ErasedLayer>,
+export const composeLayers = (
+  dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem>,
 ): ErasedLayer | undefined =>
-  Array.isReadonlyArrayNonEmpty(dependencyLayers)
+  Array.isReadonlyArrayNonEmpty(dependencyRegistryItems)
     ? Array.reduce(
-        Array.tailNonEmpty(dependencyLayers),
-        Array.headNonEmpty(dependencyLayers),
-        (provided, layer) => Layer.provideMerge(layer, provided),
+        Array.tailNonEmpty(dependencyRegistryItems),
+        Array.headNonEmpty(dependencyRegistryItems).layer,
+        (providedLayer, { layer }) => Layer.provideMerge(layer, providedLayer),
       )
     : undefined;

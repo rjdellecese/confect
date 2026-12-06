@@ -1,6 +1,6 @@
 import { FunctionSpec, GroupSpec, MiddlewareSpec, Ref } from "@confect/core";
 import {
-  Dependencies,
+  Dependency,
   FunctionImpl,
   GroupImpl,
   MiddlewareImpl,
@@ -23,10 +23,10 @@ import * as TestConfect from "./TestConfect";
 class Greeter extends Context.Service<
   Greeter,
   { readonly greet: (name: string) => string }
->()("@confect/server/test/mock-backend/dependencies.test/Greeter") {}
+>()("@confect/server/test/mock-backend/dependency.test/Greeter") {}
 
 class Greeting extends Context.Service<Greeting, string>()(
-  "@confect/server/test/mock-backend/dependencies.test/Greeting",
+  "@confect/server/test/mock-backend/dependency.test/Greeting",
 ) {}
 
 const GreeterLive = Layer.effect(
@@ -57,7 +57,7 @@ const greet = Effect.fnUntraced(function* (name: string) {
   return greeter.greet(name);
 });
 
-describe("Dependencies", () => {
+describe("Dependency", () => {
   it.effect(
     "builds the layers for each invocation and closes their scope when it ends",
     () =>
@@ -93,7 +93,7 @@ describe("Dependencies", () => {
             FunctionImpl.make(group, "action", ({ name }) => greet(name)),
           ),
           Layer.provide(
-            Dependencies.layer(
+            Dependency.layer(
               Layer.effect(
                 Greeter,
                 Effect.acquireRelease(
@@ -160,7 +160,7 @@ describe("Dependencies", () => {
           FunctionImpl.make(group, "action", ({ name }) => greet(name)),
         ),
         Layer.provide(
-          Dependencies.layer(
+          Dependency.layer(
             Layer.effect(
               Greeter,
               Effect.acquireRelease(
@@ -194,8 +194,8 @@ describe("Dependencies", () => {
         Layer.provide(
           FunctionImpl.make(group, "query", ({ name }) => greet(name)),
         ),
-        Layer.provide(Dependencies.layer(GreeterLive)),
-        Layer.provide(Dependencies.layer(Layer.succeed(Greeting, "Howdy"))),
+        Layer.provide(Dependency.layer(GreeterLive)),
+        Layer.provide(Dependency.layer(Layer.succeed(Greeting, "Howdy"))),
         GroupImpl.finalize,
       );
       const c = yield* client(
@@ -215,10 +215,10 @@ describe("Dependencies", () => {
       const groupLayer = GroupImpl.make(group).pipe(
         Layer.provide(
           FunctionImpl.make(group, "query", ({ name }) => greet(name)).pipe(
-            Layer.provide(Dependencies.layer(GreeterLive)),
+            Layer.provide(Dependency.layer(GreeterLive)),
           ),
         ),
-        Layer.provide(Dependencies.layer(Layer.succeed(Greeting, "Howdy"))),
+        Layer.provide(Dependency.layer(Layer.succeed(Greeting, "Howdy"))),
         GroupImpl.finalize,
       );
       const c = yield* client(
@@ -256,7 +256,7 @@ describe("Dependencies", () => {
           ),
         ),
         Layer.provide(
-          Dependencies.layer(
+          Dependency.layer(
             GreeterLive.pipe(Layer.provide(Layer.succeed(Greeting, "Howdy"))),
           ),
         ),
@@ -289,7 +289,7 @@ describe("Dependencies", () => {
             FunctionImpl.make(group, "query", ({ name }) => greet(name)),
           ),
           Layer.provide(
-            Dependencies.layer(
+            Dependency.layer(
               Layer.effect(
                 Greeter,
                 Effect.suspend(() => {
@@ -333,7 +333,7 @@ describe("Dependencies", () => {
         ),
         Layer.provide(FunctionImpl.make(group, "native", nativeHandler)),
         Layer.provide(
-          Dependencies.layer(
+          Dependency.layer(
             Layer.sync(Greeter, () => {
               built += 1;
               return { greet: (name: string) => `Hello, ${name}` };

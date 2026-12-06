@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import type * as DatabaseSchema from "./DatabaseSchema";
-import type * as Dependencies from "./Dependencies";
+import type * as Dependency from "./Dependency";
 import type * as Handler from "./Handler";
 import { setNestedProperty } from "./internal/utils";
 import * as FunctionRegistryItem from "./FunctionRegistryItem";
@@ -33,7 +33,7 @@ export interface FunctionImpl<Name_ extends string> {
 export const FunctionImpl = <Name_ extends string>({ name }: { name: Name_ }) =>
   Context.Service<FunctionImpl<Name_>>(`@confect/server/FunctionImpl/${name}`);
 
-type Available<
+type ProvidedServices<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   Group extends GroupSpec.AnyWithProps,
   Name_ extends string,
@@ -72,7 +72,7 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
    * spec's declared result and error types. It can use the services available
    * in its runtime and those provided by middleware attached to the group or
    * function. Any other service it uses becomes a requirement of the returned
-   * layer, satisfied by a `Dependencies.layer` that builds the service.
+   * layer, satisfied by a `Dependency.layer` that builds the service.
    *
    * @category Layers
    *
@@ -86,7 +86,13 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
   readonly make: <
     Group extends GroupSpec.AnyWithProps,
     const Name_ extends FunctionSpec.Name<GroupSpec.Functions<Group>>,
-    Dependencies_ = never,
+    Requirements extends Dependency.ProvidableRequirements<
+      Requirements,
+      Dependency.UnprovidedConfectServices<
+        DatabaseSchema_,
+        ProvidedServices<DatabaseSchema_, Group, Name_>
+      >
+    > = never,
   >(
     group: Group,
     name: Name_,
@@ -94,19 +100,14 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
       DatabaseSchema_,
       GroupSpec.Functions<Group>,
       Name_,
-      Available<DatabaseSchema_, Group, Name_> | Dependencies_
-    > &
-      Dependencies.Check<
-        DatabaseSchema_,
-        Dependencies_,
-        Available<DatabaseSchema_, Group, Name_>
-      >,
+      ProvidedServices<DatabaseSchema_, Group, Name_> | Requirements
+    >,
   ) => Layer.Layer<
     FunctionImpl<Name_>,
     never,
-    Dependencies.Missing<
-      Dependencies_,
-      Available<DatabaseSchema_, Group, Name_>
+    Dependency.FromRequirements<
+      Requirements,
+      ProvidedServices<DatabaseSchema_, Group, Name_>
     >
   >;
 }

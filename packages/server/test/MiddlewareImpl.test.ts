@@ -374,15 +374,15 @@ describe("implementation service bounds", () => {
       ),
     );
     expect(Layer.isLayer(implementation)).toBe(true);
-    // @ts-expect-error All-function middleware cannot require transaction controls.
     boundMiddleware.make(Everywhere, (effect) =>
+      // @ts-expect-error All-function middleware cannot require transaction controls.
       Effect.flatMap(
         QueryTransactionContext.QueryTransactionContext,
         () => effect,
       ),
     );
-    // @ts-expect-error Queries cannot provide mutation-only controls.
     boundMiddleware.make(Transactions, (effect) =>
+      // @ts-expect-error Queries cannot provide mutation-only controls.
       Effect.flatMap(
         MutationTransactionContext.MutationTransactionContext,
         () => effect,
@@ -460,36 +460,36 @@ describe("implementation service bounds", () => {
     boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
       Effect.andThen(read, effect),
     );
-    // @ts-expect-error All-context middleware cannot generate upload URLs.
     boundMiddleware.make(ObserveStorage, (effect) =>
+      // @ts-expect-error All-context middleware cannot generate upload URLs.
       Effect.andThen(upload, effect),
     );
-    // @ts-expect-error All-context middleware cannot delete blobs.
     boundMiddleware.make(ObserveStorage, (effect) =>
+      // @ts-expect-error All-context middleware cannot delete blobs.
       Effect.andThen(remove, effect),
     );
-    // @ts-expect-error All-context middleware cannot read blob contents.
     boundMiddleware.make(ObserveStorage, (effect) =>
+      // @ts-expect-error All-context middleware cannot read blob contents.
       Effect.andThen(get, effect),
     );
-    // @ts-expect-error All-context middleware cannot store blobs.
     boundMiddleware.make(ObserveStorage, (effect) =>
+      // @ts-expect-error All-context middleware cannot store blobs.
       Effect.andThen(store, effect),
     );
-    // @ts-expect-error Query+action middleware cannot generate upload URLs.
     boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+      // @ts-expect-error Query+action middleware cannot generate upload URLs.
       Effect.andThen(upload, effect),
     );
-    // @ts-expect-error Query+action middleware cannot delete blobs.
     boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+      // @ts-expect-error Query+action middleware cannot delete blobs.
       Effect.andThen(remove, effect),
     );
-    // @ts-expect-error Query+action middleware cannot read blob contents.
     boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+      // @ts-expect-error Query+action middleware cannot read blob contents.
       Effect.andThen(get, effect),
     );
-    // @ts-expect-error Query+action middleware cannot store blobs.
     boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+      // @ts-expect-error Query+action middleware cannot store blobs.
       Effect.andThen(store, effect),
     );
   });
