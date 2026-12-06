@@ -620,8 +620,8 @@ importers:
         specifier: workspace:*
         version: link:../../tools/test-types
       convex-test:
-        specifier: 0.0.75
-        version: 0.0.75(convex@1.51.1(react@19.3.1))
+        specifier: 0.0.76
+        version: 0.0.76(convex@1.51.1(react@19.3.1))
       dotenv:
         specifier: 18.0.10
         version: 18.0.10
@@ -691,7 +691,7 @@ importers:
         version: 1.51.1(react@19.3.1)
       convex-test:
         specifier: '>=0.0.67 <0.1.0'
-        version: 0.0.75(convex@1.51.1(react@19.3.1))
+        version: 0.0.76(convex@1.51.1(react@19.3.1))
     devDependencies:
       '@types/node':
         specifier: 26.6.11
@@ -4250,8 +4250,8 @@ packages:
       zod:
         optional: true
 
-  convex-test@0.0.75:
-    resolution: {integrity: sha512-gdy/Hbk9ElB0cc8YDMUsNaI1b1sJlCAkgg1e8nUAzMHuJQWjrErs53IFsyWHene+Grbhi/S9s8lK5WE81/CFoA==}
+  convex-test@0.0.76:
+    resolution: {integrity: sha512-I0btEK1YAdqUMm056EEJOQk5IMmQvWlOg5jvPH7Q/yuw0M0RNQSmS+14s8VpAy5Lt3Ww9xUwt9JZtS7b6oAvPQ==}
     peerDependencies:
       convex: 1.51.1
 
@@ -10294,7 +10294,7 @@ snapshots:
       react: 19.3.1
       typescript: 5.9.3
 
-  convex-test@0.0.75(convex@1.51.1(react@19.3.1)):
+  convex-test@0.0.76(convex@1.51.1(react@19.3.1)):
     dependencies:
       convex: 1.51.1(react@19.3.1)
 
