@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as ledger from "../ledger.js";
 import type * as outbox from "../outbox.js";
 
 import type {
@@ -17,6 +18,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  ledger: typeof ledger;
   outbox: typeof outbox;
 }>;
 

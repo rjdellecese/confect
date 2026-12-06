@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["confect", "convex", "src", "alchemy.run.ts"]
+  "include": ["confect", "convex", "src", "alchemy.run.ts", "host.ts"]
 }

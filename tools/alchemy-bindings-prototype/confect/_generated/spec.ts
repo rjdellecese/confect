@@ -1,4 +1,5 @@
 import { GroupSpec as GroupSpec_, Spec } from "@confect/core";
+import ledgerSpec from "../ledger.spec";
 import outboxSpec from "../outbox.spec";
 
 /**
@@ -9,8 +10,10 @@ import outboxSpec from "../outbox.spec";
  * @category models
  */
 const spec: Spec.Spec<{
+  readonly ledger: GroupSpec_.NamedAt<typeof ledgerSpec, "ledger">;
   readonly outbox: GroupSpec_.NamedAt<typeof outboxSpec, "outbox">;
 }> = Spec.fromGroups({
+  ["ledger"]: ledgerSpec,
   ["outbox"]: outboxSpec,
 }) as typeof spec;
 

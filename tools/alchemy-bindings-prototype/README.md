@@ -13,6 +13,17 @@ Confect's core packages or to `@alchemy.run/convex`.
   per isolate against Alchemy's runtime context and provides its service to
   handlers.
 
+## Calling Confect functions from an Alchemy host
+
+`host.ts` stands in for a deployed Worker or Lambda and calls the backend with
+Confect refs in two ways:
+
+- `src/AlchemyCallers.ts` adapts Alchemy's `RunQuery`, `RunMutation` and
+  `RunAction` clients to Confect refs. Those clients use Convex's plain `json`
+  format, so a `bigint` or bytes result does not survive.
+- `AlchemyCallers.httpClient` takes only the URL from Alchemy's `Connect`
+  binding and calls through `@confect/js`, which keeps every Convex value.
+
 ## Run it
 
 ```sh
@@ -27,4 +38,5 @@ BACKEND_URL=http://127.0.0.1:3310 \
   BACKEND_ADMIN_KEY="$(docker exec confect-proto-backend ./generate_admin_key.sh | tail -1)" \
   GREETING=Howdy pnpm alchemy deploy --yes
 node call.mjs
+Backend_url=http://127.0.0.1:3310 bun host.ts
 ```
