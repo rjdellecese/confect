@@ -1,5 +1,9 @@
 # @confect/react
 
+## 11.1.0
+
+No changes in this release.
+
 ## 11.0.0
 
 ### Major Changes
