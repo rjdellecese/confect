@@ -323,8 +323,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/server
       '@convex-dev/workpool':
-        specifier: 0.5.0
-        version: 0.5.0(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
+        specifier: 0.5.1
+        version: 0.5.1(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       convex:
         specifier: 1.51.1
         version: 1.51.1(react@19.3.1)
@@ -394,8 +394,8 @@ importers:
         version: 3.3.1
     devDependencies:
       '@convex-dev/workpool':
-        specifier: 0.5.0
-        version: 0.5.0(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
+        specifier: 0.5.1
+        version: 0.5.1(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       '@effect/tsgo':
         specifier: 0.74.1
         version: 0.74.1
@@ -1020,8 +1020,8 @@ packages:
     peerDependencies:
       convex: 1.51.1
 
-  '@convex-dev/workpool@0.5.0':
-    resolution: {integrity: sha512-BKa4ZPOP22+IQGC09J3WvOI4sY4Yg0C1ZsitjfAYvP9UQRxRz4XnH77HeBwOkYO4TO3/hyy5HfSF5UtWUBBXXQ==}
+  '@convex-dev/workpool@0.5.1':
+    resolution: {integrity: sha512-qpvLpBnbJBvxHWgcTrf39KLeaPgC5RiPO9JeNOpuTWjvxS2uZ0JFOtbZ7+75KqPYGkk0rLiVi15z1kA2ZPqi9g==}
     peerDependencies:
       convex: 1.51.1
       convex-helpers: ^0.1.94
@@ -7655,7 +7655,7 @@ snapshots:
       - typescript
       - zod
 
-  '@convex-dev/workpool@0.5.0(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)':
+  '@convex-dev/workpool@0.5.1(convex-helpers@0.1.137(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)':
     dependencies:
       '@convex-dev/batch-worker': 0.3.6(convex@1.51.1(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       convex: 1.51.1(react@19.3.1)
