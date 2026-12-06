@@ -17,6 +17,7 @@ import * as HashSet from "effect/HashSet";
 import * as Result from "effect/Result";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import { MissingImplFileError } from "@confect/cli/CodegenError";
 import * as Evaluation from "@confect/cli/Evaluation";
 import { FunctionPaths } from "@confect/cli/FunctionPaths";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
@@ -371,5 +372,34 @@ if (globalThis.__confectEvaluationCount !== 1) throw new Error("Evaluation leake
           wire: { _tag: "EvaluationError", diagnostic: "boom" },
         });
       }),
+  );
+
+  it.effect.each([
+    {
+      name: "a codegen failure",
+      effect: Effect.fail(
+        MissingImplFileError.make({
+          specPath: "notes.spec.ts",
+          expectedImplPath: "notes.impl.ts",
+        }),
+      ),
+      expected: "notes.impl.ts",
+    },
+    {
+      name: "a defect",
+      effect: Effect.sync(() => {
+        throw new TypeError("impl module threw");
+      }),
+      expected: "TypeError: impl module threw",
+    },
+  ])("reports $name as an EvaluationError", ({ effect, expected }) =>
+    Effect.gen(function* () {
+      const error = yield* effect.pipe(
+        Evaluation.catchAsEvaluationError,
+        Effect.flip,
+      );
+      expect(Evaluation.EvaluationError.is(error)).toBe(true);
+      expect(error.diagnostic).toContain(expected);
+    }),
   );
 });

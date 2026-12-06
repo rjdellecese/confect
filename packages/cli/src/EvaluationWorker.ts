@@ -1,18 +1,15 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as NodeWorkerRunner from "@effect/platform-node/NodeWorkerRunner";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as esbuild from "esbuild";
-import * as CodegenError from "./CodegenError";
 import { ConfectDirectory } from "./ConfectDirectory";
 import { ConvexDirectory } from "./ConvexDirectory";
 import type { RequestContext } from "./Evaluation";
-import { EvaluationError, requests } from "./Evaluation";
+import { catchAsEvaluationError, requests } from "./Evaluation";
 import { validateImplFiles } from "./LeafModule";
 import { ProjectRoot } from "./ProjectRoot";
 import {
@@ -39,17 +36,7 @@ const evaluate = <A, E, R>(
     Effect.provideService(ConvexDirectory, {
       get: Effect.succeed(requestContext.convexDirectory),
     }),
-    Effect.catchCause((cause) => {
-      const failure = Cause.findErrorOption(cause);
-      return Effect.fail(
-        EvaluationError.make({
-          diagnostic:
-            Option.isSome(failure) && CodegenError.isCodegenError(failure.value)
-              ? CodegenError.renderCodegenError(failure.value)
-              : Cause.pretty(cause),
-        }),
-      );
-    }),
+    catchAsEvaluationError,
   );
 
 const handlers = requests.toLayer({

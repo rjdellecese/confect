@@ -1,6 +1,7 @@
 import * as NodeWorker from "@effect/platform-node/NodeWorker";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Process isolation and advanced IPC require native fork; Effect's process handle cannot back NodeWorker.
 import { fork } from "node:child_process";
+import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -17,6 +18,7 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import type * as Array from "effect/Array";
+import * as CodegenError from "./CodegenError";
 import * as EntryPoint from "./EntryPoint";
 import * as GenerationSnapshot from "./GenerationSnapshot";
 import { ConfectDirectory } from "./ConfectDirectory";
@@ -51,6 +53,28 @@ export class EvaluationError extends Schema.TaggedError<EvaluationError>()(
     return Predicate.hasProperty(u, EvaluationErrorTypeId);
   }
 }
+
+/**
+ * Convert every failure or defect of a module evaluation into an
+ * `EvaluationError` whose diagnostic renders a `CodegenError` or, otherwise,
+ * the full cause.
+ *
+ * @internal
+ */
+export const catchAsEvaluationError = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, EvaluationError, R> =>
+  Effect.catchCause(effect, (cause) => {
+    const failure = Cause.findErrorOption(cause);
+    return Effect.fail(
+      EvaluationError.make({
+        diagnostic:
+          Option.isSome(failure) && CodegenError.isCodegenError(failure.value)
+            ? CodegenError.renderCodegenError(failure.value)
+            : Cause.pretty(cause),
+      }),
+    );
+  });
 
 /**
  * @internal
