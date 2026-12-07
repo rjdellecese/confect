@@ -18,6 +18,7 @@ import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as SyncState from "@confect/cli/SyncState";
 import * as EntryPoint from "@confect/cli/EntryPoint";
+import { ImplModulePath } from "@confect/cli/ImplModulePath";
 import * as WatchBuild from "@confect/cli/WatchBuild";
 import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
@@ -1858,6 +1859,112 @@ layer(NodeServices.layer, { excludeTestServices: true })(
     );
   },
 );
+
+layer(NodeServices.layer)("file events", (test) => {
+  test.effect(
+    "builds a reported edit to a file the last build read, once",
+    () =>
+      Effect.gen(function* () {
+        const { watcher, project, events, first } = yield* controlledWatcher();
+        yield* watcher.refresh;
+        yield* watcher.next;
+        const before = yield* Ref.get(first.rebuilds);
+        yield* project.write(
+          "confect/notes.impl.ts",
+          "export const value = 2;",
+        );
+        const edit = {
+          _tag: "Update",
+          path: `${project.root}/confect/notes.impl.ts`,
+        } as const;
+        yield* Queue.offerAll(events, [edit, edit]);
+        const pending = yield* watcher.next;
+        expect(pending.work).toEqual(
+          SyncState.Work.Impls({
+            paths: [ImplModulePath.make("notes.impl.ts")],
+          }),
+        );
+        yield* Queue.offer(events, edit);
+        yield* project.write(
+          "confect/notes.spec.ts",
+          "export const value = 2;",
+        );
+        yield* Queue.offer(events, {
+          _tag: "Update",
+          path: `${project.root}/confect/notes.spec.ts`,
+        });
+        expect((yield* watcher.next).work._tag).toBe("Declarations");
+        const after = yield* Ref.get(first.rebuilds);
+        expect(after - before).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+
+  test.effect(
+    "rebuilds again for an edit that lands after the running build read the file",
+    () =>
+      Effect.gen(function* () {
+        const blocked = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const gated = yield* Ref.make(false);
+        const builds = yield* Ref.make(0);
+        const target = yield* Ref.make(Number.POSITIVE_INFINITY);
+        const settled = yield* Deferred.make<void>();
+        const services = yield* Effect.context();
+        const runPromise = Effect.runPromiseWith(services);
+        const { watcher, project, events, first } = yield* controlledWatcher({
+          afterPlugins: [
+            {
+              name: "gate-after-capture",
+              setup(build) {
+                build.onEnd(() =>
+                  runPromise(
+                    Effect.gen(function* () {
+                      const count = yield* Ref.updateAndGet(
+                        builds,
+                        (current) => current + 1,
+                      );
+                      if (yield* Ref.getAndSet(gated, false)) {
+                        yield* Deferred.succeed(blocked, undefined);
+                        yield* Deferred.await(release);
+                      }
+                      if (count >= (yield* Ref.get(target))) {
+                        yield* Deferred.succeed(settled, undefined);
+                      }
+                    }),
+                  ),
+                );
+              },
+            },
+          ],
+        });
+        yield* watcher.refresh;
+        yield* watcher.next;
+        const before = yield* Ref.get(first.rebuilds);
+        const built = yield* Ref.get(builds);
+        yield* Ref.set(target, built + 2);
+        const edit = {
+          _tag: "Update",
+          path: `${project.root}/confect/notes.impl.ts`,
+        } as const;
+        yield* Ref.set(gated, true);
+        yield* project.write(
+          "confect/notes.impl.ts",
+          "export const value = 2;",
+        );
+        yield* Queue.offer(events, edit);
+        yield* Deferred.await(blocked);
+        yield* project.write(
+          "confect/notes.impl.ts",
+          "export const value = 3;",
+        );
+        yield* Queue.offer(events, edit);
+        yield* Deferred.succeed(release, undefined);
+        yield* Deferred.await(settled);
+        const after = yield* Ref.get(first.rebuilds);
+        expect(after - before).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+});
 
 it.effect(
   "recognizes OperationError by its runtime marker across module copies",

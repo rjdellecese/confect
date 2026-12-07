@@ -265,6 +265,30 @@ export const verifyInputs = Effect.fn("WatchBuild.verifyInputs")(function* (
 });
 
 /**
+ * Whether a file a build read no longer has the contents it read, or can no
+ * longer be read. A file the build did not read has not changed for it.
+ *
+ * @internal
+ */
+export const changedSince = Effect.fn("WatchBuild.changedSince")(function* (
+  fingerprints: Fingerprints,
+  file: string,
+  fs: FileSystem.FileSystem,
+  digest: Digest.Digest["Service"],
+) {
+  const read = HashMap.get(fingerprints, file);
+  if (Option.isNone(read)) {
+    return false;
+  }
+  const current = yield* fs.readFile(file).pipe(
+    Effect.flatMap((contents) => digest.digest(Digest.sha256, contents)),
+    Effect.map(Hex.encode),
+    Effect.option,
+  );
+  return !Option.contains(current, read.value);
+});
+
+/**
  * Re-reads every captured input once the build has ended. esbuild reads each
  * input itself after the capture, so an input edited between the two reads was
  * built from contents the capture never saw, and esbuild does not rebuild for

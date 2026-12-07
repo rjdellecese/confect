@@ -147,6 +147,7 @@ export const make = Effect.fnUntraced(function* () {
   const signal = yield* Queue.sliding<void>(1);
   const pendingRef = yield* Ref.make<Pending>(SyncState.empty);
   const restartQueue = yield* Queue.sliding<void>(1);
+  const edits = yield* Queue.unbounded<string>();
   const state: State = {
     lifecycle: yield* Ref.make<WatcherLifecycle>(
       WatcherLifecycle.Uninitialized(),
@@ -169,8 +170,15 @@ export const make = Effect.fnUntraced(function* () {
         Effect.scoped(
           entryPointsWatcher(signal, pendingRef, restartQueue, state),
         ),
-        confectStructureWatcher(signal, pendingRef, restart, restartEntry),
+        confectStructureWatcher(
+          signal,
+          pendingRef,
+          restart,
+          restartEntry,
+          (file) => Queue.offer(edits, file),
+        ),
         convexConfigStructureWatcher(restart),
+        Effect.scoped(rebuildOnEdit(edits, state)),
       ],
       { concurrency: "unbounded" },
     ).pipe(Effect.asVoid),
@@ -748,11 +756,75 @@ const refreshGroup = Effect.fnUntraced(function* ({
   return completed.outcome;
 });
 
+/**
+ * Rebuilds the active esbuild contexts as soon as the confect directory reports
+ * that a file the last build read now has other contents. esbuild's own watch
+ * finds the same edit by polling, which can take seconds in a large project; it
+ * still covers every input outside the confect directory and every change to
+ * import resolution. A rebuild hands esbuild the new contents, so its polling
+ * does not build the same edit again, and an edit reported twice, or reported
+ * again after the rebuild that read it, causes no further rebuild.
+ */
+const rebuildOnEdit = Effect.fnUntraced(function* (
+  edits: Queue.Queue<string>,
+  watcher: State,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const confectDirectory = yield* ConfectDirectory.get;
+  const realConfectDirectory = yield* fs.realPath(confectDirectory);
+  const cryptoContext = yield* Layer.build(NodeCrypto.layerDigest);
+  const digest = Context.get(cryptoContext, Digest.Digest);
+  const changedSinceLastBuild = (file: string) =>
+    Ref.get(watcher.observation).pipe(
+      Effect.flatMap((observations) =>
+        Effect.findFirst(HashMap.values(observations), (observation) =>
+          WatchBuild.changedSince(
+            WatchBuild.fingerprints(observation),
+            path.join(realConfectDirectory, file),
+            fs,
+            digest,
+          ),
+        ),
+      ),
+      Effect.map(Option.isSome),
+    );
+  const rebuild = Ref.get(watcher.lifecycle).pipe(
+    Effect.flatMap(
+      WatcherLifecycle.$match({
+        Uninitialized: () => Effect.void,
+        Empty: () => Effect.void,
+        Active: ({ groups }) =>
+          Effect.forEach(
+            groups,
+            ({ context }) =>
+              Effect.tryPromise({
+                try: () => context.rebuild(),
+                catch: (cause) =>
+                  OperationError.make({ operation: "rebuild", cause }),
+              }).pipe(Effect.ignore),
+            { concurrency: 1, discard: true },
+          ),
+      }),
+    ),
+  );
+  return yield* Queue.takeAll(edits).pipe(
+    Effect.flatMap((files) =>
+      Effect.findFirst(Array.dedupe(files), changedSinceLastBuild),
+    ),
+    Effect.flatMap(
+      Option.match({ onNone: () => Effect.void, onSome: () => rebuild }),
+    ),
+    Effect.forever,
+  );
+});
+
 const confectStructureWatcher = Effect.fnUntraced(function* (
   signal: Queue.Queue<void>,
   pendingRef: Ref.Ref<Pending>,
   restart: Effect.Effect<unknown>,
   restartEntry: (entry: EntryPoint.Kind) => Effect.Effect<unknown>,
+  edited: (file: string) => Effect.Effect<unknown>,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -765,19 +837,23 @@ const confectStructureWatcher = Effect.fnUntraced(function* (
 
   yield* pipe(
     fs.watch(confectDirectory, { recursive: true }),
-    Stream.runForEach((event) =>
-      handleConfectChange({
-        relativePath: path.relative(
-          confectDirectory,
-          path.resolve(confectDirectory, event.path),
-        ),
-        eventTag: event._tag,
-        signal,
-        pendingRef,
-        restart,
-        restartEntry,
-      }),
-    ),
+    Stream.runForEach((event) => {
+      const relativePath = path.relative(
+        confectDirectory,
+        path.resolve(confectDirectory, event.path),
+      );
+      return Effect.andThen(
+        isSourceFile(relativePath) ? edited(relativePath) : Effect.void,
+        handleConfectChange({
+          relativePath,
+          eventTag: event._tag,
+          signal,
+          pendingRef,
+          restart,
+          restartEntry,
+        }),
+      );
+    }),
     Effect.retry({
       schedule: Schedule.spaced("10 millis"),
       while: (error) =>
@@ -855,6 +931,14 @@ const flipDirtyAndSignal = (
         Effect.andThen(Queue.offer(signal, undefined)),
       );
 
+/**
+ * Whether a path under the confect directory is a TypeScript source the user
+ * edits, rather than generated output.
+ */
+const isSourceFile = (relativePath: string): boolean =>
+  !String.split(/[/\\]/)(relativePath).includes("_generated") &&
+  String.endsWith(".ts")(relativePath);
+
 const handleConfectChange = ({
   relativePath,
   eventTag,
@@ -870,11 +954,7 @@ const handleConfectChange = ({
   restart: Effect.Effect<unknown>;
   restartEntry: (entry: EntryPoint.Kind) => Effect.Effect<unknown>;
 }) => {
-  if (String.split(/[/\\]/)(relativePath).includes("_generated")) {
-    return Effect.void;
-  }
-
-  if (!String.endsWith(".ts")(relativePath)) {
+  if (!isSourceFile(relativePath)) {
     return Effect.void;
   }
 
@@ -898,8 +978,8 @@ const handleConfectChange = ({
   }
 
   // Any other `.ts` under `confect/` (helpers like `tables/notes.ts`).
-  // Updates to such files are handled by the esbuild watcher for whichever
-  // entry point imports them—its onEnd flips the right dirty flag.
+  // Updates to such files reach the build through `edited` and esbuild's
+  // watch; the onEnd of whichever context imports them flips the right flag.
   // Creates are our safety net: when a previously-missing import is added,
   // esbuild may not have its parent directory on a poll path, so we
   // re-run codegen on Create here.

@@ -17,6 +17,8 @@ const crypto = Digest.Digest.of({
   digest: () => Effect.succeed(new Uint8Array([1, 2])),
   digestHex: () => Effect.succeed("0102"),
 });
+const encode = (text: string) => new TextEncoder().encode(text);
+
 const result = (): esbuild.BuildResult => ({
   errors: [],
   warnings: [],
@@ -89,6 +91,48 @@ layer(NodeCrypto.layerDigest)("runtime services", (runtimeIt) => {
         );
         expect(actual).toBe(true);
         expect(contents).toEqual(new TextEncoder().encode("abc"));
+      }),
+  );
+
+  runtimeIt.effect(
+    "reports a read input as changed only when its contents differ or it is gone",
+    () =>
+      Effect.gen(function* () {
+        const digest = yield* Digest.Digest;
+        const files = HashMap.make(
+          ["same.ts", encode("same")],
+          ["edited.ts", encode("after")],
+          ["unread.ts", encode("unread")],
+        );
+        const fs = FileSystem.makeNoop({
+          readFile: (file) =>
+            Effect.fromOption(HashMap.get(files, file)).pipe(
+              Effect.mapError(() =>
+                PlatformError.systemError({
+                  _tag: "NotFound",
+                  module: "FileSystem",
+                  method: "readFile",
+                  pathOrDescriptor: file,
+                }),
+              ),
+            ),
+        });
+        const fingerprint = (text: string) =>
+          digest.digestHex(Digest.sha256, encode(text));
+        const same = yield* fingerprint("same");
+        const before = yield* fingerprint("before");
+        const removed = yield* fingerprint("removed");
+        const read = HashMap.make(
+          ["same.ts", same],
+          ["edited.ts", before],
+          ["removed.ts", removed],
+        );
+        const changed = yield* Effect.forEach(
+          ["same.ts", "edited.ts", "removed.ts", "unread.ts"],
+          (file) => WatchBuild.changedSince(read, file, fs, digest),
+          { concurrency: 1 },
+        );
+        expect(changed).toEqual([false, true, true, false]);
       }),
   );
 });
