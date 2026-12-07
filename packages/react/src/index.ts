@@ -32,26 +32,6 @@ import * as OptimisticLocalStore from "./OptimisticLocalStore";
 import * as PaginatedQueryResult from "./PaginatedQueryResult";
 import * as QueryResult from "./QueryResult";
 import * as StreamPagination from "./StreamPagination";
-import type {
-  PaginatedArgs as PaginatedQueryArgs,
-  PaginatedItem as PaginatedQueryItem,
-} from "@confect/core/Ref";
-
-export type {
-  /**
-   * Decoded argument type for a paginated query, excluding the `paginationOpts`
-   * supplied by the hook.
-   *
-   * @category Re-exports
-   */
-  PaginatedArgs as PaginatedQueryArgs,
-  /**
-   * Decoded item type for one element of a paginated query's `page`.
-   *
-   * @category Re-exports
-   */
-  PaginatedItem as PaginatedQueryItem,
-} from "@confect/core/Ref";
 
 const encodeJson = Schema.Unknown.pipe(
   Schema.fromJsonString,
@@ -228,6 +208,23 @@ export const useQuery = <Query extends Ref.AnyPublicQuery>(
       : QueryResult.succeed(Ref.decodeReturnsSync(ref, value));
   }, [ref, skipped, value]);
 };
+
+/**
+ * Decoded argument type for a paginated query, excluding the `paginationOpts`
+ * supplied by the hook.
+ *
+ * @category Utility types
+ */
+export type PaginatedQueryArgs<Query extends Ref.AnyPublicPaginatedQuery> =
+  Ref.PaginatedArgs<Query>;
+
+/**
+ * Decoded item type for one element of a paginated query's `page`.
+ *
+ * @category Utility types
+ */
+export type PaginatedQueryItem<Query extends Ref.AnyPublicPaginatedQuery> =
+  Ref.PaginatedItem<Query>;
 
 /**
  * Decoded user arguments for {@link usePaginatedQuery}, or `"skip"` to leave the
