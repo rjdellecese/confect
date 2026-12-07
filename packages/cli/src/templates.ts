@@ -244,7 +244,7 @@ export * as GroupImpl from "@confect/server/GroupImpl";`,
  *
  * @category constructors
  */
-export const GroupImpl = GroupImpl_.forDependencies<typeof rootDependencies>();`,
+export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();`,
       }),
     },
   );

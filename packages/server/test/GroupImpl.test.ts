@@ -43,10 +43,10 @@ const group = GroupImpl.make(spec).pipe(
   ),
 );
 
-describe("forDependencies", () => {
+describe("builder", () => {
   it("finalizes a group whose remaining services the root dependencies provide", () => {
     const RootGroupImpl =
-      GroupImpl.forDependencies<Layer.Layer<Greeter | Punctuation>>();
+      GroupImpl.builder<Layer.Layer<Greeter | Punctuation>>();
     expectTypeOf(RootGroupImpl.finalize(group)).toEqualTypeOf<
       Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
     >();
@@ -54,7 +54,7 @@ describe("forDependencies", () => {
   });
 
   it("finalizes a group whose dependency layer requires a root service", () => {
-    const RootGroupImpl = GroupImpl.forDependencies<Layer.Layer<Punctuation>>();
+    const RootGroupImpl = GroupImpl.builder<Layer.Layer<Punctuation>>();
     expectTypeOf(
       group.pipe(
         Layer.provide(Dependency.layer(GreeterLive)),
@@ -65,7 +65,7 @@ describe("forDependencies", () => {
 
   it("finalizes a group that provides a root service itself", () => {
     const RootGroupImpl =
-      GroupImpl.forDependencies<Layer.Layer<Greeter | Punctuation>>();
+      GroupImpl.builder<Layer.Layer<Greeter | Punctuation>>();
     expectTypeOf(
       group.pipe(
         Layer.provide(Dependency.layer(GreeterLive)),
@@ -76,14 +76,14 @@ describe("forDependencies", () => {
   });
 
   it("rejects a group that needs a service the root dependencies do not provide", () => {
-    const RootGroupImpl = GroupImpl.forDependencies<Layer.Layer<Clock>>();
+    const RootGroupImpl = GroupImpl.builder<Layer.Layer<Clock>>();
     expectTypeOf(group).not.toExtend<
       Parameters<typeof RootGroupImpl.finalize>[0]
     >();
   });
 
   it("rejects a group with an outstanding implementation", () => {
-    const RootGroupImpl = GroupImpl.forDependencies<Layer.Layer<Greeter>>();
+    const RootGroupImpl = GroupImpl.builder<Layer.Layer<Greeter>>();
     const unimplemented = GroupImpl.make(spec);
     expectTypeOf(unimplemented).not.toExtend<
       Parameters<typeof RootGroupImpl.finalize>[0]
@@ -92,15 +92,15 @@ describe("forDependencies", () => {
 
   it("rejects root dependencies that can fail or still require a service", () => {
     // @ts-expect-error Root dependencies must handle their own construction errors.
-    const failing = GroupImpl.forDependencies<Layer.Layer<Greeter, "failed">>();
+    const failing = GroupImpl.builder<Layer.Layer<Greeter, "failed">>();
     // @ts-expect-error Root dependencies must provide everything they require.
-    const requiring = GroupImpl.forDependencies<typeof GreeterLive>();
+    const requiring = GroupImpl.builder<typeof GreeterLive>();
     expect(failing.finalize).toBeTypeOf("function");
     expect(requiring.finalize).toBeTypeOf("function");
   });
 
   it("accepts no more than plain finalize when the root dependencies provide nothing", () => {
-    const RootGroupImpl = GroupImpl.forDependencies<Layer.Layer<never>>();
+    const RootGroupImpl = GroupImpl.builder<Layer.Layer<never>>();
     expectTypeOf(RootGroupImpl.finalize).toEqualTypeOf<
       typeof GroupImpl.finalize
     >();

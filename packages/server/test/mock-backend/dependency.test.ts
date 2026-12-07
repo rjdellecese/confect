@@ -381,8 +381,7 @@ describe("root dependencies", () => {
             () => Effect.sync(() => events.push("release")),
           ),
         );
-        const RootGroupImpl =
-          GroupImpl.forDependencies<typeof rootDependencies>();
+        const RootGroupImpl = GroupImpl.builder<typeof rootDependencies>();
         const group = GroupSpec.make()
           .addFunction(query)
           .addFunction(mutation)
@@ -439,7 +438,7 @@ describe("root dependencies", () => {
         Layer.provide(
           FunctionImpl.make(group, "action", ({ name }) => greet(name)),
         ),
-        GroupImpl.forDependencies<typeof rootDependencies>().finalize,
+        GroupImpl.builder<typeof rootDependencies>().finalize,
       );
       const c = yield* client(
         RegisteredNodeFunction.buildForGroup<typeof group>(
@@ -478,7 +477,7 @@ describe("root dependencies", () => {
             ),
           ),
         ),
-        GroupImpl.forDependencies<typeof rootDependencies>().finalize,
+        GroupImpl.builder<typeof rootDependencies>().finalize,
       );
       const c = yield* client(
         RegisteredFunctions.buildForGroup<typeof group>(
@@ -521,7 +520,7 @@ describe("root dependencies", () => {
             }),
           ),
         ),
-        GroupImpl.forDependencies<typeof rootDependencies>().finalize,
+        GroupImpl.builder<typeof rootDependencies>().finalize,
       );
       const c = yield* client(
         RegisteredFunctions.buildForGroup<typeof group>(
@@ -560,7 +559,7 @@ describe("root dependencies", () => {
             FunctionImpl.make(group, "query", ({ name }) => greet(name)),
           ),
           Layer.provide(Dependency.layer(groupDependencies)),
-          GroupImpl.forDependencies<typeof rootDependencies>().finalize,
+          GroupImpl.builder<typeof rootDependencies>().finalize,
         );
         const c = yield* client(
           RegisteredFunctions.buildForGroup<typeof group>(
@@ -589,7 +588,7 @@ describe("root dependencies", () => {
       const group = GroupSpec.make().addFunction(native);
       const groupLayer = GroupImpl.make(group).pipe(
         Layer.provide(FunctionImpl.make(group, "native", nativeHandler)),
-        GroupImpl.forDependencies<typeof rootDependencies>().finalize,
+        GroupImpl.builder<typeof rootDependencies>().finalize,
       );
       const registered = RegisteredFunctions.buildForGroup<typeof group>(
         tableNames,

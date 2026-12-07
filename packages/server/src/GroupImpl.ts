@@ -260,16 +260,17 @@ export interface Builder<RootServices> {
 }
 
 /**
- * Binds the services of the application's root dependencies, the default export
- * of `confect/dependencies.ts`, so that `finalize` accepts a group that still
- * needs them. Use `GroupImpl` from `confect/_generated/server` instead of
- * binding the builders directly.
+ * The `GroupImpl` builders for an application whose root dependencies, the
+ * default export of `confect/dependencies.ts`, are `RootDependencies`. Their
+ * `finalize` accepts a group that still needs the services of that layer. Use
+ * `GroupImpl` from `confect/_generated/server` instead of calling this
+ * directly.
  *
  * @internal
  */
-export const forDependencies = <
-  RootDependencies extends Layer.Layer<never>,
->(): Builder<Layer.Success<RootDependencies>> => ({
+export const builder = <RootDependencies extends Layer.Layer<never>>(): Builder<
+  Layer.Success<RootDependencies>
+> => ({
   make,
   finalize: (group) =>
     finalize(

@@ -150,7 +150,7 @@ import type schema from "./schema";
  *
  * @category constructors
  */
-export const GroupImpl = GroupImpl_.forDependencies<typeof rootDependencies>();
+export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();
 /**
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
