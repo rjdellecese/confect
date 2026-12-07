@@ -276,7 +276,7 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
       ]: MiddlewareSpec.MiddlewareImpl<
         MiddlewareSpec.Provides<MiddlewareSpec_>,
         MiddlewareSpec.Error<MiddlewareSpec_>,
-        unknown,
+        any,
         MiddlewareSpec.Options<MiddlewareSpec_>
       >;
     } & {
