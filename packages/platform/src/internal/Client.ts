@@ -6,6 +6,7 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
 import * as String from "effect/String";
 import * as HttpHeaders from "effect/http/Headers";
@@ -305,11 +306,20 @@ type SignatureFailure<Member> = Member extends (
   ? SignatureFailure<Returned>
   : Member extends Effect.Effect<unknown, infer E, unknown>
     ? E
-    : never;
+    : Member extends Stream.Stream<unknown, infer E, unknown>
+      ? E
+      : never;
+
+// A cursor stream sends the requests of the operation that lists one page, so
+// it is classified by that operation's entry.
+type ClassifiedAs<Operation> = Operation extends `stream${infer Listed}`
+  ? `list${Listed}`
+  : Operation;
 
 /**
  * `null` when every operation of `Service` names in its signature exactly the
- * codes in `clientCodes` and in its entry of `operationCodes`; otherwise the
+ * codes in `clientCodes` and in its entry of `operationCodes`, where a
+ * `stream*` operation has the entry of its `list*` operation; otherwise the
  * names of the operations that don't, which `null` does not satisfy.
  *
  * @internal
@@ -331,16 +341,21 @@ type MisnamedOperations<
     Record<string, ReadonlyArray<ErrorCode.ErrorCode>>
   >,
 > = {
-  [Operation in keyof OperationCodes & keyof Service]: [
-    ErrorCode.Named<SignatureFailure<Service[Operation]>>,
-  ] extends [ClientCode | OperationCodes[Operation][number]]
-    ? [ClientCode | OperationCodes[Operation][number]] extends [
-        ErrorCode.Named<SignatureFailure<Service[Operation]>>,
+  [
+    Operation in keyof Service
+  ]: ClassifiedAs<Operation> extends infer Classified extends
+    keyof OperationCodes
+    ? [ErrorCode.Named<SignatureFailure<Service[Operation]>>] extends [
+        ClientCode | OperationCodes[Classified][number],
       ]
-      ? never
+      ? [ClientCode | OperationCodes[Classified][number]] extends [
+          ErrorCode.Named<SignatureFailure<Service[Operation]>>,
+        ]
+        ? never
+        : Operation
       : Operation
     : Operation;
-}[keyof OperationCodes & keyof Service];
+}[keyof Service];
 
 /**
  * Creates the request function of a client whose operations are classified in
