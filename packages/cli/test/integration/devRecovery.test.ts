@@ -117,6 +117,36 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
     );
 
     it.effect(
+      "reports generated files up-to-date only after the build errors clear",
+      () =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          yield* project.write(
+            "confect/dependencies.ts",
+            Project.rootDependencies,
+          );
+          const watching = yield* InProcessDev.start(project);
+          yield* watching.waitFor(success);
+          watching.clear();
+          yield* project.write("confect/dependencies.ts", "export default ;");
+          yield* watching.waitFor('Unexpected ";"');
+          yield* project.write(
+            "confect/notes.impl.ts",
+            `${Project.impl}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
+          );
+          yield* watching.waitFor("IMPL:notes");
+          expect(watching.output()).not.toContain(success);
+          yield* project.write(
+            "confect/dependencies.ts",
+            `${Project.rootDependencies}\n// repaired\n`,
+          );
+          yield* watching.waitFor(success);
+          expect(pipe(watching.output(), Str.split(success))).toHaveLength(2);
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
+    );
+
+    it.effect(
       "reports an invalid optional module once and exits unsuccessfully without readiness",
       () =>
         Effect.gen(function* () {

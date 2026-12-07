@@ -423,7 +423,7 @@ it("ignores generated-file echoes but not similarly named source directories", (
   );
 });
 
-it("requires full work for the first snapshot, untracked output changes, and failed source edits", () => {
+it("requires full work for the first snapshot and untracked output changes, and affected work for failed source edits", () => {
   const previous = snapshot(HashMap.make(["source.ts", "before"]));
   expect(
     WatchBuild.diff(WatchBuild.State.Initial(), previous, "_generated/"),
@@ -447,7 +447,7 @@ it("requires full work for the first snapshot, untracked output changes, and fai
     }),
   );
   expect(WatchBuild.diff(previous, failed, "_generated/")).toEqual(
-    WatchBuild.Change.Full(),
+    WatchBuild.Change.Affected({ paths: HashSet.make("source.ts") }),
   );
   expect(WatchBuild.diff(failed, failed, "_generated/")).toEqual(
     WatchBuild.Change.Affected({ paths: HashSet.empty() }),
@@ -616,7 +616,7 @@ it("defers newly discovered dependencies until a successful graph can identify t
     failedBuild(HashMap.set(discoveredInputs, "library.ts", "edited")),
   );
   expect(WatchBuild.diff(discovered, edited, "_generated/")).toEqual(
-    WatchBuild.Change.Full(),
+    WatchBuild.Change.Affected({ paths: HashSet.make("library.ts") }),
   );
   expect(WatchBuild.fingerprints(initial)).toBe(initialInputs);
 });

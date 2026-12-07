@@ -15,7 +15,11 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Providers } from "./Providers.js";
 import { propsFields } from "./internal/Diff.js";
-import { runDeletionRequest, runLookupRequest } from "./internal/Lookup.js";
+import {
+  isNotFoundResponse,
+  runDeletionRequest,
+  runLookupRequest,
+} from "./internal/Lookup.js";
 import * as Platform from "./internal/Platform.js";
 
 type ConvexProject = ManagementApi.ProjectResponse;
@@ -361,7 +365,7 @@ export const ProjectProvider = () =>
           const candidateProject = yield* findProjectByName(
             teamId,
             projectName,
-          ).pipe(Effect.catchTag("NotFound", () => Effect.succeedNone));
+          ).pipe(Effect.catchIf(isNotFoundResponse, () => Effect.succeedNone));
           return Option.getOrUndefined(
             Option.map(candidateProject, (convexProject) =>
               Unowned(projectAttributesFromConvexProject(convexProject)),

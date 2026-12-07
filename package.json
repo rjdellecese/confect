@@ -70,6 +70,7 @@
     "test:alchemy:cloud": "pnpm --filter @confect/alchemy test:cloud",
     "test:alchemy:local-backend": "pnpm --filter @confect/alchemy test:local-backend",
     "test:js:local-backend": "pnpm --filter @confect/js test:local-backend",
+    "test:platform:cloud": "pnpm --filter @confect/platform test:cloud",
     "test:server:local-backend": "pnpm --filter @confect/server test:local-backend",
     "test:server:mock-backend": "pnpm --filter @confect/server test:mock-backend",
     "typecheck": "tsrs -b tsconfig.packages.json tsconfig.json packages/cli/bin/tsconfig.json tools/oxlint-rules/tsconfig.json && pnpm --filter confect-test-types typecheck",

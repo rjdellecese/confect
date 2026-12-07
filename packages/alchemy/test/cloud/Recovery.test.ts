@@ -176,7 +176,7 @@ test.provider(
       }).pipe(adopt());
       const mismatch = yield* renderStackFailure(stack.deploy(declared));
       expect(mismatch).toContain(
-        "BadRequest: A deployment with the reference 'notes' already exists",
+        "DeploymentReferenceAlreadyExists: A deployment with the reference 'notes' already exists",
       );
       yield* stack.deploy(Effect.void);
       expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
@@ -736,7 +736,7 @@ for (const discovery of ["planned", "late"] as const) {
             const refused = yield* renderStackFailure(deploy);
             expect(refused).toContain(
               discovery === "late"
-                ? "BadRequest: A deployment with the reference 'notes' already exists"
+                ? "DeploymentReferenceAlreadyExists: A deployment with the reference 'notes' already exists"
                 : "OwnedBySomeoneElse",
             );
           }

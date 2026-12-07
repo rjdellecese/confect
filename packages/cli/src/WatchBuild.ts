@@ -388,6 +388,9 @@ export const outputHash = (state: State): Option.Option<string> =>
     Failed: () => Option.none(),
   });
 
+const discovered = (state: State): HashSet.HashSet<string> =>
+  State.$is("Failed")(state) ? state.discovered : HashSet.empty();
+
 const unstable = (state: State): HashSet.HashSet<string> =>
   State.$match(state, {
     Initial: () => HashSet.empty(),
@@ -447,12 +450,7 @@ export const diff = (
         State.$is("Succeeded")(current) && !HashSet.isEmpty(unstable(previous))
       ) &&
       !Equal.equals(outputHash(previous), outputHash(current));
-  if (
-    State.$is("Initial")(previous) ||
-    (Array.some(sources, (file) => HashMap.has(previousFingerprints, file)) &&
-      State.$is("Failed")(current)) ||
-    untrackedOutput
-  ) {
+  if (State.$is("Initial")(previous) || untrackedOutput) {
     return Change.Full();
   }
 
@@ -464,18 +462,15 @@ export const diff = (
     onNone: () => HashMap.empty<string, HashSet.HashSet<string>>(),
     onSome: (snapshot) => snapshot.graph,
   });
-  const affectedSources =
-    recovered && State.$is("Failed")(previous)
-      ? Array.fromIterable(
-          HashSet.union(
-            HashSet.fromIterable(sources),
-            HashSet.filter(
-              previous.discovered,
-              (file) => !String.startsWith(generatedDirectoryPrefix)(file),
-            ),
-          ),
-        )
-      : sources;
+  const affectedSources = Array.fromIterable(
+    HashSet.union(
+      HashSet.fromIterable(sources),
+      HashSet.filter(
+        HashSet.union(discovered(previous), discovered(current)),
+        (file) => !String.startsWith(generatedDirectoryPrefix)(file),
+      ),
+    ),
+  );
   const paths = HashSet.union(
     WatchGraph.affected(graph, affectedSources),
     WatchGraph.affected(previousGraph, affectedSources),
