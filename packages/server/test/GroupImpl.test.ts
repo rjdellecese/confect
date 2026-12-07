@@ -77,23 +77,26 @@ describe("forDependencies", () => {
 
   it("rejects a group that needs a service the root dependencies do not provide", () => {
     const RootGroupImpl = GroupImpl.forDependencies<Layer.Layer<Clock>>();
-    // @ts-expect-error Neither a dependency layer nor the root dependencies provide Greeter.
-    const rejected = RootGroupImpl.finalize(group);
-    expect(Layer.isLayer(rejected)).toBe(true);
+    expectTypeOf(group).not.toExtend<
+      Parameters<typeof RootGroupImpl.finalize>[0]
+    >();
   });
 
   it("rejects a group with an outstanding implementation", () => {
     const RootGroupImpl = GroupImpl.forDependencies<Layer.Layer<Greeter>>();
-    // @ts-expect-error The group's function has no implementation.
-    const rejected = RootGroupImpl.finalize(GroupImpl.make(spec));
-    expect(Layer.isLayer(rejected)).toBe(true);
+    const unimplemented = GroupImpl.make(spec);
+    expectTypeOf(unimplemented).not.toExtend<
+      Parameters<typeof RootGroupImpl.finalize>[0]
+    >();
   });
 
   it("rejects root dependencies that can fail or still require a service", () => {
     // @ts-expect-error Root dependencies must handle their own construction errors.
-    GroupImpl.forDependencies<Layer.Layer<Greeter, "failed">>();
+    const failing = GroupImpl.forDependencies<Layer.Layer<Greeter, "failed">>();
     // @ts-expect-error Root dependencies must provide everything they require.
-    GroupImpl.forDependencies<typeof GreeterLive>();
+    const requiring = GroupImpl.forDependencies<typeof GreeterLive>();
+    expect(failing.finalize).toBeTypeOf("function");
+    expect(requiring.finalize).toBeTypeOf("function");
   });
 
   it("accepts no more than plain finalize when the root dependencies provide nothing", () => {
