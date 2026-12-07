@@ -32,6 +32,15 @@ export type DeclarationServices =
   | Stage;
 
 /**
+ * The services a binding gets from whatever hosts it: the resource that deploys
+ * the functions while Alchemy runs the constructors at deploy, and
+ * `Runtime.layer` inside a deployed function.
+ *
+ * @category Models
+ */
+export type HostServices = RuntimeContext | Self;
+
+/**
  * A layer of Alchemy bindings prepared for a Confect application.
  *
  * @category Models
@@ -65,7 +74,7 @@ export interface Bindings<in out Services, out E, out Requirements> {
   readonly declarations: Layer.Layer<
     Services,
     E,
-    Exclude<Requirements, RuntimeContext>
+    Exclude<Requirements, HostServices>
   >;
 }
 
@@ -156,7 +165,7 @@ const recordHostLogicalId = Layer.effectDiscard(
 export const make = <
   Services,
   E,
-  Requirements extends DeclarationServices | RuntimeContext,
+  Requirements extends DeclarationServices | HostServices,
 >(
   bindings: Layer.Layer<Services, E, Requirements>,
 ): Bindings<Services, E, Requirements> =>
@@ -169,6 +178,6 @@ export const make = <
     declarations: Layer.merge(bindings, recordHostLogicalId) as Layer.Layer<
       Services,
       E,
-      Exclude<Requirements, RuntimeContext>
+      Exclude<Requirements, HostServices>
     >,
   });

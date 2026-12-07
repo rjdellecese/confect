@@ -35,6 +35,7 @@ Confect is a library that integrates Effect with the Convex backend platform. It
 - `@confect/js` - Runtime-agnostic JavaScript client (depends on core)
 - `@confect/platform` - Effect clients for the Convex management and deployment APIs (no workspace deps)
 - `@confect/react` - Client-side React hooks (depends on core)
+- `@confect/alchemy` - Alchemy bindings for Confect functions (no workspace deps; the only package that may depend on Alchemy)
 - `@confect/cli` - CLI tooling for codegen and dev-mode watching (depends on core, server)
 - `@confect/test` - Testing utilities via convex-test (depends on core, server)
 
