@@ -1,4 +1,4 @@
-import * as Num from "effect/Number";
+import * as Number from "effect/Number";
 import * as Array from "effect/Array";
 import { identity } from "effect/Function";
 import * as Result from "effect/Result";
@@ -151,7 +151,7 @@ describe("server operation tracing", () => {
               }),
             );
           }),
-        ).pipe(QueryStream.map(Num.increment));
+        ).pipe(QueryStream.map(Number.increment));
         const unique = QueryStream.unique(source);
         const paginate = QueryStream.paginate(source, {
           numItems: 2,
@@ -404,7 +404,7 @@ describe("server operation tracing", () => {
       const recorder = yield* makeRecorder;
       const { writer, replace } = makeNativeWriter();
       const error = yield* writer
-        .patch(noteId, { value: Number.NaN })
+        .patch(noteId, { value: globalThis.Number.NaN })
         .pipe(Effect.flip, Effect.withTracer(recorder.tracer));
 
       assert.instanceOf(error, Document.DocumentEncodeError);

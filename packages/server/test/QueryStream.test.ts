@@ -1,4 +1,4 @@
-import * as Num from "effect/Number";
+import * as Number from "effect/Number";
 import * as RuntimeMarker from "./RuntimeMarker";
 import * as Array from "effect/Array";
 import type * as QueryStreamKeyLabels from "@confect/server/QueryStreamKeyLabels";
@@ -669,7 +669,7 @@ describe("QueryStream.narrow", () => {
           return QueryStream.empty<number>()(layout, order);
         });
       const transformed = source().pipe(
-        QueryStream.map(Num.increment),
+        QueryStream.map(Number.increment),
         QueryStream.filter((value) => value > 0),
         QueryStream.mapEffect(Effect.succeed),
         QueryStream.filterEffect(() => Effect.succeed(true)),
@@ -792,9 +792,9 @@ describe("QueryStream.ReadBudgetExceededError", () => {
       for (const value of [
         -1,
         0.5,
-        Number.NaN,
-        Number.POSITIVE_INFINITY,
-        Number.NEGATIVE_INFINITY,
+        globalThis.Number.NaN,
+        globalThis.Number.POSITIVE_INFINITY,
+        globalThis.Number.NEGATIVE_INFINITY,
       ]) {
         expect(
           Option.isNone(
