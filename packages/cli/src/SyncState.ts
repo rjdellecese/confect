@@ -46,6 +46,7 @@ export const add = (
     entries,
     {
       needsFull: forceFull || Work.$is("Full")(pending.work),
+      needsReconcile: Work.$is("Reconcile")(pending.work),
       paths: Work.$match(pending.work, {
         None: () => HashSet.empty<ImplModulePath>(),
         Reconcile: () => HashSet.empty<ImplModulePath>(),
@@ -87,6 +88,10 @@ export const add = (
             declaration,
           ),
         })),
+        Match.tag("RootDependencies", () => ({
+          ...state,
+          needsReconcile: true,
+        })),
         Match.tag("Config", () => ({
           ...state,
           needsFull: true,
@@ -106,7 +111,7 @@ export const add = (
         ? Work.Declarations({ entries: declarations, paths: impls })
         : Array.isReadonlyArrayNonEmpty(impls)
           ? Work.Impls({ paths: impls })
-          : Work.$is("Reconcile")(pending.work)
+          : next.needsReconcile
             ? Work.Reconcile()
             : Work.None(),
     optional: next.optional,

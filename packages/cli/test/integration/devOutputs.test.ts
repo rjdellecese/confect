@@ -1,5 +1,7 @@
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
+import * as Array from "effect/Array";
+import * as Rec from "effect/Record";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -176,6 +178,93 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor(success);
           const after = yield* fs.exists(generated);
           expect(after).toBe(false);
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
+    );
+
+    it.effect(
+      "regenerates the server builders and every registry when root dependencies appear and disappear",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const project = yield* Project.make;
+          yield* project.write("confect/other.spec.ts", Project.spec);
+          yield* project.write(
+            "confect/other.impl.ts",
+            Project.implFor("other"),
+          );
+          const watching = yield* InProcessDev.start(project);
+          yield* watching.waitFor(success);
+          const withoutRootDependencies = yield* project.generatedFiles;
+          const server = path.join("confect/_generated", "server.ts");
+          const registries = [
+            path.join("confect/_generated", "registeredFunctions", "notes.ts"),
+            path.join("confect/_generated", "registeredFunctions", "other.ts"),
+          ];
+          const bound = [server, ...registries];
+          for (const file of bound) {
+            expect(withoutRootDependencies[file]).not.toContain(
+              "rootDependencies",
+            );
+          }
+
+          yield* project.write(
+            "confect/dependencies.ts",
+            Project.rootDependencies,
+          );
+          yield* watching.waitFor(success);
+          const withRootDependencies = yield* project.generatedFiles;
+          const changed = Array.filter(
+            Rec.keys(withRootDependencies),
+            (file) =>
+              withRootDependencies[file] !== withoutRootDependencies[file],
+          );
+          expect(Array.sort(changed, Str.Order)).toEqual(
+            Array.sort(bound, Str.Order),
+          );
+          expect(withRootDependencies[server]).toContain(
+            'import type rootDependencies from "../dependencies";',
+          );
+          for (const registry of registries) {
+            expect(withRootDependencies[registry]).toContain(
+              'import rootDependencies from "../../dependencies";',
+            );
+            expect(withRootDependencies[registry]).toContain(
+              "groupLayer, rootDependencies);",
+            );
+          }
+          const convexFile = yield* fs.exists(
+            path.join(project.root, "convex/dependencies.ts"),
+          );
+          expect(convexFile).toBe(false);
+
+          const timestamp = DateTime.toDateUtc(DateTime.makeUnsafe(1000));
+          yield* Effect.forEach(
+            bound,
+            (file) =>
+              fs.utimes(path.join(project.root, file), timestamp, timestamp),
+            { concurrency: 1 },
+          );
+          yield* project.write(
+            "confect/dependencies.ts",
+            pipe(Project.rootDependencies, Str.replace('"hello"', '"goodbye"')),
+          );
+          yield* watching.waitFor(success);
+          for (const file of bound) {
+            const modified = (yield* fs.stat(path.join(project.root, file)))
+              .mtime;
+            expect(Option.getOrThrow(modified).getTime()).toBe(1000);
+          }
+          const afterEdit = yield* project.generatedFiles;
+          expect(afterEdit).toEqual(withRootDependencies);
+
+          yield* Project.remove(
+            path.join(project.root, "confect/dependencies.ts"),
+          );
+          yield* watching.waitFor(success);
+          const restored = yield* project.generatedFiles;
+          expect(restored).toEqual(withoutRootDependencies);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
