@@ -423,14 +423,14 @@ const sharedLayer = <Spec extends MiddlewareSpec.AnyMiddlewareSpec, R>(
   );
 
 /**
- * Binds the application's database type without loading its tables. Use
- * `MiddlewareImpl.make`, `MiddlewareImpl.makeByFunctionType`, or
- * `MiddlewareImpl.provides` from `confect/_generated/server` instead of binding
- * the builder directly.
+ * The `MiddlewareImpl` builders typed to the application's database, without
+ * loading its tables. Use `MiddlewareImpl.make`,
+ * `MiddlewareImpl.makeByFunctionType`, or `MiddlewareImpl.provides` from
+ * `confect/_generated/server` instead of calling this directly.
  *
  * @internal
  */
-export const forSchema = <
+export const builder = <
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
 >(): Builders<DatabaseSchema_> => ({
   make: sharedLayer,
@@ -472,4 +472,4 @@ export const {
    * @category Layers
    */
   provides,
-} = forSchema<DatabaseSchema.AnyWithProps>();
+} = builder<DatabaseSchema.AnyWithProps>();
