@@ -64,8 +64,8 @@ export type EligibleRequirements<Requirements, IneligibleServices> = [
   : never;
 
 /**
- * Registers a layer whose services are provided to every Confect function and
- * middleware in a group.
+ * Registers a layer whose services are provided to every handler and middleware
+ * implementation in a group.
  *
  * **When to use**
  *
@@ -76,19 +76,20 @@ export type EligibleRequirements<Requirements, IneligibleServices> = [
  *
  * **Details**
  *
- * Confect builds the layer when one of the group's functions is invoked and
- * closes its scope when that invocation ends, so finalizers run on every call.
+ * A layer provided to a group directly is built with the group, once, when
+ * Convex loads the module and before any function is invoked. Registering the
+ * layer instead lets Confect build it when one of the group's functions is
+ * invoked and close its scope when that invocation ends, so finalizers run on
+ * every call and nothing is kept between invocations.
+ *
  * A dependency layer registered later with `Layer.provide` satisfies the
  * requirements of those registered before it, as it would for ordinary layers.
  * Handle construction failures before registering, for example with
  * `Layer.orDie`.
  *
- * **Gotchas**
- *
- * - A layer's constructor cannot use the services of a single invocation, such as
- *   `DatabaseReader` or `Auth`. A method of the service it builds can.
- * - Nothing is kept between invocations. Do not use a dependency layer to cache a
- *   value or to start work that outlives the call.
+ * A middleware implementation is provided to each group that uses it, so the
+ * same middleware can get a different implementation of a service in different
+ * groups.
  *
  * **Example** (Providing an email client to a group's handlers)
  *
