@@ -268,7 +268,7 @@ export interface Builder<RootServices> {
  * @internal
  */
 export const forDependencies = <
-  RootDependencies extends Layer.Layer<any, never, never>,
+  RootDependencies extends Layer.Layer<never>,
 >(): Builder<Layer.Success<RootDependencies>> => ({
   make,
   finalize: (group) =>
