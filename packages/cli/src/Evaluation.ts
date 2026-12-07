@@ -62,15 +62,18 @@ export class EvaluationError extends Schema.TaggedError<EvaluationError>()(
  * @internal
  */
 export const renderCause = (cause: Cause.Cause<unknown>): string =>
-  Option.match(Cause.findErrorOption(cause), {
-    onNone: () => Cause.pretty(cause),
-    onSome: (error) =>
-      CodegenError.isCodegenError(error)
-        ? CodegenError.renderCodegenError(error)
-        : EvaluationError.is(error)
-          ? error.diagnostic
-          : Cause.pretty(cause),
-  });
+  cause.pipe(
+    Cause.findErrorOption,
+    Option.match({
+      onNone: () => Cause.pretty(cause),
+      onSome: (error) =>
+        CodegenError.isCodegenError(error)
+          ? CodegenError.renderCodegenError(error)
+          : EvaluationError.is(error)
+            ? error.diagnostic
+            : Cause.pretty(cause),
+    }),
+  );
 
 /**
  * Convert every failure or defect of a module evaluation into an

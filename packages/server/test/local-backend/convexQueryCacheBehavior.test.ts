@@ -57,8 +57,9 @@ layer(LocalBackend.layer, {
           { concurrency: 1 },
         );
         const before = yield* cacheProbes;
-        yield* Effect.sleep(
-          Duration.sum(LocalBackend.maxCacheAge, Duration.seconds(1)),
+        yield* LocalBackend.maxCacheAge.pipe(
+          Duration.sum(Duration.seconds(1)),
+          Effect.sleep,
         );
         const after = yield* cacheProbes;
         const afterSnapshots = yield* snapshots;

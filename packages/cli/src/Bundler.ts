@@ -195,12 +195,10 @@ const captureBuildResultPlugin = (
   name: "confect:capture-build-result",
   setup(build) {
     build.onEnd((result) => {
-      Effect.runSync(
-        Ref.set(ref, {
-          metafile: result.metafile,
-          warnings: result.warnings,
-        }),
-      );
+      Ref.set(ref, {
+        metafile: result.metafile,
+        warnings: result.warnings,
+      }).pipe(Effect.runSync);
     });
   },
 });
@@ -242,18 +240,17 @@ const batchResolutionPlugin = (
 ): esbuild.Plugin => {
   const external = (args: esbuild.OnResolveArgs, resolved: string) => {
     const importer = path.resolve(args.importer);
-    Effect.runSync(
+    externalImports.pipe(
       Ref.update(
-        externalImports,
         HashMap.modifyAt(importer, (imports) =>
-          Option.some(
-            Array.append(
-              Option.getOrElse(imports, () => []),
-              { path: resolved, original: args.path },
-            ),
+          imports.pipe(
+            Option.getOrElse(() => []),
+            Array.append({ path: resolved, original: args.path }),
+            Option.some,
           ),
         ),
       ),
+      Effect.runSync,
     );
     return { path: resolved, external: true };
   };
@@ -332,7 +329,11 @@ const batchResolutionPlugin = (
 
 const configPath = (
   selected: Option.Option<TypeScriptConfig.TypeScriptConfig>,
-) => Option.getOrUndefined(Option.map(selected, (value) => value.path));
+) =>
+  selected.pipe(
+    Option.map((value) => value.path),
+    Option.getOrUndefined,
+  );
 
 interface NodeOptionsScan {
   readonly args: ReadonlyArray<string>;
@@ -508,9 +509,9 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
   );
   const inputs = Record.fromEntries(
     Array.map(Record.toEntries(result.metafile.inputs), ([input, metadata]) => {
-      const originals = Option.getOrElse(
-        HashMap.get(capturedExternalImports, path.resolve(cwd, input)),
-        () => [],
+      const originals = capturedExternalImports.pipe(
+        HashMap.get(path.resolve(cwd, input)),
+        Option.getOrElse(() => []),
       );
       return [
         input,
@@ -753,9 +754,9 @@ const bundleWith = Effect.fnUntraced(function* (
   ) {
     const compilations = yield* batch.value.compilation;
     const found = Array.findFirst(compilations, (compilation) =>
-      Option.map(
-        HashMap.get(compilation.entries, path.resolve(entryPoint)),
-        (entry) => [compilation, entry] as const,
+      compilation.entries.pipe(
+        HashMap.get(path.resolve(entryPoint)),
+        Option.map((entry) => [compilation, entry] as const),
       ),
     );
     if (Option.isSome(found)) {
@@ -832,8 +833,11 @@ const buildEntry = Effect.fnUntraced(function* (
     catch: (cause) => BundlerError.make({ cause }),
   }).pipe(
     Effect.ensuring(
-      Effect.andThen(Ref.get(buildResultRef), (captured) =>
-        logCoalescedBuildWarnings(captured.warnings),
+      buildResultRef.pipe(
+        Ref.get,
+        Effect.andThen((captured) =>
+          logCoalescedBuildWarnings(captured.warnings),
+        ),
       ),
     ),
   );

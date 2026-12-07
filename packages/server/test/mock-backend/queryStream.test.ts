@@ -1939,12 +1939,12 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
               },
             );
             expect(rest.page).toEqual(["c"]);
-            const previous = yield* QueryStream.paginate(
-              QueryStream.reverse(source),
-              {
+            const previous = yield* source.pipe(
+              QueryStream.reverse,
+              QueryStream.paginate({
                 cursor: page.continueCursor,
                 numItems: 10,
-              },
+              }),
             );
             expect(Array.map(previous.page, (note) => note.text)).toEqual([
               "a",

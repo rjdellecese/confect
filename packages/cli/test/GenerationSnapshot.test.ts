@@ -65,11 +65,9 @@ const getLeaf = (
   snapshot: GenerationSnapshot.GenerationSnapshot,
   path: string,
 ) =>
-  Option.getOrThrow(
-    HashMap.get(
-      snapshot.leaves,
-      SpecModulePath.make(pipe(path, Str.replaceAll("\\", "/"))),
-    ),
+  snapshot.leaves.pipe(
+    HashMap.get(SpecModulePath.make(pipe(path, Str.replaceAll("\\", "/")))),
+    Option.getOrThrow,
   );
 
 const fromLoadedLeaves = (leaves: ReadonlyArray<LeafModule.LoadedLeafModule>) =>

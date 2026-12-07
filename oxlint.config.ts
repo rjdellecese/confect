@@ -194,6 +194,7 @@ export default {
     "effecttsgo/overridden-schema-constructor": "error",
     "effecttsgo/prefer-barrel-import": "error",
     "effecttsgo/prefer-effect-array": "error",
+    "effecttsgo/prefer-effect-number": "error",
     "effecttsgo/prefer-effect-record": "error",
     "effecttsgo/prefer-effect-string": "error",
     "effecttsgo/prefer-namespace-import": "error",

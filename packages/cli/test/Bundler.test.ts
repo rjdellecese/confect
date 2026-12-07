@@ -1,3 +1,4 @@
+import * as Num from "effect/Number";
 import * as Predicate from "effect/Predicate";
 import * as Option from "effect/Option";
 import { pipe } from "effect/Function";
@@ -764,7 +765,7 @@ layer(BundlerLayer)("withBatch", (it) => {
         assert(typeof first.module.count === "number");
         assert(typeof second.module.count === "number");
         expect(
-          [first.module.count, second.module.count].sort((a, b) => a - b),
+          [first.module.count, second.module.count].sort(Num.Order),
         ).toEqual([1, 2]);
         expect(Rec.keys(first.metafile.inputs).sort()).toEqual(
           [

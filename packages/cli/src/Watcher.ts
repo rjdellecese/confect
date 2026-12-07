@@ -189,19 +189,21 @@ export const make = Effect.fnUntraced(function* () {
     ),
     diagnostics: Ref.get(state.observation).pipe(
       Effect.map((observations) =>
-        Array.reduce(
-          HashMap.values(observations),
-          {
-            errors: [] as ReadonlyArray<esbuild.Message>,
-            warnings: [] as ReadonlyArray<esbuild.Message>,
-          },
-          (combined, observation) => {
-            const diagnostic = WatchBuild.diagnostics(observation);
-            return {
-              errors: [...combined.errors, ...diagnostic.errors],
-              warnings: [...combined.warnings, ...diagnostic.warnings],
-            };
-          },
+        observations.pipe(
+          HashMap.values,
+          Array.reduce(
+            {
+              errors: [] as ReadonlyArray<esbuild.Message>,
+              warnings: [] as ReadonlyArray<esbuild.Message>,
+            },
+            (combined, observation) => {
+              const diagnostic = WatchBuild.diagnostics(observation);
+              return {
+                errors: [...combined.errors, ...diagnostic.errors],
+                warnings: [...combined.warnings, ...diagnostic.warnings],
+              };
+            },
+          ),
         ),
       ),
     ),
@@ -328,9 +330,9 @@ const esbuildOptions = (
               Effect.gen(function* () {
                 const { generation } = yield* Ref.get(progressRef);
                 const observations = yield* Ref.get(stateRef);
-                const previous = Option.getOrElse(
-                  HashMap.get(observations, groupKey),
-                  WatchBuild.State.Initial,
+                const previous = observations.pipe(
+                  HashMap.get(groupKey),
+                  Option.getOrElse(WatchBuild.State.Initial),
                 );
                 const captured = yield* Ref.get(captureRef);
                 const capture = yield* WatchBuild.confirmCapture(
@@ -467,16 +469,16 @@ const entryPointsWatcher = Effect.fnUntraced(function* (
     const configured = yield* Effect.forEach(
       entries,
       (entry) =>
-        Effect.map(
-          Cache.get(configs, path.dirname(entry.absolutePath)),
-          (config) => ({
+        configs.pipe(
+          Cache.get(path.dirname(entry.absolutePath)),
+          Effect.map((config) => ({
             entry,
             config,
             key: Option.match(config, {
               onNone: () => "",
               onSome: (selected) => selected.path,
             }),
-          }),
+          })),
         ),
       { concurrency: 1 },
     ).pipe(
@@ -676,10 +678,11 @@ const refreshGroup = Effect.fnUntraced(function* ({
     const built = yield* Effect.tryPromise({
       try: () => {
         const promise = context.rebuild();
-        runSync(
-          Ref.update(progress, (currentProgress) =>
+        progress.pipe(
+          Ref.update((currentProgress) =>
             WatchBuild.request(currentProgress, identifyRequest(promise)),
           ),
+          runSync,
         );
         return promise;
       },

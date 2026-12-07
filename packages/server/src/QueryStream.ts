@@ -913,10 +913,9 @@ const makeLeaf = <
     ),
   );
 
-  const budgetedDocuments = Stream.unwrap(
-    Effect.map(QueryStreamReadBudget.QueryStreamReadBudget, (readBudget) =>
-      readBudget.accountFor(encodedDocuments),
-    ),
+  const budgetedDocuments = QueryStreamReadBudget.QueryStreamReadBudget.pipe(
+    Effect.map((readBudget) => readBudget.accountFor(encodedDocuments)),
+    Stream.unwrap,
   );
 
   const annotated = budgetedDocuments.pipe(
@@ -938,16 +937,11 @@ const makeLeaf = <
   const toFullKeySpace = (
     bound: QueryStreamKeyBounds.ParsedBound,
   ): QueryStreamKeyBounds.KeyBound => ({
-    keyValues: QueryStreamIndexPrefix.keyValues(
-      Result.getOrThrowWith(
-        QueryStreamIndexPrefix.fromStreamKey(
-          fullFieldPaths,
-          equalityKeyValues,
-          bound.key,
-        ),
-        identity,
-      ),
-    ),
+    keyValues: QueryStreamIndexPrefix.fromStreamKey(
+      fullFieldPaths,
+      equalityKeyValues,
+      bound.key,
+    ).pipe(Result.getOrThrowWith(identity), QueryStreamIndexPrefix.keyValues),
     inclusive: bound.inclusive,
   });
 
@@ -1101,25 +1095,30 @@ const mergeStep =
           ),
       );
 
-      return Option.getOrUndefined(
-        Option.map(earliest, ({ index, element }) =>
+      return earliest.pipe(
+        Option.map(({ index, element }) =>
           Tuple.make(
             element,
             Array.map(filled, (source, sourceIndex) =>
               sourceIndex === index && source._tag === "Buffered"
-                ? Option.match(Chunk.head(source.tail), {
-                    onNone: () => MergeSource.NeedsPull({ pull: source.pull }),
-                    onSome: (head) =>
-                      MergeSource.Buffered({
-                        pull: source.pull,
-                        head,
-                        tail: Chunk.drop(source.tail, 1),
-                      }),
-                  })
+                ? source.tail.pipe(
+                    Chunk.head,
+                    Option.match({
+                      onNone: () =>
+                        MergeSource.NeedsPull({ pull: source.pull }),
+                      onSome: (head) =>
+                        MergeSource.Buffered({
+                          pull: source.pull,
+                          head,
+                          tail: Chunk.drop(source.tail, 1),
+                        }),
+                    }),
+                  )
                 : source,
             ),
           ),
         ),
+        Option.getOrUndefined,
       );
     });
 
@@ -1208,17 +1207,16 @@ const mergeUnchecked = <
     Element<Doc>,
     E,
     R | QueryStreamReadBudget.QueryStreamReadBudget
-  > = Stream.unwrap(
-    Effect.map(
-      Effect.forEach(streams, (stream) => Stream.toPull(stream.annotated), {
-        concurrency: 1,
-      }),
-      (pulls) =>
-        Stream.unfold(
-          Array.map(pulls, (pull) => MergeSource.NeedsPull({ pull })),
-          mergeStep<Doc, E>(QueryStreamKeyValues.Order(head.orderDirection)),
-        ),
+  > = Effect.forEach(streams, (stream) => Stream.toPull(stream.annotated), {
+    concurrency: 1,
+  }).pipe(
+    Effect.map((pulls) =>
+      Stream.unfold(
+        Array.map(pulls, (pull) => MergeSource.NeedsPull({ pull })),
+        mergeStep<Doc, E>(QueryStreamKeyValues.Order(head.orderDirection)),
+      ),
     ),
+    Stream.unwrap,
   );
 
   return new QueryStream(
@@ -1723,8 +1721,8 @@ const combineLowerRefinements = (
   existing: Option.Option<InnerRefinement>,
   incoming: Option.Option<InnerRefinement>,
 ): Option.Option<InnerRefinement> =>
-  Option.orElse(
-    Option.zipWith(existing, incoming, (left, right) => {
+  existing.pipe(
+    Option.zipWith(incoming, (left, right) => {
       const ordering = QueryStreamKeyValues.Order("asc")(
         left.outerKeyValues,
         right.outerKeyValues,
@@ -1744,15 +1742,15 @@ const combineLowerRefinements = (
               ),
             };
     }),
-    () => Option.orElse(existing, () => incoming),
+    Option.orElse(() => Option.orElse(existing, () => incoming)),
   );
 
 const combineUpperRefinements = (
   existing: Option.Option<InnerRefinement>,
   incoming: Option.Option<InnerRefinement>,
 ): Option.Option<InnerRefinement> =>
-  Option.orElse(
-    Option.zipWith(existing, incoming, (left, right) => {
+  existing.pipe(
+    Option.zipWith(incoming, (left, right) => {
       const ordering = QueryStreamKeyValues.Order("asc")(
         left.outerKeyValues,
         right.outerKeyValues,
@@ -1772,7 +1770,7 @@ const combineUpperRefinements = (
               ),
             };
     }),
-    () => Option.orElse(existing, () => incoming),
+    Option.orElse(() => Option.orElse(existing, () => incoming)),
   );
 
 const makeFlatMap = <
@@ -1836,27 +1834,25 @@ const makeFlatMap = <
   ): QueryStreamKeyBounds.ParsedBounds =>
     Result.getOrThrowWith(
       QueryStreamKeyBounds.fromParsed(innerKeyLayout, {
-        lower: Option.map(
+        lower: refinements.lower.pipe(
           Option.filter(
-            refinements.lower,
             (refinement) =>
               QueryStreamKeyValues.Order("asc")(
                 outerKeyValues,
                 refinement.outerKeyValues,
               ) === 0,
           ),
-          (refinement) => refinement.innerParsedBound,
+          Option.map((refinement) => refinement.innerParsedBound),
         ),
-        upper: Option.map(
+        upper: refinements.upper.pipe(
           Option.filter(
-            refinements.upper,
             (refinement) =>
               QueryStreamKeyValues.Order("asc")(
                 outerKeyValues,
                 refinement.outerKeyValues,
               ) === 0,
           ),
-          (refinement) => refinement.innerParsedBound,
+          Option.map((refinement) => refinement.innerParsedBound),
         ),
       }),
       identity,
@@ -2220,8 +2216,8 @@ const makeDistinct = <
   const { aboveLower, belowUpper } = keyPredicates(parsedBounds);
   const isAdmitted = (keyValues: QueryStreamKeyValues.QueryStreamKeyValues) =>
     aboveLower(keyValues) && belowUpper(keyValues);
-  const annotated = Stream.unwrap(
-    Effect.map(QueryStreamReadBudget.QueryStreamReadBudget, (readBudget) =>
+  const annotated = QueryStreamReadBudget.QueryStreamReadBudget.pipe(
+    Effect.map((readBudget) =>
       Stream.paginate(
         narrowByKeyBounds(
           orderDirection === self.orderDirection ? self : reverse(self),
@@ -2328,6 +2324,7 @@ const makeDistinct = <
           }),
       ),
     ),
+    Stream.unwrap,
   );
 
   return new QueryStream(

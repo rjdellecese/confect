@@ -78,12 +78,10 @@ const logForGroups = (
   Effect.forEach(
     groupPaths,
     (gp) =>
-      Effect.forEach(
-        Array.fromIterable(
-          HashSet.filter(fnPaths, (fp) => Equal.equals(fp.groupPath, gp)),
-        ),
-        logFn,
-        { concurrency: 1 },
+      fnPaths.pipe(
+        HashSet.filter((fp) => Equal.equals(fp.groupPath, gp)),
+        Array.fromIterable,
+        Effect.forEach(logFn, { concurrency: 1 }),
       ),
     { concurrency: 1 },
   );
@@ -121,23 +119,15 @@ const logFunctionPathDiff = Effect.fnUntraced(function* (
   yield* Effect.forEach(
     groupsChanged,
     Effect.fnUntraced(function* (gp: GroupPath.GroupPath) {
-      yield* Effect.forEach(
-        Array.fromIterable(
-          HashSet.filter(functionsAdded, (fp) =>
-            Equal.equals(fp.groupPath, gp),
-          ),
-        ),
-        logFunctionAdded,
-        { concurrency: 1 },
+      yield* functionsAdded.pipe(
+        HashSet.filter((fp) => Equal.equals(fp.groupPath, gp)),
+        Array.fromIterable,
+        Effect.forEach(logFunctionAdded, { concurrency: 1 }),
       );
-      yield* Effect.forEach(
-        Array.fromIterable(
-          HashSet.filter(functionsRemoved, (fp) =>
-            Equal.equals(fp.groupPath, gp),
-          ),
-        ),
-        logFunctionRemoved,
-        { concurrency: 1 },
+      yield* functionsRemoved.pipe(
+        HashSet.filter((fp) => Equal.equals(fp.groupPath, gp)),
+        Array.fromIterable,
+        Effect.forEach(logFunctionRemoved, { concurrency: 1 }),
       );
     }),
     { concurrency: 1 },

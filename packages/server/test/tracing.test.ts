@@ -1,3 +1,4 @@
+import * as Num from "effect/Number";
 import * as Array from "effect/Array";
 import { identity } from "effect/Function";
 import * as Result from "effect/Result";
@@ -150,7 +151,7 @@ describe("server operation tracing", () => {
               }),
             );
           }),
-        ).pipe(QueryStream.map((value) => value + 1));
+        ).pipe(QueryStream.map(Num.increment));
         const unique = QueryStream.unique(source);
         const paginate = QueryStream.paginate(source, {
           numItems: 2,
