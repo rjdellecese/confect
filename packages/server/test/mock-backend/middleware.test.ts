@@ -364,7 +364,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
               ),
             ),
             Layer.provide(
-              MiddlewareImpl.make(GroupPolicy, (effect, context) =>
+              MiddlewareImpl.make(GroupPolicy, (handler, context) =>
                 Effect.gen(function* () {
                   expect(context).toEqual({
                     options: { label: context.options.label },
@@ -376,7 +376,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
                     },
                   });
                   events.push(context.options.label);
-                  const result = yield* effect;
+                  const result = yield* handler;
                   events.push(`${context.options.label}:after`);
                   return result;
                 }),
@@ -384,7 +384,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
             ),
             Layer.provide(
               MiddlewareImpl.makeByFunctionType(FunctionPolicy, {
-                query: (effect, { options, invocation }) =>
+                query: (handler, { options, invocation }) =>
                   Effect.gen(function* () {
                     expect(options.tolerateMissing).toBe(true);
                     expect(invocation).toEqual({
@@ -394,14 +394,14 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
                       args: { id: "decoded" },
                     });
                     events.push("function");
-                    return yield* effect;
+                    return yield* handler;
                   }),
-                mutation: (effect) => effect,
-                action: (effect) => effect,
+                mutation: (handler) => handler,
+                action: (handler) => handler,
               }),
             ),
             Layer.provide(
-              MiddlewareImpl.make(Observe, (effect, context) => {
+              MiddlewareImpl.make(Observe, (handler, context) => {
                 expect(Record.has<string, unknown>(context, "options")).toBe(
                   false,
                 );
@@ -413,12 +413,12 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
                     args: { id: "decoded" },
                   },
                 });
-                return effect;
+                return handler;
               }),
             ),
             Layer.provide(
               MiddlewareImpl.makeByFunctionType(UndefinedPolicy, {
-                query: (effect, context) => {
+                query: (handler, context) => {
                   expect(Record.has(context, "options")).toBe(true);
                   expect(context).toStrictEqual({
                     options: undefined,
@@ -429,10 +429,10 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
                       args: { id: "decoded" },
                     },
                   });
-                  return effect;
+                  return handler;
                 },
-                mutation: (effect) => effect,
-                action: (effect) => effect,
+                mutation: (handler) => handler,
+                action: (handler) => handler,
               }),
             ),
             GroupImpl.finalize,
@@ -499,8 +499,8 @@ it.layer(TestConfect.layer, { buildPerTest: true })("middleware", (test) => {
               FunctionImpl.make(group, "get", () => Effect.service(Value)),
             ),
             Layer.provide(
-              MiddlewareImpl.make(ProvideValue, (effect, { options }) =>
-                Effect.provideService(effect, Value, options.value),
+              MiddlewareImpl.make(ProvideValue, (handler, { options }) =>
+                Effect.provideService(handler, Value, options.value),
               ),
             ),
             GroupImpl.finalize,
