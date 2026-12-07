@@ -389,8 +389,8 @@ describe("implementation service bounds", () => {
       ),
     );
     boundMiddleware.makeByFunctionType(Everywhere, {
+      // @ts-expect-error A query implementation cannot require mutation controls.
       query: (effect) =>
-        // @ts-expect-error A query implementation cannot require mutation controls.
         Effect.flatMap(
           MutationTransactionContext.MutationTransactionContext,
           () => effect,
@@ -400,8 +400,8 @@ describe("implementation service bounds", () => {
           MutationTransactionContext.MutationTransactionContext,
           () => effect,
         ),
+      // @ts-expect-error An action implementation cannot require query controls.
       action: (effect) =>
-        // @ts-expect-error An action implementation cannot require query controls.
         Effect.flatMap(
           QueryTransactionContext.QueryTransactionContext,
           () => effect,

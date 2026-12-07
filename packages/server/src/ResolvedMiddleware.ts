@@ -1,22 +1,29 @@
 import * as Array from "effect/Array";
 import * as MiddlewareAttachment from "@confect/core/MiddlewareAttachment";
 import type * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
+import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import type * as Schema from "effect/Schema";
+import * as DependencyRegistryItem from "./DependencyRegistryItem";
 import type * as FunctionRegistryItem from "./FunctionRegistryItem";
 import type * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
 
 /**
- * A middleware spec paired with its implementation for one function's type—the
- * resolved form consumed by runtime-specific function preparation.
+ * One wrapper in the chain Confect applies around a function's handler on each
+ * invocation: an attached middleware's implementation for the function's type,
+ * or the provision of the group's dependency layers.
  *
  * @internal
  */
 export interface ResolvedMiddleware {
-  readonly middlewareSpec: MiddlewareSpec.AnyMiddlewareSpec;
-  readonly middlewareImpl: MiddlewareSpec.AnyMiddlewareImpl;
-  readonly options?: unknown;
+  readonly wrapHandler: (
+    handler: Effect.Effect<MiddlewareSpec.SuccessValue, any, any>,
+    invocation: MiddlewareSpec.MiddlewareOptions["invocation"],
+  ) => Effect.Effect<MiddlewareSpec.SuccessValue, any, any>;
+  readonly error?: Schema.Codec<any, any>;
 }
 
+/* oxlint-disable effecttsgo/any-unknown-in-error-context -- Each wrapper's public signature preserves the opaque success and its spec controls service provisioning; registration erases those types before the chain is composed, and the combined error codec validates what the chain fails with. */
 /**
  * Pair each middleware spec attached to a function with its registered
  * implementation for the function's type. Both misses are ruled out by the type
@@ -27,6 +34,13 @@ export interface ResolvedMiddleware {
  * implementation services are keyed by string, so the type system cannot
  * distinguish same-key specs.
  *
+ * The group's dependency layers come first in the chain, so they wrap every
+ * middleware and both the middleware and the handler can use their services.
+ * Each invocation builds them with its own memo map and closes their scope when
+ * the wrapped effect finishes; nothing is shared between invocations.
+ * `Dependency.layer` and the `FunctionImpl`/`MiddlewareImpl` builders check
+ * that the layers cover what the handlers and middleware require.
+ *
  * @internal
  */
 export const resolve = (
@@ -35,6 +49,7 @@ export const resolve = (
     string,
     MiddlewareRegistryItem.MiddlewareRegistryItem
   >,
+  dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem.DependencyRegistryItem>,
 ): ReadonlyArray<ResolvedMiddleware> => {
   Result.getOrThrowWith(
     MiddlewareAttachment.validateAll(
@@ -43,7 +58,7 @@ export const resolve = (
     ),
     (error) => new Error(MiddlewareAttachment.formatValidationError(error)),
   );
-  return Array.map(
+  const middlewares = Array.map(
     functionRegistryItem.middlewareAttachments,
     ({ spec: middlewareSpec, options }): ResolvedMiddleware => {
       const registered = middlewareRegistryItems.get(middlewareSpec.key);
@@ -66,11 +81,34 @@ export const resolve = (
         );
       }
 
-      return {
-        middlewareImpl,
-        middlewareSpec,
-        options,
-      };
+      const wrapHandler: ResolvedMiddleware["wrapHandler"] = (
+        handler,
+        invocation,
+      ) =>
+        middlewareImpl(
+          handler,
+          "options" in middlewareSpec
+            ? { options, invocation }
+            : { invocation },
+        );
+      return "error" in middlewareSpec && middlewareSpec.error !== undefined
+        ? { wrapHandler, error: middlewareSpec.error }
+        : { wrapHandler };
     },
   );
+  const dependencyLayer =
+    DependencyRegistryItem.provideMergeInRegistrationOrder(
+      dependencyRegistryItems,
+    );
+  return dependencyLayer === undefined
+    ? middlewares
+    : [
+        {
+          wrapHandler: (handler) =>
+            // oxlint-disable-next-line effecttsgo/strict-effect-provide -- This Convex entry point provides the group's dependency layers per invocation, before the terminal runner executes the handler.
+            Effect.provide(handler, dependencyLayer, { local: true }),
+        },
+        ...middlewares,
+      ];
 };
+/* oxlint-enable effecttsgo/any-unknown-in-error-context */

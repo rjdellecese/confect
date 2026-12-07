@@ -5,6 +5,7 @@ import * as Ref from "effect/Ref";
 import * as Registry from "./Registry";
 import type * as RegistryItems from "./RegistryItems";
 import type * as GroupImpl from "./GroupImpl";
+import * as DependencyRegistryItem from "./DependencyRegistryItem";
 import * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
 
 /**
@@ -42,9 +43,15 @@ const partitionRegistryItems = (registryItems: RegistryItems.RegistryItems) => {
   for (const [key, value] of Record.toEntries(registryItems)) {
     if (MiddlewareRegistryItem.isMiddlewareRegistryItem(value)) {
       middlewareRegistryItems.set(value.middlewareSpec.key, value);
-    } else {
+    } else if (!DependencyRegistryItem.isDependencyRegistryItem(value)) {
       functionRegistryItems[key] = value;
     }
   }
-  return { functionRegistryItems, middlewareRegistryItems };
+  const dependencyRegistryItems =
+    DependencyRegistryItem.inRegistrationOrder(registryItems);
+  return {
+    functionRegistryItems,
+    middlewareRegistryItems,
+    dependencyRegistryItems,
+  };
 };
