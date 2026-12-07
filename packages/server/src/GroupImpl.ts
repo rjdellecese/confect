@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
+import type * as Dependency from "./Dependency";
 import type * as FunctionImpl from "./FunctionImpl";
 import type * as MiddlewareImpl from "./MiddlewareImpl";
 
@@ -219,6 +220,64 @@ export const finalize = (
       }),
     ),
   );
+
+/**
+ * `GroupImpl` builders for an application with root dependencies.
+ *
+ * @internal
+ */
+export interface Builder<RootServices> {
+  readonly make: typeof make;
+  /**
+   * Returns the finalized group layer to default-export from the group's
+   * `.impl.ts` module.
+   *
+   * **Details**
+   *
+   * The group may still need services that the application's root dependencies,
+   * the default export of `confect/dependencies.ts`, provide. Confect provides
+   * those to every group.
+   *
+   * **Gotchas**
+   *
+   * The input type rejects groups with outstanding function or middleware
+   * implementations, and groups that need a service neither a
+   * `Dependency.layer` nor the root dependencies provide.
+   *
+   * @param group - Unfinalized group layer whose only remaining requirements
+   *   are services the root dependencies provide.
+   *
+   * @returns A layer whose finalized group records the registered function
+   *   names and middleware keys.
+   */
+  readonly finalize: (
+    group: Layer.Layer<
+      GroupImpl<"Unfinalized">,
+      never,
+      Dependency.FromServices<RootServices>
+    >,
+  ) => Layer.Layer<GroupImpl<"Finalized">>;
+}
+
+/**
+ * The `GroupImpl` builders for an application whose root dependencies, the
+ * default export of `confect/dependencies.ts`, are `RootDependencies`. Their
+ * `finalize` accepts a group that still needs the services of that layer. Use
+ * `GroupImpl` from `confect/_generated/server` instead of calling this
+ * directly.
+ *
+ * @internal
+ */
+export const builder = <RootDependencies extends Layer.Layer<never>>(): Builder<
+  Layer.Success<RootDependencies>
+> => ({
+  make,
+  finalize: (group) =>
+    finalize(
+      // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- The remaining requirements are `Dependency` markers with no runtime value, and the generated registration provides the root dependencies that satisfy them.
+      group as Layer.Layer<GroupImpl<"Unfinalized">>,
+    ),
+});
 
 /**
  * @internal

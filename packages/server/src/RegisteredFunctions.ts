@@ -107,7 +107,12 @@ export interface AnyWithProps {
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   tableNames: ReadonlyArray<string>,
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
+  rootDependencies?: Layer.Layer<never>,
 ): FromGroupSpec<Group> =>
   ConvexFunctionDefinitions.register<Group>(
-    ConvexFunctionDefinitions.buildForGroup(tableNames, groupLayer),
+    ConvexFunctionDefinitions.buildForGroup(
+      tableNames,
+      groupLayer,
+      rootDependencies,
+    ),
   );

@@ -88,6 +88,7 @@ export const register = <Group extends GroupSpec.AnyWithProps>(
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   tableNames: ReadonlyArray<string>,
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
+  rootDependencies?: Layer.Layer<never>,
 ): FromGroupSpec<Group> => {
   const {
     functionRegistryItems,
@@ -113,6 +114,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
               confect,
               middlewareRegistryItems,
               dependencyRegistryItems,
+              rootDependencies,
             ),
           ),
         ),

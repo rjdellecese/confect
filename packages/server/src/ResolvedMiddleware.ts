@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as MiddlewareAttachment from "@confect/core/MiddlewareAttachment";
 import type * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
 import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import type * as Schema from "effect/Schema";
 import * as DependencyRegistryItem from "./DependencyRegistryItem";
@@ -34,12 +35,13 @@ export interface ResolvedMiddleware {
  * implementation services are keyed by string, so the type system cannot
  * distinguish same-key specs.
  *
- * The group's dependency layers come first in the chain, so they wrap every
- * middleware and both the middleware and the handler can use their services.
- * Each invocation builds them with its own memo map and closes their scope when
- * the wrapped effect finishes; nothing is shared between invocations.
- * `Dependency.layer` and the `FunctionImpl`/`MiddlewareImpl` builders check
- * that the layers cover what the handlers and middleware require.
+ * The application's root dependencies and the group's dependency layers come
+ * first in the chain, so they wrap every middleware and both the middleware and
+ * the handler can use their services. Each invocation builds them with its own
+ * memo map and closes their scope when the wrapped effect finishes; nothing is
+ * shared between invocations. `Dependency.layer` and the
+ * `FunctionImpl`/`MiddlewareImpl` builders check that the layers cover what the
+ * handlers and middleware require.
  *
  * @internal
  */
@@ -50,6 +52,7 @@ export const resolve = (
     MiddlewareRegistryItem.MiddlewareRegistryItem
   >,
   dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem.DependencyRegistryItem>,
+  rootDependencies?: Layer.Layer<never>,
 ): ReadonlyArray<ResolvedMiddleware> => {
   Result.getOrThrowWith(
     MiddlewareAttachment.validateAll(
@@ -99,6 +102,7 @@ export const resolve = (
   const dependencyLayer =
     DependencyRegistryItem.provideMergeInRegistrationOrder(
       dependencyRegistryItems,
+      rootDependencies,
     );
   return dependencyLayer === undefined
     ? middlewares

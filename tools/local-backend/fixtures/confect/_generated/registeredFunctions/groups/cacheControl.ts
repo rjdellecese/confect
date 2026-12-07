@@ -1,5 +1,6 @@
 import { RegisteredFunctions } from "@confect/server";
 import groupLayer from "../../../groups/cacheControl.impl";
+import rootDependencies from "../../../dependencies";
 
 /**
  * Registration tree consumed by the generated Convex entry point. Implement
@@ -9,4 +10,4 @@ import groupLayer from "../../../groups/cacheControl.impl";
  *
  * @internal
  */
-export default RegisteredFunctions.buildForGroup<typeof import("../../../groups/cacheControl.spec")["default"]>([], groupLayer);
+export default RegisteredFunctions.buildForGroup<typeof import("../../../groups/cacheControl.spec")["default"]>([], groupLayer, rootDependencies);

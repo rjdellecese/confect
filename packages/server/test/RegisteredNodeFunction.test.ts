@@ -32,7 +32,7 @@ it("registers a Node group without a factory parameter", () => {
   >();
   expectTypeOf<
     Parameters<typeof RegisteredNodeFunction.buildForGroup>["length"]
-  >().toEqualTypeOf<1>();
+  >().toEqualTypeOf<1 | 2>();
 });
 
 const options = {

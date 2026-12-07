@@ -26,6 +26,7 @@ it("refines optional entries without including spec, impl, table, or config entr
     EntryPoint.Kind.Http({ relativePath: "http.ts" }),
     EntryPoint.Kind.Crons({ relativePath: "crons.ts" }),
     EntryPoint.Kind.Auth({ relativePath: "auth.ts" }),
+    EntryPoint.Kind.RootDependencies({ relativePath: "dependencies.ts" }),
     EntryPoint.Kind.Spec({
       relativePath: SpecModulePath.make("notes.spec.ts"),
     }),
@@ -64,6 +65,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         ];
         const existing = HashSet.make(
           path.join(confect, "http.ts"),
+          path.join(confect, "dependencies.ts"),
           path.join(confect, "notes.spec.ts"),
           path.join(confect, "notes.impl.ts"),
           path.join(confect, "tables"),
@@ -94,6 +96,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         );
         expect(Array.map(entries, (entry) => entry._tag)).toEqual([
           "Http",
+          "RootDependencies",
           "Config",
           "Spec",
           "Impl",
@@ -101,6 +104,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         ]);
         expect(Array.map(entries, (entry) => entry.absolutePath)).toEqual([
           path.join(confect, "http.ts"),
+          path.join(confect, "dependencies.ts"),
           path.join(convex, "convex.config.ts"),
           path.join(confect, "notes.spec.ts"),
           path.join(confect, "notes.impl.ts"),
@@ -268,6 +272,25 @@ it.each(["tables/notes.impl.ts", String.raw`tables\notes.impl.ts`])(
     );
   },
 );
+
+it("parses only the top-level dependencies.ts into the root dependencies entry", () => {
+  expect(EntryPoint.parse("dependencies.ts")).toEqual(
+    Option.some(
+      EntryPoint.Kind.RootDependencies({ relativePath: "dependencies.ts" }),
+    ),
+  );
+  expect(EntryPoint.parse("groups/dependencies.ts")).toEqual(Option.none());
+  expect(EntryPoint.parse(String.raw`groups\dependencies.ts`)).toEqual(
+    Option.none(),
+  );
+  expect(EntryPoint.parse("dependencies.spec.ts")).toEqual(
+    Option.some(
+      EntryPoint.Kind.Spec({
+        relativePath: SpecModulePath.make("dependencies.spec.ts"),
+      }),
+    ),
+  );
+});
 
 it("keeps unrelated files out of the entry-point domain", () => {
   expect(EntryPoint.parse("helpers.ts")).toEqual(Option.none());

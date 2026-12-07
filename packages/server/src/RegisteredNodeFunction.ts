@@ -35,6 +35,7 @@ import { mapLeaves } from "./internal/utils";
  */
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
+  rootDependencies?: Layer.Layer<never>,
 ): RegisteredFunctions.FromGroupSpec<Group> => {
   const {
     functionRegistryItems,
@@ -54,6 +55,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
               confect,
               middlewareRegistryItems,
               dependencyRegistryItems,
+              rootDependencies,
             ),
           ),
         ),

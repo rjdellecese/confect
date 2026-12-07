@@ -41,6 +41,8 @@ import {
   logWarn,
 } from "../log";
 import { ProjectRoot } from "../ProjectRoot";
+import * as RootDependencies from "../RootDependencies";
+import { ROOT_DEPENDENCIES_FILENAME } from "../RootDependencies";
 import { assemblyNodesFromLeaves } from "../SpecAssemblyNode";
 import * as TableModule from "../TableModule";
 import * as templates from "../templates";
@@ -169,7 +171,7 @@ const runCodegen = Effect.gen(function* () {
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
   const optionalFiles = yield* Effect.filter(
-    ["http.ts", "crons.ts", "auth.ts"],
+    ["http.ts", "crons.ts", "auth.ts", ROOT_DEPENDENCIES_FILENAME],
     (file) => fs.exists(path.join(confectDirectory, file)),
   );
   const optionalEntries = Array.map(
@@ -334,11 +336,15 @@ const generateGroupRegisteredFunctions = Effect.fnUntraced(function* (
         ),
       );
 
+      const rootDependenciesImportPath =
+        yield* RootDependencies.importPathFrom(registryPath);
+
       const contents = yield* templates.registeredFunctionsForGroup({
         spec: leaf.spec,
         tableNamesImportPath,
         specImportPath,
         implImportPath,
+        rootDependenciesImportPath,
       });
 
       yield* writeFileStringAndLog(registryPath, contents);
@@ -705,9 +711,17 @@ const generateServices = Effect.gen(function* () {
 const generateServerBuilders = Effect.gen(function* () {
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
+  const serverPath = path.join(
+    confectDirectory,
+    GENERATED_DIRNAME,
+    "server.ts",
+  );
   yield* writeFileStringAndLog(
-    path.join(confectDirectory, GENERATED_DIRNAME, "server.ts"),
-    templates.serverBuilders,
+    serverPath,
+    templates.serverBuilders({
+      rootDependenciesImportPath:
+        yield* RootDependencies.importPathFrom(serverPath),
+    }),
   );
 });
 

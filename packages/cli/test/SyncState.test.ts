@@ -107,6 +107,28 @@ it.each([EntryPoint.Kind.Config()])(
   },
 );
 
+it("reconciles a root dependencies entry without requesting generation or optional outputs", () => {
+  const rootDependencies = EntryPoint.Kind.RootDependencies({
+    relativePath: "dependencies.ts",
+  });
+  const pending = SyncState.add(SyncState.empty, [rootDependencies]);
+  expect(pending.work._tag).toBe("Reconcile");
+  expect(HashSet.size(pending.optional)).toBe(0);
+  expect(SyncState.isDirty(pending)).toBe(true);
+  const implementation = ImplModulePath.make("notes.impl.ts");
+  const coalesced = SyncState.add(pending, [
+    EntryPoint.Kind.Impl({ relativePath: implementation }),
+    rootDependencies,
+  ]);
+  expect(coalesced.work).toEqual(
+    SyncState.Work.Impls({ paths: [implementation] }),
+  );
+  expect(
+    SyncState.add(SyncState.full(SyncState.empty), [rootDependencies]).work
+      ._tag,
+  ).toBe("Full");
+});
+
 it("coalesces implementation work without mutating earlier requests", () => {
   const first = ImplModulePath.make("first.impl.ts");
   const second = ImplModulePath.make("second.impl.ts");

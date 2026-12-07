@@ -72,6 +72,163 @@ it.effect(
     }),
 );
 
+const registrationDoc = `/**
+ * Registration tree consumed by the generated Convex entry point. Implement
+ * handlers with \`FunctionImpl.make\` from \`confect/_generated/server\`. To invoke
+ * a function, pass a leaf from \`confect/_generated/refs\` to a client or runner
+ * rather than importing this tree.
+ *
+ * @internal
+ */`;
+
+const specType = 'typeof import("../../notes.spec")["default"]';
+
+const registryFor = (
+  spec: GroupSpec.AnyWithProps,
+  rootDependenciesImportPath: Option.Option<string>,
+) =>
+  templates.registeredFunctionsForGroup({
+    spec,
+    tableNamesImportPath: "../tableNames",
+    specImportPath: "../../notes.spec",
+    implImportPath: "../../notes.impl",
+    rootDependenciesImportPath,
+  });
+
+it("emits the server builders unchanged without root dependencies", () => {
+  expect(
+    templates.serverBuilders({ rootDependenciesImportPath: Option.none() }),
+  ).toBe(`import * as FunctionImpl_ from "@confect/server/FunctionImpl";
+import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
+import type schema from "./schema";
+
+/**
+ * Builders for a group's implementation layer. Start with
+ * \`GroupImpl.make(groupSpec)\`, provide the function and middleware layers, then
+ * call \`GroupImpl.finalize\` to check completeness.
+ *
+ * @category re-exports
+ */
+export * as GroupImpl from "@confect/server/GroupImpl";
+/**
+ * Builder for a function implementation layer. Pass the group spec, function name,
+ * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
+ * services typed to this application's database.
+ *
+ * @category constructors
+ */
+export const FunctionImpl = FunctionImpl_.forSchema<typeof schema>();
+/**
+ * Builders for middleware implementation layers typed to this application's
+ * database. Use \`make\` to share an implementation, \`makeByFunctionType\` for
+ * distinct handlers, or \`provides\` to supply the service declared by the
+ * middleware spec.
+ *
+ * @category constructors
+ */
+export const MiddlewareImpl = MiddlewareImpl_.forSchema<typeof schema>();
+`);
+});
+
+it("binds the group builders to the root dependencies through a type-only import", () => {
+  const code = templates.serverBuilders({
+    rootDependenciesImportPath: Option.some("../dependencies"),
+  });
+  expect(code)
+    .toBe(`import * as FunctionImpl_ from "@confect/server/FunctionImpl";
+import * as GroupImpl_ from "@confect/server/GroupImpl";
+import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
+import type rootDependencies from "../dependencies";
+import type schema from "./schema";
+
+/**
+ * Builders for a group's implementation layer. Start with
+ * \`GroupImpl.make(groupSpec)\`, provide the function and middleware layers, then
+ * call \`GroupImpl.finalize\` to check completeness. A group may leave unprovided
+ * the services of the root dependencies, the default export of
+ * \`confect/dependencies.ts\`.
+ *
+ * @category constructors
+ */
+export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();
+/**
+ * Builder for a function implementation layer. Pass the group spec, function name,
+ * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
+ * services typed to this application's database.
+ *
+ * @category constructors
+ */
+export const FunctionImpl = FunctionImpl_.forSchema<typeof schema>();
+/**
+ * Builders for middleware implementation layers typed to this application's
+ * database. Use \`make\` to share an implementation, \`makeByFunctionType\` for
+ * distinct handlers, or \`provides\` to supply the service declared by the
+ * middleware spec.
+ *
+ * @category constructors
+ */
+export const MiddlewareImpl = MiddlewareImpl_.forSchema<typeof schema>();
+`);
+  expect(code).not.toContain("export * as GroupImpl from");
+});
+
+it.effect.each([
+  {
+    variant: "Node",
+    spec: GroupSpec.makeNode(),
+    imports: 'import { RegisteredNodeFunction } from "@confect/server/node";',
+    registration: (rootDependenciesArgument: string) =>
+      `${registrationDoc}
+export default RegisteredNodeFunction.buildForGroup<${specType}>(groupLayer${rootDependenciesArgument});`,
+  },
+  {
+    variant: "non-forwarding",
+    spec: GroupSpec.make(),
+    imports: 'import { RegisteredFunctions } from "@confect/server";',
+    registration: (rootDependenciesArgument: string) =>
+      `${registrationDoc}
+export default RegisteredFunctions.buildForGroup<${specType}>([], groupLayer${rootDependenciesArgument});`,
+  },
+  {
+    variant: "forwarding",
+    spec: GroupSpec.make().addFunction(
+      FunctionSpec.publicQuery({ name: "get", returns: () => Schema.String }),
+    ),
+    imports: `import { ConvexFunctionDefinitions, RegisteredConvexFunction, type RegisteredFunctions } from "@confect/server";
+import tableNames from "../tableNames";`,
+    registration: (rootDependenciesArgument: string) =>
+      `const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
+
+const definitions = ConvexFunctionDefinitions.buildForGroup<${specType}>(tableNames, groupLayer${rootDependenciesArgument});
+
+${registrationDoc}
+export default {
+["get"]: RegisteredConvexFunction.register({ ...definitions["get"], handler: forward(definitions["get"].handler) }),
+} as RegisteredFunctions.FromGroupSpec<${specType}>;`,
+  },
+])(
+  "passes the root dependencies to the $variant registry only when the application has them",
+  ({ spec, imports, registration }) =>
+    Effect.gen(function* () {
+      const without = yield* registryFor(spec, Option.none());
+      expect(without).toBe(`${imports}
+import groupLayer from "../../notes.impl";
+
+${registration("")}
+`);
+      const withRootDependencies = yield* registryFor(
+        spec,
+        Option.some("../../dependencies"),
+      );
+      expect(withRootDependencies).toBe(`${imports}
+import groupLayer from "../../notes.impl";
+import rootDependencies from "../../dependencies";
+
+${registration(", rootDependencies")}
+`);
+    }),
+);
+
 it.effect.each([false, true])(
   "keeps handler forwarding local only for isolate groups (useNode=%s)",
   (useNode) =>
@@ -88,6 +245,7 @@ it.effect.each([false, true])(
         tableNamesImportPath: "../tableNames",
         specImportPath: "../../notes.spec",
         implImportPath: "../../notes.impl",
+        rootDependenciesImportPath: Option.none(),
       });
       expect(code).toContain('import groupLayer from "../../notes.impl";');
       expect(code).toContain('typeof import("../../notes.spec")["default"]');
@@ -143,6 +301,7 @@ it.effect(
         tableNamesImportPath: "../tableNames",
         specImportPath: "../../notes.spec",
         implImportPath: "../../notes.impl",
+        rootDependenciesImportPath: Option.none(),
       });
       expect(evaluations).toBe(0);
       expect(code).toContain('["_tag"]: {');
@@ -171,6 +330,7 @@ it.effect.each([
         tableNamesImportPath: "../tableNames",
         specImportPath: "../../notes.spec",
         implImportPath: "../../notes.impl",
+        rootDependenciesImportPath: Option.none(),
       });
       expect(code).toContain("RegisteredFunctions.buildForGroup<");
       expect(code).not.toContain("const forward");
@@ -244,9 +404,17 @@ export default GroupSpec.makeNode();`,
             path.join(directory, "tableNames.ts"),
             templates.tableNames([]),
           );
+          yield* fs.writeFileString(
+            path.join(directory, "dependencies.ts"),
+            `import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+export class Greeting extends Context.Service<Greeting, string>()("Greeting") {}
+export default Layer.succeed(Greeting, "hello");`,
+          );
           yield* Effect.forEach(
             [
               "notes",
+              "rootDependencies",
               "forward",
               "definitions",
               "ConvexFunctionDefinitions",
@@ -275,6 +443,7 @@ export default implementation;`,
                   tableNamesImportPath: "./tableNames",
                   specImportPath: `./${name}.spec`,
                   implImportPath: `./${name}.impl`,
+                  rootDependenciesImportPath: Option.none(),
                 });
                 expect(contents).toContain(
                   `import groupLayer from "./${name}.impl";`,
@@ -282,6 +451,18 @@ export default implementation;`,
                 yield* fs.writeFileString(
                   path.join(directory, `${name}.registry.ts`),
                   contents,
+                );
+                const withRootDependencies =
+                  yield* templates.registeredFunctionsForGroup({
+                    spec,
+                    tableNamesImportPath: "./tableNames",
+                    specImportPath: `./${name}.spec`,
+                    implImportPath: `./${name}.impl`,
+                    rootDependenciesImportPath: Option.some("./dependencies"),
+                  });
+                yield* fs.writeFileString(
+                  path.join(directory, `${name}.rootRegistry.ts`),
+                  withRootDependencies,
                 );
               }),
             { concurrency: 1 },
@@ -306,6 +487,119 @@ export default implementation;`,
           }`,
         );
         yield* compile(root);
+      }).pipe(Effect.scoped),
+    { timeout: 30_000 },
+  );
+});
+
+layer(NodeServices.layer)("serverBuilders", (test) => {
+  test.effect(
+    "accepts a group that leaves only root dependencies unprovided",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped({
+          directory: import.meta.dirname,
+          prefix: "root-dependencies-",
+        });
+        const generated = path.join(directory, "_generated");
+        yield* fs.makeDirectory(generated);
+        const schema = yield* templates.runtimeSchema({ tableModules: [] });
+        yield* fs.writeFileString(path.join(generated, "schema.ts"), schema);
+        yield* fs.writeFileString(
+          path.join(generated, "tableNames.ts"),
+          templates.tableNames([]),
+        );
+        yield* fs.writeFileString(
+          path.join(generated, "server.ts"),
+          templates.serverBuilders({
+            rootDependenciesImportPath: Option.some("../dependencies"),
+          }),
+        );
+        yield* fs.writeFileString(
+          path.join(directory, "services.ts"),
+          `import * as Context from "effect/Context";
+export class Greeting extends Context.Service<Greeting, string>()("Greeting") {}
+export class Farewell extends Context.Service<Farewell, string>()("Farewell") {}`,
+        );
+        yield* fs.writeFileString(
+          path.join(directory, "dependencies.ts"),
+          `import * as Layer from "effect/Layer";
+import { Greeting } from "./services";
+export default Layer.succeed(Greeting, "hello");`,
+        );
+        yield* fs.writeFileString(
+          path.join(directory, "notes.spec.ts"),
+          `import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+export default GroupSpec.make()
+  .addFunction(FunctionSpec.publicQuery({ name: "greet", returns: () => Schema.String }));`,
+        );
+        yield* fs.writeFileString(
+          path.join(directory, "notes.impl.ts"),
+          `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import notesSpec from "./notes.spec";
+import { Farewell, Greeting } from "./services";
+
+const greet = FunctionImpl.make(notesSpec, "greet", () =>
+  Effect.gen(function* () {
+    return yield* Greeting;
+  }),
+);
+
+const farewell = FunctionImpl.make(notesSpec, "greet", () =>
+  Effect.gen(function* () {
+    return yield* Farewell;
+  }),
+);
+
+const needsFarewell = GroupImpl.make(notesSpec).pipe(Layer.provide(farewell));
+// @ts-expect-error
+export const rejected = GroupImpl.finalize(needsFarewell);
+
+export default GroupImpl.make(notesSpec).pipe(
+  Layer.provide(greet),
+  GroupImpl.finalize,
+);`,
+        );
+        const registry = yield* templates.registeredFunctionsForGroup({
+          spec: GroupSpec.make().addFunction(
+            FunctionSpec.publicQuery({
+              name: "greet",
+              returns: () => Schema.String,
+            }),
+          ),
+          tableNamesImportPath: "./tableNames",
+          specImportPath: "../notes.spec",
+          implImportPath: "../notes.impl",
+          rootDependenciesImportPath: Option.some("../dependencies"),
+        });
+        yield* fs.writeFileString(
+          path.join(generated, "registry.ts"),
+          registry,
+        );
+        yield* fs.writeFileString(
+          path.join(directory, "tsconfig.json"),
+          `{
+            "compilerOptions": {
+              "strict": true,
+              "noEmit": true,
+              "noUnusedLocals": true,
+              "noUnusedParameters": true,
+              "exactOptionalPropertyTypes": true,
+              "skipLibCheck": true,
+              "module": "ESNext",
+              "moduleResolution": "Bundler",
+              "target": "ESNext",
+              "verbatimModuleSyntax": true
+            },
+            "include": ["*.ts", "_generated/*.ts"]
+          }`,
+        );
+        yield* compile(directory);
       }).pipe(Effect.scoped),
     { timeout: 30_000 },
   );

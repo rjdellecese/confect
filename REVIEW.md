@@ -36,7 +36,10 @@ Important any change (chiefly in `packages/cli/src/templates.ts`, the generated
 1. **One group per bundle.** A generated `convex/{path}.ts` must import only its
    own `_generated/registeredFunctions/{path}` module, and each
    `_generated/registeredFunctions/{path}.ts` must import only its own sibling
-   `{path}.impl`. Flag any reintroduction of an aggregate registry (e.g.
+   `{path}.impl` and, when the application has one, the root dependencies
+   module `confect/dependencies.ts`. That module is the one import every group
+   shares, so whatever it imports lands in every function's bundle. Flag any
+   reintroduction of an aggregate registry (e.g.
    `_generated/registeredFunctions.ts`) or any cross-group import that pulls one
    group's `.impl` into another group's bundle.
 
