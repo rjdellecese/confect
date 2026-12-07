@@ -167,10 +167,11 @@ export type DeployKey = Resource<
  * - When Convex's response to a key request is lost, Convex may have issued a key
  *   that the stack never received. The next deploy finds that key by its name
  *   and refuses it with Alchemy's `OwnedBySomeoneElse`, because its secret is
- *   gone. Revoke the key in Convex and deploy again.
- * - A key can never be adopted, because Convex shows its secret only once.
- *   Deploying with adoption fails with `DeployKeyRecoveryRequired`, and
- *   removing the resource afterwards leaves that key in Convex.
+ *   gone. Revoke the key in Convex and deploy again, or deploy with adoption to
+ *   rotate it.
+ * - Adopting a key rotates it, because Convex shows a key's secret only once: the
+ *   deploy revokes the key it found by name and issues a new one under that
+ *   name. Anything that still uses the previous key stops working.
  * - Removing a key whose saved secret is lost revokes it by its name.
  *
  * @category Resources
@@ -191,11 +192,6 @@ const DeployKeyRecoveryRequiredTypeId =
  * - `"missing saved secret"`: the state lost the secret of a key that Convex
  *   still lists. Restore the protected state, or revoke the key so the next
  *   deploy issues a new one.
- * - `"adopted without its secret"`: a deploy with adoption found a key by its
- *   name, and the stack never received that key's secret. If a deploy of this
- *   stack issued the key and lost Convex's response, revoke it and deploy again
- *   without adoption. If someone else created it, give the declared key another
- *   name.
  * - `"unverifiable issuance metadata"`: the key list did not identify the new key
  *   unambiguously, so the resource revoked it. Check for keys with a matching
  *   name.
@@ -213,7 +209,6 @@ export class DeployKeyRecoveryRequired extends Schema.TaggedError<DeployKeyRecov
     keyIds: Schema.Array(AccessTokenId.AccessTokenId),
     reason: Schema.Literals([
       "missing saved secret",
-      "adopted without its secret",
       "unverifiable issuance metadata",
       "issued permissions differ",
     ]),
@@ -245,8 +240,6 @@ export class DeployKeyRecoveryRequired extends Schema.TaggedError<DeployKeyRecov
       Match.literalsExhaustive({
         "missing saved secret": () =>
           "Cannot use the deploy key: missing saved secret. Restore its protected state, or revoke the key so the next deploy issues a new one.",
-        "adopted without its secret": () =>
-          "Cannot adopt the deploy key: Convex shows a key's secret only when it issues the key. If a deploy of this stack issued the key and lost Convex's response, revoke the key and deploy again without adoption. If someone else created it, give the declared key another name.",
         "unverifiable issuance metadata": () =>
           "The key list did not identify the newly issued deploy key unambiguously. Check for matching key names before retrying.",
         "issued permissions differ": () =>
@@ -591,6 +584,7 @@ export const DeployKeyProvider = () =>
           id: logicalId,
           news: newDeployKeyProps,
           output: savedDeployKeyAttributes,
+          session,
         }) {
           const deploymentName = yield* Effect.fromResult(
             validateDeployKeyTarget(newDeployKeyProps),
@@ -604,21 +598,21 @@ export const DeployKeyProvider = () =>
               savedDeployKeyAttributes,
             );
             if (Option.isSome(trackedKey)) {
-              if (isFoundByName(savedDeployKeyAttributes)) {
-                return yield* recoveryRequired(
-                  "adopted without its secret",
-                  deploymentName,
-                  trackedKey.value.name,
-                  [trackedKey.value.id],
+              if (!isFoundByName(savedDeployKeyAttributes)) {
+                yield* Effect.fromResult(
+                  readSavedDeployKey(savedDeployKeyAttributes),
+                );
+                return keyAttributesFromMetadata(
+                  trackedKey.value,
+                  savedDeployKeyAttributes,
                 );
               }
-              yield* Effect.fromResult(
-                readSavedDeployKey(savedDeployKeyAttributes),
+              yield* session.note(
+                `Rotating deploy key ${trackedKey.value.name}, because the stack never received its secret.`,
               );
-              return keyAttributesFromMetadata(
-                trackedKey.value,
-                savedDeployKeyAttributes,
-              );
+              yield* managementClient
+                .deleteDeployKey(deploymentName, { id: trackedKey.value.name })
+                .pipe(Effect.catchIf(isNotFoundResponse, () => Effect.void));
             }
           }
           const keyName = yield* makeKeyName(logicalId, newDeployKeyProps.name);

@@ -35,7 +35,7 @@ const sortedKeyIds = (
   );
 
 test.provider(
-  "refuses a key whose create response was lost, with or without adoption, until the unreceived key is revoked",
+  "refuses a key whose create response was lost until a deploy with adoption rotates it",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -58,28 +58,19 @@ test.provider(
       expect(unreceivedKeyIds).toHaveLength(1);
       const refused = yield* renderStackFailure(stack.deploy(declared));
       expect(refused).toContain("OwnedBySomeoneElse");
-      const adopted = yield* renderStackFailure(
-        stack.deploy(declared.pipe(adopt())),
+      yield* stack.deploy(declared.pipe(adopt()));
+      const keyIdsAfterRotation = yield* sortedKeyIds(cloudSandbox, target);
+      expect(Array.intersection(keyIdsAfterRotation, unreceivedKeyIds)).toEqual(
+        [],
       );
-      expect(adopted).toContain("Cannot adopt the deploy key");
-      const issuedKeys = yield* cloudSandbox.managementClient.listDeployKeys(
-        target.name,
-      );
-      const unreceivedKey = Array.findFirst(issuedKeys, (issuedKey) =>
-        Array.contains(unreceivedKeyIds, issuedKey.id),
-      );
-      assert(unreceivedKey._tag === "Some");
-      yield* cloudSandbox.managementClient.deleteDeployKey(target.name, {
-        id: unreceivedKey.value.name,
-      });
-      yield* stack.deploy(declared);
+      expect(keyIdsAfterRotation).toHaveLength(preexistingKeyIds.length + 1);
       yield* stack.deploy(Effect.void);
       const keyIdsAfterRemoval = yield* sortedKeyIds(cloudSandbox, target);
       expect(keyIdsAfterRemoval).toEqual(preexistingKeyIds);
       expect([
         Cloud.countCalls(cloudSandbox.network.calls, "createDeployKey"),
         Cloud.countCalls(cloudSandbox.network.calls, "deleteDeployKey"),
-      ]).toEqual([2, 1]);
+      ]).toEqual([2, 2]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
 );
