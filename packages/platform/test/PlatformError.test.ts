@@ -1,6 +1,8 @@
 import * as PlatformError from "@confect/platform/PlatformError";
+import * as ConvexCodes from "./ConvexCodes";
 import * as RuntimeMarker from "./RuntimeMarker";
-import { it } from "@effect/vitest";
+import { expect, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 
 it.effect(
@@ -328,3 +330,23 @@ it.effect(
       });
     }),
 );
+
+it.effect.each(ConvexCodes.codes)(
+  "names Convex's %s code with an error recognized across module copies",
+  (code) =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/platform/PlatformError"),
+      );
+      yield* ConvexCodes.named[code].verify(copy);
+    }),
+);
+
+it("tags every coded error with its code, except the usage limit ID", () => {
+  const renamed = Array.filter(
+    ConvexCodes.codes,
+    (code) => ConvexCodes.named[code].tag !== code,
+  );
+  expect(renamed).toEqual(["InvalidId"]);
+  expect(ConvexCodes.named.InvalidId.tag).toBe("InvalidUsageLimitId");
+});

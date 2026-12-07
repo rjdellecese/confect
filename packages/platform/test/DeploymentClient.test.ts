@@ -1,6 +1,6 @@
 import type { DeploymentApi } from "@confect/platform";
 import * as DeploymentClient from "@confect/platform/DeploymentClient";
-import type { RequestFailure } from "@confect/platform/PlatformError";
+import * as PlatformError from "@confect/platform/PlatformError";
 import type * as DeploymentReference from "@confect/platform/DeploymentReference";
 import * as LogStreamId from "@confect/platform/LogStreamId";
 import type * as ProjectSlug from "@confect/platform/ProjectSlug";
@@ -16,12 +16,14 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import { vi } from "vitest";
 import * as ClockStub from "./ClockStub";
+import * as ConvexCodes from "./ConvexCodes";
 import * as FetchStub from "./FetchStub";
 
 type Fetch = FetchStub.Fetch;
@@ -152,7 +154,16 @@ it.effect(
       // @ts-expect-error Extra arguments from JavaScript cannot override the authenticated transport.
       const update = client.updateUsageLimit(usageLimitId, limit, options);
       expectTypeOf(update).toEqualTypeOf<
-        Effect.Effect<DeploymentApi.UsageLimitResponse, RequestFailure>
+        Effect.Effect<
+          DeploymentApi.UsageLimitResponse,
+          | PlatformError.DeploymentRequestFailure
+          | PlatformError.InvalidUsageLimitId
+          | PlatformError.UsageLimitNotFound
+          | PlatformError.DuplicateUsageLimit
+          | PlatformError.InvalidUsageLimit
+          | PlatformError.UsageLimitWarningNotSupported
+          | PlatformError.UsageLimitBelowCurrentUsage
+        >
       >();
       const result = yield* update;
       expect(result).toEqual(response);
@@ -301,7 +312,13 @@ const checkDeploymentRequestTypes = (client: DeploymentClient.Service) => {
     Effect.Success<ReturnType<typeof client.createIntegration>>["id"]
   >().toEqualTypeOf<LogStreamId.LogStreamId>();
   expectTypeOf(client.listActiveSyncs()).toEqualTypeOf<
-    Effect.Effect<DeploymentClient.ActiveSyncsPage, RequestFailure>
+    Effect.Effect<
+      DeploymentClient.ActiveSyncsPage,
+      | PlatformError.DeploymentRequestFailure
+      | PlatformError.StreamingExportNotEnabled
+      | PlatformError.LimitOutOfRange
+      | PlatformError.InvalidCursor
+    >
   >();
 };
 
@@ -1042,7 +1059,7 @@ const attemptsByOperation = {
     readonly attempts: typeof sentOnce | typeof retriedTwice;
     readonly run: (
       client: DeploymentClient.Service,
-    ) => Effect.Effect<unknown, RequestFailure>;
+    ) => Effect.Effect<unknown, PlatformError.PlatformError>;
   };
 };
 
@@ -1051,11 +1068,231 @@ const operationCases: ReadonlyArray<{
   readonly attempts: number;
   readonly run: (
     client: DeploymentClient.Service,
-  ) => Effect.Effect<unknown, RequestFailure>;
+  ) => Effect.Effect<unknown, PlatformError.PlatformError>;
 }> = Array.map(Record.toEntries(attemptsByOperation), ([name, operation]) => ({
   name,
   ...operation,
 }));
+
+type OperationName = keyof typeof attemptsByOperation;
+
+const runs: Readonly<
+  Record<
+    OperationName,
+    {
+      readonly run: (
+        client: DeploymentClient.Service,
+      ) => Effect.Effect<unknown, PlatformError.PlatformError>;
+    }
+  >
+> = attemptsByOperation;
+
+const clientCodes: ReadonlyArray<ConvexCodes.Code> = [
+  "MalformedAccessToken",
+  "BadDeployKey",
+  "InvalidHeaderFailure",
+  "HeaderParseFailure",
+  "LegacyAdminKeyDisabled",
+  "LegacyAdminKeyObsolete",
+  "OperationNotPermitted",
+];
+
+const codesByOperation: Readonly<
+  Record<OperationName, ReadonlyArray<ConvexCodes.Code>>
+> = {
+  listEnvironmentVariables: [],
+  updateEnvironmentVariables: [
+    "EnvironmentVariableNameInvalid",
+    "EnvironmentVariableValueTooLarge",
+    "EnvironmentVariableNameTooLong",
+    "EnvironmentVariableValueIsPlaceholder",
+    "EnvVarNameForbidden",
+    "EnvVarLimitMet",
+    "EnvVarTotalSizeLimitMet",
+    "RequiredEnvironmentVariable",
+    "InvalidEnvironmentVariable",
+    "AuthConfigMissingEnvironmentVariable",
+  ],
+  listAuditLogEvents: [
+    "AuditLogsDisabled",
+    "AuditLogsTooOld",
+    "LimitOutOfRange",
+    "InvalidCursor",
+  ],
+  getDeploymentInfo: [],
+  getCurrentUsage: [],
+  listUsageLimits: [],
+  createUsageLimit: [
+    "DuplicateUsageLimit",
+    "InvalidUsageLimit",
+    "UsageLimitWarningNotSupported",
+    "UsageLimitBelowCurrentUsage",
+  ],
+  updateUsageLimit: [
+    "InvalidId",
+    "UsageLimitNotFound",
+    "DuplicateUsageLimit",
+    "InvalidUsageLimit",
+    "UsageLimitWarningNotSupported",
+    "UsageLimitBelowCurrentUsage",
+  ],
+  deleteUsageLimit: ["InvalidId", "UsageLimitNotFound"],
+  updateCanonicalUrl: [],
+  getCanonicalUrls: [],
+  listIntegrations: [],
+  getIntegration: [
+    "InvalidLogStreamId",
+    "LogStreamDoesntExist",
+    "UnsupportedLogStreamType",
+  ],
+  createIntegration: [
+    "LogStreamingNotEnabled",
+    "StreamingExportNotEnabled",
+    "LogStreamAlreadyExists",
+    "LogSinkQuotaExceeded",
+    "InvalidWebhookUrl",
+    "InvalidAxiomIngestUrl",
+    "InvalidSentryDsn",
+    "InvalidPostHogHost",
+    "FieldFiltersUnsupported",
+    "CustomAuditLogsInLogStreamsNotEnabled",
+    "InvalidS3Bucket",
+    "InvalidS3Region",
+    "InvalidS3Prefix",
+  ],
+  updateIntegration: [
+    "InvalidLogStreamId",
+    "LogStreamDoesntExist",
+    "LogStreamingNotEnabled",
+    "StreamingExportNotEnabled",
+    "LogStreamTypeMismatch",
+    "UnsupportedLogStreamType",
+    "InvalidWebhookUrl",
+    "InvalidAxiomIngestUrl",
+    "InvalidSentryDsn",
+    "InvalidPostHogHost",
+    "FieldFiltersUnsupported",
+    "CustomAuditLogsInLogStreamsNotEnabled",
+    "S3ExportDestinationChanged",
+  ],
+  deleteIntegration: [
+    "InvalidLogStreamId",
+    "LogStreamDoesntExist",
+    "LogStreamingNotEnabled",
+    "StreamingExportNotEnabled",
+  ],
+  rotateWebhookSecret: [
+    "InvalidLogStreamId",
+    "LogStreamDoesntExist",
+    "LogStreamingNotEnabled",
+    "NoSecretToRotate",
+  ],
+  pauseDeployment: ["PauseDeploymentFailed"],
+  unpauseDeployment: ["UnpauseDeploymentFailed"],
+  syncData: [
+    "StreamingExportNotEnabled",
+    "InvalidDataSyncCursor",
+    "InvalidDataSyncSelection",
+    "DataSyncCursorExpired",
+  ],
+  listActiveSyncs: [
+    "StreamingExportNotEnabled",
+    "LimitOutOfRange",
+    "InvalidCursor",
+  ],
+  getActiveSync: ["StreamingExportNotEnabled", "DataSyncNotFound"],
+};
+
+const namedCases = Array.flatMap(
+  Record.toEntries(codesByOperation),
+  ([operation, codes]) =>
+    Array.map([...clientCodes, ...codes], (code) => ({ operation, code })),
+);
+
+it.effect.each(namedCases)(
+  "fails $operation with the error that names Convex's $code code",
+  ({ operation, code }) =>
+    Effect.gen(function* () {
+      const { is, status, tag } = ConvexCodes.named[code];
+      const client = yield* connect(() =>
+        Promise.resolve(
+          Response.json({ code, message: "Example explanation" }, { status }),
+        ),
+      );
+      const error = yield* runs[operation]
+        .run(client)
+        .pipe(Effect.asVoid, Effect.flip);
+      expect(is(error)).toBe(true);
+      expect(error).toMatchObject({ _tag: tag, operation, status, code });
+      expect(error.message).toBe("Example explanation");
+    }),
+);
+
+const operationNames = Record.keys(codesByOperation);
+
+it.effect.each(operationNames)(
+  "leaves on %s's status error every code the operation does not list",
+  (operation) =>
+    Effect.gen(function* () {
+      const listed: ReadonlyArray<ConvexCodes.Code> = [
+        ...clientCodes,
+        ...codesByOperation[operation],
+      ];
+      let answer = { code: "ExampleCode", status: 400 };
+      const client = yield* connect(() =>
+        Promise.resolve(
+          Response.json(
+            { code: answer.code, message: "Example explanation" },
+            { status: answer.status },
+          ),
+        ),
+      );
+      const unlisted = [
+        answer,
+        ...Array.filterMap(ConvexCodes.codes, (code) =>
+          Array.contains(listed, code)
+            ? Result.failVoid
+            : Result.succeed({ code, status: ConvexCodes.named[code].status }),
+        ),
+      ];
+      for (const next of unlisted) {
+        answer = next;
+        const error = yield* runs[operation]
+          .run(client)
+          .pipe(Effect.asVoid, Effect.flip);
+        expect(error).toMatchObject({
+          _tag: ConvexCodes.statusTag(next.status),
+          operation,
+          status: next.status,
+          code: next.code,
+        });
+      }
+    }),
+);
+
+it.effect("names Convex's InvalidId code only for a usage limit's ID", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(() =>
+      Promise.resolve(
+        Response.json(
+          { code: "InvalidId", message: "Invalid ID for table _usage_limits" },
+          { status: 400 },
+        ),
+      ),
+    );
+    const usageLimit = yield* client
+      .deleteUsageLimit(UsageLimitId.UsageLimitId.make("nope"))
+      .pipe(Effect.flip);
+    expect(usageLimit).toBeInstanceOf(PlatformError.InvalidUsageLimitId);
+    expect(usageLimit).toMatchObject({
+      _tag: "InvalidUsageLimitId",
+      code: "InvalidId",
+    });
+    const other = yield* Effect.flip(client.pauseDeployment);
+    expect(other).toBeInstanceOf(PlatformError.BadRequest);
+    expect(other).toMatchObject({ code: "InvalidId" });
+  }),
+);
 
 it.effect.each(operationCases)(
   "sends $name $attempts time(s) while the deployment answers 503",

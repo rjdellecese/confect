@@ -8,6 +8,11 @@ import * as Result from "effect/Result";
 import { SpecModulePath } from "@confect/cli/SpecModulePath";
 import { TableModulePath } from "@confect/cli/TableModulePath";
 
+const validated = (phase: SyncState.Phase, pending: SyncState.Pending) => {
+  const operation = SyncState.plan(phase, pending);
+  return SyncState.Operation.$is("Generate")(operation) ? [] : operation.paths;
+};
+
 it("requires deployment notification only for bootstrap and recovery", () => {
   const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
   expect(
@@ -20,7 +25,11 @@ it("requires deployment notification only for bootstrap and recovery", () => {
     SyncState.needsDeploymentNotification(
       SyncState.Phase.Incremental({
         snapshot,
-        failedImpls: HashSet.make(ImplModulePath.make("notes.impl.ts")),
+        failed: [
+          EntryPoint.Kind.Impl({
+            relativePath: ImplModulePath.make("notes.impl.ts"),
+          }),
+        ],
       }),
     ),
   ).toBe(true);
@@ -36,7 +45,7 @@ it("transitions successful operations to incremental work with no failed impleme
   const next = SyncState.transition(SyncState.Outcome.Succeeded({ snapshot }));
   assert(SyncState.Phase.$is("Incremental")(next));
   expect(next.snapshot).toBe(snapshot);
-  expect(HashSet.isEmpty(next.failedImpls)).toBe(true);
+  expect(next.failed).toEqual([]);
 });
 
 it("preserves snapshot and failed paths after implementation validation fails", () => {
@@ -51,7 +60,10 @@ it("preserves snapshot and failed paths after implementation validation fails", 
   );
   assert(SyncState.Phase.$is("Incremental")(next));
   expect(next.snapshot).toBe(snapshot);
-  expect(next.failedImpls).toEqual(HashSet.make(first, second));
+  expect(next.failed).toEqual([
+    EntryPoint.Kind.Impl({ relativePath: first }),
+    EntryPoint.Kind.Impl({ relativePath: second }),
+  ]);
 });
 
 it.each([
@@ -82,7 +94,10 @@ it("automatically retries only failed bootstrap generation", () => {
   }
   for (const phase of [
     SyncState.Phase.NeedsFullSync(),
-    SyncState.Phase.Incremental({ snapshot, failedImpls: HashSet.empty() }),
+    SyncState.Phase.Incremental({
+      snapshot,
+      failed: [],
+    }),
   ]) {
     for (const outcome of [...outcomes, SyncState.Outcome.GenerationFailed()]) {
       expect(SyncState.shouldRetry(phase, outcome)).toBe(false);
@@ -169,17 +184,17 @@ it("reconciles recovered observations without losing required generation or fail
   const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
   const phase = SyncState.Phase.Incremental({
     snapshot,
-    failedImpls: HashSet.empty(),
+    failed: [],
   });
   expect(SyncState.plan(phase, pending)).toEqual(
     SyncState.Operation.Validate({ snapshot, paths: [] }),
   );
   const failed = ImplModulePath.make("failed.impl.ts");
   expect(
-    SyncState.implsToValidate(
+    validated(
       SyncState.Phase.Incremental({
         snapshot,
-        failedImpls: HashSet.make(failed),
+        failed: [EntryPoint.Kind.Impl({ relativePath: failed })],
       }),
       pending,
     ),
@@ -240,7 +255,7 @@ it("requires full generation until bootstrap or full-sync recovery succeeds", ()
     ),
   ).toBe(true);
   const incremental = SyncState.Phase.Incremental({
-    failedImpls: HashSet.empty(),
+    failed: [],
     snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
   });
   expect(SyncState.plan(incremental, SyncState.empty)._tag).toBe("Validate");
@@ -255,16 +270,16 @@ it("revalidates failed implementations alongside new work", () => {
   const first = ImplModulePath.make("first.impl.ts");
   const second = ImplModulePath.make("second.impl.ts");
   const phase = SyncState.Phase.Incremental({
-    failedImpls: HashSet.make(first),
+    failed: [EntryPoint.Kind.Impl({ relativePath: first })],
     snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
   });
   const pending = SyncState.add(SyncState.empty, [
     EntryPoint.Kind.Impl({ relativePath: second }),
   ]);
-  expect(SyncState.implsToValidate(phase, pending)).toEqual(
+  expect(validated(phase, pending)).toEqual(
     expect.arrayContaining([first, second]),
   );
-  expect(SyncState.implsToValidate(phase, SyncState.empty)).toEqual([first]);
+  expect(validated(phase, SyncState.empty)).toEqual([first]);
   expect(
     SyncState.isDirty(
       SyncState.add(SyncState.empty, [
@@ -297,7 +312,7 @@ it("coalesces dependency-aware declarations and impls without mutating previous 
   expect(pending.work.paths).toEqual([impl]);
   expect(HashSet.has(pending.optional, "Http")).toBe(true);
   const ready = SyncState.Phase.Incremental({
-    failedImpls: HashSet.empty(),
+    failed: [],
     snapshot: Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([])),
   });
   const operation = SyncState.plan(ready, pending);
@@ -305,8 +320,32 @@ it("coalesces dependency-aware declarations and impls without mutating previous 
   expect(operation.declarations).toEqual(pending.work.entries);
   expect(operation.snapshot).toBe(ready.snapshot);
   expect(operation.paths).toEqual([impl]);
-  expect(SyncState.implsToValidate(ready, pending)).toEqual([impl]);
+  expect(validated(ready, pending)).toEqual([impl]);
   expect(SyncState.full(pending).work._tag).toBe("Full");
   expect(SyncState.add(SyncState.full(pending), [spec]).work._tag).toBe("Full");
   expect(SyncState.add(pending, [], true).work._tag).toBe("Full");
+});
+
+it("keeps the snapshot after a failed update and retries its declarations with later work", () => {
+  const snapshot = Result.getOrThrow(GenerationSnapshot.fromLoadedLeaves([]));
+  const spec = EntryPoint.Kind.Spec({
+    relativePath: SpecModulePath.make("notes.spec.ts"),
+  });
+  const impl = ImplModulePath.make("notes.impl.ts");
+  const next = SyncState.transition(
+    SyncState.Outcome.UpdateFailed({
+      snapshot,
+      declarations: [spec],
+      paths: [impl],
+    }),
+  );
+  assert(SyncState.Phase.$is("Incremental")(next));
+  expect(SyncState.needsDeploymentNotification(next)).toBe(true);
+  expect(SyncState.plan(next, SyncState.empty)).toEqual(
+    SyncState.Operation.Update({
+      snapshot,
+      declarations: [spec],
+      paths: [impl],
+    }),
+  );
 });

@@ -2,7 +2,11 @@ import { expect, vi } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-interface MarkedErrorClass<Fields> extends Schema.Codec<any, any> {
+/**
+ * An error class with a runtime marker: it is built by `make` and recognized by
+ * `is`.
+ */
+export interface MarkedErrorClass<Fields> extends Schema.Codec<any, any> {
   readonly make: (fields: Fields) => object;
   readonly is: (u: unknown) => boolean;
 }
