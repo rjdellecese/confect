@@ -401,7 +401,7 @@ describe("root dependencies", () => {
         const registered = RegisteredFunctions.buildForGroup<typeof group>(
           tableNames,
           groupLayer,
-          { shared: rootDependencies },
+          { all: rootDependencies },
         );
         expect(events).toEqual([]);
 
@@ -442,7 +442,7 @@ describe("root dependencies", () => {
       );
       const c = yield* client(
         RegisteredNodeFunction.buildForGroup<typeof group>(groupLayer, {
-          shared: rootDependencies,
+          all: rootDependencies,
         }),
       );
       const result = yield* c.action(Ref.make("dependencies", nodeAction), {
@@ -453,12 +453,12 @@ describe("root dependencies", () => {
   );
 
   it.effect(
-    "provides each kind of function its own root dependencies after the shared ones",
+    "provides each function type its own root dependencies after those for every function",
     () =>
       Effect.gen(function* () {
         const events: Array<string> = [];
         const shared = Layer.sync(Greeting, () => {
-          events.push("shared");
+          events.push("all");
           return "Hello";
         });
         const greeter = (kind: string) =>
@@ -472,7 +472,7 @@ describe("root dependencies", () => {
             }),
           ).pipe(Layer.provide(shared));
         const rootDependencies = {
-          shared,
+          all: shared,
           query: greeter("query"),
           mutation: greeter("mutation"),
           action: greeter("action"),
@@ -545,13 +545,13 @@ describe("root dependencies", () => {
           "Hello, d (nodeAction)",
         ]);
         expect(events).toEqual([
-          "shared",
+          "all",
           "query",
-          "shared",
+          "all",
           "mutation",
-          "shared",
+          "all",
           "action",
-          "shared",
+          "all",
           "nodeAction",
         ]);
       }),
@@ -587,7 +587,7 @@ describe("root dependencies", () => {
         RegisteredFunctions.buildForGroup<typeof group>(
           tableNames,
           groupLayer,
-          { shared: rootDependencies },
+          { all: rootDependencies },
         ),
       );
       const result = yield* c.query(Ref.make("dependencies", query), {
@@ -630,7 +630,7 @@ describe("root dependencies", () => {
         RegisteredFunctions.buildForGroup<typeof group>(
           tableNames,
           groupLayer,
-          { shared: rootDependencies },
+          { all: rootDependencies },
         ),
       );
       const result = yield* c.query(Ref.make("dependencies", query), {
@@ -669,7 +669,7 @@ describe("root dependencies", () => {
           RegisteredFunctions.buildForGroup<typeof group>(
             tableNames,
             groupLayer,
-            { shared: rootDependencies },
+            { all: rootDependencies },
           ),
         );
         const result = yield* c.query(Ref.make("dependencies", query), {
@@ -697,7 +697,7 @@ describe("root dependencies", () => {
       const registered = RegisteredFunctions.buildForGroup<typeof group>(
         tableNames,
         groupLayer,
-        { shared: rootDependencies },
+        { all: rootDependencies },
       );
       expect(registered.native).toBe(nativeHandler);
       const c = yield* client(registered);

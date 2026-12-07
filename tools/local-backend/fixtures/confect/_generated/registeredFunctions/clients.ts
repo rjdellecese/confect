@@ -10,4 +10,4 @@ import rootDependencies from "../../dependencies";
  *
  * @internal
  */
-export default RegisteredFunctions.buildForGroup<typeof import("../../clients.spec")["default"]>([], groupLayer, { shared: rootDependencies });
+export default RegisteredFunctions.buildForGroup<typeof import("../../clients.spec")["default"]>([], groupLayer, { all: rootDependencies });

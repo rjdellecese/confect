@@ -20,7 +20,7 @@ export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to `FunctionImpl.make`. The handler receives decoded arguments and
  * services typed to this application's database. It may also use the services
- * of the root dependencies for its own kind of function, the default export of
+ * of the root dependencies for its own function type, the default export of
  * `confect/dependencies.query.ts` or `confect/dependencies.nodeAction.ts`.
  *
  * @category constructors

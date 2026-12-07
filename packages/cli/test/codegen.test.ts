@@ -54,7 +54,7 @@ vi.mock("esbuild", (importOriginal) =>
 );
 
 const noRootDependencies: RootDependencies.Paths = {
-  shared: Option.none(),
+  all: Option.none(),
   query: Option.none(),
   mutation: Option.none(),
   action: Option.none(),
@@ -302,7 +302,7 @@ layer(Project.layer)(
             templates.serverBuilders({
               rootDependenciesImportPaths: {
                 ...noRootDependencies,
-                shared: Option.some("../dependencies"),
+                all: Option.some("../dependencies"),
               },
             }),
           );
@@ -310,19 +310,19 @@ layer(Project.layer)(
             'import rootDependencies from "../../dependencies";',
           );
           expect(withRootDependencies[registries.notes]).toContain(
-            "(tableNames, groupLayer, { shared: rootDependencies });",
+            "(tableNames, groupLayer, { all: rootDependencies });",
           );
           expect(withRootDependencies[registries.jobs]).toContain(
             'import rootDependencies from "../../dependencies";',
           );
           expect(withRootDependencies[registries.jobs]).toContain(
-            "(groupLayer, { shared: rootDependencies });",
+            "(groupLayer, { all: rootDependencies });",
           );
           expect(withRootDependencies[registries.empty]).toContain(
             'import rootDependencies from "../../../dependencies";',
           );
           expect(withRootDependencies[registries.empty]).toContain(
-            "([], groupLayer, { shared: rootDependencies });",
+            "([], groupLayer, { all: rootDependencies });",
           );
 
           yield* fs.remove(path.join(project.root, "confect/dependencies.ts"));
@@ -334,7 +334,7 @@ layer(Project.layer)(
     );
 
     it.effect(
-      "gives each group only the root dependencies for its own runtime and kinds of function",
+      "gives each group only the root dependencies for its own runtime and function types",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -404,7 +404,7 @@ export default GroupImpl.make(jobsSpec).pipe(Layer.provide(platform), GroupImpl.
           expect(withEvery[server]).toBe(
             templates.serverBuilders({
               rootDependenciesImportPaths: {
-                shared: Option.some("../dependencies"),
+                all: Option.some("../dependencies"),
                 query: Option.some("../dependencies.query"),
                 mutation: Option.some("../dependencies.mutation"),
                 action: Option.some("../dependencies.action"),
@@ -420,7 +420,7 @@ export default GroupImpl.make(jobsSpec).pipe(Layer.provide(platform), GroupImpl.
             'import rootDependencies from "../../dependencies";',
             'import queryDependencies from "../../dependencies.query";',
             expect.stringContaining(
-              "(tableNames, groupLayer, { shared: rootDependencies, query: queryDependencies });",
+              "(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies });",
             ),
           ]);
           expect(
@@ -431,7 +431,7 @@ export default GroupImpl.make(jobsSpec).pipe(Layer.provide(platform), GroupImpl.
             'import rootDependencies from "../../dependencies";',
             'import nodeActionDependencies from "../../dependencies.nodeAction";',
             expect.stringContaining(
-              "(groupLayer, { shared: rootDependencies, nodeAction: nodeActionDependencies });",
+              "(groupLayer, { all: rootDependencies, nodeAction: nodeActionDependencies });",
             ),
           ]);
           for (const file of [

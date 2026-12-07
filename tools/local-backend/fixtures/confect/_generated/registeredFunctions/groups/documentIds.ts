@@ -6,7 +6,7 @@ import queryDependencies from "../../../dependencies.query";
 
 const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/documentIds.spec")["default"]>(tableNames, groupLayer, { shared: rootDependencies, query: queryDependencies });
+const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/documentIds.spec")["default"]>(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies });
 
 /**
  * Registration tree consumed by the generated Convex entry point. Implement

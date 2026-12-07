@@ -210,7 +210,7 @@ export default [${Array.join(
  * application. `rootDependenciesImportPaths` names the root dependencies files
  * the application has. `GroupImpl` is bound to the services the default export
  * of `confect/dependencies.ts` provides, and `FunctionImpl` to those of the
- * files for one kind of function each, such as `confect/dependencies.query.ts`.
+ * files for one function type each, such as `confect/dependencies.query.ts`.
  * Those imports are type-only, so no root dependencies module reaches an
  * implementation module's bundle through this file.
  */
@@ -219,33 +219,30 @@ export const serverBuilders = ({
 }: {
   rootDependenciesImportPaths: RootDependencies.Paths;
 }) => {
-  const functionKinds = Array.getSomes(
-    Array.map(["query", "mutation", "action", "nodeAction"] as const, (kind) =>
-      Option.map(rootDependenciesImportPaths[kind], (importPath) => ({
-        kind,
+  const byFunctionType = Array.getSomes(
+    Array.map(["query", "mutation", "action", "nodeAction"] as const, (key) =>
+      Option.map(rootDependenciesImportPaths[key], (importPath) => ({
+        key,
         importPath,
       })),
     ),
   );
-  const functionKindImports = Array.join(
+  const functionTypeImports = Array.join(
     Array.map(
-      functionKinds,
-      ({ kind, importPath }) =>
-        `import type ${kind}Dependencies from "${importPath}";\n`,
+      byFunctionType,
+      ({ key, importPath }) =>
+        `import type ${key}Dependencies from "${importPath}";\n`,
     ),
     "",
   );
-  const functionImpl = Array.isReadonlyArrayNonEmpty(functionKinds)
+  const functionImpl = Array.isReadonlyArrayNonEmpty(byFunctionType)
     ? `/**
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
  * services typed to this application's database. It may also use the services
- * of the root dependencies for its own kind of function, the default export of
+ * of the root dependencies for its own function type, the default export of
  * ${Array.join(
-   Array.map(
-     functionKinds,
-     ({ kind }) => `\`confect/dependencies.${kind}.ts\``,
-   ),
+   Array.map(byFunctionType, ({ key }) => `\`confect/dependencies.${key}.ts\``),
    " or ",
  )}.
  *
@@ -253,8 +250,8 @@ export const serverBuilders = ({
  */
 export const FunctionImpl = FunctionImpl_.builder<typeof schema, { ${Array.join(
         Array.map(
-          functionKinds,
-          ({ kind }) => `readonly ${kind}: typeof ${kind}Dependencies;`,
+          byFunctionType,
+          ({ key }) => `readonly ${key}: typeof ${key}Dependencies;`,
         ),
         " ",
       )} }>();`
@@ -267,7 +264,7 @@ export const FunctionImpl = FunctionImpl_.builder<typeof schema, { ${Array.join(
  */
 export const FunctionImpl = FunctionImpl_.builder<typeof schema>();`;
   const { groupImplImport, rootDependenciesImport, groupImpl } = Option.match(
-    rootDependenciesImportPaths.shared,
+    rootDependenciesImportPaths.all,
     {
       onNone: () => ({
         groupImplImport: "",
@@ -299,7 +296,7 @@ export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();`,
   );
   return `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
 ${groupImplImport}import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
-${rootDependenciesImport}${functionKindImports}import type schema from "./schema";
+${rootDependenciesImport}${functionTypeImports}import type schema from "./schema";
 
 ${groupImpl}
 ${functionImpl}
@@ -763,26 +760,26 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
   // A module for one runtime never names the other's files: a Node action's
   // root dependencies may import Node.js built-ins, which the Convex runtime
   // cannot bundle. Within a runtime, a group imports only the files for the
-  // kinds of function it has, so the others stay out of its bundle.
-  const functionKinds: ReadonlyArray<RootDependencies.Kind> = useNode
+  // function types it has, so the others stay out of its bundle.
+  const functionTypeKeys: ReadonlyArray<RootDependencies.Key> = useNode
     ? Array.isReadonlyArrayNonEmpty(functionTypes)
       ? ["nodeAction"]
       : []
-    : Array.filter(["query", "mutation", "action"] as const, (kind) =>
-        Array.contains(functionTypes, kind),
+    : Array.filter(["query", "mutation", "action"] as const, (key) =>
+        Array.contains(functionTypes, key),
       );
   const rootDependencies = Array.getSomes(
     Array.map(
       [
-        { kind: "shared" as const, name: "rootDependencies" },
-        ...Array.map(functionKinds, (kind) => ({
-          kind,
-          name: `${kind}Dependencies`,
+        { key: "all" as const, name: "rootDependencies" },
+        ...Array.map(functionTypeKeys, (key) => ({
+          key,
+          name: `${key}Dependencies`,
         })),
       ],
-      ({ kind, name }) =>
-        Option.map(rootDependenciesImportPaths[kind], (importPath) => ({
-          kind,
+      ({ key, name }) =>
+        Option.map(rootDependenciesImportPaths[key], (importPath) => ({
+          key,
           name,
           importPath,
         })),
@@ -795,7 +792,7 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
     rootDependencies,
   )
     ? `, { ${Array.join(
-        Array.map(rootDependencies, ({ kind, name }) => `${kind}: ${name}`),
+        Array.map(rootDependencies, ({ key, name }) => `${key}: ${name}`),
         ", ",
       )} }`
     : "";

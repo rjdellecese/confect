@@ -231,7 +231,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
               'import rootDependencies from "../../dependencies";',
             );
             expect(withRootDependencies[registry]).toContain(
-              "groupLayer, { shared: rootDependencies });",
+              "groupLayer, { all: rootDependencies });",
             );
           }
           const convexFile = yield* fs.exists(
@@ -270,7 +270,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
     );
 
     it.effect(
-      "regenerates the server builders and the registries of the kind when root dependencies for one kind of function appear and disappear",
+      "regenerates the server builders and the registries of that type when root dependencies for one function type appear and disappear",
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;

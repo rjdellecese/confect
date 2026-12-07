@@ -11,4 +11,4 @@ import nodeActionDependencies from "../../dependencies.nodeAction";
  *
  * @internal
  */
-export default RegisteredNodeFunction.buildForGroup<typeof import("../../rootDependenciesNode.spec")["default"]>(groupLayer, { shared: rootDependencies, nodeAction: nodeActionDependencies });
+export default RegisteredNodeFunction.buildForGroup<typeof import("../../rootDependenciesNode.spec")["default"]>(groupLayer, { all: rootDependencies, nodeAction: nodeActionDependencies });

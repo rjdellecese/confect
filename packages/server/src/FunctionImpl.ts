@@ -70,8 +70,8 @@ type AvailableServices<
  */
 export interface Builder<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  RootDependencies_ extends RootDependencies.ByFunctionKind =
-    RootDependencies.ByFunctionKind,
+  RootDependencies_ extends RootDependencies.ByFunctionType =
+    RootDependencies.ByFunctionType,
 > {
   /**
    * Creates an implementation layer for one named function in a group spec.
@@ -81,9 +81,9 @@ export interface Builder<
    * A Confect handler accepts decoded arguments and returns an Effect with the
    * spec's declared result and error types. It can use the services available
    * in its runtime and those provided by middleware attached to the group or
-   * function, and those of the application's root dependencies for its kind of
-   * function, such as the default export of `confect/dependencies.query.ts` for
-   * a query. Any other service it uses becomes a requirement of the returned
+   * function, and those of the application's root dependencies for its function
+   * type, such as the default export of `confect/dependencies.query.ts` for a
+   * query. Any other service it uses becomes a requirement of the returned
    * layer, satisfied by a `Dependency.layer` that builds the service or by the
    * root dependencies every function shares.
    *
@@ -134,7 +134,7 @@ export interface Builder<
 
 /**
  * The `FunctionImpl` builder typed to the application's database, without
- * loading its tables, and to its root dependencies for each kind of function:
+ * loading its tables, and to its root dependencies for each function type:
  * `RootDependencies_` maps `query`, `mutation`, `action`, and `nodeAction` to
  * the layers default-exported from `confect/dependencies.query.ts` and its
  * siblings. Use `FunctionImpl.make` from `confect/_generated/server` instead of
@@ -144,8 +144,8 @@ export interface Builder<
  */
 export const builder = <
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-  RootDependencies_ extends RootDependencies.ByFunctionKind =
-    RootDependencies.ByFunctionKind,
+  RootDependencies_ extends RootDependencies.ByFunctionType =
+    RootDependencies.ByFunctionType,
 >(): Builder<DatabaseSchema_, RootDependencies_> => ({
   make: (group, name, handler) => {
     const functionSpec = group.functions[name];

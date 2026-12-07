@@ -97,7 +97,7 @@ describe("FunctionImpl.make", () => {
     >();
   });
 
-  it("requires no dependency for a service of the root dependencies for the function's own kind", () => {
+  it("requires no dependency for a service of the root dependencies for the function's own type", () => {
     const group = GroupSpec.make()
       .addFunction(FunctionSpec.publicQuery({ name: "query", args, returns }))
       .addFunction(

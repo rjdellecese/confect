@@ -102,7 +102,7 @@ export const resolve = (
   const dependencyLayer =
     DependencyRegistryItem.provideMergeInRegistrationOrder(
       dependencyRegistryItems,
-      RootDependencies.forFunction(
+      RootDependencies.layers(
         rootDependencies,
         functionRegistryItem.runtimeAndFunctionType,
       ),

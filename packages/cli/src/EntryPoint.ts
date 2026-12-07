@@ -29,7 +29,7 @@ export type Kind = Data.TaggedEnum<{
   Crons: { readonly relativePath: "crons.ts" };
   Auth: { readonly relativePath: "auth.ts" };
   RootDependencies: {
-    readonly relativePath: (typeof RootDependencies.FILENAMES)[RootDependencies.Kind];
+    readonly relativePath: (typeof RootDependencies.FILENAMES)[RootDependencies.Key];
   };
   Config: object;
 }>;

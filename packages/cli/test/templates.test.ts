@@ -85,7 +85,7 @@ const registrationDoc = `/**
 const specType = 'typeof import("../../notes.spec")["default"]';
 
 const noRootDependencies: RootDependencies.Paths = {
-  shared: Option.none(),
+  all: Option.none(),
   query: Option.none(),
   mutation: Option.none(),
   action: Option.none(),
@@ -150,7 +150,7 @@ it("binds the group builders to the root dependencies through a type-only import
   const code = templates.serverBuilders({
     rootDependenciesImportPaths: {
       ...noRootDependencies,
-      shared: Option.some("../dependencies"),
+      all: Option.some("../dependencies"),
     },
   });
   expect(code)
@@ -191,30 +191,30 @@ export const MiddlewareImpl = MiddlewareImpl_.builder<typeof schema>();
   expect(code).not.toContain("export * as GroupImpl from");
 });
 
-it("binds the function builder to each kind of function's root dependencies through type-only imports", () => {
-  const withoutShared = templates.serverBuilders({
+it("binds the function builder to each function type's root dependencies through type-only imports", () => {
+  const withoutAll = templates.serverBuilders({
     rootDependenciesImportPaths: {
       ...noRootDependencies,
       query: Option.some("../dependencies.query"),
       nodeAction: Option.some("../dependencies.nodeAction"),
     },
   });
-  expect(withoutShared)
+  expect(withoutAll)
     .toContain(`import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
 import type queryDependencies from "../dependencies.query";
 import type nodeActionDependencies from "../dependencies.nodeAction";
 import type schema from "./schema";
 `);
-  expect(withoutShared).toContain(
+  expect(withoutAll).toContain(
     'export * as GroupImpl from "@confect/server/GroupImpl";',
   );
-  expect(withoutShared).toContain(
+  expect(withoutAll).toContain(
     "export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
   );
 
   const withEvery = templates.serverBuilders({
     rootDependenciesImportPaths: {
-      shared: Option.some("../dependencies"),
+      all: Option.some("../dependencies"),
       query: Option.some("../dependencies.query"),
       mutation: Option.some("../dependencies.mutation"),
       action: Option.some("../dependencies.action"),
@@ -241,11 +241,11 @@ import type schema from "./schema";
 });
 
 it.effect(
-  "imports into a registry only the root dependencies for its runtime and its kinds of function",
+  "imports into a registry only the root dependencies for its runtime and its function types",
   () =>
     Effect.gen(function* () {
       const every: RootDependencies.Paths = {
-        shared: Option.some("../../dependencies"),
+        all: Option.some("../../dependencies"),
         query: Option.some("../../dependencies.query"),
         mutation: Option.some("../../dependencies.mutation"),
         action: Option.some("../../dependencies.action"),
@@ -282,7 +282,7 @@ it.effect(
         'import actionDependencies from "../../dependencies.action";',
       ]);
       expect(convex).toContain(
-        "(tableNames, groupLayer, { shared: rootDependencies, query: queryDependencies, mutation: mutationDependencies, action: actionDependencies });",
+        "(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies, mutation: mutationDependencies, action: actionDependencies });",
       );
       expect(convex).not.toContain("nodeAction");
 
@@ -295,7 +295,7 @@ it.effect(
         'import actionDependencies from "../../dependencies.action";',
       ]);
       expect(actionsOnly).toContain(
-        "([], groupLayer, { shared: rootDependencies, action: actionDependencies });",
+        "([], groupLayer, { all: rootDependencies, action: actionDependencies });",
       );
 
       const node = yield* registryFor(
@@ -307,18 +307,18 @@ it.effect(
         'import nodeActionDependencies from "../../dependencies.nodeAction";',
       ]);
       expect(node).toContain(
-        "(groupLayer, { shared: rootDependencies, nodeAction: nodeActionDependencies });",
+        "(groupLayer, { all: rootDependencies, nodeAction: nodeActionDependencies });",
       );
       expect(node).not.toContain("dependencies.action");
 
-      const withoutShared = yield* registryFor(
+      const withoutAll = yield* registryFor(
         GroupSpec.make().addFunction(query),
-        { ...every, shared: Option.none() },
+        { ...every, all: Option.none() },
       );
-      expect(rootDependencyLines(withoutShared)).toEqual([
+      expect(rootDependencyLines(withoutAll)).toEqual([
         'import queryDependencies from "../../dependencies.query";',
       ]);
-      expect(withoutShared).toContain(
+      expect(withoutAll).toContain(
         "(tableNames, groupLayer, { query: queryDependencies });",
       );
 
@@ -385,13 +385,13 @@ ${registration("")}
 `);
       const withRootDependencies = yield* registryFor(spec, {
         ...noRootDependencies,
-        shared: Option.some("../../dependencies"),
+        all: Option.some("../../dependencies"),
       });
       expect(withRootDependencies).toBe(`${imports}
 import groupLayer from "../../notes.impl";
 import rootDependencies from "../../dependencies";
 
-${registration(", { shared: rootDependencies }")}
+${registration(", { all: rootDependencies }")}
 `);
     }),
 );
@@ -627,7 +627,7 @@ export default implementation;`,
                     implImportPath: `./${name}.impl`,
                     rootDependenciesImportPaths: {
                       ...noRootDependencies,
-                      shared: Option.some("./dependencies"),
+                      all: Option.some("./dependencies"),
                     },
                   });
                 yield* fs.writeFileString(
@@ -686,7 +686,7 @@ layer(NodeServices.layer)("serverBuilders", (test) => {
           templates.serverBuilders({
             rootDependenciesImportPaths: {
               ...noRootDependencies,
-              shared: Option.some("../dependencies"),
+              all: Option.some("../dependencies"),
             },
           }),
         );
@@ -750,7 +750,7 @@ export default GroupImpl.make(notesSpec).pipe(
           implImportPath: "../notes.impl",
           rootDependenciesImportPaths: {
             ...noRootDependencies,
-            shared: Option.some("../dependencies"),
+            all: Option.some("../dependencies"),
           },
         });
         yield* fs.writeFileString(

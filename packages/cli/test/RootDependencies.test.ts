@@ -11,7 +11,7 @@ import * as Path from "effect/Path";
 import * as Record from "effect/Record";
 
 const absent: RootDependencies.Paths = {
-  shared: Option.none(),
+  all: Option.none(),
   query: Option.none(),
   mutation: Option.none(),
   action: Option.none(),
@@ -62,9 +62,7 @@ for (const { name, pathLayer } of [
         );
         expect(present).toEqual({
           ...absent,
-          shared: Option.some(
-            path.resolve("/project/confect", "dependencies.ts"),
-          ),
+          all: Option.some(path.resolve("/project/confect", "dependencies.ts")),
         });
         const none = yield* RootDependencies.discover.pipe(provide([]));
         expect(none).toEqual(absent);
@@ -72,7 +70,7 @@ for (const { name, pathLayer } of [
     );
 
     it.effect(
-      "finds each file for one kind of function independently of the others",
+      "finds each file for one function type independently of the others",
       () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
@@ -117,7 +115,7 @@ for (const { name, pathLayer } of [
           );
           expect(server).toEqual({
             ...absent,
-            shared: Option.some("../dependencies"),
+            all: Option.some("../dependencies"),
           });
           const registry = yield* importPathsFrom(
             "registeredFunctions",
@@ -125,7 +123,7 @@ for (const { name, pathLayer } of [
           ).pipe(provide(["dependencies.ts"]));
           expect(registry).toEqual({
             ...absent,
-            shared: Option.some("../../dependencies"),
+            all: Option.some("../../dependencies"),
           });
           const nestedRegistry = yield* importPathsFrom(
             "registeredFunctions",
@@ -133,7 +131,7 @@ for (const { name, pathLayer } of [
             "notes.ts",
           ).pipe(provide(Record.values(RootDependencies.FILENAMES)));
           expect(nestedRegistry).toEqual({
-            shared: Option.some("../../../dependencies"),
+            all: Option.some("../../../dependencies"),
             query: Option.some("../../../dependencies.query"),
             mutation: Option.some("../../../dependencies.mutation"),
             action: Option.some("../../../dependencies.action"),

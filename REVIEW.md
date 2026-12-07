@@ -37,7 +37,7 @@ Important any change (chiefly in `packages/cli/src/templates.ts`, the generated
    own `_generated/registeredFunctions/{path}` module, and each
    `_generated/registeredFunctions/{path}.ts` must import only its own sibling
    `{path}.impl` and the root dependencies modules the application has:
-   `confect/dependencies.ts`, and the module for each kind of function the
+   `confect/dependencies.ts`, and the module for each function type the
    group declares (`confect/dependencies.query.ts`, `.mutation.ts`,
    `.action.ts`, or, in a Node group only, `.nodeAction.ts`).
    `confect/dependencies.ts` is the one import every group shares, so whatever

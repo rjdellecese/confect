@@ -291,7 +291,7 @@ it.each([
   },
 );
 
-it("does not parse an unknown kind of function or another casing into a root dependencies entry", () => {
+it("does not parse an unknown function type or another casing into a root dependencies entry", () => {
   expect(EntryPoint.parse("dependencies.http.ts")).toEqual(Option.none());
   expect(EntryPoint.parse("dependencies.nodeaction.ts")).toEqual(Option.none());
   expect(EntryPoint.parse("dependencies.query.spec.ts")).toEqual(

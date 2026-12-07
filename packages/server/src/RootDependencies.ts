@@ -5,13 +5,13 @@ import type * as Layer from "effect/Layer";
 /**
  * The application's root dependencies: the default exports of
  * `confect/dependencies.ts`, whose services every function can use, and of its
- * siblings for one kind of function each, such as
+ * siblings for one function type each, such as
  * `confect/dependencies.nodeAction.ts`.
  *
  * @internal
  */
 export interface RootDependencies {
-  readonly shared?: Layer.Layer<never>;
+  readonly all?: Layer.Layer<never>;
   readonly query?: Layer.Layer<never>;
   readonly mutation?: Layer.Layer<never>;
   readonly action?: Layer.Layer<never>;
@@ -19,12 +19,12 @@ export interface RootDependencies {
 }
 
 /**
- * The root dependencies that belong to one kind of function each, as the types
- * of their layers.
+ * The root dependencies that belong to one function type each, as the types of
+ * their layers.
  *
  * @internal
  */
-export type ByFunctionKind = Omit<RootDependencies, "shared">;
+export type ByFunctionType = Omit<RootDependencies, "all">;
 
 /**
  * The key under which a function of the given runtime and type finds its own
@@ -32,22 +32,22 @@ export type ByFunctionKind = Omit<RootDependencies, "shared">;
  *
  * @internal
  */
-export type FunctionKind<
-  Pair extends RuntimeAndFunctionType.RuntimeAndFunctionType,
-> = Pair extends { readonly runtime: "Node" }
+export type Key<
+  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+> = RuntimeAndFunctionType_ extends { readonly runtime: "Node" }
   ? "nodeAction"
-  : Pair["functionType"];
+  : RuntimeAndFunctionType_["functionType"];
 
 /**
- * The services the root dependencies for one kind of function provide.
+ * The services the root dependencies for one function type provide.
  *
  * @internal
  */
 export type Services<
-  RootDependencies_ extends ByFunctionKind,
-  Pair extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  RootDependencies_ extends ByFunctionType,
+  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
 > = RootDependencies_ extends {
-  readonly [Kind in FunctionKind<Pair>]: infer Dependencies extends
+  readonly [Key_ in Key<RuntimeAndFunctionType_>]: infer Dependencies extends
     Layer.Layer<never>;
 }
   ? Layer.Success<Dependencies>
@@ -55,18 +55,18 @@ export type Services<
 
 /**
  * The root dependency layers for a function of the given runtime and type, in
- * the order Confect builds them: those shared by every function, then those for
- * its own kind.
+ * the order Confect builds them: those for every function, then those for its
+ * own type.
  *
  * @internal
  */
-export const forFunction = (
+export const layers = (
   rootDependencies: RootDependencies,
   { runtime, functionType }: RuntimeAndFunctionType.RuntimeAndFunctionType,
 ): ReadonlyArray<Layer.Layer<never>> =>
   Array.filter(
     [
-      rootDependencies.shared,
+      rootDependencies.all,
       rootDependencies[runtime === "Node" ? "nodeAction" : functionType],
     ],
     (layer) => layer !== undefined,

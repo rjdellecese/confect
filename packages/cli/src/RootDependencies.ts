@@ -8,13 +8,13 @@ import { toModuleImportPath } from "./utils";
 
 /**
  * The files under `confect/` whose default exports are the application's root
- * dependencies: `shared` is a layer whose services every function can use, and
- * each of the others is a layer for one kind of function only.
+ * dependencies: `all` is a layer whose services every function can use, and
+ * each of the others is a layer for one function type only.
  *
  * @internal
  */
 export const FILENAMES = {
-  shared: "dependencies.ts",
+  all: "dependencies.ts",
   query: "dependencies.query.ts",
   mutation: "dependencies.mutation.ts",
   action: "dependencies.action.ts",
@@ -26,14 +26,14 @@ export const FILENAMES = {
  *
  * @internal
  */
-export type Kind = keyof typeof FILENAMES;
+export type Key = keyof typeof FILENAMES;
 
 /**
  * A path for each root dependencies file the application has.
  *
  * @internal
  */
-export type Paths = { readonly [K in Kind]: Option.Option<string> };
+export type Paths = { readonly [Key_ in Key]: Option.Option<string> };
 
 /**
  * The absolute path of each root dependencies file the application has.

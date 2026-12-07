@@ -88,14 +88,14 @@ export const registerLayer = (
 /**
  * Merges the application's root dependencies and a group's dependency layers
  * into the one layer provided to each of the group's handlers, providing each
- * layer to those after it. The root dependencies come first, those shared by
- * every function before those for the function's own kind, then the group's
- * layers in registration order: a layer registered earlier is the one
- * `Layer.provide` builds first, so it feeds the later ones. `Dependency.layer`
- * carries every layer's services and requirements in the group's types as
- * markers, and `GroupImpl.finalize` accepts the group only once each marker is
- * provided by the group or by the root dependencies, so the merged layer
- * requires nothing further.
+ * layer to those after it. The root dependencies come first, those for every
+ * function before those for the function's own type, then the group's layers in
+ * registration order: a layer registered earlier is the one `Layer.provide`
+ * builds first, so it feeds the later ones. `Dependency.layer` carries every
+ * layer's services and requirements in the group's types as markers, and
+ * `GroupImpl.finalize` accepts the group only once each marker is provided by
+ * the group or by the root dependencies, so the merged layer requires nothing
+ * further.
  *
  * @internal
  */
