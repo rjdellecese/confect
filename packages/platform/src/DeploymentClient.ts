@@ -14,6 +14,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Api from "./internal/_generated/DeploymentApi.js";
 import * as Client from "./internal/Client.js";
+import type * as ErrorCode from "./internal/ErrorCode.js";
 import * as Pagination from "./internal/Pagination.js";
 import * as Selections from "./internal/Selection.js";
 import * as SyncResponse from "./internal/SyncResponse.js";
@@ -285,13 +286,21 @@ const redactLogStream = Match.type<Api.LogStreamConfig>().pipe(
 
 type AuditLogQuery = Api.ListAuditLogEventsParams;
 type ActiveSyncsQuery = Api.ListActiveSyncsParams;
-type Operation<A, E = never> = Effect.Effect<
+type OperationFailure<Operation_ extends keyof typeof operationCodes> =
+  | PlatformError.DeploymentRequestFailure
+  | ErrorCode.NamedError<(typeof operationCodes)[Operation_][number]>;
+type Operation<
+  Operation_ extends keyof typeof operationCodes,
   A,
-  PlatformError.DeploymentRequestFailure | E
->;
-type ItemStream<A, E = never> = Stream.Stream<
+  E = never,
+> = Effect.Effect<A, OperationFailure<Operation_> | E>;
+type ItemStream<
+  Operation_ extends keyof typeof operationCodes,
   A,
-  PlatformError.DeploymentRequestFailure | PlatformError.InvalidPagination | E
+  E = never,
+> = Stream.Stream<
+  A,
+  OperationFailure<Operation_> | PlatformError.InvalidPagination | E
 >;
 
 const encodeSelection = (selection: Selection) =>
@@ -373,9 +382,12 @@ export interface Service {
    *
    * @category Environment variables
    */
-  readonly listEnvironmentVariables: Operation<{
-    environmentVariables: Record<string, Secret>;
-  }>;
+  readonly listEnvironmentVariables: Operation<
+    "listEnvironmentVariables",
+    {
+      environmentVariables: Record<string, Secret>;
+    }
+  >;
   /**
    * Sets and deletes environment variables in one request.
    *
@@ -391,19 +403,7 @@ export interface Service {
    */
   readonly updateEnvironmentVariables: (
     changes: UpdateEnvironmentVariablesInput,
-  ) => Operation<
-    void,
-    | PlatformError.EnvironmentVariableNameInvalid
-    | PlatformError.EnvironmentVariableValueTooLarge
-    | PlatformError.EnvironmentVariableNameTooLong
-    | PlatformError.EnvironmentVariableValueIsPlaceholder
-    | PlatformError.EnvVarNameForbidden
-    | PlatformError.EnvVarLimitMet
-    | PlatformError.EnvVarTotalSizeLimitMet
-    | PlatformError.RequiredEnvironmentVariable
-    | PlatformError.InvalidEnvironmentVariable
-    | PlatformError.AuthConfigMissingEnvironmentVariable
-  >;
+  ) => Operation<"updateEnvironmentVariables", void>;
   /**
    * Lists one page of the deployment's audit log events at or after
    * `query.from`, from least to most recent.
@@ -419,11 +419,8 @@ export interface Service {
   readonly listAuditLogEvents: (
     query: AuditLogQuery,
   ) => Operation<
-    Api.ListDeploymentAuditLogEventsResponse,
-    | PlatformError.AuditLogsDisabled
-    | PlatformError.AuditLogsTooOld
-    | PlatformError.LimitOutOfRange
-    | PlatformError.InvalidCursor
+    "listAuditLogEvents",
+    Api.ListDeploymentAuditLogEventsResponse
   >;
   /**
    * Streams the deployment's audit log events at or after `query.from` across
@@ -439,13 +436,7 @@ export interface Service {
    */
   readonly streamAuditLogEvents: (
     query: AuditLogQuery,
-  ) => ItemStream<
-    Api.DeploymentAuditLogEventResponse,
-    | PlatformError.AuditLogsDisabled
-    | PlatformError.AuditLogsTooOld
-    | PlatformError.LimitOutOfRange
-    | PlatformError.InvalidCursor
-  >;
+  ) => ItemStream<"listAuditLogEvents", Api.DeploymentAuditLogEventResponse>;
   /**
    * Effect that reads the deployment's identity. A cloud deployment reports its
    * team, project, deployment type, and reference; a self-hosted deployment
@@ -453,7 +444,10 @@ export interface Service {
    *
    * @category Deployment
    */
-  readonly getDeploymentInfo: Operation<Api.DeploymentInfoResponse>;
+  readonly getDeploymentInfo: Operation<
+    "getDeploymentInfo",
+    Api.DeploymentInfoResponse
+  >;
   /**
    * Effect that reads each usage metric's value for the current UTC day and
    * month.
@@ -466,13 +460,19 @@ export interface Service {
    *
    * @category Usage
    */
-  readonly getCurrentUsage: Operation<Api.GetCurrentUsageResponse>;
+  readonly getCurrentUsage: Operation<
+    "getCurrentUsage",
+    Api.GetCurrentUsageResponse
+  >;
   /**
    * Effect that reads every usage limit configured for the deployment.
    *
    * @category Usage
    */
-  readonly listUsageLimits: Operation<Api.ListUsageLimitsResponse>;
+  readonly listUsageLimits: Operation<
+    "listUsageLimits",
+    Api.ListUsageLimitsResponse
+  >;
   /**
    * Creates a usage limit for the deployment.
    *
@@ -485,13 +485,7 @@ export interface Service {
    */
   readonly createUsageLimit: (
     body: Api.UsageLimitConfigRequest,
-  ) => Operation<
-    Api.UsageLimitResponse,
-    | PlatformError.DuplicateUsageLimit
-    | PlatformError.InvalidUsageLimit
-    | PlatformError.UsageLimitWarningNotSupported
-    | PlatformError.UsageLimitBelowCurrentUsage
-  >;
+  ) => Operation<"createUsageLimit", Api.UsageLimitResponse>;
   /**
    * Replaces an existing usage limit with a new configuration.
    *
@@ -505,15 +499,7 @@ export interface Service {
   readonly updateUsageLimit: (
     id: Api.UsageLimitId,
     body: Api.UsageLimitConfigRequest,
-  ) => Operation<
-    Api.UsageLimitResponse,
-    | PlatformError.InvalidUsageLimitId
-    | PlatformError.UsageLimitNotFound
-    | PlatformError.DuplicateUsageLimit
-    | PlatformError.InvalidUsageLimit
-    | PlatformError.UsageLimitWarningNotSupported
-    | PlatformError.UsageLimitBelowCurrentUsage
-  >;
+  ) => Operation<"updateUsageLimit", Api.UsageLimitResponse>;
   /**
    * Deletes a usage limit.
    *
@@ -523,10 +509,7 @@ export interface Service {
    */
   readonly deleteUsageLimit: (
     id: Api.UsageLimitId,
-  ) => Operation<
-    void,
-    PlatformError.InvalidUsageLimitId | PlatformError.UsageLimitNotFound
-  >;
+  ) => Operation<"deleteUsageLimit", void>;
   /**
    * Sets or resets the canonical URL of the deployment's `convex.cloud` or
    * `convex.site` domain, which is the value its functions read from
@@ -539,21 +522,27 @@ export interface Service {
    */
   readonly updateCanonicalUrl: (
     body: Api.UpdateCanonicalUrlRequest,
-  ) => Operation<void>;
+  ) => Operation<"updateCanonicalUrl", void>;
   /**
    * Effect that reads the deployment's canonical `convex.cloud` and
    * `convex.site` URLs.
    *
    * @category Canonical URLs
    */
-  readonly getCanonicalUrls: Operation<Api.GetCanonicalUrlsResponse>;
+  readonly getCanonicalUrls: Operation<
+    "getCanonicalUrls",
+    Api.GetCanonicalUrlsResponse
+  >;
   /**
    * Effect that reads the configuration of every integration in the deployment:
    * its log streams and S3 exports.
    *
    * @category Integrations
    */
-  readonly listIntegrations: Operation<ReadonlyArray<LogStream>>;
+  readonly listIntegrations: Operation<
+    "listIntegrations",
+    ReadonlyArray<LogStream>
+  >;
   /**
    * Reads the configuration of one integration.
    *
@@ -563,12 +552,7 @@ export interface Service {
    */
   readonly getIntegration: (
     id: LogStreamId,
-  ) => Operation<
-    LogStream,
-    | PlatformError.InvalidLogStreamId
-    | PlatformError.LogStreamDoesntExist
-    | PlatformError.UnsupportedLogStreamType
-  >;
+  ) => Operation<"getIntegration", LogStream>;
   /**
    * Creates an integration that streams the deployment's logs, or exports its
    * data, to an external destination.
@@ -594,20 +578,8 @@ export interface Service {
   readonly createIntegration: (
     input: CreateLogStreamInput,
   ) => Operation<
-    LogStreamOutput<Api.CreateLogStreamResponse>,
-    | PlatformError.LogStreamingNotEnabled
-    | PlatformError.StreamingExportNotEnabled
-    | PlatformError.LogStreamAlreadyExists
-    | PlatformError.LogSinkQuotaExceeded
-    | PlatformError.InvalidWebhookUrl
-    | PlatformError.InvalidAxiomIngestUrl
-    | PlatformError.InvalidSentryDsn
-    | PlatformError.InvalidPostHogHost
-    | PlatformError.FieldFiltersUnsupported
-    | PlatformError.CustomAuditLogsInLogStreamsNotEnabled
-    | PlatformError.InvalidS3Bucket
-    | PlatformError.InvalidS3Region
-    | PlatformError.InvalidS3Prefix
+    "createIntegration",
+    LogStreamOutput<Api.CreateLogStreamResponse>
   >;
   /**
    * Updates an existing integration, keeping the fields that `input` omits.
@@ -621,22 +593,7 @@ export interface Service {
   readonly updateIntegration: <Type extends LogStreamType>(
     id: LogStreamId<Type>,
     input: UpdateLogStreamInput & { readonly logStreamType: Type },
-  ) => Operation<
-    void,
-    | PlatformError.InvalidLogStreamId
-    | PlatformError.LogStreamDoesntExist
-    | PlatformError.LogStreamingNotEnabled
-    | PlatformError.StreamingExportNotEnabled
-    | PlatformError.LogStreamTypeMismatch
-    | PlatformError.UnsupportedLogStreamType
-    | PlatformError.InvalidWebhookUrl
-    | PlatformError.InvalidAxiomIngestUrl
-    | PlatformError.InvalidSentryDsn
-    | PlatformError.InvalidPostHogHost
-    | PlatformError.FieldFiltersUnsupported
-    | PlatformError.CustomAuditLogsInLogStreamsNotEnabled
-    | PlatformError.S3ExportDestinationChanged
-  >;
+  ) => Operation<"updateIntegration", void>;
   /**
    * Deletes an integration.
    *
@@ -646,13 +603,7 @@ export interface Service {
    */
   readonly deleteIntegration: (
     id: LogStreamId,
-  ) => Operation<
-    void,
-    | PlatformError.InvalidLogStreamId
-    | PlatformError.LogStreamDoesntExist
-    | PlatformError.LogStreamingNotEnabled
-    | PlatformError.StreamingExportNotEnabled
-  >;
+  ) => Operation<"deleteIntegration", void>;
   /**
    * Replaces the HMAC secret of a webhook integration.
    *
@@ -665,11 +616,8 @@ export interface Service {
   readonly rotateWebhookSecret: (
     id: LogStreamId<"webhook">,
   ) => Operation<
-    LogStreamOutput<Api.RotateLogStreamSecretResponse>,
-    | PlatformError.InvalidLogStreamId
-    | PlatformError.LogStreamDoesntExist
-    | PlatformError.LogStreamingNotEnabled
-    | PlatformError.NoSecretToRotate
+    "rotateWebhookSecret",
+    LogStreamOutput<Api.RotateLogStreamSecretResponse>
   >;
   /**
    * Effect that disables the deployment without deleting its data.
@@ -681,20 +629,14 @@ export interface Service {
    *
    * @category Deployment
    */
-  readonly pauseDeployment: Operation<
-    void,
-    PlatformError.PauseDeploymentFailed
-  >;
+  readonly pauseDeployment: Operation<"pauseDeployment", void>;
   /**
    * Effect that re-enables a paused deployment, which then runs the scheduled
    * functions that queued while it was paused.
    *
    * @category Deployment
    */
-  readonly unpauseDeployment: Operation<
-    void,
-    PlatformError.UnpauseDeploymentFailed
-  >;
+  readonly unpauseDeployment: Operation<"unpauseDeployment", void>;
   /**
    * Requests one page of a data sync: a paginated export of some or all of the
    * deployment's documents.
@@ -726,13 +668,7 @@ export interface Service {
    */
   readonly syncData: (
     body: WithSelection<Api.DataSyncArgs>,
-  ) => Operation<
-    DataSyncPage,
-    | PlatformError.StreamingExportNotEnabled
-    | PlatformError.InvalidDataSyncCursor
-    | PlatformError.InvalidDataSyncSelection
-    | PlatformError.DataSyncCursorExpired
-  >;
+  ) => Operation<"syncData", DataSyncPage>;
   /**
    * Lists one page of the deployment's active data syncs with their progress.
    *
@@ -743,12 +679,7 @@ export interface Service {
    */
   readonly listActiveSyncs: (
     query?: ActiveSyncsQuery,
-  ) => Operation<
-    ActiveSyncsPage,
-    | PlatformError.StreamingExportNotEnabled
-    | PlatformError.LimitOutOfRange
-    | PlatformError.InvalidCursor
-  >;
+  ) => Operation<"listActiveSyncs", ActiveSyncsPage>;
   /**
    * Streams the deployment's active data syncs across pages, requesting each
    * page only when the consumer needs it.
@@ -763,12 +694,7 @@ export interface Service {
    */
   readonly streamActiveSyncs: (
     query?: ActiveSyncsQuery,
-  ) => ItemStream<
-    ActiveDataSync,
-    | PlatformError.StreamingExportNotEnabled
-    | PlatformError.LimitOutOfRange
-    | PlatformError.InvalidCursor
-  >;
+  ) => ItemStream<"listActiveSyncs", ActiveDataSync>;
   /**
    * Reads the progress of one active data sync.
    *
@@ -782,10 +708,7 @@ export interface Service {
    */
   readonly getActiveSync: (
     syncId: Api.SyncId,
-  ) => Operation<
-    ActiveDataSync,
-    PlatformError.StreamingExportNotEnabled | PlatformError.DataSyncNotFound
-  >;
+  ) => Operation<"getActiveSync", ActiveDataSync>;
 }
 
 const operationRetryPolicies = {
@@ -828,7 +751,7 @@ const clientCodes = [
   "LegacyAdminKeyDisabled",
   "LegacyAdminKeyObsolete",
   "OperationNotPermitted",
-] as const satisfies ReadonlyArray<Client.Code>;
+] as const satisfies ReadonlyArray<ErrorCode.ErrorCode>;
 
 /**
  * The codes each operation names, beyond {@link clientCodes}. An entry is a code
@@ -939,7 +862,7 @@ const operationCodes = {
   getActiveSync: ["StreamingExportNotEnabled", "DataSyncNotFound"],
 } as const satisfies Record<
   Exclude<keyof Service, `stream${string}`>,
-  ReadonlyArray<Client.Code>
+  ReadonlyArray<ErrorCode.ErrorCode>
 >;
 
 /**
