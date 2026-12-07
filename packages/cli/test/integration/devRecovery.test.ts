@@ -104,16 +104,18 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
     );
 
     it.effect(
-      "exits unsuccessfully without reporting readiness for an invalid optional module",
+      "reports an invalid optional module once and exits unsuccessfully without readiness",
       () =>
         Effect.gen(function* () {
           const project = yield* Project.make;
           yield* project.write("confect/http.ts", "export default ;");
           const once = yield* project.start("codegen");
-          yield* once.waitFor('Unexpected ";"');
           const exitCode = yield* once.handle.exitCode;
-          expect(exitCode).not.toBe(0);
+          yield* once.closed;
+          expect(exitCode).toBe(1);
           expect(once.output()).not.toContain(success);
+          expect(Str.split(once.output(), 'Unexpected ";"')).toHaveLength(2);
+          expect(once.output()).not.toContain("BundleFailedError");
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );

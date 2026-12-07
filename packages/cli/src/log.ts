@@ -255,9 +255,6 @@ export const renderBuildError = (error: BuildError): string =>
     Match.exhaustive,
   );
 
-export const logBuildError = (error: BuildError) =>
-  pipe(error, renderBuildError, Console.error);
-
 /**
  * Render a flat list of esbuild messages as a single error block with a generic
  * `✘ Build errors` header.
