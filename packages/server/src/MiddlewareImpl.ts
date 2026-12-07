@@ -13,6 +13,7 @@ import type * as Auth from "./Auth";
 import type * as DatabaseReader from "./DatabaseReader";
 import type * as DocumentIds from "./DocumentIds";
 import type * as DatabaseSchema from "./DatabaseSchema";
+import type * as Dependency from "./Dependency";
 import type * as Handler from "./Handler";
 import type { ExecutionMetadata } from "./ExecutionMetadata";
 import type { RequestMetadata } from "./RequestMetadata";
@@ -204,19 +205,30 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
    *
    * @see `MiddlewareImpl.makeByFunctionType` for wrappers that need services specific to one function type.
    */
-  readonly make: <MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec>(
+  readonly make: <
+    MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,
+    Requirements extends EligibleRequirements<
+      DatabaseSchema_,
+      MiddlewareSpec_,
+      Requirements,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_>
+    > = never,
+  >(
     middlewareSpec: MiddlewareSpec_,
     impl: MiddlewareSpec.MiddlewareImpl<
       MiddlewareSpec.Provides<MiddlewareSpec_>,
       MiddlewareSpec.Error<MiddlewareSpec_>,
-      | CommonServices<
-          DatabaseSchema_,
-          MiddlewareSpec.FunctionTypes<MiddlewareSpec_>
-        >
-      | MiddlewareSpec.Requires<MiddlewareSpec_>,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_> | Requirements,
       MiddlewareSpec.Options<MiddlewareSpec_>
     >,
-  ) => Layer.Layer<MiddlewareImpl<MiddlewareSpec.Key<MiddlewareSpec_>>>;
+  ) => Layer.Layer<
+    MiddlewareImpl<MiddlewareSpec.Key<MiddlewareSpec_>>,
+    never,
+    Dependency.FromRequirements<
+      Requirements,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_>
+    >
+  >;
 
   /**
    * Creates a middleware layer from a separate wrapper for each function type
@@ -238,6 +250,24 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
    */
   readonly makeByFunctionType: <
     MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,
+    QueryRequirements extends EligibleRequirements<
+      DatabaseSchema_,
+      MiddlewareSpec_,
+      QueryRequirements,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_, "query">
+    > = never,
+    MutationRequirements extends EligibleRequirements<
+      DatabaseSchema_,
+      MiddlewareSpec_,
+      MutationRequirements,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_, "mutation">
+    > = never,
+    ActionRequirements extends EligibleRequirements<
+      DatabaseSchema_,
+      MiddlewareSpec_,
+      ActionRequirements,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_, "action">
+    > = never,
   >(
     middlewareSpec: MiddlewareSpec_,
     impls: {
@@ -246,12 +276,44 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
       ]: MiddlewareSpec.MiddlewareImpl<
         MiddlewareSpec.Provides<MiddlewareSpec_>,
         MiddlewareSpec.Error<MiddlewareSpec_>,
-        | FunctionTypeServices<DatabaseSchema_, FunctionType_>
-        | MiddlewareSpec.Requires<MiddlewareSpec_>,
+        any,
         MiddlewareSpec.Options<MiddlewareSpec_>
       >;
+    } & {
+      readonly [FunctionType_ in FunctionType]?: MiddlewareSpec.MiddlewareImpl<
+        MiddlewareSpec.Provides<MiddlewareSpec_>,
+        MiddlewareSpec.Error<MiddlewareSpec_>,
+        | AvailableServices<DatabaseSchema_, MiddlewareSpec_, FunctionType_>
+        | RequirementsByFunctionType<
+            QueryRequirements,
+            MutationRequirements,
+            ActionRequirements
+          >[FunctionType_],
+        MiddlewareSpec.Options<MiddlewareSpec_>
+      >;
+    } & {
+      readonly [
+        FunctionType_ in FunctionType
+      ]?: FunctionType_ extends MiddlewareSpec.FunctionTypes<MiddlewareSpec_>
+        ? unknown
+        : never;
     },
-  ) => Layer.Layer<MiddlewareImpl<MiddlewareSpec.Key<MiddlewareSpec_>>>;
+  ) => Layer.Layer<
+    MiddlewareImpl<MiddlewareSpec.Key<MiddlewareSpec_>>,
+    never,
+    {
+      [
+        FunctionType_ in MiddlewareSpec.FunctionTypes<MiddlewareSpec_>
+      ]: Dependency.FromRequirements<
+        RequirementsByFunctionType<
+          QueryRequirements,
+          MutationRequirements,
+          ActionRequirements
+        >[FunctionType_],
+        AvailableServices<DatabaseSchema_, MiddlewareSpec_, FunctionType_>
+      >;
+    }[MiddlewareSpec.FunctionTypes<MiddlewareSpec_>]
+  >;
 
   /**
    * Creates a middleware layer that runs an Effect at invocation time and
@@ -273,19 +335,68 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
   readonly provides: <
     MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,
     Shape,
+    Requirements extends EligibleRequirements<
+      DatabaseSchema_,
+      MiddlewareSpec_,
+      Requirements,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_>
+    > = never,
   >(
     middlewareSpec: MiddlewareSpec_,
     tag: Context.Key<MiddlewareSpec.Provides<MiddlewareSpec_>, Shape>,
     effect: Effect.Effect<
       Shape,
       MiddlewareSpec.Error<MiddlewareSpec_>,
-      | CommonServices<
-          DatabaseSchema_,
-          MiddlewareSpec.FunctionTypes<MiddlewareSpec_>
-        >
-      | MiddlewareSpec.Requires<MiddlewareSpec_>
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_> | Requirements
     >,
-  ) => Layer.Layer<MiddlewareImpl<MiddlewareSpec.Key<MiddlewareSpec_>>>;
+  ) => Layer.Layer<
+    MiddlewareImpl<MiddlewareSpec.Key<MiddlewareSpec_>>,
+    never,
+    Dependency.FromRequirements<
+      Requirements,
+      AvailableServices<DatabaseSchema_, MiddlewareSpec_>
+    >
+  >;
+}
+
+/**
+ * The services a middleware implementation covering `FunctionTypes` can use
+ * without a dependency layer: those Confect provides to all of them, and those
+ * the spec requires from earlier middleware.
+ */
+type AvailableServices<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,
+  FunctionTypes extends FunctionType =
+    MiddlewareSpec.FunctionTypes<MiddlewareSpec_>,
+> =
+  | CommonServices<DatabaseSchema_, FunctionTypes>
+  | MiddlewareSpec.Requires<MiddlewareSpec_>;
+
+/**
+ * Constrains a middleware implementation's inferred `Requirements` to services
+ * a dependency layer can supply. The service the middleware itself provides and
+ * Confect services outside `AvailableServices_` are not eligible.
+ */
+type EligibleRequirements<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,
+  Requirements,
+  AvailableServices_,
+> = Dependency.EligibleRequirements<
+  Requirements,
+  | MiddlewareSpec.Provides<MiddlewareSpec_>
+  | Handler.UnavailableServices<DatabaseSchema_, AvailableServices_>
+>;
+
+interface RequirementsByFunctionType<
+  QueryRequirements,
+  MutationRequirements,
+  ActionRequirements,
+> {
+  readonly query: QueryRequirements;
+  readonly mutation: MutationRequirements;
+  readonly action: ActionRequirements;
 }
 
 const sharedLayer = <Spec extends MiddlewareSpec.AnyMiddlewareSpec, R>(
@@ -329,8 +440,8 @@ export const forSchema = <
       impls as MiddlewareRegistryItem.MiddlewareRegistryItem["impls"],
     ),
   provides: (middlewareSpec, tag, effect) =>
-    sharedLayer(middlewareSpec, (handlerEffect) =>
-      Effect.provideServiceEffect(handlerEffect, tag, effect),
+    sharedLayer(middlewareSpec, (handler) =>
+      Effect.provideServiceEffect(handler, tag, effect),
     ),
 });
 

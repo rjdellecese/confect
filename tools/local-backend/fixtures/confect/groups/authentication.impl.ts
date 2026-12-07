@@ -28,14 +28,14 @@ const signInMiddleware = FunctionImpl.make(
   () => Effect.map(SignedToken, ({ token }) => token),
 );
 
-const middleware = MiddlewareImpl.make(SignInMiddleware, (effect) =>
+const middleware = MiddlewareImpl.make(SignInMiddleware, (handler) =>
   Effect.gen(function* () {
     const auth = yield* MutationAuth;
     const token = yield* auth.signJwt({
       claims: { aud: "confect-integration", source: "middleware" },
       expiresInSeconds: 60,
     });
-    return yield* effect.pipe(Effect.provideService(SignedToken, { token }));
+    return yield* handler.pipe(Effect.provideService(SignedToken, { token }));
   }),
 );
 

@@ -37,10 +37,10 @@ const viewerViaRunQuery = Effect.gen(function* () {
 });
 
 export default MiddlewareImpl.makeByFunctionType(ProvideViewer, {
-  query: (effect) =>
-    Effect.provideServiceEffect(effect, Viewer, viewerFromDatabase),
-  mutation: (effect) =>
-    Effect.provideServiceEffect(effect, Viewer, viewerFromDatabase),
-  action: (effect) =>
-    Effect.provideServiceEffect(effect, Viewer, viewerViaRunQuery),
+  query: (handler) =>
+    Effect.provideServiceEffect(handler, Viewer, viewerFromDatabase),
+  mutation: (handler) =>
+    Effect.provideServiceEffect(handler, Viewer, viewerFromDatabase),
+  action: (handler) =>
+    Effect.provideServiceEffect(handler, Viewer, viewerViaRunQuery),
 });

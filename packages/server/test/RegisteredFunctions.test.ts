@@ -80,7 +80,7 @@ describe("buildForGroup", () => {
           FunctionImpl.make(group, "get", () => Effect.succeed("ok")),
         ),
         Layer.provide(
-          MiddlewareImpl.make(implementationSpec, (effect) => effect),
+          MiddlewareImpl.make(implementationSpec, (handler) => handler),
         ),
         GroupImpl.finalize,
       );
@@ -110,7 +110,7 @@ describe("buildForGroup", () => {
       Layer.provide(
         FunctionImpl.make(group, "get", () => Effect.succeed("ok")),
       ),
-      Layer.provide(MiddlewareImpl.make(GroupPolicy, (effect) => effect)),
+      Layer.provide(MiddlewareImpl.make(GroupPolicy, (handler) => handler)),
       GroupImpl.finalize,
     );
     expect(() =>

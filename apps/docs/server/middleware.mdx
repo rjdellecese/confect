@@ -193,7 +193,7 @@ import { MiddlewareImpl } from "../_generated/server";
 import RequireRole, { AccessDenied } from "./RequireRole.spec";
 import { CurrentUser } from "./RequireUser.spec";
 
-export default MiddlewareImpl.make(RequireRole, (effect, { options }) =>
+export default MiddlewareImpl.make(RequireRole, (handler, { options }) =>
   Effect.gen(function* () {
     const { user } = yield* CurrentUser;
 
@@ -201,7 +201,7 @@ export default MiddlewareImpl.make(RequireRole, (effect, { options }) =>
       return yield* new AccessDenied();
     }
 
-    return yield* effect;
+    return yield* handler;
   }),
 );
 ```
@@ -212,7 +212,7 @@ The second argument is required and typed from the schema's `Type`. Middleware w
 
 Pass `options` as a schema factory (`() => schema`), not as a schema value.
 
-Both `MiddlewareImpl.make` and `MiddlewareImpl.makeByFunctionType` receive `(effect, { options, invocation })` when the middleware declares an options schema. The typed `options` field contains the attachment value; `invocation` contains `name`, `functionType`, `functionVisibility`, and decoded `args`. Middleware without an options schema receives only `{ invocation }`: `options` is absent from both the context type and the runtime object. A declared schema that accepts `undefined` still receives an `options` field, even when its value is `undefined`. Destructure only what you need: `(effect, { options })` reads the role flags without binding invocation metadata.
+Both `MiddlewareImpl.make` and `MiddlewareImpl.makeByFunctionType` receive `(handler, { options, invocation })` when the middleware declares an options schema. The typed `options` field contains the attachment value; `invocation` contains `name`, `functionType`, `functionVisibility`, and decoded `args`. Middleware without an options schema receives only `{ invocation }`: `options` is absent from both the context type and the runtime object. A declared schema that accepts `undefined` still receives an `options` field, even when its value is `undefined`. Destructure only what you need: `(handler, { options })` reads the role flags without binding invocation metadata.
 
 The same options mechanism also supports resource argument names, flags, and client-safe resolver functions. Use `MiddlewareImpl.make` rather than the `provides` shorthand when producing a service depends on the attachment options.
 
@@ -342,10 +342,10 @@ class Timed extends MiddlewareSpec.MiddlewareSpec<Timed>()("Timed", {
 
 const TimedImpl = MiddlewareImpl.make(
   Timed,
-  (effect, { invocation: { name } }) =>
+  (handler, { invocation: { name } }) =>
     Effect.gen(function* () {
       const start = yield* Clock.currentTimeMillis;
-      const result = yield* effect;
+      const result = yield* handler;
       const end = yield* Clock.currentTimeMillis;
 
       yield* Effect.log(`${name} took ${end - start}ms`);
@@ -383,12 +383,12 @@ The all-function-types intersection leaves `QueryRunner` as the only database ro
 
 ```ts
 export default MiddlewareImpl.makeByFunctionType(RequireUser, {
-  query: (effect) =>
-    Effect.provideServiceEffect(effect, CurrentUser, viaDatabaseReader),
-  mutation: (effect) =>
-    Effect.provideServiceEffect(effect, CurrentUser, viaDatabaseReader),
-  action: (effect) =>
-    Effect.provideServiceEffect(effect, CurrentUser, viaRunQuery),
+  query: (handler) =>
+    Effect.provideServiceEffect(handler, CurrentUser, viaDatabaseReader),
+  mutation: (handler) =>
+    Effect.provideServiceEffect(handler, CurrentUser, viaDatabaseReader),
+  action: (handler) =>
+    Effect.provideServiceEffect(handler, CurrentUser, viaRunQuery),
 });
 ```
 
