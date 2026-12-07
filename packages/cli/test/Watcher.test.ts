@@ -1,4 +1,4 @@
-import * as Num from "effect/Number";
+import * as Number from "effect/Number";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
@@ -144,7 +144,7 @@ const controlledWatcher = Effect.fnUntraced(function* (
               }).pipe(Effect.asVoid),
             ),
           rebuild: () => {
-            rebuilds.pipe(Ref.update(Num.increment), runSync);
+            rebuilds.pipe(Ref.update(Number.increment), runSync);
             return options.rebuild !== undefined
               ? options.rebuild(actual)
               : actual.rebuild();
@@ -611,7 +611,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                   name: "gate-removal-observations",
                   setup(build) {
                     const context = contextsCreated.pipe(
-                      Ref.updateAndGet(Num.increment),
+                      Ref.updateAndGet(Number.increment),
                       runSync,
                     );
                     const builds = Ref.makeUnsafe(0);
@@ -620,7 +620,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                         Effect.gen(function* () {
                           const buildCount = yield* Ref.updateAndGet(
                             builds,
-                            Num.increment,
+                            Number.increment,
                           );
                           if (context === 1 && buildCount === 2) {
                             expect(result.errors.length).toBeGreaterThan(0);
@@ -977,7 +977,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                       Effect.gen(function* () {
                         const buildCount = yield* Ref.updateAndGet(
                           builds,
-                          Num.increment,
+                          Number.increment,
                         );
                         if (buildCount === 2) {
                           yield* Deferred.succeed(staleBlocked, undefined);
@@ -997,7 +997,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 Effect.gen(function* () {
                   const requestCount = yield* Ref.updateAndGet(
                     requests,
-                    Num.increment,
+                    Number.increment,
                   );
                   if (requestCount === 3) {
                     yield* Deferred.succeed(joinedFresh, undefined);
@@ -1143,7 +1143,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             ],
             rebuild: (actual) => {
               const requestCount = requests.pipe(
-                Ref.updateAndGet(Num.increment),
+                Ref.updateAndGet(Number.increment),
                 runSync,
               );
               const built = actual.rebuild();
@@ -1750,7 +1750,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
               watch: (directory) =>
                 directory === confect
                   ? subscriptions.pipe(
-                      Ref.updateAndGet(Num.increment),
+                      Ref.updateAndGet(Number.increment),
                       Effect.map((count) =>
                         count === 1
                           ? fail.pipe(
@@ -1832,7 +1832,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
               watch: (directory, options) =>
                 directory === confect
                   ? subscriptions.pipe(
-                      Ref.updateAndGet(Num.increment),
+                      Ref.updateAndGet(Number.increment),
                       Effect.map((count) =>
                         count === 1
                           ? Stream.fail(error)

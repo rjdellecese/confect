@@ -1,4 +1,4 @@
-import * as Num from "effect/Number";
+import * as Number from "effect/Number";
 import { layer } from "@effect/vitest";
 import * as Layer from "effect/Layer";
 import * as Array from "effect/Array";
@@ -157,7 +157,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
               ),
             readDirectory: (directory) =>
               Effect.gen(function* () {
-                const scan = yield* Ref.updateAndGet(scans, Num.increment);
+                const scan = yield* Ref.updateAndGet(scans, Number.increment);
                 if (scan === failedScan) {
                   yield* Ref.set(removed, true);
                   return yield* PlatformError.systemError({
@@ -222,7 +222,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
           FileSystem.layerNoop({
             exists: () => Effect.succeed(false),
             readDirectory: () =>
-              Ref.update(scans, Num.increment).pipe(
+              Ref.update(scans, Number.increment).pipe(
                 Effect.andThen(Effect.fail(error)),
               ),
           }),

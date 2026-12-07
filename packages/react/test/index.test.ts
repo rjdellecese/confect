@@ -1,4 +1,4 @@
-import * as Num from "effect/Number";
+import * as Number from "effect/Number";
 import { FunctionSpec, Ref } from "@confect/core";
 import { it } from "@effect/vitest";
 import { cleanup, renderHook } from "@testing-library/react";
@@ -445,7 +445,7 @@ describe("useMutation", () => {
             localStore.setQuery(
               query,
               decodedArgs,
-              Option.map(value, Num.increment),
+              Option.map(value, Number.increment),
             );
           },
         );

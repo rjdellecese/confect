@@ -1,4 +1,4 @@
-import * as Num from "effect/Number";
+import * as Number from "effect/Number";
 import * as Result from "effect/Result";
 import type * as ConvexServer from "convex/server";
 import { vi } from "vitest";
@@ -288,7 +288,8 @@ describe("AiGatewayDecisionModel", () => {
         }
         assert(
           Math.abs(
-            Num.sumAll(RecordEffect.values<string, number>(probabilities)) - 1,
+            Number.sumAll(RecordEffect.values<string, number>(probabilities)) -
+              1,
           ) < 1e-10,
         );
       }
