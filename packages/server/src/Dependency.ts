@@ -91,6 +91,15 @@ export type EligibleRequirements<Requirements, IneligibleServices> = [
  * same middleware can get a different implementation of a service in different
  * groups.
  *
+ * **Gotchas**
+ *
+ * The layer's constructor cannot use the services Confect provides for a single
+ * invocation, such as `DatabaseReader` or `Auth`: `GroupImpl.finalize` then
+ * reports a `Dependency` for that service which nothing provides. Require the
+ * service in the methods of the service the layer builds instead, for example
+ * `Effect.Effect<number, never, DatabaseReader>`, and the handler that calls
+ * the method supplies it.
+ *
  * **Example** (Providing an email client to a group's handlers)
  *
  * ```ts
