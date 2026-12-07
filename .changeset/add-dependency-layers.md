@@ -21,4 +21,4 @@ export default GroupImpl.make(invitations).pipe(
 );
 ```
 
-Confect builds the layer for each invocation of a query, mutation, action, or Node action and closes its scope when the invocation ends. `GroupImpl.finalize` is a type error until a `Dependency.layer` provides every such service. `Dependency.layers` returns a finalized group's registered layers without building them.
+Confect builds the layer for each invocation of a query, mutation, action, or Node action and closes its scope when the invocation ends. `GroupImpl.finalize` is a type error until a `Dependency.layer` provides every such service.
