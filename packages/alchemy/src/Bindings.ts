@@ -122,9 +122,9 @@ const recordHostLogicalId = Layer.effectDiscard(
  * **Gotchas**
  *
  * A binding that reaches its resource through a cloud SDK needs Node.js. Convex
- * bundles `confect/dependencies.ts` into every function, so if the application
- * also has functions in the Convex runtime, register `runtime` with
- * `Dependency.layer` in its Node action groups instead.
+ * bundles `confect/dependencies.ts` into every function, including queries and
+ * mutations, so register `runtime` for such a binding with `Dependency.layer`
+ * in the Node action groups that use it instead.
  *
  * **Example** (Binding a generated signing key)
  *

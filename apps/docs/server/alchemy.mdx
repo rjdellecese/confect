@@ -6,6 +6,8 @@ description: "Use resources declared in an Alchemy stack from Confect functions.
 
 [Alchemy](https://alchemy.run) deploys infrastructure from an Effect program. Its Convex integration pushes your functions, and its bindings let those functions reach other resources the stack declares, such as a queue, a bucket, or a key-value namespace. `@confect/alchemy` makes those bindings available to Confect functions as [dependencies](/server/dependencies).
 
+Most bindings call their resource over the network, so in practice they are for actions, and those built on a cloud provider's SDK are for [Node actions](/server/node-actions). A binding that only reads values recorded at deploy, such as a generated secret or a configuration value, also works in queries and mutations.
+
 Confect does not depend on Alchemy. Install this package only if you deploy with it.
 
 ```sh
@@ -94,7 +96,7 @@ export default GroupImpl.make(cache).pipe(
 );
 ```
 
-A binding that reaches its resource through a cloud provider's SDK needs Node.js, so the functions that use it must be [Node actions](/server/node-actions). Convex bundles `confect/dependencies.ts` into every function. If your application also has functions in the Convex runtime, register such a binding in its Node action groups instead of the root file.
+Convex bundles `confect/dependencies.ts` into every function, including queries and mutations, which run in the Convex runtime. A binding built on a cloud provider's SDK needs Node.js and fails to push from there, so register it in the Node action groups that use it rather than in the root file.
 
 Handlers use the service like any other:
 
@@ -141,6 +143,32 @@ export default Alchemy.Stack(
 
 With several sets of bindings, merge their `declarations` with `Layer.merge`.
 
+<Warning>
+  Nothing checks that the stack declares every binding your functions use. If
+  you leave one out, the deploy succeeds, and a function fails when it first
+  uses that binding.
+</Warning>
+
 ## Reading configuration
 
-A `Config` value that a binding's constructor reads is read on the deploying machine and set on the deployment under the same name. The constructor reads it again from there in a deployed function.
+A binding's constructor can read configuration with Effect's `Config`. Because the constructor runs on both sides, the value has to reach the deployed function, and Alchemy carries it there: at deploy it reads the value from the environment of the machine running `alchemy deploy` and sets it as an environment variable of the same name on the Convex deployment. In a deployed function, the same `Config` reads that variable.
+
+```ts confect/Greeter.ts
+export const GreeterLive = Layer.effect(
+  Greeter,
+  Effect.gen(function* () {
+    const greeting = yield* Config.String("GREETING");
+    return {
+      greet: (name: string) => Effect.succeed(`${greeting}, ${name}`),
+    };
+  }),
+);
+
+export const bindings = Bindings.make(GreeterLive);
+```
+
+```sh
+GREETING=Howdy alchemy deploy
+```
+
+After this deploy, the Convex deployment has a `GREETING` variable set to `Howdy`, and `greet("Ada")` returns `Howdy, Ada` in every function. Deploying again with `GREETING=Hola` updates that one variable. You don't set it on the deployment yourself. If the deployment already has a variable of that name with a different value that Alchemy didn't set, the deploy stops and asks you to re-run it with `--adopt`.
