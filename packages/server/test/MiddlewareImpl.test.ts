@@ -30,7 +30,7 @@ import ProvideViewer, {
   Viewer,
 } from "./mock-backend/fixtures/confect/middleware/ProvideViewer.spec";
 
-const boundMiddleware = MiddlewareImpl.forSchema<typeof databaseSchema>();
+const boundMiddleware = MiddlewareImpl.builder<typeof databaseSchema>();
 
 const viewerName = FunctionSpec.publicQuery({
   name: "viewerName",

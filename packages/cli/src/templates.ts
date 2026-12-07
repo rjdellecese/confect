@@ -260,7 +260,7 @@ ${groupImpl}
  *
  * @category constructors
  */
-export const FunctionImpl = FunctionImpl_.forSchema<typeof schema>();
+export const FunctionImpl = FunctionImpl_.builder<typeof schema>();
 /**
  * Builders for middleware implementation layers typed to this application's
  * database. Use \`make\` to share an implementation, \`makeByFunctionType\` for
@@ -269,7 +269,7 @@ export const FunctionImpl = FunctionImpl_.forSchema<typeof schema>();
  *
  * @category constructors
  */
-export const MiddlewareImpl = MiddlewareImpl_.forSchema<typeof schema>();
+export const MiddlewareImpl = MiddlewareImpl_.builder<typeof schema>();
 `;
 };
 

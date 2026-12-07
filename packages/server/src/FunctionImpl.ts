@@ -118,13 +118,13 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
 }
 
 /**
- * Binds the application's database type without loading its tables. Use
- * `FunctionImpl.make` from `confect/_generated/server` instead of binding the
- * builder directly.
+ * The `FunctionImpl` builder typed to the application's database, without
+ * loading its tables. Use `FunctionImpl.make` from `confect/_generated/server`
+ * instead of calling this directly.
  *
  * @internal
  */
-export const forSchema = <
+export const builder = <
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
 >(): Builder<DatabaseSchema_> => ({
   make: (group, name, handler) => {
@@ -163,7 +163,7 @@ export const {
    * @category Layers
    */
   make,
-} = forSchema<DatabaseSchema.AnyWithProps>();
+} = builder<DatabaseSchema.AnyWithProps>();
 
 /**
  * Get the function implementation service type for a specific function name.
