@@ -3,6 +3,7 @@ import * as Record from "effect/Record";
 import { GroupSpec, MiddlewareAttachment } from "@confect/core";
 import { Registry } from "@confect/server";
 import type { RegistryItems } from "@confect/server";
+import * as FunctionImpl from "@confect/server/FunctionImpl";
 import * as GroupImpl from "@confect/server/GroupImpl";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -26,6 +27,7 @@ import {
   MissingSpecFileError,
   ImplMissingDefaultLayerError,
   ImplMissingFunctionsError,
+  ImplUnknownFunctionError,
   ImplMissingMiddlewareError,
   ImplMissingSpecImportError,
   ImplNotFinalizedError,
@@ -466,7 +468,20 @@ export const validateImpl = Effect.fn("LeafModule.validateImpl")(function* (
   const expectedFunctionNames = Record.keys(groupSpec.functions);
 
   // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context, effecttsgo/unsafe-effect-type-assertion -- An impl module must default-export GroupImpl.finalize's fully provided, nonfailing layer. Dynamic import erases those channels; we verify the finalized service after building it.
-  const context = yield* buildImplLayer(impl as Layer.Layer<unknown>);
+  const context = yield* buildImplLayer(impl as Layer.Layer<unknown>).pipe(
+    Effect.catchDefect((defect) =>
+      FunctionImpl.UnknownFunctionError.is(defect)
+        ? Effect.fail(
+            ImplUnknownFunctionError.make({
+              implPath: implRelativePath,
+              groupPath: leaf.groupPathDot,
+              functionName: defect.functionName,
+              specFunctionNames: defect.specFunctionNames,
+            }),
+          )
+        : Effect.die(defect),
+    ),
+  );
   const finalizedGroupImpl = yield* Option.match(
     findFinalizedGroupImpl(context),
     {

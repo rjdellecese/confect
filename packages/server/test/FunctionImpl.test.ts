@@ -6,9 +6,11 @@ import { FunctionImpl, GroupImpl } from "@confect/server";
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as RuntimeMarker from "./RuntimeMarker";
 
 const fnSpec = <const Name extends string>(name: Name) =>
   FunctionSpec.publicQuery({
@@ -83,6 +85,51 @@ describe("FunctionImpl.make", () => {
         expect(RecordEffect.keys<string, unknown>(childRegistry)).toEqual([
           "childFn",
         ]);
+      }),
+  );
+
+  it.effect(
+    "dies with an UnknownFunctionError when the group spec lacks the function",
+    () =>
+      Effect.gen(function* () {
+        const notes = GroupSpec.make()
+          .addFunction(fnSpec("insert"))
+          .addFunction(fnSpec("listAll"));
+
+        const exit = yield* collectRegistry(
+          // @ts-expect-error The group spec does not declare `list`.
+          FunctionImpl.make(notes, "list", handler),
+        ).pipe(Effect.exit);
+
+        expect(exit).toEqual(
+          Exit.die(
+            FunctionImpl.UnknownFunctionError.make({
+              functionName: "list",
+              specFunctionNames: ["insert", "listAll"],
+            }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "recognizes UnknownFunctionError by its runtime marker across module copies",
+    () =>
+      Effect.gen(function* () {
+        const copy = yield* RuntimeMarker.reimport(
+          () => import("@confect/server/FunctionImpl"),
+        );
+        yield* RuntimeMarker.verify({
+          original: FunctionImpl.UnknownFunctionError,
+          copy: copy.UnknownFunctionError,
+          typeId: "~@confect/server/FunctionImpl/UnknownFunctionError",
+          fields: { functionName: "list", specFunctionNames: ["listAll"] },
+          wire: {
+            _tag: "UnknownFunctionError",
+            functionName: "list",
+            specFunctionNames: ["listAll"],
+          },
+        });
       }),
   );
 });
