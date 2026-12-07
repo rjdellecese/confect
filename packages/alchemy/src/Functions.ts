@@ -20,6 +20,8 @@ import * as Stream from "effect/Stream";
 import type * as Bindings from "./Bindings.js";
 import * as internal from "./internal/bindings.js";
 
+declare const process: { readonly execPath: string };
+
 const TypeCheckFailedErrorTypeId =
   "~@confect/alchemy/Functions/TypeCheckFailedError";
 
@@ -30,9 +32,10 @@ const TypeCheckFailedErrorTypeId =
  * **Details**
  *
  * The check is what rejects a function that uses bindings the stack does not
- * declare, so the functions are not pushed without it. It runs `convex
- * typecheck` in `rootDir`, which needs `typescript` installed there and a
- * `convex/tsconfig.json`.
+ * declare, so the functions are not pushed without it. By default it runs
+ * `convex typecheck` in `rootDir`, which needs a `convex/tsconfig.json` and the
+ * compiler Convex is configured to use, `typescript` unless `convex.json` says
+ * otherwise. Pass `typeCheckCommand` to check with another compiler.
  *
  * @category Errors
  */
@@ -80,7 +83,7 @@ export class TypeCheckFailedError extends Schema.TaggedError<TypeCheckFailedErro
    * @category Getters
    */
   override get message(): string {
-    return `The Convex functions in ${this.rootDir} did not pass \`convex typecheck\`, so they were not deployed.\n${this.output}`;
+    return `The Convex functions in ${this.rootDir} did not pass the type check, so they were not deployed.\n${this.output}`;
   }
 }
 
@@ -94,7 +97,7 @@ const findConvexCli = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const candidate = path.join(directory, "node_modules/.bin/convex");
+    const candidate = path.join(directory, "node_modules/convex/bin/main.js");
     const exists = yield* fs
       .exists(candidate)
       .pipe(Effect.orElseSucceed(() => false));
@@ -105,21 +108,27 @@ const findConvexCli = (
     return parent === directory ? Option.none() : yield* findConvexCli(parent);
   });
 
-const typeCheck = Effect.fn(function* (rootDir: string) {
+const typeCheck = Effect.fn(function* (
+  rootDir: string,
+  command: readonly [string, ...Array<string>] | undefined,
+) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner;
   const directory = path.resolve(rootDir);
   const cli = yield* findConvexCli(directory);
-  if (Option.isNone(cli)) {
+  if (command === undefined && Option.isNone(cli)) {
     return yield* TypeCheckFailedError.make({
       rootDir,
       output:
         "No convex CLI was found. Add `convex` to the project's dependencies and install them.",
     });
   }
+  const [executable, ...args] =
+    command ??
+    ([process.execPath, ...Option.toArray(cli), "typecheck"] as const);
   const { exitCode, output } = yield* Effect.gen(function* () {
     const child = yield* spawner.spawn(
-      ChildProcess.make(cli.value, ["typecheck"], {
+      ChildProcess.make(executable, args, {
         cwd: directory,
         stdin: "ignore",
         stdout: "pipe",
@@ -158,6 +167,15 @@ export type Props = Convex.FunctionsDeclaration extends infer Declaration
          * listing `convex`.
          */
         readonly rootDir: string;
+        /**
+         * The command that type-checks the functions, as an executable and its
+         * arguments, spawned in `rootDir` without a shell. The deploy stops
+         * unless it exits with code 0. Set it to check with a compiler Convex
+         * does not run, and make it cover everything `convex/` imports.
+         *
+         * @default `convex typecheck`
+         */
+        readonly typeCheckCommand?: readonly [string, ...Array<string>];
       }
     : never
   : never;
@@ -200,7 +218,8 @@ export interface Functions<
  *
  * **Details**
  *
- * The stack first runs `convex typecheck` in `rootDir` and dies with a
+ * The stack first type-checks the functions in `rootDir`, with `convex
+ * typecheck` unless `typeCheckCommand` says otherwise, and dies with a
  * {@link TypeCheckFailedError} if the functions do not pass, or cannot be
  * checked. That check is what rejects a function using bindings the stack does
  * not declare. At deploy, Alchemy then runs the bindings' constructors, creates
@@ -247,13 +266,14 @@ export const make = <
 > =>
   Object.assign(
     (id: string, props: Props) => {
+      const { typeCheckCommand, ...rest } = props;
       const declaration = {
-        ...props,
+        ...rest,
         // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- Alchemy provides the host services while it builds this layer at deploy, and the returned effect keeps the bindings' other requirements for the stack to provide.
         functions: internal.declarations(bindings) as Convex.FunctionsLayer,
       };
       return Effect.andThen(
-        Effect.orDie(typeCheck(props.rootDir)),
+        Effect.orDie(typeCheck(props.rootDir, typeCheckCommand)),
         push(id, declaration),
       );
     },

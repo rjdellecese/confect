@@ -80,14 +80,13 @@ layer(NodeServices.layer)("the functions resource", (test) => {
         const path = yield* Path.Path;
         const projectDir = yield* fs.makeTempDirectoryScoped();
         const rootDir = path.join(projectDir, "app");
-        const cli = path.join(projectDir, "node_modules/.bin/convex");
+        const cli = path.join(projectDir, "node_modules/convex/bin/main.js");
         yield* fs.makeDirectory(rootDir);
         yield* fs.makeDirectory(path.dirname(cli), { recursive: true });
         yield* fs.writeFileString(
           cli,
-          '#!/bin/sh\necho "checked: $1 in $(basename "$PWD")"\necho "error TS2345" >&2\nexit 1\n',
+          'console.log(`checked: ${process.argv[2]} in ${require("node:path").basename(process.cwd())}`);\nconsole.error("error TS2345");\nprocess.exit(1);\n',
         );
-        yield* fs.chmod(cli, 0o755);
 
         const error = yield* defect(rootDir);
         expect(Functions.TypeCheckFailedError.is(error)).toBe(true);
@@ -97,6 +96,31 @@ layer(NodeServices.layer)("the functions resource", (test) => {
           message: expect.stringContaining("error TS2345"),
         });
       }).pipe(Effect.scoped),
+  );
+
+  test.effect("checks with the given command in place of Convex's own", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const rootDir = yield* fs.makeTempDirectoryScoped();
+      const exit = yield* Effect.exit(
+        // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- The type check dies before Alchemy's resource is reached, so only the platform services the suite provides are used.
+        AppFunctions("Functions", {
+          deployment,
+          rootDir,
+          typeCheckCommand: [
+            process.execPath,
+            "-e",
+            'console.log("checked by another compiler"); process.exit(2)',
+          ],
+        }) as Effect.Effect<void, never, FileSystem.FileSystem | Path.Path>,
+      );
+      expect(
+        Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
+      ).toMatchObject({
+        _tag: "TypeCheckFailedError",
+        output: expect.stringContaining("checked by another compiler"),
+      });
+    }).pipe(Effect.scoped),
   );
 
   test.effect(

@@ -162,9 +162,20 @@ If `cache` is missing from `Functions.make`, each `Bindings.runtime<typeof AppFu
 
 A deploy can't skip that check. Before it pushes anything, the stack runs `convex typecheck` in `rootDir` and stops with a `TypeCheckFailedError` if the functions have a type error, or if they can't be checked. The functions already deployed are left as they were. For the check to run, your project needs:
 
-- `typescript` installed, since Convex checks with `tsc`.
+- `typescript` installed, since Convex checks with `tsc` unless `convex.json` or `typeCheckCommand` says otherwise.
 - A `convex/tsconfig.json`.
 - An `alchemy.run.ts` that passes under that configuration. Your functions import its type, so Convex checks it with them.
+
+To check with a compiler Convex doesn't run, pass the command as `typeCheckCommand`. It runs in `rootDir`, without a shell, and the deploy stops unless it exits with code 0. Make it cover `convex/` and everything that imports.
+
+```ts alchemy.run.ts
+yield *
+  AppFunctions("Functions", {
+    deployment,
+    rootDir: ".",
+    typeCheckCommand: ["node_modules/.bin/tsgo", "--noEmit", "-p", "convex"],
+  });
+```
 
 A deployed function that uses bindings its deployment's stack did not declare fails with an `UndeclaredBindingsError` naming them. This only happens when the functions reached the deployment another way, such as `convex deploy` in a project where its type check is disabled or `typescript` is not installed.
 
