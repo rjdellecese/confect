@@ -9,6 +9,7 @@ import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
 import * as LogLevel from "effect/LogLevel";
 import * as Option from "effect/Option";
+import * as PlatformError from "effect/PlatformError";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
@@ -18,6 +19,7 @@ import * as RpcClient from "effect/rpc/RpcClient";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import type * as Array from "effect/Array";
+import * as Ansi from "./Ansi";
 import * as CodegenError from "./CodegenError";
 import * as EntryPoint from "./EntryPoint";
 import * as GenerationSnapshot from "./GenerationSnapshot";
@@ -56,8 +58,9 @@ export class EvaluationError extends Schema.TaggedError<EvaluationError>()(
 
 /**
  * Render a failed command or evaluation: a `CodegenError` through its renderer,
- * an `EvaluationError` through the diagnostic its worker rendered, and any
- * other failure or defect as the full cause.
+ * an `EvaluationError` through the diagnostic its worker rendered, a
+ * `PlatformError` as its one-line message, and any other failure or defect as
+ * the full cause.
  *
  * @internal
  */
@@ -69,7 +72,9 @@ export const renderCause = (cause: Cause.Cause<unknown>): string =>
         ? CodegenError.renderCodegenError(error)
         : EvaluationError.is(error)
           ? error.diagnostic
-          : Cause.pretty(cause),
+          : PlatformError.isPlatformError(error)
+            ? `${Ansi.red("✘")} ${error.message}`
+            : Cause.pretty(cause),
   });
 
 /**
