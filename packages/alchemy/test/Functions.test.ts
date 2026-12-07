@@ -13,6 +13,8 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect's `FileSystem` cannot create a junction, the one directory link Windows allows without elevated rights.
+import * as NodeFs from "node:fs";
 
 class Signer extends Context.Service<Signer, { readonly key: string }>()(
   "@confect/alchemy/test/Functions.test/Signer",
@@ -59,11 +61,14 @@ layer(NodeServices.layer)("the functions resource", (test) => {
   const AppFunctions = Functions.make(cache);
   const deployment = { deploymentName: "app", url: "https://app.example" };
 
-  const defect = (rootDir: string) =>
+  const defect = (props: {
+    readonly rootDir: string;
+    readonly typeCheckCommand?: string;
+  }) =>
     Effect.map(
       Effect.exit(
-        // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- The type check dies before Alchemy's resource is reached, so only the platform services the suite provides are used.
-        AppFunctions("Functions", { deployment, rootDir }) as Effect.Effect<
+        // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- These tests end at the type check or at the first service Alchemy's resource asks for, so only the platform services the suite provides are used.
+        AppFunctions("Functions", { deployment, ...props }) as Effect.Effect<
           void,
           never,
           FileSystem.FileSystem | Path.Path
@@ -71,6 +76,94 @@ layer(NodeServices.layer)("the functions resource", (test) => {
       ),
       (exit) => (Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined),
     );
+
+  // A project as `convex typecheck` expects it: a `package.json` that lists
+  // `convex`, a `convex/tsconfig.json`, and this package's own `convex` and
+  // `typescript` linked into `node_modules`.
+  const project = Effect.fn(function* (source: string) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const rootDir = yield* fs.makeTempDirectoryScoped();
+    yield* fs.makeDirectory(path.join(rootDir, "convex"));
+    yield* fs.makeDirectory(path.join(rootDir, "node_modules"));
+    yield* fs.writeFileString(
+      path.join(rootDir, "package.json"),
+      '{ "dependencies": { "convex": "*" } }',
+    );
+    yield* fs.writeFileString(
+      path.join(rootDir, "convex/tsconfig.json"),
+      '{ "compilerOptions": { "strict": true, "noEmit": true }, "include": ["./**/*"] }',
+    );
+    yield* fs.writeFileString(path.join(rootDir, "convex/example.ts"), source);
+    for (const dependency of ["convex", "typescript"]) {
+      NodeFs.symlinkSync(
+        path.join(import.meta.dirname, "../node_modules", dependency),
+        path.join(rootDir, "node_modules", dependency),
+        "junction",
+      );
+    }
+    return rootDir;
+  });
+
+  test.effect(
+    "stops a deploy whose functions fail Convex's own type check",
+    () =>
+      Effect.gen(function* () {
+        const rootDir = yield* project('export const count: number = "one";\n');
+        const error = yield* defect({ rootDir });
+        expect(error).toMatchObject({
+          _tag: "TypeCheckFailedError",
+          output: expect.stringContaining("TS2322"),
+        });
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  test.effect(
+    "goes on to deploy functions that pass Convex's own type check",
+    () =>
+      Effect.gen(function* () {
+        const rootDir = yield* project("export const count: number = 1;\n");
+        const error = yield* defect({ rootDir });
+        expect(error).toBeInstanceOf(Error);
+        expect(Functions.TypeCheckFailedError.is(error)).toBe(false);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  test.effect(
+    "runs the given command through the system shell in place of Convex's own",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const rootDir = yield* fs.makeTempDirectoryScoped();
+        const windows = process.platform === "win32";
+        const script = path.join(rootDir, windows ? "check.cmd" : "check");
+        yield* fs.writeFileString(
+          script,
+          windows
+            ? "@echo off\r\necho checked %~1\r\nexit /b 3\r\n"
+            : '#!/bin/sh\necho "checked $1"\nexit 3\n',
+        );
+        yield* fs.chmod(script, 0o755);
+
+        const error = yield* defect({
+          rootDir,
+          typeCheckCommand: `${windows ? "check" : "./check"} "the functions"`,
+        });
+        expect(error).toMatchObject({
+          _tag: "TypeCheckFailedError",
+          output: expect.stringContaining("checked the functions"),
+        });
+        const passed = yield* defect({
+          rootDir,
+          typeCheckCommand: "node --version",
+        });
+        expect(passed).toBeInstanceOf(Error);
+        expect(Functions.TypeCheckFailedError.is(passed)).toBe(false);
+      }).pipe(Effect.scoped),
+  );
 
   test.effect(
     "fails before deploying when the functions do not pass the type check",
@@ -88,7 +181,7 @@ layer(NodeServices.layer)("the functions resource", (test) => {
           'console.log(`checked: ${process.argv[2]} in ${require("node:path").basename(process.cwd())}`);\nconsole.error("error TS2345");\nprocess.exit(1);\n',
         );
 
-        const error = yield* defect(rootDir);
+        const error = yield* defect({ rootDir });
         expect(Functions.TypeCheckFailedError.is(error)).toBe(true);
         expect(error).toMatchObject({
           rootDir,
@@ -98,38 +191,13 @@ layer(NodeServices.layer)("the functions resource", (test) => {
       }).pipe(Effect.scoped),
   );
 
-  test.effect("checks with the given command in place of Convex's own", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const rootDir = yield* fs.makeTempDirectoryScoped();
-      const exit = yield* Effect.exit(
-        // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- The type check dies before Alchemy's resource is reached, so only the platform services the suite provides are used.
-        AppFunctions("Functions", {
-          deployment,
-          rootDir,
-          typeCheckCommand: [
-            process.execPath,
-            "-e",
-            'console.log("checked by another compiler"); process.exit(2)',
-          ],
-        }) as Effect.Effect<void, never, FileSystem.FileSystem | Path.Path>,
-      );
-      expect(
-        Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
-      ).toMatchObject({
-        _tag: "TypeCheckFailedError",
-        output: expect.stringContaining("checked by another compiler"),
-      });
-    }).pipe(Effect.scoped),
-  );
-
   test.effect(
     "fails before deploying when the functions cannot be checked",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const rootDir = yield* fs.makeTempDirectoryScoped();
-        const error = yield* defect(rootDir);
+        const error = yield* defect({ rootDir });
         expect(error).toMatchObject({
           _tag: "TypeCheckFailedError",
           output: expect.stringContaining("No convex CLI was found"),

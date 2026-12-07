@@ -110,7 +110,7 @@ const findConvexCli = (
 
 const typeCheck = Effect.fn(function* (
   rootDir: string,
-  command: readonly [string, ...Array<string>] | undefined,
+  command: string | undefined,
 ) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner;
@@ -123,17 +123,21 @@ const typeCheck = Effect.fn(function* (
         "No convex CLI was found. Add `convex` to the project's dependencies and install them.",
     });
   }
-  const [executable, ...args] =
-    command ??
-    ([process.execPath, ...Option.toArray(cli), "typecheck"] as const);
+  const options = {
+    cwd: directory,
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  } as const;
   const { exitCode, output } = yield* Effect.gen(function* () {
     const child = yield* spawner.spawn(
-      ChildProcess.make(executable, args, {
-        cwd: directory,
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
+      command === undefined
+        ? ChildProcess.make(
+            process.execPath,
+            [...Option.toArray(cli), "typecheck"],
+            options,
+          )
+        : ChildProcess.make(command, { ...options, shell: true }),
     );
     return yield* Effect.all(
       {
@@ -168,14 +172,14 @@ export type Props = Convex.FunctionsDeclaration extends infer Declaration
          */
         readonly rootDir: string;
         /**
-         * The command that type-checks the functions, as an executable and its
-         * arguments, spawned in `rootDir` without a shell. The deploy stops
-         * unless it exits with code 0. Set it to check with a compiler Convex
-         * does not run, and make it cover everything `convex/` imports.
+         * The command that type-checks the functions, run in `rootDir` by the
+         * system shell as a `package.json` script is. The deploy stops unless
+         * it exits with code 0. Set it to check with a compiler Convex does not
+         * run, and make it cover everything `convex/` imports.
          *
          * @default `convex typecheck`
          */
-        readonly typeCheckCommand?: readonly [string, ...Array<string>];
+        readonly typeCheckCommand?: string;
       }
     : never
   : never;
