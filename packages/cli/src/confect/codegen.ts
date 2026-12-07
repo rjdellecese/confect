@@ -186,7 +186,7 @@ const runCodegen = Effect.gen(function* () {
         ),
       { concurrency: 1, discard: true },
     ),
-  ).pipe(BuildError.mapBatchEntryError(optionalEntries));
+  );
   return {
     functionPaths,
     snapshot,

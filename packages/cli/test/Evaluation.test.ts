@@ -1,6 +1,5 @@
 import * as RuntimeMarker from "./RuntimeMarker";
 import { pipe } from "effect/Function";
-import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import * as Array from "effect/Array";
 import { assert, expect, layer } from "@effect/vitest";
@@ -73,24 +72,11 @@ import spec from "./notes.spec";`;
     };
   });
 
-  it.effect.each([
-    { level: "Debug", reason: "CompileFailure" },
-    { level: "Info", reason: "CompileFailure" },
-    { level: "Debug", reason: "UnattributedWarnings" },
-    { level: "Info", reason: "UnattributedWarnings" },
-  ] as const)(
-    "honors $level logging for $reason inside the child evaluator",
-    ({ level, reason }) =>
+  it.effect.each(["Debug", "Info"] as const)(
+    "honors %s logging for a skipped shared build inside the child evaluator",
+    (level) =>
       Effect.gen(function* () {
         const project = yield* setup;
-        if (reason === "CompileFailure") {
-          yield* project.write("confect/tables/notes.ts", "export default ;");
-        } else {
-          yield* project.write(
-            "tsconfig.json",
-            '{"compilerOptions":{"target":"invalid-target"}}',
-          );
-        }
         const original = yield* Effect.promise(() =>
           vi.importActual<typeof ChildProcess>("node:child_process"),
         );
@@ -100,6 +86,7 @@ import spec from "./notes.spec";`;
           const child = original.fork(filename, {
             serialization: "advanced",
             stdio: ["ignore", "pipe", "pipe", "ipc"],
+            env: { ...process.env, NODE_OPTIONS: "--conditions=custom" },
           });
           assert(child.stdout);
           assert(child.stderr);
@@ -119,21 +106,15 @@ import spec from "./notes.spec";`;
             Effect.result,
           );
         yield* Deferred.await(closed).pipe(Effect.timeout("10 seconds"));
-        expect(Result.isFailure(result)).toBe(reason === "CompileFailure");
+        expect(Result.isSuccess(result)).toBe(true);
         const text = Array.join(output, "");
         if (level === "Debug") {
           expect(text).toContain("falling back to individual builds");
-          expect(text).toContain(reason);
+          expect(text).toContain("RuntimeConditions");
           expect(text).toContain("notes.ts");
-          if (reason === "CompileFailure") {
-            expect(
-              Option.getOrNull(pipe(text, Str.match(/Shared build failed/g))),
-            ).toHaveLength(1);
-            expect(text).toContain("Unexpected");
-          }
         } else {
           expect(text).not.toContain("falling back to individual builds");
-          expect(text).not.toContain(reason);
+          expect(text).not.toContain("RuntimeConditions");
         }
         expectWorkersExited();
       }).pipe(Effect.scoped),

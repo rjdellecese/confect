@@ -8,6 +8,7 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, expect, layer } from "@effect/vitest";
 import { vi } from "vitest";
 import * as esbuild from "esbuild";
+import * as BundleRequire from "bundle-require";
 import * as Bundler from "@confect/cli/Bundler";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -34,6 +35,13 @@ import {
   validate as validateTables,
 } from "@confect/cli/TableModule";
 import * as Project from "./integration/Project";
+
+vi.mock("bundle-require", (importOriginal) =>
+  importOriginal<typeof BundleRequire>().then((original) => ({
+    ...original,
+    bundleRequire: vi.fn<typeof original.bundleRequire>(original.bundleRequire),
+  })),
+);
 
 vi.mock("esbuild", (importOriginal) =>
   importOriginal<typeof esbuild>().then((original) => ({
@@ -161,7 +169,11 @@ layer(Project.layer)(
             assert(result._tag === "Failure");
             expect(result.failure).toMatchObject({
               _tag: "BundleFailedError",
-              file,
+              errors: [
+                expect.objectContaining({
+                  location: expect.objectContaining({ file }),
+                }),
+              ],
             });
           }
           yield* project.write(
@@ -675,6 +687,32 @@ export default GroupImpl.make(group${index}Spec).pipe(GroupImpl.finalize);`,
             path.join(project.root, "confect/_generated/spec.ts"),
           );
         }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "shares builds for a project that tolerates a missing optional package",
+      () =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          yield* project.write(
+            "confect/optional.ts",
+            'export const optional = await import("not-an-installed-package").catch(() => undefined);',
+          );
+          yield* project.write(
+            "confect/notes.impl.ts",
+            `import "./optional";\n${Project.impl}`,
+          );
+          vi.mocked(BundleRequire.bundleRequire).mockClear();
+          yield* project.provide(codegenHandler);
+          expect(
+            Array.filter(
+              vi.mocked(BundleRequire.bundleRequire).mock.calls,
+              ([options]) =>
+                /\.(?:spec|impl)\.ts$|[\\/]tables[\\/]/.test(options.filepath),
+            ),
+          ).toEqual([]);
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
     );
 
     it.effect(
