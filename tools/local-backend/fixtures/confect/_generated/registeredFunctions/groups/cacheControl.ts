@@ -10,4 +10,4 @@ import rootDependencies from "../../../dependencies";
  *
  * @internal
  */
-export default RegisteredFunctions.buildForGroup<typeof import("../../../groups/cacheControl.spec")["default"]>([], groupLayer, rootDependencies);
+export default RegisteredFunctions.buildForGroup<typeof import("../../../groups/cacheControl.spec")["default"]>([], groupLayer, { shared: rootDependencies });

@@ -8,6 +8,7 @@ export const greeting = {
 
 export default GroupSpec.make()
   .addFunction(FunctionSpec.publicQuery({ name: "greet", ...greeting }))
+  .addFunction(FunctionSpec.publicQuery({ name: "ask", ...greeting }))
   .addFunction(
     FunctionSpec.publicMutation({ name: "greetAgain", ...greeting }),
   );

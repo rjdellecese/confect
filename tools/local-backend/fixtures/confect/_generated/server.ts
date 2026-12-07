@@ -2,6 +2,8 @@ import * as FunctionImpl_ from "@confect/server/FunctionImpl";
 import * as GroupImpl_ from "@confect/server/GroupImpl";
 import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
 import type rootDependencies from "../dependencies";
+import type queryDependencies from "../dependencies.query";
+import type nodeActionDependencies from "../dependencies.nodeAction";
 import type schema from "./schema";
 
 /**
@@ -17,11 +19,13 @@ export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();
 /**
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to `FunctionImpl.make`. The handler receives decoded arguments and
- * services typed to this application's database.
+ * services typed to this application's database. It may also use the services
+ * of the root dependencies for its own kind of function, the default export of
+ * `confect/dependencies.query.ts` or `confect/dependencies.nodeAction.ts`.
  *
  * @category constructors
  */
-export const FunctionImpl = FunctionImpl_.builder<typeof schema>();
+export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();
 /**
  * Builders for middleware implementation layers typed to this application's
  * database. Use `make` to share an implementation, `makeByFunctionType` for

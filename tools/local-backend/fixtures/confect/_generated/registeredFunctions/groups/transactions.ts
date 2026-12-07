@@ -2,10 +2,11 @@ import { ConvexFunctionDefinitions, RegisteredConvexFunction, type RegisteredFun
 import tableNames from "../../tableNames";
 import groupLayer from "../../../groups/transactions.impl";
 import rootDependencies from "../../../dependencies";
+import queryDependencies from "../../../dependencies.query";
 
 const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/transactions.spec")["default"]>(tableNames, groupLayer, rootDependencies);
+const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/transactions.spec")["default"]>(tableNames, groupLayer, { shared: rootDependencies, query: queryDependencies });
 
 /**
  * Registration tree consumed by the generated Convex entry point. Implement

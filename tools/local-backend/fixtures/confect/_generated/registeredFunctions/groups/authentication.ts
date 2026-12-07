@@ -5,7 +5,7 @@ import rootDependencies from "../../../dependencies";
 
 const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/authentication.spec")["default"]>(tableNames, groupLayer, rootDependencies);
+const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/authentication.spec")["default"]>(tableNames, groupLayer, { shared: rootDependencies });
 
 /**
  * Registration tree consumed by the generated Convex entry point. Implement

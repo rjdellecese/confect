@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import type * as GroupSpec from "@confect/core/GroupSpec";
 import type * as FunctionSpec from "@confect/core/FunctionSpec";
 import { CodeBlockWriter } from "./CodeBlockWriter";
+import type * as RootDependencies from "./RootDependencies";
 import { render as renderSpecAssembly } from "./SpecAssemblyNode";
 import type { SpecAssemblyNode } from "./SpecAssemblyNode";
 
@@ -206,19 +207,67 @@ export default [${Array.join(
 
 /**
  * Emit `confect/_generated/server.ts`, the implementation builders typed to the
- * application. When the application has a `confect/dependencies.ts`,
- * `rootDependenciesImportPath` names it and `GroupImpl` is bound to the
- * services its default export provides. That import is type-only, so the root
- * dependencies module never reaches an implementation module's bundle through
- * this file.
+ * application. `rootDependenciesImportPaths` names the root dependencies files
+ * the application has. `GroupImpl` is bound to the services the default export
+ * of `confect/dependencies.ts` provides, and `FunctionImpl` to those of the
+ * files for one kind of function each, such as `confect/dependencies.query.ts`.
+ * Those imports are type-only, so no root dependencies module reaches an
+ * implementation module's bundle through this file.
  */
 export const serverBuilders = ({
-  rootDependenciesImportPath,
+  rootDependenciesImportPaths,
 }: {
-  rootDependenciesImportPath: Option.Option<string>;
+  rootDependenciesImportPaths: RootDependencies.Paths;
 }) => {
+  const functionKinds = Array.getSomes(
+    Array.map(["query", "mutation", "action", "nodeAction"] as const, (kind) =>
+      Option.map(rootDependenciesImportPaths[kind], (importPath) => ({
+        kind,
+        importPath,
+      })),
+    ),
+  );
+  const functionKindImports = Array.join(
+    Array.map(
+      functionKinds,
+      ({ kind, importPath }) =>
+        `import type ${kind}Dependencies from "${importPath}";\n`,
+    ),
+    "",
+  );
+  const functionImpl = Array.isReadonlyArrayNonEmpty(functionKinds)
+    ? `/**
+ * Builder for a function implementation layer. Pass the group spec, function name,
+ * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
+ * services typed to this application's database. It may also use the services
+ * of the root dependencies for its own kind of function, the default export of
+ * ${Array.join(
+   Array.map(
+     functionKinds,
+     ({ kind }) => `\`confect/dependencies.${kind}.ts\``,
+   ),
+   " or ",
+ )}.
+ *
+ * @category constructors
+ */
+export const FunctionImpl = FunctionImpl_.builder<typeof schema, { ${Array.join(
+        Array.map(
+          functionKinds,
+          ({ kind }) => `readonly ${kind}: typeof ${kind}Dependencies;`,
+        ),
+        " ",
+      )} }>();`
+    : `/**
+ * Builder for a function implementation layer. Pass the group spec, function name,
+ * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
+ * services typed to this application's database.
+ *
+ * @category constructors
+ */
+export const FunctionImpl = FunctionImpl_.builder<typeof schema>();`;
   const { groupImplImport, rootDependenciesImport, groupImpl } = Option.match(
-    rootDependenciesImportPath,
+    rootDependenciesImportPaths.shared,
     {
       onNone: () => ({
         groupImplImport: "",
@@ -250,17 +299,10 @@ export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();`,
   );
   return `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
 ${groupImplImport}import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
-${rootDependenciesImport}import type schema from "./schema";
+${rootDependenciesImport}${functionKindImports}import type schema from "./schema";
 
 ${groupImpl}
-/**
- * Builder for a function implementation layer. Pass the group spec, function name,
- * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
- * services typed to this application's database.
- *
- * @category constructors
- */
-export const FunctionImpl = FunctionImpl_.builder<typeof schema>();
+${functionImpl}
 /**
  * Builders for middleware implementation layers typed to this application's
  * database. Use \`make\` to share an implementation, \`makeByFunctionType\` for
@@ -644,14 +686,14 @@ export const registeredFunctionsForGroup = ({
   tableNamesImportPath,
   specImportPath,
   implImportPath,
-  rootDependenciesImportPath,
+  rootDependenciesImportPaths,
 }: Parameters<typeof registeredFunctionsForGroupEffect>[0]) =>
   registeredFunctionsForGroupEffect({
     spec,
     tableNamesImportPath,
     specImportPath,
     implImportPath,
-    rootDependenciesImportPath,
+    rootDependenciesImportPaths,
   });
 
 const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
@@ -659,13 +701,13 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
   tableNamesImportPath,
   specImportPath,
   implImportPath,
-  rootDependenciesImportPath,
+  rootDependenciesImportPaths,
 }: {
   spec: GroupSpec.AnyWithProps;
   tableNamesImportPath: string;
   specImportPath: string;
   implImportPath: string;
-  rootDependenciesImportPath: Option.Option<string>;
+  rootDependenciesImportPaths: RootDependencies.Paths;
 }) {
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
   const useNode = spec.runtime === "Node";
@@ -705,13 +747,57 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
     yield* cbw.writeLine(`import tableNames from "${tableNamesImportPath}";`);
   }
   yield* cbw.writeLine(`import groupLayer from "${implImportPath}";`);
-  if (Option.isSome(rootDependenciesImportPath)) {
-    yield* cbw.writeLine(
-      `import rootDependencies from "${rootDependenciesImportPath.value}";`,
-    );
+  const confectFunctions = (
+    group: GroupSpec.AnyWithProps,
+  ): ReadonlyArray<FunctionSpec.AnyWithProps> => [
+    ...Array.filter(
+      Record.values(group.functions),
+      (fn) => fn.functionProvenance._tag === "Confect",
+    ),
+    ...Array.flatMap(Record.values(group.groups), confectFunctions),
+  ];
+  const functionTypes = Array.map(
+    confectFunctions(spec),
+    (fn) => fn.runtimeAndFunctionType.functionType,
+  );
+  // A module for one runtime never names the other's files: a Node action's
+  // root dependencies may import Node.js built-ins, which the Convex runtime
+  // cannot bundle. Within a runtime, a group imports only the files for the
+  // kinds of function it has, so the others stay out of its bundle.
+  const functionKinds: ReadonlyArray<RootDependencies.Kind> = useNode
+    ? Array.isReadonlyArrayNonEmpty(functionTypes)
+      ? ["nodeAction"]
+      : []
+    : Array.filter(["query", "mutation", "action"] as const, (kind) =>
+        Array.contains(functionTypes, kind),
+      );
+  const rootDependencies = Array.getSomes(
+    Array.map(
+      [
+        { kind: "shared" as const, name: "rootDependencies" },
+        ...Array.map(functionKinds, (kind) => ({
+          kind,
+          name: `${kind}Dependencies`,
+        })),
+      ],
+      ({ kind, name }) =>
+        Option.map(rootDependenciesImportPaths[kind], (importPath) => ({
+          kind,
+          name,
+          importPath,
+        })),
+    ),
+  );
+  for (const { name, importPath } of rootDependencies) {
+    yield* cbw.writeLine(`import ${name} from "${importPath}";`);
   }
-  const rootDependenciesArgument = Option.isSome(rootDependenciesImportPath)
-    ? ", rootDependencies"
+  const rootDependenciesArgument = Array.isReadonlyArrayNonEmpty(
+    rootDependencies,
+  )
+    ? `, { ${Array.join(
+        Array.map(rootDependencies, ({ kind, name }) => `${kind}: ${name}`),
+        ", ",
+      )} }`
     : "";
   yield* cbw.blankLine();
   // The group's own leaf spec is referenced type-only (`typeof import(...)`),
