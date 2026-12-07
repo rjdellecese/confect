@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as RegExp from "effect/RegExp";
 import * as Schema from "effect/Schema";
 import * as BuildError from "./BuildError";
 
@@ -10,6 +11,15 @@ export const PackageSelfReference = Schema.String.pipe(
   Schema.brand("PackageSelfReference"),
 );
 export type PackageSelfReference = typeof PackageSelfReference.Type;
+
+/**
+ * Matches the package's own name and its subpaths, which resolve through its
+ * `exports` rather than a dependency.
+ *
+ * @internal
+ */
+export const pattern = (reference: PackageSelfReference): globalThis.RegExp =>
+  new globalThis.RegExp(`^${RegExp.escape(reference)}(?:/|$)`);
 
 const PackageMetadata = Schema.fromJsonString(
   Schema.Struct({

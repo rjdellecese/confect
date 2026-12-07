@@ -13,9 +13,8 @@ import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
-import { bundleRequire } from "bundle-require";
-import type * as BundleRequire from "bundle-require";
 import { vi } from "vitest";
+import * as esbuild from "esbuild";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -29,10 +28,10 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Bundler from "@confect/cli/Bundler";
 
-vi.mock("bundle-require", (importOriginal) =>
-  importOriginal<typeof BundleRequire>().then((original) => ({
+vi.mock("esbuild", (importOriginal) =>
+  importOriginal<typeof esbuild>().then((original) => ({
     ...original,
-    bundleRequire: vi.fn<typeof original.bundleRequire>(original.bundleRequire),
+    build: vi.fn<typeof original.build>(original.build),
   })),
 );
 
@@ -243,8 +242,7 @@ layer(BundlerLayer)("importersOfPackage", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      // Under the repo so the externalized `effect` resolves from the temp
-      // `.mjs` that `bundle-require` writes beside the entry.
+      // Under the repo so the externalized `effect` resolves from the entry.
       const tempDir = yield* fs.makeTempDirectoryScoped({
         directory: process.cwd(),
       });
@@ -1114,7 +1112,7 @@ layer(BundlerLayer)("withBatch", (it) => {
         const services = yield* ConfigProvider.fromUnknown({
           NODE_OPTIONS: nodeOptions,
         }).pipe(ConfigProvider.layer, Layer.build);
-        vi.mocked(bundleRequire).mockClear();
+        vi.mocked(esbuild.build).mockClear();
         const [first, second] = yield* Bundler.withBatch(
           [file("first.ts"), file("second.ts")],
           Effect.all(
@@ -1122,7 +1120,7 @@ layer(BundlerLayer)("withBatch", (it) => {
             { concurrency: 1 },
           ),
         ).pipe(Effect.provideContext(services));
-        expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+        expect(vi.mocked(esbuild.build)).toHaveBeenCalledTimes(1);
         expect(first.module.default).toBe(resolved);
         expect(first.module.shared).toBe(second.module.shared);
       }).pipe(Effect.scoped),
@@ -1154,14 +1152,14 @@ layer(BundlerLayer)("withBatch", (it) => {
           file("nested/second.tsx"),
           file("third.tsx"),
         ];
-        vi.mocked(bundleRequire).mockClear();
+        vi.mocked(esbuild.build).mockClear();
         const [first, second, third] = yield* Bundler.withBatch(
           entries,
           Effect.forEach(entries, (entry) => bundleFixture(entry), {
             concurrency: 1,
           }),
         );
-        expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+        expect(vi.mocked(esbuild.build)).toHaveBeenCalledTimes(2);
         expect(
           Array.map([first, second, third], (entry) => [
             entry?.module.value,
@@ -1211,7 +1209,7 @@ layer(BundlerLayer)("withBatch", (it) => {
           file("third.ts"),
           file("last.ts"),
         ];
-        vi.mocked(bundleRequire).mockClear();
+        vi.mocked(esbuild.build).mockClear();
         const failures = yield* Bundler.withBatch(
           entries,
           Effect.forEach(
@@ -1220,7 +1218,7 @@ layer(BundlerLayer)("withBatch", (it) => {
             { concurrency: 1 },
           ),
         );
-        expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+        expect(vi.mocked(esbuild.build)).toHaveBeenCalledTimes(1);
         expect(failures).toHaveLength(2);
         for (const failure of failures) {
           expect(failure).toMatchObject({
@@ -1247,7 +1245,7 @@ layer(BundlerLayer)("withBatch", (it) => {
           "lib/optional.ts":
             'export const value = await import("not-an-installed-package").then(() => "found", () => "absent");',
         });
-        vi.mocked(bundleRequire).mockClear();
+        vi.mocked(esbuild.build).mockClear();
         const [first, second] = yield* Bundler.withBatch(
           [file("first.ts"), file("second.ts")],
           Effect.all(
@@ -1255,7 +1253,7 @@ layer(BundlerLayer)("withBatch", (it) => {
             { concurrency: 1 },
           ),
         );
-        expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+        expect(vi.mocked(esbuild.build)).toHaveBeenCalledTimes(1);
         expect(first.module.value).toBe("first");
         expect(second.module.value).toBe("absent");
       }).pipe(Effect.scoped),
@@ -1271,12 +1269,12 @@ layer(BundlerLayer)("withBatch", (it) => {
           "lib/required.ts":
             'import "not-an-installed-package"; export const value = "found";',
         });
-        vi.mocked(bundleRequire).mockClear();
+        vi.mocked(esbuild.build).mockClear();
         const failure = yield* Bundler.withBatch(
           [file("first.ts"), file("second.ts")],
           Effect.flip(bundleFixture(file("first.ts"))),
         );
-        expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+        expect(vi.mocked(esbuild.build)).toHaveBeenCalledTimes(1);
         expect(failure.cause).toMatchObject({
           errors: [
             expect.objectContaining({
@@ -1297,12 +1295,12 @@ layer(BundlerLayer)("withBatch", (it) => {
           '{"name":"esm-only","exports":{"import":"./index.mjs"}}',
         "node_modules/esm-only/index.mjs": "export default 1;",
       });
-      vi.mocked(bundleRequire).mockClear();
+      vi.mocked(esbuild.build).mockClear();
       const bundled = yield* Bundler.withBatch(
         [file("entry.ts")],
         bundleFixture(file("entry.ts")),
       );
-      expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+      expect(vi.mocked(esbuild.build)).toHaveBeenCalledTimes(1);
       expect(bundled.module.value).toBe("absent");
     }).pipe(Effect.scoped),
   );
