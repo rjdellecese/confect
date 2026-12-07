@@ -260,7 +260,7 @@ test.provider(
       }).pipe(Effect.flip);
       expect(adopted).toMatchObject({
         _tag: "DeployKeyRecoveryRequired",
-        reason: "missing saved secret",
+        reason: "adopted without its secret",
         keyIds: unreceivedKeyIds,
       });
       const keyIdsAfterAdoption = yield* listKeyIds(hostingDeployment.name);
@@ -719,12 +719,12 @@ test.provider(
 );
 
 test.provider(
-  "refuses to revoke a key whose saved secret was lost and never sends the placeholder to Convex",
+  "revokes a key whose saved secret was lost by its name rather than by the placeholder, and leaves a key it only found by name",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
       yield* stack.destroy();
-      const { provider, hostingDeployment, listKeyIds } =
+      const { provider, read, hostingDeployment, listKeyIds } =
         yield* makeProvider(cloudSandbox);
       const deployKeyProps = {
         deployment: { name: hostingDeployment.name },
@@ -743,22 +743,25 @@ test.provider(
         olds: deployKeyProps,
         output: lostAttributes,
       });
-      const refused = yield* Effect.flip(destroy);
-      expect(refused).toMatchObject({
-        _tag: "DeployKeyRecoveryRequired",
-        reason: "missing saved secret",
-        keyIds: [issued.keyId],
+      const foundByName = yield* read({
+        ...resourceIdentity,
+        olds: deployKeyProps,
+        output: undefined,
+      });
+      assert(foundByName !== undefined);
+      yield* Cloud.deleteThrough(provider)({
+        ...lifecycle,
+        olds: deployKeyProps,
+        output: foundByName,
       });
       expect(keyMutations(cloudSandbox.network.calls)).toEqual([
         "createDeployKey",
       ]);
-      yield* cloudSandbox.managementClient.deleteDeployKey(
-        hostingDeployment.name,
-        { id: issued.deployKey },
-      );
+      yield* destroy;
       yield* destroy;
       expect(keyMutations(cloudSandbox.network.calls)).toEqual([
         "createDeployKey",
+        "deleteDeployKey",
       ]);
       const remainingKeyIds = yield* listKeyIds(hostingDeployment.name);
       expect(remainingKeyIds).toEqual([]);
