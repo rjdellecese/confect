@@ -1324,7 +1324,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           expect(Result.isSuccess(edited)).toBe(kind === "successful");
           const observed = yield* declarations;
           expect(observed).toEqual(
-            kind === "failing" ? "Full" : ["Spec", "Table"],
+            kind === "failing" ? ["Spec"] : ["Spec", "Table"],
           );
           yield* watcher.next;
           yield* Ref.set(editing, false);
@@ -1332,7 +1332,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const reverted = yield* rebuild;
           expect(Result.isSuccess(reverted)).toBe(kind === "successful");
           const observedAgain = yield* declarations;
-          expect(observedAgain).toEqual(kind === "failing" ? "Full" : ["Spec"]);
+          expect(observedAgain).toEqual(["Spec"]);
         }).pipe(Effect.scoped, Effect.timeout("10 seconds")),
       { timeout: 15_000 },
     );
