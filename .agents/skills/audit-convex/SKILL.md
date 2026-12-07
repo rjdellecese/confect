@@ -19,7 +19,8 @@ as part of an audit.
 ## Scope and shared policy
 
 Own `convex`, `convex-test`, `convex-helpers`, and the `@convex-dev/*` packages
-already declared in this workspace. Discover their manifests, development pins,
+already declared in this workspace, and the error codes that
+`@confect/platform` names. Discover their manifests, development pins,
 peer ranges, overrides, and fixtures rather than relying on a fixed location
 list. Do not add unused ecosystem packages or upgrade unrelated dependencies.
 The general dependency upgrade skills delegate these packages to this skill.
@@ -118,6 +119,36 @@ must not be recreated without a new user request. Do not repeatedly request a
 decision already recorded in an issue or Captain reference unless new evidence
 changes it. Record the released version separately: a merge is not proof of npm publication. Partial
 improvements do not close an entry with remaining subfeatures.
+
+## Audit the platform error codes
+
+`@confect/platform` names the error codes of Convex's management and deployment
+APIs. Convex documents none of them and changes them without notice, so compare
+them with Convex's source on each audit. The nightly `Platform Cloud` suite sees
+only the codes its probes provoke; this comparison covers the rest.
+
+The codes Confect names are the keys of the table in
+`packages/platform/src/internal/ErrorCode.ts`. Each error's documentation in
+`packages/platform/src/PlatformError.ts` cites where the code comes from: a file
+in Convex's source, or a response of the live API. Each client's
+`operationCodes` lists the codes an operation can return. Read Convex's source
+through `pnpm opensrc path convex`, which holds the `convex-backend` repository
+at the pinned version, and the newest release when it differs.
+
+- **New codes:** find the codes Convex's source can return from an operation a
+  client has that the table lacks. A code Confect does not name still reaches
+  callers on the status-named error, so it is a gap, not a defect.
+- **Stub-only codes:** for each code that `packages/platform/test/cloud` does
+  not provoke, confirm that the cited source still returns it, with the same
+  status, from the operations that list it.
+- **Removed or changed codes:** flag a named code that Convex's source no longer
+  returns, or returns with another status or from other operations.
+
+Record each finding as an issue, with the code, the operation, and the source
+location. Deliver a fix as its own pull request, with a test for each code it
+adds and a changeset. Do not call `createTeam`, invite members, or touch billing
+to provoke a code, and use only the sandbox team behind the
+`ALCHEMY_TEST_CONVEX_ACCESS_TOKEN` secret.
 
 ## Implement and verify
 
