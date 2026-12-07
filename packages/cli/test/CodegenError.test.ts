@@ -5,8 +5,10 @@ import {
   isCodegenError,
   renderCodegenError,
   ImplMissingSpecImportError,
+  ImplUnknownFunctionError,
   InvalidContextReuseError,
 } from "@confect/cli/CodegenError";
+import * as Ansi from "@confect/cli/Ansi";
 import { PathInUseError } from "@confect/cli/PathInUseError";
 import { SnapshotError } from "@confect/cli/SnapshotError";
 import * as Effect from "effect/Effect";
@@ -20,6 +22,25 @@ it("suggests a sibling spec import named after the group", () => {
     'import notesSpec from "./notes.spec"',
   );
 });
+
+it.each([
+  [["listAll", "remove"], "it declares: listAll, remove"],
+  [[], "it declares no functions"],
+] as const)(
+  "names the impl, group, and function an impl implements but its spec lacks (%j)",
+  (specFunctionNames, declared) => {
+    const error = ImplUnknownFunctionError.make({
+      implPath: "nested/notes.impl.ts",
+      groupPath: "nested.notes",
+      functionName: "list",
+      specFunctionNames,
+    });
+    expect(isCodegenError(error)).toBe(true);
+    expect(renderCodegenError(error)).toBe(
+      `${Ansi.red("✘")} Impl ${Ansi.blackBright("nested/")}notes.impl.ts implements function \`list\`, which group \`nested.notes\` does not declare; ${declared}. Rename or remove its \`FunctionImpl.make\` call to match the spec.`,
+    );
+  },
+);
 
 it.each([
   ["InvalidOption", "must be a boolean"],
@@ -205,6 +226,24 @@ it.effect(
           implPath: "notes.impl.ts",
           groupPath: "notes",
           missingFunctionNames: ["list"],
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: CodegenError.ImplUnknownFunctionError,
+        copy: copy.ImplUnknownFunctionError,
+        typeId: "~@confect/cli/CodegenError/ImplUnknownFunctionError",
+        fields: {
+          implPath: "notes.impl.ts",
+          groupPath: "notes",
+          functionName: "list",
+          specFunctionNames: ["listAll"],
+        },
+        wire: {
+          _tag: "ImplUnknownFunctionError",
+          implPath: "notes.impl.ts",
+          groupPath: "notes",
+          functionName: "list",
+          specFunctionNames: ["listAll"],
         },
       });
       yield* RuntimeMarker.verify({

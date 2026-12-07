@@ -401,7 +401,7 @@ describe("root dependencies", () => {
         const registered = RegisteredFunctions.buildForGroup<typeof group>(
           tableNames,
           groupLayer,
-          rootDependencies,
+          { all: rootDependencies },
         );
         expect(events).toEqual([]);
 
@@ -441,16 +441,120 @@ describe("root dependencies", () => {
         GroupImpl.builder<typeof rootDependencies>().finalize,
       );
       const c = yield* client(
-        RegisteredNodeFunction.buildForGroup<typeof group>(
-          groupLayer,
-          rootDependencies,
-        ),
+        RegisteredNodeFunction.buildForGroup<typeof group>(groupLayer, {
+          all: rootDependencies,
+        }),
       );
       const result = yield* c.action(Ref.make("dependencies", nodeAction), {
         name: "a",
       });
       expect(result).toBe("Hello, a");
     }),
+  );
+
+  it.effect(
+    "provides each function type its own root dependencies after those for every function",
+    () =>
+      Effect.gen(function* () {
+        const events: Array<string> = [];
+        const shared = Layer.sync(Greeting, () => {
+          events.push("all");
+          return "Hello";
+        });
+        const greeter = (kind: string) =>
+          Layer.effect(
+            Greeter,
+            Effect.map(Effect.service(Greeting), (greeting) => {
+              events.push(kind);
+              return {
+                greet: (name: string) => `${greeting}, ${name} (${kind})`,
+              };
+            }),
+          ).pipe(Layer.provide(shared));
+        const rootDependencies = {
+          all: shared,
+          query: greeter("query"),
+          mutation: greeter("mutation"),
+          action: greeter("action"),
+          nodeAction: greeter("nodeAction"),
+        };
+        const RootFunctionImpl = FunctionImpl.builder<
+          typeof databaseSchema,
+          typeof rootDependencies
+        >();
+        const group = GroupSpec.make()
+          .addFunction(query)
+          .addFunction(mutation)
+          .addFunction(action);
+        const c = yield* client(
+          RegisteredFunctions.buildForGroup<typeof group>(
+            tableNames,
+            GroupImpl.make(group).pipe(
+              Layer.provide(
+                RootFunctionImpl.make(group, "query", ({ name }) =>
+                  greet(name),
+                ),
+              ),
+              Layer.provide(
+                RootFunctionImpl.make(group, "mutation", ({ name }) =>
+                  greet(name),
+                ),
+              ),
+              Layer.provide(
+                RootFunctionImpl.make(group, "action", ({ name }) =>
+                  greet(name),
+                ),
+              ),
+              GroupImpl.finalize,
+            ),
+            rootDependencies,
+          ),
+        );
+        const nodeAction = FunctionSpec.publicNodeAction({
+          name: "action",
+          args,
+          returns,
+        });
+        const nodeGroup = GroupSpec.makeNode().addFunction(nodeAction);
+        const nodeClient = yield* client(
+          RegisteredNodeFunction.buildForGroup<typeof nodeGroup>(
+            GroupImpl.make(nodeGroup).pipe(
+              Layer.provide(
+                RootFunctionImpl.make(nodeGroup, "action", ({ name }) =>
+                  greet(name),
+                ),
+              ),
+              GroupImpl.finalize,
+            ),
+            rootDependencies,
+          ),
+        );
+
+        const results = [
+          yield* c.query(Ref.make("dependencies", query), { name: "a" }),
+          yield* c.mutation(Ref.make("dependencies", mutation), { name: "b" }),
+          yield* c.action(Ref.make("dependencies", action), { name: "c" }),
+          yield* nodeClient.action(Ref.make("dependencies", nodeAction), {
+            name: "d",
+          }),
+        ];
+        expect(results).toEqual([
+          "Hello, a (query)",
+          "Hello, b (mutation)",
+          "Hello, c (action)",
+          "Hello, d (nodeAction)",
+        ]);
+        expect(events).toEqual([
+          "all",
+          "query",
+          "all",
+          "mutation",
+          "all",
+          "action",
+          "all",
+          "nodeAction",
+        ]);
+      }),
   );
 
   it.effect("feeds the group's dependency layers and builds before them", () =>
@@ -483,7 +587,7 @@ describe("root dependencies", () => {
         RegisteredFunctions.buildForGroup<typeof group>(
           tableNames,
           groupLayer,
-          rootDependencies,
+          { all: rootDependencies },
         ),
       );
       const result = yield* c.query(Ref.make("dependencies", query), {
@@ -526,7 +630,7 @@ describe("root dependencies", () => {
         RegisteredFunctions.buildForGroup<typeof group>(
           tableNames,
           groupLayer,
-          rootDependencies,
+          { all: rootDependencies },
         ),
       );
       const result = yield* c.query(Ref.make("dependencies", query), {
@@ -535,6 +639,53 @@ describe("root dependencies", () => {
       expect(result).toBe("Hello, a");
       expect(seen).toEqual(["Hello, middleware"]);
     }),
+  );
+
+  it.effect(
+    "provides those for one function type to the middleware and dependency layers of a group of that type",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<string> = [];
+        class Observe extends MiddlewareSpec.MiddlewareSpec<Observe>()(
+          "Observe",
+          {
+            functionTypes: { query: true, mutation: false, action: false },
+          },
+        ) {}
+        const rootDependencies = {
+          query: Layer.succeed(Greeting, "Howdy"),
+        };
+        const group = GroupSpec.make().middleware(Observe).addFunction(query);
+        const groupLayer = GroupImpl.make(group).pipe(
+          Layer.provide(
+            FunctionImpl.make(group, "query", ({ name }) => greet(name)),
+          ),
+          Layer.provide(
+            MiddlewareImpl.make(Observe, (handler) =>
+              Effect.gen(function* () {
+                const greeting = yield* Greeting;
+                seen.push(greeting);
+                return yield* handler;
+              }),
+            ),
+          ),
+          Layer.provide(Dependency.layer(GreeterLive)),
+          GroupImpl.builder<Layer.Layer<never>, typeof rootDependencies>()
+            .finalize,
+        );
+        const c = yield* client(
+          RegisteredFunctions.buildForGroup<typeof group>(
+            tableNames,
+            groupLayer,
+            rootDependencies,
+          ),
+        );
+        const result = yield* c.query(Ref.make("dependencies", query), {
+          name: "a",
+        });
+        expect(result).toBe("Howdy, a");
+        expect(seen).toEqual(["Howdy"]);
+      }),
   );
 
   it.effect(
@@ -565,7 +716,7 @@ describe("root dependencies", () => {
           RegisteredFunctions.buildForGroup<typeof group>(
             tableNames,
             groupLayer,
-            rootDependencies,
+            { all: rootDependencies },
           ),
         );
         const result = yield* c.query(Ref.make("dependencies", query), {
@@ -593,7 +744,7 @@ describe("root dependencies", () => {
       const registered = RegisteredFunctions.buildForGroup<typeof group>(
         tableNames,
         groupLayer,
-        rootDependencies,
+        { all: rootDependencies },
       );
       expect(registered.native).toBe(nativeHandler);
       const c = yield* client(registered);

@@ -7,6 +7,7 @@ import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { ImplModulePath } from "./ImplModulePath";
@@ -16,7 +17,7 @@ import { ConfectDirectory } from "./ConfectDirectory";
 import { ConvexDirectory } from "./ConvexDirectory";
 import { CONVEX_CONFIG_FILENAME } from "./ConvexConfig";
 import { discoverLeafImplFiles, discoverLeafSpecFiles } from "./LeafModule";
-import { ROOT_DEPENDENCIES_FILENAME } from "./RootDependencies";
+import * as RootDependencies from "./RootDependencies";
 import { discoverTableFiles } from "./TableModule";
 import type { TableModule } from "./TableModule";
 
@@ -28,7 +29,7 @@ export type Kind = Data.TaggedEnum<{
   Crons: { readonly relativePath: "crons.ts" };
   Auth: { readonly relativePath: "auth.ts" };
   RootDependencies: {
-    readonly relativePath: typeof ROOT_DEPENDENCIES_FILENAME;
+    readonly relativePath: (typeof RootDependencies.FILENAMES)[RootDependencies.Key];
   };
   Config: object;
 }>;
@@ -103,8 +104,14 @@ export const parse = (
   if (relativePath === "auth.ts") {
     return Option.some(Kind.Auth({ relativePath }));
   }
-  if (relativePath === ROOT_DEPENDENCIES_FILENAME) {
-    return Option.some(Kind.RootDependencies({ relativePath }));
+  const rootDependenciesFilename = Array.findFirst(
+    Record.values(RootDependencies.FILENAMES),
+    (filename) => filename === relativePath,
+  );
+  if (Option.isSome(rootDependenciesFilename)) {
+    return Option.some(
+      Kind.RootDependencies({ relativePath: rootDependenciesFilename.value }),
+    );
   }
   const tablePath = Schema.decodeOption(TableModulePath)(relativePath);
   if (Option.isSome(tablePath)) {
@@ -154,8 +161,8 @@ export const discover = Effect.gen(function* () {
       tryEntry(Kind.Http({ relativePath: "http.ts" })),
       tryEntry(Kind.Crons({ relativePath: "crons.ts" })),
       tryEntry(Kind.Auth({ relativePath: "auth.ts" })),
-      tryEntry(
-        Kind.RootDependencies({ relativePath: ROOT_DEPENDENCIES_FILENAME }),
+      ...Array.map(Record.values(RootDependencies.FILENAMES), (relativePath) =>
+        tryEntry(Kind.RootDependencies({ relativePath })),
       ),
     ],
     { concurrency: 1 },

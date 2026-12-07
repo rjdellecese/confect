@@ -2,12 +2,12 @@ import * as Array from "effect/Array";
 import * as MiddlewareAttachment from "@confect/core/MiddlewareAttachment";
 import type * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
 import * as Effect from "effect/Effect";
-import type * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import type * as Schema from "effect/Schema";
 import * as DependencyRegistryItem from "./DependencyRegistryItem";
 import type * as FunctionRegistryItem from "./FunctionRegistryItem";
 import type * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
+import * as RootDependencies from "./RootDependencies";
 
 /**
  * One wrapper in the chain Confect applies around a function's handler on each
@@ -52,7 +52,7 @@ export const resolve = (
     MiddlewareRegistryItem.MiddlewareRegistryItem
   >,
   dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem.DependencyRegistryItem>,
-  rootDependencies?: Layer.Layer<never>,
+  rootDependencies: RootDependencies.RootDependencies = {},
 ): ReadonlyArray<ResolvedMiddleware> => {
   Result.getOrThrowWith(
     MiddlewareAttachment.validateAll(
@@ -76,11 +76,11 @@ export const resolve = (
         );
       }
 
-      const middlewareImpl =
-        registered.impls[functionRegistryItem.functionType];
+      const { functionType } = functionRegistryItem.runtimeAndFunctionType;
+      const middlewareImpl = registered.impls[functionType];
       if (middlewareImpl === undefined) {
         throw new Error(
-          `Middleware "${middlewareSpec.key}" has no implementation for function type "${functionRegistryItem.functionType}", the type of function "${functionRegistryItem.name}". Declare the function type in the middleware's \`functionTypes\` and cover it in \`MiddlewareImpl.makeByFunctionType\`.`,
+          `Middleware "${middlewareSpec.key}" has no implementation for function type "${functionType}", the type of function "${functionRegistryItem.name}". Declare the function type in the middleware's \`functionTypes\` and cover it in \`MiddlewareImpl.makeByFunctionType\`.`,
         );
       }
 
@@ -102,7 +102,10 @@ export const resolve = (
   const dependencyLayer =
     DependencyRegistryItem.provideMergeInRegistrationOrder(
       dependencyRegistryItems,
-      rootDependencies,
+      RootDependencies.layers(
+        rootDependencies,
+        functionRegistryItem.runtimeAndFunctionType,
+      ),
     );
   return dependencyLayer === undefined
     ? middlewares
