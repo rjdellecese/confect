@@ -147,6 +147,14 @@ export declare const api: {
         string | null
       >;
     };
+    environment: {
+      read: FunctionReference<
+        "query",
+        "public",
+        { name: string },
+        string | null
+      >;
+    };
     httpVectors: {
       seed: FunctionReference<
         "mutation",

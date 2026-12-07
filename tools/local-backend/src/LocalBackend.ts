@@ -7,7 +7,9 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
@@ -27,11 +29,36 @@ class BackendVersionLookupError extends Schema.TaggedError<BackendVersionLookupE
 
 export class LocalBackend extends Context.Service<
   LocalBackend,
-  { readonly client: ConvexHttpClient }
+  {
+    readonly client: ConvexHttpClient;
+    /**
+     * The backend's URL, which serves its functions and deployment API.
+     */
+    readonly url: string;
+    /**
+     * The URL that serves the backend's HTTP actions.
+     */
+    readonly siteUrl: string;
+    /**
+     * The backend's admin key, which authorizes deployment API requests and
+     * pushes, as `CONVEX_SELF_HOSTED_ADMIN_KEY` does for Convex's CLI.
+     */
+    readonly adminKey: Redacted.Redacted<string>;
+    /**
+     * The fixture project's directory, a Confect app whose `convex` and
+     * `@confect/cli` packages are installed.
+     */
+    readonly fixturesDirectory: string;
+  }
 >()("confect-local-backend/LocalBackend") {}
 
 const READY_LINE = "Convex functions ready!";
 const URL = "http://127.0.0.1:3210";
+const SITE_URL = "http://127.0.0.1:3211";
+
+const LocalDeploymentConfig = Schema.fromJsonString(
+  Schema.Struct({ adminKey: Schema.String }),
+);
 
 // Knobs read by `crates/common/src/knobs.rs` in convex-backend. Lowering
 // these shrinks `MAX_CACHE_AGE` (= `USER_TIMEOUT` + `SYSTEM_TIMEOUT` + 1s,
@@ -154,6 +181,34 @@ export const serverLayer = Layer.effectDiscard(start).pipe(
   Layer.provide(NodeServices.layer),
 );
 
-export const layer = Layer.sync(LocalBackend, () => ({
-  client: new ConvexHttpClient(URL),
-}));
+export const layer = Layer.effect(
+  LocalBackend,
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const fixturesDirectory = path.resolve(import.meta.dirname, "../fixtures");
+    const { adminKey } = yield* fileSystem
+      .readFileString(
+        path.join(
+          fixturesDirectory,
+          ".convex",
+          "local",
+          "default",
+          "config.json",
+        ),
+      )
+      .pipe(
+        Effect.flatMap(Schema.decodeEffect(LocalDeploymentConfig)),
+        Effect.catch(() =>
+          Effect.die("Could not read the local backend's admin key"),
+        ),
+      );
+    return {
+      client: new ConvexHttpClient(URL),
+      url: URL,
+      siteUrl: SITE_URL,
+      adminKey: Redacted.make(adminKey),
+      fixturesDirectory,
+    };
+  }),
+).pipe(Layer.provide(NodeServices.layer));
