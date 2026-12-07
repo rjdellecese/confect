@@ -10,4 +10,4 @@ import rootDependencies from "../../dependencies";
  *
  * @internal
  */
-export default RegisteredNodeFunction.buildForGroup<typeof import("../../boundNode.spec")["default"]>(groupLayer, rootDependencies);
+export default RegisteredNodeFunction.buildForGroup<typeof import("../../boundNode.spec")["default"]>(groupLayer, { all: rootDependencies });
