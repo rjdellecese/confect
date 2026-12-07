@@ -301,7 +301,7 @@ for (const keyNaming of ["named", "generated"] as const) {
 }
 
 test.provider(
-  "keeps a key whose saved secret is lost until removal, which it refuses without revoking anything",
+  "keeps a key whose saved secret is lost until removal, which revokes it by its name",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -329,20 +329,20 @@ test.provider(
         },
       });
       yield* stack.deploy(declared);
-      const refused = yield* renderStackFailure(stack.deploy(Effect.void));
-      expect(refused).toContain("missing saved secret");
+      const keysBeforeRemoval =
+        yield* cloudSandbox.managementClient.listDeployKeys(deployment.name);
+      expect(Array.map(keysBeforeRemoval, (keptKey) => keptKey.id)).toEqual([
+        issued.keyId,
+      ]);
+      yield* stack.deploy(Effect.void);
       expect(Cloud.mutations(cloudSandbox.network.calls)).toEqual([
         "createDeployKey",
+        "deleteDeployKey",
       ]);
       const remainingKeys = yield* cloudSandbox.managementClient.listDeployKeys(
         deployment.name,
       );
-      expect(
-        Array.map(remainingKeys, (remainingKey) => remainingKey.id),
-      ).toEqual([issued.keyId]);
-      yield* cloudSandbox.managementClient.deleteDeployKey(deployment.name, {
-        id: issued.deployKey,
-      });
+      expect(remainingKeys).toEqual([]);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
 );

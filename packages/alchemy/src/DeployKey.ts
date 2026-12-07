@@ -66,11 +66,12 @@ export interface DeployKeyProps {
   readonly deployment: { readonly name: string };
   /**
    * The key's name in Convex. When omitted, the resource generates a stable
-   * name from the stack, logical ID, and stage. An explicit name must not
-   * belong to another key on the deployment, including one created in the
-   * dashboard or declared by another resource: the stack treats a key with that
-   * name as one it may have issued, and the deploy fails with Alchemy's
-   * `OwnedBySomeoneElse`.
+   * name from the stack, logical ID, and stage. Convex appends a ` (<uuid>)`
+   * suffix when another key on the deployment already has the name, so the
+   * stack treats a key with the name, with or without that suffix, as one it
+   * may have issued. An explicit name must therefore not belong to another key
+   * on the deployment, including one created in the dashboard or declared by
+   * another resource: the deploy fails with Alchemy's `OwnedBySomeoneElse`.
    *
    * @category Models
    */
@@ -167,6 +168,10 @@ export type DeployKey = Resource<
  *   that the stack never received. The next deploy finds that key by its name
  *   and refuses it with Alchemy's `OwnedBySomeoneElse`, because its secret is
  *   gone. Revoke the key in Convex and deploy again.
+ * - A key can never be adopted, because Convex shows its secret only once.
+ *   Deploying with adoption fails with `DeployKeyRecoveryRequired`, and
+ *   removing the resource afterwards leaves that key in Convex.
+ * - Removing a key whose saved secret is lost revokes it by its name.
  *
  * @category Resources
  */
@@ -186,6 +191,11 @@ const DeployKeyRecoveryRequiredTypeId =
  * - `"missing saved secret"`: the state lost the secret of a key that Convex
  *   still lists. Restore the protected state, or revoke the key so the next
  *   deploy issues a new one.
+ * - `"adopted without its secret"`: a deploy with adoption found a key by its
+ *   name, and the stack never received that key's secret. If a deploy of this
+ *   stack issued the key and lost Convex's response, revoke it and deploy again
+ *   without adoption. If someone else created it, give the declared key another
+ *   name.
  * - `"unverifiable issuance metadata"`: the key list did not identify the new key
  *   unambiguously, so the resource revoked it. Check for keys with a matching
  *   name.
@@ -203,6 +213,7 @@ export class DeployKeyRecoveryRequired extends Schema.TaggedError<DeployKeyRecov
     keyIds: Schema.Array(AccessTokenId.AccessTokenId),
     reason: Schema.Literals([
       "missing saved secret",
+      "adopted without its secret",
       "unverifiable issuance metadata",
       "issued permissions differ",
     ]),
@@ -234,6 +245,8 @@ export class DeployKeyRecoveryRequired extends Schema.TaggedError<DeployKeyRecov
       Match.literalsExhaustive({
         "missing saved secret": () =>
           "Cannot use the deploy key: missing saved secret. Restore its protected state, or revoke the key so the next deploy issues a new one.",
+        "adopted without its secret": () =>
+          "Cannot adopt the deploy key: Convex shows a key's secret only when it issues the key. If a deploy of this stack issued the key and lost Convex's response, revoke the key and deploy again without adoption. If someone else created it, give the declared key another name.",
         "unverifiable issuance metadata": () =>
           "The key list did not identify the newly issued deploy key unambiguously. Check for matching key names before retrying.",
         "issued permissions differ": () =>
@@ -298,6 +311,18 @@ const recoveryRequired = (
   keyIds: ReadonlyArray<AccessTokenId.AccessTokenId>,
 ) =>
   DeployKeyRecoveryRequired.make({ reason, deploymentName, keyName, keyIds });
+
+const unreceivedDeployKey = Redacted.make("");
+
+/**
+ * Returns whether the attributes describe a key that `read` found by its name:
+ * the stack never received its secret, so it holds {@link unreceivedDeployKey}
+ * in its place.
+ */
+const isFoundByName = (savedKeyAttributes: DeployKeyAttributes) =>
+  Redacted.isRedacted(savedKeyAttributes.deployKey) &&
+  Redacted.value(savedKeyAttributes.deployKey) ===
+    Redacted.value(unreceivedDeployKey);
 
 const readSavedDeployKey = (savedKeyAttributes: DeployKeyAttributes) =>
   readUsableDeployKey(savedKeyAttributes.deployKey).pipe(
@@ -558,7 +583,7 @@ export const DeployKeyProvider = () =>
             projectId,
             keyId: candidateKey.value.id,
             name: candidateKey.value.name,
-            deployKey: Redacted.make(""),
+            deployKey: unreceivedDeployKey,
             allowedActions: candidateKey.value.allowedActions,
           } satisfies DeployKeyAttributes);
         }),
@@ -579,6 +604,14 @@ export const DeployKeyProvider = () =>
               savedDeployKeyAttributes,
             );
             if (Option.isSome(trackedKey)) {
+              if (isFoundByName(savedDeployKeyAttributes)) {
+                return yield* recoveryRequired(
+                  "adopted without its secret",
+                  deploymentName,
+                  trackedKey.value.name,
+                  [trackedKey.value.id],
+                );
+              }
               yield* Effect.fromResult(
                 readSavedDeployKey(savedDeployKeyAttributes),
               );
@@ -654,17 +687,36 @@ export const DeployKeyProvider = () =>
           );
         }),
         delete: Effect.fn(function* ({ output: savedDeployKeyAttributes }) {
-          const trackedKey = yield* observeTrackedKey(savedDeployKeyAttributes);
-          if (Option.isNone(trackedKey)) {
+          const deploymentKeys = yield* observeDeploymentKeys(
+            savedDeployKeyAttributes,
+          );
+          const trackedKey = Option.flatMap(
+            deploymentKeys,
+            Array.findFirst(
+              (deploymentKey) =>
+                deploymentKey.id === savedDeployKeyAttributes.keyId,
+            ),
+          );
+          if (
+            Option.isNone(trackedKey) ||
+            isFoundByName(savedDeployKeyAttributes)
+          ) {
             return;
           }
-          yield* Effect.fromResult(
-            readSavedDeployKey(savedDeployKeyAttributes),
+          const savedDeployKey = readSavedDeployKey(savedDeployKeyAttributes);
+          const sameNameKeys = Array.filter(
+            Option.getOrElse(deploymentKeys, () => []),
+            (deploymentKey) => deploymentKey.name === trackedKey.value.name,
           );
+          if (Result.isFailure(savedDeployKey) && sameNameKeys.length !== 1) {
+            return yield* savedDeployKey.failure;
+          }
           const managementClient = yield* resolveManagementClient;
           yield* managementClient
             .deleteDeployKey(savedDeployKeyAttributes.deploymentName, {
-              id: savedDeployKeyAttributes.deployKey,
+              id: Result.isSuccess(savedDeployKey)
+                ? savedDeployKeyAttributes.deployKey
+                : trackedKey.value.name,
             })
             .pipe(Effect.catchIf(isNotFoundResponse, () => Effect.void));
         }),
