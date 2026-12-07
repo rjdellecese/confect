@@ -1001,7 +1001,7 @@ const EnvironmentUpdate = Schema.fromJsonString(
 );
 
 it.effect(
-  "sets env after the type check and before the push, unsets a removed name only after a push succeeds, and unsets every name when the push is removed",
+  "sets env after the type check and before the push, puts the previous values back when the push fails, unsets a removed name only after a push succeeds, and unsets every name when the push is removed",
   () =>
     Effect.gen(function* () {
       const workspace = yield* CodeStack.workspace;
@@ -1070,14 +1070,22 @@ it.effect(
         .pipe(renderStackFailure, logged);
       expect(unchecked).toEqual(["prepare", "typecheck"]);
       failing.phase = "deploy";
-      const unpushed = yield* fixture
-        .deploy(pushed({ KEPT: "changed" }))
-        .pipe(renderStackFailure, logged);
-      expect(unpushed).toEqual([
+      const failure = yield* Effect.sync(() => {
+        log.length = 0;
+      }).pipe(
+        Effect.andThen(fixture.deploy(pushed({ KEPT: "changed", ADDED: "3" }))),
+        renderStackFailure,
+      );
+      expect(failure).toContain("The deploy command exited with status 1.");
+      expect(failure).not.toContain("EnvironmentRestoreFailure");
+      expect(log).toEqual([
         "prepare",
         "typecheck",
         "set KEPT=changed",
+        "set ADDED=3",
         "deploy",
+        "set KEPT=1",
+        "unset ADDED",
       ]);
       failing.phase = "none";
       const second = yield* logged(fixture.deploy(pushed({ KEPT: "1" })));
@@ -1090,6 +1098,109 @@ it.effect(
       ]);
       const removed = yield* logged(fixture.deploy(Effect.void));
       expect(removed).toEqual(["unset KEPT"]);
+    }),
+);
+
+it.effect(
+  "fails with EnvironmentRestoreFailure when the previous values cannot be put back, and unsets what a first push set when it is interrupted",
+  () =>
+    Effect.gen(function* () {
+      const workspace = yield* CodeStack.workspace;
+      const log: Array<string> = [];
+      const pushing = yield* Deferred.make<void>();
+      const behaviour = { refuseRestore: true, hang: false };
+      let updates = 0;
+      const fixture = stackFixture({
+        fetch: (request) =>
+          Effect.gen(function* () {
+            const requestUrl = new URL(request.url);
+            if (requestUrl.pathname === "/api/v1/get_canonical_urls") {
+              return Response.json({
+                convexCloudUrl: requestUrl.origin,
+                convexSiteUrl: `${requestUrl.origin}/site`,
+              });
+            }
+            updates += 1;
+            if (behaviour.refuseRestore && updates === 2) {
+              return Response.json(
+                { code: "BadRequest", message: "Refused for the test" },
+                { status: 400 },
+              );
+            }
+            const body = yield* Effect.promise(() => request.text());
+            const update = yield* Schema.decodeEffect(EnvironmentUpdate)(body);
+            log.push(
+              ...Array.map(update.changes, (change) =>
+                change.value === null
+                  ? `unset ${change.name}`
+                  : `set ${change.name}=${change.value}`,
+              ),
+            );
+            return new Response(null, { status: 200 });
+          }),
+        run: (command) =>
+          command.args.includes("deploy")
+            ? behaviour.hang
+              ? Deferred.succeed(pushing, undefined).pipe(
+                  Effect.andThen(Effect.never),
+                )
+              : Effect.succeed(1)
+            : Effect.succeed(0),
+      });
+      const pushed = Convex.Code("Push", {
+        selfHostedUrl,
+        adminKey: Redacted.make("convex-self-hosted|private-admin-secret"),
+        cwd: workspace.cwd,
+        env: { FIRST: "1", SECOND: Redacted.make("2") },
+      }).pipe(Effect.asVoid);
+      const failure = yield* renderStackFailure(fixture.deploy(pushed));
+      expect(failure).toContain("EnvironmentRestoreFailure");
+      expect(failure).toContain(
+        "FIRST, SECOND still hold the values of the failed push",
+      );
+      expect(failure).toContain("The deploy command exited with status 1.");
+      expect(failure).toContain("Refused for the test");
+      expect(failure).not.toContain("private-admin-secret");
+      expect(log).toEqual(["set FIRST=1", "set SECOND=2"]);
+      behaviour.refuseRestore = false;
+      behaviour.hang = true;
+      log.length = 0;
+      const push = yield* fixture.deploy(pushed).pipe(Effect.forkChild);
+      yield* Deferred.await(pushing);
+      yield* Fiber.interrupt(push);
+      expect(log).toEqual([
+        "set FIRST=1",
+        "set SECOND=2",
+        "unset FIRST",
+        "unset SECOND",
+      ]);
+    }),
+);
+
+it.effect(
+  "recognizes its environment restore failure by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(() => import("../src/Code"));
+      yield* RuntimeMarker.verify({
+        original: CodeModule.EnvironmentRestoreFailure,
+        copy: copy.EnvironmentRestoreFailure,
+        typeId: "~@confect/alchemy/Code/EnvironmentRestoreFailure",
+        fields: {
+          variableNames: ["TOKEN"],
+          pushFailure: "push",
+          restoreFailure: "restore",
+        },
+        wire: {
+          _tag: "EnvironmentRestoreFailure",
+          variableNames: ["TOKEN"],
+          pushFailure: "push",
+          restoreFailure: "restore",
+        },
+      });
+      expectTypeOf<typeof Convex.EnvironmentRestoreFailure>().toEqualTypeOf<
+        typeof CodeModule.EnvironmentRestoreFailure
+      >();
     }),
 );
 

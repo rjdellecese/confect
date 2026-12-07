@@ -44,6 +44,7 @@ export {
   type TypeCheck,
   CommandFailure,
   CommandTimeout,
+  EnvironmentRestoreFailure,
   InvalidTimeout,
   TypeCheckFailedError,
 } from "./Code.js";

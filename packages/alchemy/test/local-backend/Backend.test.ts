@@ -11,7 +11,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import type * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as String from "effect/String";
@@ -140,6 +140,80 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             FIRST: "1",
             SECOND: "2",
             THIRD: "3",
+          });
+        }),
+      120_000,
+    );
+
+    it.effect(
+      "puts the previous env values back when the push fails, so the functions deployed before keep reading them",
+      () =>
+        Effect.gen(function* () {
+          const sandbox = yield* LocalStack.sandbox;
+          yield* sandbox.setVariables({ UNRELATED: "kept" });
+          const log: Array<string> = [];
+          sandbox.recordVariableWrites(log);
+          const spawnCommand = sandbox.runCommands(log);
+          const push = { fails: false };
+          const fixture = sandbox.stackFixture({
+            spawn: (command) =>
+              push.fails && command.args.includes("deploy")
+                ? spawnCommand(
+                    ChildProcess.make(
+                      process.execPath,
+                      ["-e", "process.exit(7)", "deploy"],
+                      command.options,
+                    ),
+                  )
+                : spawnCommand(command),
+          });
+          const backend = (env: NonNullable<Confect.BackendProps["env"]>) =>
+            Confect.Backend("Notes", {
+              ...sandbox.target,
+              cwd: sandbox.fixturesDirectory,
+              env: labelledEnv(sandbox, env),
+            }).pipe(Effect.asVoid);
+          yield* fixture.deploy(
+            backend({ ORIGIN: "old", TOKEN: Redacted.make(secret) }),
+          );
+          push.fails = true;
+          log.length = 0;
+          const failed = yield* renderStackFailure(
+            fixture.deploy(backend({ ORIGIN: "new", ADDED: "added" })),
+          );
+          expect(failed).toContain("The deploy command exited with status 7.");
+          expect(failed).not.toContain("EnvironmentRestoreFailure");
+          expect(log).toEqual([
+            "prepare",
+            "typecheck",
+            "write ORIGIN",
+            "write ADDED",
+            "deploy",
+            "write ORIGIN",
+            "unset ADDED",
+          ]);
+          yield* sandbox.expectVariables({
+            UNRELATED: "kept",
+            ORIGIN: "old",
+            TOKEN: secret,
+          });
+          const originInFunctions = yield* sandbox.readFromFunctions("ORIGIN");
+          expect(originInFunctions).toBe("old");
+          push.fails = false;
+          log.length = 0;
+          yield* fixture.deploy(backend({ ORIGIN: "new", ADDED: "added" }));
+          expect(log).toEqual([
+            "prepare",
+            "typecheck",
+            "write ORIGIN",
+            "write ADDED",
+            "deploy",
+            "unset TOKEN",
+          ]);
+          yield* sandbox.expectVariables({
+            UNRELATED: "kept",
+            ORIGIN: "new",
+            ADDED: "added",
           });
         }),
       120_000,
