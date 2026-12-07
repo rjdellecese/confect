@@ -1,5 +1,6 @@
 import { RegisteredFunctions } from "@confect/server";
 import groupLayer from "../../clients.impl";
+import rootDependencies from "../../dependencies";
 
 /**
  * Registration tree consumed by the generated Convex entry point. Implement
@@ -9,4 +10,4 @@ import groupLayer from "../../clients.impl";
  *
  * @internal
  */
-export default RegisteredFunctions.buildForGroup<typeof import("../../clients.spec")["default"]>([], groupLayer);
+export default RegisteredFunctions.buildForGroup<typeof import("../../clients.spec")["default"]>([], groupLayer, rootDependencies);

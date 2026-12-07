@@ -1,5 +1,6 @@
 import { RegisteredNodeFunction } from "@confect/server/node";
 import groupLayer from "../../metadataNode.impl";
+import rootDependencies from "../../dependencies";
 
 /**
  * Registration tree consumed by the generated Convex entry point. Implement
@@ -9,4 +10,4 @@ import groupLayer from "../../metadataNode.impl";
  *
  * @internal
  */
-export default RegisteredNodeFunction.buildForGroup<typeof import("../../metadataNode.spec")["default"]>(groupLayer);
+export default RegisteredNodeFunction.buildForGroup<typeof import("../../metadataNode.spec")["default"]>(groupLayer, rootDependencies);

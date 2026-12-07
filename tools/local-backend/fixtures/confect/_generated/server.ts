@@ -1,15 +1,19 @@
 import * as FunctionImpl_ from "@confect/server/FunctionImpl";
+import * as GroupImpl_ from "@confect/server/GroupImpl";
 import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
+import type rootDependencies from "../dependencies";
 import type schema from "./schema";
 
 /**
  * Builders for a group's implementation layer. Start with
  * `GroupImpl.make(groupSpec)`, provide the function and middleware layers, then
- * call `GroupImpl.finalize` to check completeness.
+ * call `GroupImpl.finalize` to check completeness. A group may leave unprovided
+ * the services of the root dependencies, the default export of
+ * `confect/dependencies.ts`.
  *
- * @category re-exports
+ * @category constructors
  */
-export * as GroupImpl from "@confect/server/GroupImpl";
+export const GroupImpl = GroupImpl_.forDependencies<typeof rootDependencies>();
 /**
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to `FunctionImpl.make`. The handler receives decoded arguments and

@@ -203,6 +203,15 @@ export declare const api: {
         }
       >;
     };
+    rootDependencies: {
+      greet: FunctionReference<"query", "public", { name: string }, string>;
+      greetAgain: FunctionReference<
+        "mutation",
+        "public",
+        { name: string },
+        string
+      >;
+    };
     scheduling: {
       manyOpsMutation: FunctionReference<"mutation", "public", {}, number>;
       manyOpsQuery: FunctionReference<"query", "public", {}, number>;
@@ -350,6 +359,9 @@ export declare const api: {
         scheduledFunctionId: string | null;
       }
     >;
+  };
+  rootDependenciesNode: {
+    greet: FunctionReference<"action", "public", { name: string }, string>;
   };
 };
 
