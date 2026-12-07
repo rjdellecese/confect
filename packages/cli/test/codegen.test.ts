@@ -93,9 +93,12 @@ layer(Project.layer)(
             ),
           ).toEqual([true]);
           const workspace = yield* Project.make;
-          yield* fs.remove(path.join(workspace.root, "node_modules"), {
-            recursive: true,
-          });
+          const workspaceModules = path.join(workspace.root, "node_modules");
+          yield* fs.remove(workspaceModules);
+          yield* fs.symlink(
+            path.resolve(import.meta.dirname, "../node_modules"),
+            workspaceModules,
+          );
           yield* workspace.provide(codegenHandler);
           const actual = yield* workspace.generatedFiles;
           expect(actual).toEqual(expected);

@@ -171,17 +171,17 @@ export const remove = Effect.fnUntraced(function* (
 });
 
 /**
- * Links the run's installed `@confect` packages into a project's own
- * `node_modules`.
+ * Points a project's `node_modules` at the run's installation.
  *
  * @internal
  */
 export const link = Effect.fnUntraced(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const local = path.join(root, "node_modules");
-  yield* fs.makeDirectory(local);
-  yield* fs.symlink(inject("installedPackages"), path.join(local, "@confect"));
+  yield* fs.symlink(
+    inject("installedModules"),
+    path.join(root, "node_modules"),
+  );
 });
 
 export const layer = NodeServices.layer;
@@ -192,10 +192,7 @@ export const layer = NodeServices.layer;
 export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({
-    directory: import.meta.dirname,
-    prefix: "consumer-",
-  });
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "consumer-" });
   yield* link(root);
   const write = (file: string, contents: string) =>
     fs.writeFileString(path.join(root, file), contents);
