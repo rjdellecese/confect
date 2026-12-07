@@ -1,6 +1,4 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import * as Context from "effect/Context";
-import * as Layer from "effect/Layer";
 import * as Array from "effect/Array";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
@@ -17,6 +15,7 @@ import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import { assert } from "@effect/vitest";
+import { inject } from "vitest";
 import { ProjectRoot } from "@confect/cli/ProjectRoot";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
 import { ConvexDirectory } from "@confect/cli/ConvexDirectory";
@@ -172,44 +171,20 @@ export const remove = Effect.fnUntraced(function* (
 });
 
 /**
+ * Links the run's installed `@confect` packages into a project's own
+ * `node_modules`.
+ *
  * @internal
  */
-export const installPackages = Effect.fnUntraced(function* (root: string) {
+export const link = Effect.fnUntraced(function* (root: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  for (const name of ["core", "server"]) {
-    const source = path.resolve(import.meta.dirname, "../../../", name);
-    const installed = path.join(root, "node_modules", "@confect", name);
-    yield* fs.makeDirectory(installed, { recursive: true });
-    yield* fs.copyFile(
-      path.join(source, "package.json"),
-      path.join(installed, "package.json"),
-    );
-    yield* fs.copy(path.join(source, "dist"), path.join(installed, "dist"));
-    yield* fs.symlink(
-      path.join(source, "node_modules"),
-      path.join(installed, "node_modules"),
-    );
-  }
+  const local = path.join(root, "node_modules");
+  yield* fs.makeDirectory(local);
+  yield* fs.symlink(inject("installedPackages"), path.join(local, "@confect"));
 });
 
-class InstalledPackages extends Context.Service<InstalledPackages, string>()(
-  "@confect/cli/test/integration/Project/InstalledPackages",
-) {}
-
-export const layer = Layer.effect(
-  InstalledPackages,
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const installation = yield* fs.makeTempDirectoryScoped({
-      directory: import.meta.dirname,
-      prefix: "installation-",
-    });
-    yield* installPackages(installation);
-    return path.join(installation, "node_modules", "@confect");
-  }),
-).pipe(Layer.provideMerge(NodeServices.layer));
+export const layer = NodeServices.layer;
 
 /**
  * @internal
@@ -221,10 +196,7 @@ export const make = Effect.gen(function* () {
     directory: import.meta.dirname,
     prefix: "consumer-",
   });
-  const installed = yield* InstalledPackages;
-  const local = path.join(root, "node_modules");
-  yield* fs.makeDirectory(local);
-  yield* fs.symlink(installed, path.join(local, "@confect"));
+  yield* link(root);
   const write = (file: string, contents: string) =>
     fs.writeFileString(path.join(root, file), contents);
   yield* fs.makeDirectory(path.join(root, "confect", "tables"), {
