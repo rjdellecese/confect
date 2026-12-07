@@ -1,8 +1,6 @@
 import * as String from "effect/String";
 import * as Array from "effect/Array";
-import * as Console from "effect/Console";
 import { pipe } from "effect/Function";
-import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -253,6 +251,31 @@ export class ImplMissingFunctionsError extends Schema.TaggedError<ImplMissingFun
   }
 }
 
+const ImplUnknownFunctionErrorTypeId =
+  "~@confect/cli/CodegenError/ImplUnknownFunctionError";
+
+export class ImplUnknownFunctionError extends Schema.TaggedError<ImplUnknownFunctionError>()(
+  "ImplUnknownFunctionError",
+  {
+    implPath: Schema.String,
+    groupPath: Schema.String,
+    functionName: Schema.String,
+    specFunctionNames: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as an unknown function error for runtime guards.
+   */
+  readonly [ImplUnknownFunctionErrorTypeId] = ImplUnknownFunctionErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `ImplUnknownFunctionError`.
+   */
+  static is(u: unknown): u is ImplUnknownFunctionError {
+    return Predicate.hasProperty(u, ImplUnknownFunctionErrorTypeId);
+  }
+}
+
 const ImplMissingMiddlewareErrorTypeId =
   "~@confect/cli/CodegenError/ImplMissingMiddlewareError";
 
@@ -469,6 +492,7 @@ export const CodegenError = Schema.Union([
   ImplMissingDefaultLayerError,
   ImplNotFinalizedError,
   ImplMissingFunctionsError,
+  ImplUnknownFunctionError,
   ImplMissingMiddlewareError,
   ParentChildNameCollisionError,
   InvalidTableDefaultExportError,
@@ -581,6 +605,19 @@ const renderImplMissingFunctionsError = (
   );
 };
 
+const renderImplUnknownFunctionError = (
+  error: ImplUnknownFunctionError,
+): string => {
+  const declared = Array.isReadonlyArrayNonEmpty(error.specFunctionNames)
+    ? `it declares: ${Array.join(error.specFunctionNames, ", ")}`
+    : "it declares no functions";
+  return singleLine(
+    "Impl ",
+    formatPath(error.implPath),
+    ` implements function \`${error.functionName}\`, which group \`${error.groupPath}\` does not declare; ${declared}. Rename or remove its \`FunctionImpl.make\` call to match the spec.`,
+  );
+};
+
 const renderImplMissingMiddlewareError = (
   error: ImplMissingMiddlewareError,
 ): string => {
@@ -675,114 +712,53 @@ const renderParentChildNameCollisionError = (
  * `BundleFailedError` (the only multi-error variant) renders to a header plus
  * an esbuild diagnostic block.
  */
-export const renderCodegenError = (error: CodegenError): string => {
-  if (isBuildError(error)) {
-    return renderBuildError(error);
-  }
-  if (PathInUseError.is(error)) {
-    return singleLine(
+export const renderCodegenError = Match.typeTags<CodegenError, string>()({
+  BundleFailedError: renderBuildError,
+  ImportFailedError: renderBuildError,
+  PathInUseError: ({ path }) =>
+    singleLine(
       "Could not remove ",
-      formatPath(error.path),
+      formatPath(path),
       " because another program is still using it. Close that program, or remove the file yourself, and try again.",
-    );
-  }
-  return Match.value(error).pipe(
-    Match.tag("SnapshotError", ({ reason, relativePath, pathSegments }) =>
-      singleLine(
-        `Invalid generation metadata (${reason})`,
-        relativePath === "" ? "" : ` for ${relativePath}`,
-        pathSegments.length === 0
-          ? "."
-          : ` at ${Array.join(pathSegments, "/")}.`,
+    ),
+  SnapshotError: ({ reason, relativePath, pathSegments }) =>
+    singleLine(
+      `Invalid generation metadata (${reason})`,
+      relativePath === "" ? "" : ` for ${relativePath}`,
+      pathSegments.length === 0 ? "." : ` at ${Array.join(pathSegments, "/")}.`,
+    ),
+  MissingImplFileError: renderMissingImplFileError,
+  MissingSpecFileError: renderMissingSpecFileError,
+  SpecMissingDefaultGroupSpecError: renderSpecMissingDefaultGroupSpecError,
+  SpecImportsServerError: renderSpecImportsServerError,
+  InvalidMiddlewareAttachmentError: ({ specPath, message }) =>
+    singleLine("Spec ", formatPath(specPath), `: ${message}`),
+  ImplMissingSpecImportError: renderImplMissingSpecImportError,
+  InvalidContextReuseError: ({ specPath, groupPath, reason }) =>
+    singleLine(
+      "Spec ",
+      formatPath(specPath),
+      `, group ${groupPath}: `,
+      Match.value(reason).pipe(
+        Match.literalsExhaustive({
+          InvalidOption: () => "experimental_reuseContext must be a boolean.",
+          NodeRuntime: () =>
+            "experimental_reuseContext is only supported for Convex-runtime groups.",
+          ReservedFunctionName: () =>
+            "Rename the function experimental_reuseContext before enabling context reuse; its name conflicts with Convex's module flag.",
+        }),
       ),
     ),
-    Match.tag("MissingImplFileError", renderMissingImplFileError),
-    Match.tag("MissingSpecFileError", renderMissingSpecFileError),
-    Match.tag(
-      "SpecMissingDefaultGroupSpecError",
-      renderSpecMissingDefaultGroupSpecError,
-    ),
-    Match.tag("SpecImportsServerError", renderSpecImportsServerError),
-    Match.tag("InvalidMiddlewareAttachmentError", (attachmentError) =>
-      singleLine(
-        "Spec ",
-        formatPath(attachmentError.specPath),
-        `: ${attachmentError.message}`,
-      ),
-    ),
-    Match.tag("ImplMissingSpecImportError", renderImplMissingSpecImportError),
-    Match.tag("InvalidContextReuseError", ({ specPath, groupPath, reason }) =>
-      singleLine(
-        "Spec ",
-        formatPath(specPath),
-        `, group ${groupPath}: `,
-        Match.value(reason).pipe(
-          Match.literalsExhaustive({
-            InvalidOption: () => "experimental_reuseContext must be a boolean.",
-            NodeRuntime: () =>
-              "experimental_reuseContext is only supported for Convex-runtime groups.",
-            ReservedFunctionName: () =>
-              "Rename the function experimental_reuseContext before enabling context reuse; its name conflicts with Convex's module flag.",
-          }),
-        ),
-      ),
-    ),
-    Match.tag(
-      "ImplMissingDefaultLayerError",
-      renderImplMissingDefaultLayerError,
-    ),
-    Match.tag("ImplNotFinalizedError", renderImplNotFinalizedError),
-    Match.tag("ImplMissingFunctionsError", renderImplMissingFunctionsError),
-    Match.tag("ImplMissingMiddlewareError", renderImplMissingMiddlewareError),
-    Match.tag(
-      "ParentChildNameCollisionError",
-      renderParentChildNameCollisionError,
-    ),
-    Match.tag(
-      "InvalidTableDefaultExportError",
-      renderInvalidTableDefaultExportError,
-    ),
-    Match.tag("InvalidTableFilenameError", renderInvalidTableFilenameError),
-    Match.tag("DuplicateTableNameError", renderDuplicateTableNameError),
-    Match.tag("LegacySchemaFileError", renderLegacySchemaFileError),
-    Match.tag("ConflictingDocNameError", renderConflictingDocNameError),
-    Match.tag("InvalidConvexConfigError", renderInvalidConvexConfigError),
-    Match.exhaustive,
-  );
-};
-
-export const logCodegenError = (error: CodegenError) =>
-  pipe(error, renderCodegenError, Console.error);
-
-// --- Effect combinators ---
-
-/**
- * Log any {@link CodegenError} thrown by `effect` and propagate the failure
- * unchanged so the caller's error channel is preserved.
- */
-export const tapAndLog = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  effect.pipe(
-    Effect.tapError((error) =>
-      isCodegenError(error) ? logCodegenError(error) : Effect.void,
-    ),
-  );
-
-/**
- * Catch any {@link CodegenError} thrown by `effect`, log it, and resolve to
- * `Option.none()`. Success resolves to `Option.some(value)`.
- */
-export const catchAndLog = <A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-): Effect.Effect<Option.Option<A>, Exclude<E, CodegenError>, R> => {
-  const optional: Effect.Effect<
-    Option.Option<A>,
-    E | CodegenError,
-    R
-  > = Effect.asSome(effect);
-  const recovered = Effect.catchIf(optional, isCodegenError, (error) =>
-    logCodegenError(error).pipe(Effect.as(Option.none<A>())),
-  );
-  return recovered;
-};
+  ImplMissingDefaultLayerError: renderImplMissingDefaultLayerError,
+  ImplNotFinalizedError: renderImplNotFinalizedError,
+  ImplMissingFunctionsError: renderImplMissingFunctionsError,
+  ImplUnknownFunctionError: renderImplUnknownFunctionError,
+  ImplMissingMiddlewareError: renderImplMissingMiddlewareError,
+  ParentChildNameCollisionError: renderParentChildNameCollisionError,
+  InvalidTableDefaultExportError: renderInvalidTableDefaultExportError,
+  InvalidTableFilenameError: renderInvalidTableFilenameError,
+  DuplicateTableNameError: renderDuplicateTableNameError,
+  LegacySchemaFileError: renderLegacySchemaFileError,
+  ConflictingDocNameError: renderConflictingDocNameError,
+  InvalidConvexConfigError: renderInvalidConvexConfigError,
+});

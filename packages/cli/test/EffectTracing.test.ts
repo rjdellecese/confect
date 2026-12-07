@@ -198,12 +198,12 @@ layer(Layer.mergeAll(NodePath.layer, NodeFileSystem.layer))(
 
           const services3 = yield* Layer.build(directories);
           const result = yield* codegenHandler.pipe(
-            CodegenError.catchAndLog,
             Effect.provideContext(services3),
+            Effect.flip,
             Effect.provideService(Tracer.Tracer, tracer),
           );
 
-          expect(Option.isNone(result)).toBe(true);
+          expect(CodegenError.isCodegenError(result)).toBe(true);
           for (const operationName of ["Cli.codegen", name]) {
             const span = Option.getOrUndefined(
               Array.findFirst(

@@ -6,6 +6,7 @@ import { pipe } from "effect/Function";
 import * as Str from "effect/String";
 import * as Rec from "effect/Record";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type { PlatformError } from "effect/PlatformError";
@@ -249,14 +250,14 @@ export const make = Effect.gen(function* () {
       ),
     );
     const output = yield* makeOutput;
-    yield* Stream.merge(
+    const reading = yield* Stream.merge(
       handle.stdout.pipe(Stream.decodeText(), Stream.splitLines),
       handle.stderr.pipe(Stream.decodeText(), Stream.splitLines),
     ).pipe(
       Stream.runForEach((line) => Effect.sync(() => output.record(line))),
       Effect.forkScoped,
     );
-    return { handle, ...output };
+    return { handle, closed: Fiber.join(reading), ...output };
   });
   const generatedFiles = Effect.gen(function* () {
     const files = yield* Effect.forEach(

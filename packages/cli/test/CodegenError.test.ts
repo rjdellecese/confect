@@ -2,17 +2,16 @@ import * as CodegenError from "@confect/cli/CodegenError";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { expect, it } from "@effect/vitest";
 import {
-  catchAndLog,
   isCodegenError,
   renderCodegenError,
   ImplMissingSpecImportError,
+  ImplUnknownFunctionError,
   InvalidContextReuseError,
 } from "@confect/cli/CodegenError";
+import * as Ansi from "@confect/cli/Ansi";
 import { PathInUseError } from "@confect/cli/PathInUseError";
 import { SnapshotError } from "@confect/cli/SnapshotError";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 
 it("suggests a sibling spec import named after the group", () => {
   const error = ImplMissingSpecImportError.make({
@@ -23,6 +22,25 @@ it("suggests a sibling spec import named after the group", () => {
     'import notesSpec from "./notes.spec"',
   );
 });
+
+it.each([
+  [["listAll", "remove"], "it declares: listAll, remove"],
+  [[], "it declares no functions"],
+] as const)(
+  "names the impl, group, and function an impl implements but its spec lacks (%j)",
+  (specFunctionNames, declared) => {
+    const error = ImplUnknownFunctionError.make({
+      implPath: "nested/notes.impl.ts",
+      groupPath: "nested.notes",
+      functionName: "list",
+      specFunctionNames,
+    });
+    expect(isCodegenError(error)).toBe(true);
+    expect(renderCodegenError(error)).toBe(
+      `${Ansi.red("✘")} Impl ${Ansi.blackBright("nested/")}notes.impl.ts implements function \`list\`, which group \`nested.notes\` does not declare; ${declared}. Rename or remove its \`FunctionImpl.make\` call to match the spec.`,
+    );
+  },
+);
 
 it.each([
   ["InvalidOption", "must be a boolean"],
@@ -79,31 +97,6 @@ it("tells the user which path another program kept in use", () => {
     " because another program is still using it. Close that program, or remove the file yourself, and try again.",
   );
 });
-
-it.effect("recovers only modeled codegen failures", () =>
-  Effect.gen(function* () {
-    const codegenError = SnapshotError.make({
-      reason: "InvalidShape",
-      relativePath: "",
-      pathSegments: [],
-    });
-    const otherError = { _tag: "OtherFailure" as const, detail: "unhandled" };
-    const recovered: Effect.Effect<
-      Option.Option<never>,
-      typeof otherError
-    > = catchAndLog(Effect.fail<SnapshotError | typeof otherError>(otherError));
-    const actual = yield* recovered.pipe(Effect.exit);
-    expect(actual).toEqual(Exit.fail(otherError));
-    const actual2 = yield* codegenError.pipe(Effect.fail, catchAndLog);
-    expect(actual2).toEqual(Option.none());
-    const actual3 = yield* catchAndLog(Effect.succeed(42));
-    expect(actual3).toEqual(Option.some(42));
-    const actual4 = yield* catchAndLog(Effect.die(otherError)).pipe(
-      Effect.exit,
-    );
-    expect(actual4).toEqual(Exit.die(otherError));
-  }),
-);
 
 it.effect(
   "recognizes its errors by their runtime markers across module copies",
@@ -233,6 +226,24 @@ it.effect(
           implPath: "notes.impl.ts",
           groupPath: "notes",
           missingFunctionNames: ["list"],
+        },
+      });
+      yield* RuntimeMarker.verify({
+        original: CodegenError.ImplUnknownFunctionError,
+        copy: copy.ImplUnknownFunctionError,
+        typeId: "~@confect/cli/CodegenError/ImplUnknownFunctionError",
+        fields: {
+          implPath: "notes.impl.ts",
+          groupPath: "notes",
+          functionName: "list",
+          specFunctionNames: ["listAll"],
+        },
+        wire: {
+          _tag: "ImplUnknownFunctionError",
+          implPath: "notes.impl.ts",
+          groupPath: "notes",
+          functionName: "list",
+          specFunctionNames: ["listAll"],
         },
       });
       yield* RuntimeMarker.verify({

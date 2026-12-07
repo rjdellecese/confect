@@ -55,26 +55,35 @@ export class EvaluationError extends Schema.TaggedError<EvaluationError>()(
 }
 
 /**
+ * Render a failed command or evaluation: a `CodegenError` through its renderer,
+ * an `EvaluationError` through the diagnostic its worker rendered, and any
+ * other failure or defect as the full cause.
+ *
+ * @internal
+ */
+export const renderCause = (cause: Cause.Cause<unknown>): string =>
+  Option.match(Cause.findErrorOption(cause), {
+    onNone: () => Cause.pretty(cause),
+    onSome: (error) =>
+      CodegenError.isCodegenError(error)
+        ? CodegenError.renderCodegenError(error)
+        : EvaluationError.is(error)
+          ? error.diagnostic
+          : Cause.pretty(cause),
+  });
+
+/**
  * Convert every failure or defect of a module evaluation into an
- * `EvaluationError` whose diagnostic renders a `CodegenError` or, otherwise,
- * the full cause.
+ * `EvaluationError` whose diagnostic is its {@link renderCause} rendering.
  *
  * @internal
  */
 export const catchAsEvaluationError = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, EvaluationError, R> =>
-  Effect.catchCause(effect, (cause) => {
-    const failure = Cause.findErrorOption(cause);
-    return Effect.fail(
-      EvaluationError.make({
-        diagnostic:
-          Option.isSome(failure) && CodegenError.isCodegenError(failure.value)
-            ? CodegenError.renderCodegenError(failure.value)
-            : Cause.pretty(cause),
-      }),
-    );
-  });
+  Effect.catchCause(effect, (cause) =>
+    Effect.fail(EvaluationError.make({ diagnostic: renderCause(cause) })),
+  );
 
 /**
  * @internal

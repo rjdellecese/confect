@@ -1,4 +1,8 @@
 import { codegenHandler } from "@confect/cli/confect/codegen";
+import {
+  ImplUnknownFunctionError,
+  renderCodegenError,
+} from "@confect/cli/CodegenError";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
 import { assert, expect, layer } from "@effect/vitest";
@@ -113,16 +117,18 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
     );
 
     it.effect(
-      "exits unsuccessfully without reporting readiness for an invalid optional module",
+      "reports an invalid optional module once and exits unsuccessfully without readiness",
       () =>
         Effect.gen(function* () {
           const project = yield* Project.make;
           yield* project.write("confect/http.ts", "export default ;");
           const once = yield* project.start("codegen");
-          yield* once.waitFor('Unexpected ";"');
           const exitCode = yield* once.handle.exitCode;
-          expect(exitCode).not.toBe(0);
+          yield* once.closed;
+          expect(exitCode).toBe(1);
           expect(once.output()).not.toContain(success);
+          expect(Str.split(once.output(), 'Unexpected ";"')).toHaveLength(2);
+          expect(once.output()).not.toContain("BundleFailedError");
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -230,7 +236,16 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             "confect/notes.spec.ts",
             pipe(Project.spec, Str.replace('name: "list"', 'name: "listAll"')),
           );
-          yield* watching.waitFor("functionProvenance");
+          yield* watching.waitFor(
+            renderCodegenError(
+              ImplUnknownFunctionError.make({
+                implPath: "notes.impl.ts",
+                groupPath: "notes",
+                functionName: "list",
+                specFunctionNames: ["listAll"],
+              }),
+            ),
+          );
           const stale = watching.output();
           expect(stale).not.toContain(success);
           yield* project.write(

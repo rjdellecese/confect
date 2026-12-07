@@ -8,6 +8,7 @@ import { fork } from "node:child_process";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- The fork spy retains the native module's types for subprocess lifecycle assertions.
 import type * as ChildProcess from "node:child_process";
 import { vi } from "vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as Equal from "effect/Equal";
@@ -16,7 +17,10 @@ import * as HashSet from "effect/HashSet";
 import * as Schema from "effect/Schema";
 import * as References from "effect/References";
 import * as Result from "effect/Result";
-import { MissingImplFileError } from "@confect/cli/CodegenError";
+import {
+  MissingImplFileError,
+  renderCodegenError,
+} from "@confect/cli/CodegenError";
 import * as Evaluation from "@confect/cli/Evaluation";
 import { FunctionPaths } from "@confect/cli/FunctionPaths";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
@@ -378,4 +382,27 @@ if (globalThis.__confectEvaluationCount !== 1) throw new Error("Evaluation leake
       expect(error.diagnostic).toContain(expected);
     }),
   );
+
+  it("renders a codegen failure through its renderer", () => {
+    const error = MissingImplFileError.make({
+      specPath: "notes.spec.ts",
+      expectedImplPath: "notes.impl.ts",
+    });
+    expect(Evaluation.renderCause(Cause.fail(error))).toBe(
+      renderCodegenError(error),
+    );
+  });
+
+  it("renders an evaluation failure as its worker's diagnostic alone", () => {
+    expect(
+      Evaluation.renderCause(
+        Cause.fail(Evaluation.EvaluationError.make({ diagnostic: "boom" })),
+      ),
+    ).toBe("boom");
+  });
+
+  it("renders any other failure as its full cause", () => {
+    const cause = Cause.fail({ _tag: "PlatformError", message: "denied" });
+    expect(Evaluation.renderCause(cause)).toBe(Cause.pretty(cause));
+  });
 });
