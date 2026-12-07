@@ -2,7 +2,7 @@
 "@confect/cli": patch
 ---
 
-Fix `confect codegen` and `confect dev` building every file again, one at a time, after a build error or an import of a package that is not installed. A build error is now reported from the first build, wherever the broken file sits, and a project that tolerates a missing optional package with `import("optional-package").catch(...)` no longer rebuilds file by file on every generation.
+Fix `confect codegen` and `confect dev` building every file again, one at a time, after a build error or an import of a package that is not installed. A build error is now reported from the first build, wherever the broken file sits and ahead of a different problem in an earlier file, and a project that tolerates a missing optional package with `import("optional-package").catch(...)` no longer rebuilds file by file on every generation.
 
 What they print changes in four ways:
 
