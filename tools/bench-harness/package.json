@@ -3,7 +3,8 @@
   "description": "Internal @ark/attest harness for native tsrs type-instantiation benchmarks.",
   "version": "0.0.0",
   "devDependencies": {
-    "@ark/attest": "0.58.1",
+    "@ark/attest": "0.59.5",
+    "arktype": "3.0.4",
     "tsrs": "7.1.0-beta.tsrs9",
     "typescript": "7.1.0-beta"
   },

@@ -190,7 +190,7 @@ overrides:
 packageExtensionsChecksum: sha256-aTtyxRBq3Rq7VXnPimfnXvf81OaowNnW9XT2ZCuWw28=
 
 patchedDependencies:
-  '@ark/attest@0.58.1': b7b8990bffc1efdaaf4d514bc1c4ef75e10b49f5b264441a63a85330d5e8c205
+  '@ark/attest@0.59.5': 31b414620aacc31da83b496d1f238026b937e33f03e9d008f0a13f22fb1cdb1b
 
 importers:
 
@@ -712,8 +712,11 @@ importers:
   tools/bench-harness:
     devDependencies:
       '@ark/attest':
-        specifier: 0.58.1
-        version: 0.58.1(patch_hash=b7b8990bffc1efdaaf4d514bc1c4ef75e10b49f5b264441a63a85330d5e8c205)(supports-color@11.0.0)(tsrs@7.1.0-beta.tsrs9)(typescript@7.1.0-beta)
+        specifier: 0.59.5
+        version: 0.59.5(patch_hash=31b414620aacc31da83b496d1f238026b937e33f03e9d008f0a13f22fb1cdb1b)(arktype@3.0.4)(supports-color@11.0.0)(tsrs@7.1.0-beta.tsrs9)(typescript@7.1.0-beta)
+      arktype:
+        specifier: 3.0.4
+        version: 3.0.4
       tsrs:
         specifier: 7.1.0-beta.tsrs9
         version: 7.1.0-beta.tsrs9
@@ -833,18 +836,21 @@ packages:
     resolution: {integrity: sha512-UrcABB+4bUrFABwbluTIBErXwvbsU/V7TZWfmbgJfbkwiBuziS9gxdODUyuiecfdGQ85jglMW6juS3+z5TsKLw==}
     engines: {node: '>=10'}
 
-  '@ark/attest@0.58.1':
-    resolution: {integrity: sha512-PkfpRbFjHIf8gNZJotKtp9s0X9IAp5B6ycyhESa3bnNCBzu5tRTQ3iRKUrI5cCEPXnjxeWFk67egvqa2Q1zFKw==}
+  '@ark/attest@0.59.5':
+    resolution: {integrity: sha512-Wmh2SSKNHwM9b6MsBZzWDjzMr2b0Q7DCZLnXTTiqcmdvJhQAneTtqpIgfYeKtXXUBEjJO0PNaWtv2eqlIYFE3w==}
+    engines: {node: '>=22.12.0'}
     hasBin: true
     peerDependencies:
+      arktype: 3.0.4
       tsrs: '*'
       typescript: '*'
     peerDependenciesMeta:
       tsrs:
         optional: true
 
-  '@ark/fs@0.56.9':
-    resolution: {integrity: sha512-GPS2mLpsS3qvSPKF8k3Qx6iB557bNNt19J1FcNoCU8M8uq77EjIFFZ7GS4KqslS71XxdfZom/W6s3yotK2OULg==}
+  '@ark/fs@0.57.4':
+    resolution: {integrity: sha512-iexEwrMKi75u0nF1TeRJ5ATmygy3VMvfiftZsYr8Sul/WO1tE5uw68GGQOP2XAbTPWuzHvg7vzHUQtL2Qv9hjw==}
+    engines: {node: '>=22.12.0'}
 
   '@ark/schema@0.56.9':
     resolution: {integrity: sha512-3kFUweE9PagqzEC9FEOirBRrVxBj0D6o8UiZDDrCyrcaBepRFHjUezf6MuTk8mKfJ4NKzSsaUCOVK+jzcm+dPw==}
@@ -3574,6 +3580,10 @@ packages:
 
   arktype@2.2.10:
     resolution: {integrity: sha512-xfum3++1RGjULFBeeXph3XrejEhAfswZlpH/V5m324j8aZ/53tHUd8OPCXE1v5iU/2UEkn/ZDFUT0Exkjv96xA==}
+
+  arktype@3.0.4:
+    resolution: {integrity: sha512-oPr5Oea7N8ssQ36QxBQ6PSHe7dOhGy+h1ub3AYQea5l/Ej+LSKYRsCn8m+YL4tJDRrwKpJNLWghzrHfLxBeyJw==}
+    hasBin: true
 
   array-buffer-byte-length@1.0.2:
     resolution: {integrity: sha512-LHE+8BuR7RYGDKvnrmcuSq3tDcKv9OFEXQt/HpbZhY7V6h0zlUXutnAD82GiFx9rdieCMjkvtcsPqBwgUl1Iiw==}
@@ -6973,15 +6983,13 @@ snapshots:
 
   '@alloc/quick-lru@5.2.0': {}
 
-  '@ark/attest@0.58.1(patch_hash=b7b8990bffc1efdaaf4d514bc1c4ef75e10b49f5b264441a63a85330d5e8c205)(supports-color@11.0.0)(tsrs@7.1.0-beta.tsrs9)(typescript@7.1.0-beta)':
+  '@ark/attest@0.59.5(patch_hash=31b414620aacc31da83b496d1f238026b937e33f03e9d008f0a13f22fb1cdb1b)(arktype@3.0.4)(supports-color@11.0.0)(tsrs@7.1.0-beta.tsrs9)(typescript@7.1.0-beta)':
     dependencies:
-      '@ark/fs': 0.56.9
-      '@ark/schema': 0.56.9
-      '@ark/util': 0.56.9
+      '@ark/fs': 0.57.4
       '@prettier/sync': 0.6.1(prettier@3.6.2)
       '@typescript/analyze-trace': 0.10.1
       '@typescript/vfs': 1.6.1(supports-color@11.0.0)(typescript@7.1.0-beta)
-      arktype: 2.2.10
+      arktype: 3.0.4
       prettier: 3.6.2
       typescript: 7.1.0-beta
     optionalDependencies:
@@ -6989,7 +6997,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@ark/fs@0.56.9': {}
+  '@ark/fs@0.57.4': {}
 
   '@ark/schema@0.56.9':
     dependencies:
@@ -9395,6 +9403,8 @@ snapshots:
       '@ark/schema': 0.56.9
       '@ark/util': 0.56.9
       arkregex: 0.0.15
+
+  arktype@3.0.4: {}
 
   array-buffer-byte-length@1.0.2:
     dependencies:
