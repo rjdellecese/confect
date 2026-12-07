@@ -69,6 +69,8 @@ Nothing carries over between invocations. Convex does not guarantee that module 
 
 A dependency layer cannot fail. Handle a constructor's errors in the layer, for example with `Layer.orDie`, which fails the invocation with a defect.
 
+A dependency layer's constructor cannot use the services Confect provides for a single invocation, such as `DatabaseReader` or `Auth`. The methods of the service it builds can require them, and the handler that calls a method supplies them. To build a whole service from Confect's services instead, provide it from a [middleware implementation](/server/middleware#implementing-a-middleware) with `MiddlewareImpl.provides`.
+
 ## Layers that depend on each other
 
 Compose layers with the usual `Layer` combinators before registering them:
