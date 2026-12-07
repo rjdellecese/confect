@@ -24,12 +24,14 @@ Flag as 🔴 Important any change under `packages/core/src/` or
    `fp.error !== undefined`, or any read of `.error` used purely as an
    existence test. See `Ref.hasErrorSchema`/`Ref.decodeError`.
 
-## Always check: per-function bundle isolation must be preserved
+## Always check: per-group bundle isolation must be preserved
 
-The v9 codegen split impl and schema across the filesystem so that a single
-Convex function's cold-start bundle scales with its own group, not the whole
+Convex bundles one module for each file under `convex/`, with the code they
+share in chunks, and a function loads only its own module and what that
+imports. The v9 codegen split impl and schema across the filesystem so that
+what a function loads on a cold start scales with its own group, not the whole
 project. This is invisible to types, lint, and most tests—a stray import in a
-codegen template silently regresses every function's bundle. Flag as 🔴
+codegen template silently regresses every group's module. Flag as 🔴
 Important any change (chiefly in `packages/cli/src/templates.ts`, the generated
 `_generated/` layout, or `packages/server/src/`) that breaks any of these rules:
 
@@ -38,7 +40,7 @@ Important any change (chiefly in `packages/cli/src/templates.ts`, the generated
    `_generated/registeredFunctions/{path}.ts` must import only its own sibling
    `{path}.impl` and, when the application has one, the root dependencies
    module `confect/dependencies.ts`. That module is the one import every group
-   shares, so whatever it imports lands in every function's bundle. Flag any
+   shares, so whatever it imports loads with every function. Flag any
    reintroduction of an aggregate registry (e.g.
    `_generated/registeredFunctions.ts`) or any cross-group import that pulls one
    group's `.impl` into another group's bundle.
@@ -49,7 +51,7 @@ Important any change (chiefly in `packages/cli/src/templates.ts`, the generated
    types can refer to it with `import type`. Readers and writers accept a bound
    table handle; ID identification uses a list of names, not definitions.
 
-3. **Application deployment-schema construction stays out of function bundles.**
+3. **Application deployment-schema construction stays out of function modules.**
    `_generated/schema.ts` must only assemble table records without forcing
    their schemas. `_generated/convexSchema.ts`
    (the deploy `SchemaDefinition`) calls `convex/server`'s `defineSchema` and
@@ -67,7 +69,7 @@ Important any change (chiefly in `packages/cli/src/templates.ts`, the generated
    application-schema construction or eager application-schema reads. Likewise,
    the server `Table` module can remain for its system-table definitions while
    its deployment helper is removed by tree-shaking. Module presence alone
-   does not prove deployment-time construction leaked into a function bundle.
+   does not prove deployment-time construction leaked into a function module.
 
 ## Always check: spec/group/table builders stay pure
 
