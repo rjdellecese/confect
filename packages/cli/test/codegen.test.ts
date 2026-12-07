@@ -36,6 +36,7 @@ import {
   validate as validateTables,
 } from "@confect/cli/TableModule";
 import * as Project from "./integration/Project";
+import type * as RootDependencies from "@confect/cli/RootDependencies";
 import * as templates from "@confect/cli/templates";
 
 vi.mock("bundle-require", (importOriginal) =>
@@ -51,6 +52,14 @@ vi.mock("esbuild", (importOriginal) =>
     build: vi.fn<typeof original.build>(original.build),
   })),
 );
+
+const noRootDependencies: RootDependencies.Paths = {
+  all: Option.none(),
+  query: Option.none(),
+  mutation: Option.none(),
+  action: Option.none(),
+  nodeAction: Option.none(),
+};
 
 layer(Project.layer)(
   "codegenHandler in installed and workspace-linked consumer projects",
@@ -155,7 +164,16 @@ layer(Project.layer)(
       { timeout: 30_000 },
     );
 
-    it.effect.each(["http.ts", "crons.ts", "auth.ts", "dependencies.ts"])(
+    it.effect.each([
+      "http.ts",
+      "crons.ts",
+      "auth.ts",
+      "dependencies.ts",
+      "dependencies.query.ts",
+      "dependencies.mutation.ts",
+      "dependencies.action.ts",
+      "dependencies.nodeAction.ts",
+    ])(
       "checks optional module %s and recovers after compile errors",
       (file) =>
         Effect.gen(function* () {
@@ -250,7 +268,7 @@ layer(Project.layer)(
           };
           expect(withoutRootDependencies[server]).toBe(
             templates.serverBuilders({
-              rootDependenciesImportPath: Option.none(),
+              rootDependenciesImportPaths: noRootDependencies,
             }),
           );
           for (const registry of Rec.values(registries)) {
@@ -282,32 +300,151 @@ layer(Project.layer)(
           );
           expect(withRootDependencies[server]).toBe(
             templates.serverBuilders({
-              rootDependenciesImportPath: Option.some("../dependencies"),
+              rootDependenciesImportPaths: {
+                ...noRootDependencies,
+                all: Option.some("../dependencies"),
+              },
             }),
           );
           expect(withRootDependencies[registries.notes]).toContain(
             'import rootDependencies from "../../dependencies";',
           );
           expect(withRootDependencies[registries.notes]).toContain(
-            "(tableNames, groupLayer, rootDependencies);",
+            "(tableNames, groupLayer, { all: rootDependencies });",
           );
           expect(withRootDependencies[registries.jobs]).toContain(
             'import rootDependencies from "../../dependencies";',
           );
           expect(withRootDependencies[registries.jobs]).toContain(
-            "(groupLayer, rootDependencies);",
+            "(groupLayer, { all: rootDependencies });",
           );
           expect(withRootDependencies[registries.empty]).toContain(
             'import rootDependencies from "../../../dependencies";',
           );
           expect(withRootDependencies[registries.empty]).toContain(
-            "([], groupLayer, rootDependencies);",
+            "([], groupLayer, { all: rootDependencies });",
           );
 
           yield* fs.remove(path.join(project.root, "confect/dependencies.ts"));
           yield* project.provide(codegenHandler);
           const restored = yield* project.generatedFiles;
           expect(restored).toEqual(withoutRootDependencies);
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
+    );
+
+    it.effect(
+      "gives each group only the root dependencies for its own runtime and function types",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const project = yield* Project.make;
+          yield* project.write(
+            "confect/jobs.spec.ts",
+            'import { FunctionSpec, GroupSpec } from "@confect/core"; import * as Schema from "effect/Schema"; export default GroupSpec.makeNode().addFunction(FunctionSpec.publicNodeAction({ name: "platform", returns: () => Schema.String }));',
+          );
+          yield* project.write(
+            "confect/jobs.impl.ts",
+            `import { FunctionImpl, GroupImpl } from "./_generated/server";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { Platform } from "./dependencies.nodeAction";
+import jobsSpec from "./jobs.spec";
+const platform = FunctionImpl.make(jobsSpec, "platform", () => Effect.gen(function* () {
+  return yield* Platform;
+}));
+export default GroupImpl.make(jobsSpec).pipe(Layer.provide(platform), GroupImpl.finalize);
+`,
+          );
+          yield* project.write(
+            "confect/dependencies.nodeAction.ts",
+            Project.nodeActionDependencies,
+          );
+          yield* project.provide(codegenHandler);
+          const withNodeAction = yield* project.generatedFiles;
+          const server = path.join("confect/_generated", "server.ts");
+          const notes = path.join(
+            "confect/_generated",
+            "registeredFunctions",
+            "notes.ts",
+          );
+          const jobs = path.join(
+            "confect/_generated",
+            "registeredFunctions",
+            "jobs.ts",
+          );
+          expect(withNodeAction[server]).toBe(
+            templates.serverBuilders({
+              rootDependenciesImportPaths: {
+                ...noRootDependencies,
+                nodeAction: Option.some("../dependencies.nodeAction"),
+              },
+            }),
+          );
+          expect(withNodeAction[notes]).not.toContain("Dependencies");
+          expect(withNodeAction[notes]).toContain("(tableNames, groupLayer);");
+          expect(withNodeAction[jobs]).toContain(
+            'import nodeActionDependencies from "../../dependencies.nodeAction";',
+          );
+          expect(withNodeAction[jobs]).toContain(
+            "(groupLayer, { nodeAction: nodeActionDependencies });",
+          );
+
+          for (const [file, contents] of [
+            ["dependencies.ts", Project.rootDependencies],
+            ["dependencies.query.ts", Project.queryDependencies],
+            ["dependencies.mutation.ts", Project.queryDependencies],
+            ["dependencies.action.ts", Project.queryDependencies],
+          ] as const) {
+            yield* project.write(`confect/${file}`, contents);
+          }
+          yield* project.provide(codegenHandler);
+          const withEvery = yield* project.generatedFiles;
+          expect(withEvery[server]).toBe(
+            templates.serverBuilders({
+              rootDependenciesImportPaths: {
+                all: Option.some("../dependencies"),
+                query: Option.some("../dependencies.query"),
+                mutation: Option.some("../dependencies.mutation"),
+                action: Option.some("../dependencies.action"),
+                nodeAction: Option.some("../dependencies.nodeAction"),
+              },
+            }),
+          );
+          expect(
+            Array.filter(String.split(withEvery[notes] ?? "", "\n"), (line) =>
+              pipe(line, String.includes("ependencies")),
+            ),
+          ).toEqual([
+            'import rootDependencies from "../../dependencies";',
+            'import queryDependencies from "../../dependencies.query";',
+            expect.stringContaining(
+              "(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies });",
+            ),
+          ]);
+          expect(
+            Array.filter(String.split(withEvery[jobs] ?? "", "\n"), (line) =>
+              pipe(line, String.includes("ependencies")),
+            ),
+          ).toEqual([
+            'import rootDependencies from "../../dependencies";',
+            'import nodeActionDependencies from "../../dependencies.nodeAction";',
+            expect.stringContaining(
+              "(groupLayer, { all: rootDependencies, nodeAction: nodeActionDependencies });",
+            ),
+          ]);
+          for (const file of [
+            "dependencies.query.ts",
+            "dependencies.mutation.ts",
+            "dependencies.action.ts",
+            "dependencies.nodeAction.ts",
+          ]) {
+            const convexFile = yield* fs.exists(
+              path.join(project.root, "convex", file),
+            );
+            expect(convexFile).toBe(false);
+          }
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );

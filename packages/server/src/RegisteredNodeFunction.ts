@@ -24,6 +24,7 @@ import type * as GroupSpec from "@confect/core/GroupSpec";
 import type * as GroupImpl from "./GroupImpl";
 import type * as Handler from "./Handler";
 import type * as RegisteredFunctions from "./RegisteredFunctions";
+import type * as RootDependencies from "./RootDependencies";
 import { mapLeaves } from "./internal/utils";
 
 /**
@@ -35,7 +36,7 @@ import { mapLeaves } from "./internal/utils";
  */
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
-  rootDependencies?: Layer.Layer<never>,
+  rootDependencies?: RootDependencies.RootDependencies,
 ): RegisteredFunctions.FromGroupSpec<Group> => {
   const {
     functionRegistryItems,

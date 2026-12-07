@@ -212,6 +212,7 @@ export declare const api: {
       >;
     };
     rootDependencies: {
+      ask: FunctionReference<"query", "public", { name: string }, string>;
       greet: FunctionReference<"query", "public", { name: string }, string>;
       greetAgain: FunctionReference<
         "mutation",
@@ -370,6 +371,12 @@ export declare const api: {
   };
   rootDependenciesNode: {
     greet: FunctionReference<"action", "public", { name: string }, string>;
+    greetFromPlatform: FunctionReference<
+      "action",
+      "public",
+      { name: string },
+      string
+    >;
   };
 };
 
