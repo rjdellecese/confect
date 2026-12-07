@@ -244,11 +244,13 @@ export type CodeProps = (
    * is interrupted, the push puts back the values that the last successful push
    * set and unsets the names it did not set, then fails with the original
    * error, or with `EnvironmentRestoreFailure` when that request fails too.
-   * Removing the resource unsets every name, unless it is retained. Changing
-   * `deployment` to another deployment, or switching between a cloud deployment
-   * and a self-hosted backend, replaces the resource: the names are unset on
-   * the previous target and none is unset on the new one. The deploy key needs
-   * the `deployment:env:write` action as well as `deployment:deploy`.
+   * Removing the resource unsets every name, unless it is retained or the
+   * pushed `auth.config.ts` reads one of them: Convex refuses that request, so
+   * the names stay and the deploy's output says so. Changing `deployment` to
+   * another deployment, or switching between a cloud deployment and a
+   * self-hosted backend, replaces the resource: the names are unset on the
+   * previous target and none is unset on the new one. The deploy key needs the
+   * `deployment:env:write` action as well as `deployment:deploy`.
    *
    * @category Models
    */
@@ -1524,7 +1526,7 @@ const provider = Effect.gen(function* () {
         ? pushedTarget
         : { ...pushedTarget, inputHash };
     }, Effect.scoped),
-    delete: Effect.fn(function* ({ olds: oldCodeProps }) {
+    delete: Effect.fn(function* ({ olds: oldCodeProps, session }) {
       const setEnv = oldCodeProps.env ?? {};
       if (Rec.isEmptyRecord(setEnv)) {
         return;
@@ -1539,6 +1541,11 @@ const provider = Effect.gen(function* () {
           ),
         ),
         Effect.catchIf(isNotFoundResponse, () => Effect.void),
+        Effect.catchTag("AuthConfigMissingEnvironmentVariable", () =>
+          session.note(
+            "Left the environment variables in place: the pushed auth config reads one of them.",
+          ),
+        ),
       );
     }),
   } satisfies ProviderServiceInput<
