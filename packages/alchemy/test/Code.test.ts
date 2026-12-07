@@ -13,6 +13,8 @@ import {
 } from "./fixtures/StackFixture";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import { onEvent } from "alchemy/Events";
+import type * as Input from "alchemy/Input";
+import * as Output from "alchemy/Output";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -20,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import { FileSystem } from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import { Path } from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
@@ -649,7 +652,7 @@ const PushedOutputs = Schema.Struct({
 });
 
 it.effect(
-  "with memo, skips an unchanged push and keeps its outputs, and pushes when a hashed file, the target, the key, or a declared environment value changes",
+  "with memo, skips an unchanged push and keeps its outputs, and pushes when a hashed file, the target, the key, or a declared environment value changes, or a hashed file was edited while the last push ran",
   () =>
     Effect.gen(function* () {
       const services = yield* Layer.build(NodeServices.layer);
@@ -663,17 +666,25 @@ it.effect(
       yield* fileSystem.writeFileString(source, "export const version = 1;\n");
       const requests: Array<string> = [];
       const runs: Array<string> = [];
+      const editedDuringPush = {
+        source: Option.none<string>(),
+      };
       const fixture = stackFixture({
         fetch: canonicalUrls(requests),
         run: (command) =>
-          Effect.sync(() => {
-            runs.push(
-              command.args.includes("deploy")
-                ? "deploy"
-                : command.args.includes("typecheck")
-                  ? "typecheck"
-                  : "prepare",
-            );
+          Effect.gen(function* () {
+            const phase = command.args.includes("deploy")
+              ? "deploy"
+              : command.args.includes("typecheck")
+                ? "typecheck"
+                : "prepare";
+            runs.push(phase);
+            if (phase === "deploy" && Option.isSome(editedDuringPush.source)) {
+              yield* fileSystem
+                .writeFileString(source, editedDuringPush.source.value)
+                .pipe(Effect.orDie);
+              editedDuringPush.source = Option.none();
+            }
             return 0;
           }),
       });
@@ -750,6 +761,16 @@ it.effect(
       yield* pushed({ memo: false });
       expect(pushes()).toBe(7);
       expect(withoutMemo.inputHash).toBeUndefined();
+      yield* pushed();
+      expect(pushes()).toBe(8);
+      yield* fileSystem.writeFileString(source, "export const version = 3;\n");
+      editedDuringPush.source = Option.some("export const version = 4;\n");
+      yield* pushed();
+      expect(pushes()).toBe(9);
+      yield* pushed();
+      expect(pushes()).toBe(10);
+      yield* pushed();
+      expect(pushes()).toBe(10);
     }),
 );
 
@@ -990,6 +1011,11 @@ it.live(
     }),
 );
 
+const cloudDeployment = (name: string) => ({
+  name,
+  url: `https://${name}.convex.cloud`,
+});
+
 const EnvironmentUpdate = Schema.fromJsonString(
   Schema.Struct({
     changes: Schema.Array(
@@ -1202,6 +1228,98 @@ it.effect(
       expectTypeOf<typeof Convex.EnvironmentRestoreFailure>().toEqualTypeOf<
         typeof CodeModule.EnvironmentRestoreFailure
       >();
+    }),
+);
+
+it.effect(
+  "unsets a removed env name only on the deployment where it was set when the push moves to another deployment",
+  () =>
+    Effect.gen(function* () {
+      const workspace = yield* CodeStack.workspace;
+      const log: Array<string> = [];
+      const fixture = stackFixture({
+        fetch: (request) =>
+          Effect.gen(function* () {
+            const requestUrl = new URL(request.url);
+            if (requestUrl.pathname === "/api/v1/get_canonical_urls") {
+              return Response.json({
+                convexCloudUrl: requestUrl.origin,
+                convexSiteUrl: `${requestUrl.origin}/site`,
+              });
+            }
+            const [name] = String.split(requestUrl.hostname, ".");
+            const body = yield* Effect.promise(() => request.text());
+            const update = yield* Schema.decodeEffect(EnvironmentUpdate)(body);
+            log.push(
+              ...Array.map(update.changes, (change) =>
+                change.value === null
+                  ? `${name}: unset ${change.name}`
+                  : `${name}: set ${change.name}=${change.value}`,
+              ),
+            );
+            return new Response(null, { status: 200 });
+          }),
+        run: () => Effect.succeed(0),
+      });
+      const code = (
+        id: string,
+        pushedDeployment: Input.Input<{
+          readonly name: string;
+          readonly url: string;
+        }>,
+        name: string,
+        env: NonNullable<Code.CodeProps["env"]>,
+      ) =>
+        Convex.Code(id, {
+          deployment: pushedDeployment,
+          deployKey: Redacted.make(`prod:${name}|private`),
+          cwd: workspace.cwd,
+          typeCheck: "disable",
+          env,
+        });
+      const logged = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.sync(() => {
+          log.length = 0;
+        }).pipe(
+          Effect.andThen(effect),
+          Effect.map(() => Array.copy(log)),
+        );
+      const planned = (name: string, env: NonNullable<Code.CodeProps["env"]>) =>
+        fixture.deploy(
+          code("Planned", cloudDeployment(name), name, env).pipe(Effect.asVoid),
+        );
+      yield* planned("first-1", { KEPT: "1", DROPPED: "2" });
+      const moved = yield* logged(planned("second-2", { KEPT: "1" }));
+      expect(moved).toEqual([
+        "second-2: set KEPT=1",
+        "first-1: unset KEPT",
+        "first-1: unset DROPPED",
+      ]);
+      const late = (name: string, env: NonNullable<Code.CodeProps["env"]>) =>
+        fixture.deploy(
+          Effect.gen(function* () {
+            const upstream = yield* code(
+              "Upstream",
+              cloudDeployment(name),
+              name,
+              {},
+            );
+            yield* code(
+              "Late",
+              {
+                name: upstream.name.pipe(
+                  Output.map((upstreamName) => upstreamName ?? ""),
+                ),
+                url: upstream.url,
+              },
+              name,
+              env,
+            );
+          }),
+        );
+      yield* late("third-3", { KEPT: "1", DROPPED: "2" });
+      const movedLate = yield* logged(late("fourth-4", { KEPT: "1" }));
+      expect(movedLate).toEqual(["fourth-4: set KEPT=1"]);
     }),
 );
 

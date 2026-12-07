@@ -118,7 +118,8 @@ export type EnvironmentVariable = Resource<
  *
  * Use to create a variable or to overwrite one, including a hidden secret. For
  * a variable that a `Confect.Backend` push needs, list it in the backend's
- * `env`, which declares this resource for each name.
+ * `env` instead. The backend's push writes those names itself, so do not also
+ * declare this resource for one of them.
  *
  * **Details**
  *

@@ -126,6 +126,9 @@ export type Project = Resource<
  *   team again needs adoption, and under `RemovalPolicy.destroy()` that
  *   adoption would delete the project. Adopt it with `RemovalPolicy.retain()`
  *   for one deploy, then restore the policy.
+ * - A `teamId` that is not known until the deploy runs plans an update. If it
+ *   then names another team, the deploy fails with `ProjectTeamChanged`, and
+ *   the next deploy replaces the project.
  * - With `RemovalPolicy.destroy()`, removing or replacing the resource deletes
  *   the project, its deployments, and their data.
  * - Two projects with the requested name fail with `AmbiguousProject`.
@@ -222,6 +225,50 @@ export class AmbiguousProject extends Schema.TaggedError<AmbiguousProject>()(
 
   override get message() {
     return `More than one project matches the requested name.`;
+  }
+}
+
+const ProjectTeamChangedTypeId = "~@confect/alchemy/Project/ProjectTeamChanged";
+
+/**
+ * A `Convex.Project` whose `teamId` was not known when the deploy was planned
+ * and then differed from the team of the project the stack manages. Convex
+ * cannot move a project to another team, so the deploy changes nothing, and the
+ * next deploy, which knows the team when it plans, replaces the project.
+ *
+ * @category Errors
+ */
+export class ProjectTeamChanged extends Schema.TaggedError<ProjectTeamChanged>()(
+  "ProjectTeamChanged",
+  {
+    projectId: ProjectId.ProjectId,
+    current: TeamId.TeamId,
+    requested: TeamId.TeamId,
+  },
+) {
+  /**
+   * Marks this value as a `ProjectTeamChanged` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [ProjectTeamChangedTypeId] = ProjectTeamChangedTypeId;
+
+  /**
+   * Returns `true` when the value is a `ProjectTeamChanged`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(value: unknown): value is ProjectTeamChanged {
+    return Predicate.hasProperty(value, ProjectTeamChangedTypeId);
+  }
+
+  override get message() {
+    return `Cannot reconcile project: conflicting teamId.`;
   }
 }
 
@@ -414,6 +461,16 @@ export const ProjectProvider = () =>
             } satisfies ProjectAttributes;
           }
           const convexProject = trackedProject.value;
+          if (
+            newProjectProps.teamId !== undefined &&
+            newProjectProps.teamId !== convexProject.teamId
+          ) {
+            return yield* ProjectTeamChanged.make({
+              projectId: convexProject.id,
+              current: convexProject.teamId,
+              requested: newProjectProps.teamId,
+            });
+          }
           if (convexProject.name === projectName) {
             return projectAttributesFromConvexProject(convexProject);
           }
