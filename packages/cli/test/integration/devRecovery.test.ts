@@ -179,6 +179,30 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
     );
 
     it.effect(
+      "reports a stale impl after a spec rename and recovers when the impl is saved",
+      () =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          const watching = yield* InProcessDev.start(project);
+          yield* watching.waitFor(success);
+          watching.clear();
+          yield* project.write(
+            "confect/notes.spec.ts",
+            pipe(Project.spec, Str.replace('name: "list"', 'name: "listAll"')),
+          );
+          yield* watching.waitFor("functionProvenance");
+          const stale = watching.output();
+          expect(stale).not.toContain(success);
+          yield* project.write(
+            "confect/notes.impl.ts",
+            pipe(Project.impl, Str.replaceAll('"list"', '"listAll"')),
+          );
+          yield* watching.waitFor(success);
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
+    );
+
+    it.effect(
       "recovers when an invalid table is fixed before bindings exist",
       () =>
         Effect.gen(function* () {
