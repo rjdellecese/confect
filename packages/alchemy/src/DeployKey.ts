@@ -24,7 +24,11 @@ import { lookupDeployment } from "./Deployment.js";
 import { InvalidTarget } from "./Target.js";
 import type { Providers } from "./Providers.js";
 import { propsFields } from "./internal/Diff.js";
-import { Lookup, runLookupRequest } from "./internal/Lookup.js";
+import {
+  isNotFoundResponse,
+  Lookup,
+  runLookupRequest,
+} from "./internal/Lookup.js";
 import * as Platform from "./internal/Platform.js";
 import { isDeploymentName, readUsableDeployKey } from "./internal/Target.js";
 
@@ -534,7 +538,7 @@ export const DeployKeyProvider = () =>
           const managementClient = yield* resolveManagementClient;
           const deploymentKeys = yield* managementClient
             .listDeployKeys(deploymentName)
-            .pipe(Effect.catchTag("NotFound", () => Effect.succeed([])));
+            .pipe(Effect.catchIf(isNotFoundResponse, () => Effect.succeed([])));
           const candidateKey = Array.findFirst(
             deploymentKeys,
             (deploymentKey) =>
@@ -642,7 +646,7 @@ export const DeployKeyProvider = () =>
             Effect.tapError(() =>
               managementClient
                 .deleteDeployKey(deploymentName, { id: deployKey })
-                .pipe(Effect.catchTag("NotFound", () => Effect.void)),
+                .pipe(Effect.catchIf(isNotFoundResponse, () => Effect.void)),
             ),
           );
         }),
@@ -659,7 +663,7 @@ export const DeployKeyProvider = () =>
             .deleteDeployKey(savedDeployKeyAttributes.deploymentName, {
               id: savedDeployKeyAttributes.deployKey,
             })
-            .pipe(Effect.catchTag("NotFound", () => Effect.void));
+            .pipe(Effect.catchIf(isNotFoundResponse, () => Effect.void));
         }),
       };
     }),

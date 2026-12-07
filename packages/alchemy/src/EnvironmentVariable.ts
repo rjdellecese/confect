@@ -6,6 +6,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Semaphore from "effect/Semaphore";
 import type { Providers } from "./Providers.js";
 import { propsFields } from "./internal/Diff.js";
+import { isNotFoundResponse } from "./internal/Lookup.js";
 import * as Platform from "./internal/Platform.js";
 import {
   authorizeDeploymentTarget,
@@ -241,7 +242,7 @@ export const EnvironmentVariableProvider = () =>
         }),
         delete: Effect.fn(function* ({ olds: oldVariableProps }) {
           yield* writeVariable(oldVariableProps, null).pipe(
-            Effect.catchTag("NotFound", () => Effect.void),
+            Effect.catchIf(isNotFoundResponse, () => Effect.void),
           );
         }),
       };

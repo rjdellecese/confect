@@ -123,7 +123,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           const failed = yield* renderStackFailure(
             fixture.deploy(declared(String.repeat(8193)("x"))),
           );
-          expect(failed).toContain("BadRequest");
+          expect(failed).toContain("EnvironmentVariableValueTooLarge");
           expect(failed).toContain("which is too large");
           expect(log).toEqual(["prepare", "typecheck"]);
           yield* sandbox.expectVariables({});

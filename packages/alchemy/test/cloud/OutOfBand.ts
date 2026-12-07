@@ -60,9 +60,12 @@ export const deleteProject = (
   outOfBandManagementClient: ManagementClient.Service,
   projectId: ProjectId.ProjectId,
 ) =>
-  outOfBandManagementClient
-    .deleteProject(projectId)
-    .pipe(Effect.catchTag("NotFound", () => Effect.void));
+  outOfBandManagementClient.deleteProject(projectId).pipe(
+    Effect.catchTags({
+      NotFound: () => Effect.void,
+      ProjectNotFound: () => Effect.void,
+    }),
+  );
 
 /**
  * Deletes every project of the team whose name starts with `namePrefix`.

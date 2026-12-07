@@ -30,6 +30,7 @@ import {
   Lookup,
   runLookupRequest,
   runDeletionRequest,
+  isNotFoundResponse,
 } from "./internal/Lookup.js";
 import * as Platform from "./internal/Platform.js";
 import { normalizeConvexCloudUrl } from "./internal/Target.js";
@@ -532,10 +533,7 @@ export const DeploymentProvider = () =>
               }),
             ),
           ),
-          Effect.catchTags({
-            NotFound: () => Effect.succeedNone,
-            DeploymentNotFound: () => Effect.succeedNone,
-          }),
+          Effect.catchIf(isNotFoundResponse, () => Effect.succeedNone),
         );
       const observeTrackedDeployment = (
         savedDeploymentAttributes: DeploymentAttributes,
