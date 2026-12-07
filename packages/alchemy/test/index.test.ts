@@ -86,6 +86,6 @@ it("accepts a self-hosted backend's URL and admin key without a management token
   expect(Effect.isEffect(stack)).toBe(true);
 });
 
-it("exports nothing from the package root, which function code will import", () => {
-  expect(Record.keys(Root)).toEqual([]);
+it("exports only what function code may import from the package root", () => {
+  expect(Record.keys(Root)).toEqual(["Bindings"]);
 });

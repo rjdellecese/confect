@@ -703,7 +703,8 @@ const TypeCheckFailedErrorTypeId =
  *
  * `output` is the end of what the type check wrote, with the deploy key or
  * admin key redacted: the report of `convex typecheck`, or the output of the
- * `typeCheck` command.
+ * `typeCheck` command. `Functions.make` requires a check, because the check is
+ * what rejects a function that uses bindings the stack does not declare.
  *
  * @category Errors
  */

@@ -4,6 +4,7 @@ packages:
   - apps/*
   - packages/server/test/mock-backend/fixtures
   - tools/local-backend/fixtures
+  - packages/alchemy/test/fixtures/app
 
 allowBuilds:
   "@parcel/watcher": false

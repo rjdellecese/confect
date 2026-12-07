@@ -1,6 +1,6 @@
 {
   "name": "@confect/alchemy",
-  "description": "Alchemy resources for deploying Convex and Confect applications",
+  "description": "Alchemy resources and bindings for deploying Convex and Confect applications",
   "version": "11.0.0",
   "author": "RJ Dellecese",
   "alchemy": {

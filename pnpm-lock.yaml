@@ -415,6 +415,37 @@ importers:
         specifier: 5.1.1
         version: 5.1.1(@types/node@26.6.11)(@vitest/browser-preview@5.1.1)(@vitest/browser@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(happy-dom@21.0.4)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/alchemy/test/fixtures/app:
+    dependencies:
+      '@confect/alchemy':
+        specifier: workspace:*
+        version: link:../../..
+      '@confect/core':
+        specifier: workspace:*
+        version: link:../../../../core
+      '@confect/server':
+        specifier: workspace:*
+        version: link:../../../../server
+      alchemy:
+        specifier: 2.0.0-beta.88
+        version: 2.0.0-beta.88(@effect/platform-bun@4.2.0(effect@4.2.0))(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(@types/react@19.3.3)(effect@4.2.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.1)
+      convex:
+        specifier: 1.51.1
+        version: 1.51.1(react@19.3.1)
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+    devDependencies:
+      '@confect/cli':
+        specifier: workspace:*
+        version: link:../../../../cli
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: 7.1.0-beta
+        version: 7.1.0-beta
+
   packages/cli:
     dependencies:
       '@confect/core':

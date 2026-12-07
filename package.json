@@ -48,6 +48,7 @@
     "check:pack-contents": "bun run scripts/checkPackContents.ts",
     "circular": "dpdm --no-warning --no-tree --exit-code circular:1 -T \"packages/*/src/**/*.ts\"",
     "clean": "pnpm -r run clean && bun run scripts/clean.ts node_modules",
+    "codegen:alchemy:fixtures": "pnpm --filter confect-alchemy-fixtures codegen",
     "codegen:local-backend": "pnpm --filter confect-local-backend codegen",
     "codegen:server:mock-backend": "pnpm --filter @confect/server codegen:mock-backend",
     "dev": "concurrently --prefix-colors \"white.bold.bgBlue,white.bold.bgMagenta\" --names \"JS,DTS\" \"vp run --filter '@confect/*' --parallel dev\" \"tsrs -b tsconfig.packages.json --watch --preserveWatchOutput\"",
