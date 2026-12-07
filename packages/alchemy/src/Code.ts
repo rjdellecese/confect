@@ -33,7 +33,7 @@ import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as Struct from "effect/Struct";
 import type { Providers } from "./Providers.js";
-import { isNotFoundResponse } from "./internal/Lookup.js";
+import { runUnsetRequest } from "./internal/Lookup.js";
 import * as Platform from "./internal/Platform.js";
 import { propsFields } from "./internal/Diff.js";
 import {
@@ -1540,7 +1540,7 @@ const provider = Effect.gen(function* () {
             Rec.map(setEnv, () => null),
           ),
         ),
-        Effect.catchIf(isNotFoundResponse, () => Effect.void),
+        runUnsetRequest,
         Effect.catchTag("AuthConfigMissingEnvironmentVariable", () =>
           session.note(
             "Left the environment variables in place: the pushed auth config reads one of them.",
