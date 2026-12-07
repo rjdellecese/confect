@@ -291,13 +291,7 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
           >[FunctionType_],
         MiddlewareSpec.Options<MiddlewareSpec_>
       >;
-    } & {
-      readonly [
-        FunctionType_ in FunctionType
-      ]?: FunctionType_ extends MiddlewareSpec.FunctionTypes<MiddlewareSpec_>
-        ? unknown
-        : never;
-    },
+    } & RejectUndeclaredFunctionTypes<MiddlewareSpec_>,
   ) => Layer.Layer<
     MiddlewareImpl<MiddlewareSpec.Key<MiddlewareSpec_>>,
     never,
@@ -388,6 +382,21 @@ type EligibleRequirements<
   | MiddlewareSpec.Provides<MiddlewareSpec_>
   | Handler.UnavailableServices<DatabaseSchema_, AvailableServices_>
 >;
+
+/**
+ * Rejects a `makeByFunctionType` wrapper for a function type the spec does not
+ * declare. Intersecting it leaves a declared function type's wrapper unchanged,
+ * because `unknown & Wrapper` is `Wrapper`, and makes any other `never`.
+ */
+type RejectUndeclaredFunctionTypes<
+  MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,
+> = {
+  readonly [
+    FunctionType_ in FunctionType
+  ]?: FunctionType_ extends MiddlewareSpec.FunctionTypes<MiddlewareSpec_>
+    ? unknown
+    : never;
+};
 
 interface RequirementsByFunctionType<
   QueryRequirements,
