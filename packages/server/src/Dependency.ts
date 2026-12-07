@@ -89,53 +89,55 @@ export type EligibleRequirements<Requirements, IneligibleServices> = [
  *   `DatabaseReader` or `Auth`. A method of the service it builds can.
  * - Nothing is kept between invocations. Do not use a dependency layer to cache a
  *   value or to start work that outlives the call.
- * - Functions registered from native Convex definitions do not receive
- *   dependencies.
+ *
+ * **Example** (Providing an email client to a group's handlers)
+ *
+ * ```ts
+ * import { FunctionSpec, GroupSpec } from "@confect/core";
+ * import { Dependency, FunctionImpl, GroupImpl } from "@confect/server";
+ * import * as Context from "effect/Context";
+ * import * as Effect from "effect/Effect";
+ * import * as Layer from "effect/Layer";
+ * import * as Schema from "effect/Schema";
+ *
+ * class EmailClient extends Context.Service<
+ *   EmailClient,
+ *   {
+ *     readonly send: (
+ *       address: string,
+ *       subject: string,
+ *     ) => Effect.Effect<void>;
+ *   }
+ * >()("app/EmailClient") {}
+ *
+ * const EmailClientLive = Layer.succeed(EmailClient, {
+ *   send: (address, subject) => Effect.log(`To ${address}: ${subject}`),
+ * });
+ *
+ * const invitations = GroupSpec.make().addFunction(
+ *   FunctionSpec.publicAction({
+ *     name: "send",
+ *     args: () => ({ address: Schema.String }),
+ *     returns: () => Schema.Null,
+ *   }),
+ * );
+ *
+ * const send = FunctionImpl.make(invitations, "send", ({ address }) =>
+ *   Effect.gen(function* () {
+ *     const emailClient = yield* EmailClient;
+ *     yield* emailClient.send(address, "You're invited");
+ *     return null;
+ *   }),
+ * );
+ *
+ * export default GroupImpl.make(invitations).pipe(
+ *   Layer.provide(send),
+ *   Layer.provide(Dependency.layer(EmailClientLive)),
+ *   GroupImpl.finalize,
+ * );
+ * ```
  *
  * @category Layers
- *
- * @example
- *   ```ts
- *   import { Dependency, FunctionImpl, GroupImpl } from "@confect/server";
- *   import { FunctionSpec, GroupSpec } from "@confect/core";
- *   import * as Config from "effect/Config";
- *   import * as Array from "effect/Array";
- *   import * as Context from "effect/Context";
- *   import * as Effect from "effect/Effect";
- *   import * as Layer from "effect/Layer";
- *   import * as Schema from "effect/Schema";
- *
- *   class Greeter extends Context.Service<
- *   Greeter,
- *   { readonly greet: (name: string) => string }
- *   >()("app/Greeter") {}
- *
- *   const GreeterLive = Layer.effect(
- *   Greeter,
- *   Effect.gen(function* () {
- *   const greeting = yield* Config.String("GREETING");
- *   return { greet: (name) => `${greeting}, ${name}` };
- *   }),
- *   ).pipe(Layer.orDie);
- *
- *   const spec = GroupSpec.make().addFunction(
- *   FunctionSpec.publicQuery({
- *   name: "greet",
- *   args: () => ({ name: Schema.String }),
- *   returns: () => Schema.String,
- *   }),
- *   );
- *
- *   const greet = FunctionImpl.make(spec, "greet", ({ name }) =>
- *   Effect.map(Effect.service(Greeter), (greeter) => greeter.greet(name)),
- *   );
- *
- *   export default GroupImpl.make(spec).pipe(
- *   Layer.provide(greet),
- *   Layer.provide(Dependency.layer(GreeterLive)),
- *   GroupImpl.finalize,
- *   );
- *   ```
  *
  * @param dependencies - Layer that builds the services. Its own requirements
  *   become requirements of the group, to be satisfied by another dependency
