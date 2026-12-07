@@ -108,7 +108,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            `${Project.impl}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
+            `${pipe(Project.impl, Str.replace('"list"', "Object.keys(notesSpec.functions)[0]"))}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
           );
           yield* project.write(
             "confect/other.spec.ts",
@@ -124,10 +124,6 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* project.write(
             "confect/notes.spec.ts",
             `${pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"'))}\nimport { mark } from "../probe";\nmark("SPEC:notes");\n`,
-          );
-          yield* project.write(
-            "confect/notes.impl.ts",
-            `${pipe(Project.impl, Str.replace('"list"', '"latest"'))}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
           );
           yield* watching.waitFor("IMPL:notes");
           yield* watching.waitFor(success);
