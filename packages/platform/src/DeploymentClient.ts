@@ -943,10 +943,10 @@ const operationCodes = {
   ReadonlyArray<ErrorCode.ErrorCode>
 >;
 
-// Each operation's signature lists its errors by hand, for readers. This fails
-// to compile, naming the operations, when a signature and `operationCodes`
-// name different codes.
-null satisfies Client.SignaturesNameOperationCodes<
+// Each signature lists its errors by hand, for readers. This fails to compile,
+// naming the members, when a signature declares other error codes than
+// `clientCodes` and `operationCodes` give it.
+true satisfies Client.DeclaresOperationCodes<
   Service,
   (typeof clientCodes)[number],
   typeof operationCodes
