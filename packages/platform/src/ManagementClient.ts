@@ -1612,16 +1612,19 @@ const operationCodes = {
   ReadonlyArray<ErrorCode.ErrorCode>
 >;
 
-// Each operation's signature lists its errors by hand, for readers. This fails
-// to compile, naming the operations, when a signature and `operationCodes`
-// name different codes.
-null satisfies Client.SignaturesNameOperationCodes<
+// Each signature lists its errors by hand, for readers. This fails to compile,
+// naming the members, when a signature declares other error codes than
+// `clientCodes` and `operationCodes` give it.
+true satisfies Client.DeclaresOperationCodes<
   Service,
   (typeof clientCodes)[number],
   typeof operationCodes
 >;
 
-const bodyOf = (error: { readonly code?: string; readonly message?: string }) =>
+const codeAndMessage = (error: {
+  readonly code?: string;
+  readonly message?: string;
+}) =>
   error.code === undefined || error.message === undefined
     ? {}
     : { code: error.code, message: error.message };
@@ -1634,14 +1637,14 @@ const nameCreateTeamRefusal =
   Match.type<PlatformError.ManagementRequestFailure>().pipe(
     Match.tag("BadRequest", "UnexpectedAuthHeaderFormat", (refused) =>
       PlatformError.InvalidTeamConfiguration.make({
-        ...bodyOf(refused),
+        ...codeAndMessage(refused),
         operation: "createTeam",
         status: 400,
       }),
     ),
     Match.tag("Forbidden", "NotAllowed", "OperationNotPermitted", (refused) =>
       PlatformError.TeamCreationForbidden.make({
-        ...bodyOf(refused),
+        ...codeAndMessage(refused),
         operation: "createTeam",
         status: 403,
       }),
@@ -1658,7 +1661,7 @@ const nameCreateTeamAccessTokenRefusal = Match.type<
 >().pipe(
   Match.tag("Forbidden", "NotAllowed", "OperationNotPermitted", (refused) =>
     PlatformError.TeamAccessTokenForbidden.make({
-      ...bodyOf(refused),
+      ...codeAndMessage(refused),
       operation: "createTeamAccessToken",
       status: 403,
     }),
