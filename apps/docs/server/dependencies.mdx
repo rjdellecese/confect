@@ -67,7 +67,7 @@ Confect builds a group's dependency layers at the start of each invocation of a 
 
 Nothing carries over between invocations. Convex does not guarantee that module state survives from one function execution to the next, so a dependency layer is not a place to cache a value or to start work that outlives the call.
 
-A dependency layer cannot fail. Handle a constructor's errors in the layer, for example with `Layer.orDie`, which fails the invocation with a defect.
+A dependency layer cannot fail on construction. Handle a constructor's errors in the layer, for example with `Layer.orDie`, which fails the invocation with a defect.
 
 A dependency layer's constructor cannot use the services Confect provides for a single invocation, such as `DatabaseReader` or `Auth`. Require them in the service's methods instead. A function's handler already has Confect's services, so a method that requires `DatabaseReader` gets it from the handler that calls it:
 
@@ -115,7 +115,7 @@ export default Dependency.layer(
 );
 ```
 
-## Dependencies for every group
+## Application-wide dependencies
 
 Some services belong to the whole application: a logger, a tracer, an HTTP client. Default-export a layer that provides them from `confect/dependencies.ts`, and every group gets them without registering anything.
 
@@ -128,7 +128,7 @@ import { TranslatorLive } from "./Translator";
 export default GreeterLive.pipe(Layer.provideMerge(TranslatorLive));
 ```
 
-The default export is an ordinary layer, not one wrapped in `Dependency.layer`. It must provide everything it requires, and like any dependency layer it cannot fail.
+The default export is an ordinary layer, not one wrapped in `Dependency.layer`. It must provide everything it requires, and like any dependency layer it cannot fail on construction.
 
 Its services are available to every handler and middleware implementation, and to each group's own dependency layers:
 

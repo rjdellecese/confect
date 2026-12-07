@@ -3,7 +3,7 @@
 "@confect/server": minor
 ---
 
-Add root dependencies: a layer default-exported from `confect/dependencies.ts` provides its services to every function group.
+Add support for root dependencies, a layer default-exported from `confect/dependencies.ts` that provides its services to every function group.
 
 ```ts
 // confect/dependencies.ts
