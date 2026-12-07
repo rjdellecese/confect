@@ -25,7 +25,7 @@ import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 import type { InvalidTarget } from "./Target.js";
 import type { Providers } from "./Providers.js";
-import { propsFields } from "./internal/Diff.js";
+import { propsFields, recreateAction } from "./internal/Diff.js";
 import {
   Lookup,
   runLookupRequest,
@@ -154,13 +154,15 @@ export type Deployment = Resource<
  * region or appeared after planning. Removing the resource keeps the deployment
  * in Convex by default.
  *
- * A deploy compares the declaration with the stack's state and calls Convex
- * only when the declaration changed. Run `alchemy drift` to repair a deployment
- * whose reference was changed, or that was deleted, outside the stack: it
- * restores the reference, or creates a new deployment in the same project. A
- * new deployment has a new name and URL, so drift fails for its
- * `Convex.DeployKey` resources, and the next deploy replaces them and writes
- * each `Convex.EnvironmentVariable` to the new deployment.
+ * A deploy compares the declaration with the stack's state, and asks Convex
+ * only whether the saved deployment still exists. It creates a deployment that
+ * was deleted outside the stack again in the same project, and plans every
+ * resource that reads the deployment's outputs after it. The new deployment is
+ * empty and has a new name and URL, so the same deploy replaces its
+ * `Convex.DeployKey` resources, writes each `Convex.EnvironmentVariable`, and
+ * pushes its code there. Run `alchemy drift` to restore a reference that was
+ * changed outside the stack. Drift also recreates a deleted deployment, but
+ * fails for its deploy keys, and the next deploy replaces them.
  *
  * **Gotchas**
  *
@@ -553,16 +555,27 @@ export const DeploymentProvider = () =>
         );
       return {
         stables: ["projectId", "name", "type", "region", "url"],
-        diff: ({
+        diff: Effect.fn(function* ({
           news: newDeploymentProps,
           output: savedDeploymentAttributes,
-        }) =>
-          Effect.succeed(
-            planDeploymentChange(
-              propsFields<DeploymentProps>(newDeploymentProps),
-              savedDeploymentAttributes,
-            ),
-          ),
+        }) {
+          const plannedChange = planDeploymentChange(
+            propsFields<DeploymentProps>(newDeploymentProps),
+            savedDeploymentAttributes,
+          );
+          if (
+            plannedChange?.action === "replace" ||
+            savedDeploymentAttributes === undefined
+          ) {
+            return plannedChange;
+          }
+          const trackedDeployment = yield* observeTrackedDeployment(
+            savedDeploymentAttributes,
+          );
+          return Option.isNone(trackedDeployment)
+            ? recreateAction
+            : plannedChange;
+        }),
         read: Effect.fn(function* ({
           id: logicalId,
           olds: oldDeploymentProps,

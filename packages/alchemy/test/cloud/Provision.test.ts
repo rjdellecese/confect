@@ -129,7 +129,9 @@ test.provider(
       ).toEqual([["deployment:deploy"]]);
       const callsBeforeRedeploy = cloudSandbox.network.calls.length;
       yield* stack.deploy(provision());
-      expect(cloudSandbox.network.calls).toHaveLength(callsBeforeRedeploy);
+      expect(
+        Array.dedupe(cloudSandbox.network.calls.slice(callsBeforeRedeploy)),
+      ).toEqual(["getProject", "getDeployment"]);
       yield* stack.deploy(Effect.void);
       expect(Cloud.mutations(cloudSandbox.network.calls).at(-1)).toBe(
         "deleteDeployKey",
@@ -159,7 +161,7 @@ test.provider(
 );
 
 test.provider(
-  "refuses an ambiguous project, and plans without calling Convex a replacement for a changed team, project, type, or region, updating a deployment whose project ID is not known yet",
+  "refuses an ambiguous project, and plans a replacement for a changed team, project, type, or region, updating a deployment whose project ID is not known yet, asking Convex only whether a project or deployment it does not replace still exists",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -228,7 +230,9 @@ test.provider(
         { Project: "noop", Deployment: "replace", Key: "replace" },
         { Project: "noop", Deployment: "replace", Key: "replace" },
       ]);
-      expect(cloudSandbox.network.calls).toHaveLength(callsBeforePlanning);
+      expect(
+        Array.dedupe(cloudSandbox.network.calls.slice(callsBeforePlanning)),
+      ).toEqual(["getDeployment", "getProject"]);
       const unchangedDeployment =
         yield* cloudSandbox.managementClient.getDeployment(
           existingDeployment.name,

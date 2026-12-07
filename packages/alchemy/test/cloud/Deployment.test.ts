@@ -238,7 +238,7 @@ test.provider(
 );
 
 test.provider(
-  "plans without calling Convex, and reads a moved deployment as an identity change and a deleted one as missing",
+  "plans a moved deployment without calling Convex and otherwise asks only whether it still exists, and reads a moved deployment as an identity change and a deleted one as missing",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -268,7 +268,8 @@ test.provider(
         undefined,
         { action: "replace", deleteFirst: false },
       ]);
-      expect(cloudSandbox.network.calls).toEqual([]);
+      expect(cloudSandbox.network.calls).toEqual(["getDeployment"]);
+      cloudSandbox.network.reset();
       const read = Cloud.readThrough(provider)({
         ...resourceIdentity,
         olds: deploymentProps,

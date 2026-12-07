@@ -147,7 +147,7 @@ test.provider(
 );
 
 test.provider(
-  "plans without calling Convex, reads a project found only by its name as unowned, and manages it only by its saved ID",
+  "plans a changed team without calling Convex and otherwise asks only whether the project still exists, reads a project found only by its name as unowned, and manages it only by its saved ID",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -175,7 +175,8 @@ test.provider(
         undefined,
         { action: "replace" },
       ]);
-      expect(cloudSandbox.network.calls).toEqual([]);
+      expect(cloudSandbox.network.calls).toEqual(["getProject", "getProject"]);
+      cloudSandbox.network.reset();
       const read = Cloud.readThrough(provider)({
         ...resourceIdentity,
         olds: projectProps,

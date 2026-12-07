@@ -77,12 +77,26 @@ const savedProject = {
 } satisfies Project.ProjectAttributes;
 
 it.effect(
-  "replaces a project only when an explicit teamId changes, comparing the declaration with the saved state",
+  "replaces a project that Convex still has only when an explicit teamId changes, comparing the declaration with the saved state",
   () =>
     Effect.gen(function* () {
-      const provider = yield* OfflineProvider.build(
+      const provider = yield* OfflineProvider.buildAnswering(
         Project.Project.Provider,
         Project.ProjectProvider(),
+        () =>
+          Response.json({
+            id: savedProject.projectId,
+            name: savedProject.name,
+            slug: savedProject.slug,
+            teamId: savedProject.teamId,
+            teamSlug: "notes-team",
+            createTime: 100,
+            prodDeploymentName: null,
+            devDeploymentName: null,
+            prodDeploymentReference: null,
+            devDeploymentReference: null,
+            tags: [],
+          }),
       );
       const diff = OfflineProvider.diffThrough<
         Project.ProjectProps,
@@ -123,6 +137,41 @@ it.effect(
         undefined,
         undefined,
       ]);
+    }).pipe(Effect.provide(stackContext)),
+);
+
+it.effect(
+  "plans to recreate a saved project that Convex no longer has, with no stable output, and plans a changed team without asking Convex",
+  () =>
+    Effect.gen(function* () {
+      const requests: Array<string> = [];
+      const provider = yield* OfflineProvider.buildAnswering(
+        Project.Project.Provider,
+        Project.ProjectProvider(),
+        (methodAndPath) => {
+          requests.push(methodAndPath);
+          return OfflineProvider.projectNotFound();
+        },
+      );
+      const diff = OfflineProvider.diffThrough<
+        Project.ProjectProps,
+        Project.ProjectAttributes
+      >(provider);
+      const replaced = yield* diff({
+        olds: {},
+        news: { teamId: TeamId.TeamId.make(8) },
+        output: savedProject,
+      });
+      const unsaved = yield* diff({ olds: {}, news: {}, output: undefined });
+      expect([replaced, unsaved]).toEqual([{ action: "replace" }, undefined]);
+      expect(requests).toEqual([]);
+      const vanished = yield* diff({
+        olds: {},
+        news: {},
+        output: savedProject,
+      });
+      expect(vanished).toEqual({ action: "update", stables: [] });
+      expect(requests).toEqual(["GET /v1/projects/42"]);
     }).pipe(Effect.provide(stackContext)),
 );
 
