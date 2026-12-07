@@ -86,23 +86,31 @@ export const registerLayer = (
 };
 
 /**
- * Merges a group's dependency layers into the one layer provided to each of its
- * handlers, providing each layer to those registered after it. A layer
- * registered earlier is the one `Layer.provide` builds first, so it feeds the
- * later ones. `Dependency.layer` carries every layer's services and
- * requirements in the group's types as markers, and `GroupImpl.finalize`
- * accepts the group only once each marker is provided, so the merged layer
+ * Merges the application's root dependencies and a group's dependency layers
+ * into the one layer provided to each of the group's handlers, providing each
+ * layer to those after it. The root dependencies come first, then the group's
+ * layers in registration order: a layer registered earlier is the one
+ * `Layer.provide` builds first, so it feeds the later ones. `Dependency.layer`
+ * carries every layer's services and requirements in the group's types as
+ * markers, and `GroupImpl.finalize` accepts the group only once each marker is
+ * provided by the group or by the root dependencies, so the merged layer
  * requires nothing further.
  *
  * @internal
  */
 export const provideMergeInRegistrationOrder = (
   dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem>,
-): Layer.Layer<never> | undefined =>
-  Array.isReadonlyArrayNonEmpty(dependencyRegistryItems)
+  rootDependencies?: Layer.Layer<never>,
+): Layer.Layer<never> | undefined => {
+  const layers = [
+    ...(rootDependencies === undefined ? [] : [rootDependencies]),
+    ...Array.map(dependencyRegistryItems, ({ layer }) => layer),
+  ];
+  return Array.isReadonlyArrayNonEmpty(layers)
     ? Array.reduce(
-        Array.tailNonEmpty(dependencyRegistryItems),
-        Array.headNonEmpty(dependencyRegistryItems).layer,
-        (providedLayer, { layer }) => Layer.provideMerge(layer, providedLayer),
+        Array.tailNonEmpty(layers),
+        Array.headNonEmpty(layers),
+        (providedLayer, layer) => Layer.provideMerge(layer, providedLayer),
       )
     : undefined;
+};
