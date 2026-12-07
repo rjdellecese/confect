@@ -1,5 +1,3 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- esbuild calls this plugin once per bundled file; reading synchronously, as bundle-require did, measured 30-80 ms faster per codegen at 150 groups than the asynchronous FileSystem read.
-import { readFileSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -189,24 +187,19 @@ const FILE_SCOPE = {
 
 const USES_FILE_SCOPE = /__filename|__dirname|import\.meta\.url/;
 
-const JsonString = Schema.fromJsonString(Schema.String);
+const FileScopeJson = Schema.fromJsonString(
+  Schema.Tuple([Schema.String, Schema.String, Schema.String]),
+);
 
 const filePrelude = (path: Path.Path, file: string) =>
   Effect.map(
-    Effect.forEach(
-      [
-        [FILE_SCOPE.__filename, file],
-        [FILE_SCOPE.__dirname, path.dirname(file)],
-        [FILE_SCOPE["import.meta.url"], pathToFileURL(file).href],
-      ] as const,
-      ([variable, value]) =>
-        Effect.map(
-          Schema.encodeEffect(JsonString)(value),
-          (json) => `const ${variable} = ${json};`,
-        ),
-      { concurrency: 1 },
-    ),
-    Array.join(""),
+    Schema.encodeEffect(FileScopeJson)([
+      file,
+      path.dirname(file),
+      pathToFileURL(file).href,
+    ]),
+    (values) =>
+      `const [${FILE_SCOPE.__filename}, ${FILE_SCOPE.__dirname}, ${FILE_SCOPE["import.meta.url"]}] = ${values};`,
   );
 
 /**
@@ -216,20 +209,26 @@ const filePrelude = (path: Path.Path, file: string) =>
  * line 1. Only modules that mention one of them get this prelude, so build
  * errors in every other module keep their columns.
  */
-const fileScopePlugin = (path: Path.Path): esbuild.Plugin => ({
+const fileScopePlugin = (
+  path: Path.Path,
+  fs: FileSystem.FileSystem,
+): esbuild.Plugin => ({
   name: "confect:file-scope",
   setup(build) {
-    build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, (args) => {
-      const contents = readFileSync(args.path, "utf8");
-      return USES_FILE_SCOPE.test(contents)
-        ? Effect.runPromise(
-            Effect.map(filePrelude(path, args.path), (prelude) => ({
-              contents: `${prelude}${contents}`,
-              loader: "default" as const,
-            })),
-          )
-        : { contents, loader: "default" };
-    });
+    build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, (args) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const contents = yield* fs.readFileString(args.path);
+          const prelude = USES_FILE_SCOPE.test(contents)
+            ? yield* filePrelude(path, args.path)
+            : "";
+          return {
+            contents: `${prelude}${contents}`,
+            loader: "default" as const,
+          };
+        }),
+      ),
+    );
   },
 });
 
@@ -523,7 +522,7 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
             conditions,
             externalImports,
           ),
-          fileScopePlugin(path),
+          fileScopePlugin(path, fs),
         ],
       }),
     catch: (cause) => BundlerError.make({ cause }),
