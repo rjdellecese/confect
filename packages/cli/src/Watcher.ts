@@ -52,6 +52,7 @@ const COALESCE_QUIESCENCE = Duration.millis(300);
 const COALESCE_MAX_WAIT = Duration.seconds(5);
 
 interface WatchGroup {
+  readonly key: string;
   readonly initial: Deferred.Deferred<void>;
   readonly context: esbuild.BuildContext;
   readonly identifyRequest: (
@@ -567,6 +568,7 @@ const entryPointsWatcher = Effect.fnUntraced(function* (
             WatchBuild.RequestId
           >();
           return {
+            key: Array.headNonEmpty(partition).key,
             initial,
             context,
             identifyRequest: (promise) => {
@@ -756,9 +758,15 @@ const refreshGroup = Effect.fnUntraced(function* ({
   return completed.outcome;
 });
 
+const rebuild = ({ context }: WatchGroup) =>
+  Effect.tryPromise({
+    try: () => context.rebuild(),
+    catch: (cause) => OperationError.make({ operation: "rebuild", cause }),
+  }).pipe(Effect.ignore);
+
 /**
- * Rebuilds the active esbuild contexts as soon as the confect directory reports
- * that a file the last build read now has other contents. esbuild's own watch
+ * Rebuilds an active esbuild context as soon as the confect directory reports
+ * that a file its last build read now has other contents. esbuild's own watch
  * finds the same edit by polling, which can take seconds in a large project; it
  * still covers every input outside the confect directory and every change to
  * import resolution. A rebuild hands esbuild the new contents, so its polling
@@ -775,46 +783,48 @@ const rebuildOnEdit = Effect.fnUntraced(function* (
   const realConfectDirectory = yield* fs.realPath(confectDirectory);
   const cryptoContext = yield* Layer.build(NodeCrypto.layerDigest);
   const digest = Context.get(cryptoContext, Digest.Digest);
-  const changedSinceLastBuild = (file: string) =>
+  const changedSinceLastBuild = (
+    group: WatchGroup,
+    files: ReadonlyArray<string>,
+  ) =>
     Ref.get(watcher.observation).pipe(
-      Effect.flatMap((observations) =>
-        Effect.findFirst(HashMap.values(observations), (observation) =>
-          WatchBuild.changedSince(
-            WatchBuild.fingerprints(observation),
-            path.join(realConfectDirectory, file),
-            fs,
-            digest,
-          ),
-        ),
+      Effect.map(HashMap.get(group.key)),
+      Effect.flatMap(
+        Option.match({
+          onNone: () => Effect.succeed(false),
+          onSome: (observation) =>
+            Effect.findFirst(files, (file) =>
+              WatchBuild.changedSince(
+                WatchBuild.fingerprints(observation),
+                path.join(realConfectDirectory, file),
+                fs,
+                digest,
+              ),
+            ).pipe(Effect.map(Option.isSome)),
+        }),
       ),
-      Effect.map(Option.isSome),
     );
-  const rebuild = Ref.get(watcher.lifecycle).pipe(
-    Effect.flatMap(
-      WatcherLifecycle.$match({
-        Uninitialized: () => Effect.void,
-        Empty: () => Effect.void,
-        Active: ({ groups }) =>
-          Effect.forEach(
-            groups,
-            ({ context }) =>
-              Effect.tryPromise({
-                try: () => context.rebuild(),
-                catch: (cause) =>
-                  OperationError.make({ operation: "rebuild", cause }),
-              }).pipe(Effect.ignore),
-            { concurrency: 1, discard: true },
-          ),
-      }),
-    ),
-  );
+  const rebuildChanged = (files: ReadonlyArray<string>) =>
+    Ref.get(watcher.lifecycle).pipe(
+      Effect.flatMap(
+        WatcherLifecycle.$match({
+          Uninitialized: () => Effect.void,
+          Empty: () => Effect.void,
+          Active: ({ groups }) =>
+            Effect.forEach(
+              groups,
+              (group) =>
+                Effect.flatMap(changedSinceLastBuild(group, files), (changed) =>
+                  changed ? rebuild(group) : Effect.void,
+                ),
+              { concurrency: 1, discard: true },
+            ),
+        }),
+      ),
+    );
   return yield* Queue.takeAll(edits).pipe(
-    Effect.flatMap((files) =>
-      Effect.findFirst(Array.dedupe(files), changedSinceLastBuild),
-    ),
-    Effect.flatMap(
-      Option.match({ onNone: () => Effect.void, onSome: () => rebuild }),
-    ),
+    Effect.map(Array.dedupe),
+    Effect.flatMap(rebuildChanged),
     Effect.forever,
   );
 });

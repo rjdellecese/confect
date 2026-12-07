@@ -1900,6 +1900,43 @@ layer(NodeServices.layer)("file events", (test) => {
   );
 
   test.effect(
+    "rebuilds only the configuration whose last build read the edited file",
+    () =>
+      Effect.gen(function* () {
+        const { watcher, project, events, contexts, first } =
+          yield* controlledWatcher({
+            files: ["notes.spec.ts", "tables/notes.ts"],
+            contents: {
+              "confect/tsconfig.json": "{}",
+              "confect/tables/tsconfig.json": "{}",
+            },
+          });
+        const second = yield* Queue.take(contexts);
+        yield* watcher.refresh;
+        yield* watcher.next;
+        const rebuildCounts = Effect.forEach(
+          [first, second],
+          ({ rebuilds }) => Ref.get(rebuilds),
+          { concurrency: 1 },
+        );
+        const before = yield* rebuildCounts;
+        yield* project.write(
+          "confect/notes.spec.ts",
+          "export const value = 2;",
+        );
+        yield* Queue.offer(events, {
+          _tag: "Update",
+          path: `${project.root}/confect/notes.spec.ts`,
+        });
+        yield* watcher.next;
+        const after = yield* rebuildCounts;
+        expect(
+          Array.map(Array.zip(after, before), ([now, then]) => now - then),
+        ).toEqual([0, 1]);
+      }).pipe(Effect.scoped),
+  );
+
+  test.effect(
     "rebuilds again for an edit that lands after the running build read the file",
     () =>
       Effect.gen(function* () {
