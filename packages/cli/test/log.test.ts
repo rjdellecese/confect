@@ -1,6 +1,9 @@
+import { stripVTControlCharacters } from "node:util";
 import { BundleFailedError } from "@confect/cli/BuildError";
 import { renderBuildError } from "@confect/cli/log";
 import { expect, it } from "@effect/vitest";
+import { pipe } from "effect/Function";
+import * as String from "effect/String";
 
 it("formats partial esbuild diagnostics without altering the original plugin payload", () => {
   const errors = [
@@ -66,5 +69,32 @@ it.each([
     expect(rendered).toContain("malformed esbuild diagnostics");
     expect(rendered).toContain("config.ts");
     expect(rendered).not.toContain("hidden plugin detail");
+  },
+);
+
+it.each([
+  {
+    name: "a located diagnostic",
+    message: {
+      text: "Unexpected end of file",
+      location: { file: "lib/shared.ts", line: 2, column: 22 },
+    },
+    header: "✘ Build errors",
+  },
+  {
+    name: "a diagnostic without a location",
+    message: { text: "Cannot read file", location: null },
+    header: "✘ Build errors while building notes.impl.ts",
+  },
+])(
+  "names the file being built in the header only for $name",
+  ({ message, header }) => {
+    const lines = pipe(
+      BundleFailedError.make({ file: "notes.impl.ts", errors: [message] }),
+      renderBuildError,
+      stripVTControlCharacters,
+      String.split("\n"),
+    );
+    expect(lines[0]).toBe(header);
   },
 );

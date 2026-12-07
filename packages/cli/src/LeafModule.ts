@@ -19,7 +19,7 @@ import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import { fromBundlerError, mapBatchEntryError } from "./BuildError";
+import { fromBundlerError } from "./BuildError";
 import * as Bundler from "./Bundler";
 import {
   MissingImplFileError,
@@ -542,45 +542,39 @@ export const withImplFiles = Effect.fnUntraced(function* <A, E, R>(
     { concurrency: 1 },
   );
 
-  const entries = Array.flatMap(
+  yield* Effect.forEach(
     pairs,
-    ({ implRelativePath, specRelativePath }) =>
-      [
-        [path.resolve(confectDirectory, implRelativePath), implRelativePath],
-        [path.resolve(confectDirectory, specRelativePath), specRelativePath],
-      ] as const,
+    Effect.fnUntraced(function* ({ implRelativePath, specRelativePath }) {
+      if (!(yield* fs.exists(path.join(confectDirectory, specRelativePath)))) {
+        return yield* MissingSpecFileError.make({
+          implPath: implRelativePath,
+          expectedSpecPath: specRelativePath,
+        });
+      }
+      if (!(yield* fs.exists(path.join(confectDirectory, implRelativePath)))) {
+        return yield* MissingImplFileError.make({
+          specPath: specRelativePath,
+          expectedImplPath: implRelativePath,
+        });
+      }
+    }),
+    { concurrency: 1, discard: true },
   );
   return yield* Bundler.withBatch(
-    Array.map(entries, ([entry]) => entry),
-    Effect.gen(function* () {
-      const leaves = yield* Effect.forEach(
+    Array.flatMap(pairs, ({ implRelativePath, specRelativePath }) => [
+      path.resolve(confectDirectory, implRelativePath),
+      path.resolve(confectDirectory, specRelativePath),
+    ]),
+    Effect.flatMap(
+      Effect.forEach(
         pairs,
-        Effect.fnUntraced(function* ({ implRelativePath, specRelativePath }) {
-          if (
-            !(yield* fs.exists(path.join(confectDirectory, specRelativePath)))
-          ) {
-            return yield* MissingSpecFileError.make({
-              implPath: implRelativePath,
-              expectedSpecPath: specRelativePath,
-            });
-          }
-          if (
-            !(yield* fs.exists(path.join(confectDirectory, implRelativePath)))
-          ) {
-            return yield* MissingImplFileError.make({
-              specPath: specRelativePath,
-              expectedImplPath: implRelativePath,
-            });
-          }
-          const leafModule = yield* toLeafModule(specRelativePath);
-          const leaf = yield* loadSpec(leafModule);
-          return leaf;
-        }),
+        ({ specRelativePath }) =>
+          Effect.flatMap(toLeafModule(specRelativePath), loadSpec),
         { concurrency: VALIDATION_CONCURRENCY },
-      );
-      return yield* use(leaves);
-    }),
-  ).pipe(mapBatchEntryError(entries));
+      ),
+      use,
+    ),
+  );
 });
 
 export const validateImplFiles = Effect.fn("LeafModule.validateImplFiles")(
@@ -600,20 +594,17 @@ export const validateAllImpls = Effect.fnUntraced(function* (
     leaves,
     ({ relativePath }) =>
       implPathForSpec(relativePath).pipe(
-        Effect.map(
-          (implPath) =>
-            [path.resolve(confectDirectory, implPath), implPath] as const,
-        ),
+        Effect.map((implPath) => path.resolve(confectDirectory, implPath)),
       ),
     { concurrency: 1 },
   );
   yield* Bundler.withBatch(
-    Array.map(entries, ([entry]) => entry),
+    entries,
     Effect.forEach(leaves, validateImpl, {
       concurrency: VALIDATION_CONCURRENCY,
       discard: true,
     }),
-  ).pipe(mapBatchEntryError(entries));
+  );
 });
 
 /**
@@ -625,13 +616,10 @@ export const loadAll = Effect.gen(function* () {
   const confectDirectory = yield* ConfectDirectory.get;
   const specFiles = yield* discoverLeafSpecFiles;
 
-  const entries = Array.map(
-    specFiles,
-    (relativePath) =>
-      [path.resolve(confectDirectory, relativePath), relativePath] as const,
-  );
   const results = yield* Bundler.withBatch(
-    Array.map(entries, ([entry]) => entry),
+    Array.map(specFiles, (relativePath) =>
+      path.resolve(confectDirectory, relativePath),
+    ),
     Effect.forEach(
       specFiles,
       Effect.fnUntraced(function* (specRelativePath: string) {
@@ -651,7 +639,7 @@ export const loadAll = Effect.gen(function* () {
       }),
       { concurrency: VALIDATION_CONCURRENCY },
     ),
-  ).pipe(mapBatchEntryError(entries));
+  );
 
   yield* validateOrphanImpls(specFiles);
 
