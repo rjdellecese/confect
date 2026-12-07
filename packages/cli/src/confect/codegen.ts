@@ -104,7 +104,6 @@ export const codegen = Command.make("codegen", {}, () =>
     yield* codegenHandler.pipe(
       Effect.asVoid,
       Effect.tap(() => logSuccess("Generated files are up-to-date")),
-      CodegenError.tapAndLog,
     );
   }),
 ).pipe(
