@@ -45,6 +45,7 @@ export default {
     "import/no-namespace": "off",
     "typescript/no-explicit-any": "off",
     "typescript/await-thenable": "error",
+    "confect/effect-module-import-name": "error",
     "confect/no-schema-codec-wrappers": "error",
     "confect/require-query-stream-experimental": "error",
     "jsdoc-style/check-alignment": "error",
