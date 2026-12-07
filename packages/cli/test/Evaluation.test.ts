@@ -1,6 +1,6 @@
 import * as RuntimeMarker from "./RuntimeMarker";
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Array from "effect/Array";
 import { assert, expect, layer } from "@effect/vitest";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Spy on real fork handles to verify IPC cleanup and joined subprocess termination.
@@ -113,7 +113,7 @@ import spec from "./notes.spec";`;
         yield* Deferred.await(closed).pipe(Effect.timeout("10 seconds"));
         expect(Result.isSuccess(result)).toBe(true);
         const text = Array.join(output, "");
-        expect(pipe(text, Str.includes("Removing group 'stale.ts'"))).toBe(
+        expect(pipe(text, String.includes("Removing group 'stale.ts'"))).toBe(
           level === "Debug",
         );
         expectWorkersExited();
@@ -129,11 +129,11 @@ import spec from "./notes.spec";`;
         const snapshot = yield* project.provide(Evaluation.generateSnapshot);
         yield* project.write(
           "confect/notes.spec.ts",
-          pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"')),
+          pipe(Project.spec, String.replace('name: "list"', 'name: "latest"')),
         );
         yield* project.write(
           "confect/notes.impl.ts",
-          pipe(Project.impl, Str.replace('"list"', '"latest"')),
+          pipe(Project.impl, String.replace('"list"', '"latest"')),
         );
         const next = yield* project.provide(
           Evaluation.updateDeclarations(
@@ -323,7 +323,7 @@ if (globalThis.__confectEvaluationCount !== 1) throw new Error("Evaluation leake
           });
           assert(child.stdout);
           child.stdout.on("data", (data: Buffer) => {
-            if (pipe(data.toString(), Str.includes("EVALUATION_BLOCKED"))) {
+            if (pipe(data.toString(), String.includes("EVALUATION_BLOCKED"))) {
               Deferred.doneUnsafe(blocked, Effect.void);
             }
           });

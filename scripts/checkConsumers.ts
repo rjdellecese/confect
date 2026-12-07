@@ -1,5 +1,5 @@
 import * as Array from "effect/Array";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as BunRuntime from "@effect/platform-bun/BunRuntime";
 import * as BunServices from "@effect/platform-bun/BunServices";
@@ -54,10 +54,10 @@ export const cleanEnvironment = (
 ): Record<string, string> => ({
   PATH: Array.join(
     Array.filter(
-      Str.split(delimiter)(executablePath),
+      String.split(delimiter)(executablePath),
       (part) =>
-        !Str.includes("node_modules")(part) &&
-        !Str.startsWith(repository)(part),
+        !String.includes("node_modules")(part) &&
+        !String.startsWith(repository)(part),
     ),
     delimiter,
   ),
@@ -86,7 +86,7 @@ export const packageManagerExecutable = Effect.fn(
       ? false
       : yield* fs
           .realPath(executable)
-          .pipe(Effect.map(Str.startsWith(`${repository}/`)));
+          .pipe(Effect.map(String.startsWith(`${repository}/`)));
   if (executable === null || isWorkspaceExecutable) {
     return yield* ConsumerGateFailure.make({
       phase: "package manager executable",
@@ -225,7 +225,7 @@ const candidatesFor = Effect.fn("Consumer.candidatesFor")(function* (
   for (const source of sources) {
     const tarball = path.join(
       output,
-      `${Str.replace("/", "-")(Str.replace("@", "")(source.name))}-${source.version}.tgz`,
+      `${String.replace("/", "-")(String.replace("@", "")(source.name))}-${source.version}.tgz`,
     );
     if (artifacts === undefined || artifacts === "") {
       yield* command(
@@ -234,7 +234,7 @@ const candidatesFor = Effect.fn("Consumer.candidatesFor")(function* (
         path.join(
           repository,
           "packages",
-          Str.replace("@confect/", "")(source.name),
+          String.replace("@confect/", "")(source.name),
         ),
         undefined,
         "pack",
@@ -306,7 +306,7 @@ const verifyProvenance = Effect.fn("Consumer.verifyProvenance")(function* (
           candidate,
           entry,
           entry?.resolved !== undefined && entry.resolved !== ""
-            ? path.resolve(directory, Str.slice(5)(entry.resolved))
+            ? path.resolve(directory, String.slice(5)(entry.resolved))
             : undefined,
           manager,
         ).length > 0
@@ -343,7 +343,7 @@ const verifyProvenance = Effect.fn("Consumer.verifyProvenance")(function* (
           candidate,
           entry,
           entry?.resolved !== undefined && entry.resolved !== ""
-            ? path.resolve(directory, Str.slice(5)(entry.resolved))
+            ? path.resolve(directory, String.slice(5)(entry.resolved))
             : undefined,
           manager,
         ).length > 0
@@ -376,7 +376,7 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
   const directory = yield* fs
     .makeTempDirectory({ directory: tmpdir(), prefix: "confect-consumer-" })
     .pipe(Effect.flatMap(fs.realPath));
-  if (Str.startsWith(`${repository}/`)(directory)) {
+  if (String.startsWith(`${repository}/`)(directory)) {
     return yield* ConsumerGateFailure.make({
       phase: "isolation",
       details: directory,
@@ -473,8 +473,8 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
     );
     result.tools = {
       packageManagerExecutable: executable,
-      node: Str.trim(nodeVersion),
-      [manager]: Str.trim(managerVersion),
+      node: String.trim(nodeVersion),
+      [manager]: String.trim(managerVersion),
     };
     for (const [file, contents] of Record.toEntries<string, string>(
       consumerFiles(),
@@ -541,7 +541,10 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       Effect.sync(() => {
         result.failure = Schema.is(ConsumerGateFailure)(error)
           ? { _tag: error._tag, phase: error.phase, details: error.details }
-          : { _tag: "ConsumerInfrastructureFailure", message: String(error) };
+          : {
+              _tag: "ConsumerInfrastructureFailure",
+              message: globalThis.String(error),
+            };
       }),
     ),
   );
@@ -580,7 +583,8 @@ if (import.meta.main) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const report = path.resolve(
-      values.report ?? path.join(String(result.directory), "result.json"),
+      values.report ??
+        path.join(globalThis.String(result.directory), "result.json"),
     );
     yield* fs.makeDirectory(path.dirname(report), { recursive: true });
     yield* fs.writeFileString(

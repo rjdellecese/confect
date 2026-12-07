@@ -4,7 +4,7 @@ import type { useQueries } from "convex/react";
 import { ConvexError } from "convex/values";
 import * as Schema from "effect/Schema";
 import * as Array from "effect/Array";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import {
   afterEach,
@@ -80,7 +80,7 @@ const respond = (
 
 const subscribedOpts = () =>
   Array.map(
-    Rec.values(useQueriesMock.mock.lastCall![0]),
+    Record.values(useQueriesMock.mock.lastCall![0]),
     (request) => request.args.paginationOpts,
   );
 
@@ -95,7 +95,7 @@ beforeEach(() => {
   responses.clear();
   useQueriesMock.mockReset();
   useQueriesMock.mockImplementation((queries) =>
-    Rec.map(queries, (request) =>
+    Record.map(queries, (request) =>
       responses.get(
         encodeJson(request.args.paginationOpts).pipe(Result.getOrThrow),
       ),
@@ -167,7 +167,7 @@ describe("useStreamPaginatedQuery", () => {
       ),
     );
 
-    const request = Rec.values(useQueriesMock.mock.lastCall![0])[0];
+    const request = Record.values(useQueriesMock.mock.lastCall![0])[0];
     expect(request.args).toEqual({
       count: "42",
       paginationOpts: { numItems: 2, cursor: null },

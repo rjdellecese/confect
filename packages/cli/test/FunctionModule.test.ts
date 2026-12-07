@@ -1,6 +1,6 @@
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as GenerationSnapshot from "@confect/cli/GenerationSnapshot";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -118,7 +118,7 @@ const runGenerateForNodeGroupEffect = Effect.fnUntraced(function* ({
   const contents = yield* fs.readFileString(modulePath);
 
   const importMatch = Option.getOrNull(
-    pipe(contents, Str.match(/from "([^"]+)"/)),
+    pipe(contents, String.match(/from "([^"]+)"/)),
   );
   assert(importMatch !== null, "expected a registry import in the module");
   const resolved =
@@ -147,11 +147,11 @@ layer(GenerateFunctionsLayer)("generateFunctions", (it) => {
           expect(
             pipe(
               contents,
-              Str.includes("export const experimental_reuseContext = true;"),
+              String.includes("export const experimental_reuseContext = true;"),
             ),
           ).toBe(options.experimental_reuseContext === true);
           expect(
-            pipe(contents, Str.match(/import /g), Option.getOrThrow),
+            pipe(contents, String.match(/import /g), Option.getOrThrow),
           ).toHaveLength(1);
           expect(contents).toContain(
             'from "../confect/_generated/registeredFunctions/notes"',

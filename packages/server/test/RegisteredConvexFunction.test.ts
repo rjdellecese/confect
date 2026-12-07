@@ -1,5 +1,5 @@
 import * as Result from "effect/Result";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as FunctionSpec from "@confect/core/FunctionSpec";
 import * as SchemaToValidator from "@confect/core/SchemaToValidator";
 import * as FunctionRegistryItem from "@confect/server/FunctionRegistryItem";
@@ -113,7 +113,7 @@ describe("make", () => {
       registration.mockClear();
       const prepared = RegisteredConvexFunction.prepare([], item);
       expect(registration).not.toHaveBeenCalled();
-      expect(Str.toLowerCase(prepared._tag)).toBe(
+      expect(String.toLowerCase(prepared._tag)).toBe(
         `${spec.functionVisibility}${spec.runtimeAndFunctionType.functionType}`,
       );
       const registered = RegisteredConvexFunction.register({

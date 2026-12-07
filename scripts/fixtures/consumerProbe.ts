@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { PeerGraph } from "./peerProblems";
 
@@ -21,7 +21,7 @@ export const runConsumerProbe = Effect.fnUntraced(function* (
     { concurrency: "unbounded" },
   );
   assert.strictEqual(exitCode, 0, output);
-  return Str.trim(output);
+  return String.trim(output);
 }, Effect.scoped);
 
 export const peerProblemsInBun = Effect.fnUntraced(function* (

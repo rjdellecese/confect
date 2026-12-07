@@ -1,4 +1,4 @@
-import * as RecordEffect from "effect/Record";
+import * as Record from "effect/Record";
 import { FunctionSpec, GroupSpec } from "@confect/core";
 import { Registry } from "@confect/server";
 import type { RegistryItems } from "@confect/server";
@@ -54,7 +54,7 @@ describe("FunctionImpl.make", () => {
 
         // No project-wide dot-path nesting: functions live at the top level
         // of their group's isolated registry, keyed by their own name.
-        expect(RecordEffect.keys<string, unknown>(registry).sort()).toEqual([
+        expect(Record.keys<string, unknown>(registry).sort()).toEqual([
           "insert",
           "list",
         ]);
@@ -79,10 +79,10 @@ describe("FunctionImpl.make", () => {
           FunctionImpl.make(child, "childFn", handler),
         );
 
-        expect(RecordEffect.keys<string, unknown>(parentRegistry)).toEqual([
+        expect(Record.keys<string, unknown>(parentRegistry)).toEqual([
           "parentFn",
         ]);
-        expect(RecordEffect.keys<string, unknown>(childRegistry)).toEqual([
+        expect(Record.keys<string, unknown>(childRegistry)).toEqual([
           "childFn",
         ]);
       }),

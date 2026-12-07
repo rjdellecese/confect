@@ -1,7 +1,7 @@
 import * as Number from "effect/Number";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Schema from "effect/Schema";
 import * as Array from "effect/Array";
 import { assert, expect, it, layer } from "@effect/vitest";
@@ -1091,7 +1091,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           expect(PlatformError.isPlatformError(refreshed.failure.cause)).toBe(
             true,
           );
-          const message = String(refreshed.failure.cause);
+          const message = globalThis.String(refreshed.failure.cause);
           expect(message).toContain(
             path.join(project.root, "confect/notes.spec.ts"),
           );
@@ -1628,7 +1628,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           yield* Deferred.await(blocked);
           yield* project.write(file, "export const value = 2;");
           yield* Queue.offer(
-            pipe(file, Str.startsWith("confect/")) ? events : configEvents,
+            pipe(file, String.startsWith("confect/")) ? events : configEvents,
             {
               _tag: "Create",
               path: `${project.root}/${file}`,
@@ -1644,7 +1644,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const replacement = yield* Queue.take(contexts);
           expect(prematurelyDisposed).toBe(false);
           expect(queued.work._tag).toBe(
-            pipe(file, Str.startsWith("confect/")) ? "Impls" : "Full",
+            pipe(file, String.startsWith("confect/")) ? "Impls" : "Full",
           );
           const done8 = yield* Deferred.isDone(first.disposed);
           expect(done8).toBe(true);
