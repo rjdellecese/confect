@@ -113,6 +113,17 @@ export type NamedError<ErrorCode_ extends ErrorCode> = InstanceType<
 >;
 
 /**
+ * The codes that the errors in `E` name.
+ *
+ * @internal
+ */
+export type Named<E> = E extends {
+  readonly code: infer ErrorCode_ extends ErrorCode;
+}
+  ? ErrorCode_
+  : never;
+
+/**
  * How each error is built from the fields of the response that carried its
  * code.
  */
