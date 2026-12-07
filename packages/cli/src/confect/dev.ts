@@ -270,7 +270,10 @@ const syncLoop = Effect.fnUntraced(function* (
         yield* logPending("Dependencies may have changed, reloading…");
       }
 
-      const regenerate = (generation: typeof Evaluation.generateSnapshot) =>
+      const regenerate = (
+        generation: typeof Evaluation.generateSnapshot,
+        failed: SyncState.Outcome,
+      ) =>
         Effect.gen(function* () {
           const current = yield* generation.pipe(
             Effect.tap((snapshot) =>
@@ -285,7 +288,7 @@ const syncLoop = Effect.fnUntraced(function* (
             Evaluation.catchAndLog,
           );
           if (Option.isNone(current)) {
-            return SyncState.Outcome.GenerationFailed();
+            return failed;
           }
           const refreshed = yield* watcher.refresh.pipe(Effect.result);
           if (Result.isFailure(refreshed)) {
@@ -302,11 +305,16 @@ const syncLoop = Effect.fnUntraced(function* (
         });
 
       const outcome = yield* SyncState.Operation.$match(operation, {
-        Generate: () => regenerate(Evaluation.generateSnapshot),
+        Generate: () =>
+          regenerate(
+            Evaluation.generateSnapshot,
+            SyncState.Outcome.GenerationFailed(),
+          ),
         Validate: ({ paths, snapshot }) => validate(paths, snapshot),
         Update: ({ snapshot, declarations, paths }) =>
           regenerate(
             Evaluation.updateDeclarations(snapshot, declarations, paths),
+            SyncState.Outcome.UpdateFailed({ snapshot, declarations, paths }),
           ),
       });
       yield* Ref.set(phaseRef, SyncState.transition(outcome));
@@ -339,7 +347,8 @@ const syncLoop = Effect.fnUntraced(function* (
       }
 
       const remaining = yield* watcher.pending;
-      if (!SyncState.isDirty(remaining)) {
+      const { errors } = yield* watcher.diagnostics;
+      if (!SyncState.isDirty(remaining) && errors.length === 0) {
         yield* logSuccess("Generated files are up-to-date");
       }
     }),
