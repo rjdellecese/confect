@@ -217,7 +217,7 @@ test.provider(
 );
 
 test.provider(
-  "reads a key whose create response was lost as unowned, and refuses to adopt it without its secret",
+  "reads a key whose create response was lost as unowned, and rotates it when it is adopted",
   (stack) =>
     Effect.gen(function* () {
       const cloudSandbox = yield* sandbox(stack);
@@ -252,20 +252,20 @@ test.provider(
       assert(recovered !== undefined);
       expect(Unowned.is(recovered)).toBe(true);
       expect(recovered.keyId).toBe(unreceivedKeyIds[0]);
-      const adopted = yield* Cloud.reconcileThrough(provider)({
+      const rotated = yield* Cloud.reconcileThrough(provider)({
         ...lifecycle,
         news: deployKeyProps,
         olds: deployKeyProps,
         output: recovered,
-      }).pipe(Effect.flip);
-      expect(adopted).toMatchObject({
-        _tag: "DeployKeyRecoveryRequired",
-        reason: "adopted without its secret",
-        keyIds: unreceivedKeyIds,
       });
+      expect(unreceivedKeyIds).not.toContain(rotated.keyId);
+      expect(rotated.name).toBe(keyName);
+      expect(Redacted.value(rotated.deployKey)).not.toBe("");
       const keyIdsAfterAdoption = yield* listKeyIds(hostingDeployment.name);
-      expect(keyIdsAfterAdoption).toEqual(unreceivedKeyIds);
+      expect(keyIdsAfterAdoption).toEqual([rotated.keyId]);
       expect(keyMutations(cloudSandbox.network.calls)).toEqual([
+        "createDeployKey",
+        "deleteDeployKey",
         "createDeployKey",
       ]);
       yield* stack.destroy();
