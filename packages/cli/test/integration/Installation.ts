@@ -8,13 +8,15 @@ import type { TestProject } from "vitest/node";
 
 declare module "vitest" {
   export interface ProvidedContext {
-    readonly installedPackages: string;
+    readonly installedModules: string;
   }
 }
 
 /**
- * Installs the built `@confect/core` and `@confect/server` once per run for
- * `Project.link`, and removes them after the last suite.
+ * Installs the built `@confect/core` and `@confect/server`, with `effect` and
+ * `convex`, into a temporary `node_modules` once per run for `Project.link`,
+ * and removes it after the last suite. Projects live outside the repository, so
+ * this is everything their imports resolve against.
  */
 export const setup = (project: TestProject) => {
   const scope = Scope.makeUnsafe();
@@ -22,11 +24,11 @@ export const setup = (project: TestProject) => {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const installation = yield* fs.makeTempDirectoryScoped({
-      directory: import.meta.dirname,
-      prefix: "installation-",
-    });
-    const installed = path.join(installation, "node_modules", "@confect");
+    const installation = yield* fs
+      .makeTempDirectoryScoped({ prefix: "confect-installation-" })
+      .pipe(Effect.flatMap(fs.realPath));
+    const modules = path.join(installation, "node_modules");
+    const installed = path.join(modules, "@confect");
     yield* Effect.forEach(
       ["core", "server"],
       (name) =>
@@ -46,7 +48,16 @@ export const setup = (project: TestProject) => {
         }),
       { concurrency: "unbounded" },
     );
-    project.provide("installedPackages", installed);
+    yield* Effect.forEach(
+      ["effect", "convex"],
+      (name) =>
+        fs.symlink(
+          path.resolve(import.meta.dirname, "../../node_modules", name),
+          path.join(modules, name),
+        ),
+      { concurrency: "unbounded", discard: true },
+    );
+    project.provide("installedModules", modules);
   }).pipe(
     Scope.provide(scope),
     Effect.onError(() => close),
