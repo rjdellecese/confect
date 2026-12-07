@@ -167,7 +167,7 @@ export interface Builder<
     Dependency.FromRequirements<
       Requirements,
       | AvailableServices<DatabaseSchema_, Group, Name_>
-      | RootDependencies.Services<
+      | RootDependencies.FunctionTypeServices<
           RootDependencies_,
           FunctionSpec.WithName<
             GroupSpec.Functions<Group>,

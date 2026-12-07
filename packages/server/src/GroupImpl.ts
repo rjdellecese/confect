@@ -274,7 +274,7 @@ export interface Builder<
       never,
       Dependency.FromServices<
         | RootServices
-        | RootDependencies.ServicesOfEvery<
+        | RootDependencies.CommonServices<
             ByFunctionType,
             GroupSpec.Functions<Group>["runtimeAndFunctionType"]
           >

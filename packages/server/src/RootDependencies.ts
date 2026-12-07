@@ -43,7 +43,7 @@ export type Key<
  *
  * @internal
  */
-export type Services<
+export type FunctionTypeServices<
   RootDependencies_ extends ByFunctionType,
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
 > = RootDependencies_ extends {
@@ -53,11 +53,15 @@ export type Services<
   ? Layer.Success<Dependencies>
   : never;
 
-type ServicesOfEach<
+/**
+ * The services any of the given runtimes and function types gets from its own
+ * root dependencies.
+ */
+type AnyServices<
   RootDependencies_ extends ByFunctionType,
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
 > = RuntimeAndFunctionType_ extends unknown
-  ? Services<RootDependencies_, RuntimeAndFunctionType_>
+  ? FunctionTypeServices<RootDependencies_, RuntimeAndFunctionType_>
   : never;
 
 /**
@@ -67,16 +71,16 @@ type ServicesOfEach<
  *
  * @internal
  */
-export type ServicesOfEvery<
+export type CommonServices<
   RootDependencies_ extends ByFunctionType,
   RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
-  ServicesOfAny = ServicesOfEach<RootDependencies_, RuntimeAndFunctionType_>,
+  AnyServices_ = AnyServices<RootDependencies_, RuntimeAndFunctionType_>,
 > = Exclude<
-  ServicesOfAny,
+  AnyServices_,
   RuntimeAndFunctionType_ extends unknown
     ? Exclude<
-        ServicesOfAny,
-        Services<RootDependencies_, RuntimeAndFunctionType_>
+        AnyServices_,
+        FunctionTypeServices<RootDependencies_, RuntimeAndFunctionType_>
       >
     : never
 >;

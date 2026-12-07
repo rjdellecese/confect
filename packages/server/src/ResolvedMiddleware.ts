@@ -76,11 +76,11 @@ export const resolve = (
         );
       }
 
-      const middlewareImpl =
-        registered.impls[functionRegistryItem.functionType];
+      const { functionType } = functionRegistryItem.runtimeAndFunctionType;
+      const middlewareImpl = registered.impls[functionType];
       if (middlewareImpl === undefined) {
         throw new Error(
-          `Middleware "${middlewareSpec.key}" has no implementation for function type "${functionRegistryItem.functionType}", the type of function "${functionRegistryItem.name}". Declare the function type in the middleware's \`functionTypes\` and cover it in \`MiddlewareImpl.makeByFunctionType\`.`,
+          `Middleware "${middlewareSpec.key}" has no implementation for function type "${functionType}", the type of function "${functionRegistryItem.name}". Declare the function type in the middleware's \`functionTypes\` and cover it in \`MiddlewareImpl.makeByFunctionType\`.`,
         );
       }
 
