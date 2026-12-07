@@ -144,3 +144,34 @@ Confect builds this layer at the start of each invocation, before the group's de
 A group that registers its own layer for one of these services with `Dependency.layer` gets its own instead, as it would when providing a layer over another with `Layer.provide`.
 
 Every function's bundle includes this file and whatever it imports, so keep it to what the whole application uses. If the application has both Node actions and functions in the Convex runtime, the file must load in both.
+
+### Dependencies for one kind of function
+
+Some services only make sense for one kind of function. A client built on a Node.js library can't load in the Convex runtime, where queries and mutations run, and a service that calls an external API is no use to a query. Give those services to one kind of function by default-exporting a layer from a sibling of `confect/dependencies.ts`:
+
+| File                                 | Functions that get its services      |
+| ------------------------------------ | ------------------------------------ |
+| `confect/dependencies.ts`            | Every function                       |
+| `confect/dependencies.query.ts`      | Queries                              |
+| `confect/dependencies.mutation.ts`   | Mutations                            |
+| `confect/dependencies.action.ts`     | Actions in the Convex runtime        |
+| `confect/dependencies.nodeAction.ts` | [Node actions](/server/node-actions) |
+
+Each file is optional and follows the same rules as `confect/dependencies.ts`.
+
+```ts confect/dependencies.nodeAction.ts
+import * as Layer from "effect/Layer";
+
+import { MailerLive } from "./Mailer";
+import { TranslatorLive } from "./Translator";
+
+export default MailerLive.pipe(Layer.provide(TranslatorLive));
+```
+
+A function gets the services of `confect/dependencies.ts` and of the file for its own kind. Confect builds the shared layer first, then the one for the function's kind, then the group's dependency layers. A handler that uses a service from another kind's file is a type error, reported where the group is finalized.
+
+A layer in one of these files that needs a service from `confect/dependencies.ts` provides it itself, as `MailerLive` does with `TranslatorLive` above. Within one invocation, Confect builds a layer that appears in both files once.
+
+Only handlers can use these services. Middleware implementations and a group's own dependency layers can use the services of `confect/dependencies.ts`, but not those for one kind of function.
+
+A function's bundle includes only the files that apply to it, so `confect/dependencies.nodeAction.ts` can import Node.js built-ins and the libraries that depend on them.

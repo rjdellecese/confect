@@ -128,6 +128,8 @@ Expects a default `CronJobs` export defining your [cron jobs](/server/cron-jobs)
 
 Expects a default export of a layer whose services are provided to every function group. See [Application-wide dependencies](/server/dependencies#application-wide-dependencies).
 
+Its optional siblings `dependencies.query.ts`, `dependencies.mutation.ts`, `dependencies.action.ts`, and `dependencies.nodeAction.ts` each expect the same for one kind of function. See [Dependencies for one kind of function](/server/dependencies#dependencies-for-one-kind-of-function).
+
 ### `http.ts`
 
 <Badge color="yellow">Optional</Badge>
