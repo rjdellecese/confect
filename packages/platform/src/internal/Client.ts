@@ -300,41 +300,33 @@ const transientRetryOptions = (options: RetryOptions | undefined) => ({
   while: (rejection: Rejection) => isTransient(rejection.failure),
 });
 
-type SignatureFailure<Member> = Member extends (
-  ...args: never
-) => infer Returned
-  ? SignatureFailure<Returned>
+/**
+ * The errors that a client's member declares in its signature, whether the
+ * member is an Effect, a stream, or a function returning either.
+ */
+type DeclaredError<Member> = Member extends (...args: never) => infer Returned
+  ? DeclaredError<Returned>
   : Member extends Effect.Effect<unknown, infer E, unknown>
     ? E
     : Member extends Stream.Stream<unknown, infer E, unknown>
       ? E
       : never;
 
-// A cursor stream sends the requests of the operation that lists one page, so
-// it is classified by that operation's entry.
-type ClassifiedAs<Operation> = Operation extends `stream${infer Listed}`
+/**
+ * The operation whose requests the member named `Member` sends, which is the
+ * one `operationCodes` has an entry for: a cursor stream sends the requests of
+ * the operation that lists one page, and every other member sends its own.
+ */
+type RequestOperation<Member> = Member extends `stream${infer Listed}`
   ? `list${Listed}`
-  : Operation;
+  : Member;
 
 /**
- * `null` when every operation of `Service` names in its signature exactly the
- * codes in `clientCodes` and in its entry of `operationCodes`, where a
- * `stream*` operation has the entry of its `list*` operation; otherwise the
- * names of the operations that don't, which `null` does not satisfy.
- *
- * @internal
+ * The members of `Service` whose signature declares other error codes than
+ * `ClientCode` and the entry of `OperationCodes` for the member's operation:
+ * `never` when every signature agrees with `OperationCodes`.
  */
-export type SignaturesNameOperationCodes<
-  Service,
-  ClientCode extends ErrorCode.ErrorCode,
-  OperationCodes extends Readonly<
-    Record<string, ReadonlyArray<ErrorCode.ErrorCode>>
-  >,
-> = [MisnamedOperations<Service, ClientCode, OperationCodes>] extends [never]
-  ? null
-  : MisnamedOperations<Service, ClientCode, OperationCodes>;
-
-type MisnamedOperations<
+type MismatchedMembers<
   Service,
   ClientCode extends ErrorCode.ErrorCode,
   OperationCodes extends Readonly<
@@ -342,20 +334,37 @@ type MisnamedOperations<
   >,
 > = {
   [
-    Operation in keyof Service
-  ]: ClassifiedAs<Operation> extends infer Classified extends
+    Member in keyof Service
+  ]: RequestOperation<Member> extends infer Operation extends
     keyof OperationCodes
-    ? [ErrorCode.Named<SignatureFailure<Service[Operation]>>] extends [
-        ClientCode | OperationCodes[Classified][number],
+    ? [ErrorCode.Named<DeclaredError<Service[Member]>>] extends [
+        ClientCode | OperationCodes[Operation][number],
       ]
-      ? [ClientCode | OperationCodes[Classified][number]] extends [
-          ErrorCode.Named<SignatureFailure<Service[Operation]>>,
+      ? [ClientCode | OperationCodes[Operation][number]] extends [
+          ErrorCode.Named<DeclaredError<Service[Member]>>,
         ]
         ? never
-        : Operation
-      : Operation
-    : Operation;
+        : Member
+      : Member
+    : Member;
 }[keyof Service];
+
+/**
+ * `true` when the signature of every member of `Service` declares exactly the
+ * error codes in `ClientCode` and in `OperationCodes`; otherwise the names of
+ * the members that don't, which `true` does not satisfy.
+ *
+ * @internal
+ */
+export type DeclaresOperationCodes<
+  Service,
+  ClientCode extends ErrorCode.ErrorCode,
+  OperationCodes extends Readonly<
+    Record<string, ReadonlyArray<ErrorCode.ErrorCode>>
+  >,
+> = [MismatchedMembers<Service, ClientCode, OperationCodes>] extends [never]
+  ? true
+  : MismatchedMembers<Service, ClientCode, OperationCodes>;
 
 /**
  * Creates the request function of a client whose operations are classified in
