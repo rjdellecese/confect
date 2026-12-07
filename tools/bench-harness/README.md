@@ -46,6 +46,11 @@ benchmark returns, so benchmarks with deferred members, such as mapped types,
 count higher. Runtime benchmarks now run in a compiled loop after a warmup, so
 their medians do not compare with earlier recordings.
 
+Runtime medians come from CI, not a local machine. Shared runners vary by about
+2x between runs, so each `.median` baseline is the slowest median measured
+across several CI runs of the server suite. A run fails only when it is more
+than 20% slower than that.
+
 When intentionally changing the compiler or counting algorithm, re-record with
 `ATTEST_CONFIG='{"updateSnapshots":true,"shouldFormat":false}'` before each
 command above. Keep only the `.types` baseline changes: the server suite also
