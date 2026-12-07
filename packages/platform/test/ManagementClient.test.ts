@@ -23,6 +23,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -30,6 +31,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vitest";
 import * as ClockStub from "./ClockStub";
+import * as ConvexCodes from "./ConvexCodes";
 import * as FetchStub from "./FetchStub";
 
 type Fetch = FetchStub.Fetch;
@@ -72,7 +74,9 @@ it.effect("sends a typed team audit query with management credentials", () =>
     expectTypeOf(audit).toEqualTypeOf<
       Effect.Effect<
         ManagementApi.ListAuditLogEventsResponse,
-        PlatformError.RequestFailure
+        | PlatformError.ManagementRequestFailure
+        | PlatformError.TeamNotFound
+        | PlatformError.AuditLogsDisabled
       >
     >();
     const result = yield* audit;
@@ -312,7 +316,11 @@ it.effect(
       expectTypeOf(stream).toEqualTypeOf<
         Stream.Stream<
           ManagementApi.ProjectResponse,
-          PlatformError.RequestFailure | PlatformError.InvalidPagination
+          | PlatformError.ManagementRequestFailure
+          | PlatformError.InvalidPagination
+          | PlatformError.TeamNotFound
+          | PlatformError.InvalidCursor
+          | PlatformError.InvalidPaginationLimit
         >
       >();
       expect(fetch).not.toHaveBeenCalled();
@@ -481,7 +489,7 @@ it.effect(
       const tokenBody: unknown = yield* Effect.promise(() =>
         createTeamToken.json(),
       );
-      expect(tokenBody).toBeNull();
+      expect(tokenBody).toEqual({});
       for (const secret of [
         jwt.token,
         key.deployKey,
@@ -1090,6 +1098,300 @@ const operationCases: ReadonlyArray<{
   ...operation,
 }));
 
+/**
+ * The tag `operation` gives a response with `status` whose code it does not
+ * name: the error Convex documents for the operation, or the status's own.
+ */
+const documentedTag = (operation: string, status: number) =>
+  operation === "createTeam" && status === 400
+    ? "InvalidTeamConfiguration"
+    : operation === "createTeam" && status === 403
+      ? "TeamCreationForbidden"
+      : operation === "createTeamAccessToken" && status === 403
+        ? "TeamAccessTokenForbidden"
+        : ConvexCodes.statusTag(status);
+
+type OperationName = keyof typeof attemptsByOperation;
+
+const runs: Readonly<
+  Record<
+    OperationName,
+    {
+      readonly run: (
+        client: ManagementClient.Service,
+      ) => Effect.Effect<unknown, PlatformError.PlatformError>;
+    }
+  >
+> = attemptsByOperation;
+
+const clientCodes: ReadonlyArray<ConvexCodes.Code> = [
+  "AccessTokenInvalid",
+  "MissingAccessToken",
+  "UnexpectedAuthHeaderFormat",
+  "NotAllowed",
+  "OperationNotPermitted",
+];
+
+const codesByOperation: Readonly<
+  Record<OperationName, ReadonlyArray<ConvexCodes.Code>>
+> = {
+  createProject: [
+    "TeamNotFound",
+    "InvalidSlug",
+    "InvalidProjectTag",
+    "TooManyProjectTags",
+    "InvalidDeploymentClass",
+  ],
+  getProject: ["ProjectNotFound"],
+  updateProject: [
+    "ProjectNotFound",
+    "InvalidProjectName",
+    "InvalidSlug",
+    "SlugAlreadyTaken",
+    "InvalidProjectTag",
+    "TooManyProjectTags",
+  ],
+  listProjects: ["TeamNotFound", "InvalidCursor", "InvalidPaginationLimit"],
+  listProjectTags: ["TeamNotFound", "InvalidCursor", "InvalidPaginationLimit"],
+  listDeployments: ["ProjectNotFound"],
+  getProjectDeployment: ["ProjectNotFound", "DeploymentNotFound"],
+  getProjectDeploymentBySlug: [
+    "TeamNotFound",
+    "ProjectNotFound",
+    "DeploymentNotFound",
+  ],
+  deleteProject: ["ProjectNotFound"],
+  listDeletedProjects: [
+    "TeamNotFound",
+    "InvalidCursor",
+    "InvalidPaginationLimit",
+  ],
+  recoverProject: ["ProjectNotFound"],
+  getProjectBySlug: ["TeamNotFound", "ProjectNotFound"],
+  createDeployment: [
+    "ProjectNotFound",
+    "DeploymentAlreadyExists",
+    "DeploymentReferenceAlreadyExists",
+    "InvalidDeploymentReference",
+    "InvalidDeploymentClass",
+    "InvalidExpiresAt",
+  ],
+  deleteDeployment: ["DeploymentNotFound", "InvalidDeploymentName"],
+  getDeployment: ["DeploymentNotFound", "InvalidDeploymentName"],
+  updateDeployment: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "DeploymentReferenceAlreadyExists",
+    "InvalidDeploymentReference",
+    "InvalidDeploymentClass",
+    "InvalidExpiresAt",
+    "InvalidIsDefault",
+    "IsDefaultRequired",
+  ],
+  transferDeployment: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "ProjectNotFound",
+  ],
+  listDeploymentClasses: ["TeamNotFound", "ServiceAccountCannotManageTeam"],
+  listDeploymentRegions: ["TeamNotFound"],
+  listTeamDeployments: ["TeamNotFound", "InvalidCursor"],
+  listLocalTeamDeployments: ["TeamNotFound"],
+  mintAiGatewayJwt: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "NotALocalDeployment",
+  ],
+  createDeployKey: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "InvalidAllowedOperations",
+  ],
+  listDeployKeys: ["DeploymentNotFound", "InvalidDeploymentName"],
+  deleteDeployKey: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "DeployKeyNotFound",
+  ],
+  createPreviewDeployKey: ["ProjectNotFound", "InvalidExpiresAt"],
+  listPreviewDeployKeys: ["ProjectNotFound"],
+  deletePreviewDeployKey: ["ProjectNotFound", "PreviewDeployKeyNotFound"],
+  listPersonalAccessTokens: [],
+  createPersonalAccessToken: [],
+  deletePersonalAccessToken: [],
+  listTeamAccessTokens: ["TeamNotFound", "InvalidCursor"],
+  deleteTeamAccessToken: [],
+  getTokenDetails: ["NotOAuthTeamToken"],
+  createCustomDomain: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "VanityDomainsDisabled",
+  ],
+  deleteCustomDomain: ["DeploymentNotFound", "InvalidDeploymentName"],
+  listCustomDomains: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "VanityDomainsDisabled",
+  ],
+  listTeamMembers: ["TeamNotFound"],
+  createTeam: [],
+  createTeamAccessToken: ["TeamNotFound"],
+  listAuditLogEvents: ["TeamNotFound", "AuditLogsDisabled"],
+  inviteTeamMember: [],
+  listPendingTeamInvites: ["TeamNotFound"],
+  cancelTeamMemberInvite: [],
+  listDefaultEnvironmentVariables: ["ProjectNotFound"],
+  updateDefaultEnvironmentVariables: [
+    "ProjectNotFound",
+    "EnvironmentVariableNameInvalid",
+    "EnvironmentVariableValueTooLarge",
+  ],
+  createCustomRole: ["TeamNotFound", "CustomRolesNotEnabled"],
+  listCustomRoles: ["TeamNotFound", "CustomRolesNotEnabled"],
+  updateCustomRole: ["TeamNotFound", "CustomRolesNotEnabled"],
+  deleteCustomRole: ["TeamNotFound", "CustomRolesNotEnabled"],
+  updateTeamMemberRole: [],
+};
+
+const namedCases = Array.filter(
+  Array.flatMap(Record.toEntries(codesByOperation), ([operation, codes]) =>
+    Array.map([...clientCodes, ...codes], (code) => ({ operation, code })),
+  ),
+  ({ operation, code }) =>
+    documentedTag(operation, ConvexCodes.named[code].status) ===
+    ConvexCodes.statusTag(ConvexCodes.named[code].status),
+);
+
+it.effect.each(namedCases)(
+  "fails $operation with the error that names Convex's $code code",
+  ({ operation, code }) =>
+    Effect.gen(function* () {
+      const { is, status, tag } = ConvexCodes.named[code];
+      const client = yield* connect(
+        () =>
+          Promise.resolve(
+            Response.json({ code, message: "Example explanation" }, { status }),
+          ),
+        withoutRetries,
+      );
+      const error = yield* runs[operation]
+        .run(client)
+        .pipe(Effect.asVoid, Effect.flip);
+      expect(is(error)).toBe(true);
+      expect(error).toMatchObject({ _tag: tag, operation, status, code });
+      expect(error.message).toBe("Example explanation");
+    }),
+);
+
+const operationNames = Record.keys(codesByOperation);
+
+it.effect.each(operationNames)(
+  "leaves on %s's status error every code the operation does not list",
+  (operation) =>
+    Effect.gen(function* () {
+      const listed: ReadonlyArray<ConvexCodes.Code> = [
+        ...clientCodes,
+        ...codesByOperation[operation],
+      ];
+      let answer = { code: "ExampleCode", status: 400 };
+      const client = yield* connect(
+        () =>
+          Promise.resolve(
+            Response.json(
+              { code: answer.code, message: "Example explanation" },
+              { status: answer.status },
+            ),
+          ),
+        withoutRetries,
+      );
+      const unlisted = [
+        answer,
+        ...Array.filterMap(ConvexCodes.codes, (code) =>
+          Array.contains(listed, code)
+            ? Result.failVoid
+            : Result.succeed({ code, status: ConvexCodes.named[code].status }),
+        ),
+      ];
+      for (const next of unlisted) {
+        answer = next;
+        const error = yield* runs[operation]
+          .run(client)
+          .pipe(Effect.asVoid, Effect.flip);
+        expect(error).toMatchObject({
+          _tag: documentedTag(operation, next.status),
+          operation,
+          status: next.status,
+          code: next.code,
+        });
+      }
+    }),
+);
+
+it.effect(
+  "keeps the errors Convex documents for creating a team or a team token, whatever the code",
+  () =>
+    Effect.gen(function* () {
+      let answer = { code: "NotAllowed", status: 403 };
+      const client = yield* connect(
+        () =>
+          Promise.resolve(
+            Response.json(
+              { code: answer.code, message: "Example explanation" },
+              { status: answer.status },
+            ),
+          ),
+        withoutRetries,
+      );
+      const createTeam = client.createTeam({
+        name: "team",
+        defaultRegion: "aws-us-east-1",
+      });
+      const createToken = client.createTeamAccessToken(project.teamId);
+      for (const code of ["NotAllowed", "OperationNotPermitted"]) {
+        answer = { code, status: 403 };
+        const team = yield* Effect.flip(createTeam);
+        expect(team).toBeInstanceOf(PlatformError.TeamCreationForbidden);
+        expect(team).toMatchObject({ code });
+        const teamToken = yield* Effect.flip(createToken);
+        expect(teamToken).toBeInstanceOf(
+          PlatformError.TeamAccessTokenForbidden,
+        );
+        expect(teamToken).toMatchObject({ code });
+      }
+      answer = { code: "UnexpectedAuthHeaderFormat", status: 400 };
+      const malformed = yield* Effect.flip(createTeam);
+      expect(malformed).toBeInstanceOf(PlatformError.InvalidTeamConfiguration);
+      expect(malformed).toMatchObject({ code: "UnexpectedAuthHeaderFormat" });
+      const tokenMalformed = yield* Effect.flip(createToken);
+      expect(tokenMalformed).toBeInstanceOf(
+        PlatformError.UnexpectedAuthHeaderFormat,
+      );
+      answer = { code: "TeamNotFound", status: 404 };
+      const missingTeam = yield* Effect.flip(createToken);
+      expect(missingTeam).toBeInstanceOf(PlatformError.TeamNotFound);
+    }),
+);
+
+it.effect("names a stream's codes on the page that returns them", () =>
+  Effect.gen(function* () {
+    const client = yield* connect(
+      () =>
+        Promise.resolve(
+          Response.json(
+            { code: "InvalidCursor", message: "Invalid pagination cursor" },
+            { status: 400 },
+          ),
+        ),
+      withoutRetries,
+    );
+    const error = yield* client
+      .streamProjects(project.teamId, { cursor: "garbage" })
+      .pipe(Stream.runDrain, Effect.flip);
+    expect(error).toBeInstanceOf(PlatformError.InvalidCursor);
+    expect(error).toMatchObject({ operation: "listProjects", status: 400 });
+  }),
+);
+
 it.effect.each(operationCases)(
   "sends $name $attempts time(s) while Convex answers 500",
   ({ attempts, run }) =>
@@ -1284,63 +1586,6 @@ it.effect("keeps Convex's code and message on documented creation errors", () =>
   }),
 );
 
-it.effect(
-  "names the not-found codes Convex's CLI relies on, only on the lookups that return them",
-  () =>
-    Effect.gen(function* () {
-      let code = "TeamNotFound";
-      const client = yield* connect(() =>
-        Promise.resolve(
-          Response.json(
-            { code, message: "Example explanation" },
-            { status: 404 },
-          ),
-        ),
-      );
-      const teamSlug = TeamSlug.TeamSlug.make("team");
-      const projectSlug = ProjectSlug.ProjectSlug.make("project");
-      const team = yield* client
-        .getProjectBySlug(teamSlug, projectSlug)
-        .pipe(Effect.flip);
-      expect(team).toBeInstanceOf(PlatformError.TeamNotFound);
-      expect(team).toMatchObject({
-        operation: "getProjectBySlug",
-        status: 404,
-        code: "TeamNotFound",
-      });
-      expect(team.message).toBe("Example explanation");
-      code = "ProjectNotFound";
-      const missingProject = yield* client
-        .getProjectBySlug(teamSlug, projectSlug)
-        .pipe(Effect.flip);
-      expect(missingProject).toBeInstanceOf(PlatformError.ProjectNotFound);
-      const byId = yield* client
-        .getProject(ProjectId.ProjectId.make(1))
-        .pipe(Effect.flip);
-      expect(byId).toBeInstanceOf(PlatformError.NotFound);
-      expect(byId).toMatchObject({ code: "ProjectNotFound" });
-      code = "DeploymentNotFound";
-      const reference = DeploymentReference.DeploymentReference.make("staging");
-      const deployment = yield* client
-        .getProjectDeployment(ProjectId.ProjectId.make(1), { reference })
-        .pipe(Effect.flip);
-      expect(deployment).toBeInstanceOf(PlatformError.DeploymentNotFound);
-      const bySlug = yield* client
-        .getProjectDeploymentBySlug(teamSlug, projectSlug, { defaultDev: true })
-        .pipe(Effect.flip);
-      expect(bySlug).toBeInstanceOf(PlatformError.DeploymentNotFound);
-      const byName = yield* client
-        .getDeployment(DeploymentName.DeploymentName.make("happy-otter-123"))
-        .pipe(Effect.flip);
-      expect(byName).toBeInstanceOf(PlatformError.NotFound);
-      code = "ExampleCode";
-      const other = yield* client
-        .getProjectBySlug(teamSlug, projectSlug)
-        .pipe(Effect.flip);
-      expect(other).toBeInstanceOf(PlatformError.NotFound);
-    }),
-);
-
 it.effect.each([400, 403, 500])(
   "classifies documented creation errors only on their own operations (%i)",
   (status) =>
@@ -1491,7 +1736,9 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
     readonly tokenType: string;
   }>();
   expectTypeOf<Effect.Error<typeof tokenRequest>>().toEqualTypeOf<
-    PlatformError.RequestFailure | PlatformError.TeamAccessTokenForbidden
+    | PlatformError.ManagementRequestFailure
+    | PlatformError.TeamNotFound
+    | PlatformError.TeamAccessTokenForbidden
   >();
   expectTypeOf(client.createTeamAccessToken(teamId, null)).toEqualTypeOf<
     typeof tokenRequest
@@ -1499,7 +1746,7 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   expectTypeOf<
     Effect.Error<ReturnType<typeof client.createTeam>>
   >().toEqualTypeOf<
-    | PlatformError.RequestFailure
+    | PlatformError.ManagementRequestFailure
     | PlatformError.InvalidTeamConfiguration
     | PlatformError.TeamCreationForbidden
   >();
@@ -1516,18 +1763,23 @@ const checkManagementRequestTypes = (client: ManagementClient.Service) => {
   expectTypeOf<
     Effect.Error<ReturnType<typeof client.getProjectBySlug>>
   >().toEqualTypeOf<
-    | PlatformError.RequestFailure
+    | PlatformError.ManagementRequestFailure
     | PlatformError.TeamNotFound
     | PlatformError.ProjectNotFound
   >();
   expectTypeOf<
     Effect.Error<ReturnType<typeof client.getProjectDeploymentBySlug>>
   >().toEqualTypeOf<
-    PlatformError.RequestFailure | PlatformError.DeploymentNotFound
+    | PlatformError.ManagementRequestFailure
+    | PlatformError.TeamNotFound
+    | PlatformError.ProjectNotFound
+    | PlatformError.DeploymentNotFound
   >();
   expectTypeOf<
     Effect.Error<ReturnType<typeof client.getProject>>
-  >().toEqualTypeOf<PlatformError.RequestFailure>();
+  >().toEqualTypeOf<
+    PlatformError.ManagementRequestFailure | PlatformError.ProjectNotFound
+  >();
   // @ts-expect-error A query string can't carry null, so an unused filter is omitted.
   void client.listDeployments(projectId, { deploymentType: null });
   // @ts-expect-error A deployment is addressed by its name, not its numeric ID.
