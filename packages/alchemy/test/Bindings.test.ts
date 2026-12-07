@@ -166,6 +166,17 @@ describe("runtime", () => {
     expect(Layer.isLayer(Bindings.runtime<typeof Both>()(other))).toBe(true);
   });
 
+  it("rejects every call that does not name a stack's functions", () => {
+    // @ts-expect-error The type of the stack's functions is required.
+    const unnamed = Bindings.runtime()(outbox);
+    const unspecific = Bindings.runtime<Bindings.Declared<string>>()(
+      // @ts-expect-error A type that declares any name at all checks nothing.
+      outbox,
+    );
+    expect(Layer.isLayer(unnamed)).toBe(true);
+    expect(Layer.isLayer(unspecific)).toBe(true);
+  });
+
   it.effect(
     "fails the invocation with a defect naming bindings the deployment's stack did not declare",
     () =>

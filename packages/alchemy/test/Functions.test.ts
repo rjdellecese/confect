@@ -1,12 +1,17 @@
 import { Bindings } from "@confect/alchemy";
 import * as Functions from "@confect/alchemy/Functions";
-import { describe, expect, expectTypeOf, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, expectTypeOf, it, layer } from "@effect/vitest";
 import type { Provider } from "alchemy/Provider";
 import type { Random } from "alchemy/Random";
 import type { RuntimeContext } from "alchemy/RuntimeContext";
 import type { Self } from "alchemy/Self";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 import * as Layer from "effect/Layer";
 
 class Signer extends Context.Service<Signer, { readonly key: string }>()(
@@ -35,7 +40,7 @@ describe("make", () => {
     const AppFunctions = Functions.make(signer, cache);
     expect(AppFunctions.bindingNames).toEqual(["Signer", "Cache"]);
     expectTypeOf(AppFunctions).toEqualTypeOf<
-      Functions.Functions<"Signer" | "Cache">
+      Functions.Functions<"Signer" | "Cache", Provider<Random>>
     >();
   });
 
@@ -48,4 +53,63 @@ describe("make", () => {
     const rejected = Functions.make(failing);
     expect(rejected.bindingNames).toEqual(["Failing"]);
   });
+});
+
+layer(NodeServices.layer)("the functions resource", (test) => {
+  const AppFunctions = Functions.make(cache);
+  const deployment = { deploymentName: "app", url: "https://app.example" };
+
+  const defect = (rootDir: string) =>
+    Effect.map(
+      Effect.exit(
+        // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- The type check dies before Alchemy's resource is reached, so only the platform services the suite provides are used.
+        AppFunctions("Functions", { deployment, rootDir }) as Effect.Effect<
+          void,
+          never,
+          FileSystem.FileSystem | Path.Path
+        >,
+      ),
+      (exit) => (Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined),
+    );
+
+  test.effect(
+    "fails before deploying when the functions do not pass the type check",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const projectDir = yield* fs.makeTempDirectoryScoped();
+        const rootDir = path.join(projectDir, "app");
+        const cli = path.join(projectDir, "node_modules/.bin/convex");
+        yield* fs.makeDirectory(rootDir);
+        yield* fs.makeDirectory(path.dirname(cli), { recursive: true });
+        yield* fs.writeFileString(
+          cli,
+          '#!/bin/sh\necho "checked: $1 in $(basename "$PWD")"\necho "error TS2345" >&2\nexit 1\n',
+        );
+        yield* fs.chmod(cli, 0o755);
+
+        const error = yield* defect(rootDir);
+        expect(Functions.TypeCheckFailedError.is(error)).toBe(true);
+        expect(error).toMatchObject({
+          rootDir,
+          output: expect.stringContaining("checked: typecheck in app"),
+          message: expect.stringContaining("error TS2345"),
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  test.effect(
+    "fails before deploying when the functions cannot be checked",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const rootDir = yield* fs.makeTempDirectoryScoped();
+        const error = yield* defect(rootDir);
+        expect(error).toMatchObject({
+          _tag: "TypeCheckFailedError",
+          output: expect.stringContaining("No convex CLI was found"),
+        });
+      }).pipe(Effect.scoped),
+  );
 });

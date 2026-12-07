@@ -39,4 +39,6 @@ export default Bindings.runtime<typeof AppFunctions>()(cache);
 
 `Bindings.runtime` rejects bindings that `Functions.make` was not given, so a binding you forgot to declare is a type error where it is used.
 
+The stack runs `convex typecheck` before it deploys and stops if the functions do not pass, so that error cannot reach a deployment. This needs `typescript` installed in the project.
+
 See the [Alchemy guide](https://confect.dev/server/alchemy) for a complete example.

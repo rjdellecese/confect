@@ -84,6 +84,16 @@ export interface Declared<out Names extends string> {
 }
 
 /**
+ * The argument {@link runtime} asks for when it is called without the type of
+ * the stack's functions. No value has this type, so the call is rejected.
+ *
+ * @category Models
+ */
+export interface MissingFunctionsType {
+  readonly missingFunctionsType: "Pass the type of the stack's functions: Bindings.runtime<typeof AppFunctions>()";
+}
+
+/**
  * The argument {@link runtime} asks for in place of bindings the stack does not
  * declare. No value has this type, so the call is rejected and the error names
  * the bindings.
@@ -252,7 +262,8 @@ export const make = <
  *
  * The layer provides the bindings' services together with Alchemy's runtime
  * services, and requires nothing. Import the stack's functions as a type, so
- * the stack itself never reaches a function's bundle.
+ * the stack itself never reaches a function's bundle. The type argument is
+ * required: without it every call is rejected.
  *
  * **Gotchas**
  *
@@ -273,7 +284,7 @@ export const make = <
  *   never,
  *   never
  * >;
- * declare const StackFunctions: Functions.Functions<"Signer">;
+ * declare const StackFunctions: Functions.Functions<"Signer", never>;
  *
  * export default Bindings.runtime<typeof StackFunctions>()(signer);
  * ```
@@ -284,9 +295,11 @@ export const runtime =
   <Functions_ extends Declared<string>>() =>
   <Name extends string, Services, E, Requirements>(
     bindings: Bindings<Name, Services, E, Requirements> &
-      ([Name] extends [Functions_["bindingNames"][number]]
-        ? unknown
-        : Undeclared<Exclude<Name, Functions_["bindingNames"][number]>>),
+      (string extends Functions_["bindingNames"][number]
+        ? MissingFunctionsType
+        : [Name] extends [Functions_["bindingNames"][number]]
+          ? unknown
+          : Undeclared<Exclude<Name, Functions_["bindingNames"][number]>>),
   ): Layer.Layer<Services | RuntimeServices> =>
     Layer.unwrap(
       Effect.sync(() => {
