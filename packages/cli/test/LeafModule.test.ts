@@ -73,7 +73,7 @@ const WritableLeafModuleLayer = Layer.effect(
       prefix: "leaf-",
     });
     yield* fs.copy(fixtureConfect, directory);
-    yield* Project.installPackages(directory);
+    yield* Project.link(directory);
     return ConfectDirectory.of({ get: Effect.succeed(directory) });
   }),
 ).pipe(Layer.provideMerge(Layer.merge(NodePath.layer, NodeFileSystem.layer)));

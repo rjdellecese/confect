@@ -60,8 +60,8 @@
       "dependencyTypes": ["dev"]
     },
     {
-      "label": "CLI and server Effect integrations stay within the verified minor release",
-      "packages": ["@confect/cli", "@confect/server"],
+      "label": "Effect peers stay within the verified minor release, which may change unstable APIs",
+      "packages": ["@confect/*", "!@confect/server-mock-backend-fixtures"],
       "dependencies": ["effect", "@effect/platform-node"],
       "dependencyTypes": ["prod", "peer"],
       "pinVersion": "~4.2.0"
@@ -69,13 +69,7 @@
     {
       "label": "External dependencies shared across @confect/* packages must use the same range in prod/peer",
       "packages": ["@confect/*"],
-      "dependencies": [
-        "convex",
-        "convex-test",
-        "effect",
-        "@effect/platform",
-        "@effect/platform-node"
-      ],
+      "dependencies": ["convex", "convex-test", "@effect/platform"],
       "dependencyTypes": ["prod", "peer"],
       "policy": "sameRange"
     },

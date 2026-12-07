@@ -44,7 +44,9 @@ export class Credentials extends Context.Service<
     >;
     readonly tokenDetails: Effect.Effect<
       ManagementApi.PlatformTokenDetailsResponse,
-      CredentialsUnavailable | PlatformError.RequestFailure
+      | CredentialsUnavailable
+      | PlatformError.ManagementRequestFailure
+      | PlatformError.NotOAuthTeamToken
     >;
   }
 >()("@confect/alchemy/internal/Credentials") {}

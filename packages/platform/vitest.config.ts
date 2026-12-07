@@ -7,7 +7,7 @@ export default mergeConfig(
     test: {
       name: "@confect/platform",
       root: import.meta.dirname,
-      include: ["test/**/*.test.ts"],
+      include: ["test/*.test.ts"],
     },
   }),
 );

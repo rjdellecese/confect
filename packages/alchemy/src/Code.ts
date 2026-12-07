@@ -33,6 +33,7 @@ import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as Struct from "effect/Struct";
 import type { Providers } from "./Providers.js";
+import { isNotFoundResponse } from "./internal/Lookup.js";
 import * as Platform from "./internal/Platform.js";
 import {
   authorizeDeploymentTarget,
@@ -1479,7 +1480,7 @@ const provider = Effect.gen(function* () {
             Rec.map(setEnv, () => null),
           ),
         ),
-        Effect.catchTag("NotFound", () => Effect.void),
+        Effect.catchIf(isNotFoundResponse, () => Effect.void),
       );
     }),
   } satisfies ProviderServiceInput<

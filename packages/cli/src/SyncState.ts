@@ -3,7 +3,8 @@ import * as Data from "effect/Data";
 import * as HashSet from "effect/HashSet";
 import * as HashMap from "effect/HashMap";
 import * as Match from "effect/Match";
-import type { Declaration, Kind, OptionalFile } from "./EntryPoint";
+import { Kind } from "./EntryPoint";
+import type { Declaration, OptionalFile } from "./EntryPoint";
 import type { ImplModulePath } from "./ImplModulePath";
 import type { GenerationSnapshot } from "./GenerationSnapshot";
 
@@ -122,7 +123,7 @@ export type Phase = Data.TaggedEnum<{
   Bootstrapping: object;
   NeedsFullSync: object;
   Incremental: {
-    readonly failedImpls: HashSet.HashSet<ImplModulePath>;
+    readonly failed: ReadonlyArray<Kind>;
     readonly snapshot: GenerationSnapshot;
   };
 }>;
@@ -131,6 +132,11 @@ export const Phase = Data.taggedEnum<Phase>();
 export type Outcome = Data.TaggedEnum<{
   Succeeded: { readonly snapshot: GenerationSnapshot };
   GenerationFailed: object;
+  UpdateFailed: {
+    readonly snapshot: GenerationSnapshot;
+    readonly declarations: Array.NonEmptyReadonlyArray<Declaration>;
+    readonly paths: ReadonlyArray<ImplModulePath>;
+  };
   ReconciliationFailed: object;
   ValidationFailed: {
     readonly snapshot: GenerationSnapshot;
@@ -139,20 +145,21 @@ export type Outcome = Data.TaggedEnum<{
 }>;
 export const Outcome = Data.taggedEnum<Outcome>();
 
+const impls = (paths: ReadonlyArray<ImplModulePath>): ReadonlyArray<Kind> =>
+  Array.map(paths, (relativePath) => Kind.Impl({ relativePath }));
+
 export const transition = (outcome: Outcome): Phase =>
   Outcome.$match(outcome, {
-    Succeeded: ({ snapshot }) =>
+    Succeeded: ({ snapshot }) => Phase.Incremental({ snapshot, failed: [] }),
+    GenerationFailed: () => Phase.NeedsFullSync(),
+    UpdateFailed: ({ snapshot, declarations, paths }) =>
       Phase.Incremental({
         snapshot,
-        failedImpls: HashSet.empty(),
+        failed: [...declarations, ...impls(paths)],
       }),
-    GenerationFailed: () => Phase.NeedsFullSync(),
     ReconciliationFailed: () => Phase.NeedsFullSync(),
     ValidationFailed: ({ snapshot, paths }) =>
-      Phase.Incremental({
-        snapshot,
-        failedImpls: HashSet.fromIterable(paths),
-      }),
+      Phase.Incremental({ snapshot, failed: impls(paths) }),
   });
 
 export const shouldRetry = (phase: Phase, outcome: Outcome): boolean =>
@@ -162,29 +169,8 @@ export const needsDeploymentNotification = (phase: Phase): boolean =>
   Phase.$match(phase, {
     Bootstrapping: () => true,
     NeedsFullSync: () => true,
-    Incremental: ({ failedImpls }) => !HashSet.isEmpty(failedImpls),
+    Incremental: ({ failed }) => Array.isReadonlyArrayNonEmpty(failed),
   });
-
-export const implsToValidate = (
-  phase: Phase,
-  pending: Pending,
-): ReadonlyArray<ImplModulePath> =>
-  Array.fromIterable(
-    HashSet.union(
-      Phase.$match(phase, {
-        Bootstrapping: () => HashSet.empty<ImplModulePath>(),
-        NeedsFullSync: () => HashSet.empty<ImplModulePath>(),
-        Incremental: ({ failedImpls }) => failedImpls,
-      }),
-      Work.$match(pending.work, {
-        None: () => HashSet.empty<ImplModulePath>(),
-        Reconcile: () => HashSet.empty<ImplModulePath>(),
-        Full: () => HashSet.empty<ImplModulePath>(),
-        Impls: ({ paths }) => HashSet.fromIterable(paths),
-        Declarations: ({ paths }) => HashSet.fromIterable(paths),
-      }),
-    ),
-  );
 
 export type Operation = Data.TaggedEnum<{
   Generate: object;
@@ -204,22 +190,13 @@ export const plan = (phase: Phase, pending: Pending): Operation =>
   Phase.$match(phase, {
     Bootstrapping: () => Operation.Generate(),
     NeedsFullSync: () => Operation.Generate(),
-    Incremental: (ready) =>
-      Match.value(pending.work).pipe(
-        Match.tag("Full", () => Operation.Generate()),
-        Match.tag("None", "Reconcile", "Impls", () =>
-          Operation.Validate({
-            snapshot: ready.snapshot,
-            paths: implsToValidate(ready, pending),
-          }),
-        ),
-        Match.tag("Declarations", ({ entries }) =>
-          Operation.Update({
-            snapshot: ready.snapshot,
-            declarations: entries,
-            paths: implsToValidate(ready, pending),
-          }),
-        ),
-        Match.exhaustive,
-      ),
+    Incremental: ({ snapshot, failed }) =>
+      Work.$match(add(pending, failed).work, {
+        Full: () => Operation.Generate(),
+        None: () => Operation.Validate({ snapshot, paths: [] }),
+        Reconcile: () => Operation.Validate({ snapshot, paths: [] }),
+        Impls: ({ paths }) => Operation.Validate({ snapshot, paths }),
+        Declarations: ({ entries, paths }) =>
+          Operation.Update({ snapshot, declarations: entries, paths }),
+      }),
   });

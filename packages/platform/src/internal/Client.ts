@@ -6,6 +6,7 @@ import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import type * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
 import * as String from "effect/String";
 import * as HttpHeaders from "effect/http/Headers";
@@ -14,6 +15,7 @@ import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as PlatformError from "../PlatformError.js";
+import * as ErrorCode from "./ErrorCode.js";
 
 /**
  * @internal
@@ -108,8 +110,7 @@ const ErrorBody = Schema.Struct({
  *
  * Only the statuses Convex uses deliberately get a name. Convex documents
  * neither its codes nor which operations return them, so `code` stays an open
- * string. The mappers below name a code only on the operations where Convex's
- * published CLI branches on it, never from examples of server responses.
+ * string here. `make` then names the codes that the operation lists.
  *
  * @internal
  */
@@ -300,27 +301,117 @@ const transientRetryOptions = (options: RetryOptions | undefined) => ({
 });
 
 /**
- * Creates the request function of a client whose operations are classified in
- * `operationRetryPolicies`, so that an operation without a classification does
- * not compile.
+ * The errors that a client's member declares in its signature, whether the
+ * member is an Effect, a stream, or a function returning either.
+ */
+type DeclaredError<Member> = Member extends (...args: never) => infer Returned
+  ? DeclaredError<Returned>
+  : Member extends Effect.Effect<unknown, infer E, unknown>
+    ? E
+    : Member extends Stream.Stream<unknown, infer E, unknown>
+      ? E
+      : never;
+
+/**
+ * The operation whose requests the member named `Member` sends, which is the
+ * one `operationCodes` has an entry for: a cursor stream sends the requests of
+ * the operation that lists one page, and every other member sends its own.
+ */
+type RequestOperation<Member> = Member extends `stream${infer Listed}`
+  ? `list${Listed}`
+  : Member;
+
+/**
+ * The members of `Service` whose signature declares other error codes than
+ * `ClientCode` and the entry of `OperationCodes` for the member's operation:
+ * `never` when every signature agrees with `OperationCodes`.
+ */
+type MismatchedMembers<
+  Service,
+  ClientCode extends ErrorCode.ErrorCode,
+  OperationCodes extends Readonly<
+    Record<string, ReadonlyArray<ErrorCode.ErrorCode>>
+  >,
+> = {
+  [
+    Member in keyof Service
+  ]: RequestOperation<Member> extends infer Operation extends
+    keyof OperationCodes
+    ? [ErrorCode.Named<DeclaredError<Service[Member]>>] extends [
+        ClientCode | OperationCodes[Operation][number],
+      ]
+      ? [ClientCode | OperationCodes[Operation][number]] extends [
+          ErrorCode.Named<DeclaredError<Service[Member]>>,
+        ]
+        ? never
+        : Member
+      : Member
+    : Member;
+}[keyof Service];
+
+/**
+ * `true` when the signature of every member of `Service` declares exactly the
+ * error codes in `ClientCode` and in `OperationCodes`; otherwise the names of
+ * the members that don't, which `true` does not satisfy.
  *
  * @internal
  */
-export const make = <Api, Operation extends string>(
+export type DeclaresOperationCodes<
+  Service,
+  ClientCode extends ErrorCode.ErrorCode,
+  OperationCodes extends Readonly<
+    Record<string, ReadonlyArray<ErrorCode.ErrorCode>>
+  >,
+> = [MismatchedMembers<Service, ClientCode, OperationCodes>] extends [never]
+  ? true
+  : MismatchedMembers<Service, ClientCode, OperationCodes>;
+
+/**
+ * Creates the request function of a client whose operations are classified in
+ * `operationRetryPolicies` and `operationCodes`, so that an operation without a
+ * classification does not compile.
+ *
+ * **Details**
+ *
+ * A response whose code is in `clientCodes`, or in the operation's entry of
+ * `operationCodes`, fails with the error that names the code. Any other
+ * response keeps its status-named error, so a code that Convex adds, or that an
+ * operation isn't known to return, still reaches the caller.
+ *
+ * @internal
+ */
+export const make = <
+  Api,
+  Operation extends string,
+  const ClientCode extends ErrorCode.ErrorCode,
+  const OperationCodes extends Readonly<
+    Record<Operation, ReadonlyArray<ErrorCode.ErrorCode>>
+  >,
+>(
   baseUrl: string | undefined,
   build: (baseUrl: string) => Api,
   operationRetryPolicies: Readonly<Record<Operation, RetryPolicy>>,
+  clientCodes: ReadonlyArray<ClientCode>,
+  operationCodes: OperationCodes,
   retryOptions: RetryOptions | undefined,
 ) => {
   const api = baseUrl === undefined ? undefined : build(baseUrl);
   const transientRetry = transientRetryOptions(retryOptions);
-  return <A>(
-    operation: Operation,
+  return <const Name extends Operation, A>(
+    operation: Name,
     send: (api: Api) => Effect.Effect<A, Failure, Scope.Scope>,
-  ): Effect.Effect<A, PlatformError.RequestFailure> => {
+  ): Effect.Effect<
+    A,
+    | PlatformError.RequestFailure
+    | ErrorCode.NamedError<ClientCode | OperationCodes[Name][number]>
+  > => {
     if (api === undefined) {
       return Effect.fail(PlatformError.InvalidRequest.make({ operation }));
     }
+    const named: ReadonlyArray<ClientCode | OperationCodes[Name][number]> = [
+      ...clientCodes,
+      ...operationCodes[operation],
+    ];
     const attempt = Effect.try({
       try: () => send(api),
       catch: (): Rejection => ({
@@ -336,91 +427,8 @@ export const make = <Api, Operation extends string>(
         ? Effect.retry(attempt, transientRetry)
         : attempt
     ).pipe(
-      Effect.mapError((rejection) => rejection.failure),
+      Effect.mapError((rejection) => ErrorCode.name(rejection.failure, named)),
       Effect.withSpan(`ConvexPlatform.${operation}`),
     );
   };
 };
-
-const bodyOf = (error: PlatformError.ErrorResponse) =>
-  error.code === undefined ? {} : { code: error.code, message: error.message };
-
-/**
- * @internal
- */
-export const forCreateTeam = Match.type<PlatformError.RequestFailure>().pipe(
-  Match.tag("BadRequest", (error) =>
-    PlatformError.InvalidTeamConfiguration.make({
-      ...bodyOf(error),
-      operation: "createTeam",
-      status: 400,
-    }),
-  ),
-  Match.tag("Forbidden", (error) =>
-    PlatformError.TeamCreationForbidden.make({
-      ...bodyOf(error),
-      operation: "createTeam",
-      status: 403,
-    }),
-  ),
-  Match.orElse((error) => error),
-);
-
-const codedFields = (error: PlatformError.RequestFailure) =>
-  "code" in error && error.code !== undefined && error.message !== undefined
-    ? {
-        operation: error.operation,
-        status: error.status,
-        code: error.code,
-        message: error.message,
-      }
-    : undefined;
-
-/**
- * Names the codes that Convex's CLI expects after a project lookup by slug.
- *
- * @internal
- */
-export const forProjectLookup = (error: PlatformError.RequestFailure) => {
-  const coded = codedFields(error);
-  return Match.value(coded).pipe(
-    Match.when({ code: "TeamNotFound" }, (fields) =>
-      PlatformError.TeamNotFound.make(fields),
-    ),
-    Match.when({ code: "ProjectNotFound" }, (fields) =>
-      PlatformError.ProjectNotFound.make(fields),
-    ),
-    Match.orElse(() => error),
-  );
-};
-
-/**
- * Names the code that Convex's CLI expects after a deployment lookup within a
- * project.
- *
- * @internal
- */
-export const forDeploymentLookup = (error: PlatformError.RequestFailure) => {
-  const coded = codedFields(error);
-  return Match.value(coded).pipe(
-    Match.when({ code: "DeploymentNotFound" }, (fields) =>
-      PlatformError.DeploymentNotFound.make(fields),
-    ),
-    Match.orElse(() => error),
-  );
-};
-
-/**
- * @internal
- */
-export const forCreateTeamAccessToken =
-  Match.type<PlatformError.RequestFailure>().pipe(
-    Match.tag("Forbidden", (error) =>
-      PlatformError.TeamAccessTokenForbidden.make({
-        ...bodyOf(error),
-        operation: "createTeamAccessToken",
-        status: 403,
-      }),
-    ),
-    Match.orElse((error) => error),
-  );

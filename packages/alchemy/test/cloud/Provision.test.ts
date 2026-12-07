@@ -589,7 +589,7 @@ test.provider(
         ),
       );
       expect(refused).toContain(
-        "BadRequest: A deployment with the reference 'notes' already exists",
+        "DeploymentReferenceAlreadyExists: A deployment with the reference 'notes' already exists",
       );
       yield* stack.deploy(Effect.void);
       const deployments =

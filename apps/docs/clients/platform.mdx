@@ -150,9 +150,28 @@ const tryCreateTeam = (name: string) =>
   });
 ```
 
-The clients are generated from the OpenAPI documents that Convex published with `@convex-dev/platform` 0.1.12. Those documents describe three operation-specific failures: `InvalidTeamConfiguration` (400) and `TeamCreationForbidden` (403) for `createTeam`, and `TeamAccessTokenForbidden` (403) for `createTeamAccessToken`. Convex's own CLI also relies on three error codes, so the clients name them on the lookups where the CLI expects them: `TeamNotFound` and `ProjectNotFound` from `getProjectBySlug`, and `DeploymentNotFound` from `getProjectDeployment` and `getProjectDeploymentBySlug`. These keep the status Convex sent, usually 404. Any other non-success response fails with an error named by its status: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `RequestTimeout` (408), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), or `ServiceUnavailable` (503). A status Convex doesn't use deliberately, such as a proxy's 502, fails with `HttpError`. Each error carries the operation name and status.
+The clients are generated from the OpenAPI documents that Convex published with `@convex-dev/platform` 0.1.12. Those documents describe three operation-specific failures: `InvalidTeamConfiguration` (400) and `TeamCreationForbidden` (403) for `createTeam`, and `TeamAccessTokenForbidden` (403) for `createTeamAccessToken`. Any other non-success response fails with an error named by its status: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `RequestTimeout` (408), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), or `ServiceUnavailable` (503). A status Convex doesn't use deliberately, such as a proxy's 502, fails with `HttpError`. Each error carries the operation name and status.
 
-When the response body is JSON in Convex's `{ code, message }` shape, the error also carries `code` and `message`, and `message` becomes the error's message. Convex keeps a code stable when the message's wording changes, so match on `code` rather than `message`. The documents don't list the codes, though, so compare `code` as an open string that can gain new values. A body of another type isn't read.
+When the response body is JSON in Convex's `{ code, message }` shape, the error also carries `code` and `message`, and `message` becomes the error's message. Convex keeps a code stable when the message's wording changes, so match on `code` rather than `message`. A body of another type isn't read.
+
+Convex's documents don't list its error codes, so the clients name the ones found in Convex's source and in responses of the live API. Each has its own error, tagged with the code, that an operation lists only if it is known to return that code: `getProject` fails with `ProjectNotFound`, `createDeployment` with `DeploymentReferenceAlreadyExists`, and `updateEnvironmentVariables` with `EnvVarNameForbidden`. These errors keep the status Convex sent. Codes that answer a credential rather than an operation are listed by every operation of a client: `AccessTokenInvalid`, `MissingAccessToken`, `UnexpectedAuthHeaderFormat`, `NotAllowed`, and `OperationNotPermitted` on a `ManagementClient`, and `MalformedAccessToken`, `BadDeployKey`, `InvalidHeaderFailure`, `HeaderParseFailure`, `LegacyAdminKeyDisabled`, `LegacyAdminKeyObsolete`, and `OperationNotPermitted` on a `DeploymentClient`. This example reads a project and treats a missing one as absent:
+
+```ts
+import { ManagementClient, type ProjectId } from "@confect/platform";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+
+const findProject = (projectId: ProjectId.ProjectId) =>
+  Effect.gen(function* () {
+    const client = yield* ManagementClient.ManagementClient;
+    return yield* client.getProject(projectId).pipe(
+      Effect.map(Option.some),
+      Effect.catchTag("ProjectNotFound", () => Effect.succeedNone),
+    );
+  });
+```
+
+A code that an operation doesn't list, including one Convex adds later, stays on the status-named error as `code`, so compare that field as an open string. The errors for `createTeam` and `createTeamAccessToken` are named by status and keep whatever code Convex sent. The usage-limit operations name Convex's `InvalidId` code `InvalidUsageLimitId`; every other error's tag is its code.
 
 `InvalidRequest` means the request couldn't be constructed; `TransportError` means it failed before a response arrived. `InvalidResponse` means Convex returned a success status but the body didn't match the operation's response schema. A cursor stream fails with `InvalidPagination` if a page repeats a cursor the stream already followed; a page that promises more results without a cursor fails with `InvalidResponse`. Interrupting the fiber aborts the request, or the wait before a retry.
 
@@ -167,7 +186,7 @@ Reads, lists, updates, and deletes are safe to repeat, as is each page that a `s
 - `ManagementClient`: `createProject`, `createDeployment`, `createDeployKey`, `createPreviewDeployKey`, `createPersonalAccessToken`, `createTeamAccessToken`, `createTeam`, `createCustomDomain`, `createCustomRole`, `inviteTeamMember`, and `mintAiGatewayJwt`.
 - `DeploymentClient`: `createUsageLimit`, `createIntegration`, `rotateWebhookSecret`, and `syncData`, which can start a new sync.
 
-A failed attempt may still have taken effect. A retried delete whose earlier attempt succeeded fails with `NotFound` and a code such as `ProjectNotFound`. If you only need the resource gone, treat that error as success.
+A failed attempt may still have taken effect. A retried delete whose earlier attempt succeeded fails with an error such as `ProjectNotFound`. If you only need the resource gone, treat that error as success.
 
 Pass `retry` in a client's options to change the policy. Set `times` to `0` to send every request once, or pass a `schedule` to replace the delays. The client still retries only the failures and operations above, and still waits for `Retry-After`. Many concurrent updates to the same project can keep failing for longer than two retries cover, so raise `times` for that kind of workload:
 
