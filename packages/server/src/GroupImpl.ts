@@ -12,6 +12,8 @@ import * as Ref from "effect/Ref";
 import type * as Dependency from "./Dependency";
 import type * as FunctionImpl from "./FunctionImpl";
 import type * as MiddlewareImpl from "./MiddlewareImpl";
+import type * as RootDependencies from "./RootDependencies";
+import type * as Types from "effect/Types";
 
 /**
  * @internal
@@ -36,7 +38,15 @@ export type FinalizationStatus = "Unfinalized" | "Finalized";
  */
 export interface GroupImpl<
   FinalizationStatus_ extends FinalizationStatus = "Unfinalized",
+  Group extends GroupSpec.AnyWithProps = GroupSpec.AnyWithProps,
 > {
+  /**
+   * The spec of the group being implemented; not a runtime property. It tells
+   * `finalize` which function types the group has.
+   *
+   * @internal
+   */
+  readonly "~group"?: Types.Contravariant<Group>;
   /**
    * @internal
    */
@@ -145,7 +155,7 @@ export const make = <Group extends GroupSpec.AnyWithProps>(
       GroupSpec.MiddlewareSpecs<Group>
     >,
 ): Layer.Layer<
-  GroupImpl<"Unfinalized">,
+  GroupImpl<"Unfinalized", Group>,
   never,
   FunctionImpl.FromGroupSpec<Group> | MiddlewareImpl.FromGroupSpec<Group>
 > =>
@@ -158,7 +168,7 @@ export const make = <Group extends GroupSpec.AnyWithProps>(
       registeredMiddlewareKeys: [],
     },
   ) as Layer.Layer<
-    GroupImpl<"Unfinalized">,
+    GroupImpl<"Unfinalized", Group>,
     never,
     FunctionImpl.FromGroupSpec<Group> | MiddlewareImpl.FromGroupSpec<Group>
   >;
@@ -226,7 +236,11 @@ export const finalize = (
  *
  * @internal
  */
-export interface Builder<RootServices> {
+export interface Builder<
+  RootServices,
+  ByFunctionType extends RootDependencies.ByFunctionType =
+    RootDependencies.ByFunctionType,
+> {
   readonly make: typeof make;
   /**
    * Returns the finalized group layer to default-export from the group's
@@ -234,15 +248,19 @@ export interface Builder<RootServices> {
    *
    * **Details**
    *
-   * The group may still need services that the application's root dependencies,
-   * the default export of `confect/dependencies.ts`, provide. Confect provides
-   * those to every group.
+   * The group may still need services that the application's root dependencies
+   * provide: those of the default export of `confect/dependencies.ts`, which
+   * every function gets, and those every function in the group gets from the
+   * file for its own function type, such as
+   * `confect/dependencies.nodeAction.ts` in a group of Node actions.
    *
    * **Gotchas**
    *
    * The input type rejects groups with outstanding function or middleware
    * implementations, and groups that need a service neither a
-   * `Dependency.layer` nor the root dependencies provide.
+   * `Dependency.layer` nor the root dependencies provide. A service that only
+   * some of the group's function types get counts as not provided, because the
+   * group's dependency layers and middleware run for every function.
    *
    * @param group - Unfinalized group layer whose only remaining requirements
    *   are services the root dependencies provide.
@@ -250,33 +268,38 @@ export interface Builder<RootServices> {
    * @returns A layer whose finalized group records the registered function
    *   names and middleware keys.
    */
-  readonly finalize: (
+  readonly finalize: <Group extends GroupSpec.AnyWithProps>(
     group: Layer.Layer<
-      GroupImpl<"Unfinalized">,
+      GroupImpl<"Unfinalized", Group>,
       never,
-      Dependency.FromServices<RootServices>
+      Dependency.FromServices<
+        | RootServices
+        | RootDependencies.ServicesOfEvery<
+            ByFunctionType,
+            GroupSpec.Functions<Group>["runtimeAndFunctionType"]
+          >
+      >
     >,
   ) => Layer.Layer<GroupImpl<"Finalized">>;
 }
 
 /**
- * The `GroupImpl` builders for an application whose root dependencies, the
- * default export of `confect/dependencies.ts`, are `RootDependencies`. Their
- * `finalize` accepts a group that still needs the services of that layer. Use
- * `GroupImpl` from `confect/_generated/server` instead of calling this
- * directly.
+ * The `GroupImpl` builders for an application whose root dependencies are
+ * `All`, the default export of `confect/dependencies.ts`, and `ByFunctionType`,
+ * which maps `query`, `mutation`, `action`, and `nodeAction` to the default
+ * exports of its siblings. Their `finalize` accepts a group that still needs
+ * the services of those layers. Use `GroupImpl` from
+ * `confect/_generated/server` instead of calling this directly.
  *
  * @internal
  */
-export const builder = <RootDependencies extends Layer.Layer<never>>(): Builder<
-  Layer.Success<RootDependencies>
-> => ({
+export const builder = <
+  All extends Layer.Layer<never>,
+  ByFunctionType extends RootDependencies.ByFunctionType =
+    RootDependencies.ByFunctionType,
+>(): Builder<Layer.Success<All>, ByFunctionType> => ({
   make,
-  finalize: (group) =>
-    finalize(
-      // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- The remaining requirements are `Dependency` markers with no runtime value, and the generated registration provides the root dependencies that satisfy them.
-      group as Layer.Layer<GroupImpl<"Unfinalized">>,
-    ),
+  finalize: finalize as Builder<Layer.Success<All>, ByFunctionType>["finalize"],
 });
 
 /**

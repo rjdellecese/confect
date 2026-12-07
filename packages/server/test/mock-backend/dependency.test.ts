@@ -642,6 +642,53 @@ describe("root dependencies", () => {
   );
 
   it.effect(
+    "provides those for one function type to the middleware and dependency layers of a group of that type",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<string> = [];
+        class Observe extends MiddlewareSpec.MiddlewareSpec<Observe>()(
+          "Observe",
+          {
+            functionTypes: { query: true, mutation: false, action: false },
+          },
+        ) {}
+        const rootDependencies = {
+          query: Layer.succeed(Greeting, "Howdy"),
+        };
+        const group = GroupSpec.make().middleware(Observe).addFunction(query);
+        const groupLayer = GroupImpl.make(group).pipe(
+          Layer.provide(
+            FunctionImpl.make(group, "query", ({ name }) => greet(name)),
+          ),
+          Layer.provide(
+            MiddlewareImpl.make(Observe, (handler) =>
+              Effect.gen(function* () {
+                const greeting = yield* Greeting;
+                seen.push(greeting);
+                return yield* handler;
+              }),
+            ),
+          ),
+          Layer.provide(Dependency.layer(GreeterLive)),
+          GroupImpl.builder<Layer.Layer<never>, typeof rootDependencies>()
+            .finalize,
+        );
+        const c = yield* client(
+          RegisteredFunctions.buildForGroup<typeof group>(
+            tableNames,
+            groupLayer,
+            rootDependencies,
+          ),
+        );
+        const result = yield* c.query(Ref.make("dependencies", query), {
+          name: "a",
+        });
+        expect(result).toBe("Howdy, a");
+        expect(seen).toEqual(["Howdy"]);
+      }),
+  );
+
+  it.effect(
     "gives way to a group's own layer for the same service, as Layer.provide does",
     () =>
       Effect.gen(function* () {

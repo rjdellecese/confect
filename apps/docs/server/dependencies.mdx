@@ -172,6 +172,6 @@ A function gets the services of `confect/dependencies.ts` and of the file for it
 
 A layer in one of these files that needs a service from `confect/dependencies.ts` provides it itself, as `MailerLive` does with `TranslatorLive` above. Within one invocation, Confect builds a layer that appears in both files once.
 
-Only handlers can use these services. Middleware implementations and a group's own dependency layers can use the services of `confect/dependencies.ts`, but not those for one function type. To use one there, also register its layer in the group with `Dependency.layer`.
+A group's own dependency layers and its middleware implementations run for every function in the group, so they can use one of these services only when every function in the group gets it. In a Node action group that is everything in `confect/dependencies.nodeAction.ts`. In a group of queries and mutations it is what both `confect/dependencies.query.ts` and `confect/dependencies.mutation.ts` provide. Anything else is a type error where the group is finalized.
 
 A group's Convex module imports only the files for the function types the group declares, and only Node action groups import `confect/dependencies.nodeAction.ts`. That file can therefore import Node.js built-ins and the libraries that depend on them.

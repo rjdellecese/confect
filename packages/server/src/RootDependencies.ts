@@ -53,6 +53,34 @@ export type Services<
   ? Layer.Success<Dependencies>
   : never;
 
+type ServicesOfEach<
+  RootDependencies_ extends ByFunctionType,
+  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+> = RuntimeAndFunctionType_ extends unknown
+  ? Services<RootDependencies_, RuntimeAndFunctionType_>
+  : never;
+
+/**
+ * The services every one of the given runtimes and function types gets from its
+ * own root dependencies: those a group's dependency layers and middleware can
+ * use, since they run for each of the group's functions.
+ *
+ * @internal
+ */
+export type ServicesOfEvery<
+  RootDependencies_ extends ByFunctionType,
+  RuntimeAndFunctionType_ extends RuntimeAndFunctionType.RuntimeAndFunctionType,
+  ServicesOfAny = ServicesOfEach<RootDependencies_, RuntimeAndFunctionType_>,
+> = Exclude<
+  ServicesOfAny,
+  RuntimeAndFunctionType_ extends unknown
+    ? Exclude<
+        ServicesOfAny,
+        Services<RootDependencies_, RuntimeAndFunctionType_>
+      >
+    : never
+>;
+
 /**
  * The root dependency layers for a function of the given runtime and type, in
  * the order Confect builds them: those for every function, then those for its

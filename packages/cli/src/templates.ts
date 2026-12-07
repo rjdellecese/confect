@@ -235,26 +235,32 @@ export const serverBuilders = ({
     ),
     "",
   );
-  const functionImpl = Array.isReadonlyArrayNonEmpty(byFunctionType)
+  const byFunctionTypeArgument = `{ ${Array.join(
+    Array.map(
+      byFunctionType,
+      ({ key }) => `readonly ${key}: typeof ${key}Dependencies;`,
+    ),
+    " ",
+  )} }`;
+  const byFunctionTypeFiles = Array.join(
+    Array.map(
+      byFunctionType,
+      ({ key }) => `\`confect/dependencies.${key}.ts\``,
+    ),
+    " or ",
+  );
+  const hasByFunctionType = Array.isReadonlyArrayNonEmpty(byFunctionType);
+  const functionImpl = hasByFunctionType
     ? `/**
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
  * services typed to this application's database. It may also use the services
  * of the root dependencies for its own function type, the default export of
- * ${Array.join(
-   Array.map(byFunctionType, ({ key }) => `\`confect/dependencies.${key}.ts\``),
-   " or ",
- )}.
+ * ${byFunctionTypeFiles}.
  *
  * @category constructors
  */
-export const FunctionImpl = FunctionImpl_.builder<typeof schema, { ${Array.join(
-        Array.map(
-          byFunctionType,
-          ({ key }) => `readonly ${key}: typeof ${key}Dependencies;`,
-        ),
-        " ",
-      )} }>();`
+export const FunctionImpl = FunctionImpl_.builder<typeof schema, ${byFunctionTypeArgument}>();`
     : `/**
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
@@ -263,40 +269,55 @@ export const FunctionImpl = FunctionImpl_.builder<typeof schema, { ${Array.join(
  * @category constructors
  */
 export const FunctionImpl = FunctionImpl_.builder<typeof schema>();`;
-  const { groupImplImport, rootDependenciesImport, groupImpl } = Option.match(
-    rootDependenciesImportPaths.all,
-    {
-      onNone: () => ({
-        groupImplImport: "",
-        rootDependenciesImport: "",
-        groupImpl: `/**
+  const hasAll = Option.isSome(rootDependenciesImportPaths.all);
+  const rootDependenciesImport = Option.match(rootDependenciesImportPaths.all, {
+    onNone: () => "",
+    onSome: (importPath) =>
+      `import type rootDependencies from "${importPath}";\n`,
+  });
+  const groupImplRootServices = Array.join(
+    [
+      ...(hasAll
+        ? ["the default export of\n * `confect/dependencies.ts`"]
+        : []),
+      ...(hasByFunctionType
+        ? [
+            `those every function in the group gets from\n * ${byFunctionTypeFiles}`,
+          ]
+        : []),
+    ],
+    ", and ",
+  );
+  const groupImpl =
+    hasAll || hasByFunctionType
+      ? `/**
+ * Builders for a group's implementation layer. Start with
+ * \`GroupImpl.make(groupSpec)\`, provide the function and middleware layers, then
+ * call \`GroupImpl.finalize\` to check completeness. A group may leave unprovided
+ * the services of the root dependencies${hasByFunctionType ? ":" : ","} ${groupImplRootServices}.
+ *
+ * @category constructors
+ */
+export const GroupImpl = GroupImpl_.builder<${hasAll ? "typeof rootDependencies" : "Layer.Layer<never>"}${hasByFunctionType ? `, ${byFunctionTypeArgument}` : ""}>();`
+      : `/**
  * Builders for a group's implementation layer. Start with
  * \`GroupImpl.make(groupSpec)\`, provide the function and middleware layers, then
  * call \`GroupImpl.finalize\` to check completeness.
  *
  * @category re-exports
  */
-export * as GroupImpl from "@confect/server/GroupImpl";`,
-      }),
-      onSome: (importPath) => ({
-        groupImplImport: `import * as GroupImpl_ from "@confect/server/GroupImpl";\n`,
-        rootDependenciesImport: `import type rootDependencies from "${importPath}";\n`,
-        groupImpl: `/**
- * Builders for a group's implementation layer. Start with
- * \`GroupImpl.make(groupSpec)\`, provide the function and middleware layers, then
- * call \`GroupImpl.finalize\` to check completeness. A group may leave unprovided
- * the services of the root dependencies, the default export of
- * \`confect/dependencies.ts\`.
- *
- * @category constructors
- */
-export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();`,
-      }),
-    },
-  );
+export * as GroupImpl from "@confect/server/GroupImpl";`;
+  const groupImplImport =
+    hasAll || hasByFunctionType
+      ? `import * as GroupImpl_ from "@confect/server/GroupImpl";\n`
+      : "";
+  const layerImport =
+    !hasAll && hasByFunctionType
+      ? `import type * as Layer from "effect/Layer";\n`
+      : "";
   return `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
 ${groupImplImport}import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
-${rootDependenciesImport}${functionTypeImports}import type schema from "./schema";
+${rootDependenciesImport}${functionTypeImports}${layerImport}import type schema from "./schema";
 
 ${groupImpl}
 ${functionImpl}

@@ -203,11 +203,15 @@ it("binds the function builder to each function type's root dependencies through
     .toContain(`import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
 import type queryDependencies from "../dependencies.query";
 import type nodeActionDependencies from "../dependencies.nodeAction";
+import type * as Layer from "effect/Layer";
 import type schema from "./schema";
 `);
   expect(withoutAll).toContain(
-    'export * as GroupImpl from "@confect/server/GroupImpl";',
+    "export const GroupImpl = GroupImpl_.builder<Layer.Layer<never>, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
   );
+  expect(withoutAll)
+    .toContain(` * the services of the root dependencies: those every function in the group gets from
+ * \`confect/dependencies.query.ts\` or \`confect/dependencies.nodeAction.ts\`.`);
   expect(withoutAll).toContain(
     "export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
   );
@@ -230,7 +234,7 @@ import type nodeActionDependencies from "../dependencies.nodeAction";
 import type schema from "./schema";
 `);
   expect(withEvery).toContain(
-    "export const GroupImpl = GroupImpl_.builder<typeof rootDependencies>();",
+    "export const GroupImpl = GroupImpl_.builder<typeof rootDependencies, { readonly query: typeof queryDependencies; readonly mutation: typeof mutationDependencies; readonly action: typeof actionDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",
   );
   expect(withEvery).toContain(
     "export const FunctionImpl = FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; readonly mutation: typeof mutationDependencies; readonly action: typeof actionDependencies; readonly nodeAction: typeof nodeActionDependencies; }>();",

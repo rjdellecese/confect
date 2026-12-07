@@ -274,7 +274,7 @@ describe("layer", () => {
     );
     expectTypeOf(group).toEqualTypeOf<
       Layer.Layer<
-        GroupImpl.GroupImpl<"Unfinalized">,
+        GroupImpl.GroupImpl<"Unfinalized", typeof spec>,
         never,
         Dependency.Dependency<DatabaseReader>
       >
