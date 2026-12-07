@@ -161,7 +161,8 @@ const ReservedEnvironmentVariableNameTypeId =
 
 /**
  * A `Confect.Backend` `env` name that contains `__` or `/`, which a backend
- * does not set. Declare a `Convex.EnvironmentVariable` for that name instead.
+ * does not set. Declaring the backend dies with it as a defect. Declare a
+ * `Convex.EnvironmentVariable` for that name instead.
  *
  * @category Errors
  */
@@ -249,9 +250,10 @@ const environmentEntriesFromEnv = (
  *   push.
  * - The variable write and the push are separate operations. A push that fails
  *   after the write leaves the new values on the deployment.
- * - An `env` name that contains `__` or `/` fails with
- *   `ReservedEnvironmentVariableName`. Declare a `Convex.EnvironmentVariable`
- *   for that name instead.
+ * - An `env` name that contains `__` or `/` is a mistake in the declaration, so
+ *   declaring the backend dies with `ReservedEnvironmentVariableName` as a
+ *   defect, which `Effect.catchTag` does not catch. Declare a
+ *   `Convex.EnvironmentVariable` for that name instead.
  * - The `env` names must be known when the backend is declared, so `env` takes a
  *   plain object. Only its values may be an `Output`, Effect, or `Config`.
  *
