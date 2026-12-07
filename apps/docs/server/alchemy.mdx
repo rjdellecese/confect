@@ -152,7 +152,16 @@ import { greeter } from "./Greeter";
 export default Bindings.runtime<typeof AppFunctions>()(greeter);
 ```
 
-Convex bundles `confect/dependencies.ts` into every function, including queries and mutations, which run in the Convex runtime. A binding built on a cloud provider's SDK needs Node.js and fails to push from there, so register it in the Node action groups that use it rather than in that file.
+Every group imports `confect/dependencies.ts`, including groups of queries and mutations, which run in the Convex runtime. A binding built on a cloud provider's SDK needs Node.js and fails to push from there. Give those bindings to every Node action instead, from [`confect/dependencies.nodeAction.ts`](/server/dependencies#dependencies-for-one-function-type), which only Node action groups import:
+
+```ts confect/dependencies.nodeAction.ts
+import { Bindings } from "@confect/alchemy";
+
+import type { AppFunctions } from "../alchemy.run";
+import { cache } from "./Cache";
+
+export default Bindings.runtime<typeof AppFunctions>()(cache);
+```
 
 Handlers use the service like any other:
 
