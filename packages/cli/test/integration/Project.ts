@@ -61,6 +61,19 @@ export class Greeting extends Context.Service<Greeting, string>()("Greeting") {}
 export default Layer.succeed(Greeting, "hello");
 `;
 
+export const queryDependencies = `import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+export class Farewell extends Context.Service<Farewell, string>()("Farewell") {}
+export default Layer.succeed(Farewell, "goodbye");
+`;
+
+export const nodeActionDependencies = `import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import * as os from "node:os";
+export class Platform extends Context.Service<Platform, string>()("Platform") {}
+export default Layer.sync(Platform, () => os.platform());
+`;
+
 export const makeOutput = Effect.gen(function* () {
   const lines = yield* Queue.unbounded<string>();
   let output = "";

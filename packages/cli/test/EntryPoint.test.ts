@@ -66,6 +66,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         const existing = HashSet.make(
           path.join(confect, "http.ts"),
           path.join(confect, "dependencies.ts"),
+          path.join(confect, "dependencies.nodeAction.ts"),
           path.join(confect, "notes.spec.ts"),
           path.join(confect, "notes.impl.ts"),
           path.join(confect, "tables"),
@@ -97,6 +98,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         expect(Array.map(entries, (entry) => entry._tag)).toEqual([
           "Http",
           "RootDependencies",
+          "RootDependencies",
           "Config",
           "Spec",
           "Impl",
@@ -105,6 +107,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         expect(Array.map(entries, (entry) => entry.absolutePath)).toEqual([
           path.join(confect, "http.ts"),
           path.join(confect, "dependencies.ts"),
+          path.join(confect, "dependencies.nodeAction.ts"),
           path.join(convex, "convex.config.ts"),
           path.join(confect, "notes.spec.ts"),
           path.join(confect, "notes.impl.ts"),
@@ -272,6 +275,33 @@ it.each(["tables/notes.impl.ts", String.raw`tables\notes.impl.ts`])(
     );
   },
 );
+
+it.each([
+  "dependencies.query.ts",
+  "dependencies.mutation.ts",
+  "dependencies.action.ts",
+  "dependencies.nodeAction.ts",
+] as const)(
+  "parses only the top-level %s into a root dependencies entry",
+  (relativePath) => {
+    expect(EntryPoint.parse(relativePath)).toEqual(
+      Option.some(EntryPoint.Kind.RootDependencies({ relativePath })),
+    );
+    expect(EntryPoint.parse(`groups/${relativePath}`)).toEqual(Option.none());
+  },
+);
+
+it("does not parse an unknown function type or another casing into a root dependencies entry", () => {
+  expect(EntryPoint.parse("dependencies.http.ts")).toEqual(Option.none());
+  expect(EntryPoint.parse("dependencies.nodeaction.ts")).toEqual(Option.none());
+  expect(EntryPoint.parse("dependencies.query.spec.ts")).toEqual(
+    Option.some(
+      EntryPoint.Kind.Spec({
+        relativePath: SpecModulePath.make("dependencies.query.spec.ts"),
+      }),
+    ),
+  );
+});
 
 it("parses only the top-level dependencies.ts into the root dependencies entry", () => {
   expect(EntryPoint.parse("dependencies.ts")).toEqual(

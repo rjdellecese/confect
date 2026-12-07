@@ -231,7 +231,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
               'import rootDependencies from "../../dependencies";',
             );
             expect(withRootDependencies[registry]).toContain(
-              "groupLayer, rootDependencies);",
+              "groupLayer, { all: rootDependencies });",
             );
           }
           const convexFile = yield* fs.exists(
@@ -261,6 +261,95 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
 
           yield* Project.remove(
             path.join(project.root, "confect/dependencies.ts"),
+          );
+          yield* watching.waitFor(success);
+          const restored = yield* project.generatedFiles;
+          expect(restored).toEqual(withoutRootDependencies);
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
+    );
+
+    it.effect(
+      "regenerates the server builders and the registries of that type when root dependencies for one function type appear and disappear",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const project = yield* Project.make;
+          const watching = yield* InProcessDev.start(project);
+          yield* watching.waitFor(success);
+          const withoutRootDependencies = yield* project.generatedFiles;
+          const server = path.join("confect/_generated", "server.ts");
+          const registry = path.join(
+            "confect/_generated",
+            "registeredFunctions",
+            "notes.ts",
+          );
+          const changedFrom = (
+            before: typeof withoutRootDependencies,
+            after: typeof withoutRootDependencies,
+          ) =>
+            Array.sort(
+              Array.filter(
+                Rec.keys(after),
+                (file) => after[file] !== before[file],
+              ),
+              Str.Order,
+            );
+
+          watching.clear();
+          yield* project.write(
+            "confect/dependencies.query.ts",
+            Project.queryDependencies,
+          );
+          yield* watching.waitFor(success);
+          const withQuery = yield* project.generatedFiles;
+          expect(changedFrom(withoutRootDependencies, withQuery)).toEqual(
+            Array.sort([server, registry], Str.Order),
+          );
+          expect(withQuery[server]).toContain(
+            "FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; }>();",
+          );
+          expect(withQuery[registry]).toContain(
+            'import queryDependencies from "../../dependencies.query";',
+          );
+          expect(withQuery[registry]).toContain(
+            "groupLayer, { query: queryDependencies });",
+          );
+
+          watching.clear();
+          yield* project.write(
+            "confect/dependencies.nodeAction.ts",
+            Project.nodeActionDependencies,
+          );
+          yield* watching.waitFor(success);
+          const withNodeAction = yield* project.generatedFiles;
+          expect(changedFrom(withQuery, withNodeAction)).toEqual([server]);
+          expect(withNodeAction[server]).toContain(
+            'import type nodeActionDependencies from "../dependencies.nodeAction";',
+          );
+          expect(withNodeAction[registry]).not.toContain("nodeAction");
+          for (const file of [
+            "dependencies.query.ts",
+            "dependencies.nodeAction.ts",
+          ]) {
+            const convexFile = yield* fs.exists(
+              path.join(project.root, "convex", file),
+            );
+            expect(convexFile).toBe(false);
+          }
+
+          watching.clear();
+          yield* Project.remove(
+            path.join(project.root, "confect/dependencies.nodeAction.ts"),
+          );
+          yield* watching.waitFor(success);
+          const withoutNodeAction = yield* project.generatedFiles;
+          expect(withoutNodeAction).toEqual(withQuery);
+
+          watching.clear();
+          yield* Project.remove(
+            path.join(project.root, "confect/dependencies.query.ts"),
           );
           yield* watching.waitFor(success);
           const restored = yield* project.generatedFiles;

@@ -55,7 +55,16 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
         }),
     );
 
-    it.effect.each(["http.ts", "crons.ts", "auth.ts", "dependencies.ts"])(
+    it.effect.each([
+      "http.ts",
+      "crons.ts",
+      "auth.ts",
+      "dependencies.ts",
+      "dependencies.query.ts",
+      "dependencies.mutation.ts",
+      "dependencies.action.ts",
+      "dependencies.nodeAction.ts",
+    ])(
       "recovers an invalid %s without executing it",
       (file) =>
         Effect.gen(function* () {

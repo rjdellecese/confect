@@ -44,7 +44,7 @@ describe("ConvexFunctionRegistryItem", () => {
         keyof FunctionRegistryItem.ConvexFunctionRegistryItem,
         | "name"
         | "functionVisibility"
-        | "functionType"
+        | "runtimeAndFunctionType"
         | "args"
         | "returns"
         | "error"

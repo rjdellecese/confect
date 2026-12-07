@@ -38,9 +38,14 @@ Important any change (chiefly in `packages/cli/src/templates.ts`, the generated
 1. **One group per bundle.** A generated `convex/{path}.ts` must import only its
    own `_generated/registeredFunctions/{path}` module, and each
    `_generated/registeredFunctions/{path}.ts` must import only its own sibling
-   `{path}.impl` and, when the application has one, the root dependencies
-   module `confect/dependencies.ts`. That module is the one import every group
-   shares, so whatever it imports loads with every function. Flag any
+   `{path}.impl` and the root dependencies modules the application has:
+   `confect/dependencies.ts`, and the module for each function type the
+   group declares (`confect/dependencies.query.ts`, `.mutation.ts`,
+   `.action.ts`, or, in a Node group only, `.nodeAction.ts`).
+   `confect/dependencies.ts` is the one import every group shares, so whatever
+   it imports loads with every function. A Convex-runtime registry must
+   never import `confect/dependencies.nodeAction.ts`, which may use Node.js
+   built-ins, and a Node registry must not import the other three. Flag any
    reintroduction of an aggregate registry (e.g.
    `_generated/registeredFunctions.ts`) or any cross-group import that pulls one
    group's `.impl` into another group's bundle.

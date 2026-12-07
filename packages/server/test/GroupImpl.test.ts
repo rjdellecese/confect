@@ -43,6 +43,10 @@ const group = GroupImpl.make(spec).pipe(
   ),
 );
 
+const args = () => ({ name: Schema.String });
+const returns = () => Schema.String;
+const handler = ({ name }: { readonly name: string }) => Effect.succeed(name);
+
 describe("builder", () => {
   it("finalizes a group whose remaining services the root dependencies provide", () => {
     const RootGroupImpl =
@@ -78,7 +82,7 @@ describe("builder", () => {
   it("rejects a group that needs a service the root dependencies do not provide", () => {
     const RootGroupImpl = GroupImpl.builder<Layer.Layer<Clock>>();
     expectTypeOf(group).not.toExtend<
-      Parameters<typeof RootGroupImpl.finalize>[0]
+      Parameters<typeof RootGroupImpl.finalize<typeof spec>>[0]
     >();
   });
 
@@ -86,8 +90,86 @@ describe("builder", () => {
     const RootGroupImpl = GroupImpl.builder<Layer.Layer<Greeter>>();
     const unimplemented = GroupImpl.make(spec);
     expectTypeOf(unimplemented).not.toExtend<
-      Parameters<typeof RootGroupImpl.finalize>[0]
+      Parameters<typeof RootGroupImpl.finalize<typeof spec>>[0]
     >();
+  });
+
+  describe("with root dependencies for one function type", () => {
+    const queries = GroupSpec.make().addFunction(
+      FunctionSpec.publicQuery({ name: "query", args, returns }),
+    );
+    const mixed = queries.addFunction(
+      FunctionSpec.publicMutation({ name: "mutation", args, returns }),
+    );
+    const nodeActions = GroupSpec.makeNode().addFunction(
+      FunctionSpec.publicNodeAction({ name: "nodeAction", args, returns }),
+    );
+    const queryGroup = GroupImpl.make(queries).pipe(
+      Layer.provide(FunctionImpl.make(queries, "query", handler)),
+      Layer.provide(Dependency.layer(GreeterLive)),
+    );
+    const mixedGroup = GroupImpl.make(mixed).pipe(
+      Layer.provide(FunctionImpl.make(mixed, "query", handler)),
+      Layer.provide(FunctionImpl.make(mixed, "mutation", handler)),
+      Layer.provide(Dependency.layer(GreeterLive)),
+    );
+    const nodeGroup = GroupImpl.make(nodeActions).pipe(
+      Layer.provide(FunctionImpl.make(nodeActions, "nodeAction", handler)),
+      Layer.provide(Dependency.layer(GreeterLive)),
+    );
+
+    it("finalizes a group whose dependency layer requires a service every function in it gets", () => {
+      const RootGroupImpl = GroupImpl.builder<
+        Layer.Layer<never>,
+        {
+          readonly query: Layer.Layer<Punctuation>;
+          readonly mutation: Layer.Layer<Punctuation | Clock>;
+          readonly nodeAction: Layer.Layer<Punctuation>;
+        }
+      >();
+      expectTypeOf(RootGroupImpl.finalize(queryGroup)).toEqualTypeOf<
+        Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
+      >();
+      expectTypeOf(RootGroupImpl.finalize(mixedGroup)).toEqualTypeOf<
+        Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
+      >();
+      expectTypeOf(RootGroupImpl.finalize(nodeGroup)).toEqualTypeOf<
+        Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
+      >();
+    });
+
+    it("rejects a group whose dependency layer requires a service only some of its functions get", () => {
+      const RootGroupImpl = GroupImpl.builder<
+        Layer.Layer<never>,
+        { readonly query: Layer.Layer<Punctuation> }
+      >();
+      expectTypeOf(RootGroupImpl.finalize(queryGroup)).toEqualTypeOf<
+        Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
+      >();
+      // @ts-expect-error The mutation does not get Punctuation, and the dependency layer is built for it too.
+      RootGroupImpl.finalize(mixedGroup);
+      // @ts-expect-error A Node action does not get the root dependencies for queries.
+      RootGroupImpl.finalize(nodeGroup);
+    });
+
+    it("rejects a service of another runtime's actions", () => {
+      const RootGroupImpl = GroupImpl.builder<
+        Layer.Layer<never>,
+        { readonly action: Layer.Layer<Punctuation> }
+      >();
+      const actions = GroupSpec.make().addFunction(
+        FunctionSpec.publicAction({ name: "action", args, returns }),
+      );
+      const actionGroup = GroupImpl.make(actions).pipe(
+        Layer.provide(FunctionImpl.make(actions, "action", handler)),
+        Layer.provide(Dependency.layer(GreeterLive)),
+      );
+      expectTypeOf(RootGroupImpl.finalize(actionGroup)).toEqualTypeOf<
+        Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
+      >();
+      // @ts-expect-error The root dependencies for Convex-runtime actions do not reach Node actions.
+      RootGroupImpl.finalize(nodeGroup);
+    });
   });
 
   it("rejects root dependencies that can fail or still require a service", () => {
@@ -101,8 +183,10 @@ describe("builder", () => {
 
   it("accepts no more than plain finalize when the root dependencies provide nothing", () => {
     const RootGroupImpl = GroupImpl.builder<Layer.Layer<never>>();
-    expectTypeOf(RootGroupImpl.finalize).toEqualTypeOf<
-      typeof GroupImpl.finalize
+    expectTypeOf(RootGroupImpl.finalize<typeof spec>).toEqualTypeOf<
+      (
+        group: Layer.Layer<GroupImpl.GroupImpl<"Unfinalized", typeof spec>>,
+      ) => Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
     >();
   });
 });

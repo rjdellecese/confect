@@ -19,6 +19,7 @@ import * as FunctionRegistryItem from "./FunctionRegistryItem";
 import * as RegisteredConvexFunction from "./RegisteredConvexFunction";
 import type * as RegisteredFunctions from "./RegisteredFunctions";
 import * as ResolvedMiddleware from "./ResolvedMiddleware";
+import type * as RootDependencies from "./RootDependencies";
 import { mapLeaves } from "./internal/utils";
 
 /**
@@ -88,7 +89,7 @@ export const register = <Group extends GroupSpec.AnyWithProps>(
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   tableNames: ReadonlyArray<string>,
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
-  rootDependencies?: Layer.Layer<never>,
+  rootDependencies?: RootDependencies.RootDependencies,
 ): FromGroupSpec<Group> => {
   const {
     functionRegistryItems,
