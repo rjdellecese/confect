@@ -828,7 +828,9 @@ it.live(
       const spawner = Context.get(services, ChildProcessSpawner);
       const fileSystem = Context.get(services, FileSystem);
       const path = Context.get(services, Path);
-      const workingDirectory = yield* fileSystem.makeTempDirectoryScoped();
+      const workingDirectory = path.resolve(
+        yield* fileSystem.makeTempDirectoryScoped(),
+      );
       const windows = process.platform === "win32";
       const script = path.join(
         workingDirectory,
