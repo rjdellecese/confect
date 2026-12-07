@@ -176,17 +176,28 @@ export const layer = <Services, Requirements = never>(
   );
 
 /**
- * Returns the dependency layers registered in a finalized group, in the order
- * Confect builds them, without building any of them. Deployment tooling uses it
- * to run the same constructors outside Convex, for example to discover the
- * resources they bind before the functions are pushed.
+ * Returns the dependency layers registered in a group, in the order Confect
+ * builds them, without building any of them.
+ *
+ * **When to use**
+ *
+ * Use in deployment tooling that must construct an application's dependency
+ * layers outside Convex, for example to discover the resources they bind before
+ * the functions are pushed.
+ *
+ * **Details**
  *
  * The services and requirements of each layer were checked when it was
  * registered and are not in the returned types. A layer may still require
  * services that an earlier one in the array builds, so provide each to those
  * after it.
  *
- * @internal
+ * @category Accessors
+ *
+ * @param group - Finalized group implementation, as default-exported by an
+ *   `.impl.ts` module.
+ *
+ * @returns The registered layers, earliest first.
  */
 export const layers = (
   group: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,

@@ -69,9 +69,7 @@ Nothing carries over between invocations. Convex does not guarantee that module 
 
 A dependency layer cannot fail. Handle a constructor's errors in the layer, for example with `Layer.orDie`, which fails the invocation with a defect.
 
-A dependency layer's constructor cannot use the services Confect provides for a single invocation, such as `DatabaseReader` or `Auth`. There are two ways to build a service on top of them.
-
-The first is to require them in the service's methods rather than in its constructor. A function's handler already has Confect's services, so a method that requires `DatabaseReader` gets it from the handler that calls it:
+A dependency layer's constructor cannot use the services Confect provides for a single invocation, such as `DatabaseReader` or `Auth`. Require them in the service's methods instead. A function's handler already has Confect's services, so a method that requires `DatabaseReader` gets it from the handler that calls it:
 
 ```ts
 class Notes extends Context.Service<
@@ -79,8 +77,6 @@ class Notes extends Context.Service<
   { readonly count: Effect.Effect<number, never, DatabaseReader> }
 >()("confect/Notes/Notes") {}
 ```
-
-The second is to have a middleware provide the service. A [middleware](/server/middleware) can declare a service that it provides to the handlers it covers, and `MiddlewareImpl.provides` builds that service on each invocation from an Effect that can use Confect's services. See [Implementing a middleware](/server/middleware#implementing-a-middleware).
 
 ## Layers that depend on each other
 
