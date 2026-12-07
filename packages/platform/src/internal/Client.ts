@@ -299,6 +299,49 @@ const transientRetryOptions = (options: RetryOptions | undefined) => ({
   while: (rejection: Rejection) => isTransient(rejection.failure),
 });
 
+type SignatureFailure<Member> = Member extends (
+  ...args: never
+) => infer Returned
+  ? SignatureFailure<Returned>
+  : Member extends Effect.Effect<unknown, infer E, unknown>
+    ? E
+    : never;
+
+/**
+ * `null` when every operation of `Service` names in its signature exactly the
+ * codes in `clientCodes` and in its entry of `operationCodes`; otherwise the
+ * names of the operations that don't, which `null` does not satisfy.
+ *
+ * @internal
+ */
+export type SignaturesNameOperationCodes<
+  Service,
+  ClientCode extends ErrorCode.ErrorCode,
+  OperationCodes extends Readonly<
+    Record<string, ReadonlyArray<ErrorCode.ErrorCode>>
+  >,
+> = [MisnamedOperations<Service, ClientCode, OperationCodes>] extends [never]
+  ? null
+  : MisnamedOperations<Service, ClientCode, OperationCodes>;
+
+type MisnamedOperations<
+  Service,
+  ClientCode extends ErrorCode.ErrorCode,
+  OperationCodes extends Readonly<
+    Record<string, ReadonlyArray<ErrorCode.ErrorCode>>
+  >,
+> = {
+  [Operation in keyof OperationCodes & keyof Service]: [
+    ErrorCode.Named<SignatureFailure<Service[Operation]>>,
+  ] extends [ClientCode | OperationCodes[Operation][number]]
+    ? [ClientCode | OperationCodes[Operation][number]] extends [
+        ErrorCode.Named<SignatureFailure<Service[Operation]>>,
+      ]
+      ? never
+      : Operation
+    : Operation;
+}[keyof OperationCodes & keyof Service];
+
 /**
  * Creates the request function of a client whose operations are classified in
  * `operationRetryPolicies` and `operationCodes`, so that an operation without a
