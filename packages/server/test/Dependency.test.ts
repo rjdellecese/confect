@@ -10,6 +10,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import type databaseSchema from "./mock-backend/fixtures/confect/_generated/schema";
 import {
   FunctionImpl as BoundFunctionImpl,
   MiddlewareImpl as BoundMiddlewareImpl,
@@ -52,11 +53,10 @@ const wrap = <E>(
   handler: Effect.Effect<MiddlewareSpec.SuccessValue, E, Viewer>,
 ) => Effect.provideService(handler, Viewer, "ada");
 
-const greet = FunctionSpec.publicQuery({
-  name: "greet",
-  args: () => ({ name: Schema.String }),
-  returns: () => Schema.String,
-});
+const args = () => ({ name: Schema.String });
+const returns = () => Schema.String;
+
+const greet = FunctionSpec.publicQuery({ name: "greet", args, returns });
 const spec = GroupSpec.make().middleware(ProvideViewer).addFunction(greet);
 
 const greetImpl = BoundFunctionImpl.make(spec, "greet", ({ name }) =>
@@ -91,6 +91,43 @@ describe("FunctionImpl.make", () => {
     expectTypeOf(greetImpl).toEqualTypeOf<
       Layer.Layer<
         FunctionImpl.FunctionImpl<"greet">,
+        never,
+        Dependency.Dependency<Greeter>
+      >
+    >();
+  });
+
+  it("requires no dependency for a service of the root dependencies for the function's own kind", () => {
+    const group = GroupSpec.make()
+      .addFunction(FunctionSpec.publicQuery({ name: "query", args, returns }))
+      .addFunction(
+        FunctionSpec.publicAction({ name: "action", args, returns }),
+      );
+    const nodeGroup = GroupSpec.makeNode().addFunction(
+      FunctionSpec.publicNodeAction({ name: "nodeAction", args, returns }),
+    );
+    const RootFunctionImpl = FunctionImpl.builder<
+      typeof databaseSchema,
+      { readonly action: Layer.Layer<Greeter> }
+    >();
+    const handler = ({ name }: { readonly name: string }) =>
+      Effect.map(Effect.service(Greeter), (greeter) => greeter.greet(name));
+
+    expectTypeOf(RootFunctionImpl.make(group, "action", handler)).toEqualTypeOf<
+      Layer.Layer<FunctionImpl.FunctionImpl<"action">>
+    >();
+    expectTypeOf(RootFunctionImpl.make(group, "query", handler)).toEqualTypeOf<
+      Layer.Layer<
+        FunctionImpl.FunctionImpl<"query">,
+        never,
+        Dependency.Dependency<Greeter>
+      >
+    >();
+    expectTypeOf(
+      RootFunctionImpl.make(nodeGroup, "nodeAction", handler),
+    ).toEqualTypeOf<
+      Layer.Layer<
+        FunctionImpl.FunctionImpl<"nodeAction">,
         never,
         Dependency.Dependency<Greeter>
       >

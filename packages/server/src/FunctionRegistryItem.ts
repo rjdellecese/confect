@@ -10,6 +10,7 @@ import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
 import type * as Handler from "./Handler";
+import type * as RuntimeAndFunctionType from "@confect/core/RuntimeAndFunctionType";
 
 /**
  * @internal
@@ -51,6 +52,7 @@ export interface ConfectFunctionRegistryItem {
   readonly name: string;
   readonly functionVisibility: FunctionVisibility;
   readonly functionType: FunctionType;
+  readonly runtimeAndFunctionType: RuntimeAndFunctionType.RuntimeAndFunctionType;
   readonly args: Schema.Codec<any, DefaultFunctionArgs>;
   readonly returns: Schema.Codec<any, any>;
   readonly error?: Schema.Codec<any, any>;
@@ -92,6 +94,7 @@ export const make = ({
         name: functionSpec.name,
         functionVisibility: functionSpec.functionVisibility,
         functionType: functionSpec.runtimeAndFunctionType.functionType,
+        runtimeAndFunctionType: functionSpec.runtimeAndFunctionType,
         middlewareAttachments: [
           ...groupMiddlewareAttachments,
           ...functionSpec.middlewareAttachments,

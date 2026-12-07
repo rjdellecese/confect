@@ -14,6 +14,7 @@ import type * as Spec from "@confect/core/Spec";
 import type { Layer, Types } from "effect";
 import type * as GroupImpl from "./GroupImpl";
 import type * as RegisteredFunction from "./RegisteredFunction";
+import type * as RootDependencies from "./RootDependencies";
 
 /**
  * @internal
@@ -107,7 +108,7 @@ export interface AnyWithProps {
 export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
   tableNames: ReadonlyArray<string>,
   groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
-  rootDependencies?: Layer.Layer<never>,
+  rootDependencies?: RootDependencies.RootDependencies,
 ): FromGroupSpec<Group> =>
   ConvexFunctionDefinitions.register<Group>(
     ConvexFunctionDefinitions.buildForGroup(

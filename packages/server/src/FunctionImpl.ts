@@ -11,6 +11,7 @@ import type * as Dependency from "./Dependency";
 import type * as Handler from "./Handler";
 import { setNestedProperty } from "./internal/utils";
 import * as FunctionRegistryItem from "./FunctionRegistryItem";
+import type * as RootDependencies from "./RootDependencies";
 
 /**
  * Service that marks a named function in a group as implemented. A group's
@@ -67,7 +68,11 @@ type AvailableServices<
  *
  * @category Models
  */
-export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
+export interface Builder<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  RootDependencies_ extends RootDependencies.ByFunctionKind =
+    RootDependencies.ByFunctionKind,
+> {
   /**
    * Creates an implementation layer for one named function in a group spec.
    *
@@ -76,8 +81,11 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
    * A Confect handler accepts decoded arguments and returns an Effect with the
    * spec's declared result and error types. It can use the services available
    * in its runtime and those provided by middleware attached to the group or
-   * function. Any other service it uses becomes a requirement of the returned
-   * layer, satisfied by a `Dependency.layer` that builds the service.
+   * function, and those of the application's root dependencies for its kind of
+   * function, such as the default export of `confect/dependencies.query.ts` for
+   * a query. Any other service it uses becomes a requirement of the returned
+   * layer, satisfied by a `Dependency.layer` that builds the service or by the
+   * root dependencies every function shares.
    *
    * @category Layers
    *
@@ -112,21 +120,33 @@ export interface Builder<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
     never,
     Dependency.FromRequirements<
       Requirements,
-      AvailableServices<DatabaseSchema_, Group, Name_>
+      | AvailableServices<DatabaseSchema_, Group, Name_>
+      | RootDependencies.Services<
+          RootDependencies_,
+          FunctionSpec.WithName<
+            GroupSpec.Functions<Group>,
+            Name_
+          >["runtimeAndFunctionType"]
+        >
     >
   >;
 }
 
 /**
  * The `FunctionImpl` builder typed to the application's database, without
- * loading its tables. Use `FunctionImpl.make` from `confect/_generated/server`
- * instead of calling this directly.
+ * loading its tables, and to its root dependencies for each kind of function:
+ * `RootDependencies_` maps `query`, `mutation`, `action`, and `nodeAction` to
+ * the layers default-exported from `confect/dependencies.query.ts` and its
+ * siblings. Use `FunctionImpl.make` from `confect/_generated/server` instead of
+ * calling this directly.
  *
  * @internal
  */
 export const builder = <
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
->(): Builder<DatabaseSchema_> => ({
+  RootDependencies_ extends RootDependencies.ByFunctionKind =
+    RootDependencies.ByFunctionKind,
+>(): Builder<DatabaseSchema_, RootDependencies_> => ({
   make: (group, name, handler) => {
     const functionSpec = group.functions[name];
 

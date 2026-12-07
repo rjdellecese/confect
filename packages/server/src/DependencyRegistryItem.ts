@@ -88,7 +88,8 @@ export const registerLayer = (
 /**
  * Merges the application's root dependencies and a group's dependency layers
  * into the one layer provided to each of the group's handlers, providing each
- * layer to those after it. The root dependencies come first, then the group's
+ * layer to those after it. The root dependencies come first, those shared by
+ * every function before those for the function's own kind, then the group's
  * layers in registration order: a layer registered earlier is the one
  * `Layer.provide` builds first, so it feeds the later ones. `Dependency.layer`
  * carries every layer's services and requirements in the group's types as
@@ -100,10 +101,10 @@ export const registerLayer = (
  */
 export const provideMergeInRegistrationOrder = (
   dependencyRegistryItems: ReadonlyArray<DependencyRegistryItem>,
-  rootDependencies?: Layer.Layer<never>,
+  rootDependencies: ReadonlyArray<Layer.Layer<never>> = [],
 ): Layer.Layer<never> | undefined => {
   const layers = [
-    ...(rootDependencies === undefined ? [] : [rootDependencies]),
+    ...rootDependencies,
     ...Array.map(dependencyRegistryItems, ({ layer }) => layer),
   ];
   return Array.isReadonlyArrayNonEmpty(layers)
