@@ -1,5 +1,5 @@
 import * as Namespace from "alchemy/Namespace";
-import * as Output from "alchemy/Output";
+import type * as Output from "alchemy/Output";
 import * as Array from "effect/Array";
 import type * as Config from "effect/Config";
 import type * as Duration from "effect/Duration";
@@ -15,7 +15,6 @@ import * as Struct from "effect/Struct";
 import { Code } from "./Code.js";
 import type { MemoOptions, TypeCheck } from "./Code.js";
 import type { DeployKeyAction } from "./DeployKey.js";
-import { EnvironmentVariable } from "./EnvironmentVariable.js";
 
 type Input<T> = T | Config.Config<T> | Output.Output<T, unknown>;
 
@@ -80,7 +79,7 @@ export type BackendProps = (
    */
   readonly cwd?: string;
   /**
-   * Environment variables to write before the push, by name. Each deploy writes
+   * Environment variables to set before the push, by name. Each push writes
    * every value, whether or not the name exists, without reading the previous
    * value. A value may be `Redacted`.
    *
@@ -90,8 +89,8 @@ export type BackendProps = (
     Record<string, Input<string | Redacted.Redacted<string>>>
   >;
   /**
-   * How to type-check the functions after `confect codegen` and before
-   * uploading them. A failed check fails the push with
+   * How to type-check the functions after `confect codegen` and before the push
+   * sets a variable or uploads a function. A failed check fails the push with
    * `Convex.TypeCheckFailedError`. See `Convex.TypeCheck`.
    *
    * @category Models
@@ -100,11 +99,11 @@ export type BackendProps = (
    */
   readonly typeCheck?: TypeCheck;
   /**
-   * The longest that `confect codegen`, the `typeCheck` command, and then
-   * `convex deploy`, may each run. A number counts milliseconds; a string such
-   * as `"20 minutes"` or a `Duration` also works. When a command runs longer,
-   * its whole process group is stopped and the push fails with
-   * `Convex.CommandTimeout`. Without it, a command may run indefinitely.
+   * The longest that `confect codegen`, the type check, and then `convex
+   * deploy`, may each run. A number counts milliseconds; a string such as `"20
+   * minutes"` or a `Duration` also works. When a command runs longer, its whole
+   * process group is stopped and the push fails with `Convex.CommandTimeout`.
+   * Without it, a command may run indefinitely.
    *
    * @category Models
    */
@@ -114,8 +113,8 @@ export type BackendProps = (
    * push's. `true` hashes every file under `cwd` that `.gitignore` keeps,
    * including the `confect` and `convex` directories, plus the nearest
    * lockfile. With `memo.include`, list every file that codegen or the push
-   * reads; see `Convex.MemoOptions`. The backend adds each `env` value to
-   * `memo.environment`, so changing a value pushes again.
+   * reads; see `Convex.MemoOptions`. The hash covers each `env` value, so
+   * changing a value pushes again.
    *
    * @category Models
    *
@@ -161,10 +160,8 @@ const ReservedEnvironmentVariableNameTypeId =
   "~@confect/alchemy/Backend/ReservedEnvironmentVariableName";
 
 /**
- * A `Confect.Backend` `env` name that contains `__` or `/`. The backend uses
- * each name as a resource ID, and Alchemy's state stores reserve both sequences
- * in resource IDs. Declare a `Convex.EnvironmentVariable` for that name
- * instead.
+ * A `Confect.Backend` `env` name that contains `__` or `/`, which a backend
+ * does not set. Declare a `Convex.EnvironmentVariable` for that name instead.
  *
  * @category Errors
  */
@@ -227,49 +224,31 @@ const environmentEntriesFromEnv = (
     : Result.succeed(environmentEntries);
 };
 
-const memoWithEnvironment = (
-  memo: MemoOptions | true,
-  environmentEntries: ReadonlyArray<
-    readonly [string, Input<string | Redacted.Redacted<string>>]
-  >,
-) => {
-  const memoOptions = memo === true ? {} : memo;
-  return {
-    ...memoOptions,
-    environment: {
-      ...memoOptions.environment,
-      ...Rec.fromEntries(environmentEntries),
-    },
-  };
-};
-
 /**
  * Declares a Confect backend on an existing Convex deployment or a self-hosted
- * Convex backend: writes the `env` variables, runs `confect codegen` in `cwd`,
- * then pushes the code with `convex deploy`.
+ * Convex backend: runs `confect codegen` in `cwd`, type-checks the functions,
+ * sets the `env` variables, then pushes the code with `convex deploy`.
  *
  * **Details**
  *
- * The backend is a namespace named `logicalId` that holds a `Convex.Code`
- * resource and, under a nested `Environment` namespace, one
- * `Convex.EnvironmentVariable` per `env` name with the name as its ID. The push
- * starts only after every variable write succeeds, and a codegen failure
- * prevents the push. The variables need only the `deployment:env:write`
- * permission and no adoption. A deploy writes a value only when it differs from
- * the value the stack last wrote.
+ * The backend is a namespace named `logicalId` that holds one `Convex.Code`
+ * resource, which does all of this in that order. A codegen failure or a failed
+ * type check stops the deploy before anything reaches the deployment. The push
+ * writes every `env` value in one request, without reading the deployment's
+ * variables, and starts `convex deploy` only after that write succeeds. The
+ * variables need only the `deployment:env:write` permission and no adoption.
  *
  * **Gotchas**
  *
  * - Without `memo`, the code is pushed on every `alchemy deploy`, even when
- *   nothing changed.
- * - An `env` value changed outside the stack stays until the declared value
- *   changes.
- * - Removing the backend leaves the deployed functions and data in Convex.
- *   Removing the backend, or a name from `env`, unsets those variables after
- *   the push. With `RemovalPolicy.retain()` on the backend, they keep their
- *   values.
- * - The variable writes and the push are separate operations. The variables may
- *   have changed even when the push fails.
+ *   nothing changed, and every `env` value is written again, replacing a value
+ *   changed outside the stack.
+ * - Removing the backend leaves the deployed functions and data in Convex, and
+ *   unsets the `env` variables unless the backend has `RemovalPolicy.retain()`.
+ *   Removing a name from `env` unsets that variable after the next successful
+ *   push.
+ * - The variable write and the push are separate operations. A push that fails
+ *   after the write leaves the new values on the deployment.
  * - An `env` name that contains `__` or `/` fails with
  *   `ReservedEnvironmentVariableName`. Declare a `Convex.EnvironmentVariable`
  *   for that name instead.
@@ -342,10 +321,9 @@ const memoWithEnvironment = (
  *   self-hosted backend and its admin key, the backend workspace, and the
  *   environment variables to write.
  *
- * @returns An Effect of the `code` resource, the `environment` variable
- *   resources by name, the deployment's `name`, which is `undefined` for a
- *   self-hosted backend, its Convex cloud or self-hosted `url`, and the
- *   `convexCloudUrl` and `convexSiteUrl` that clients use. Pass
+ * @returns An Effect of the `code` resource, the deployment's `name`, which is
+ *   `undefined` for a self-hosted backend, its Convex cloud or self-hosted
+ *   `url`, and the `convexCloudUrl` and `convexSiteUrl` that clients use. Pass
  *   `convexCloudUrl` to a frontend that must wait for the push.
  */
 export const Backend = (logicalId: string, backendProps: BackendProps) =>
@@ -355,75 +333,30 @@ export const Backend = (logicalId: string, backendProps: BackendProps) =>
       const environmentEntries = yield* Effect.fromResult(
         environmentEntriesFromEnv(backendProps.env),
       ).pipe(Effect.orDie);
-      const backendTarget =
-        backendProps.selfHostedUrl === undefined
-          ? {
-              deployment: backendProps.deployment,
-              deployKey: backendProps.deployKey,
-            }
-          : {
-              selfHostedUrl: backendProps.selfHostedUrl,
-              adminKey: backendProps.adminKey,
-            };
-      const environmentVariables = yield* Namespace.push(
-        "Environment",
-        Effect.forEach(
-          environmentEntries,
-          ([variableName, variableValue]) =>
-            EnvironmentVariable(variableName, {
-              ...backendTarget,
-              name: variableName,
-              value: variableValue,
-            }).pipe(
-              Effect.map(
-                (environmentVariable) =>
-                  [variableName, environmentVariable] as const,
-              ),
-            ),
-          { concurrency: 1 },
-        ),
-      );
-      const writtenVariableUrls = Array.map(
-        environmentVariables,
-        ([, environmentVariable]) => environmentVariable.url,
-      );
-      const writtenVariableUrl = Array.isReadonlyArrayNonEmpty(
-        writtenVariableUrls,
-      )
-        ? Output.map(
-            Output.all(...writtenVariableUrls).as<
-              Array.NonEmptyReadonlyArray<string>
-            >(),
-            Array.headNonEmpty,
-          )
-        : undefined;
       const prepare = { command: "confect", args: ["codegen"] };
       const codeProps =
         backendProps.selfHostedUrl === undefined
           ? {
               deployment: {
                 name: backendProps.deployment.name,
-                url: writtenVariableUrl ?? backendProps.deployment.url,
+                url: backendProps.deployment.url,
               },
               deployKey: backendProps.deployKey,
               prepare,
             }
           : {
-              selfHostedUrl: writtenVariableUrl ?? backendProps.selfHostedUrl,
+              selfHostedUrl: backendProps.selfHostedUrl,
               adminKey: backendProps.adminKey,
               prepare,
             };
       const code = yield* Code("Code", {
         ...codeProps,
         ...Struct.pick(backendProps, ["cwd", "timeout", "typeCheck"]),
-        memo:
-          backendProps.memo === undefined || backendProps.memo === false
-            ? false
-            : memoWithEnvironment(backendProps.memo, environmentEntries),
+        env: Rec.fromEntries(environmentEntries),
+        memo: backendProps.memo ?? false,
       });
       return {
         code,
-        environment: Rec.fromEntries(environmentVariables),
         name: code.name,
         url: code.url,
         convexCloudUrl: code.convexCloudUrl,

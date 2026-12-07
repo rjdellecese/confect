@@ -1,9 +1,11 @@
 import * as Confect from "@confect/alchemy/Confect";
 import * as Convex from "@confect/alchemy/Convex";
+import * as Root from "@confect/alchemy";
 import { expect, it } from "@effect/vitest";
 import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
 
 it("accepts the documented provisioning stack without running it", () => {
   const stack = Alchemy.Stack(
@@ -82,4 +84,8 @@ it("accepts a self-hosted backend's URL and admin key without a management token
     }),
   );
   expect(Effect.isEffect(stack)).toBe(true);
+});
+
+it("exports nothing from the package root, which function code will import", () => {
+  expect(Record.keys(Root)).toEqual([]);
 });

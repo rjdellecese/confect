@@ -120,7 +120,10 @@ it.live(
       const check = cloudPush.args[checkIndex + 1];
       const selectionVariable =
         cloudPush.args[cloudPush.args.indexOf("--cmd-url-env-var-name") + 1];
-      expect(cloudPush.args.slice(0, 1)).toEqual(["deploy"]);
+      expect(cloudPush.args.slice(0, 2)).toEqual([
+        "deploy",
+        "--typecheck=disable",
+      ]);
       expect(cloudPush.args.slice(-2)).toEqual([
         "--env-file",
         "deployment.env",
@@ -154,7 +157,10 @@ it.live(
           "deployment.env",
           "https://api.example.com",
         ),
-      ).toEqual({ args: ["deploy", "--env-file", "deployment.env"], env: {} });
+      ).toEqual({
+        args: ["deploy", "--typecheck=disable", "--env-file", "deployment.env"],
+        env: {},
+      });
     }),
 );
 
@@ -268,6 +274,7 @@ it.effect(
           deployment: { name: deploymentName, url: deploymentUrl },
           deployKey,
           cwd: import.meta.dirname,
+          typeCheck: "disable",
         }).pipe(Effect.asVoid);
       for (const rejectedUrl of [
         "http://localhost:3210",
@@ -328,6 +335,7 @@ it.effect(
             deployment,
             deployKey: Redacted.make(deployKey),
             cwd: import.meta.dirname,
+            typeCheck: "disable",
           }).pipe(Effect.asVoid),
         ),
       );
@@ -381,6 +389,7 @@ it.effect(
             Convex.Code("Push", {
               ...target,
               prepare: { command: "mock", args: [] },
+              typeCheck: "disable",
             }).pipe(Effect.asVoid),
           ),
         );
@@ -658,7 +667,13 @@ it.effect(
         fetch: canonicalUrls(requests),
         run: (command) =>
           Effect.sync(() => {
-            runs.push(command.args.includes("deploy") ? "deploy" : "prepare");
+            runs.push(
+              command.args.includes("deploy")
+                ? "deploy"
+                : command.args.includes("typecheck")
+                  ? "typecheck"
+                  : "prepare",
+            );
             return 0;
           }),
       });
@@ -697,11 +712,11 @@ it.effect(
       const pushes = () =>
         Array.filter(runs, (phase) => phase === "deploy").length;
       const first = yield* pushed();
-      expect(runs).toEqual(["prepare", "deploy"]);
+      expect(runs).toEqual(["prepare", "typecheck", "deploy"]);
       expect(first.inputHash).toMatch(/^[0-9a-f]{64}$/u);
       const unchanged = yield* pushed();
       expect(unchanged).toEqual(first);
-      expect(runs).toEqual(["prepare", "deploy"]);
+      expect(runs).toEqual(["prepare", "typecheck", "deploy"]);
       expect(requests).toEqual(["GET /api/v1/get_canonical_urls"]);
       yield* fileSystem.writeFileString(
         path.join(workingDirectory, "README.md"),
@@ -738,29 +753,18 @@ it.effect(
     }),
 );
 
-it("passes a type-check mode to the push, and none when a command checks instead", () => {
-  const target = {
-    _tag: "SelfHosted",
-    url: selfHostedUrl,
-    credential: Redacted.make("value"),
-  } as const;
-  const pushArguments = (typeCheck?: Code.TypeCheck) =>
-    CodeModule.deployInvocation(target, "deployment.env", "", typeCheck).args;
-  expect(pushArguments()).toEqual(["deploy", "--env-file", "deployment.env"]);
-  for (const mode of ["enable", "try", "disable"] as const) {
-    expect(pushArguments(mode)).toEqual([
-      "deploy",
-      "--env-file",
+it("always has the push skip Convex's own type check, because the check is a step of its own", () => {
+  expect(
+    CodeModule.deployInvocation(
+      {
+        _tag: "SelfHosted",
+        url: selfHostedUrl,
+        credential: Redacted.make("value"),
+      },
       "deployment.env",
-      `--typecheck=${mode}`,
-    ]);
-  }
-  expect(pushArguments({ command: "pnpm exec tsgo" })).toEqual([
-    "deploy",
-    "--env-file",
-    "deployment.env",
-    "--typecheck=disable",
-  ]);
+      "",
+    ).args,
+  ).toEqual(["deploy", "--typecheck=disable", "--env-file", "deployment.env"]);
   expect(
     CodeModule.deployInvocation(
       {
@@ -771,9 +775,8 @@ it("passes a type-check mode to the push, and none when a command checks instead
       },
       "deployment.env",
       "",
-      "enable",
-    ).args.slice(-3),
-  ).toEqual(["--env-file", "deployment.env", "--typecheck=enable"]);
+    ).args.slice(0, 2),
+  ).toEqual(["deploy", "--typecheck=disable"]);
   expectTypeOf<Convex.TypeCheck>().toEqualTypeOf<Code.TypeCheck>();
 });
 
@@ -883,60 +886,210 @@ it.live(
 );
 
 it.live(
-  "tells a push that Convex's own type check stopped from any other failed push",
+  "checks with the installed `convex typecheck` before any request to Convex, stops on a failed check, and pushes unchecked functions only when `try` cannot check them",
   () =>
     Effect.gen(function* () {
       const services = yield* Layer.build(NodeServices.layer);
       const spawner = Context.get(services, ChildProcessSpawner);
       const fileSystem = Context.get(services, FileSystem);
+      const path = Context.get(services, Path);
       const workspace = yield* CodeStack.workspace;
-      yield* fileSystem.makeDirectory(
-        Context.get(services, Path).dirname(workspace.scripts.convex),
-        { recursive: true },
-      );
-      const requests: Array<string> = [];
-      const pushed = (script: string, typeCheck: Code.TypeCheck) =>
-        fileSystem.writeFileString(workspace.scripts.convex, script).pipe(
-          Effect.andThen(
-            renderStackFailure(
-              stackFixture({
-                fetch: canonicalUrls(requests),
-                spawn: (command) => spawner.spawn(command),
-              }).deploy(
-                Convex.Code("Push", {
-                  selfHostedUrl,
-                  adminKey: Redacted.make("convex-self-hosted|admin"),
-                  cwd: workspace.cwd,
-                  typeCheck,
-                }).pipe(Effect.asVoid),
-              ),
-            ),
-          ),
-        );
-      // What `convex deploy` writes when its type check stops the push.
-      const stoppedByTypeCheck = Array.join(
-        [
-          "console.log(process.argv.slice(2).filter((argument) => argument.startsWith('--typecheck')).join(' '));",
+      yield* fileSystem.makeDirectory(path.dirname(workspace.scripts.convex), {
+        recursive: true,
+      });
+      const invocations = path.join(workspace.cwd, "invocations.log");
+      // What `convex typecheck` writes for each outcome.
+      const outcomes = {
+        passes: [],
+        fails: [
           "console.error(\"convex/example.ts(1,14): error TS2322: Type 'string' is not assignable to type 'number'.\");",
-          "console.error('To ignore failing typecheck, use `--typecheck=disable`.');",
+          "console.error('Typecheck failed');",
           "process.exit(1);",
         ],
-        "\n",
-      );
-      for (const mode of ["enable", "try"] as const) {
-        const stopped = yield* pushed(stoppedByTypeCheck, mode);
-        expect(stopped).toContain("TypeCheckFailedError");
-        expect(stopped).toContain(`--typecheck=${mode}`);
-        expect(stopped).toContain("error TS2322");
-        expect(stopped).not.toContain("CommandFailure");
+        cannotCheck: [
+          "console.error('Found no convex/tsconfig.json to use to typecheck Convex functions, so skipping typecheck.');",
+          "console.error('Unable to typecheck; is TypeScript installed?');",
+          "process.exit(1);",
+        ],
+      };
+      const target = {
+        selfHostedUrl,
+        adminKey: Redacted.make("convex-self-hosted|admin"),
+        cwd: workspace.cwd,
+        env: { MODE: "live" },
+      };
+      const checked = (
+        outcome: keyof typeof outcomes,
+        typeCheck: Code.TypeCheck | undefined,
+      ) =>
+        Effect.gen(function* () {
+          yield* fileSystem.writeFileString(invocations, "");
+          yield* fileSystem.writeFileString(
+            workspace.scripts.convex,
+            Array.join(
+              [
+                'require("node:fs").appendFileSync("invocations.log", process.argv.slice(2).join(" ") + require("node:os").EOL);',
+                ...outcomes[outcome],
+              ],
+              "\n",
+            ),
+          );
+          const offline = Offline.make();
+          const failure = yield* renderStackFailure(
+            stackFixture({
+              httpClient: offline.layer,
+              spawn: (command) => spawner.spawn(command),
+            }).deploy(
+              Convex.Code(
+                "Push",
+                typeCheck === undefined ? target : { ...target, typeCheck },
+              ).pipe(Effect.asVoid),
+            ),
+          );
+          const ran = yield* fileSystem.readFileString(invocations);
+          return {
+            failure,
+            ran: Array.filter(
+              Array.map(String.split(ran, "\n"), String.trim),
+              String.isNonEmpty,
+            ),
+            requests: Array.map(
+              offline.requests,
+              (request) => new URL(request.url).pathname,
+            ),
+          };
+        });
+      for (const mode of ["enable", "try", undefined] as const) {
+        const stopped = yield* checked("fails", mode);
+        expect(stopped.failure).toContain("TypeCheckFailedError");
+        expect(stopped.failure).toContain("error TS2322");
+        expect(stopped.failure).not.toContain("CommandFailure");
+        expect(stopped.ran).toEqual(["typecheck"]);
+        expect(stopped.requests).toEqual([]);
       }
-      const failed = yield* pushed(
-        "console.error('Unable to start push');\nprocess.exit(1);\n",
-        "enable",
+      const uncheckable = yield* checked("cannotCheck", "enable");
+      expect(uncheckable.failure).toContain("TypeCheckFailedError");
+      expect(uncheckable.failure).toContain("Unable to typecheck");
+      expect(uncheckable.requests).toEqual([]);
+      for (const [outcome, mode] of [
+        ["cannotCheck", "try"],
+        ["cannotCheck", undefined],
+        ["passes", "enable"],
+        ["passes", undefined],
+      ] as const) {
+        const reached = yield* checked(outcome, mode);
+        expect(reached.failure).not.toContain("TypeCheckFailedError");
+        expect(reached.ran).toEqual(["typecheck"]);
+        expect(reached.requests).toEqual(["/api/v1/get_canonical_urls"]);
+      }
+      const unchecked = yield* checked("fails", "disable");
+      expect(unchecked.failure).not.toContain("TypeCheckFailedError");
+      expect(unchecked.ran).toEqual([]);
+      expect(unchecked.requests).toEqual(["/api/v1/get_canonical_urls"]);
+    }),
+);
+
+const EnvironmentUpdate = Schema.fromJsonString(
+  Schema.Struct({
+    changes: Schema.Array(
+      Schema.Struct({
+        name: Schema.String,
+        value: Schema.NullOr(Schema.String),
+      }),
+    ),
+  }),
+);
+
+it.effect(
+  "sets env after the type check and before the push, unsets a removed name only after a push succeeds, and unsets every name when the push is removed",
+  () =>
+    Effect.gen(function* () {
+      const workspace = yield* CodeStack.workspace;
+      const log: Array<string> = [];
+      const failing = { phase: "none" };
+      const fixture = stackFixture({
+        fetch: (request) =>
+          Effect.gen(function* () {
+            const requestUrl = new URL(request.url);
+            if (requestUrl.pathname === "/api/v1/get_canonical_urls") {
+              return Response.json({
+                convexCloudUrl: requestUrl.origin,
+                convexSiteUrl: `${requestUrl.origin}/site`,
+              });
+            }
+            const body = yield* Effect.promise(() => request.text());
+            const update = yield* Schema.decodeEffect(EnvironmentUpdate)(body);
+            log.push(
+              ...Array.map(update.changes, (change) =>
+                change.value === null
+                  ? `unset ${change.name}`
+                  : `set ${change.name}=${change.value}`,
+              ),
+            );
+            return new Response(null, { status: 200 });
+          }),
+        run: (command) =>
+          Effect.sync(() => {
+            const phase = command.args.includes("deploy")
+              ? "deploy"
+              : command.args.includes("typecheck")
+                ? "typecheck"
+                : "prepare";
+            log.push(phase);
+            return phase === failing.phase ? 1 : 0;
+          }),
+      });
+      const pushed = (env: NonNullable<Code.CodeProps["env"]>) =>
+        Convex.Code("Push", {
+          selfHostedUrl,
+          adminKey: Redacted.make("convex-self-hosted|admin"),
+          cwd: workspace.cwd,
+          prepare: { command: "confect", args: ["codegen"] },
+          env,
+        }).pipe(Effect.asVoid);
+      const logged = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        Effect.sync(() => {
+          log.length = 0;
+        }).pipe(
+          Effect.andThen(effect),
+          Effect.map(() => Array.copy(log)),
+        );
+      const first = yield* logged(
+        fixture.deploy(pushed({ KEPT: "1", DROPPED: Redacted.make("2") })),
       );
-      expect(failed).toContain("The deploy command exited with status 1.");
-      expect(failed).toContain("Unable to start push");
-      expect(failed).not.toContain("TypeCheckFailedError");
+      expect(first).toEqual([
+        "prepare",
+        "typecheck",
+        "set KEPT=1",
+        "set DROPPED=2",
+        "deploy",
+      ]);
+      failing.phase = "typecheck";
+      const unchecked = yield* fixture
+        .deploy(pushed({ KEPT: "changed" }))
+        .pipe(renderStackFailure, logged);
+      expect(unchecked).toEqual(["prepare", "typecheck"]);
+      failing.phase = "deploy";
+      const unpushed = yield* fixture
+        .deploy(pushed({ KEPT: "changed" }))
+        .pipe(renderStackFailure, logged);
+      expect(unpushed).toEqual([
+        "prepare",
+        "typecheck",
+        "set KEPT=changed",
+        "deploy",
+      ]);
+      failing.phase = "none";
+      const second = yield* logged(fixture.deploy(pushed({ KEPT: "1" })));
+      expect(second).toEqual([
+        "prepare",
+        "typecheck",
+        "set KEPT=1",
+        "deploy",
+        "unset DROPPED",
+      ]);
+      const removed = yield* logged(fixture.deploy(Effect.void));
+      expect(removed).toEqual(["unset KEPT"]);
     }),
 );
 

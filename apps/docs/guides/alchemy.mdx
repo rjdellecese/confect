@@ -179,11 +179,11 @@ Before each push, the backend reads both URLs from Convex. They follow the deplo
 
 ## Set environment variables
 
-`Confect.Backend`'s `env` option sets environment variables before the push. Each value may be a string, a `Redacted` value, a `Config`, or another resource's output. The first deploy writes every declared value, whether or not the name exists. A later deploy writes a value again only when it differs from the value the stack last wrote, comparing `Redacted` values by their contents, and then pushes the code. A failed write stops the push.
+`Confect.Backend`'s `env` option sets environment variables before the push. Each value may be a string, a `Redacted` value, a `Config`, or another resource's output. The backend runs `confect codegen` and the [type check](#type-check-before-the-push) first, so a failure in either leaves the deployment's variables as they were. It then writes every declared value in one request, whether or not the name exists, and pushes the code. A failed write stops the push.
 
-The backend declares one `Convex.EnvironmentVariable` per name, with IDs such as `Backend/Environment/SERVICE_TOKEN`. It never reads the previous values, so the deploy key needs `deployment:env:write`, but not `deployment:env:view` or `--adopt`. Passing a `Redacted` value does **not** make the variable write-only in Convex. A value changed outside the stack stays until the declared value changes.
+The backend's `Convex.Code` resource writes the variables itself; `Convex.Code` takes the same `env` option for a plain Convex application. It never reads the previous values, so the deploy key needs `deployment:env:write`, but not `deployment:env:view` or `--adopt`. Passing a `Redacted` value does **not** make the variable write-only in Convex. Every push writes every declared value again, which replaces a value changed outside the stack. A push that fails after the write leaves the new values on the deployment.
 
-Removing a name from `env` unsets that variable. Alchemy removes it only after the rest of the deploy, including the push, succeeds. Other names are unaffected. To leave removed values in Convex instead, apply `RemovalPolicy.retain()` to the backend:
+Removing a name from `env` unsets that variable, only after the next push succeeds. Other names are unaffected. Removing the backend unsets every name in `env`. To leave the values in Convex then, apply `RemovalPolicy.retain()` to the backend:
 
 ```ts
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
@@ -200,9 +200,9 @@ Effect.gen(function* () {
 
 An empty `env` map and an omitted `env` option both declare no variables.
 
-The backend uses each name as a resource ID, which Alchemy's state stores can't keep when the name contains `__` or `/`. Such a name fails with `ReservedEnvironmentVariableName` before anything is sent to Convex. The names must also be known when you declare the backend, so `env` takes a plain object: only its values may be an `Output`.
+A name that contains `__` or `/` fails with `ReservedEnvironmentVariableName` before anything is sent to Convex. The names must also be known when you declare the backend, so `env` takes a plain object: only its values may be an `Output`.
 
-For one of those names, or for a plain Convex application, declare a `Convex.EnvironmentVariable` directly. It behaves the same way: it writes when its value changes, needs only `deployment:env:write`, and unsets the variable when removed unless you apply `RemovalPolicy.retain()`. Changing its `name` or `deployment`, or switching between a cloud deployment and a self-hosted backend, replaces it: the stack writes the new variable, then the previous one follows the same removal policy. Changing only `selfHostedUrl` writes the value to the new URL without replacing the variable, because two URLs can reach the same backend:
+For one of those names, or for a variable that should outlive a backend, declare a `Convex.EnvironmentVariable` directly. It writes only when its value changes, so a value changed outside the stack stays until the declared value changes. It needs only `deployment:env:write`, and unsets the variable when removed unless you apply `RemovalPolicy.retain()`. Changing its `name` or `deployment`, or switching between a cloud deployment and a self-hosted backend, replaces it: the stack writes the new variable, then the previous one follows the same removal policy. Changing only `selfHostedUrl` writes the value to the new URL without replacing the variable, because two URLs can reach the same backend:
 
 ```ts
 Effect.gen(function* () {
@@ -244,16 +244,16 @@ const prepare = {
 } satisfies Convex.PrepareCommand;
 ```
 
-To set a variable before a `Convex.Code` push, pass the variable's `url` output as the code's `deployment.url` or `selfHostedUrl`. Declaring resources in source order alone does not establish a dependency. `Confect.Backend` handles this ordering for its `env` option.
+To write a `Convex.EnvironmentVariable` before a `Convex.Code` push, pass the variable's `url` output as the code's `deployment.url` or `selfHostedUrl`. Declaring resources in source order alone does not establish a dependency. The `env` option of `Convex.Code` and `Confect.Backend` needs no such wiring.
 
 ## Type-check before the push
 
-Pass `typeCheck` to `Convex.Code` or `Confect.Backend` to choose how the functions are type-checked before they go live:
+The functions are type-checked as a step of their own, after `prepare` or `confect codegen` and before the push sets a variable or uploads a function. `convex deploy` then pushes without checking again. Pass `typeCheck` to `Convex.Code` or `Confect.Backend` to choose the check:
 
-- `"enable"` has `convex deploy` check them and stops the push when they fail or can't be checked, for example because `convex/tsconfig.json` or the compiler is missing.
+- `"enable"` runs `convex typecheck` and stops the push when the functions fail or can't be checked, for example because `convex/tsconfig.json` or the compiler is missing.
 - `"try"`, the default, stops the push when they fail, and pushes unchecked functions when they can't be checked.
 - `"disable"` pushes without checking.
-- `{ command }` runs your command in `cwd` through the system shell, after the `prepare` command or `confect codegen`, and stops the push unless it exits with status 0. `convex deploy` then skips its own check. Use it to check with a compiler Convex doesn't run.
+- `{ command }` runs your command in `cwd` through the system shell and stops the push unless it exits with status 0. Use it to check with a compiler Convex doesn't run.
 
 ```ts
 Effect.gen(function* () {
@@ -266,7 +266,7 @@ Effect.gen(function* () {
 });
 ```
 
-A push stopped by the check fails with `TypeCheckFailedError`, which carries the end of the check's output. `convex deploy` uploads the functions before it checks them, and a failed check stops it before the deployment starts serving them, so the functions deployed before keep serving. Functions that use [Alchemy bindings](/server/alchemy) are always checked.
+A push stopped by the check fails with `TypeCheckFailedError`, which carries the end of the check's output. Nothing has reached the deployment by then, so its functions and variables stay as they were.
 
 ## Limit how long a command runs
 
@@ -324,12 +324,12 @@ The memo is off by default because a change that the hash misses leaves the old 
 Declare every input that codegen or the push reads:
 
 - For a file outside `cwd`, such as a workspace package that the backend imports, add a pattern that starts with `../`.
-- For an environment variable that `auth.config.ts` reads during the push, add its value to `memo.environment` under its name. `Confect.Backend` adds its `env` values. The memo stores only digests, but Alchemy keeps the values in state with the other props.
+- For an environment variable that `auth.config.ts` reads during the push and the push's `env` does not set, add its value to `memo.environment` under its name. The memo stores only digests, but Alchemy keeps the values in state with the other props.
 
 The resource still pushes when:
 
 - A hashed input changes.
-- A prop comes from an output that the same deploy changes, because Alchemy can't hash it when it plans. `Confect.Backend` pushes after its `env` writes, so changing an `env` value pushes again; unchanged values are not written, so they don't prevent a skip.
+- A prop comes from an output that the same deploy changes, because Alchemy can't hash it when it plans. The hash covers the `env` values, so changing one pushes again.
 - You run `alchemy deploy --force`.
 
 The memo can't detect code that someone pushed to the deployment outside the stack. Run `alchemy deploy --force` to push your code again.
@@ -370,7 +370,7 @@ Drift repairs each resource from the declaration that the last deploy saved, so 
 
 Convex answers 404 both for a deleted resource and for one that the access token can't see, such as another team's. So drift treats a project or deployment as deleted only after Convex confirms the deletion: the project lookup reports that the project no longer exists, or the project's deployment list no longer includes the deployment. Otherwise drift stops with a `NotFound` error and creates nothing. Check the access token and team before you run it again. A deployment that was moved to another project fails with `DeploymentIdentityChanged`; move it back, or change the declaration to replace it.
 
-`alchemy drift` skips `Convex.Code`, `Convex.EnvironmentVariable`, and both kinds of resources in a `Confect.Backend`: the providers cannot verify the deployed code or a write-only value. Run `alchemy deploy` to reapply them.
+`alchemy drift` skips `Convex.Code`, `Convex.EnvironmentVariable`, and a `Confect.Backend`: the providers cannot verify the deployed code or a write-only value. Run `alchemy deploy` to reapply them.
 
 ## Handle Convex API errors
 

@@ -34,6 +34,10 @@
     "node": ">=24"
   },
   "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./*": {
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"
@@ -57,6 +61,8 @@
     "effect"
   ],
   "license": "ISC",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
   "peerDependencies": {
     "@confect/cli": "workspace:^",
     "alchemy": "2.0.0-beta.88",
@@ -86,5 +92,6 @@
     "typecheck:inexact": "tsrs --noEmit --project tsconfig.json --exactOptionalPropertyTypes false"
   },
   "sideEffects": false,
-  "type": "module"
+  "type": "module",
+  "types": "./dist/index.d.ts"
 }

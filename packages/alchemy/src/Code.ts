@@ -69,33 +69,30 @@ export interface PrepareCommand {
 }
 
 /**
- * How a `Convex.Code` push type-checks the functions before they go live.
+ * How a `Convex.Code` push type-checks the functions before anything reaches
+ * the deployment.
  *
  * **Details**
  *
- * - `"enable"` has `convex deploy` type-check the functions and stops the push
- *   when they fail or cannot be checked, for example because `convex/` has no
- *   `tsconfig.json` or the compiler is not installed.
- * - `"try"` stops the push when the functions fail the check, and pushes
- *   unchecked functions when they cannot be checked. This is what `convex
- *   deploy` does on its own.
+ * The check is a step of its own. It runs after `prepare` and before the push
+ * sets an environment variable or uploads a function, so a failed check leaves
+ * the deployment as it was. `convex deploy` then pushes without checking
+ * again.
+ *
+ * - `"enable"` runs `convex typecheck` in `cwd` and stops the push when the
+ *   functions fail the check or cannot be checked, for example because
+ *   `convex/` has no `tsconfig.json` or the compiler is not installed.
+ * - `"try"` runs the same check and stops the push when the functions fail it,
+ *   but pushes unchecked functions when they cannot be checked.
  * - `"disable"` pushes without checking.
  * - `{ command }` runs the command in `cwd` through the system shell, as a
- *   `package.json` script runs, after `prepare` and before the push, and stops
- *   the push unless it exits with status 0. `convex deploy` then pushes without
- *   checking again. Use it to check with a compiler that Convex does not run,
- *   and make the command cover everything that `convex/` imports. It runs with
- *   the same minimal environment as `prepare`, without the deploy key or admin
- *   key.
+ *   `package.json` script runs, and stops the push unless it exits with status 0.
+ *   Use it to check with a compiler that Convex does not run, and make the
+ *   command cover everything that `convex/` imports.
  *
- * A push that stops for any of these reasons fails with
+ * Either check runs with the same minimal environment as `prepare`, without the
+ * deploy key or admin key. A push that the check stops fails with
  * {@link TypeCheckFailedError}.
- *
- * **Gotchas**
- *
- * `convex deploy` uploads the functions to the deployment before it checks
- * them. A failed check stops the push before the deployment starts serving
- * them, so the functions deployed before stay in place.
  *
  * @category Models
  */
@@ -232,8 +229,25 @@ export type CodeProps = (
    */
   readonly prepare?: PrepareCommand;
   /**
-   * How to type-check the functions before they go live. A failed check fails
-   * the push with `TypeCheckFailedError`.
+   * The deployment's environment variables that the push sets, by name.
+   *
+   * **Details**
+   *
+   * The push writes every value in one request after the type check passes and
+   * before `convex deploy` runs, without reading the deployment's variables.
+   * After the push succeeds, it unsets the names that the last successful push
+   * set and this one no longer lists. Removing the resource unsets them all,
+   * unless it is retained. The deploy key needs the `deployment:env:write`
+   * action as well as `deployment:deploy`.
+   *
+   * @category Models
+   */
+  readonly env?: Readonly<
+    globalThis.Record<string, string | Redacted.Redacted<string>>
+  >;
+  /**
+   * How to type-check the functions before anything reaches the deployment. A
+   * failed check fails the push with `TypeCheckFailedError`.
    *
    * @category Models
    *
@@ -241,11 +255,10 @@ export type CodeProps = (
    */
   readonly typeCheck?: TypeCheck;
   /**
-   * The longest that each command may run: the `prepare` command, the
-   * `typeCheck` command, then `convex deploy`. A number counts milliseconds; a
-   * string such as `"20 minutes"` or a `Duration` also works. When a command
-   * runs longer, its whole process group is stopped and the push fails with
-   * `CommandTimeout`.
+   * The longest that each command may run: the `prepare` command, the type
+   * check, then `convex deploy`. A number counts milliseconds; a string such as
+   * `"20 minutes"` or a `Duration` also works. When a command runs longer, its
+   * whole process group is stopped and the push fails with `CommandTimeout`.
    *
    * Without it, a command may run indefinitely. `convex deploy` waits while the
    * deployment validates its schema and backfills new indexes, which takes time
@@ -334,7 +347,8 @@ export type Code = Resource<
 
 /**
  * Declares a push of a plain Convex backend: runs the optional `prepare`
- * command, then `convex deploy` from `cwd`.
+ * command, type-checks the functions, sets the `env` variables, then runs
+ * `convex deploy` from `cwd`.
  *
  * **When to use**
  *
@@ -358,9 +372,9 @@ export type Code = Resource<
  * With `memo`, Alchemy compares a hash of the push's inputs with the last
  * push's when it plans the deploy, and skips the push when they match, keeping
  * the outputs of the last push. The hash covers the memo's files and
- * environment variable values, `cwd`, the target deployment or self-hosted URL,
- * a digest of the deploy key or admin key, the `prepare` command, and the
- * `convex deploy` command.
+ * environment variable values, the `env` values, `cwd`, the target deployment
+ * or self-hosted URL, a digest of the deploy key or admin key, the `prepare`
+ * command, the type check, and the `convex deploy` command.
  *
  * **Gotchas**
  *
@@ -368,17 +382,21 @@ export type Code = Resource<
  *   nothing changed.
  * - With `memo`, a change that the hash does not cover never causes a push, so
  *   old code stays deployed. This includes a file outside the memo's patterns,
- *   an environment variable that `auth.config.ts` reads but `memo.environment`
- *   omits, and code pushed to the deployment outside the stack.
+ *   an environment variable that `auth.config.ts` reads but neither `env` nor
+ *   `memo.environment` lists, and code pushed to the deployment outside the
+ *   stack.
  * - The memo can skip the push only when every prop is known as Alchemy plans the
  *   deploy. A prop taken from an output that the same deploy produces, such as
  *   the `url` of a `Convex.EnvironmentVariable` it writes, means a push.
  *   `alchemy deploy --force` also pushes.
  * - `alchemy drift` skips the resource.
  * - Removing the resource does not erase the deployed functions or data.
- * - Declaration order creates no dependency. To push after an environment change,
- *   pass that resource's `url` as `deployment.url` or `selfHostedUrl`.
- *   `Confect.Backend` does this for its `env` variables.
+ * - Declaration order creates no dependency. To push after a
+ *   `Convex.EnvironmentVariable` is written, pass that resource's `url` as
+ *   `deployment.url` or `selfHostedUrl`. The push's own `env` needs no such
+ *   wiring.
+ * - A push that fails after it set the `env` variables leaves the new values on
+ *   the deployment, where the functions deployed before read them.
  *
  * **Example** (Skipping a push whose inputs are unchanged)
  *
@@ -603,12 +621,13 @@ const TypeCheckFailedErrorTypeId =
 
 /**
  * The functions of a `Convex.Code` push did not pass the type check, or could
- * not be checked, so the deployment keeps the functions it had.
+ * not be checked, so the deployment keeps the functions and the environment
+ * variables it had.
  *
  * **Details**
  *
  * `output` is the end of what the type check wrote, with the deploy key or
- * admin key redacted: `convex deploy`'s own report, or the output of the
+ * admin key redacted: the report of `convex typecheck`, or the output of the
  * `typeCheck` command.
  *
  * @category Errors
@@ -953,37 +972,29 @@ export const deployInvocation = (
   authorizedTarget: AuthorizedTarget,
   envFile: string,
   expectedConvexCloudUrl: string,
-  typeCheck?: TypeCheck,
 ): {
   readonly args: ReadonlyArray<string>;
   readonly env: Readonly<globalThis.Record<string, string>>;
-} => {
-  const typeCheckArgs =
-    typeCheck === undefined
-      ? []
-      : [
-          `--typecheck=${typeof typeCheck === "string" ? typeCheck : "disable"}`,
-        ];
-  return Match.valueTags(authorizedTarget, {
+} =>
+  Match.valueTags(authorizedTarget, {
     Cloud: () => ({
       args: [
         "deploy",
+        "--typecheck=disable",
         "--cmd-url-env-var-name",
         "ALCHEMY_SELECTED_ORIGIN",
         "--cmd",
         'node -e "process.exit(process.env.ALCHEMY_SELECTED_ORIGIN===process.env.ALCHEMY_EXPECTED_ORIGIN?0:1)"',
         "--env-file",
         envFile,
-        ...typeCheckArgs,
       ],
       env: { ALCHEMY_EXPECTED_ORIGIN: expectedConvexCloudUrl },
     }),
     SelfHosted: () => ({
-      args: ["deploy", "--env-file", envFile, ...typeCheckArgs],
+      args: ["deploy", "--typecheck=disable", "--env-file", envFile],
       env: {},
     }),
   });
-};
 
 /**
  * What `convex deploy` writes when it stops because the functions failed its
@@ -991,10 +1002,21 @@ export const deployInvocation = (
  * with status 1 for every failure, so this is what tells a failed type check
  * from any other failed push.
  */
-const typeCheckFailureMarker = "--typecheck=disable";
+const uncheckableMarker = "Unable to typecheck";
 
-const typeCheckCommandLine = (typeCheck: TypeCheck | undefined) =>
-  typeof typeCheck === "object" ? typeCheck.command : undefined;
+const typeCheckFingerprint = (typeCheck: TypeCheck | undefined) =>
+  typeof typeCheck === "object"
+    ? `command:${typeCheck.command}`
+    : (typeCheck ?? "try");
+
+const typeCheckInvocation = (
+  typeCheck: TypeCheck | undefined,
+): PrepareCommand | ShellCommand | undefined =>
+  typeof typeCheck === "object"
+    ? { commandLine: typeCheck.command }
+    : typeCheck === "disable"
+      ? undefined
+      : { command: "convex", args: ["typecheck"] };
 
 const enabledMemo = (memo: CodeProps["memo"]) =>
   memo === undefined || memo === false ? undefined : memo;
@@ -1034,7 +1056,7 @@ const MemoFingerprint = Schema.fromJsonString(
         args: Schema.Array(Schema.String),
       }),
     ),
-    typeCheck: Schema.NullOr(Schema.String),
+    typeCheck: Schema.String,
     deploy: Schema.Array(Schema.String),
     environment: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
     files: Schema.String,
@@ -1065,7 +1087,9 @@ const computeInputHash = Effect.fn("Convex.Code.computeInputHash")(function* (
   const environmentDigests = yield* Effect.forEach(
     Array.sort(
       Rec.toEntries(
-        memoOptions === true ? {} : (memoOptions.environment ?? {}),
+        memoOptions === true
+          ? (codeProps.env ?? {})
+          : { ...memoOptions.environment, ...codeProps.env },
       ),
       byEnvironmentVariableName,
     ),
@@ -1092,15 +1116,10 @@ const computeInputHash = Effect.fn("Convex.Code.computeInputHash")(function* (
       codeProps.prepare === undefined
         ? null
         : { command: codeProps.prepare.command, args: codeProps.prepare.args },
-    typeCheck: typeCheckCommandLine(codeProps.typeCheck) ?? null,
+    typeCheck: typeCheckFingerprint(codeProps.typeCheck),
     deploy: [
       "convex",
-      ...deployInvocation(
-        authorizedTarget,
-        "deployment.env",
-        "",
-        codeProps.typeCheck,
-      ).args,
+      ...deployInvocation(authorizedTarget, "deployment.env", "").args,
     ],
     environment: environmentDigests,
     files: fileHash,
@@ -1167,7 +1186,11 @@ const provider = Effect.gen(function* () {
         ? noopAction
         : updateAction;
     }),
-    reconcile: Effect.fn(function* ({ news: newCodeProps, session }) {
+    reconcile: Effect.fn(function* ({
+      news: newCodeProps,
+      olds: oldCodeProps,
+      session,
+    }) {
       const authorizedTarget = yield* Effect.fromResult(
         authorizeDeploymentTarget(newCodeProps, "scoped"),
       );
@@ -1228,23 +1251,37 @@ const provider = Effect.gen(function* () {
           commandReporting,
         );
       }
-      const typeCheckCommand = typeCheckCommandLine(newCodeProps.typeCheck);
-      if (typeCheckCommand !== undefined) {
+      const typeCheck = typeCheckInvocation(newCodeProps.typeCheck);
+      if (typeCheck !== undefined) {
+        const uncheckable = yield* Ref.make(false);
         yield* runCommand(
           "typecheck",
           workingDirectory,
-          { commandLine: typeCheckCommand },
+          typeCheck,
           isolatedEnv,
-          commandReporting,
+          {
+            ...commandReporting,
+            onOutputLine: (outputLine) =>
+              String.includes(uncheckableMarker)(outputLine)
+                ? Ref.set(uncheckable, true)
+                : Effect.void,
+          },
         ).pipe(
           Effect.catchIf(
-            (failure): failure is CommandFailure => CommandFailure.is(failure),
+            (failure): failure is CommandFailure =>
+              CommandFailure.is(failure) && failure.exitStatus !== undefined,
             (commandFailure) =>
-              Effect.fail(
-                TypeCheckFailedError.make({
-                  cwd: workingDirectory,
-                  ...Struct.pick(commandFailure, ["output"]),
-                }),
+              Effect.flatMap(Ref.get(uncheckable), (couldNotCheck) =>
+                couldNotCheck && (newCodeProps.typeCheck ?? "try") === "try"
+                  ? session.note(
+                      "The functions could not be type-checked, so they are pushed unchecked.",
+                    )
+                  : Effect.fail(
+                      TypeCheckFailedError.make({
+                        cwd: workingDirectory,
+                        ...Struct.pick(commandFailure, ["output"]),
+                      }),
+                    ),
               ),
           ),
         );
@@ -1259,44 +1296,34 @@ const provider = Effect.gen(function* () {
           { mode: 0o600, flag: "wx" },
         )
         .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
-      const canonicalUrls = yield* makeDeploymentClient(authorizedTarget).pipe(
-        Effect.flatMap((deploymentClient) => deploymentClient.getCanonicalUrls),
-      );
+      const deploymentClient = yield* makeDeploymentClient(authorizedTarget);
+      const canonicalUrls = yield* deploymentClient.getCanonicalUrls;
       const deploy = deployInvocation(
         authorizedTarget,
         envFile,
         canonicalUrls.convexCloudUrl,
-        newCodeProps.typeCheck,
       );
-      const stoppedByTypeCheck = yield* Ref.make(false);
+      const declaredEnv = newCodeProps.env ?? {};
+      if (!Rec.isEmptyRecord(declaredEnv)) {
+        yield* deploymentClient.updateEnvironmentVariables(declaredEnv);
+      }
       yield* runCommand(
         "deploy",
         workingDirectory,
         { command: "convex", args: deploy.args },
         { ...isolatedEnv, ...deploy.env },
-        {
-          ...commandReporting,
-          onOutputLine: (outputLine) =>
-            String.includes(typeCheckFailureMarker)(outputLine)
-              ? Ref.set(stoppedByTypeCheck, true)
-              : Effect.void,
-        },
-      ).pipe(
-        Effect.catchIf(
-          (failure): failure is CommandFailure => CommandFailure.is(failure),
-          (commandFailure) =>
-            Effect.flatMap(Ref.get(stoppedByTypeCheck), (stopped) =>
-              Effect.fail(
-                stopped
-                  ? TypeCheckFailedError.make({
-                      cwd: workingDirectory,
-                      ...Struct.pick(commandFailure, ["output"]),
-                    })
-                  : commandFailure,
-              ),
-            ),
-        ),
+        commandReporting,
       );
+      const removedEnv = Rec.map(
+        Rec.filter(
+          oldCodeProps?.env ?? {},
+          (_, variableName) => !Rec.has(declaredEnv, variableName),
+        ),
+        () => null,
+      );
+      if (!Rec.isEmptyRecord(removedEnv)) {
+        yield* deploymentClient.updateEnvironmentVariables(removedEnv);
+      }
       const memoOptions = enabledMemo(newCodeProps.memo);
       const inputHash =
         memoOptions === undefined
@@ -1328,7 +1355,23 @@ const provider = Effect.gen(function* () {
         ? pushedTarget
         : { ...pushedTarget, inputHash };
     }, Effect.scoped),
-    delete: () => Effect.void,
+    delete: Effect.fn(function* ({ olds: oldCodeProps }) {
+      const setEnv = oldCodeProps.env ?? {};
+      if (Rec.isEmptyRecord(setEnv)) {
+        return;
+      }
+      const authorizedTarget = yield* Effect.fromResult(
+        authorizeDeploymentTarget(oldCodeProps, "scoped"),
+      );
+      yield* makeDeploymentClient(authorizedTarget).pipe(
+        Effect.flatMap((deploymentClient) =>
+          deploymentClient.updateEnvironmentVariables(
+            Rec.map(setEnv, () => null),
+          ),
+        ),
+        Effect.catchTag("NotFound", () => Effect.void),
+      );
+    }),
   } satisfies ProviderServiceInput<
     Code,
     never,

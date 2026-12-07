@@ -62,8 +62,8 @@ export const environmentChanges = (
     : Effect.die("Expected a JSON environment update");
 
 /**
- * The phase of a `Convex.Code` command: `"deploy"` for `convex deploy` and
- * `"prepare"` for anything else.
+ * The phase of a `Convex.Code` command: `"deploy"` for `convex deploy`,
+ * `"typecheck"` for `convex typecheck`, and `"prepare"` for anything else.
  */
 const readEnvironmentVariable = makeFunctionReference<
   "query",
@@ -72,7 +72,11 @@ const readEnvironmentVariable = makeFunctionReference<
 >("groups/environment:read");
 
 export const commandPhase = (command: StandardCommand) =>
-  command.args.includes("deploy") ? "deploy" : "prepare";
+  command.args.includes("deploy")
+    ? "deploy"
+    : command.args.includes("typecheck")
+      ? "typecheck"
+      : "prepare";
 
 /**
  * A test's view of the shared local backend. Its variables have names unique to

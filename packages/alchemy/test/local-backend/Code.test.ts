@@ -32,7 +32,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
   "Convex.Code on a self-hosted backend",
   (it) => {
     it.effect(
-      "prepares and pushes on every deploy of unchanged props and leaves Convex alone on destroy",
+      "prepares, type-checks, and pushes on every deploy of unchanged props and leaves Convex alone on destroy",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -47,9 +47,16 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           }).pipe(Effect.asVoid);
           yield* fixture.deploy(code);
           yield* fixture.deploy(code);
-          expect(log).toEqual(["prepare", "deploy", "prepare", "deploy"]);
+          expect(log).toEqual([
+            "prepare",
+            "typecheck",
+            "deploy",
+            "prepare",
+            "typecheck",
+            "deploy",
+          ]);
           yield* fixture.deploy(Effect.void);
-          expect(log).toHaveLength(4);
+          expect(log).toHaveLength(6);
           expect(sandbox.network.calls).toEqual([
             "getCanonicalUrls",
             "getCanonicalUrls",
@@ -95,7 +102,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               .pipe(recordOutputNotes(notes));
           const notes: Array<string> = [];
           yield* memoizedPush("issuer-one", notes);
-          expect(log).toEqual(["prepare", "deploy"]);
+          expect(log).toEqual(["prepare", "typecheck", "deploy"]);
           expect(
             Array.some(notes, String.includes("Deployed Convex functions")),
           ).toBe(true);
@@ -107,18 +114,18 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           ).toBe(false);
           const skippedNotes: Array<string> = [];
           yield* memoizedPush("issuer-one", skippedNotes);
-          expect(log).toHaveLength(2);
+          expect(log).toHaveLength(3);
           expect(skippedNotes).toEqual([]);
           yield* fileSystem.writeFileString(
             outsideInput,
             "export const version = 2;\n",
           );
           yield* memoizedPush("issuer-one");
-          expect(log).toHaveLength(4);
-          yield* memoizedPush("issuer-two");
           expect(log).toHaveLength(6);
           yield* memoizedPush("issuer-two");
-          expect(log).toHaveLength(6);
+          expect(log).toHaveLength(9);
+          yield* memoizedPush("issuer-two");
+          expect(log).toHaveLength(9);
           expect(sandbox.network.calls).toEqual([
             "getCanonicalUrls",
             "getCanonicalUrls",
@@ -199,7 +206,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           yield* sandbox
             .stackFixture({ spawn: sandbox.runCommands(log) })
             .deploy(pushed(sandbox));
-          expect(log).toEqual(["deploy"]);
+          expect(log).toEqual(["typecheck", "deploy"]);
         }),
     );
 
@@ -217,10 +224,10 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             fixture.deploy(pushed(sandbox)),
           );
           expect(unavailable).toContain("ServiceUnavailable");
-          expect(log).toEqual([]);
+          expect(log).toEqual(["typecheck"]);
           sandbox.network.on("getCanonicalUrls", undefined);
           yield* fixture.deploy(pushed(sandbox));
-          expect(log).toEqual(["deploy"]);
+          expect(log).toEqual(["typecheck", "typecheck", "deploy"]);
         }),
     );
 
@@ -309,7 +316,13 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           yield* fixture.deploy(declared);
           yield* sandbox.setVariables({ MANAGED: "managed drift" });
           yield* fixture.deploy(declared);
-          expect(log).toEqual(["write MANAGED", "deploy", "deploy"]);
+          expect(log).toEqual([
+            "write MANAGED",
+            "typecheck",
+            "deploy",
+            "typecheck",
+            "deploy",
+          ]);
           yield* sandbox.expectVariables({
             MANAGED: "managed drift",
             OTHER: "not owned",
@@ -345,6 +358,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
                 expect(command.options.stderr).toBe("pipe");
                 expect(command.args.slice(1, -1)).toEqual([
                   "deploy",
+                  "--typecheck=disable",
                   "--env-file",
                 ]);
                 const envFile = command.args.at(-1);
@@ -369,6 +383,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             selfHostedUrl: `${sandbox.url}/`,
             adminKey: sandbox.adminKey,
             cwd: sandbox.fixturesDirectory,
+            typeCheck: "disable",
           }).pipe(Effect.asVoid);
           yield* fixture.plan(code);
           expect(envFiles).toEqual([]);
@@ -409,8 +424,10 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               }),
           })
           .deploy(pushed(sandbox));
-        expect(commandEnvironments).toHaveLength(1);
-        expect(commandEnvironments[0]).toMatchObject(proxySettings);
+        expect(commandEnvironments).toHaveLength(2);
+        for (const commandEnvironment of commandEnvironments) {
+          expect(commandEnvironment).toMatchObject(proxySettings);
+        }
       }),
     );
 
@@ -452,7 +469,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
                   prepare: { command: "generate", args: [] },
                 }).pipe(Effect.asVoid),
               );
-            expect(commandEnvironments).toHaveLength(2);
+            expect(commandEnvironments).toHaveLength(3);
             for (const commandEnvironment of commandEnvironments) {
               expect(commandEnvironment?.PATH).toMatch(
                 /windows-node-directory$/u,
@@ -503,10 +520,12 @@ layer(LocalStack.layer, { excludeTestServices: true })(
                 prepare: { command: "confect", args: ["codegen"] },
               }).pipe(Effect.asVoid),
             );
-          const [codegen, push] = runs;
-          expect(runs).toHaveLength(2);
+          const [codegen, check, push] = runs;
+          expect(runs).toHaveLength(3);
           expect(codegen.command).toBe(process.execPath);
           expect(codegen.args).toEqual([scripts.confect, "codegen"]);
+          expect(check.command).toBe(process.execPath);
+          expect(check.args).toEqual([scripts.convex, "typecheck"]);
           expect(push.command).toBe(process.execPath);
           expect(push.args.slice(0, 2)).toEqual([scripts.convex, "deploy"]);
           const envFile = push.args.at(-1);
@@ -568,6 +587,9 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           .stackFixture({
             run: (command) =>
               Effect.gen(function* () {
+                if (!command.args.includes("deploy")) {
+                  return 0;
+                }
                 const envFile = command.args.at(-1);
                 if (typeof envFile === "string") {
                   yield* Deferred.succeed(started, envFile);
@@ -602,7 +624,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               .stackFixture({ run: () => Effect.sync(() => ++runs) })
               .deploy(pushed(sandbox, workingDirectory)),
           );
-          expect(diagnostic).toContain("Could not run the deploy command.");
+          expect(diagnostic).toContain("Could not run the typecheck command.");
           expect(runs).toBe(0);
         }),
     );

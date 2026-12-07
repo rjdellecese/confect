@@ -41,7 +41,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
   "Confect.Backend on a self-hosted backend",
   (it) => {
     it.effect(
-      "creates or overwrites every env name on the first deploy without reading any, then pushes code that reads them on every deploy",
+      "sets every env name on each deploy without reading any, after codegen and the type check, then pushes code that reads them",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -60,36 +60,20 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               TOKEN: Redacted.make(secret),
               CONFIGURED: Config.Redacted("value"),
             }),
-          }).pipe(Effect.map((backend) => Record.keys(backend.environment)));
+          }).pipe(Effect.asVoid);
           const plan = yield* fixture.plan(declared);
-          expect(new Set(Record.keys(plan.resources))).toEqual(
-            new Set([
-              "Notes/Code",
-              ...Array.map(
-                ["ORIGIN", "TOKEN", "CONFIGURED"],
-                (label) => `Notes/Environment/${sandbox.variableName(label)}`,
-              ),
-            ]),
-          );
-          const firstNames = yield* fixture.deploy(declared);
-          const secondNames = yield* fixture.deploy(declared);
-          const declaredNames = Array.map(
-            ["ORIGIN", "TOKEN", "CONFIGURED"],
-            sandbox.variableName,
-          );
-          expect([firstNames, secondNames]).toEqual([
-            declaredNames,
-            declaredNames,
-          ]);
-          expect(new Set(log.slice(0, 3))).toEqual(
-            new Set(["write ORIGIN", "write TOKEN", "write CONFIGURED"]),
-          );
-          expect(log.slice(3)).toEqual([
+          expect(Record.keys(plan.resources)).toEqual(["Notes/Code"]);
+          yield* fixture.deploy(declared);
+          yield* fixture.deploy(declared);
+          const eachDeploy = [
             "prepare",
+            "typecheck",
+            "write ORIGIN",
+            "write TOKEN",
+            "write CONFIGURED",
             "deploy",
-            "prepare",
-            "deploy",
-          ]);
+          ];
+          expect(log).toEqual([...eachDeploy, ...eachDeploy]);
           yield* sandbox.expectVariables({
             ORIGIN: "https://example.com",
             TOKEN: secret,
@@ -117,7 +101,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "pushes only after every env write succeeds, so one failed write stops the push",
+      "pushes only after the env write succeeds, so a value that Convex refuses stops the push and sets nothing",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -136,21 +120,22 @@ layer(LocalStack.layer, { excludeTestServices: true })(
                 THIRD: "3",
               }),
             }).pipe(Effect.asVoid);
-          const plan = yield* fixture.plan(declared("2"));
-          for (const label of ["FIRST", "SECOND", "THIRD"]) {
-            expect(
-              plan.resources[`Notes/Environment/${sandbox.variableName(label)}`]
-                .downstream,
-            ).toEqual(["Notes/Code"]);
-          }
           const failed = yield* renderStackFailure(
             fixture.deploy(declared(String.repeat(8193)("x"))),
           );
           expect(failed).toContain("BadRequest");
           expect(failed).toContain("which is too large");
-          expect(new Set(log)).toEqual(new Set(["write FIRST", "write THIRD"]));
+          expect(log).toEqual(["prepare", "typecheck"]);
+          yield* sandbox.expectVariables({});
           yield* fixture.deploy(declared("2"));
-          expect(log.slice(2)).toEqual(["write SECOND", "prepare", "deploy"]);
+          expect(log.slice(2)).toEqual([
+            "prepare",
+            "typecheck",
+            "write FIRST",
+            "write SECOND",
+            "write THIRD",
+            "deploy",
+          ]);
           yield* sandbox.expectVariables({
             FIRST: "1",
             SECOND: "2",
@@ -161,7 +146,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "unsets a name removed from env after the push, leaving the other names, and keeps it under RemovalPolicy.retain",
+      "unsets a name removed from env after the push, leaving the other names, and keeps every name when a retained backend is removed",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -180,14 +165,20 @@ layer(LocalStack.layer, { excludeTestServices: true })(
           yield* fixture.deploy(backend({ KEPT: "a", UNSET: "b" }));
           log.length = 0;
           yield* fixture.deploy(backend({ KEPT: "a" }));
-          expect(log).toEqual(["prepare", "deploy", "unset UNSET"]);
+          expect(log).toEqual([
+            "prepare",
+            "typecheck",
+            "write KEPT",
+            "deploy",
+            "unset UNSET",
+          ]);
           yield* sandbox.expectVariables({ UNRELATED: "kept", KEPT: "a" });
           yield* fixture.deploy(
             backend({ KEPT: "a", RETAINED: "c" }).pipe(RemovalPolicy.retain()),
           );
           log.length = 0;
-          yield* fixture.deploy(backend({ KEPT: "a" }));
-          expect(log).toEqual(["prepare", "deploy"]);
+          yield* fixture.deploy(Effect.void);
+          expect(log).toEqual([]);
           yield* sandbox.expectVariables({
             UNRELATED: "kept",
             KEPT: "a",
@@ -290,7 +281,9 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               yield* fixture.deploy(backend(sandbox.url));
               yield* sandbox.expectVariables({ ORIGIN: "managed" });
             }
-            expect(log).toEqual(retry ? ["prepare", "deploy"] : []);
+            expect(log).toEqual(
+              retry ? ["prepare", "typecheck", "deploy"] : [],
+            );
             yield* fixture.deploy(Effect.void);
             yield* sandbox.expectVariables(retry ? {} : { ORIGIN: "original" });
           }
@@ -320,15 +313,22 @@ layer(LocalStack.layer, { excludeTestServices: true })(
             declared("https://example.com"),
           );
           yield* fixture.deploy(declared("https://example.com"));
-          expect(log).toEqual(["write ORIGIN", "prepare", "deploy"]);
+          expect(log).toEqual([
+            "prepare",
+            "typecheck",
+            "write ORIGIN",
+            "deploy",
+          ]);
           expect(unchangedPlan.resources["Notes/Code"]?.action).toBe("noop");
           yield* fixture.deploy(declared("https://example.org"));
           expect(log).toEqual([
-            "write ORIGIN",
             "prepare",
+            "typecheck",
+            "write ORIGIN",
             "deploy",
-            "write ORIGIN",
             "prepare",
+            "typecheck",
+            "write ORIGIN",
             "deploy",
           ]);
           yield* sandbox.expectVariables({ ORIGIN: "https://example.org" });
@@ -337,7 +337,7 @@ layer(LocalStack.layer, { excludeTestServices: true })(
     );
 
     it.effect(
-      "keeps each backend env name under its own resource across engines that read local state",
+      "sets and removes its env across engines that read local state",
       () =>
         Effect.gen(function* () {
           const sandbox = yield* LocalStack.sandbox;
@@ -457,10 +457,6 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               cwd: second.cwd,
               env: {},
             });
-            expect([
-              firstBackend.environment,
-              secondBackend.environment,
-            ]).toEqual([{}, {}]);
             return [
               firstBackend.name,
               firstBackend.url,
@@ -487,10 +483,11 @@ layer(LocalStack.layer, { excludeTestServices: true })(
               ),
             ).toEqual([
               [workspace.cwd, workspace.scripts.confect, "codegen"],
+              [workspace.cwd, workspace.scripts.convex, "typecheck"],
               [workspace.cwd, workspace.scripts.convex, "deploy"],
             ]);
           }
-          expect(runs).toHaveLength(4);
+          expect(runs).toHaveLength(6);
           expect(sandbox.network.calls).not.toContain(
             "updateEnvironmentVariables",
           );

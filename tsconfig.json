@@ -19,6 +19,7 @@
       "@confect/core/*": ["./packages/core/src/*"],
       "@confect/server": ["./packages/server/src/index.ts"],
       "@confect/server/*": ["./packages/server/src/*"],
+      "@confect/alchemy": ["./packages/alchemy/src/index.ts"],
       "@confect/alchemy/*": ["./packages/alchemy/src/*"],
       "@confect/js": ["./packages/js/src/index.ts"],
       "@confect/js/*": ["./packages/js/src/*"],

@@ -68,7 +68,6 @@ it("accepts the documented plan-time inputs without accepting arbitrary effects 
   }).not.toExtend<BackendProps>();
   expectTypeOf<Effect.Success<ReturnType<typeof Backend>>>().toEqualTypeOf<{
     code: Convex.Code;
-    environment: Record<string, Convex.EnvironmentVariable>;
     name: Output.Output<string | undefined, never>;
     url: Output.Output<string, never>;
     convexCloudUrl: Output.Output<string, never>;
@@ -313,9 +312,8 @@ it.live(
 );
 
 const MemoizedCodeProps = Schema.Struct({
-  memo: Schema.Struct({
-    environment: Schema.Record(Schema.String, Schema.Unknown),
-  }),
+  env: Schema.Record(Schema.String, Schema.Unknown),
+  memo: Schema.Literal(true),
 });
 
 it.effect(
@@ -336,7 +334,13 @@ it.effect(
           ),
         run: (command) =>
           Effect.sync(() => {
-            runs.push(command.args.includes("codegen") ? "prepare" : "deploy");
+            runs.push(
+              command.args.includes("codegen")
+                ? "prepare"
+                : command.args.includes("typecheck")
+                  ? "typecheck"
+                  : "deploy",
+            );
             return 0;
           }),
       });
@@ -350,7 +354,7 @@ it.effect(
         }).pipe(Effect.asVoid);
       yield* fixture.deploy(declared({}));
       yield* fixture.deploy(declared({}));
-      expect(runs).toEqual(["prepare", "deploy"]);
+      expect(runs).toEqual(["prepare", "typecheck", "deploy"]);
       yield* fixture.deploy(
         declared({
           ISSUER: "https://issuer.example",
@@ -363,7 +367,14 @@ it.effect(
           TOKEN: Redacted.make(secret),
         }),
       );
-      expect(runs).toEqual(["prepare", "deploy", "prepare", "deploy"]);
+      expect(runs).toEqual([
+        "prepare",
+        "typecheck",
+        "deploy",
+        "prepare",
+        "typecheck",
+        "deploy",
+      ]);
       yield* fixture.deploy(
         declared({
           ISSUER: "https://issuer.example",
@@ -372,18 +383,18 @@ it.effect(
       );
       expect(runs).toEqual([
         "prepare",
+        "typecheck",
         "deploy",
         "prepare",
+        "typecheck",
         "deploy",
         "prepare",
+        "typecheck",
         "deploy",
       ]);
       const codeProps = yield* Schema.decodeUnknownEffect(MemoizedCodeProps)(
         fixture.rows.Fixture?.test?.["Backend/Code"]?.props,
       );
-      expect(Record.keys(codeProps.memo.environment)).toEqual([
-        "ISSUER",
-        "TOKEN",
-      ]);
+      expect(Record.keys(codeProps.env)).toEqual(["ISSUER", "TOKEN"]);
     }),
 );
