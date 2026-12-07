@@ -224,6 +224,26 @@ export const builder = <
 >(): Builder<ConvexDoc, FieldPaths> => makeBuilder([]);
 
 /**
+ * Pins the leading field paths to the supplied values, leaving the rest of the
+ * index unbounded. Extra field paths or values are ignored.
+ *
+ * @experimental
+ *
+ * @internal
+ */
+export const equalTo = (
+  fieldPaths: ReadonlyArray<string>,
+  keyValues: QueryStreamKeyValues.QueryStreamKeyValues,
+): QueryStreamIndexRange =>
+  make({
+    equalities: Array.zipWith(fieldPaths, keyValues, (fieldPath, value) => ({
+      fieldPath,
+      value,
+    })),
+    bounded: Option.none(),
+  });
+
+/**
  * Number of index fields pinned by equality constraints.
  *
  * @experimental
