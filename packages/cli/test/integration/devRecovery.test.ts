@@ -1,4 +1,8 @@
 import { codegenHandler } from "@confect/cli/confect/codegen";
+import {
+  ImplUnknownFunctionError,
+  renderCodegenError,
+} from "@confect/cli/CodegenError";
 import { pipe } from "effect/Function";
 import * as Str from "effect/String";
 import { assert, expect, layer } from "@effect/vitest";
@@ -51,7 +55,16 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
         }),
     );
 
-    it.effect.each(["http.ts", "crons.ts", "auth.ts", "dependencies.ts"])(
+    it.effect.each([
+      "http.ts",
+      "crons.ts",
+      "auth.ts",
+      "dependencies.ts",
+      "dependencies.query.ts",
+      "dependencies.mutation.ts",
+      "dependencies.action.ts",
+      "dependencies.nodeAction.ts",
+    ])(
       "recovers an invalid %s without executing it",
       (file) =>
         Effect.gen(function* () {
@@ -223,7 +236,16 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             "confect/notes.spec.ts",
             pipe(Project.spec, Str.replace('name: "list"', 'name: "listAll"')),
           );
-          yield* watching.waitFor("functionProvenance");
+          yield* watching.waitFor(
+            renderCodegenError(
+              ImplUnknownFunctionError.make({
+                implPath: "notes.impl.ts",
+                groupPath: "notes",
+                functionName: "list",
+                specFunctionNames: ["listAll"],
+              }),
+            ),
+          );
           const stale = watching.output();
           expect(stale).not.toContain(success);
           yield* project.write(

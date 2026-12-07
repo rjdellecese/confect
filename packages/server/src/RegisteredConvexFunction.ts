@@ -85,7 +85,7 @@ export const prepare = (
   item: FunctionRegistryItem.ConfectFunctionRegistryItem,
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware> = [],
 ) =>
-  Match.value(item.functionType).pipe(
+  Match.value(item.runtimeAndFunctionType.functionType).pipe(
     Match.literalsExhaustive({
       query: () => {
         const definition = queryFunction({

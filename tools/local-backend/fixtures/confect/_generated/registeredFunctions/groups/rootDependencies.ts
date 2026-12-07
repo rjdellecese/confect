@@ -2,10 +2,11 @@ import { ConvexFunctionDefinitions, RegisteredConvexFunction, type RegisteredFun
 import tableNames from "../../tableNames";
 import groupLayer from "../../../groups/rootDependencies.impl";
 import rootDependencies from "../../../dependencies";
+import queryDependencies from "../../../dependencies.query";
 
 const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/rootDependencies.spec")["default"]>(tableNames, groupLayer, rootDependencies);
+const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/rootDependencies.spec")["default"]>(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies });
 
 /**
  * Registration tree consumed by the generated Convex entry point. Implement
@@ -17,5 +18,6 @@ const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../..
  */
 export default {
 ["greet"]: RegisteredConvexFunction.register({ ...definitions["greet"], handler: forward(definitions["greet"].handler) }),
+["ask"]: RegisteredConvexFunction.register({ ...definitions["ask"], handler: forward(definitions["ask"].handler) }),
 ["greetAgain"]: RegisteredConvexFunction.register({ ...definitions["greetAgain"], handler: forward(definitions["greetAgain"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/rootDependencies.spec")["default"]>;

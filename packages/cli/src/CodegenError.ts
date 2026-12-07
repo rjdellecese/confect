@@ -251,6 +251,31 @@ export class ImplMissingFunctionsError extends Schema.TaggedError<ImplMissingFun
   }
 }
 
+const ImplUnknownFunctionErrorTypeId =
+  "~@confect/cli/CodegenError/ImplUnknownFunctionError";
+
+export class ImplUnknownFunctionError extends Schema.TaggedError<ImplUnknownFunctionError>()(
+  "ImplUnknownFunctionError",
+  {
+    implPath: Schema.String,
+    groupPath: Schema.String,
+    functionName: Schema.String,
+    specFunctionNames: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as an unknown function error for runtime guards.
+   */
+  readonly [ImplUnknownFunctionErrorTypeId] = ImplUnknownFunctionErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `ImplUnknownFunctionError`.
+   */
+  static is(u: unknown): u is ImplUnknownFunctionError {
+    return Predicate.hasProperty(u, ImplUnknownFunctionErrorTypeId);
+  }
+}
+
 const ImplMissingMiddlewareErrorTypeId =
   "~@confect/cli/CodegenError/ImplMissingMiddlewareError";
 
@@ -467,6 +492,7 @@ export const CodegenError = Schema.Union([
   ImplMissingDefaultLayerError,
   ImplNotFinalizedError,
   ImplMissingFunctionsError,
+  ImplUnknownFunctionError,
   ImplMissingMiddlewareError,
   ParentChildNameCollisionError,
   InvalidTableDefaultExportError,
@@ -576,6 +602,19 @@ const renderImplMissingFunctionsError = (
     "Impl ",
     formatPath(error.implPath),
     ` does not implement every function declared by group \`${error.groupPath}\`; missing: ${names}. Add a \`FunctionImpl.make\` for each missing function and provide it to the group layer.`,
+  );
+};
+
+const renderImplUnknownFunctionError = (
+  error: ImplUnknownFunctionError,
+): string => {
+  const declared = Array.isReadonlyArrayNonEmpty(error.specFunctionNames)
+    ? `it declares: ${Array.join(error.specFunctionNames, ", ")}`
+    : "it declares no functions";
+  return singleLine(
+    "Impl ",
+    formatPath(error.implPath),
+    ` implements function \`${error.functionName}\`, which group \`${error.groupPath}\` does not declare; ${declared}. Rename or remove its \`FunctionImpl.make\` call to match the spec.`,
   );
 };
 
@@ -713,6 +752,7 @@ export const renderCodegenError = Match.typeTags<CodegenError, string>()({
   ImplMissingDefaultLayerError: renderImplMissingDefaultLayerError,
   ImplNotFinalizedError: renderImplNotFinalizedError,
   ImplMissingFunctionsError: renderImplMissingFunctionsError,
+  ImplUnknownFunctionError: renderImplUnknownFunctionError,
   ImplMissingMiddlewareError: renderImplMissingMiddlewareError,
   ParentChildNameCollisionError: renderParentChildNameCollisionError,
   InvalidTableDefaultExportError: renderInvalidTableDefaultExportError,
