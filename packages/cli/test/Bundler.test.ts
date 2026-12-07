@@ -1530,17 +1530,15 @@ layer(BundlerLayer)("withBatch", (it) => {
 });
 
 const conditionsProbe = `import { registerHooks } from "node:module";
-let conditions = [];
 const hooks = registerHooks({
   resolve: (specifier, context, nextResolve) => {
     if (specifier !== "confect:conditions-probe") return nextResolve(specifier, context);
-    conditions = context.conditions;
+    process.stdout.write(JSON.stringify(context.conditions));
     return { url: "node:module", shortCircuit: true };
   },
 });
 import.meta.resolve("confect:conditions-probe");
 hooks.deregister();
-process.stdout.write(JSON.stringify(conditions));
 `;
 
 layer(NodeServices.layer)("runtimeConditions", (it) => {

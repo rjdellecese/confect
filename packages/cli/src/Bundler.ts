@@ -334,35 +334,47 @@ const configPath = (
   selected: Option.Option<TypeScriptConfig.TypeScriptConfig>,
 ) => Option.getOrUndefined(Option.map(selected, (value) => value.path));
 
+interface NodeOptionsScan {
+  readonly args: ReadonlyArray<string>;
+  readonly arg: Option.Option<string>;
+  readonly quoted: boolean;
+  readonly escaped: boolean;
+}
+
+const extendArg = (scan: NodeOptionsScan, char: string): NodeOptionsScan => ({
+  ...scan,
+  arg: Option.some(Option.getOrElse(scan.arg, () => "") + char),
+  escaped: false,
+});
+
+const endArg = (scan: NodeOptionsScan): ReadonlyArray<string> =>
+  Option.match(scan.arg, {
+    onNone: () => scan.args,
+    onSome: (arg) => Array.append(scan.args, arg),
+  });
+
 /**
  * Splits `NODE_OPTIONS` into arguments the way Node does, mirroring
  * `ParseNodeOptionsEnvVar` in Node's `src/node_options.cc`: spaces separate
  * arguments outside double quotes, quotes group, and a backslash inside quotes
  * escapes the next character.
  */
-const nodeOptionsArgs = (value: string): Array<string> => {
-  const args: Array<string> = [];
-  let quoted = false;
-  let startsArg = true;
-  for (let index = 0; index < value.length; index++) {
-    let char = value[index] ?? "";
-    if (char === "\\" && quoted) {
-      char = value[++index] ?? "";
-    } else if (char === " " && !quoted) {
-      startsArg = true;
-      continue;
-    } else if (char === '"') {
-      quoted = !quoted;
-      continue;
-    }
-    if (startsArg) {
-      args.push(char);
-      startsArg = false;
-    } else {
-      args[args.length - 1] += char;
-    }
-  }
-  return args;
+const nodeOptionsArgs = (value: string): ReadonlyArray<string> => {
+  const last = Array.reduce(
+    String.split("")(value),
+    { args: [], arg: Option.none(), quoted: false, escaped: false },
+    (scan: NodeOptionsScan, char): NodeOptionsScan =>
+      scan.escaped
+        ? extendArg(scan, char)
+        : char === "\\" && scan.quoted
+          ? { ...scan, escaped: true }
+          : char === " " && !scan.quoted
+            ? { ...scan, args: endArg(scan), arg: Option.none() }
+            : char === '"'
+              ? { ...scan, quoted: !scan.quoted }
+              : extendArg(scan, char),
+  );
+  return endArg(last.escaped ? extendArg(last, "") : last);
 };
 
 /**
@@ -556,11 +568,14 @@ const compileBatches = Effect.fnUntraced(function* (
       ),
     { concurrency: 1 },
   );
-  const configs = new Map(discovered);
+  const configs = Record.fromEntries(discovered);
   const configured = Array.map(
     entries,
     (entry) =>
-      [entry, configs.get(path.dirname(entry)) ?? Option.none()] as const,
+      [
+        entry,
+        Option.flatten(Record.get(configs, path.dirname(entry))),
+      ] as const,
   );
   return yield* Effect.forEach(
     Record.values(
@@ -569,7 +584,7 @@ const compileBatches = Effect.fnUntraced(function* (
     (group) =>
       compileBatch(
         Array.map(group, ([entry]) => entry),
-        group[0][1],
+        Array.headNonEmpty(group)[1],
       ),
     { concurrency: 1 },
   );
