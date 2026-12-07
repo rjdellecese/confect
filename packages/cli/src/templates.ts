@@ -1,6 +1,7 @@
 import * as Record from "effect/Record";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as GroupSpec from "@confect/core/GroupSpec";
 import type * as FunctionSpec from "@confect/core/FunctionSpec";
@@ -203,18 +204,55 @@ export default [${Array.join(
     ", ",
   )}] as const;\n`;
 
-export const serverBuilders = `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
-import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
-import type schema from "./schema";
-
 /**
+ * Emit `confect/_generated/server.ts`, the implementation builders typed to the
+ * application. When the application has a `confect/dependencies.ts`,
+ * `rootDependenciesImportPath` names it and `GroupImpl` is bound to the
+ * services its default export provides. That import is type-only, so the root
+ * dependencies module never reaches an implementation module's bundle through
+ * this file.
+ */
+export const serverBuilders = ({
+  rootDependenciesImportPath,
+}: {
+  rootDependenciesImportPath: Option.Option<string>;
+}) => {
+  const { groupImplImport, rootDependenciesImport, groupImpl } = Option.match(
+    rootDependenciesImportPath,
+    {
+      onNone: () => ({
+        groupImplImport: "",
+        rootDependenciesImport: "",
+        groupImpl: `/**
  * Builders for a group's implementation layer. Start with
  * \`GroupImpl.make(groupSpec)\`, provide the function and middleware layers, then
  * call \`GroupImpl.finalize\` to check completeness.
  *
  * @category re-exports
  */
-export * as GroupImpl from "@confect/server/GroupImpl";
+export * as GroupImpl from "@confect/server/GroupImpl";`,
+      }),
+      onSome: (importPath) => ({
+        groupImplImport: `import * as GroupImpl_ from "@confect/server/GroupImpl";\n`,
+        rootDependenciesImport: `import type rootDependencies from "${importPath}";\n`,
+        groupImpl: `/**
+ * Builders for a group's implementation layer. Start with
+ * \`GroupImpl.make(groupSpec)\`, provide the function and middleware layers, then
+ * call \`GroupImpl.finalize\` to check completeness. A group may leave unprovided
+ * the services of the root dependencies, the default export of
+ * \`confect/dependencies.ts\`.
+ *
+ * @category constructors
+ */
+export const GroupImpl = GroupImpl_.forDependencies<typeof rootDependencies>();`,
+      }),
+    },
+  );
+  return `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
+${groupImplImport}import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
+${rootDependenciesImport}import type schema from "./schema";
+
+${groupImpl}
 /**
  * Builder for a function implementation layer. Pass the group spec, function name,
  * and handler to \`FunctionImpl.make\`. The handler receives decoded arguments and
@@ -233,6 +271,7 @@ export const FunctionImpl = FunctionImpl_.forSchema<typeof schema>();
  */
 export const MiddlewareImpl = MiddlewareImpl_.forSchema<typeof schema>();
 `;
+};
 
 /**
  * Emit `confect/_generated/id.ts`—a type-constrained `Id` constructor and a
@@ -605,12 +644,14 @@ export const registeredFunctionsForGroup = ({
   tableNamesImportPath,
   specImportPath,
   implImportPath,
+  rootDependenciesImportPath,
 }: Parameters<typeof registeredFunctionsForGroupEffect>[0]) =>
   registeredFunctionsForGroupEffect({
     spec,
     tableNamesImportPath,
     specImportPath,
     implImportPath,
+    rootDependenciesImportPath,
   });
 
 const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
@@ -618,11 +659,13 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
   tableNamesImportPath,
   specImportPath,
   implImportPath,
+  rootDependenciesImportPath,
 }: {
   spec: GroupSpec.AnyWithProps;
   tableNamesImportPath: string;
   specImportPath: string;
   implImportPath: string;
+  rootDependenciesImportPath: Option.Option<string>;
 }) {
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
   const useNode = spec.runtime === "Node";
@@ -662,6 +705,14 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
     yield* cbw.writeLine(`import tableNames from "${tableNamesImportPath}";`);
   }
   yield* cbw.writeLine(`import groupLayer from "${implImportPath}";`);
+  if (Option.isSome(rootDependenciesImportPath)) {
+    yield* cbw.writeLine(
+      `import rootDependencies from "${rootDependenciesImportPath.value}";`,
+    );
+  }
+  const rootDependenciesArgument = Option.isSome(rootDependenciesImportPath)
+    ? ", rootDependencies"
+    : "";
   yield* cbw.blankLine();
   // The group's own leaf spec is referenced type-only (`typeof import(...)`),
   // so the spec module is erased at transpile time and never enters the
@@ -678,11 +729,11 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
  */`;
   if (useNode) {
     yield* cbw.writeLine(
-      `${registrationDoc}\nexport default RegisteredNodeFunction.buildForGroup<${specType}>(groupLayer);`,
+      `${registrationDoc}\nexport default RegisteredNodeFunction.buildForGroup<${specType}>(groupLayer${rootDependenciesArgument});`,
     );
   } else if (!forwarding) {
     yield* cbw.writeLine(
-      `${registrationDoc}\nexport default RegisteredFunctions.buildForGroup<${specType}>([], groupLayer);`,
+      `${registrationDoc}\nexport default RegisteredFunctions.buildForGroup<${specType}>([], groupLayer${rootDependenciesArgument});`,
     );
   } else {
     const JsonString = Schema.fromJsonString(Schema.String);
@@ -728,7 +779,7 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
     const registered = yield* bindings(spec, "definitions");
     yield* cbw.writeLine(`const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<${specType}>(${usesTableNames ? "tableNames" : "[]"}, groupLayer);
+const definitions = ConvexFunctionDefinitions.buildForGroup<${specType}>(${usesTableNames ? "tableNames" : "[]"}, groupLayer${rootDependenciesArgument});
 
 ${registrationDoc}
 export default ${registered} as RegisteredFunctions.FromGroupSpec<${specType}>;`);

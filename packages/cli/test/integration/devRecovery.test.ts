@@ -51,7 +51,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
         }),
     );
 
-    it.effect.each(["http.ts", "crons.ts", "auth.ts"])(
+    it.effect.each(["http.ts", "crons.ts", "auth.ts", "dependencies.ts"])(
       "recovers an invalid %s without executing it",
       (file) =>
         Effect.gen(function* () {
@@ -68,6 +68,37 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor(success);
           const current3 = watching.output();
           expect(current3).not.toContain("Optional runtime must not execute");
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
+    );
+
+    it.effect(
+      "reports root dependencies that stop compiling and recovers without changing generated files",
+      () =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          yield* project.write(
+            "confect/dependencies.ts",
+            Project.rootDependencies,
+          );
+          const watching = yield* InProcessDev.start(project);
+          yield* watching.waitFor(success);
+          const generated = yield* project.generatedFiles;
+          watching.clear();
+          yield* project.write("confect/dependencies.ts", "export default ;");
+          yield* watching.waitFor('Unexpected ";"');
+          const broken = watching.output();
+          expect(broken).toContain("dependencies.ts");
+          expect(broken).not.toContain(success);
+          const duringFailure = yield* project.generatedFiles;
+          expect(duringFailure).toEqual(generated);
+          yield* project.write(
+            "confect/dependencies.ts",
+            `${Project.rootDependencies}\n// repaired\n`,
+          );
+          yield* watching.waitFor(success);
+          const recovered = yield* project.generatedFiles;
+          expect(recovered).toEqual(generated);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );

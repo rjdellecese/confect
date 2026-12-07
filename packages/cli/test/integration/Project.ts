@@ -54,6 +54,12 @@ import notesSpec from "./notes.spec";
 export default GroupImpl.make(notesSpec).pipe(GroupImpl.finalize);
 `;
 
+export const rootDependencies = `import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+export class Greeting extends Context.Service<Greeting, string>()("Greeting") {}
+export default Layer.succeed(Greeting, "hello");
+`;
+
 export const makeOutput = Effect.gen(function* () {
   const lines = yield* Queue.unbounded<string>();
   let output = "";
