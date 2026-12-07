@@ -61,7 +61,7 @@ test.provider(
       const adopted = yield* renderStackFailure(
         stack.deploy(declared.pipe(adopt())),
       );
-      expect(adopted).toContain("missing saved secret");
+      expect(adopted).toContain("Cannot adopt the deploy key");
       const issuedKeys = yield* cloudSandbox.managementClient.listDeployKeys(
         target.name,
       );
