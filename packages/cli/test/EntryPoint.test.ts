@@ -9,6 +9,7 @@ import { TableModulePath } from "@confect/cli/TableModulePath";
 import * as Option from "effect/Option";
 import * as NodePath from "@effect/platform-node/NodePath";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as HashSet from "effect/HashSet";
 import * as Path from "effect/Path";
@@ -16,6 +17,7 @@ import * as PlatformError from "effect/PlatformError";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { ConfectDirectory } from "@confect/cli/ConfectDirectory";
 import { ConvexDirectory } from "@confect/cli/ConvexDirectory";
 
@@ -120,9 +122,13 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
 });
 
 layer(NodePath.layer)("runtime services", (runtimeIt) => {
-  runtimeIt.effect.each([1, 2, 3])(
-    "restarts discovery when scan %s loses a directory without dropping surviving entries",
-    (failedScan) =>
+  runtimeIt.effect.each(
+    Array.flatMap(["NotFound", "PermissionDenied"] as const, (reason) =>
+      Array.map([1, 2, 3], (failedScan) => ({ reason, failedScan })),
+    ),
+  )(
+    "restarts discovery when scan $failedScan is refused with $reason without dropping surviving entries",
+    ({ reason, failedScan }) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const confect = path.resolve("/project/confect");
@@ -150,7 +156,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
                 if (scan === failedScan) {
                   yield* Ref.set(removed, true);
                   return yield* PlatformError.systemError({
-                    _tag: "NotFound",
+                    _tag: reason,
                     module: "FileSystem",
                     method: "readDirectory",
                     pathOrDescriptor: directory,
@@ -163,7 +169,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
             realPath: Effect.succeed,
           }),
         );
-        const entries = yield* EntryPoint.discover.pipe(
+        const discovering = yield* EntryPoint.discover.pipe(
           Effect.provideService(ConfectDirectory, {
             get: Effect.succeed(confect),
           }),
@@ -171,7 +177,10 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
             get: Effect.succeed(convex),
           }),
           Effect.provideContext(services2),
+          Effect.forkScoped,
         );
+        yield* TestClock.adjust("10 millis");
+        const entries = yield* Fiber.join(discovering);
         expect(Array.map(entries, (entry) => entry._tag)).toEqual([
           "Spec",
           "Impl",
@@ -182,14 +191,15 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         ]);
         const current = yield* Ref.get(scans);
         expect(current).toBe(failedScan + 2);
-      }),
+      }).pipe(Effect.scoped),
   );
 });
 
 layer(NodePath.layer)("runtime services", (runtimeIt) => {
   runtimeIt.effect.each([
-    { reason: "NotFound" as const, attempts: 4 },
-    { reason: "PermissionDenied" as const, attempts: 1 },
+    { reason: "NotFound" as const, attempts: 101 },
+    { reason: "PermissionDenied" as const, attempts: 101 },
+    { reason: "BadResource" as const, attempts: 1 },
   ])(
     "preserves $reason discovery errors after $attempts attempts",
     ({ reason, attempts }) =>
@@ -212,7 +222,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
               ),
           }),
         );
-        const result = yield* EntryPoint.discover.pipe(
+        const discovering = yield* EntryPoint.discover.pipe(
           Effect.provideService(ConfectDirectory, {
             get: Effect.succeed(confect),
           }),
@@ -221,11 +231,14 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
           }),
           Effect.provideContext(services3),
           Effect.result,
+          Effect.forkScoped,
         );
+        yield* TestClock.adjust("2 seconds");
+        const result = yield* Fiber.join(discovering);
         expect(result).toEqual(Result.fail(error));
         const current2 = yield* Ref.get(scans);
         expect(current2).toBe(attempts);
-      }),
+      }).pipe(Effect.scoped),
   );
 });
 

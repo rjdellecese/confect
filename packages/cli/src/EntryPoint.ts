@@ -7,6 +7,7 @@ import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { ImplModulePath } from "./ImplModulePath";
 import * as SpecModulePath from "./SpecModulePath";
@@ -114,6 +115,10 @@ export const parse = (
 };
 
 /**
+ * Lists the entry points under `confect/` and `convex/`. Discovery restarts
+ * every 10 milliseconds, for about a second, while a scan finds a path gone or,
+ * as Windows reports a directory still pending deletion, refused.
+ *
  * @internal
  */
 export const discover = Effect.gen(function* () {
@@ -178,8 +183,11 @@ export const discover = Effect.gen(function* () {
   ]);
 }).pipe(
   Effect.retry({
-    times: 3,
+    schedule: Schedule.spaced("10 millis"),
+    times: 100,
     while: (error) =>
-      error._tag === "PlatformError" && error.reason._tag === "NotFound",
+      error._tag === "PlatformError" &&
+      (error.reason._tag === "NotFound" ||
+        error.reason._tag === "PermissionDenied"),
   }),
 );
