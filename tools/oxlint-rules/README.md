@@ -3,6 +3,41 @@
 This private workspace package registers the `confect` JavaScript plugin loaded
 by the root `oxlint.config.ts`.
 
+## `effect-module-import-name`
+
+Import an Effect module under its own name, and reach a global it shadows through
+`globalThis`. A namespace import of an `effect` or `@effect/*` subpath takes
+the subpath's last segment, and a module imported by name from the `effect` or
+an `@effect/*` barrel keeps that name. Once the import holds the name,
+TypeScript rejects calls to the native global through it, so code has to spell
+out `globalThis.String` or `globalThis.Number`.
+
+Reported:
+
+```ts
+import * as Str from "effect/String";
+import { Record as Rec } from "effect";
+```
+
+Use:
+
+```ts
+import * as String from "effect/String";
+import { Record } from "effect";
+
+const label = String.trim(globalThis.String(input));
+```
+
+When the file declares its own binding with the module's name, the import takes
+that name with a trailing underscore, as in
+`import * as Order_ from "effect/Order"` beside `export const Order`. The
+autofix renames the import and every reference. It is withheld when the file
+reads a global with the new name, a nested scope declares that name, or a
+reference is a shorthand property or an export specifier, because renaming would
+change what the code refers to or the names it exposes. Lowercase barrel exports
+such as `pipe`, namespace imports of a whole package, and modules outside
+Effect are not checked.
+
 ## `no-schema-codec-wrappers`
 
 Use Effect Schema's decoding and encoding functions directly instead of adding
