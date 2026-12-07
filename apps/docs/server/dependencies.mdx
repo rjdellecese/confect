@@ -114,3 +114,33 @@ export default Dependency.layer(
   GreeterLive.pipe(Layer.provideMerge(TranslatorLive)),
 );
 ```
+
+## Dependencies for every group
+
+Some services belong to the whole application: a logger, a tracer, an HTTP client. Default-export a layer that provides them from `confect/dependencies.ts`, and every group gets them without registering anything.
+
+```ts confect/dependencies.ts
+import * as Layer from "effect/Layer";
+
+import { GreeterLive } from "./Greeter";
+import { TranslatorLive } from "./Translator";
+
+export default GreeterLive.pipe(Layer.provideMerge(TranslatorLive));
+```
+
+The default export is an ordinary layer, not one wrapped in `Dependency.layer`. It must provide everything it requires, and like any dependency layer it cannot fail.
+
+Its services are available to every handler and middleware implementation, and to each group's own dependency layers:
+
+```ts confect/greetings.impl.ts
+export default GroupImpl.make(greetings).pipe(
+  Layer.provide(greet),
+  GroupImpl.finalize,
+);
+```
+
+Confect builds this layer at the start of each invocation, before the group's dependency layers, and closes its scope with theirs. [When layers are built](#when-layers-are-built) applies to it unchanged.
+
+A group that registers its own layer for one of these services with `Dependency.layer` gets its own instead, as it would when providing a layer over another with `Layer.provide`.
+
+Every function's bundle includes this file and whatever it imports, so keep it to what the whole application uses. If the application has both Node actions and functions in the Convex runtime, the file must load in both.
