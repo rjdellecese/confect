@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import type * as Stream from "effect/Stream";
 import type * as Scope from "effect/Scope";
 import * as String from "effect/String";
-import * as HttpHeaders from "effect/http/Headers";
+import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -80,7 +80,7 @@ export const authorize = (
           request.pipe(
             HttpClientRequest.prependUrl(baseUrl),
             HttpClientRequest.setHeaders(
-              new Headers({
+              new globalThis.Headers({
                 authorization: `${scheme} ${Redacted.value(token)}`,
               }),
             ),
@@ -242,12 +242,10 @@ export const isTransient = Match.type<PlatformError.RequestFailure>().pipe(
 
 interface Rejection {
   readonly failure: PlatformError.RequestFailure;
-  readonly retryAfter: HttpHeaders.RetryAfter | undefined;
+  readonly retryAfter: Headers.RetryAfter | undefined;
 }
 
-const readRetryAfter = (
-  failure: Failure,
-): HttpHeaders.RetryAfter | undefined => {
+const readRetryAfter = (failure: Failure): Headers.RetryAfter | undefined => {
   const response =
     failure._tag === "HttpClientError"
       ? failure.response
@@ -257,7 +255,7 @@ const readRetryAfter = (
   const retryAfterHeader = response?.headers["retry-after"];
   return retryAfterHeader === undefined
     ? undefined
-    : Result.getOrUndefined(HttpHeaders.parseRetryAfter(retryAfterHeader));
+    : Result.getOrUndefined(Headers.parseRetryAfter(retryAfterHeader));
 };
 
 const rejectWithRetryAfter =
@@ -283,7 +281,7 @@ const honorRetryAfter = (
               ? delay
               : Duration.max(
                   delay,
-                  HttpHeaders.retryAfterDelay(rejection.retryAfter, now),
+                  Headers.retryAfterDelay(rejection.retryAfter, now),
                 ),
           ]),
         ),

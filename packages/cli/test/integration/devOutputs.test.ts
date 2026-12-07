@@ -1,7 +1,7 @@
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Array from "effect/Array";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -43,7 +43,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
               "confect/tables/notes.ts",
               pipe(
                 Project.table,
-                Str.replace(
+                String.replace(
                   "text: Schema.String",
                   "text: Schema.String, archived: Schema.Boolean",
                 ),
@@ -216,12 +216,12 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor(success);
           const withRootDependencies = yield* project.generatedFiles;
           const changed = Array.filter(
-            Rec.keys(withRootDependencies),
+            Record.keys(withRootDependencies),
             (file) =>
               withRootDependencies[file] !== withoutRootDependencies[file],
           );
-          expect(Array.sort(changed, Str.Order)).toEqual(
-            Array.sort(bound, Str.Order),
+          expect(Array.sort(changed, String.Order)).toEqual(
+            Array.sort(bound, String.Order),
           );
           expect(withRootDependencies[server]).toContain(
             'import type rootDependencies from "../dependencies";',
@@ -248,7 +248,10 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           yield* project.write(
             "confect/dependencies.ts",
-            pipe(Project.rootDependencies, Str.replace('"hello"', '"goodbye"')),
+            pipe(
+              Project.rootDependencies,
+              String.replace('"hello"', '"goodbye"'),
+            ),
           );
           yield* watching.waitFor(success);
           for (const file of bound) {
@@ -291,10 +294,10 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           ) =>
             Array.sort(
               Array.filter(
-                Rec.keys(after),
+                Record.keys(after),
                 (file) => after[file] !== before[file],
               ),
-              Str.Order,
+              String.Order,
             );
 
           watching.clear();
@@ -305,7 +308,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor(success);
           const withQuery = yield* project.generatedFiles;
           expect(changedFrom(withoutRootDependencies, withQuery)).toEqual(
-            Array.sort([server, registry], Str.Order),
+            Array.sort([server, registry], String.Order),
           );
           expect(withQuery[server]).toContain(
             "FunctionImpl_.builder<typeof schema, { readonly query: typeof queryDependencies; }>();",

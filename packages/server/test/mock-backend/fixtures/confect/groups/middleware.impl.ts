@@ -1,4 +1,4 @@
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -60,7 +60,7 @@ const shoutName = FunctionImpl.make(middlewareSpec, "shoutName", () =>
   Effect.gen(function* () {
     const { username } = yield* Viewer;
 
-    return Str.toUpperCase(username);
+    return String.toUpperCase(username);
   }),
 );
 

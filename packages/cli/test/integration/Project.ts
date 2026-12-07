@@ -1,8 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
-import * as Rec from "effect/Record";
+import * as String from "effect/String";
+import * as Record from "effect/Record";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -82,7 +82,7 @@ export const makeOutput = Effect.gen(function* () {
   };
   const waitFor = (text: string) =>
     Queue.take(lines).pipe(
-      Effect.repeat({ while: (line) => !pipe(line, Str.includes(text)) }),
+      Effect.repeat({ while: (line) => !pipe(line, String.includes(text)) }),
       Effect.timeoutOption("15 seconds"),
       Effect.map((result) =>
         assert.strictEqual(
@@ -110,7 +110,7 @@ export const writtenFiles = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     const fs = yield* FileSystem.FileSystem;
     const writes = yield* Ref.make<ReadonlyArray<string>>([]);
     const record = (file: string) =>
-      pipe(file, Str.endsWith(".ts"))
+      pipe(file, String.endsWith(".ts"))
         ? Ref.update(writes, (paths) => [...paths, file])
         : Effect.void;
     yield* effect.pipe(
@@ -239,7 +239,7 @@ export const make = Effect.gen(function* () {
           Effect.map((entries) =>
             Array.map(
               Array.filter(entries, (entry) =>
-                pipe(entry, Str.endsWith(".ts")),
+                pipe(entry, String.endsWith(".ts")),
               ),
               (entry) => path.join(directory, entry),
             ),
@@ -255,7 +255,7 @@ export const make = Effect.gen(function* () {
           .pipe(Effect.map((contents) => [file, contents] as const)),
       { concurrency: 1 },
     );
-    return Rec.fromEntries(actual);
+    return Record.fromEntries(actual);
   });
   const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(

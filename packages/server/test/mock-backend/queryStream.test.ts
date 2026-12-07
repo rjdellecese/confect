@@ -1,4 +1,4 @@
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import type * as QueryStreamKeyLabels from "@confect/server/QueryStreamKeyLabels";
 import * as QueryStreamKey from "@confect/server/QueryStreamKey";
 import { identity } from "effect/Function";
@@ -543,7 +543,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             // so a page admits exactly three.
             yield* insertNotes(
               Array.map(["a", "b", "c", "d", "e"], (text) =>
-                Str.padEnd(100, ".")(text),
+                String.padEnd(100, ".")(text),
               ),
             );
 
@@ -680,7 +680,9 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             .stream("by_text")
             .pipe(
               QueryStream.filter((note) => note.text !== "c"),
-              QueryStream.map((note) => ({ text: Str.toUpperCase(note.text) })),
+              QueryStream.map((note) => ({
+                text: String.toUpperCase(note.text),
+              })),
             );
 
           const page1 = yield* QueryStream.paginate(derived, {
@@ -1279,7 +1281,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
               if (text !== "a" && completionOrder.length === predecessors) {
                 yield* Deferred.succeed(releaseA, undefined);
               }
-              return Str.toUpperCase(text);
+              return String.toUpperCase(text);
             });
             return { transform, completionOrder };
           });
@@ -1969,7 +1971,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             .stream("by_text")
             .pipe(
               QueryStream.filter((note) => note.text !== "b"),
-              QueryStream.map((note) => Str.toUpperCase(note.text)),
+              QueryStream.map((note) => String.toUpperCase(note.text)),
             );
 
           const page1 = yield* QueryStream.paginate(shouted, {

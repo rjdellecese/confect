@@ -1,5 +1,5 @@
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as SpecModulePath from "@confect/cli/SpecModulePath";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
 import { assert, expect, expectTypeOf, it } from "@effect/vitest";
@@ -9,9 +9,9 @@ import * as Schema from "effect/Schema";
 it.each([
   "notes.spec.ts",
   "groups/notes.spec.ts",
-  String.raw`groups\notes.spec.ts`,
+  globalThis.String.raw`groups\notes.spec.ts`,
   "groups.spec.ts/nested/notes.spec.ts",
-  String.raw`groups\nested/notes.spec.ts`,
+  globalThis.String.raw`groups\nested/notes.spec.ts`,
   ".hidden.spec.ts",
   "with spaces/$notes.with.dots.spec.ts",
   "日本語/ノート.spec.ts",
@@ -23,7 +23,7 @@ it.each([
     assert(parsed._tag === "Some");
     const impl = SpecModulePath.toImpl(parsed.value);
     expect(impl).toBe(
-      `${pipe(input, Str.slice(0, -".spec.ts".length))}.impl.ts`,
+      `${pipe(input, String.slice(0, -".spec.ts".length))}.impl.ts`,
     );
     expect(Schema.is(ImplModulePath)(impl)).toBe(true);
     expect(SpecModulePath.fromImpl(impl)).toBe(input);
@@ -36,7 +36,7 @@ it.each([
 
 it.each([
   ".spec.ts",
-  String.raw`groups\.spec.ts`,
+  globalThis.String.raw`groups\.spec.ts`,
   "notes.impl.ts",
   "notes.spec.tsx",
   "notes.spec.ts/child",

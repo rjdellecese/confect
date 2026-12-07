@@ -1,6 +1,6 @@
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { describe, expect, it, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -17,7 +17,7 @@ const leaf = (
   pathSegments,
   groupPathDot: Array.join(pathSegments, "."),
   exportName: pathSegments.at(-1)!,
-  specImportPath: `../${pipe(relativePath, Str.slice(0, -".ts".length))}`,
+  specImportPath: `../${pipe(relativePath, String.slice(0, -".ts".length))}`,
 });
 
 const discovered = (
@@ -66,8 +66,8 @@ describe("SpecAssemblyNode", () => {
         Option.getOrNull(
           pipe(
             contents,
-            Str.replace("GroupSpec as GroupSpec_", "GroupSpec_"),
-            Str.match(/\bas\b/g),
+            String.replace("GroupSpec as GroupSpec_", "GroupSpec_"),
+            String.match(/\bas\b/g),
           ),
         ),
       ).toEqual(["as"]);
@@ -222,10 +222,10 @@ describe("SpecAssemblyNode", () => {
         );
 
         const importLines = Array.filter(
-          Str.split(contents, "\n"),
+          String.split(contents, "\n"),
           (line) =>
-            pipe(line, Str.startsWith("import ")) &&
-            pipe(line, Str.includes(".spec")),
+            pipe(line, String.startsWith("import ")) &&
+            pipe(line, String.includes(".spec")),
         );
         expect(importLines).toHaveLength(leaves.length);
 

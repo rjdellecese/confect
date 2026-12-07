@@ -1,4 +1,4 @@
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Array from "effect/Array";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { ConvexHttpClient } from "convex/browser";
@@ -90,7 +90,7 @@ const start = Effect.gen(function* () {
         handle.stdout.pipe(Stream.decodeText(), Stream.splitLines),
         handle.stderr.pipe(Stream.decodeText(), Stream.splitLines),
       ).pipe(
-        Stream.takeUntil((line) => Str.includes(READY_LINE)(line)),
+        Stream.takeUntil((line) => String.includes(READY_LINE)(line)),
         Stream.runFold(
           () => ({
             readySeen: false,
@@ -98,10 +98,10 @@ const start = Effect.gen(function* () {
             output: Array.empty<string>(),
           }),
           (state, line) => ({
-            readySeen: Str.includes(READY_LINE)(line),
+            readySeen: String.includes(READY_LINE)(line),
             versionLookupFailed:
               state.versionLookupFailed ||
-              Str.includes("Failed to fetch latest backend version")(line) ||
+              String.includes("Failed to fetch latest backend version")(line) ||
               /version\.convex\.dev returned (?:429|5\d{2}):/.test(line),
             output: Array.append(state.output, line),
           }),
