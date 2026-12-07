@@ -211,7 +211,8 @@ export const useQuery = <Query extends Ref.AnyPublicQuery>(
 
 /**
  * Decoded argument type for a paginated query, excluding the `paginationOpts`
- * supplied by the hook.
+ * supplied by the hook. When no user arguments remain, only an empty object is
+ * accepted.
  *
  * @category Utility types
  */
