@@ -49,7 +49,7 @@
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "peerDependencies": {
-    "effect": "^4.1.0"
+    "effect": "~4.2.0"
   },
   "repository": {
     "type": "git",
