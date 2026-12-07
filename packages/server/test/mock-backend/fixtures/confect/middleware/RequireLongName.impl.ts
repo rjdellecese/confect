@@ -4,7 +4,7 @@ import { Viewer } from "./ProvideViewer.spec";
 import RequireLongName, { NameTooShort } from "./RequireLongName.spec";
 
 // Consumes the `Viewer` that `ProvideViewer`—earlier in the chain—provides, per this middleware's declared `requires`.
-export default MiddlewareImpl.make(RequireLongName, (effect) =>
+export default MiddlewareImpl.make(RequireLongName, (handler) =>
   Effect.gen(function* () {
     const { username } = yield* Viewer;
 
@@ -12,6 +12,6 @@ export default MiddlewareImpl.make(RequireLongName, (effect) =>
       return yield* NameTooShort.make();
     }
 
-    return yield* effect;
+    return yield* handler;
   }),
 );

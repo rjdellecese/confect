@@ -7,10 +7,10 @@ import RecordFunctionLevel, {
 
 export default MiddlewareImpl.make(
   RecordFunctionLevel,
-  (effect, { invocation: { args } }) =>
+  (handler, { invocation: { args } }) =>
     typeof args === "object" &&
     args !== null &&
     (args as { blockedAtFunction?: boolean }).blockedAtFunction === true
       ? Effect.fail(FunctionGateClosed.make())
-      : insertMarker("function").pipe(Effect.andThen(effect)),
+      : insertMarker("function").pipe(Effect.andThen(handler)),
 );

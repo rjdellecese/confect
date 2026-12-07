@@ -6,10 +6,8 @@ import { resolveModulePath } from "exsolve";
 import { constUndefined, identity, pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Chunk from "effect/Chunk";
-import * as Cause from "effect/Cause";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
@@ -24,7 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import * as String from "effect/String";
 import * as esbuild from "esbuild";
-import { BatchEntryError, BundlerError } from "./BuildError";
+import { BundlerError } from "./BuildError";
 import { logCoalescedBuildWarnings } from "./log";
 import * as PackageSelfReference from "./PackageSelfReference";
 import * as TypeScriptConfig from "./TypeScriptConfig";
@@ -215,8 +213,6 @@ interface BatchCompilation {
     { readonly source: string; readonly output: string }
   >;
   readonly metafile: esbuild.Metafile;
-  readonly inputPaths: ReadonlyMap<string, string>;
-  readonly warnings: ReadonlyArray<esbuild.Message>;
   readonly cwd: string;
 }
 
@@ -229,7 +225,6 @@ class BatchIncompatible extends Schema.TaggedError<BatchIncompatible>()(
       "RuntimeConditions",
       "UnsupportedEntries",
       "MixedTsconfigs",
-      "UnattributedWarnings",
     ]),
     message: Schema.String,
   },
@@ -253,7 +248,7 @@ class Batch extends Context.Service<
     readonly entryPoints: ReadonlyArray<string>;
     readonly compilation: Effect.Effect<
       Option.Option<BatchCompilation>,
-      never,
+      BundlerError,
       Path.Path | FileSystem.FileSystem
     >;
   }
@@ -316,13 +311,19 @@ const batchResolutionPlugin = (
 
         const resolved = resolveModule(args.path, args.importer);
         if (Option.isNone(resolved)) {
-          return {
-            errors: [
-              {
-                text: `Could not resolve "${args.path}" from ${args.importer}`,
-              },
-            ],
-          };
+          const esm = resolveExternalEsm(args.path, args.importer, conditions);
+          if (Option.isSome(esm)) {
+            return external(args, pathToFileURL(esm.value).href);
+          }
+          const text = `Could not resolve "${args.path}"`;
+          return args.kind === "import-statement"
+            ? { errors: [{ text }] }
+            : {
+                ...external(args, args.path),
+                warnings: [
+                  { text: `${text}; leaving it for Node to resolve.` },
+                ],
+              };
         }
         return Effect.runPromise(
           fs
@@ -335,7 +336,10 @@ const batchResolutionPlugin = (
           if (args.kind === "require-call" || args.kind === "require-resolve") {
             return external(
               args,
-              createRequire(args.importer).resolve(args.path),
+              Option.getOrElse(
+                resolveCjs(args.path, args.importer),
+                () => args.path,
+              ),
             );
           }
           return external(
@@ -494,26 +498,7 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
       }),
     catch: (cause) => BundlerError.make({ cause }),
   });
-  const inputPaths = HashSet.fromIterable(
-    Array.map(Record.keys(result.metafile.inputs), (input) =>
-      path.resolve(cwd, input),
-    ),
-  );
-  const unattributedWarnings = Array.filter(
-    result.warnings,
-    (warning) =>
-      warning.location === null ||
-      !HashSet.has(inputPaths, path.resolve(cwd, warning.location.file)),
-  );
-  if (unattributedWarnings.length > 0) {
-    return yield* BatchIncompatible.make({
-      reason: "UnattributedWarnings",
-      message: `Cannot attribute build warnings to entries: ${Array.join(
-        Array.map(unattributedWarnings, (warning) => warning.text),
-        "; ",
-      )}`,
-    });
-  }
+  yield* logCoalescedBuildWarnings(result.warnings);
   yield* Effect.forEach(
     result.outputFiles,
     (output) => fs.writeFile(output.path, output.contents),
@@ -564,71 +549,23 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
       cwd,
       canonicalPaths,
     ),
-    inputPaths: canonicalPaths,
-    warnings: result.warnings,
     cwd,
   } satisfies BatchCompilation;
 });
 
-const SharedBuildFailure = Schema.Struct({
-  errors: Schema.Array(
-    Schema.Struct({
-      location: Schema.NullOr(Schema.Struct({ file: Schema.String })),
-    }),
-  ),
-});
-
-/**
- * The entries a failed shared build reported an error in, in the order given.
- * An error located in any other file, or nowhere, names no entry.
- */
-const entriesWithErrors = Effect.fnUntraced(function* (
-  entryPoints: ReadonlyArray<string>,
-  error: BundlerError,
-) {
-  const path = yield* Path.Path;
-  const fs = yield* FileSystem.FileSystem;
-  const failure = Schema.decodeUnknownOption(SharedBuildFailure)(error.cause);
-  const entries = Array.dedupe(
-    Array.map(entryPoints, (entry) => path.resolve(entry)),
-  );
-  if (Option.isNone(failure) || !Array.isReadonlyArrayNonEmpty(entries)) {
-    return [];
-  }
-  const cwd = yield* fs
-    .realPath(path.dirname(Array.headNonEmpty(entries)))
-    .pipe(Effect.option);
-  if (Option.isNone(cwd)) {
-    return [];
-  }
-  const files = HashSet.fromIterable(
-    Array.flatMap(failure.value.errors, ({ location }) =>
-      location === null ? [] : [path.resolve(cwd.value, location.file)],
-    ),
-  );
-  return yield* Effect.filter(entries, (entry) =>
-    fs.realPath(entry).pipe(
-      Effect.map((source) => HashSet.has(files, source)),
-      Effect.orElseSucceed(() => false),
-    ),
-  );
-});
-
 /**
  * Lazily shares one compilation across ordinary bundle calls in this effect.
- * When the compilation fails and reports errors in entries, those entries are
- * built individually first, and the first one that fails ends the effect with a
- * `BatchEntryError` carrying that entry's own error. Different tsconfigs, and
- * failed compilations that name no failing entry, fall back to individual
- * builds. Runtime conditions supplied through NODE_OPTIONS also use individual
- * builds. Imports still run at each caller, and temporary chunks live until the
- * effect finishes. The disposable evaluator, not this scope, owns Node's import
- * cache.
+ * When the compilation fails, every bundle call for one of its entries fails
+ * with that compilation's error. Entries that cannot share a build (different
+ * tsconfigs, runtime conditions supplied through NODE_OPTIONS) are built
+ * individually. Imports still run at each caller, and temporary chunks live
+ * until the effect finishes. The disposable evaluator, not this scope, owns
+ * Node's import cache.
  */
 export const withBatch = <A, E, R>(
   entryPoints: ReadonlyArray<string>,
   effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E | BatchEntryError, R> =>
+): Effect.Effect<A, E, R> =>
   Effect.scopedWith((scope) =>
     Effect.gen(function* () {
       const current = yield* Effect.serviceOption(Batch);
@@ -640,7 +577,6 @@ export const withBatch = <A, E, R>(
       ) {
         return yield* effect;
       }
-      const failedEntry = yield* Deferred.make<never, BatchEntryError>();
       const compilation = yield* Effect.cached(
         compileBatch(entryPoints).pipe(
           Effect.provideService(Scope.Scope, scope),
@@ -655,47 +591,17 @@ export const withBatch = <A, E, R>(
               },
             ).pipe(Effect.as(Option.none<BatchCompilation>())),
           ),
-          Effect.catch((error) =>
-            Effect.gen(function* () {
-              yield* Effect.logDebug(
-                "Shared build failed; falling back to individual builds.",
-                {
-                  entryPoints,
-                  reason: "CompileFailure",
-                },
-                Cause.fail(error),
-              );
-              const named = BundlerError.is(error)
-                ? yield* entriesWithErrors(entryPoints, error)
-                : [];
-              yield* Effect.forEach(
-                named,
-                (entry) =>
-                  buildEntry(entry, "check").pipe(
-                    Effect.catch((error_) =>
-                      Effect.andThen(
-                        Deferred.fail(
-                          failedEntry,
-                          BatchEntryError.make({ entry, error: error_ }),
-                        ),
-                        Effect.never,
-                      ),
-                    ),
-                  ),
-                { concurrency: 1, discard: true },
-              );
-              return Option.none<BatchCompilation>();
-            }),
+          Effect.mapError((error) =>
+            BundlerError.is(error)
+              ? error
+              : BundlerError.make({ cause: error }),
           ),
         ),
       );
-      return yield* Effect.raceFirst(
-        Effect.provideService(effect, Batch, {
-          entryPoints,
-          compilation,
-        }),
-        Deferred.await(failedEntry),
-      );
+      return yield* Effect.provideService(effect, Batch, {
+        entryPoints,
+        compilation,
+      });
     }),
   );
 
@@ -833,33 +739,13 @@ const bundleWith = Effect.fnUntraced(function* (
           entry.value.source,
           entry.value.output,
         );
-        const module: unknown = yield* (
+        const module: unknown =
           mode === "check"
-            ? Effect.void
-            : Effect.tryPromise({
+            ? undefined
+            : yield* Effect.tryPromise({
                 try: () => import(pathToFileURL(entry.value.output).href),
                 catch: (cause) => BundlerError.make({ cause }),
-              })
-        ).pipe(
-          Effect.ensuring(
-            logCoalescedBuildWarnings(
-              Array.filter(
-                compilation.value.warnings,
-                (warning) =>
-                  warning.location !== null &&
-                  metafile.inputs[
-                    compilation.value.inputPaths.get(
-                      path.resolve(
-                        compilation.value.cwd,
-                        warning.location.file,
-                      ),
-                    ) ??
-                      path.resolve(compilation.value.cwd, warning.location.file)
-                  ] !== undefined,
-              ),
-            ),
-          ),
-        );
+              });
         return { module, metafile };
       }
     }

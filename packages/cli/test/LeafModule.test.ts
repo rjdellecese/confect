@@ -814,7 +814,11 @@ export default GroupImpl.make(
         assert(result._tag === "Failure");
         expect(result.failure).toMatchObject({
           _tag: "BundleFailedError",
-          file: "groups/_late.impl.ts",
+          errors: [
+            expect.objectContaining({
+              location: expect.objectContaining({ file: "_late.impl.ts" }),
+            }),
+          ],
         });
       }),
   );

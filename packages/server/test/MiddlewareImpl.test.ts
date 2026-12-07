@@ -72,7 +72,7 @@ describe("implementation options", () => {
   }) {}
 
   it("types options for the common implementation strategy", () => {
-    boundMiddleware.make(GroupPolicy, (effect, { options, invocation }) => {
+    boundMiddleware.make(GroupPolicy, (handler, { options, invocation }) => {
       expectTypeOf(options).toEqualTypeOf<{
         readonly label: string;
       }>();
@@ -82,40 +82,40 @@ describe("implementation options", () => {
         readonly functionVisibility: "public" | "internal";
         readonly args: unknown;
       }>();
-      return effect;
+      return handler;
     });
   });
 
   it("types options for each function-type implementation", () => {
     boundMiddleware.makeByFunctionType(FunctionPolicy, {
-      query: (effect, { options }) => {
+      query: (handler, { options }) => {
         expectTypeOf(options).toEqualTypeOf<{
           readonly tolerateMissing: boolean;
         }>();
-        return effect;
+        return handler;
       },
-      mutation: (effect, { options }) => {
+      mutation: (handler, { options }) => {
         expectTypeOf(options).toEqualTypeOf<{
           readonly tolerateMissing: boolean;
         }>();
-        return effect;
+        return handler;
       },
-      action: (effect, { options }) => {
+      action: (handler, { options }) => {
         expectTypeOf(options).toEqualTypeOf<{
           readonly tolerateMissing: boolean;
         }>();
-        return effect;
+        return handler;
       },
     });
   });
 
   it("omits options from the context type for optionless middleware", () => {
-    boundMiddleware.make(Observe, (effect, context) => {
+    boundMiddleware.make(Observe, (handler, context) => {
       expectTypeOf<keyof typeof context>().toEqualTypeOf<"invocation">();
       expectTypeOf(context.invocation).toEqualTypeOf<
         MiddlewareSpec.MiddlewareOptions["invocation"]
       >();
-      return effect;
+      return handler;
     });
   });
 
@@ -128,57 +128,57 @@ describe("implementation options", () => {
       },
     ) {}
 
-    boundMiddleware.make(UndefinedPolicy, (effect, context) => {
+    boundMiddleware.make(UndefinedPolicy, (handler, context) => {
       expectTypeOf<keyof typeof context>().toEqualTypeOf<
         "options" | "invocation"
       >();
       expectTypeOf(context.options).toBeUndefined();
-      return effect;
+      return handler;
     });
     boundMiddleware.makeByFunctionType(UndefinedPolicy, {
-      query: (effect, { options }) => {
+      query: (handler, { options }) => {
         expectTypeOf(options).toBeUndefined();
-        return effect;
+        return handler;
       },
-      mutation: (effect, { options }) => {
+      mutation: (handler, { options }) => {
         expectTypeOf(options).toBeUndefined();
-        return effect;
+        return handler;
       },
-      action: (effect, { options }) => {
+      action: (handler, { options }) => {
         expectTypeOf(options).toBeUndefined();
-        return effect;
+        return handler;
       },
     });
   });
 
   it("allows invocation-only callbacks with either implementation strategy", () => {
-    boundMiddleware.make(Observe, (effect, { invocation }) => {
+    boundMiddleware.make(Observe, (handler, { invocation }) => {
       expectTypeOf(invocation).toEqualTypeOf<
         MiddlewareSpec.MiddlewareOptions["invocation"]
       >();
-      return effect;
+      return handler;
     });
     boundMiddleware.makeByFunctionType(Observe, {
-      query: (effect, context) => {
+      query: (handler, context) => {
         expectTypeOf<keyof typeof context>().toEqualTypeOf<"invocation">();
         expectTypeOf(context.invocation).toEqualTypeOf<
           MiddlewareSpec.MiddlewareOptions["invocation"]
         >();
-        return effect;
+        return handler;
       },
-      mutation: (effect, context) => {
+      mutation: (handler, context) => {
         expectTypeOf<keyof typeof context>().toEqualTypeOf<"invocation">();
         expectTypeOf(context.invocation).toEqualTypeOf<
           MiddlewareSpec.MiddlewareOptions["invocation"]
         >();
-        return effect;
+        return handler;
       },
-      action: (effect, context) => {
+      action: (handler, context) => {
         expectTypeOf<keyof typeof context>().toEqualTypeOf<"invocation">();
         expectTypeOf(context.invocation).toEqualTypeOf<
           MiddlewareSpec.MiddlewareOptions["invocation"]
         >();
-        return effect;
+        return handler;
       },
     });
   });
@@ -240,11 +240,11 @@ describe("cross-middleware requires", () => {
   }) {}
 
   it("lets an implementation consume its declared requires", () => {
-    const implementation = boundMiddleware.make(NeedsViewer, (effect) =>
+    const implementation = boundMiddleware.make(NeedsViewer, (handler) =>
       Effect.gen(function* () {
         const viewer = yield* Viewer;
 
-        return viewer.username.length > 0 ? yield* effect : yield* effect;
+        return viewer.username.length > 0 ? yield* handler : yield* handler;
       }),
     );
     expect(Layer.isLayer(implementation)).toBe(true);
@@ -304,9 +304,9 @@ describe("implementation service bounds", () => {
         functionTypes: { query: true, mutation: true, action: false },
       },
     ) {}
-    boundMiddleware.make(CheckIds, (effect) =>
+    boundMiddleware.make(CheckIds, (handler) =>
       Effect.flatMap(DocumentIds.DocumentIds<typeof databaseSchema>(), (ids) =>
-        Effect.andThen(ids.identify("input"), effect),
+        Effect.andThen(ids.identify("input"), handler),
       ),
     );
   });
@@ -367,44 +367,44 @@ describe("implementation service bounds", () => {
       },
     ) {}
 
-    const implementation = boundMiddleware.make(Transactions, (effect) =>
+    const implementation = boundMiddleware.make(Transactions, (handler) =>
       Effect.flatMap(
         QueryTransactionContext.QueryTransactionContext,
-        () => effect,
+        () => handler,
       ),
     );
     expect(Layer.isLayer(implementation)).toBe(true);
-    boundMiddleware.make(Everywhere, (effect) =>
+    boundMiddleware.make(Everywhere, (handler) =>
       // @ts-expect-error All-function middleware cannot require transaction controls.
       Effect.flatMap(
         QueryTransactionContext.QueryTransactionContext,
-        () => effect,
+        () => handler,
       ),
     );
-    boundMiddleware.make(Transactions, (effect) =>
+    boundMiddleware.make(Transactions, (handler) =>
       // @ts-expect-error Queries cannot provide mutation-only controls.
       Effect.flatMap(
         MutationTransactionContext.MutationTransactionContext,
-        () => effect,
+        () => handler,
       ),
     );
     boundMiddleware.makeByFunctionType(Everywhere, {
-      query: (effect) =>
-        // @ts-expect-error A query implementation cannot require mutation controls.
+      // @ts-expect-error A query implementation cannot require mutation controls.
+      query: (handler) =>
         Effect.flatMap(
           MutationTransactionContext.MutationTransactionContext,
-          () => effect,
+          () => handler,
         ),
-      mutation: (effect) =>
+      mutation: (handler) =>
         Effect.flatMap(
           MutationTransactionContext.MutationTransactionContext,
-          () => effect,
+          () => handler,
         ),
-      action: (effect) =>
-        // @ts-expect-error An action implementation cannot require query controls.
+      // @ts-expect-error An action implementation cannot require query controls.
+      action: (handler) =>
         Effect.flatMap(
           QueryTransactionContext.QueryTransactionContext,
-          () => effect,
+          () => handler,
         ),
     });
   });
@@ -454,43 +454,43 @@ describe("implementation service bounds", () => {
       Extract<AllFunctionTypes, StorageWriter | StorageActionWriter>
     >().toBeNever();
 
-    boundMiddleware.make(ObserveStorage, (effect) =>
-      Effect.andThen(read, effect),
+    boundMiddleware.make(ObserveStorage, (handler) =>
+      Effect.andThen(read, handler),
     );
-    boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
-      Effect.andThen(read, effect),
+    boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
+      Effect.andThen(read, handler),
     );
-    boundMiddleware.make(ObserveStorage, (effect) =>
+    boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot generate upload URLs.
-      Effect.andThen(upload, effect),
+      Effect.andThen(upload, handler),
     );
-    boundMiddleware.make(ObserveStorage, (effect) =>
+    boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot delete blobs.
-      Effect.andThen(remove, effect),
+      Effect.andThen(remove, handler),
     );
-    boundMiddleware.make(ObserveStorage, (effect) =>
+    boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot read blob contents.
-      Effect.andThen(get, effect),
+      Effect.andThen(get, handler),
     );
-    boundMiddleware.make(ObserveStorage, (effect) =>
+    boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot store blobs.
-      Effect.andThen(store, effect),
+      Effect.andThen(store, handler),
     );
-    boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+    boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot generate upload URLs.
-      Effect.andThen(upload, effect),
+      Effect.andThen(upload, handler),
     );
-    boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+    boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot delete blobs.
-      Effect.andThen(remove, effect),
+      Effect.andThen(remove, handler),
     );
-    boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+    boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot read blob contents.
-      Effect.andThen(get, effect),
+      Effect.andThen(get, handler),
     );
-    boundMiddleware.make(ObserveQueryActionStorage, (effect) =>
+    boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot store blobs.
-      Effect.andThen(store, effect),
+      Effect.andThen(store, handler),
     );
   });
 
@@ -508,13 +508,13 @@ describe("implementation service bounds", () => {
     expectTypeOf<StorageActionWriter>().toExtend<MutationAction>();
     expectTypeOf<StorageActionWriter>().not.toExtend<QueryMutation>();
 
-    boundMiddleware.make(WriteBlobs, (effect) =>
+    boundMiddleware.make(WriteBlobs, (handler) =>
       Effect.gen(function* () {
         const storage = yield* Storage.Storage;
         const id = yield* storage.store(new Blob(["middleware"]));
         yield* storage.get(id).pipe(Effect.orDie);
         yield* storage.delete(id).pipe(Effect.orDie);
-        return yield* effect;
+        return yield* handler;
       }),
     );
   });
@@ -536,11 +536,11 @@ describe("implementation service bounds", () => {
     class Sign extends MiddlewareSpec.MiddlewareSpec<Sign>()("Sign", {
       functionTypes: { query: false, mutation: true, action: false },
     }) {}
-    boundMiddleware.make(Sign, (effect) =>
+    boundMiddleware.make(Sign, (handler) =>
       Effect.flatMap(MutationAuth.MutationAuth, (auth) =>
         auth
           .signJwt({ claims: { aud: "service" }, expiresInSeconds: 60 })
-          .pipe(Effect.andThen(effect)),
+          .pipe(Effect.andThen(handler)),
       ),
     );
   });
@@ -750,7 +750,7 @@ describe("registry key namespacing", () => {
       Layer.provide(
         FunctionImpl.make(group, "clash", () => Effect.succeed("ok")),
       ),
-      Layer.provide(boundMiddleware.make(Clash, (effect) => effect)),
+      Layer.provide(boundMiddleware.make(Clash, (handler) => handler)),
       GroupImpl.finalize,
     );
 

@@ -217,13 +217,20 @@ const DiagnosticMessages = Schema.Array(
 
 /**
  * Render a {@link BundleFailedError} as a multi-line, ANSI-styled string: a
- * one-line `✘ <file>: build errors` header followed by the gutter-prefixed
- * esbuild diagnostic block. Multi-line is appropriate here because a single
- * `BundleFailedError` carries an array of distinct esbuild messages.
+ * one-line header followed by the gutter-prefixed esbuild diagnostic block.
+ * Multi-line is appropriate here because a single `BundleFailedError` carries
+ * an array of distinct esbuild messages. Each located diagnostic names its own
+ * file, so the header is `✘ Build errors`; when a diagnostic has no location,
+ * the header names the file that was being built instead.
  */
 const renderBundleFailedError = (error: BundleFailedError): string => {
-  const header = `${cross} ${formatPath(error.file)}: build errors`;
   const decoded = Schema.decodeUnknownResult(DiagnosticMessages)(error.errors);
+  const header = `${cross} Build errors${
+    Result.isSuccess(decoded) &&
+    Array.every(decoded.success, (message) => message.location !== null)
+      ? ""
+      : ` while building ${formatPath(error.file)}`
+  }`;
   if (Result.isFailure(decoded)) {
     return `${header}\n${withErrorGutterBlock("The module reported malformed esbuild diagnostics.")}`;
   }

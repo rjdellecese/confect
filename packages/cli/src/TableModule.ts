@@ -9,7 +9,7 @@ import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Order from "effect/Order";
-import { fromBundlerError, mapBatchEntryError } from "./BuildError";
+import { fromBundlerError } from "./BuildError";
 import * as Bundler from "./Bundler";
 import {
   DuplicateTableNameError,
@@ -182,13 +182,10 @@ export const validate = Effect.fnUntraced(function* (
     tableModules,
     ({ relativePath }) => relativePath,
   );
-  const entries = Array.map(
-    relativePaths,
-    (relativePath) =>
-      [path.resolve(confectDirectory, relativePath), relativePath] as const,
-  );
   yield* Bundler.withBatch(
-    Array.map(entries, ([entry]) => entry),
+    Array.map(relativePaths, (relativePath) =>
+      path.resolve(confectDirectory, relativePath),
+    ),
     Effect.forEach(relativePaths, validateRelativePath, { concurrency: 4 }),
-  ).pipe(mapBatchEntryError(entries));
+  );
 });
