@@ -6,7 +6,7 @@ description: "Provision Convex cloud resources and deploy a Confect backend to C
 
 `@confect/alchemy` integrates Convex cloud deployments and self-hosted Convex backends with [Alchemy](https://alchemy.run). Use `Convex` resources for plain Convex applications, or `Confect.Backend` to run Confect codegen before pushing your backend. Your existing tables, specs, impls, and client code do not change.
 
-This integration supports Alchemy `2.0.0-beta.88` and Effect v4.2 or later. With `Confect.Backend`, keep Effect on 4.2.x, which `@confect/cli` and `@confect/server` require. It does not start a local Convex backend or infer infrastructure from your function implementations. Under `alchemy dev`, resources keep the cloud deployment or self-hosted backend you declare.
+This integration supports Alchemy `2.0.0-beta.88` and Effect 4.2.x, which Alchemy, `@confect/cli`, and `@confect/server` also require. It does not start a local Convex backend or infer infrastructure from your function implementations. Under `alchemy dev`, resources keep the cloud deployment or self-hosted backend you declare.
 
 <Warning>
   `@confect/alchemy` and Alchemy's own `@alchemy.run/convex` register the same
@@ -185,7 +185,7 @@ The backend's `Convex.Code` resource writes the variables itself; `Convex.Code` 
 
 When `convex deploy` fails, times out, or is interrupted after the variables were set, the backend puts back the values that the last successful push set, unsets the names it had not set, and then fails with the push's error. The functions deployed before therefore keep the values they were deployed with. The previous values come from the stack's state, so a value changed outside the stack is not restored. If the restore request fails too, the deploy fails with `EnvironmentRestoreFailure`, which names the variables that still hold the new values; the next successful deploy sets them again.
 
-Removing a name from `env` unsets that variable, only after the next push succeeds. Other names are unaffected. Removing the backend unsets every name in `env`. To leave the values in Convex then, apply `RemovalPolicy.retain()` to the backend:
+Removing a name from `env` unsets that variable, only after the next push succeeds. Other names are unaffected. Removing the backend unsets every name in `env`. Pointing the backend at another deployment, or switching between a cloud deployment and a self-hosted backend, counts as removing it from the previous one: the stack pushes to the new deployment and sets `env` there, then unsets every name on the previous one, and unsets nothing on the new one. To leave the values in Convex then, apply `RemovalPolicy.retain()` to the backend:
 
 ```ts
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
@@ -245,6 +245,8 @@ const prepare = {
   args: ["scripts/generate.mjs"],
 } satisfies Convex.PrepareCommand;
 ```
+
+Move a name from a backend's `env` to a `Convex.EnvironmentVariable` in two deploys: remove it from `env` first, then declare the variable. In one deploy, the push unsets the name after the variable wrote it, and the variable doesn't write again until its value changes.
 
 To write a `Convex.EnvironmentVariable` before a `Convex.Code` push, pass the variable's `url` output as the code's `deployment.url` or `selfHostedUrl`. Declaring resources in source order alone does not establish a dependency. The `env` option of `Convex.Code` and `Confect.Backend` needs no such wiring.
 
@@ -321,7 +323,7 @@ The memo is off by default because a change that the hash misses leaves the old 
 - The `prepare` command, or `confect codegen`, and the `convex deploy` arguments.
 - A digest of each value in `memo.environment`.
 
-`memo: true` hashes every file under `cwd` that the `.gitignore` files from `cwd` up to the repository root keep, plus the nearest `bun.lock`, `bun.lockb`, `package-lock.json`, `pnpm-lock.yaml`, or `yarn.lock`. For a Confect backend, that includes the `confect` and `convex` directories, `convex.json`, and `package.json`. To narrow it, pass `include` and `exclude` glob patterns relative to `cwd`, which work like the `memo` option of Alchemy's `Command.Exec`. Setting either one stops hashing the lockfile unless you also set `lockfile: true`. The resource hashes the files after the push, so files that codegen regenerates identically don't cause another push.
+`memo: true` hashes every file under `cwd` that the `.gitignore` files from `cwd` up to the repository root keep, plus the nearest `bun.lock`, `bun.lockb`, `package-lock.json`, `pnpm-lock.yaml`, or `yarn.lock`. For a Confect backend, that includes the `confect` and `convex` directories, `convex.json`, and `package.json`. To narrow it, pass `include` and `exclude` glob patterns relative to `cwd`, which work like the `memo` option of Alchemy's `Command.Exec`. Setting either one stops hashing the lockfile unless you also set `lockfile: true`. The resource hashes the files after `prepare` or `confect codegen` and before the push. Files that codegen regenerates identically therefore don't cause another push, and a file edited while a push runs is pushed by the next deploy.
 
 Declare every input that codegen or the push reads:
 
@@ -350,7 +352,7 @@ Some changes replace a resource instead of updating it:
 - Changing a deployment's `projectId`, `type`, or `region` replaces the deployment with a new, empty one. When the replacement keeps an explicit `reference` in the same project, the stack deletes the previous deployment first, because a reference is unique within a project; under the default removal policy the previous deployment stays and Convex refuses the new one.
 - Changing a deploy key's `deployment`, `name`, or `allowedActions` replaces the key, because Convex can't edit an issued key. The stack issues the new key and then revokes the previous one, or revokes first when the key keeps its explicit `name` on the same deployment.
 
-A deployment's `projectId`, `type`, or `region` may not be known when the stack plans, such as the ID of a project that the same deploy replaces, or of a project whose last update failed. The stack then plans an update rather than a replacement, and checks the value once the deploy knows it. An unchanged deployment stays as it is. A deployment whose value changed fails with `DeploymentIdentityChanged`, and the next deploy, which knows the value when it plans, replaces it.
+A deployment's `projectId`, `type`, or `region` may not be known when the stack plans, such as the ID of a project that the same deploy replaces, or of a project whose last update failed. The stack then plans an update rather than a replacement, and checks the value once the deploy knows it. An unchanged deployment stays as it is. A deployment whose value changed fails with `DeploymentIdentityChanged`, and the next deploy, which knows the value when it plans, replaces it. A project's `teamId` works the same way: a team that differs once it is known fails with `ProjectTeamChanged`, and the next deploy replaces the project.
 
 When Convex refuses to create a project in its new team, for example because the access token can't reach that team, the previous project stays, and its resource waits to be replaced. Declaring the previous team again then fails with `OwnedBySomeoneElse`, because the stack never treats the project it is replacing as the replacement. Under the default removal policy, deploy once with `--adopt` to take the project back. Under `RemovalPolicy.destroy()`, adoption alone would delete the project: Alchemy deletes the generation being replaced once the deploy succeeds, and that generation is the adopted project. Declare `RemovalPolicy.retain()` on the project for the deploy that adopts it, then restore `RemovalPolicy.destroy()`.
 
@@ -358,7 +360,7 @@ The stack manages a project or deployment only by the ID or name it saved when i
 
 If the deployed `convex.config.ts` declares a variable as required, Convex rejects unsetting it. Drop the requirement in a code push that runs before the unset. Because Alchemy removes resources after the rest of the deploy succeeds, the push can be in the same deploy that removes the variable.
 
-Deploy-key secrets are only available when created, so each key lives in Alchemy state. If Convex's response to a key request is lost, the next deploy finds the issued key by its name and stops with Alchemy's `OwnedBySomeoneElse`, because the stack never received its secret. Revoke that key in the Convex dashboard and deploy again. If deployment stops with `DeployKeyRecoveryRequired`, use its `reason` and matching `keyIds` to decide what to do. For `"missing saved secret"`, restore protected state, or revoke the key so the next deploy issues a new one. For `"unverifiable issuance metadata"` or `"issued permissions differ"`, the resource has already revoked the new key; check the deployment's key names or the requested actions before you deploy again. Deploy keys are revoked when their resource is destroyed.
+Deploy-key secrets are only available when created, so each key lives in Alchemy state. If Convex's response to a key request is lost, the next deploy finds the issued key by its name and stops with Alchemy's `OwnedBySomeoneElse`, because the stack never received its secret. Revoke that key in the Convex dashboard and deploy again. A key with an explicit `name` stops the same way when the deployment already has a key with that name that someone else created, so give each declared key a name that no other key on the deployment uses; don't revoke or adopt the other key. If deployment stops with `DeployKeyRecoveryRequired`, use its `reason` and matching `keyIds` to decide what to do. For `"missing saved secret"`, restore protected state, or revoke the key so the next deploy issues a new one. For `"unverifiable issuance metadata"` or `"issued permissions differ"`, the resource has already revoked the new key; check the deployment's key names or the requested actions before you deploy again. Deploy keys are revoked when their resource is destroyed.
 
 ## Repair changes made outside the stack
 

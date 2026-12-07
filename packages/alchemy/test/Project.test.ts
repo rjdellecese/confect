@@ -50,6 +50,22 @@ it.effect(
           projectIds: [1, 4],
         },
       });
+      yield* RuntimeMarker.verify({
+        original: ProjectModule.ProjectTeamChanged,
+        copy: copy.ProjectTeamChanged,
+        typeId: "~@confect/alchemy/Project/ProjectTeamChanged",
+        fields: {
+          projectId: ProjectId.ProjectId.make(1),
+          current: TeamId.TeamId.make(2),
+          requested: TeamId.TeamId.make(3),
+        },
+        wire: {
+          _tag: "ProjectTeamChanged",
+          projectId: 1,
+          current: 2,
+          requested: 3,
+        },
+      });
     }),
 );
 

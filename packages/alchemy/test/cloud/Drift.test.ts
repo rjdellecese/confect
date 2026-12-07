@@ -345,7 +345,7 @@ test.provider(
         Deployment: "noop",
         Key: "replace",
         Token: "replace",
-        Code: "update",
+        Code: "replace",
       });
       const variableWrites: Array<{
         readonly deploymentName: string;

@@ -4,10 +4,12 @@ import type { ManagementApi } from "@confect/platform";
 import * as TeamId from "@confect/platform/TeamId";
 import { expect } from "@effect/vitest";
 import { Unowned } from "alchemy/AdoptPolicy";
+import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import { noopSession } from "alchemy/Report";
 import * as Effect from "effect/Effect";
 import * as Network from "../fixtures/Network.js";
+import { renderStackFailure } from "../fixtures/StackFixture.js";
 import * as Cloud from "./Cloud.js";
 
 const { test, sandbox } = Cloud.make();
@@ -57,6 +59,59 @@ test.provider(
       });
       expect(recovered).toBeUndefined();
       expect(cloudSandbox.network.calls).toEqual(["listProjects"]);
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+const declareProjects = (
+  cloudSandbox: Cloud.Sandbox,
+  options: { readonly renamed: boolean; readonly notesTeamMoved: boolean },
+) =>
+  Effect.gen(function* () {
+    const upstream = yield* Convex.Project("Upstream", {
+      name: cloudSandbox.projectName(
+        options.renamed ? "upstream-renamed" : "upstream",
+      ),
+    });
+    const notesName = cloudSandbox.projectName("notes");
+    const notes = yield* options.notesTeamMoved
+      ? Convex.Project("Notes", {
+          name: notesName,
+          teamId: upstream.name.pipe(Output.map(() => unreachableTeamId)),
+        })
+      : Convex.Project("Notes", { name: notesName });
+    return { notesProjectId: notes.projectId };
+  });
+
+test.provider(
+  "fails with ProjectTeamChanged when a teamId unresolved at planning names another team, and keeps the project",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const created = yield* stack.deploy(
+        declareProjects(cloudSandbox, {
+          renamed: false,
+          notesTeamMoved: false,
+        }),
+      );
+      const moved = declareProjects(cloudSandbox, {
+        renamed: true,
+        notesTeamMoved: true,
+      });
+      const unresolved = yield* stack.plan(moved);
+      expect(Cloud.plannedActions(unresolved)).toMatchObject({
+        Notes: "update",
+      });
+      const teamChanged = yield* renderStackFailure(stack.deploy(moved));
+      expect(teamChanged).toContain("ProjectTeamChanged");
+      const keptProject = yield* cloudSandbox.managementClient.getProject(
+        created.notesProjectId,
+      );
+      expect(keptProject.teamId).toBe(cloudSandbox.teamId);
+      expect(
+        Cloud.countCalls(cloudSandbox.network.calls, "createProject"),
+      ).toBe(2);
       yield* stack.destroy();
     }).pipe(Effect.scoped),
 );

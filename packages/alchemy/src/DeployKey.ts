@@ -66,8 +66,11 @@ export interface DeployKeyProps {
   readonly deployment: { readonly name: string };
   /**
    * The key's name in Convex. When omitted, the resource generates a stable
-   * name from the stack, logical ID, and stage. Convex appends a ` (<uuid>)`
-   * suffix when another key on the deployment already has the name.
+   * name from the stack, logical ID, and stage. An explicit name must not
+   * belong to another key on the deployment, including one created in the
+   * dashboard or declared by another resource: the stack treats a key with that
+   * name as one it may have issued, and the deploy fails with Alchemy's
+   * `OwnedBySomeoneElse`.
    *
    * @category Models
    */

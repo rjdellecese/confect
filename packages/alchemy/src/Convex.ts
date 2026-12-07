@@ -16,6 +16,7 @@ export {
   type ProjectAttributes,
   TeamIdRequired,
   AmbiguousProject,
+  ProjectTeamChanged,
 } from "./Project.js";
 export {
   Deployment,

@@ -35,8 +35,10 @@ import * as Struct from "effect/Struct";
 import type { Providers } from "./Providers.js";
 import { isNotFoundResponse } from "./internal/Lookup.js";
 import * as Platform from "./internal/Platform.js";
+import { propsFields } from "./internal/Diff.js";
 import {
   authorizeDeploymentTarget,
+  isSelfHostedTarget,
   readTargetCredential,
 } from "./internal/Target.js";
 import type { AuthorizedTarget } from "./internal/Target.js";
@@ -242,9 +244,11 @@ export type CodeProps = (
    * is interrupted, the push puts back the values that the last successful push
    * set and unsets the names it did not set, then fails with the original
    * error, or with `EnvironmentRestoreFailure` when that request fails too.
-   * Removing the resource unsets every name, unless it is retained. The deploy
-   * key needs the `deployment:env:write` action as well as
-   * `deployment:deploy`.
+   * Removing the resource unsets every name, unless it is retained. Changing
+   * `deployment` to another deployment, or switching between a cloud deployment
+   * and a self-hosted backend, replaces the resource: the names are unset on
+   * the previous target and none is unset on the new one. The deploy key needs
+   * the `deployment:env:write` action as well as `deployment:deploy`.
    *
    * @category Models
    */
@@ -1231,12 +1235,55 @@ const inheritedEnvironmentVariableNames: ReadonlySet<string> = new Set([
 
 const updateAction = { action: "update" } as const;
 const noopAction = { action: "noop" } as const;
+const replaceAction = { action: "replace" } as const;
+
+/**
+ * Returns whether the declared props push to another deployment than the saved
+ * ones: a cloud deployment with another name, or a change between a cloud
+ * deployment and a self-hosted backend. Such a change replaces the resource, so
+ * the previous deployment's `env` names are unset there and none is unset on
+ * the new one. A deployment name that is not known yet does not count while
+ * planning, so the push checks again once it is known. Another `selfHostedUrl`
+ * never counts, because it may be one backend's new address.
+ */
+const pushesToAnotherDeployment = (
+  newCodeProps: unknown,
+  oldCodeProps: CodeProps,
+) => {
+  const requestedFields = propsFields<CodeProps>(newCodeProps);
+  if (requestedFields === undefined) {
+    return false;
+  }
+  const isSelfHosted = requestedFields.selfHostedUrl !== undefined;
+  if (isSelfHosted !== isSelfHostedTarget(oldCodeProps)) {
+    return true;
+  }
+  if (isSelfHosted || requestedFields.deployment === undefined) {
+    return false;
+  }
+  const requestedDeploymentName = propsFields<{
+    readonly name: string;
+    readonly url: string;
+  }>(requestedFields.deployment)?.name;
+  return (
+    requestedDeploymentName !== undefined &&
+    isResolved(requestedDeploymentName) &&
+    requestedDeploymentName !== oldCodeProps.deployment?.name
+  );
+};
 
 const provider = Effect.gen(function* () {
   const { makeDeploymentClient } = yield* Platform.make;
   return {
     list: () => Effect.succeed([]),
-    diff: Effect.fn(function* ({ news: newCodeProps, output }) {
+    diff: Effect.fn(function* ({
+      news: newCodeProps,
+      olds: oldCodeProps,
+      output,
+    }) {
+      if (pushesToAnotherDeployment(newCodeProps, oldCodeProps)) {
+        return replaceAction;
+      }
       if (output?.inputHash === undefined || !isResolved(newCodeProps)) {
         return updateAction;
       }
@@ -1379,8 +1426,36 @@ const provider = Effect.gen(function* () {
         envFile,
         canonicalUrls.convexCloudUrl,
       );
+      // The memo covers what this push sends, so it is hashed before the push. A
+      // file edited while the push runs then differs from the saved hash, and
+      // the next deploy pushes it.
+      const memoOptions = enabledMemo(newCodeProps.memo);
+      const inputHash =
+        memoOptions === undefined
+          ? undefined
+          : yield* computeInputHash(
+              newCodeProps,
+              memoOptions,
+              authorizedTarget,
+              credentialValue,
+            ).pipe(
+              Effect.catch(() =>
+                session
+                  .note(
+                    "Could not hash the memo inputs, so the next deploy pushes again.",
+                  )
+                  .pipe(Effect.as(undefined)),
+              ),
+            );
       const declaredEnv = newCodeProps.env ?? {};
-      const previousEnv = oldCodeProps?.env ?? {};
+      // A deployment name that was not known when the deploy was planned can
+      // turn out to be another deployment's. The saved values were set on the
+      // previous one, so none is put back or unset here.
+      const previousEnv =
+        oldCodeProps === undefined ||
+        pushesToAnotherDeployment(newCodeProps, oldCodeProps)
+          ? {}
+          : (oldCodeProps.env ?? {});
       const runDeploy = runCommand(
         "deploy",
         workingDirectory,
@@ -1435,24 +1510,6 @@ const provider = Effect.gen(function* () {
       if (!Rec.isEmptyRecord(removedEnv)) {
         yield* deploymentClient.updateEnvironmentVariables(removedEnv);
       }
-      const memoOptions = enabledMemo(newCodeProps.memo);
-      const inputHash =
-        memoOptions === undefined
-          ? undefined
-          : yield* computeInputHash(
-              newCodeProps,
-              memoOptions,
-              authorizedTarget,
-              credentialValue,
-            ).pipe(
-              Effect.catch(() =>
-                session
-                  .note(
-                    "Could not hash the memo inputs, so the next deploy pushes again.",
-                  )
-                  .pipe(Effect.as(undefined)),
-              ),
-            );
       const pushedUrls = {
         url: authorizedTarget.url,
         convexCloudUrl: canonicalUrls.convexCloudUrl,

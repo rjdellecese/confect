@@ -3,10 +3,10 @@
 Deploy Convex and Confect applications from an [Alchemy](https://alchemy.run) stack. Confect's other packages do not depend on Alchemy; install this package only if you deploy with it.
 
 ```sh
-pnpm add @confect/alchemy alchemy
+pnpm add -D @confect/alchemy alchemy@2.0.0-beta.88 effect@~4.2.0 @effect/platform-node@~4.2.0
 ```
 
-Alchemy 2 is in beta. Each release of this package names the one Alchemy version it works with as a peer dependency, and needs Effect 4.2 or later.
+Alchemy 2 is in beta. Each release of this package names the one Alchemy version it works with as a peer dependency, and needs Effect 4.2.x. Alchemy's CLI loads `@effect/platform-node` under Node.js, so install it too.
 
 ## Resources
 
