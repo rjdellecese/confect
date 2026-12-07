@@ -1,9 +1,3 @@
-/**
- * Alchemy's runtime services for code that runs inside a Convex function.
- *
- * @module
- */
-
 import type { BaseRuntimeContext } from "alchemy/RuntimeContext";
 import {
   RuntimeContext,
@@ -27,12 +21,20 @@ declare global {
 }
 
 /**
- * The deployment variable in which `Bindings.make` records the logical ID of
- * the resource that deploys the functions.
+ * The deployment variable in which the stack's functions record the logical ID
+ * of the resource that deploys the functions.
  *
  * @internal
  */
 export const hostLogicalIdVariable = "CONFECT_ALCHEMY_HOST_LOGICAL_ID";
+
+/**
+ * The deployment variable in which the stack's functions record the names of
+ * the bindings they declared.
+ *
+ * @internal
+ */
+export const declaredBindingsVariable = "CONFECT_ALCHEMY_DECLARED_BINDINGS";
 
 /**
  * The resource type Alchemy gives the deployed functions. Bindings read it to
@@ -43,11 +45,9 @@ export const hostLogicalIdVariable = "CONFECT_ALCHEMY_HOST_LOGICAL_ID";
 export const hostType = "Convex.Functions";
 
 /**
- * The services {@link layer} provides: the context a binding reads its
- * deployment variables through, and the stack and stage the functions were
- * deployed from.
+ * The services {@link layer} provides.
  *
- * @category Models
+ * @internal
  */
 export type Services = RuntimeContext | Stack | Stage;
 
@@ -72,26 +72,12 @@ const runtimeContext: BaseRuntimeContext = {
 /**
  * Provides Alchemy's runtime services inside a Convex function, so that
  * bindings declared in a stack resolve from the variables Alchemy set on the
- * deployment.
+ * deployment. It also installs a config provider that reads deployment
+ * variables, and marks the process as an Alchemy runtime so bindings read their
+ * recorded values instead of declaring resources. Building it in the process
+ * that runs `alchemy deploy` would make bindings skip their declarations.
  *
- * **When to use**
- *
- * Use when a layer of your own needs Alchemy's runtime services directly.
- * `Bindings.make` already provides this layer to the bindings it wraps.
- *
- * **Details**
- *
- * The layer also installs a config provider that reads deployment variables,
- * including the ones Alchemy recorded from `Config` values at deploy, and marks
- * the process as an Alchemy runtime so bindings read their recorded values
- * instead of declaring resources.
- *
- * **Gotchas**
- *
- * Build this layer only inside a deployed function. Building it in the process
- * that runs `alchemy deploy` makes bindings skip their declarations.
- *
- * @category Layers
+ * @internal
  */
 export const layer: Layer.Layer<Services> = Layer.unwrap(
   Effect.sync(() => {

@@ -1,4 +1,4 @@
-import { Runtime } from "@confect/alchemy";
+import * as Runtime from "../../src/internal/runtime";
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import { packEnvValue, RuntimeContext } from "alchemy/RuntimeContext";
 import { Self } from "alchemy/Self";
@@ -114,4 +114,4 @@ class Values extends Context.Service<
     readonly apiKey: string;
     readonly empty: Option.Option<string>;
   }
->()("@confect/alchemy/test/Runtime.test/Values") {}
+>()("@confect/alchemy/test/internal/runtime.test/Values") {}
