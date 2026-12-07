@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import type * as Schedule from "effect/Schedule";
@@ -9,8 +10,9 @@ import type * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Api from "./internal/_generated/ManagementApi.js";
 import * as Client from "./internal/Client.js";
+import type * as ErrorCode from "./internal/ErrorCode.js";
 import * as Pagination from "./internal/Pagination.js";
-import type * as PlatformError from "./PlatformError.js";
+import * as PlatformError from "./PlatformError.js";
 
 /**
  * Options for a management client.
@@ -55,11 +57,11 @@ export interface Options {
 
 type ResponseEffect<A, E = never> = Effect.Effect<
   A,
-  PlatformError.RequestFailure | E
+  PlatformError.ManagementRequestFailure | E
 >;
-type ItemStream<A> = Stream.Stream<
+type ItemStream<A, E = never> = Stream.Stream<
   A,
-  PlatformError.RequestFailure | PlatformError.InvalidPagination
+  PlatformError.ManagementRequestFailure | PlatformError.InvalidPagination | E
 >;
 type WithSecret<A, Field extends keyof A> = {
   [K in keyof A]: K extends Field ? Redacted.Redacted<A[K]> : A[K];
@@ -312,10 +314,13 @@ export type DeployKey = Api.PlatformDeployKeyResponse;
  * 503, or 504 response or a `TransportError` as `Options.retry` configures. The
  * `stream*` operations retry each page.
  *
- * Every operation can fail with the errors in `PlatformError.RequestFailure`.
- * The `stream*` operations can also fail with `InvalidPagination`, and
- * `createTeam` and `createTeamAccessToken` add the errors Convex documents for
- * them.
+ * Every operation can fail with the errors in
+ * `PlatformError.ManagementRequestFailure`, and each lists the errors that name
+ * the Convex error codes it is known to return, such as `ProjectNotFound`. A
+ * code an operation doesn't list arrives on a status-named error such as
+ * `BadRequest`, as its `code`. The `stream*` operations can also fail with
+ * `InvalidPagination`, and `createTeam` and `createTeamAccessToken` fail with
+ * the errors Convex documents for them, whatever the code.
  *
  * Issued credentials, such as the `deployKey` from `createDeployKey`, are
  * `Redacted`. Inputs that identify a credential by its secret accept a
@@ -325,7 +330,7 @@ export type DeployKey = Api.PlatformDeployKeyResponse;
  *
  * A failed attempt may still have taken effect, so a retry can fail where the
  * first attempt succeeded. A retried delete whose earlier attempt succeeded
- * fails with Convex's `NotFound` and a code such as `ProjectNotFound`.
+ * fails with an error such as `ProjectNotFound`.
  *
  * @category Services
  *
@@ -348,7 +353,14 @@ export interface Service {
   readonly createProject: (
     teamId: Api.TeamId,
     body: CreateProjectInput,
-  ) => ResponseEffect<Api.PlatformCreateProjectResponse>;
+  ) => ResponseEffect<
+    Api.PlatformCreateProjectResponse,
+    | PlatformError.TeamNotFound
+    | PlatformError.InvalidSlug
+    | PlatformError.InvalidProjectTag
+    | PlatformError.TooManyProjectTags
+    | PlatformError.InvalidDeploymentClass
+  >;
   /**
    * Reads a project by its ID.
    *
@@ -358,7 +370,7 @@ export interface Service {
    */
   readonly getProject: (
     projectId: Api.ProjectId,
-  ) => ResponseEffect<Api.ProjectResponse>;
+  ) => ResponseEffect<Api.ProjectResponse, PlatformError.ProjectNotFound>;
   /**
    * Updates a project's name, slug, tags, or any of them.
    *
@@ -372,7 +384,15 @@ export interface Service {
   readonly updateProject: (
     projectId: Api.ProjectId,
     body: UpdateProjectInput,
-  ) => ResponseEffect<Api.ProjectResponse>;
+  ) => ResponseEffect<
+    Api.ProjectResponse,
+    | PlatformError.ProjectNotFound
+    | PlatformError.InvalidProjectName
+    | PlatformError.InvalidSlug
+    | PlatformError.SlugAlreadyTaken
+    | PlatformError.InvalidProjectTag
+    | PlatformError.TooManyProjectTags
+  >;
   /**
    * Lists one page of a team's projects, ordered by descending project ID.
    *
@@ -390,7 +410,12 @@ export interface Service {
   readonly listProjects: (
     teamId: Api.TeamId,
     query?: Api.ListProjectsParams,
-  ) => ResponseEffect<Api.PlatformPaginatedProjectsResponse>;
+  ) => ResponseEffect<
+    Api.PlatformPaginatedProjectsResponse,
+    | PlatformError.TeamNotFound
+    | PlatformError.InvalidCursor
+    | PlatformError.InvalidPaginationLimit
+  >;
   /**
    * Streams a team's projects across pages, requesting each page only when the
    * consumer needs it.
@@ -409,7 +434,12 @@ export interface Service {
   readonly streamProjects: (
     teamId: Api.TeamId,
     query?: Api.ListProjectsParams,
-  ) => ItemStream<Api.ProjectResponse>;
+  ) => ItemStream<
+    Api.ProjectResponse,
+    | PlatformError.TeamNotFound
+    | PlatformError.InvalidCursor
+    | PlatformError.InvalidPaginationLimit
+  >;
   /**
    * Lists one page of the distinct tags on a team's projects, ordered by name.
    *
@@ -426,7 +456,12 @@ export interface Service {
   readonly listProjectTags: (
     teamId: Api.TeamId,
     query?: Api.ListProjectTagsParams,
-  ) => ResponseEffect<Api.ProjectTagsResponse>;
+  ) => ResponseEffect<
+    Api.ProjectTagsResponse,
+    | PlatformError.TeamNotFound
+    | PlatformError.InvalidCursor
+    | PlatformError.InvalidPaginationLimit
+  >;
   /**
    * Streams the distinct tags on a team's projects across pages, requesting
    * each page only when the consumer needs it.
@@ -445,7 +480,12 @@ export interface Service {
   readonly streamProjectTags: (
     teamId: Api.TeamId,
     query?: Api.ListProjectTagsParams,
-  ) => ItemStream<Api.ProjectTagResponse>;
+  ) => ItemStream<
+    Api.ProjectTagResponse,
+    | PlatformError.TeamNotFound
+    | PlatformError.InvalidCursor
+    | PlatformError.InvalidPaginationLimit
+  >;
   /**
    * Lists a project's deployments in one response.
    *
@@ -458,7 +498,10 @@ export interface Service {
   readonly listDeployments: (
     projectId: Api.ProjectId,
     query?: Api.ListDeploymentsParams,
-  ) => ResponseEffect<ReadonlyArray<Api.PlatformDeploymentResponse>>;
+  ) => ResponseEffect<
+    ReadonlyArray<Api.PlatformDeploymentResponse>,
+    PlatformError.ProjectNotFound
+  >;
   /**
    * Reads one deployment of a project, selected by its reference or as the
    * project's default.
@@ -470,15 +513,15 @@ export interface Service {
    *   production deployment, or `defaultDev: true` for the calling member's
    *   default development deployment.
    *
-   * @returns An Effect of the deployment. It also fails with
-   *   `DeploymentNotFound` when no deployment matches the query.
+   * @returns An Effect of the deployment. It fails with `DeploymentNotFound`
+   *   when no deployment matches the query.
    */
   readonly getProjectDeployment: (
     projectId: Api.ProjectId,
     query: ProjectDeploymentQuery,
   ) => ResponseEffect<
     Api.PlatformDeploymentResponse,
-    PlatformError.DeploymentNotFound
+    PlatformError.ProjectNotFound | PlatformError.DeploymentNotFound
   >;
   /**
    * Reads one deployment of a project identified by team and project slug,
@@ -491,8 +534,8 @@ export interface Service {
    * @param query - A `reference`, `defaultProd: true`, or `defaultDev: true`,
    *   as for `getProjectDeployment`.
    *
-   * @returns An Effect of the deployment. It also fails with
-   *   `DeploymentNotFound` when no deployment matches the query.
+   * @returns An Effect of the deployment. It fails with `DeploymentNotFound`
+   *   when no deployment matches the query.
    */
   readonly getProjectDeploymentBySlug: (
     teamIdOrSlug: Api.TeamId | Api.TeamSlug,
@@ -500,7 +543,9 @@ export interface Service {
     query: ProjectDeploymentQuery,
   ) => ResponseEffect<
     Api.PlatformDeploymentResponse,
-    PlatformError.DeploymentNotFound
+    | PlatformError.TeamNotFound
+    | PlatformError.ProjectNotFound
+    | PlatformError.DeploymentNotFound
   >;
   /**
    * Deletes a project.
@@ -518,7 +563,9 @@ export interface Service {
    *
    * @param projectId - The project's ID.
    */
-  readonly deleteProject: (projectId: Api.ProjectId) => ResponseEffect<void>;
+  readonly deleteProject: (
+    projectId: Api.ProjectId,
+  ) => ResponseEffect<void, PlatformError.ProjectNotFound>;
   /**
    * Lists one page of a team's deleted projects that can still be recovered,
    * newest first.
@@ -538,7 +585,12 @@ export interface Service {
   readonly listDeletedProjects: (
     teamId: Api.TeamId,
     query?: Api.ListDeletedProjectsParams,
-  ) => ResponseEffect<Api.PaginatedDeletedProjectsResponse>;
+  ) => ResponseEffect<
+    Api.PaginatedDeletedProjectsResponse,
+    | PlatformError.TeamNotFound
+    | PlatformError.InvalidCursor
+    | PlatformError.InvalidPaginationLimit
+  >;
   /**
    * Streams a team's recoverable deleted projects across pages, requesting each
    * page only when the consumer needs it.
@@ -557,7 +609,12 @@ export interface Service {
   readonly streamDeletedProjects: (
     teamId: Api.TeamId,
     query?: Api.ListDeletedProjectsParams,
-  ) => ItemStream<Api.DeletedProject>;
+  ) => ItemStream<
+    Api.DeletedProject,
+    | PlatformError.TeamNotFound
+    | PlatformError.InvalidCursor
+    | PlatformError.InvalidPaginationLimit
+  >;
   /**
    * Recovers a deleted project and its eligible deployments.
    *
@@ -569,7 +626,7 @@ export interface Service {
   readonly recoverProject: (
     teamId: Api.TeamId,
     projectId: Api.ProjectId,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<void, PlatformError.ProjectNotFound>;
   /**
    * Reads a project by its team and slug.
    *
@@ -578,7 +635,7 @@ export interface Service {
    * @param teamIdOrSlug - The team's ID or slug.
    * @param projectSlug - The project's slug.
    *
-   * @returns An Effect of the project. It also fails with `TeamNotFound` or
+   * @returns An Effect of the project. It fails with `TeamNotFound` or
    *   `ProjectNotFound` when Convex finds no such team or project.
    */
   readonly getProjectBySlug: (
@@ -609,7 +666,15 @@ export interface Service {
   readonly createDeployment: (
     projectId: Api.ProjectId,
     body: CreateDeploymentInput,
-  ) => ResponseEffect<Api.PlatformDeploymentResponse>;
+  ) => ResponseEffect<
+    Api.PlatformDeploymentResponse,
+    | PlatformError.ProjectNotFound
+    | PlatformError.DeploymentAlreadyExists
+    | PlatformError.DeploymentReferenceAlreadyExists
+    | PlatformError.InvalidDeploymentReference
+    | PlatformError.InvalidDeploymentClass
+    | PlatformError.InvalidExpiresAt
+  >;
   /**
    * Deletes a deployment, leaving its project in place.
    *
@@ -622,7 +687,12 @@ export interface Service {
    *
    * @param name - The deployment's name, such as `happy-animal-123`.
    */
-  readonly deleteDeployment: (name: Api.DeploymentName) => ResponseEffect<void>;
+  readonly deleteDeployment: (
+    name: Api.DeploymentName,
+  ) => ResponseEffect<
+    void,
+    PlatformError.DeploymentNotFound | PlatformError.InvalidDeploymentName
+  >;
   /**
    * Reads a cloud deployment by its name.
    *
@@ -632,7 +702,10 @@ export interface Service {
    */
   readonly getDeployment: (
     name: Api.DeploymentName,
-  ) => ResponseEffect<Api.PlatformDeploymentResponse>;
+  ) => ResponseEffect<
+    Api.PlatformDeploymentResponse,
+    PlatformError.DeploymentNotFound | PlatformError.InvalidDeploymentName
+  >;
   /**
    * Updates properties of a deployment, such as its reference or expiration,
    * leaving the fields that `body` omits unchanged.
@@ -645,7 +718,17 @@ export interface Service {
   readonly updateDeployment: (
     name: Api.DeploymentName,
     body: UpdateDeploymentInput,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    | PlatformError.DeploymentNotFound
+    | PlatformError.InvalidDeploymentName
+    | PlatformError.DeploymentReferenceAlreadyExists
+    | PlatformError.InvalidDeploymentReference
+    | PlatformError.InvalidDeploymentClass
+    | PlatformError.InvalidExpiresAt
+    | PlatformError.InvalidIsDefault
+    | PlatformError.IsDefaultRequired
+  >;
   /**
    * Moves a deployment to another project in the same team.
    *
@@ -663,7 +746,12 @@ export interface Service {
   readonly transferDeployment: (
     name: Api.DeploymentName,
     body: Api.PlatformTransferDeploymentArgs,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    | PlatformError.DeploymentNotFound
+    | PlatformError.InvalidDeploymentName
+    | PlatformError.ProjectNotFound
+  >;
   /**
    * Lists the deployment classes available to a team.
    *
@@ -673,7 +761,10 @@ export interface Service {
    */
   readonly listDeploymentClasses: (
     teamId: Api.TeamId,
-  ) => ResponseEffect<Api.ListDeploymentClassesResponse>;
+  ) => ResponseEffect<
+    Api.ListDeploymentClassesResponse,
+    PlatformError.TeamNotFound | PlatformError.ServiceAccountCannotManageTeam
+  >;
   /**
    * Lists the deployment regions available to a team.
    *
@@ -683,7 +774,10 @@ export interface Service {
    */
   readonly listDeploymentRegions: (
     teamId: Api.TeamId,
-  ) => ResponseEffect<Api.ListDeploymentRegionsResponse>;
+  ) => ResponseEffect<
+    Api.ListDeploymentRegionsResponse,
+    PlatformError.TeamNotFound
+  >;
   /**
    * Lists one page of a team's deployments across its projects, with optional
    * sorting and filtering.
@@ -702,7 +796,10 @@ export interface Service {
   readonly listTeamDeployments: (
     teamId: Api.TeamId,
     query?: TeamDeploymentsQuery,
-  ) => ResponseEffect<Api.PaginatedDeploymentsResponse>;
+  ) => ResponseEffect<
+    Api.PaginatedDeploymentsResponse,
+    PlatformError.TeamNotFound | PlatformError.InvalidCursor
+  >;
   /**
    * Streams a team's deployments across pages, requesting each page only when
    * the consumer needs it.
@@ -721,7 +818,10 @@ export interface Service {
   readonly streamTeamDeployments: (
     teamId: Api.TeamId,
     query?: TeamDeploymentsQuery,
-  ) => ItemStream<Api.PlatformDeploymentResponse>;
+  ) => ItemStream<
+    Api.PlatformDeploymentResponse,
+    PlatformError.TeamNotFound | PlatformError.InvalidCursor
+  >;
   /**
    * Lists a team's local deployments.
    *
@@ -731,7 +831,10 @@ export interface Service {
    */
   readonly listLocalTeamDeployments: (
     teamId: Api.TeamId,
-  ) => ResponseEffect<Api.ListLocalDeploymentsResponse>;
+  ) => ResponseEffect<
+    Api.ListLocalDeploymentsResponse,
+    PlatformError.TeamNotFound
+  >;
   /**
    * Mints a short-lived AI gateway JWT for a local deployment.
    *
@@ -745,7 +848,12 @@ export interface Service {
   readonly mintAiGatewayJwt: (
     name: Api.DeploymentName,
     body: MintAiGatewayJwtInput,
-  ) => ResponseEffect<WithSecret<Api.MintLocalAiGatewayJwtResponse, "token">>;
+  ) => ResponseEffect<
+    WithSecret<Api.MintLocalAiGatewayJwtResponse, "token">,
+    | PlatformError.DeploymentNotFound
+    | PlatformError.InvalidDeploymentName
+    | PlatformError.NotALocalDeployment
+  >;
   /**
    * Creates a deploy key that the Convex CLI or a `DeploymentClient` can use
    * for one deployment.
@@ -764,7 +872,10 @@ export interface Service {
     name: Api.DeploymentName,
     body: Api.PlatformCreateDeployKeyArgs,
   ) => ResponseEffect<
-    WithSecret<Api.PlatformCreateDeployKeyResponse, "deployKey">
+    WithSecret<Api.PlatformCreateDeployKeyResponse, "deployKey">,
+    | PlatformError.DeploymentNotFound
+    | PlatformError.InvalidDeploymentName
+    | PlatformError.InvalidAllowedOperations
   >;
   /**
    * Lists the metadata of every deploy key of a deployment.
@@ -775,7 +886,10 @@ export interface Service {
    */
   readonly listDeployKeys: (
     name: Api.DeploymentName,
-  ) => ResponseEffect<ReadonlyArray<DeployKey>>;
+  ) => ResponseEffect<
+    ReadonlyArray<DeployKey>,
+    PlatformError.DeploymentNotFound | PlatformError.InvalidDeploymentName
+  >;
   /**
    * Deletes a deploy key of a deployment.
    *
@@ -789,7 +903,12 @@ export interface Service {
   readonly deleteDeployKey: (
     name: Api.DeploymentName,
     body: SecretInput<Api.PlatformDeleteDeployKeyArgs, "id">,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    | PlatformError.DeploymentNotFound
+    | PlatformError.InvalidDeploymentName
+    | PlatformError.DeployKeyNotFound
+  >;
   /**
    * Creates a preview deploy key that the Convex CLI can use to create and
    * manage preview deployments in a project.
@@ -807,7 +926,8 @@ export interface Service {
     projectId: Api.ProjectId,
     body: Api.PlatformCreatePreviewDeployKeyArgs,
   ) => ResponseEffect<
-    WithSecret<Api.PlatformCreatePreviewDeployKeyResponse, "previewDeployKey">
+    WithSecret<Api.PlatformCreatePreviewDeployKeyResponse, "previewDeployKey">,
+    PlatformError.ProjectNotFound | PlatformError.InvalidExpiresAt
   >;
   /**
    * Lists the metadata of a project's preview deploy keys.
@@ -821,7 +941,10 @@ export interface Service {
   readonly listPreviewDeployKeys: (
     projectId: Api.ProjectId,
     query?: Api.ListPreviewDeployKeysParams,
-  ) => ResponseEffect<Api.PlatformListPreviewDeployKeysResponse>;
+  ) => ResponseEffect<
+    Api.PlatformListPreviewDeployKeysResponse,
+    PlatformError.ProjectNotFound
+  >;
   /**
    * Deletes a preview deploy key of a project.
    *
@@ -834,7 +957,10 @@ export interface Service {
   readonly deletePreviewDeployKey: (
     projectId: Api.ProjectId,
     body: SecretInput<Api.PlatformDeletePreviewDeployKeyArgs, "id">,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    PlatformError.ProjectNotFound | PlatformError.PreviewDeployKeyNotFound
+  >;
   /**
    * Lists one page of the authenticated user's personal access tokens.
    *
@@ -904,7 +1030,10 @@ export interface Service {
   readonly listTeamAccessTokens: (
     teamId: Api.TeamId,
     query?: Api.ListTeamAccessTokensParams,
-  ) => ResponseEffect<Api.ListTeamAccessTokensResponse>;
+  ) => ResponseEffect<
+    Api.ListTeamAccessTokensResponse,
+    PlatformError.TeamNotFound | PlatformError.InvalidCursor
+  >;
   /**
    * Streams the team access tokens that the authenticated member created for a
    * team across pages, requesting each page only when the consumer needs it.
@@ -922,7 +1051,10 @@ export interface Service {
   readonly streamTeamAccessTokens: (
     teamId: Api.TeamId,
     query?: Api.ListTeamAccessTokensParams,
-  ) => ItemStream<Api.TeamAccessTokenResponse>;
+  ) => ItemStream<
+    Api.TeamAccessTokenResponse,
+    PlatformError.TeamNotFound | PlatformError.InvalidCursor
+  >;
   /**
    * Deletes a team access token.
    *
@@ -942,7 +1074,10 @@ export interface Service {
    *
    * @category Access tokens
    */
-  readonly getTokenDetails: ResponseEffect<Api.PlatformTokenDetailsResponse>;
+  readonly getTokenDetails: ResponseEffect<
+    Api.PlatformTokenDetailsResponse,
+    PlatformError.NotOAuthTeamToken
+  >;
   /**
    * Adds a custom domain to a deployment.
    *
@@ -955,7 +1090,12 @@ export interface Service {
   readonly createCustomDomain: (
     name: Api.DeploymentName,
     body: Api.PlatformDeleteCustomDomainArgs,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    | PlatformError.DeploymentNotFound
+    | PlatformError.InvalidDeploymentName
+    | PlatformError.VanityDomainsDisabled
+  >;
   /**
    * Removes a custom domain from a deployment.
    *
@@ -967,7 +1107,10 @@ export interface Service {
   readonly deleteCustomDomain: (
     name: Api.DeploymentName,
     body: Api.PlatformDeleteCustomDomainArgs,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    PlatformError.DeploymentNotFound | PlatformError.InvalidDeploymentName
+  >;
   /**
    * Lists the custom domains configured for a deployment.
    *
@@ -977,7 +1120,12 @@ export interface Service {
    */
   readonly listCustomDomains: (
     name: Api.DeploymentName,
-  ) => ResponseEffect<Api.PlatformListCustomDomainsResponse>;
+  ) => ResponseEffect<
+    Api.PlatformListCustomDomainsResponse,
+    | PlatformError.DeploymentNotFound
+    | PlatformError.InvalidDeploymentName
+    | PlatformError.VanityDomainsDisabled
+  >;
   /**
    * Lists the members of a team.
    *
@@ -987,7 +1135,10 @@ export interface Service {
    */
   readonly listTeamMembers: (
     teamId: Api.TeamId,
-  ) => ResponseEffect<Api.PlatformListTeamMembersResponse>;
+  ) => ResponseEffect<
+    Api.PlatformListTeamMembersResponse,
+    PlatformError.TeamNotFound
+  >;
   /**
    * Creates a team on behalf of a user.
    *
@@ -1029,7 +1180,7 @@ export interface Service {
     body?: Api.CreateTeamAccessTokenArgs | null,
   ) => ResponseEffect<
     WithSecret<Api.CreateTeamAccessTokenResponse, "accessToken">,
-    PlatformError.TeamAccessTokenForbidden
+    PlatformError.TeamNotFound | PlatformError.TeamAccessTokenForbidden
   >;
   /**
    * Lists one page of a team's audit log events within a time range.
@@ -1048,7 +1199,10 @@ export interface Service {
   readonly listAuditLogEvents: (
     teamId: Api.TeamId,
     query: Api.ListAuditLogEventsParams,
-  ) => ResponseEffect<Api.ListAuditLogEventsResponse>;
+  ) => ResponseEffect<
+    Api.ListAuditLogEventsResponse,
+    PlatformError.TeamNotFound | PlatformError.AuditLogsDisabled
+  >;
   /**
    * Streams a team's audit log events within a time range across pages,
    * requesting each page only when the consumer needs it.
@@ -1067,7 +1221,10 @@ export interface Service {
   readonly streamAuditLogEvents: (
     teamId: Api.TeamId,
     query: Api.ListAuditLogEventsParams,
-  ) => ItemStream<Api.AuditLogEventResponse>;
+  ) => ItemStream<
+    Api.AuditLogEventResponse,
+    PlatformError.TeamNotFound | PlatformError.AuditLogsDisabled
+  >;
   /**
    * Invites a person to a team by email with a built-in or custom role.
    *
@@ -1089,7 +1246,10 @@ export interface Service {
    */
   readonly listPendingTeamInvites: (
     teamId: Api.TeamId,
-  ) => ResponseEffect<Api.PlatformListInvitationsResponse>;
+  ) => ResponseEffect<
+    Api.PlatformListInvitationsResponse,
+    PlatformError.TeamNotFound
+  >;
   /**
    * Cancels a pending invitation to a team.
    *
@@ -1117,7 +1277,8 @@ export interface Service {
   ) => ResponseEffect<
     Omit<Api.PaginatedDefaultEnvironmentVariablesResponse, "items"> & {
       items: Array<WithSecret<Api.DefaultEnvironmentVariableResponse, "value">>;
-    }
+    },
+    PlatformError.ProjectNotFound
   >;
   /**
    * Sets and deletes default environment variables of a project in one request.
@@ -1135,7 +1296,12 @@ export interface Service {
     projectId: Api.ProjectId,
     changes: UpdateDefaultEnvironmentVariablesInput,
     options?: { readonly applyToExistingDeployments?: boolean },
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    | PlatformError.ProjectNotFound
+    | PlatformError.EnvironmentVariableNameInvalid
+    | PlatformError.EnvironmentVariableValueTooLarge
+  >;
   /**
    * Creates a custom role for a team.
    *
@@ -1150,7 +1316,10 @@ export interface Service {
   readonly createCustomRole: (
     teamId: Api.TeamId,
     body: Api.CreateCustomRoleArgs,
-  ) => ResponseEffect<Api.CustomRoleResponse>;
+  ) => ResponseEffect<
+    Api.CustomRoleResponse,
+    PlatformError.TeamNotFound | PlatformError.CustomRolesNotEnabled
+  >;
   /**
    * Lists one page of a team's custom roles.
    *
@@ -1165,7 +1334,10 @@ export interface Service {
   readonly listCustomRoles: (
     teamId: Api.TeamId,
     query?: Api.ListCustomRolesParams,
-  ) => ResponseEffect<Api.ListCustomRolesResponse>;
+  ) => ResponseEffect<
+    Api.ListCustomRolesResponse,
+    PlatformError.TeamNotFound | PlatformError.CustomRolesNotEnabled
+  >;
   /**
    * Streams a team's custom roles across pages, requesting each page only when
    * the consumer needs it.
@@ -1183,7 +1355,10 @@ export interface Service {
   readonly streamCustomRoles: (
     teamId: Api.TeamId,
     query?: Api.ListCustomRolesParams,
-  ) => ItemStream<Api.CustomRoleResponse>;
+  ) => ItemStream<
+    Api.CustomRoleResponse,
+    PlatformError.TeamNotFound | PlatformError.CustomRolesNotEnabled
+  >;
   /**
    * Replaces a custom role's name, description, and permission statements.
    *
@@ -1198,7 +1373,10 @@ export interface Service {
   readonly updateCustomRole: (
     teamId: Api.TeamId,
     body: Api.UpdateCustomRoleArgs,
-  ) => ResponseEffect<Api.CustomRoleResponse>;
+  ) => ResponseEffect<
+    Api.CustomRoleResponse,
+    PlatformError.TeamNotFound | PlatformError.CustomRolesNotEnabled
+  >;
   /**
    * Deletes a custom role from a team.
    *
@@ -1215,7 +1393,10 @@ export interface Service {
   readonly deleteCustomRole: (
     teamId: Api.TeamId,
     body: Api.DeleteCustomRoleArgs,
-  ) => ResponseEffect<void>;
+  ) => ResponseEffect<
+    void,
+    PlatformError.TeamNotFound | PlatformError.CustomRolesNotEnabled
+  >;
   /**
    * Assigns a team member either a built-in role or a set of custom roles.
    *
@@ -1292,6 +1473,202 @@ const operationRetryPolicies = {
   Client.RetryPolicy
 >;
 
+/**
+ * The codes Convex's management API answers a credential with before it looks
+ * at the operation, which every operation therefore names.
+ */
+const clientCodes = [
+  "AccessTokenInvalid",
+  "MissingAccessToken",
+  "UnexpectedAuthHeaderFormat",
+  "NotAllowed",
+  "OperationNotPermitted",
+] as const satisfies ReadonlyArray<ErrorCode.ErrorCode>;
+
+/**
+ * The codes each operation names, beyond {@link clientCodes}. An entry is a code
+ * that Convex's source or a response of the live API showed the operation
+ * returning; `PlatformError` cites which for each code.
+ */
+const operationCodes = {
+  createProject: [
+    "TeamNotFound",
+    "InvalidSlug",
+    "InvalidProjectTag",
+    "TooManyProjectTags",
+    "InvalidDeploymentClass",
+  ],
+  getProject: ["ProjectNotFound"],
+  updateProject: [
+    "ProjectNotFound",
+    "InvalidProjectName",
+    "InvalidSlug",
+    "SlugAlreadyTaken",
+    "InvalidProjectTag",
+    "TooManyProjectTags",
+  ],
+  listProjects: ["TeamNotFound", "InvalidCursor", "InvalidPaginationLimit"],
+  listProjectTags: ["TeamNotFound", "InvalidCursor", "InvalidPaginationLimit"],
+  listDeployments: ["ProjectNotFound"],
+  getProjectDeployment: ["ProjectNotFound", "DeploymentNotFound"],
+  getProjectDeploymentBySlug: [
+    "TeamNotFound",
+    "ProjectNotFound",
+    "DeploymentNotFound",
+  ],
+  deleteProject: ["ProjectNotFound"],
+  listDeletedProjects: [
+    "TeamNotFound",
+    "InvalidCursor",
+    "InvalidPaginationLimit",
+  ],
+  recoverProject: ["ProjectNotFound"],
+  getProjectBySlug: ["TeamNotFound", "ProjectNotFound"],
+  createDeployment: [
+    "ProjectNotFound",
+    "DeploymentAlreadyExists",
+    "DeploymentReferenceAlreadyExists",
+    "InvalidDeploymentReference",
+    "InvalidDeploymentClass",
+    "InvalidExpiresAt",
+  ],
+  deleteDeployment: ["DeploymentNotFound", "InvalidDeploymentName"],
+  getDeployment: ["DeploymentNotFound", "InvalidDeploymentName"],
+  updateDeployment: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "DeploymentReferenceAlreadyExists",
+    "InvalidDeploymentReference",
+    "InvalidDeploymentClass",
+    "InvalidExpiresAt",
+    "InvalidIsDefault",
+    "IsDefaultRequired",
+  ],
+  transferDeployment: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "ProjectNotFound",
+  ],
+  listDeploymentClasses: ["TeamNotFound", "ServiceAccountCannotManageTeam"],
+  listDeploymentRegions: ["TeamNotFound"],
+  listTeamDeployments: ["TeamNotFound", "InvalidCursor"],
+  listLocalTeamDeployments: ["TeamNotFound"],
+  mintAiGatewayJwt: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "NotALocalDeployment",
+  ],
+  createDeployKey: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "InvalidAllowedOperations",
+  ],
+  listDeployKeys: ["DeploymentNotFound", "InvalidDeploymentName"],
+  deleteDeployKey: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "DeployKeyNotFound",
+  ],
+  createPreviewDeployKey: ["ProjectNotFound", "InvalidExpiresAt"],
+  listPreviewDeployKeys: ["ProjectNotFound"],
+  deletePreviewDeployKey: ["ProjectNotFound", "PreviewDeployKeyNotFound"],
+  listPersonalAccessTokens: [],
+  createPersonalAccessToken: [],
+  deletePersonalAccessToken: [],
+  listTeamAccessTokens: ["TeamNotFound", "InvalidCursor"],
+  deleteTeamAccessToken: [],
+  getTokenDetails: ["NotOAuthTeamToken"],
+  createCustomDomain: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "VanityDomainsDisabled",
+  ],
+  deleteCustomDomain: ["DeploymentNotFound", "InvalidDeploymentName"],
+  listCustomDomains: [
+    "DeploymentNotFound",
+    "InvalidDeploymentName",
+    "VanityDomainsDisabled",
+  ],
+  listTeamMembers: ["TeamNotFound"],
+  createTeam: [],
+  createTeamAccessToken: ["TeamNotFound"],
+  listAuditLogEvents: ["TeamNotFound", "AuditLogsDisabled"],
+  inviteTeamMember: [],
+  listPendingTeamInvites: ["TeamNotFound"],
+  cancelTeamMemberInvite: [],
+  listDefaultEnvironmentVariables: ["ProjectNotFound"],
+  updateDefaultEnvironmentVariables: [
+    "ProjectNotFound",
+    "EnvironmentVariableNameInvalid",
+    "EnvironmentVariableValueTooLarge",
+  ],
+  createCustomRole: ["TeamNotFound", "CustomRolesNotEnabled"],
+  listCustomRoles: ["TeamNotFound", "CustomRolesNotEnabled"],
+  updateCustomRole: ["TeamNotFound", "CustomRolesNotEnabled"],
+  deleteCustomRole: ["TeamNotFound", "CustomRolesNotEnabled"],
+  updateTeamMemberRole: [],
+} as const satisfies Record<
+  Exclude<keyof Service, `stream${string}`>,
+  ReadonlyArray<ErrorCode.ErrorCode>
+>;
+
+// Each signature lists its errors by hand, for readers. This fails to compile,
+// naming the members, when a signature declares other error codes than
+// `clientCodes` and `operationCodes` give it.
+true satisfies Client.DeclaresOperationCodes<
+  Service,
+  (typeof clientCodes)[number],
+  typeof operationCodes
+>;
+
+const codeAndMessage = (error: {
+  readonly code?: string;
+  readonly message?: string;
+}) =>
+  error.code === undefined || error.message === undefined
+    ? {}
+    : { code: error.code, message: error.message };
+
+/**
+ * Names the 400 and 403 responses of `createTeam`, which Convex documents,
+ * whatever code they carry.
+ */
+const nameCreateTeamRefusal =
+  Match.type<PlatformError.ManagementRequestFailure>().pipe(
+    Match.tag("BadRequest", "UnexpectedAuthHeaderFormat", (refused) =>
+      PlatformError.InvalidTeamConfiguration.make({
+        ...codeAndMessage(refused),
+        operation: "createTeam",
+        status: 400,
+      }),
+    ),
+    Match.tag("Forbidden", "NotAllowed", "OperationNotPermitted", (refused) =>
+      PlatformError.TeamCreationForbidden.make({
+        ...codeAndMessage(refused),
+        operation: "createTeam",
+        status: 403,
+      }),
+    ),
+    Match.orElse((other) => other),
+  );
+
+/**
+ * Names the 403 response of `createTeamAccessToken`, which Convex documents,
+ * whatever code it carries.
+ */
+const nameCreateTeamAccessTokenRefusal = Match.type<
+  PlatformError.ManagementRequestFailure | PlatformError.TeamNotFound
+>().pipe(
+  Match.tag("Forbidden", "NotAllowed", "OperationNotPermitted", (refused) =>
+    PlatformError.TeamAccessTokenForbidden.make({
+      ...codeAndMessage(refused),
+      operation: "createTeamAccessToken",
+      status: 403,
+    }),
+  ),
+  Match.orElse((other) => other),
+);
+
 const reveal = (value: string | Redacted.Redacted<string>) =>
   Redacted.isRedacted(value) ? Redacted.value(value) : value;
 
@@ -1366,6 +1743,8 @@ export const make = (
       (baseUrl) =>
         Api.make(Client.authorize(httpClient, baseUrl, "Bearer", token)),
       operationRetryPolicies,
+      clientCodes,
+      operationCodes,
       options?.retry,
     );
 
@@ -1452,7 +1831,7 @@ export const make = (
           api.getDeploymentInProjectByProjectId(String(projectId), {
             params: query,
           }),
-        ).pipe(Effect.mapError(Client.forDeploymentLookup)),
+        ),
       getProjectDeploymentBySlug: (teamIdOrSlug, projectSlug, query) =>
         request("getProjectDeploymentBySlug", (api) =>
           api.getDeploymentInProjectByProjectSlug(
@@ -1460,7 +1839,7 @@ export const make = (
             projectSlug,
             { params: query },
           ),
-        ).pipe(Effect.mapError(Client.forDeploymentLookup)),
+        ),
       deleteProject: (projectId) =>
         request("deleteProject", (api) =>
           api.deleteProject(String(projectId), undefined),
@@ -1477,7 +1856,7 @@ export const make = (
       getProjectBySlug: (teamIdOrSlug, projectSlug) =>
         request("getProjectBySlug", (api) =>
           api.getProjectBySlug(String(teamIdOrSlug), projectSlug, undefined),
-        ).pipe(Effect.mapError(Client.forProjectLookup)),
+        ),
       createDeployment: (projectId, body) =>
         request("createDeployment", (api) =>
           api.createDeployment(String(projectId), { payload: body }),
@@ -1602,14 +1981,14 @@ export const make = (
         ),
       createTeam: (body) =>
         request("createTeam", (api) => api.createTeam({ payload: body })).pipe(
-          Effect.mapError(Client.forCreateTeam),
+          Effect.mapError(nameCreateTeamRefusal),
         ),
       createTeamAccessToken: (teamId, body) =>
         request("createTeamAccessToken", (api) =>
-          api.createTeamAccessToken(String(teamId), { payload: body ?? null }),
+          api.createTeamAccessToken(String(teamId), { payload: body ?? {} }),
         ).pipe(
           Effect.mapBoth({
-            onFailure: Client.forCreateTeamAccessToken,
+            onFailure: nameCreateTeamAccessTokenRefusal,
             onSuccess: ({ accessToken, tokenType }) => ({
               accessToken: Redacted.make(accessToken),
               tokenType,
@@ -1726,6 +2105,7 @@ export class ManagementClient extends Context.Service<
  * import * as Config from "effect/Config";
  * import * as Effect from "effect/Effect";
  * import * as Layer from "effect/Layer";
+ * import * as Match from "effect/Match";
  * import * as Stream from "effect/Stream";
  * import * as FetchHttpClient from "effect/http/FetchHttpClient";
  *
