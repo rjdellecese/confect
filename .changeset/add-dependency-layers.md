@@ -32,6 +32,8 @@ import { TracerLive } from "./Tracer";
 export default Layer.mergeAll(EmailClientLive, TracerLive);
 ```
 
-Its services are also available to each group's `Dependency.layer` layers, and a group that registers its own layer for the same service uses its own. Run `confect codegen` after adding or removing the file; `confect dev` picks it up on its own.
+To provide services to one function type, default-export a layer from `confect/dependencies.query.ts`, `confect/dependencies.mutation.ts`, `confect/dependencies.action.ts`, or `confect/dependencies.nodeAction.ts`. Only Node action groups import the Node action file, so it can import Node.js built-ins.
 
-Confect builds these layers for each invocation of a query, mutation, action, or Node action and closes their scope when the invocation ends. `GroupImpl.finalize` is a type error until `Dependency.layer` or `confect/dependencies.ts` provides every such service.
+Handlers can use the services of these files, and so can a group's `Dependency.layer` layers and middleware when every function in the group gets them. A group that registers its own layer for the same service uses its own. Run `confect codegen` after upgrading and after adding or removing one of these files; `confect dev` picks them up on its own.
+
+Confect builds these layers for each invocation of a query, mutation, action, or Node action and closes their scope when the invocation ends. `GroupImpl.finalize` is a type error until `Dependency.layer` or one of these files provides every such service.
