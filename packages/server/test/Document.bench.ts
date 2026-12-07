@@ -42,16 +42,16 @@ bench("decode document (recompile decoder each call)", () => {
   Schema.decodeResult(
     SystemFields.extendWithSystemFields(tableName, NoteSchema),
   )(convexNote).pipe(Result.getOrThrow);
-}).median([5.45, "us"]);
+}).median([5.96, "us"]);
 
 bench("decode document (cached decoder)", () => {
   cachedDecoder(convexNote).pipe(Result.getOrThrow);
-}).median([364.82, "ns"]);
+}).median([572.98, "ns"]);
 
 bench("encode document (recompile encoder each call)", () => {
   Schema.encodeResult(NoteSchema)(decodedNote).pipe(Result.getOrThrow);
-}).median([301.23, "ns"]);
+}).median([444.53, "ns"]);
 
 bench("encode document (cached encoder)", () => {
   cachedEncoder(decodedNote).pipe(Result.getOrThrow);
-}).median([251.56, "ns"]);
+}).median([363.35, "ns"]);
