@@ -1,0 +1,60 @@
+name: Platform Cloud
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/platform-cloud.yml"
+      - "packages/platform/**"
+      - "pnpm-lock.yaml"
+  pull_request:
+    paths:
+      - ".github/workflows/platform-cloud.yml"
+      - "packages/platform/**"
+      - "pnpm-lock.yaml"
+  schedule:
+    - cron: "53 6 * * *"
+  workflow_dispatch:
+
+# The suite creates and deletes projects on the Convex team that the Alchemy
+# cloud suite also uses, so both workflows share this group: runs take turns,
+# and a running one is never cancelled before its teardown. GitHub keeps one
+# waiting run per group: a newer run replaces an older one that is still
+# waiting.
+concurrency:
+  group: alchemy-cloud
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test-cloud:
+    name: Test (cloud)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Pull requests from forks and from Dependabot receive no secrets, so the
+      # job passes without running the suite. Run the workflow by hand on a
+      # reviewed branch to test such a change.
+      - name: Check for the test team's access token
+        id: token
+        env:
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_TEST_CONVEX_ACCESS_TOKEN }}
+        run: |
+          if [ -n "$CONVEX_ACCESS_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipped the platform cloud suite: ALCHEMY_TEST_CONVEX_ACCESS_TOKEN is not available to this run."
+          fi
+      - uses: actions/checkout@v7
+        if: steps.token.outputs.available == 'true'
+      - uses: ./.github/actions/confect-setup
+        if: steps.token.outputs.available == 'true'
+      - name: Run the cloud suite
+        if: steps.token.outputs.available == 'true'
+        env:
+          CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_TEST_CONVEX_ACCESS_TOKEN }}
+        run: pnpm test:platform:cloud
