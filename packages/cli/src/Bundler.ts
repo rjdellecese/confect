@@ -18,8 +18,6 @@ import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Record from "effect/Record";
 import * as Scope from "effect/Scope";
-import * as Schema from "effect/Schema";
-import * as Predicate from "effect/Predicate";
 import * as String from "effect/String";
 import * as esbuild from "esbuild";
 import { BundlerError } from "./BuildError";
@@ -216,38 +214,12 @@ interface BatchCompilation {
   readonly cwd: string;
 }
 
-const BatchIncompatibleTypeId = "~@confect/cli/Bundler/BatchIncompatible";
-
-class BatchIncompatible extends Schema.TaggedError<BatchIncompatible>()(
-  "BatchIncompatible",
-  {
-    reason: Schema.Literals([
-      "RuntimeConditions",
-      "UnsupportedEntries",
-      "MixedTsconfigs",
-    ]),
-    message: Schema.String,
-  },
-) {
-  /**
-   * Marks this value as an incompatible batch error for runtime guards.
-   */
-  readonly [BatchIncompatibleTypeId] = BatchIncompatibleTypeId;
-
-  /**
-   * Returns `true` when the value is a `BatchIncompatible`.
-   */
-  static is(u: unknown): u is BatchIncompatible {
-    return Predicate.hasProperty(u, BatchIncompatibleTypeId);
-  }
-}
-
 class Batch extends Context.Service<
   Batch,
   {
     readonly entryPoints: ReadonlyArray<string>;
     readonly compilation: Effect.Effect<
-      Option.Option<BatchCompilation>,
+      ReadonlyArray<BatchCompilation>,
       BundlerError,
       Path.Path | FileSystem.FileSystem
     >;
@@ -362,82 +334,105 @@ const configPath = (
   selected: Option.Option<TypeScriptConfig.TypeScriptConfig>,
 ) => Option.getOrUndefined(Option.map(selected, (value) => value.path));
 
-const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
-  entryPoints: ReadonlyArray<string>,
-) {
-  const path = yield* Path.Path;
-  const fs = yield* FileSystem.FileSystem;
+interface NodeOptionsScan {
+  readonly args: ReadonlyArray<string>;
+  readonly arg: Option.Option<string>;
+  readonly quoted: boolean;
+  readonly escaped: boolean;
+}
+
+const extendArg = (scan: NodeOptionsScan, char: string): NodeOptionsScan => ({
+  ...scan,
+  arg: Option.some(Option.getOrElse(scan.arg, () => "") + char),
+  escaped: false,
+});
+
+const endArg = (scan: NodeOptionsScan): ReadonlyArray<string> =>
+  Option.match(scan.arg, {
+    onNone: () => scan.args,
+    onSome: (arg) => Array.append(scan.args, arg),
+  });
+
+/**
+ * Splits `NODE_OPTIONS` into arguments the way Node does, mirroring
+ * `ParseNodeOptionsEnvVar` in Node's `src/node_options.cc`: spaces separate
+ * arguments outside double quotes, quotes group, and a backslash inside quotes
+ * escapes the next character.
+ */
+const nodeOptionsArgs = (value: string): ReadonlyArray<string> => {
+  const last = Array.reduce(
+    String.split("")(value),
+    { args: [], arg: Option.none(), quoted: false, escaped: false },
+    (scan: NodeOptionsScan, char): NodeOptionsScan =>
+      scan.escaped
+        ? extendArg(scan, char)
+        : char === "\\" && scan.quoted
+          ? { ...scan, escaped: true }
+          : char === " " && !scan.quoted
+            ? { ...scan, args: endArg(scan), arg: Option.none() }
+            : char === '"'
+              ? { ...scan, quoted: !scan.quoted }
+              : extendArg(scan, char),
+  );
+  return endArg(last.escaped ? extendArg(last, "") : last);
+};
+
+/**
+ * The export conditions Node applies to `import` in this process: its defaults
+ * plus `--conditions`, `--no-addons` and `--addons` from `NODE_OPTIONS` and the
+ * command line, in Node's order. The shared build resolves external packages
+ * with these, as Node would when it imports them.
+ *
+ * @internal
+ */
+export const runtimeConditions = Effect.fnUntraced(function* () {
   const nodeOptions = yield* Config.String("NODE_OPTIONS").pipe(
     Config.withDefault(""),
   );
-  if (/--conditions|-C|--(?:no-)?addons/.test(nodeOptions)) {
-    return yield* BatchIncompatible.make({
-      reason: "RuntimeConditions",
-      message:
-        "NODE_OPTIONS changes Node export conditions; individual builds preserve native resolution.",
-    });
-  }
-  const runtimeOptions = yield* Effect.try({
+  const { tokens } = yield* Effect.try({
     try: () =>
       parseArgs({
-        args: process.execArgv,
+        args: [...nodeOptionsArgs(nodeOptions), ...process.execArgv],
         options: {
           conditions: { type: "string", short: "C", multiple: true },
+          addons: { type: "boolean" },
           "no-addons": { type: "boolean" },
         },
         strict: false,
         allowPositionals: true,
-      }).values,
+        tokens: true,
+      }),
     catch: (cause) => BundlerError.make({ cause }),
   });
-  const conditions = [
+  const options = Array.filter(tokens, (token) => token.kind === "option");
+  const addons = Array.reduce(options, true, (enabled, token) =>
+    token.name === "addons"
+      ? true
+      : token.name === "no-addons"
+        ? false
+        : enabled,
+  );
+  return [
     "node",
     "import",
     ...(process.features.require_module ? ["module-sync"] : []),
-    ...(runtimeOptions["no-addons"] === true ||
-    (typeof runtimeOptions["no-addons"] === "string" &&
-      runtimeOptions["no-addons"] !== "")
-      ? []
-      : ["node-addons"]),
-    ...Array.filter(
-      runtimeOptions.conditions ?? [],
-      (condition) => typeof condition === "string",
+    ...(addons ? ["node-addons"] : []),
+    ...Array.flatMap(options, (token) =>
+      token.name === "conditions" && token.value !== undefined
+        ? [token.value]
+        : [],
     ),
   ];
-  const entries = Array.dedupe(
-    Array.map(entryPoints, (entry) => path.resolve(entry)),
-  );
-  if (
-    !Array.isReadonlyArrayNonEmpty(entries) ||
-    !Array.every(
-      entries,
-      (entry) =>
-        BundleRequire.JS_EXT_RE.test(entry) &&
-        !/[\\/]node_modules[\\/]/.test(entry),
-    )
-  ) {
-    return yield* BatchIncompatible.make({
-      reason: "UnsupportedEntries",
-      message:
-        "Shared builds require JavaScript or TypeScript entries outside node_modules.",
-    });
-  }
-  const first = Array.headNonEmpty(entries);
-  const configs = yield* Effect.forEach(
-    Array.dedupe(Array.map(entries, path.dirname)),
-    TypeScriptConfig.discover,
-    { concurrency: 1 },
-  );
-  const config = Array.headNonEmpty(configs);
+});
 
-  if (
-    !Array.every(configs, (other) => configPath(other) === configPath(config))
-  ) {
-    return yield* BatchIncompatible.make({
-      reason: "MixedTsconfigs",
-      message: `Entries use different tsconfigs: ${Array.join(Array.dedupe(Array.map(configs, (item) => configPath(item) ?? "(no tsconfig)")), ", ")}`,
-    });
-  }
+const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
+  entries: Array.NonEmptyReadonlyArray<string>,
+  config: Option.Option<TypeScriptConfig.TypeScriptConfig>,
+) {
+  const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
+  const conditions = yield* runtimeConditions();
+  const first = Array.headNonEmpty(entries);
 
   const cwd = yield* fs.realPath(path.dirname(first));
   const directory = yield* fs
@@ -554,13 +549,54 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
 });
 
 /**
+ * Compiles a batch's entries with one shared build per tsconfig, so each entry
+ * is compiled under the tsconfig a single-entry build would use.
+ */
+const compileBatches = Effect.fnUntraced(function* (
+  entryPoints: ReadonlyArray<string>,
+) {
+  const path = yield* Path.Path;
+  const entries = Array.dedupe(
+    Array.map(entryPoints, (entry) => path.resolve(entry)),
+  );
+  const discovered = yield* Effect.forEach(
+    Array.dedupe(Array.map(entries, path.dirname)),
+    (directory) =>
+      Effect.map(
+        TypeScriptConfig.discover(directory),
+        (config) => [directory, config] as const,
+      ),
+    { concurrency: 1 },
+  );
+  const configs = Record.fromEntries(discovered);
+  const configured = Array.map(
+    entries,
+    (entry) =>
+      [
+        entry,
+        Option.flatten(Record.get(configs, path.dirname(entry))),
+      ] as const,
+  );
+  return yield* Effect.forEach(
+    Record.values(
+      Array.groupBy(configured, ([, config]) => configPath(config) ?? ""),
+    ),
+    (group) =>
+      compileBatch(
+        Array.map(group, ([entry]) => entry),
+        Array.headNonEmpty(group)[1],
+      ),
+    { concurrency: 1 },
+  );
+});
+
+/**
  * Lazily shares one compilation across ordinary bundle calls in this effect.
- * When the compilation fails, every bundle call for one of its entries fails
- * with that compilation's error. Entries that cannot share a build (different
- * tsconfigs, runtime conditions supplied through NODE_OPTIONS) are built
- * individually. Imports still run at each caller, and temporary chunks live
- * until the effect finishes. The disposable evaluator, not this scope, owns
- * Node's import cache.
+ * Entries under different tsconfigs get one shared build per tsconfig. When a
+ * compilation fails, every bundle call for one of the batch's entries fails
+ * with that compilation's error. Imports still run at each caller, and
+ * temporary chunks live until the effect finishes. The disposable evaluator,
+ * not this scope, owns Node's import cache.
  */
 export const withBatch = <A, E, R>(
   entryPoints: ReadonlyArray<string>,
@@ -578,19 +614,8 @@ export const withBatch = <A, E, R>(
         return yield* effect;
       }
       const compilation = yield* Effect.cached(
-        compileBatch(entryPoints).pipe(
+        compileBatches(entryPoints).pipe(
           Effect.provideService(Scope.Scope, scope),
-          Effect.asSome,
-          Effect.catchTag("BatchIncompatible", (error) =>
-            Effect.logDebug(
-              "Shared build skipped; falling back to individual builds.",
-              {
-                entryPoints,
-                reason: error.reason,
-                detail: error.message,
-              },
-            ).pipe(Effect.as(Option.none<BatchCompilation>())),
-          ),
           Effect.mapError((error) =>
             BundlerError.is(error)
               ? error
@@ -726,28 +751,29 @@ const bundleWith = Effect.fnUntraced(function* (
       (entry) => path.resolve(entry) === path.resolve(entryPoint),
     )
   ) {
-    const compilation = yield* batch.value.compilation;
-    if (Option.isSome(compilation)) {
-      const entry = HashMap.get(
-        compilation.value.entries,
-        path.resolve(entryPoint),
+    const compilations = yield* batch.value.compilation;
+    const found = Array.findFirst(compilations, (compilation) =>
+      Option.map(
+        HashMap.get(compilation.entries, path.resolve(entryPoint)),
+        (entry) => [compilation, entry] as const,
+      ),
+    );
+    if (Option.isSome(found)) {
+      const [compilation, entry] = found.value;
+      const metafile = entryMetafile(
+        path,
+        compilation,
+        entry.source,
+        entry.output,
       );
-      if (Option.isSome(entry)) {
-        const metafile = entryMetafile(
-          path,
-          compilation.value,
-          entry.value.source,
-          entry.value.output,
-        );
-        const module: unknown =
-          mode === "check"
-            ? undefined
-            : yield* Effect.tryPromise({
-                try: () => import(pathToFileURL(entry.value.output).href),
-                catch: (cause) => BundlerError.make({ cause }),
-              });
-        return { module, metafile };
-      }
+      const module: unknown =
+        mode === "check"
+          ? undefined
+          : yield* Effect.tryPromise({
+              try: () => import(pathToFileURL(entry.output).href),
+              catch: (cause) => BundlerError.make({ cause }),
+            });
+      return { module, metafile };
     }
   }
 

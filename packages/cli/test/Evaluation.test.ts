@@ -13,9 +13,9 @@ import * as Deferred from "effect/Deferred";
 import * as Equal from "effect/Equal";
 import * as Fiber from "effect/Fiber";
 import * as HashSet from "effect/HashSet";
-import * as Result from "effect/Result";
-import * as References from "effect/References";
 import * as Schema from "effect/Schema";
+import * as References from "effect/References";
+import * as Result from "effect/Result";
 import { MissingImplFileError } from "@confect/cli/CodegenError";
 import * as Evaluation from "@confect/cli/Evaluation";
 import { FunctionPaths } from "@confect/cli/FunctionPaths";
@@ -74,10 +74,11 @@ import spec from "./notes.spec";`;
   });
 
   it.effect.each(["Debug", "Info"] as const)(
-    "honors %s logging for a skipped shared build inside the child evaluator",
+    "honors %s logging inside the child evaluator",
     (level) =>
       Effect.gen(function* () {
         const project = yield* setup;
+        yield* project.write("convex/stale.ts", "export {};\n");
         const original = yield* Effect.promise(() =>
           vi.importActual<typeof ChildProcess>("node:child_process"),
         );
@@ -87,7 +88,6 @@ import spec from "./notes.spec";`;
           const child = original.fork(filename, {
             serialization: "advanced",
             stdio: ["ignore", "pipe", "pipe", "ipc"],
-            env: { ...process.env, NODE_OPTIONS: "--conditions=custom" },
           });
           assert(child.stdout);
           assert(child.stderr);
@@ -109,14 +109,9 @@ import spec from "./notes.spec";`;
         yield* Deferred.await(closed).pipe(Effect.timeout("10 seconds"));
         expect(Result.isSuccess(result)).toBe(true);
         const text = Array.join(output, "");
-        if (level === "Debug") {
-          expect(text).toContain("falling back to individual builds");
-          expect(text).toContain("RuntimeConditions");
-          expect(text).toContain("notes.ts");
-        } else {
-          expect(text).not.toContain("falling back to individual builds");
-          expect(text).not.toContain("RuntimeConditions");
-        }
+        expect(pipe(text, Str.includes("Removing group 'stale.ts'"))).toBe(
+          level === "Debug",
+        );
         expectWorkersExited();
       }).pipe(Effect.scoped),
     { timeout: 30_000 },

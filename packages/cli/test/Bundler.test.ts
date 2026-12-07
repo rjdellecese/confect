@@ -11,6 +11,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Path from "effect/Path";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
 import { bundleRequire } from "bundle-require";
 import type * as BundleRequire from "bundle-require";
@@ -22,6 +23,10 @@ import * as Logger from "effect/Logger";
 import * as References from "effect/References";
 import * as Result from "effect/Result";
 import * as Match from "effect/Match";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Bundler from "@confect/cli/Bundler";
 
 vi.mock("bundle-require", (importOriginal) =>
@@ -530,7 +535,7 @@ layer(BundlerLayer)("withBatch", (it) => {
   );
 
   it.effect(
-    "preserves native self-reference conditions in individual, batch and fallback builds",
+    "preserves native self-reference conditions in individual and batch builds, with and without NODE_OPTIONS conditions",
     () =>
       Effect.gen(function* () {
         const { file } = yield* fixture({
@@ -563,11 +568,11 @@ layer(BundlerLayer)("withBatch", (it) => {
         const services = yield* ConfigProvider.fromUnknown({
           NODE_OPTIONS: "--conditions=custom",
         }).pipe(ConfigProvider.layer, Layer.build);
-        const fallback = yield* Bundler.withBatch(
+        const conditioned = yield* Bundler.withBatch(
           [file("first.ts"), file("nested/second.ts")],
           bundleFixture(file("nested/second.ts")),
         ).pipe(Effect.provideContext(services));
-        for (const bundled of [individual, first, second, fallback]) {
+        for (const bundled of [individual, first, second, conditioned]) {
           expect(bundled.module.values).toEqual([
             "import",
             "require",
@@ -588,90 +593,6 @@ layer(BundlerLayer)("withBatch", (it) => {
           ).toBe(false);
         }
         expect(first.module.shared).toBe(second.module.shared);
-      }).pipe(Effect.scoped),
-  );
-
-  const incompatibilities: ReadonlyArray<{
-    readonly reason: string;
-    readonly nodeOptions: string;
-    readonly files: Readonly<Record<string, string>>;
-  }> = [
-    {
-      reason: "UnsupportedEntries",
-      nodeOptions: "",
-      files: {
-        "node_modules/second.ts": 'export { shared } from "../shared";',
-      },
-    },
-    {
-      reason: "RuntimeConditions",
-      nodeOptions: "--conditions=custom",
-      files: {},
-    },
-    {
-      reason: "MixedTsconfigs",
-      nodeOptions: "",
-      files: { "nested/tsconfig.json": "{}" },
-    },
-  ];
-  it.effect.each(incompatibilities)(
-    "reports $reason once per cached batch with its entries",
-    ({ reason, nodeOptions, files }) =>
-      Effect.gen(function* () {
-        const { file } = yield* fixture({
-          "tsconfig.json": "{}",
-          "shared.ts": "export const shared = {};",
-          "first.ts": 'export { shared } from "./shared";',
-          "nested/second.ts": 'export { shared } from "../shared";',
-          ...files,
-        });
-        const events: Array<Logger.Options<unknown>> = [];
-        const entries = [
-          file("first.ts"),
-          file(
-            reason === "UnsupportedEntries"
-              ? "node_modules/second.ts"
-              : "nested/second.ts",
-          ),
-        ];
-        const run = Bundler.withBatch(
-          entries,
-          Effect.forEach(entries, (entry) => bundleFixture(entry), {
-            concurrency: "unbounded",
-          }),
-        );
-        const services2 = yield* Layer.build(
-          Logger.layer([
-            Logger.make((event) => {
-              events.push(event);
-            }),
-          ]),
-        );
-        const services3 = yield* ConfigProvider.fromUnknown({
-          NODE_OPTIONS: nodeOptions,
-        }).pipe(ConfigProvider.layer, Layer.build);
-        yield* Effect.gen(function* () {
-          const results = yield* run;
-          expect(results[0]?.module.shared).not.toBe(results[1]?.module.shared);
-          expect(events).toHaveLength(1);
-          expect(events[0]).toMatchObject({
-            logLevel: "Debug",
-            message: [
-              "Shared build skipped; falling back to individual builds.",
-              {
-                entryPoints: entries,
-                reason,
-                detail: expect.any(String),
-              },
-            ],
-          });
-          yield* run;
-          expect(events).toHaveLength(2);
-        }).pipe(
-          Effect.provideContext(services2),
-          Effect.provideService(References.MinimumLogLevel, "Debug"),
-          Effect.provideContext(services3),
-        );
       }).pipe(Effect.scoped),
   );
 
@@ -1166,56 +1087,92 @@ layer(BundlerLayer)("withBatch", (it) => {
   );
 
   it.effect.each([
-    "--conditions=custom",
-    '-C "custom condition"',
-    "--no-addons",
-  ])("falls back for condition-bearing NODE_OPTIONS: %s", (nodeOptions) =>
-    Effect.gen(function* () {
-      const { file } = yield* fixture({
-        "first.ts": 'export { shared } from "./shared";',
-        "second.ts": 'export { shared } from "./shared";',
-        "shared.ts": "export const shared = {};",
-      });
-      const services5 = yield* ConfigProvider.fromUnknown({
-        NODE_OPTIONS: nodeOptions,
-      }).pipe(ConfigProvider.layer, Layer.build);
-      const [first, second] = yield* Bundler.withBatch(
-        [file("first.ts"), file("second.ts")],
-        Effect.all(
-          [bundleFixture(file("first.ts")), bundleFixture(file("second.ts"))],
-          { concurrency: 1 },
-        ),
-      ).pipe(Effect.provideContext(services5));
-      expect(first.module.shared).not.toBe(second.module.shared);
-    }).pipe(Effect.scoped),
+    { nodeOptions: "", resolved: "node-addons" },
+    { nodeOptions: "--conditions=custom", resolved: "custom" },
+    { nodeOptions: '-C "custom condition"', resolved: "custom condition" },
+    { nodeOptions: "--no-addons", resolved: "default" },
+    { nodeOptions: "--no-addons --addons", resolved: "node-addons" },
+  ])(
+    "shares a build and resolves external exports with NODE_OPTIONS '$nodeOptions'",
+    ({ nodeOptions, resolved }) =>
+      Effect.gen(function* () {
+        const { file } = yield* fixture({
+          "first.ts":
+            'export { default } from "conditional"; export { shared } from "./shared";',
+          "second.ts":
+            'export { default } from "conditional"; export { shared } from "./shared";',
+          "shared.ts": "export const shared = {};",
+          "node_modules/conditional/package.json":
+            '{ "type": "module", "exports": { "custom": "./custom.js", "custom condition": "./custom-condition.js", "node-addons": "./node-addons.js", "default": "./default.js" } }',
+          "node_modules/conditional/custom.js": 'export default "custom";',
+          "node_modules/conditional/custom-condition.js":
+            'export default "custom condition";',
+          "node_modules/conditional/node-addons.js":
+            'export default "node-addons";',
+          "node_modules/conditional/default.js": 'export default "default";',
+        });
+        const services = yield* ConfigProvider.fromUnknown({
+          NODE_OPTIONS: nodeOptions,
+        }).pipe(ConfigProvider.layer, Layer.build);
+        vi.mocked(bundleRequire).mockClear();
+        const [first, second] = yield* Bundler.withBatch(
+          [file("first.ts"), file("second.ts")],
+          Effect.all(
+            [bundleFixture(file("first.ts")), bundleFixture(file("second.ts"))],
+            { concurrency: 1 },
+          ),
+        ).pipe(Effect.provideContext(services));
+        expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+        expect(first.module.default).toBe(resolved);
+        expect(first.module.shared).toBe(second.module.shared);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "falls back on mixed tsconfigs without changing alias resolution",
+    "shares one build per tsconfig, compiling each entry under its own",
     () =>
       Effect.gen(function* () {
         const { file } = yield* fixture({
-          "tsconfig.json": tsconfigContents,
+          "tsconfig.json":
+            '{ "compilerOptions": { "jsx": "react", "jsxFactory": "rootFactory", "paths": { "~/*": ["./*"] } } }',
           "shared.ts": 'export const value = "root";',
-          "first.ts": 'export { value } from "~/shared";',
-          "nested/tsconfig.json": tsconfigContents,
+          "factory.ts":
+            "export const rootFactory = (tag: string) => `root:${tag}`;",
+          "first.tsx":
+            'import { rootFactory } from "./factory"; export { value } from "~/shared"; export const element = <div />; export { identity } from "./identity";',
+          "third.tsx":
+            'import { rootFactory } from "./factory"; export { value } from "~/shared"; export const element = <span />; export { identity } from "./identity";',
+          "identity.ts": "export const identity = {};",
+          "nested/tsconfig.json":
+            '{ "compilerOptions": { "jsx": "react", "jsxFactory": "nestedFactory", "paths": { "~/*": ["./*"] } } }',
           "nested/shared.ts": 'export const value = "nested";',
-          "nested/second.ts": 'export { value } from "~/shared";',
+          "nested/second.tsx":
+            'const nestedFactory = (tag: string) => `nested:${tag}`; export { value } from "~/shared"; export const element = <div />;',
         });
-        const entries = yield* Bundler.withBatch(
-          [file("first.ts"), file("nested/second.ts")],
-          Effect.all(
-            [
-              bundleFixture(file("first.ts")),
-              bundleFixture(file("nested/second.ts")),
-            ],
-            { concurrency: 1 },
-          ),
+        const entries = [
+          file("first.tsx"),
+          file("nested/second.tsx"),
+          file("third.tsx"),
+        ];
+        vi.mocked(bundleRequire).mockClear();
+        const [first, second, third] = yield* Bundler.withBatch(
+          entries,
+          Effect.forEach(entries, (entry) => bundleFixture(entry), {
+            concurrency: 1,
+          }),
         );
-        expect(Array.map(entries, (entry) => entry.module.value)).toEqual([
-          "root",
-          "nested",
+        expect(vi.mocked(bundleRequire)).not.toHaveBeenCalled();
+        expect(
+          Array.map([first, second, third], (entry) => [
+            entry?.module.value,
+            entry?.module.element,
+          ]),
+        ).toEqual([
+          ["root", "root:div"],
+          ["nested", "nested:div"],
+          ["root", "root:span"],
         ]);
+        expect(first?.module.identity).toBe(third?.module.identity);
       }).pipe(Effect.scoped),
   );
 
@@ -1569,5 +1526,83 @@ layer(BundlerLayer)("withBatch", (it) => {
           }),
         );
       }).pipe(Effect.scoped),
+  );
+});
+
+const conditionsProbe = `import { registerHooks } from "node:module";
+const hooks = registerHooks({
+  resolve: (specifier, context, nextResolve) => {
+    if (specifier !== "confect:conditions-probe") return nextResolve(specifier, context);
+    process.stdout.write(JSON.stringify(context.conditions));
+    return { url: "node:module", shortCircuit: true };
+  },
+});
+import.meta.resolve("confect:conditions-probe");
+hooks.deregister();
+`;
+
+layer(NodeServices.layer)("runtimeConditions", (it) => {
+  it.effect.each([
+    "",
+    "--conditions=custom",
+    "-C custom",
+    "--conditions custom",
+    '"--conditions=my cond"',
+    '--conditions="my cond"',
+    '-C "custom condition"',
+    "-C other -C custom",
+    "--no-addons",
+    "--no-addons=false",
+    "--addons",
+    "--no-addons --addons",
+    "--addons --no-addons",
+    "--conditions=custom --no-addons",
+    "  --conditions=custom   -C   x  ",
+    '--conditions=a"b c"d',
+    String.raw`--conditions="my\"q"`,
+    String.raw`--conditions="a\\b"`,
+    "--max-old-space-size=4096 --conditions=dev",
+    "--require ./preload.cjs -C dev",
+    "--enable-source-maps --conditions=development --conditions=react-server",
+    '"" --conditions=x',
+  ])("reads NODE_OPTIONS %j as Node does", (nodeOptions) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const directory = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(
+        path.join(directory, "probe.mjs"),
+        conditionsProbe,
+      );
+      yield* fs.writeFileString(path.join(directory, "preload.cjs"), "");
+      const spawner = yield* ChildProcessSpawner;
+      const probe = yield* spawner.spawn(
+        ChildProcess.make(
+          process.execPath,
+          [...process.execArgv, path.join(directory, "probe.mjs")],
+          {
+            cwd: directory,
+            extendEnv: true,
+            env: { NODE_OPTIONS: nodeOptions },
+          },
+        ),
+      );
+      const output = yield* probe.all.pipe(
+        Stream.decodeText(),
+        Stream.mkString,
+      );
+      const exitCode = yield* probe.exitCode;
+      assert.strictEqual(exitCode, 0, output);
+      const native = yield* Schema.decodeEffect(
+        Schema.Array(Schema.String).pipe(Schema.fromJsonString),
+      )(output);
+      const services = yield* ConfigProvider.fromUnknown({
+        NODE_OPTIONS: nodeOptions,
+      }).pipe(ConfigProvider.layer, Layer.build);
+      const read = yield* Bundler.runtimeConditions().pipe(
+        Effect.provideContext(services),
+      );
+      expect(read).toEqual(native);
+    }).pipe(Effect.scoped),
   );
 });
