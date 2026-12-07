@@ -29,7 +29,6 @@ import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
-import * as BundleRequire from "bundle-require";
 import * as esbuild from "esbuild";
 import * as Bundler from "./Bundler";
 import * as PackageSelfReference from "./PackageSelfReference";
@@ -238,7 +237,7 @@ const esbuildOptions = (
   projectRoot: string,
   generatedDirectory: string,
   entries: ReadonlyArray<Entry>,
-  notExternal: ReadonlyArray<string | RegExp>,
+  notExternal: ReadonlyArray<RegExp>,
   config: Option.Option<TypeScriptConfig.TypeScriptConfig>,
   stateRef: Ref.Ref<HashMap.HashMap<string, WatchBuild.State>>,
   captureRef: Ref.Ref<WatchBuild.Capture>,
@@ -276,7 +275,6 @@ const esbuildOptions = (
     logLevel: "silent",
     plugins: [
       Bundler.bundleWorkspacePlugin(path, fs, notExternal),
-      BundleRequire.externalPlugin({ notExternal: [...notExternal] }),
       {
         name: "notify-rebuild",
         setup(build) {
@@ -521,7 +519,10 @@ const entryPointsWatcher = Effect.fnUntraced(function* (
           );
           const notExternal = [
             ...TypeScriptConfig.aliasPatterns(config),
-            ...Array.getSomes(selfReferences),
+            ...Array.map(
+              Array.getSomes(selfReferences),
+              PackageSelfReference.pattern,
+            ),
           ];
           const context = yield* Effect.acquireRelease(
             Effect.tryPromise({

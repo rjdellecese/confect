@@ -8,13 +8,13 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, expect, layer } from "@effect/vitest";
 import { vi } from "vitest";
 import * as esbuild from "esbuild";
-import * as BundleRequire from "bundle-require";
 import * as Bundler from "@confect/cli/Bundler";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Order from "effect/Order";
 import * as TestClock from "effect/testing/TestClock";
 import * as Fiber from "effect/Fiber";
@@ -38,13 +38,6 @@ import {
 import * as Project from "./integration/Project";
 import type * as RootDependencies from "@confect/cli/RootDependencies";
 import * as templates from "@confect/cli/templates";
-
-vi.mock("bundle-require", (importOriginal) =>
-  importOriginal<typeof BundleRequire>().then((original) => ({
-    ...original,
-    bundleRequire: vi.fn<typeof original.bundleRequire>(original.bundleRequire),
-  })),
-);
 
 vi.mock("esbuild", (importOriginal) =>
   importOriginal<typeof esbuild>().then((original) => ({
@@ -950,15 +943,26 @@ export default GroupImpl.make(group${index}Spec).pipe(GroupImpl.finalize);`,
             "confect/notes.impl.ts",
             `import "./optional";\n${Project.impl}`,
           );
-          vi.mocked(BundleRequire.bundleRequire).mockClear();
+          vi.mocked(esbuild.build).mockClear();
           yield* project.provide(codegenHandler);
           expect(
-            Array.filter(
-              vi.mocked(BundleRequire.bundleRequire).mock.calls,
-              ([options]) =>
-                /\.(?:spec|impl)\.ts$|[\\/]tables[\\/]/.test(options.filepath),
+            Array.map(
+              [/\.spec\.ts$/, /\.impl\.ts$/, /[\\/]tables[\\/]/],
+              (kind) =>
+                Array.filter(
+                  vi.mocked(esbuild.build).mock.calls,
+                  ([options]) =>
+                    Array.isArray(options?.entryPoints) &&
+                    Array.some(
+                      options.entryPoints,
+                      (entry) =>
+                        Predicate.hasProperty(entry, "in") &&
+                        typeof entry.in === "string" &&
+                        kind.test(entry.in),
+                    ),
+                ).length,
             ),
-          ).toEqual([]);
+          ).toEqual([1, 1, 1]);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
