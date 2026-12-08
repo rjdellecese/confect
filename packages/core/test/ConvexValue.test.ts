@@ -1,21 +1,12 @@
 import * as ConvexValue from "@confect/core/ConvexValue";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import { compareValues, getConvexSize } from "convex/values";
-import type * as ConvexValues from "convex/values";
+import { compareValues } from "convex/values";
 import type { JSONValue, Value } from "convex/values";
 import * as Array from "effect/Array";
 import type * as Order from "effect/Order";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import { vi } from "vitest";
-
-vi.mock("convex/values", (importOriginal) =>
-  importOriginal<typeof ConvexValues>().then((original) => ({
-    ...original,
-    getConvexSize: vi.fn<typeof original.getConvexSize>(original.getConvexSize),
-  })),
-);
 
 const bytes = (...values: ReadonlyArray<number>): ArrayBuffer =>
   new Uint8Array(values).buffer;
@@ -300,17 +291,6 @@ describe("ConvexValue", () => {
       ["an object with an undefined property", { x: 1, y: undefined }, 13],
     ])("measures %s", (_, value, expected) => {
       expect(Result.getOrThrow(ConvexValue.size(value))).toBe(expected);
-    });
-
-    it("measures undefined where Convex before 1.33 throws", () => {
-      vi.mocked(getConvexSize).mockImplementationOnce(() => {
-        throw new TypeError("Cannot convert undefined or null to object");
-      });
-
-      const result = ConvexValue.size(undefined);
-      vi.mocked(getConvexSize).mockReset();
-
-      expect(result).toStrictEqual(Result.succeed(0));
     });
 
     it("does not validate what it measures", () => {

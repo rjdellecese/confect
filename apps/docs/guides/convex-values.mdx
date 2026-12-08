@@ -21,7 +21,7 @@ Each operation delegates to the utility of the same purpose in [`convex/values`]
 | `convexToJson`    | `ConvexValue.toJson`                        | Returns a `Result` rather than throwing.                                                                     |
 | `jsonToConvex`    | `ConvexValue.fromJson`                      | Returns a `Result` rather than throwing.                                                                     |
 | `compareValues`   | `ConvexValue.Order`                         | Is an Effect `Order`: it returns exactly `-1`, `0`, or `1` and works with the combinators in `effect/Order`. |
-| `getConvexSize`   | `ConvexValue.size`                          | Returns a `Result`, and measures `undefined` as 0 bytes on every supported Convex version.                   |
+| `getConvexSize`   | `ConvexValue.size`                          | Returns a `Result` rather than throwing.                                                                     |
 | `getDocumentSize` | `ConvexValue.documentSize`                  | Returns a `Result` rather than throwing.                                                                     |
 | `Base64`          | `Base64` and `Base64Url`, `effect/encoding` | Confect adds no wrapper. See [Encode bytes as Base64](#encode-bytes-as-base64).                              |
 

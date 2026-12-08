@@ -236,8 +236,7 @@ export const Order: Order_.Order<ConvexValue | undefined> = (self, that) => {
  *
  * **Details**
  *
- * `undefined` measures 0 bytes on every supported version of Convex, because
- * Convex does not store it.
+ * `undefined` measures 0 bytes, because Convex does not store it.
  *
  * **Gotchas**
  *
@@ -254,9 +253,7 @@ export const Order: Order_.Order<ConvexValue | undefined> = (self, that) => {
 export const size = (
   value: ConvexValue | undefined,
 ): Result.Result<number, ConvexValueError> =>
-  value === undefined
-    ? Result.succeed(0)
-    : attempt("size", () => getConvexSize(value as Value));
+  attempt("size", () => getConvexSize(value as Value | undefined));
 
 /**
  * Returns the number of bytes that Convex counts for a document, including its
