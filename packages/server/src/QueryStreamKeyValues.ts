@@ -1,4 +1,5 @@
-import { convexToJson, jsonToConvex, compareValues } from "convex/values";
+import * as ConvexValue from "@confect/core/ConvexValue";
+import { convexToJson, jsonToConvex } from "convex/values";
 import type { Value } from "convex/values";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -78,10 +79,7 @@ export type QueryStreamKeyValues = typeof QueryStreamKeyValues.Type;
  *
  * @internal
  */
-export const ValueOrder: Order_.Order<KeyValue> = (self, that) => {
-  const ordering = compareValues(self, that);
-  return ordering < 0 ? -1 : ordering > 0 ? 1 : 0;
-};
+export const ValueOrder: Order_.Order<KeyValue> = ConvexValue.Order;
 
 const AscendingOrder = Order_.Array(ValueOrder);
 const DescendingOrder = Order_.flip(AscendingOrder);

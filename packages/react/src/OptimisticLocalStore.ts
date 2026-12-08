@@ -6,9 +6,9 @@
  *
  * @category Optimistic updates
  */
-import { Ref } from "@confect/core";
+import { ConvexValue, Ref } from "@confect/core";
 import type { OptimisticLocalStore as ConvexOptimisticLocalStore } from "convex/browser";
-import { compareValues, convexToJson } from "convex/values";
+import { convexToJson } from "convex/values";
 import type { Value } from "convex/values";
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
@@ -448,11 +448,6 @@ export const insertAtBottomIfLoaded = <
     ),
   );
 
-const convexOrder: Order.Order<Value> = (left, right) => {
-  const ordering = compareValues(left, right);
-  return ordering < 0 ? -1 : ordering > 0 ? 1 : 0;
-};
-
 const insertInPages = <Query extends Ref.AnyPublicPaginatedQuery>(
   pages: ReadonlyArray<LoadedPage<Query>>,
   item: PaginatedQueryItem<Query>,
@@ -592,8 +587,14 @@ export const insertAtPosition = <Query extends Ref.AnyPublicPaginatedQuery>({
           Array.map((group) =>
             insertInPages(group, item, (left, right) =>
               sortOrder === "asc"
-                ? convexOrder(sortKeyFromItem(left), sortKeyFromItem(right))
-                : convexOrder(sortKeyFromItem(right), sortKeyFromItem(left)),
+                ? ConvexValue.Order(
+                    sortKeyFromItem(left),
+                    sortKeyFromItem(right),
+                  )
+                : ConvexValue.Order(
+                    sortKeyFromItem(right),
+                    sortKeyFromItem(left),
+                  ),
             ),
           ),
           Array.getSomes,
