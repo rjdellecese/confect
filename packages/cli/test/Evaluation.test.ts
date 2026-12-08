@@ -14,6 +14,7 @@ import * as Deferred from "effect/Deferred";
 import * as Equal from "effect/Equal";
 import * as Fiber from "effect/Fiber";
 import * as HashSet from "effect/HashSet";
+import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as References from "effect/References";
 import * as Result from "effect/Result";
@@ -21,6 +22,7 @@ import {
   MissingImplFileError,
   renderCodegenError,
 } from "@confect/cli/CodegenError";
+import * as Ansi from "@confect/cli/Ansi";
 import * as Evaluation from "@confect/cli/Evaluation";
 import { FunctionPaths } from "@confect/cli/FunctionPaths";
 import { ImplModulePath } from "@confect/cli/ImplModulePath";
@@ -399,6 +401,19 @@ if (globalThis.__confectEvaluationCount !== 1) throw new Error("Evaluation leake
         Cause.fail(Evaluation.EvaluationError.make({ diagnostic: "boom" })),
       ),
     ).toBe("boom");
+  });
+
+  it("renders a platform failure as one line", () => {
+    const error = PlatformError.systemError({
+      _tag: "PermissionDenied",
+      module: "FileSystem",
+      method: "writeFile",
+      pathOrDescriptor: "/project/convex/schema.ts",
+      cause: new Error("EACCES: permission denied"),
+    });
+    expect(Evaluation.renderCause(Cause.fail(error))).toBe(
+      `${Ansi.red("✘")} PermissionDenied: FileSystem.writeFile (/project/convex/schema.ts)`,
+    );
   });
 
   it("renders any other failure as its full cause", () => {
