@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import docsConfig from "../apps/docs/docs.json";
@@ -42,7 +42,7 @@ const fixture = Effect.gen(function* () {
   const git = Effect.fnUntraced(function* (...args: Array<string>) {
     const { exitCode, stdout, stderr } = yield* run("git", args);
     assert.strictEqual(exitCode, 0, stderr);
-    return Str.trim(stdout);
+    return String.trim(stdout);
   });
   const write = Effect.fnUntraced(function* (path: string, contents: string) {
     const file = join(source, path);
@@ -141,7 +141,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         const first = yield* prepare();
         assert.strictEqual(first.exitCode, 0, first.stderr);
         const files = yield* git("-C", destination, "ls-files");
-        expect(Str.split("\n")(files)).toEqual([
+        expect(String.split("\n")(files)).toEqual([
           "apps/docs/current.mdx",
           "apps/docs/docs.json",
         ]);
@@ -168,7 +168,7 @@ layer(NodeServices.layer)("prepareDocs", (it) => {
         for (const ref of [
           "main",
           "--output=unexpected",
-          Str.repeat(40)("f"),
+          String.repeat(40)("f"),
         ]) {
           yield* expectRejected(ref);
         }

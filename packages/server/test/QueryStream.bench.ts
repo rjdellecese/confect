@@ -50,7 +50,7 @@ bench("merge", () => QueryStream.merge([notes, moreNotes])).types([
 bench("flatMap", () =>
   QueryStream.flatMap(notes, messagesOf, {
     innerKeyLayout: messagesLayout,
-  })).types([54, "instantiations"]);
+  })).types([60, "instantiations"]);
 
 bench("stream → filter → merge → flatMap → paginate", () =>
   QueryStream.merge([

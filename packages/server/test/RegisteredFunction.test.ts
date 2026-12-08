@@ -1,4 +1,4 @@
-import * as RecordEffect from "effect/Record";
+import * as Record from "effect/Record";
 import { UnsupportedSchemaTypeError } from "@confect/core/SchemaToValidator";
 import { ConvexError, v } from "convex/values";
 import type * as Handler from "@confect/server/Handler";
@@ -219,11 +219,7 @@ describe("toConvexDefinition", () => {
     const definition = RegisteredFunction.toConvexDefinition(prepared);
 
     expect(definition.handler).toBe(prepared.handler);
-    expect(RecordEffect.keys(definition)).toEqual([
-      "handler",
-      "args",
-      "returns",
-    ]);
+    expect(Record.keys(definition)).toEqual(["handler", "args", "returns"]);
     expect(prepared.args).not.toHaveBeenCalled();
     expect(prepared.returns).not.toHaveBeenCalled();
 
@@ -247,7 +243,7 @@ describe("toConvexDefinition", () => {
       enumerable: true,
       configurable: false,
     });
-    expect(RecordEffect.keys(prepared)).toEqual(["args", "returns", "handler"]);
+    expect(Record.keys(prepared)).toEqual(["args", "returns", "handler"]);
     expect(prepared.args).toBeTypeOf("function");
     expect(prepared.returns).toBeTypeOf("function");
   });

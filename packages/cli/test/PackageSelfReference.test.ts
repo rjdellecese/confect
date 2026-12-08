@@ -5,7 +5,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PackageSelfReference from "@confect/cli/PackageSelfReference";
-import * as BundleRequire from "bundle-require";
 
 layer(NodeServices.layer)("PackageSelfReference", (it) => {
   it.effect(
@@ -30,17 +29,21 @@ layer(NodeServices.layer)("PackageSelfReference", (it) => {
         );
         assert(found._tag === "Some");
         expect(found.value).toBe("@fixture/backend.v1");
-        expect(BundleRequire.match("@fixture/backend.v1", [found.value])).toBe(
-          true,
-        );
         expect(
-          BundleRequire.match("@fixture/backend.v1/leaf", [found.value]),
+          PackageSelfReference.pattern(found.value).test("@fixture/backend.v1"),
         ).toBe(true);
-        expect(BundleRequire.match("@fixture/backendXv1", [found.value])).toBe(
-          false,
-        );
         expect(
-          BundleRequire.match("@fixture/backend.v1-extra", [found.value]),
+          PackageSelfReference.pattern(found.value).test(
+            "@fixture/backend.v1/leaf",
+          ),
+        ).toBe(true);
+        expect(
+          PackageSelfReference.pattern(found.value).test("@fixture/backendXv1"),
+        ).toBe(false);
+        expect(
+          PackageSelfReference.pattern(found.value).test(
+            "@fixture/backend.v1-extra",
+          ),
         ).toBe(false);
         const actual = yield* PackageSelfReference.discover(
           path.join(root, "boundary"),

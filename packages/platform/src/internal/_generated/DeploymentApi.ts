@@ -12,199 +12,433 @@ import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-// non-recursive definitions
+
 export type UpdateEnvVarRequest = { readonly "name": string, readonly "value"?: string | null }
+
 export const UpdateEnvVarRequest = Schema.Struct({ "name": Schema.String, "value": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }).annotate({ "identifier": "UpdateEnvVarRequest" })
-export type ListEnvVarsResponse = { readonly "environmentVariables": { readonly [x: string]: string } }
-export const ListEnvVarsResponse = Schema.Struct({ "environmentVariables": Schema.Record(Schema.String, Schema.String).annotate({ "description": "The value of every environment variable that isn't a secret, by\nname." }).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })) }).annotate({ "identifier": "ListEnvVarsResponse" })
-export type MemberId = typeof MemberId.Type
-export const MemberId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "MemberId" })).pipe(Schema.brand("@confect/platform/MemberId"))
-export type AccessTokenId = typeof AccessTokenId.Type
-export const AccessTokenId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "AccessTokenId" })).pipe(Schema.brand("@confect/platform/AccessTokenId"))
-export type Value = Schema.Json
-export const Value = Schema.Json.annotate({ "expected": "JSON value", "identifier": "Value" })
-export type PaginationMetadata = { readonly "hasMore": true, readonly "nextCursor": string } | { readonly "hasMore": false, readonly "nextCursor"?: string | null }
-export const PaginationMetadata = Schema.Union([Schema.Struct({ "hasMore": Schema.Literal(true), "nextCursor": Schema.String.check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })) }), Schema.Struct({ "hasMore": Schema.Literal(false), "nextCursor": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) })], { mode: "oneOf" }).annotate({ "identifier": "PaginationMetadata" })
-export type TeamId = typeof TeamId.Type
-export const TeamId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "TeamId" })).pipe(Schema.brand("@confect/platform/TeamId"))
-export type ProjectId = typeof ProjectId.Type
-export const ProjectId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "ProjectId" })).pipe(Schema.brand("@confect/platform/ProjectId"))
-export type ProjectSlug = typeof ProjectSlug.Type
-export const ProjectSlug = Schema.String.annotate({ "description": "The shortened project name used in Convex Dashboard URLs.", "identifier": "ProjectSlug" }).pipe(Schema.brand("@confect/platform/ProjectSlug"))
-export type DeploymentId = typeof DeploymentId.Type
-export const DeploymentId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "DeploymentId" })).pipe(Schema.brand("@confect/platform/DeploymentId"))
-export type DeploymentType = "dev" | "prod" | "preview" | "custom"
-export const DeploymentType = Schema.Literals(["dev", "prod", "preview", "custom"]).annotate({ "identifier": "DeploymentType" })
-export type DeploymentReference = typeof DeploymentReference.Type
-export const DeploymentReference = Schema.String.annotate({ "description": "An identifier that uniquely identifies a deployment within its project.", "identifier": "DeploymentReference" }).pipe(Schema.brand("@confect/platform/DeploymentReference"))
-export type MetricUnit = "calls" | "GB" | "Query-GB" | "GB-hours" | "dollars"
-export const MetricUnit = Schema.Literals(["calls", "GB", "Query-GB", "GB-hours", "dollars"]).annotate({ "description": "The user-facing unit a metric's limits and usage are expressed in.", "identifier": "MetricUnit" })
-export type WindowUsageResponse = { readonly "current_day": number, readonly "current_month": number }
-export const WindowUsageResponse = Schema.Struct({ "current_day": Schema.Number.annotate({ "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "current_month": Schema.Number.annotate({ "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })) }).annotate({ "description": "Usage in each calendar-aligned window currently in progress.", "identifier": "WindowUsageResponse" })
-export type SeedStatusResponse = "pending" | "partial" | "complete" | "failed"
-export const SeedStatusResponse = Schema.Literals(["pending", "partial", "complete", "failed"]).annotate({ "description": "Progress of the historical-usage backfill. Only `complete` guarantees the\nreported usage reflects the full window. While the status is `pending` or\n`partial`, history from before this deployment was loaded may not be\nhydrated yet and the numbers can understate actual usage, so retry later for\nan accurate total. `failed` means the backfill couldn't hydrate any history.", "identifier": "SeedStatusResponse" })
-export type UsageLimitId = typeof UsageLimitId.Type
-export const UsageLimitId = Schema.String.annotate({ "description": "The `id` of a usage limit.", "identifier": "UsageLimitId" }).pipe(Schema.brand("@confect/platform/UsageLimitId"))
-export type UsageLimitMetric = "functionCalls" | "databaseIoGb" | "dataEgressGb" | "searchQueryGb" | "queryMutationComputeGbHours" | "actionComputeConvexGbHours" | "actionComputeNodeJsGbHours" | "actionComputeCpuGbHours" | "aiGatewayCostDollars"
-export const UsageLimitMetric = Schema.Literals(["functionCalls", "databaseIoGb", "dataEgressGb", "searchQueryGb", "queryMutationComputeGbHours", "actionComputeConvexGbHours", "actionComputeNodeJsGbHours", "actionComputeCpuGbHours", "aiGatewayCostDollars"]).annotate({ "identifier": "UsageLimitMetric" })
-export type UsageLimitWindow = "day" | "month"
-export const UsageLimitWindow = Schema.Literals(["day", "month"]).annotate({ "description": "The calendar-aligned window a limit is measured over.", "identifier": "UsageLimitWindow" })
-export type UsageLimitType = "warning" | "disable"
-export const UsageLimitType = Schema.Literals(["warning", "disable"]).annotate({ "identifier": "UsageLimitType" })
-export type RequestDestination = "convexCloud" | "convexSite"
-export const RequestDestination = Schema.Literals(["convexCloud", "convexSite"]).annotate({ "identifier": "RequestDestination" })
-export type GetCanonicalUrlsResponse = { readonly "convexCloudUrl": string, readonly "convexSiteUrl": string }
-export const GetCanonicalUrlsResponse = Schema.Struct({ "convexCloudUrl": Schema.String, "convexSiteUrl": Schema.String }).annotate({ "identifier": "GetCanonicalUrlsResponse" })
-export type RotateLogStreamSecretResponse = { readonly "hmacSecret": string, readonly "logStreamType": "webhook" }
-export const RotateLogStreamSecretResponse = Schema.Union([Schema.Struct({ "hmacSecret": Schema.String, "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" })], { mode: "oneOf" }).annotate({ "identifier": "RotateLogStreamSecretResponse" })
-export type DatadogLogStreamId = typeof DatadogLogStreamId.Type
-export const DatadogLogStreamId = Schema.String.annotate({ "description": "The `id` of a `datadog` log stream.", "identifier": "DatadogLogStreamId" }).pipe(Schema.brand("@confect/platform/DatadogLogStreamId"))
-export type LogStreamStatus = { readonly "type": "pending" } | { readonly "type": "restarting" } | { readonly "reason": string, readonly "type": "failed" } | { readonly "type": "active" } | { readonly "type": "deleting" }
-export const LogStreamStatus = Schema.Union([Schema.Struct({ "type": Schema.Literal("pending") }), Schema.Struct({ "type": Schema.Literal("restarting") }), Schema.Struct({ "reason": Schema.String, "type": Schema.Literal("failed") }), Schema.Struct({ "type": Schema.Literal("active") }), Schema.Struct({ "type": Schema.Literal("deleting") })], { mode: "oneOf" }).annotate({ "description": "Status of a log stream", "identifier": "LogStreamStatus" })
-export type DatadogSiteLocation = "US1" | "US3" | "US5" | "EU" | "US1_FED" | "AP1"
-export const DatadogSiteLocation = Schema.Literals(["US1", "US3", "US5", "EU", "US1_FED", "AP1"]).annotate({ "description": "The Datadog deployment locations, used to construct URLs", "identifier": "DatadogSiteLocation" })
-export type LogTopic = "verification" | "console" | "function_execution" | "exception" | "audit_log" | "scheduler_stats" | "scheduled_job_lag" | "current_storage_usage" | "concurrency_stats" | "storage_api_bandwidth" | "ai_gateway_usage" | "log_stream_egress" | "custom_audit" | "s3_export_stats"
-export const LogTopic = Schema.Literals(["verification", "console", "function_execution", "exception", "audit_log", "scheduler_stats", "scheduled_job_lag", "current_storage_usage", "concurrency_stats", "storage_api_bandwidth", "ai_gateway_usage", "log_stream_egress", "custom_audit", "s3_export_stats"]).annotate({ "identifier": "LogTopic" })
-export type WebhookLogStreamId = typeof WebhookLogStreamId.Type
-export const WebhookLogStreamId = Schema.String.annotate({ "description": "The `id` of a `webhook` log stream.", "identifier": "WebhookLogStreamId" }).pipe(Schema.brand("@confect/platform/WebhookLogStreamId"))
-export type WebhookFormat = "json" | "jsonl"
-export const WebhookFormat = Schema.Literals(["json", "jsonl"]).annotate({ "identifier": "WebhookFormat" })
-export type AxiomLogStreamId = typeof AxiomLogStreamId.Type
-export const AxiomLogStreamId = Schema.String.annotate({ "description": "The `id` of a `axiom` log stream.", "identifier": "AxiomLogStreamId" }).pipe(Schema.brand("@confect/platform/AxiomLogStreamId"))
-export type AxiomAttribute = { readonly "key": string, readonly "value": string }
-export const AxiomAttribute = Schema.Struct({ "key": Schema.String, "value": Schema.String }).annotate({ "identifier": "AxiomAttribute" })
-export type SentryLogStreamId = typeof SentryLogStreamId.Type
-export const SentryLogStreamId = Schema.String.annotate({ "description": "The `id` of a `sentry` log stream.", "identifier": "SentryLogStreamId" }).pipe(Schema.brand("@confect/platform/SentryLogStreamId"))
-export type PostHogLogsLogStreamId = typeof PostHogLogsLogStreamId.Type
-export const PostHogLogsLogStreamId = Schema.String.annotate({ "description": "The `id` of a `postHogLogs` log stream.", "identifier": "PostHogLogsLogStreamId" }).pipe(Schema.brand("@confect/platform/PostHogLogsLogStreamId"))
-export type PostHogErrorTrackingLogStreamId = typeof PostHogErrorTrackingLogStreamId.Type
-export const PostHogErrorTrackingLogStreamId = Schema.String.annotate({ "description": "The `id` of a `postHogErrorTracking` log stream.", "identifier": "PostHogErrorTrackingLogStreamId" }).pipe(Schema.brand("@confect/platform/PostHogErrorTrackingLogStreamId"))
-export type S3ExportLogStreamId = typeof S3ExportLogStreamId.Type
-export const S3ExportLogStreamId = Schema.String.annotate({ "description": "The `id` of a `s3Export` log stream.", "identifier": "S3ExportLogStreamId" }).pipe(Schema.brand("@confect/platform/S3ExportLogStreamId"))
-export type Selection = { readonly [x: string]: Schema.Json }
-export const Selection = Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "identifier": "Selection" })
-export type DataSyncSnapshotting = { readonly "type": "snapshotting" }
-export const DataSyncSnapshotting = Schema.Struct({ "type": Schema.Union([Schema.Literal("snapshotting").annotate({ "description": "The literal string `snapshotting`, discriminating \"snapshotting\" status\nobjects." })], { mode: "oneOf" }).annotate({ "description": "Always `snapshotting`." }) }).annotate({ "description": "The sync has not yet reached a consistent snapshot. The entries emitted\nso far are an incomplete initial traversal of the selected tables.\nSyncs begin in this state. The sync's\nprogress can be monitored via `/data/sync/{syncId}` or\n`/data/list_active_syncs`, keyed by the response's `syncId`. Syncs may\nreturn to this state if the table selection has changes that requires large\ndata sync.", "identifier": "DataSyncSnapshotting" })
-export type DataSyncStale = { readonly "type": "stale", readonly "snapshotTs": number }
-export const DataSyncStale = Schema.Struct({ "type": Schema.Union([Schema.Literal("stale").annotate({ "description": "The literal string `stale`, discriminating \"stale\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `stale`." }), "snapshotTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The entries emitted so far represent a consistent snapshot at\na stale `snapshotTs`.", "identifier": "DataSyncStale" })
-export type DataSyncUpToDate = { readonly "type": "upToDate", readonly "snapshotTs": number }
-export const DataSyncUpToDate = Schema.Struct({ "type": Schema.Union([Schema.Literal("upToDate").annotate({ "description": "The literal string `upToDate`, discriminating \"up to date\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `upToDate`." }), "snapshotTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The sync is up to date and represents a latest consistent snapshot.\nFor a streaming export in this state, it is recommended to backoff for\nsome time, wait for more data, and then continue the streaming sync.", "identifier": "DataSyncUpToDate" })
-export type DataSyncTruncate = { readonly "component": string, readonly "table": string }
-export const DataSyncTruncate = Schema.Struct({ "component": Schema.String.annotate({ "description": "The path of the component the table is in." }), "table": Schema.String.annotate({ "description": "The name of the truncated table." }) }).annotate({ "description": "An entry indicating that the table should be truncated. Emitted when a table\nis newly syncing or replaced wholesale (e.g. by `npx convex import`).\nReported separately from `values` since it carries none of the per-document\nfields.", "identifier": "DataSyncTruncate" })
-export type DataSyncValue = { readonly "component": string, readonly "table": string, readonly "ts": number, readonly "deleted": boolean, readonly "value": { readonly [x: string]: Schema.Json } }
-export const DataSyncValue = Schema.Struct({ "component": Schema.String.annotate({ "description": "The path of the component this entry is from." }), "table": Schema.String.annotate({ "description": "The name of the table this entry is from." }), "ts": Schema.Number.annotate({ "description": "The timestamp at which this revision was written.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "deleted": Schema.Boolean.annotate({ "description": "Whether the document was deleted (a tombstone)." }), "value": Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "description": "The fields of the document, including the built-in `_id` and\n`_creationTime`. For `deleted` documents, only `_id` is present." }) }).annotate({ "description": "A single document-level entry emitted by the data sync API: a Convex\ndocument (or a tombstone, for a deletion) nested under `value`, with\nmetadata fields alongside it.", "identifier": "DataSyncValue" })
-export type SyncId = typeof SyncId.Type
-export const SyncId = Schema.String.annotate({ "description": "Unique id of a data sync, assigned by `/api/v1/data/sync` on the sync's\nfirst page and stable across its lifetime.", "identifier": "SyncId" }).pipe(Schema.brand("@confect/platform/SyncId"))
-export type ActiveDataSyncSnapshotting = { readonly "type": "snapshotting", readonly "numTablesSynced": number, readonly "totalTables": number, readonly "currentComponent": string, readonly "currentTable": string, readonly "numDocumentsInCurrentTable": number, readonly "totalDocumentsInCurrentTable": number, readonly "numDocumentsSynced": number, readonly "totalDocuments": number }
-export const ActiveDataSyncSnapshotting = Schema.Struct({ "type": Schema.Union([Schema.Literal("snapshotting").annotate({ "description": "The literal string `snapshotting`, discriminating \"snapshotting\" status\nobjects." })], { mode: "oneOf" }).annotate({ "description": "Always `snapshotting`." }), "numTablesSynced": Schema.Number.annotate({ "description": "Tables whose initial traversal has completed.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "totalTables": Schema.Number.annotate({ "description": "Total tables selected for the sync.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "currentComponent": Schema.String.annotate({ "description": "The component of the table currently being traversed (the empty\nstring for the root component)." }), "currentTable": Schema.String.annotate({ "description": "The table currently being traversed." }), "numDocumentsInCurrentTable": Schema.Number.annotate({ "description": "Documents synced so far from the current table.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "totalDocumentsInCurrentTable": Schema.Number.annotate({ "description": "Total documents in the current table, as of a recent snapshot.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "numDocumentsSynced": Schema.Number.annotate({ "description": "Documents in the selected tables traversed so far, counted as of the\nsame snapshot as `totalDocuments`.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "totalDocuments": Schema.Number.annotate({ "description": "Total documents across all selected tables, as of a recent snapshot.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }).annotate({ "description": "The sync is still traversing its selected tables; the data returned so\nfar is not yet a consistent snapshot.", "identifier": "ActiveDataSyncSnapshotting" })
-export type ActiveDataSyncStale = { readonly "type": "stale", readonly "totalTables": number, readonly "numDocumentsSynced": number, readonly "syncedTs": number }
-export const ActiveDataSyncStale = Schema.Struct({ "type": Schema.Union([Schema.Literal("stale").annotate({ "description": "The literal string `stale`, discriminating \"stale\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `stale`." }), "totalTables": Schema.Number.annotate({ "description": "Total tables selected for the sync.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "numDocumentsSynced": Schema.Number.annotate({ "description": "Documents synced over the sync's lifetime, including deletions and\nre-synced revisions.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "syncedTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The sync reached a consistent snapshot at `syncedTs`, but its timestamp is\nstale; it is streaming later changes (CDC). Newer data may be available.", "identifier": "ActiveDataSyncStale" })
-export type ActiveDataSyncUpToDate = { readonly "type": "upToDate", readonly "totalTables": number, readonly "numDocumentsSynced": number, readonly "syncedTs": number }
-export const ActiveDataSyncUpToDate = Schema.Struct({ "type": Schema.Union([Schema.Literal("upToDate").annotate({ "description": "The literal string `upToDate`, discriminating \"up to date\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `upToDate`." }), "totalTables": Schema.Number.annotate({ "description": "Total tables selected for the sync.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "numDocumentsSynced": Schema.Number.annotate({ "description": "Documents synced over the sync's lifetime, including deletions and\nre-synced revisions.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "syncedTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The sync reached a consistent snapshot at `syncedTs` and has caught up to\nthe latest data.", "identifier": "ActiveDataSyncUpToDate" })
-export type UpdateEnvVarsRequest = { readonly "changes": ReadonlyArray<UpdateEnvVarRequest> }
+
+export type UpdateEnvVarsRequest = { readonly "changes": globalThis.ReadonlyArray<UpdateEnvVarRequest> }
+
 export const UpdateEnvVarsRequest = Schema.Struct({ "changes": Schema.Array(UpdateEnvVarRequest) }).annotate({ "identifier": "UpdateEnvVarsRequest" })
+
+export type ListEnvVarsResponse = { readonly "environmentVariables": { readonly [x: string]: string } }
+
+export const ListEnvVarsResponse = Schema.Struct({ "environmentVariables": Schema.Record(Schema.String, Schema.String).annotate({ "description": "The value of every environment variable that isn't a secret, by\nname." }).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })) }).annotate({ "identifier": "ListEnvVarsResponse" })
+
+export type MemberId = typeof MemberId.Type
+
+export const MemberId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "MemberId" })).pipe(Schema.brand("@confect/platform/MemberId"))
+
+export type AccessTokenId = typeof AccessTokenId.Type
+
+export const AccessTokenId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "AccessTokenId" })).pipe(Schema.brand("@confect/platform/AccessTokenId"))
+
 export type AuditLogActor = { readonly "kind": "system" } | { readonly "member_id": MemberId, readonly "kind": "member" } | { readonly "member_id"?: null | MemberId, readonly "token_id": AccessTokenId, readonly "client_id"?: string | null, readonly "kind": "token" }
+
 export const AuditLogActor = Schema.Union([Schema.Struct({ "kind": Schema.Literal("system") }).annotate({ "title": "System", "description": "The internal Convex system." }), Schema.Struct({ "member_id": Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "Member ID" }), "kind": Schema.Literal("member") }).annotate({ "title": "Member", "description": "A member acting via the dashboard." }), Schema.Struct({ "member_id": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "Member ID the token belongs to, if any." })], { mode: "oneOf" })), "token_id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Token ID. `0` for legacy audit log rows created before token IDs\nwere recorded." }), "client_id": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Client ID of the OAuth application, if the token belongs to one." })), "kind": Schema.Literal("token") }).annotate({ "title": "Token", "description": "A deploy key or access token." })], { mode: "oneOf" }).annotate({ "description": "The identity that performed an audit log action.", "identifier": "AuditLogActor" })
-export type DeploymentInfoResponse = { readonly "teamId": TeamId, readonly "projectId": ProjectId, readonly "projectName"?: string | null, readonly "projectSlug"?: ProjectSlug | null, readonly "id": DeploymentId, readonly "deploymentType": DeploymentType, readonly "reference"?: DeploymentReference | null, readonly "kind": "cloud" } | { readonly "kind": "selfHosted" }
-export const DeploymentInfoResponse = Schema.Union([Schema.Struct({ "teamId": TeamId, "projectId": ProjectId, "projectName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "projectSlug": Schema.optionalKey(Schema.Union([ProjectSlug, Schema.Null], { mode: "oneOf" })), "id": DeploymentId, "deploymentType": DeploymentType, "reference": Schema.optionalKey(Schema.Union([DeploymentReference, Schema.Null], { mode: "oneOf" })), "kind": Schema.Literal("cloud") }), Schema.Struct({ "kind": Schema.Literal("selfHosted") })], { mode: "oneOf" }).annotate({ "identifier": "DeploymentInfoResponse" })
-export type MetricUsageResponse = { readonly "unit": MetricUnit, readonly "usage": WindowUsageResponse }
-export const MetricUsageResponse = Schema.Struct({ "unit": Schema.suspend((): Schema.Codec<MetricUnit, typeof MetricUnit.Encoded> => MetricUnit).annotate({ "description": "The unit `usage` is expressed in, matching the unit this metric's\nconfigured limits use." }), "usage": WindowUsageResponse }).annotate({ "description": "Current-window usage for a single metric.", "identifier": "MetricUsageResponse" })
-export type UsageLimitConfigResponse = { readonly "id": UsageLimitId, readonly "metric": UsageLimitMetric, readonly "window": UsageLimitWindow, readonly "limitType": UsageLimitType, readonly "limit": number, readonly "enabled": boolean }
-export const UsageLimitConfigResponse = Schema.Struct({ "id": UsageLimitId, "metric": UsageLimitMetric, "window": UsageLimitWindow, "limitType": UsageLimitType, "limit": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(1).annotate({ "expected": "a value greater than or equal to 1" })), "enabled": Schema.Boolean }).annotate({ "identifier": "UsageLimitConfigResponse" })
-export type UsageLimitConfigRequest = { readonly "metric": UsageLimitMetric, readonly "window": UsageLimitWindow, readonly "limitType": UsageLimitType, readonly "limit": number, readonly "enabled": boolean }
-export const UsageLimitConfigRequest = Schema.Struct({ "metric": UsageLimitMetric, "window": UsageLimitWindow, "limitType": UsageLimitType, "limit": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(1).annotate({ "expected": "a value greater than or equal to 1" })), "enabled": Schema.Boolean }).annotate({ "identifier": "UsageLimitConfigRequest" })
-export type UpdateCanonicalUrlRequest = { readonly "requestDestination": RequestDestination, readonly "url"?: string | null }
-export const UpdateCanonicalUrlRequest = Schema.Struct({ "requestDestination": Schema.suspend((): Schema.Codec<RequestDestination, typeof RequestDestination.Encoded> => RequestDestination).annotate({ "description": "Whether to update the canonical URL for convex.cloud or convex.site" }), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The new canonical URL. Omit this to reset the canonical URl to the\ndefault value." })) }).annotate({ "identifier": "UpdateCanonicalUrlRequest" })
-export type CreateLogStreamResponse = { readonly "id": WebhookLogStreamId, readonly "hmacSecret": string, readonly "logStreamType": "webhook" } | { readonly "id": DatadogLogStreamId, readonly "logStreamType": "datadog" } | { readonly "id": AxiomLogStreamId, readonly "logStreamType": "axiom" } | { readonly "id": SentryLogStreamId, readonly "logStreamType": "sentry" } | { readonly "id": PostHogLogsLogStreamId, readonly "logStreamType": "postHogLogs" } | { readonly "id": PostHogErrorTrackingLogStreamId, readonly "logStreamType": "postHogErrorTracking" } | { readonly "id": S3ExportLogStreamId, readonly "roleExternalId": string, readonly "logStreamType": "s3Export" }
-export const CreateLogStreamResponse = Schema.Union([Schema.Struct({ "id": WebhookLogStreamId, "hmacSecret": Schema.String.annotate({ "description": "Use this secret to verify webhook signatures." }), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "id": DatadogLogStreamId, "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "id": AxiomLogStreamId, "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "id": SentryLogStreamId, "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "id": PostHogLogsLogStreamId, "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "id": PostHogErrorTrackingLogStreamId, "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "id": S3ExportLogStreamId, "roleExternalId": Schema.String.annotate({ "description": "The role's trust policy must require it as `sts:ExternalId`." }), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "CreateLogStreamResponse" })
-export type LogStreamConfig = { readonly "id": DatadogLogStreamId, readonly "status": LogStreamStatus, readonly "siteLocation": DatadogSiteLocation, readonly "ddTags": ReadonlyArray<string>, readonly "service"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "datadog" } | { readonly "id": WebhookLogStreamId, readonly "status": LogStreamStatus, readonly "url": string, readonly "format": WebhookFormat, readonly "hmacSecret": string, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "webhook" } | { readonly "id": AxiomLogStreamId, readonly "status": LogStreamStatus, readonly "datasetName": string, readonly "attributes": ReadonlyArray<AxiomAttribute>, readonly "ingestUrl"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "axiom" } | { readonly "id": SentryLogStreamId, readonly "status": LogStreamStatus, readonly "tags"?: { readonly [x: string]: string } | null, readonly "logStreamType": "sentry" } | { readonly "id": PostHogLogsLogStreamId, readonly "status": LogStreamStatus, readonly "host"?: string | null, readonly "serviceName"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "postHogLogs" } | { readonly "id": PostHogErrorTrackingLogStreamId, readonly "status": LogStreamStatus, readonly "host"?: string | null, readonly "logStreamType": "postHogErrorTracking" } | { readonly "id": S3ExportLogStreamId, readonly "status": LogStreamStatus, readonly "bucket": string, readonly "region": string, readonly "prefix"?: string | null, readonly "roleArn": string, readonly "roleExternalId": string, readonly "selection": Selection, readonly "logStreamType": "s3Export" }
-export const LogStreamConfig = Schema.Union([Schema.Struct({ "id": DatadogLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "siteLocation": Schema.suspend((): Schema.Codec<DatadogSiteLocation, typeof DatadogSiteLocation.Encoded> => DatadogSiteLocation).annotate({ "description": "Location of your Datadog deployment." }), "ddTags": Schema.Array(Schema.String).annotate({ "description": "Optional comma-separated list of tags. These are sent to Datadog in each\nlog event via the `ddtags` field." }), "service": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Service name used as a special tag in Datadog." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "id": WebhookLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "url": Schema.String.annotate({ "description": "URL to send logs to." }), "format": Schema.suspend((): Schema.Codec<WebhookFormat, typeof WebhookFormat.Encoded> => WebhookFormat).annotate({ "description": "Format for the webhook payload. JSONL sends one object per line of\nrequest, JSON sends one array per request." }), "hmacSecret": Schema.String.annotate({ "description": "Use this secret to verify webhook signatures." }), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "id": AxiomLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "datasetName": Schema.String.annotate({ "description": "Name of the dataset in Axiom. This is where the logs will be sent." }), "attributes": Schema.Array(AxiomAttribute).annotate({ "description": "Optional list of attributes. These are extra fields and values sent to\nAxiom in each log event." }), "ingestUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional ingest endpoint for Axiom" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "id": SentryLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "tags": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "Tags to add to all events routed to Sentry." })), "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "id": PostHogLogsLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "serviceName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "OTLP service.name attribute." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "id": PostHogErrorTrackingLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "id": S3ExportLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the integration" }), "bucket": Schema.String.annotate({ "description": "Name of the S3 bucket being mirrored into." }), "region": Schema.String.annotate({ "description": "AWS region the bucket lives in." }), "prefix": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Folder in the bucket the export is under, if any." })), "roleArn": Schema.String.annotate({ "description": "ARN of the role Convex assumes to write. Empty if it hasn't been set\nyet, and the export doesn't sync while it's empty." }), "roleExternalId": Schema.String.annotate({ "description": "Value the role's trust policy must require as `sts:ExternalId`." }), "selection": Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "The components and tables being exported." }), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "LogStreamConfig" })
-export type UpdateLogStreamArgs = { readonly "siteLocation"?: null | DatadogSiteLocation, readonly "ddApiKey"?: string | null, readonly "ddTags"?: ReadonlyArray<string> | null, readonly "service"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "datadog" } | { readonly "url"?: string | null, readonly "format"?: null | WebhookFormat, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "webhook" } | { readonly "apiKey"?: string | null, readonly "datasetName"?: string | null, readonly "attributes"?: ReadonlyArray<AxiomAttribute> | null, readonly "ingestUrl"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "axiom" } | { readonly "dsn"?: string | null, readonly "tags"?: { readonly [x: string]: string } | null, readonly "logStreamType": "sentry" } | { readonly "apiKey"?: string | null, readonly "host"?: string | null, readonly "serviceName"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "postHogLogs" } | { readonly "apiKey"?: string | null, readonly "host"?: string | null, readonly "logStreamType": "postHogErrorTracking" } | { readonly "roleArn"?: string | null, readonly "selection"?: null | Selection, readonly "logStreamType": "s3Export" }
-export const UpdateLogStreamArgs = Schema.Union([Schema.Struct({ "siteLocation": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<DatadogSiteLocation, typeof DatadogSiteLocation.Encoded> => DatadogSiteLocation).annotate({ "description": "Location of your Datadog deployment." })], { mode: "oneOf" })), "ddApiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Datadog API key for authentication." })), "ddTags": Schema.optionalKey(Schema.Union([Schema.Array(Schema.String), Schema.Null]).annotate({ "description": "Optional comma-separated list of tags. These are sent to Datadog in each\nlog event via the `ddtags` field." })), "service": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Service name used as a special tag in Datadog." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "URL to send logs to." })), "format": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<WebhookFormat, typeof WebhookFormat.Encoded> => WebhookFormat).annotate({ "description": "Format for the webhook payload. JSONL sends one object per line of\nrequest, JSON sends one array per request." })], { mode: "oneOf" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "apiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Axiom API key for authentication." })), "datasetName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Name of the dataset in Axiom. This is where the logs will be sent." })), "attributes": Schema.optionalKey(Schema.Union([Schema.Array(AxiomAttribute), Schema.Null]).annotate({ "description": "Optional list of attributes. These are extra fields and values sent to\nAxiom in each log event." })), "ingestUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional ingest endpoint for Axiom" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "dsn": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Sentry Data Source Name (DSN) to route exceptions to." })), "tags": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "Tags to add to all events routed to Sentry." })), "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "apiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog project token." })), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "serviceName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "OTLP service.name attribute." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "apiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog project token." })), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "roleArn": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "ARN of the IAM role Convex assumes to write. The role must be named\n`ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Set it to\nfinish a pending export, or to switch to a role in another account." })), "selection": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "The components and tables to export. Each table exports whole\ndocuments, so filtering fields within a table is rejected." })], { mode: "oneOf" })), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "UpdateLogStreamArgs" })
-export type CreateLogStreamArgs = { readonly "siteLocation": DatadogSiteLocation, readonly "ddApiKey": string, readonly "ddTags": ReadonlyArray<string>, readonly "service"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "datadog" } | { readonly "url": string, readonly "format": WebhookFormat, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "webhook" } | { readonly "apiKey": string, readonly "datasetName": string, readonly "attributes": ReadonlyArray<AxiomAttribute>, readonly "ingestUrl"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "axiom" } | { readonly "dsn": string, readonly "tags"?: { readonly [x: string]: string } | null, readonly "logStreamType": "sentry" } | { readonly "apiKey": string, readonly "host"?: string | null, readonly "serviceName"?: string | null, readonly "topics"?: ReadonlyArray<LogTopic> | null, readonly "logStreamType": "postHogLogs" } | { readonly "apiKey": string, readonly "host"?: string | null, readonly "logStreamType": "postHogErrorTracking" } | { readonly "bucket": string, readonly "region": string, readonly "prefix"?: string | null, readonly "roleArn"?: string, readonly "selection"?: null | Selection, readonly "logStreamType": "s3Export" }
-export const CreateLogStreamArgs = Schema.Union([Schema.Struct({ "siteLocation": Schema.suspend((): Schema.Codec<DatadogSiteLocation, typeof DatadogSiteLocation.Encoded> => DatadogSiteLocation).annotate({ "description": "Location of your Datadog deployment." }), "ddApiKey": Schema.String.annotate({ "description": "Datadog API key for authentication." }), "ddTags": Schema.Array(Schema.String).annotate({ "description": "Optional comma-separated list of tags. These are sent to Datadog in each\nlog event via the `ddtags` field." }), "service": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Service name used as a special tag in Datadog." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "url": Schema.String.annotate({ "description": "URL to send logs to." }), "format": Schema.suspend((): Schema.Codec<WebhookFormat, typeof WebhookFormat.Encoded> => WebhookFormat).annotate({ "description": "Format for the webhook payload. JSONL sends one object per line of\nrequest, JSON sends one array per request." }), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "apiKey": Schema.String.annotate({ "description": "Axiom API key for authentication." }), "datasetName": Schema.String.annotate({ "description": "Name of the dataset in Axiom. This is where the logs will be sent." }), "attributes": Schema.Array(AxiomAttribute).annotate({ "description": "Optional list of attributes. These are extra fields and values sent to\nAxiom in each log event." }), "ingestUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional ingest endpoint for Axiom" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "dsn": Schema.String.annotate({ "description": "Sentry Data Source Name (DSN) to route exceptions to." }), "tags": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "Tags to add to all events routed to Sentry." })), "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "apiKey": Schema.String.annotate({ "description": "PostHog project token." }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL. Defaults to https://us.i.posthog.com." })), "serviceName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "OTLP service.name attribute. Defaults to the deployment name." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "apiKey": Schema.String.annotate({ "description": "PostHog project token." }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL. Defaults to https://us.i.posthog.com." })), "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "bucket": Schema.String.annotate({ "description": "Name of the S3 bucket to mirror into." }), "region": Schema.String.annotate({ "description": "AWS region the bucket lives in, e.g. `us-east-1`." }), "prefix": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Folder in the bucket to put the export under. Convex writes to\n`<prefix>/<deployment-name>/data-lake/`, or to\n`<deployment-name>/data-lake/` if you omit it." })), "roleArn": Schema.optionalKey(Schema.String.annotate({ "description": "ARN of the IAM role Convex assumes to write. The role must be named\n`ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Omit it to\ncreate the export first: the response carries the `roleExternalId` the\nrole's name and trust policy need, and the export waits until an update\nsets the ARN." })), "selection": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "The components and tables to export. Defaults to everything. Each table\nexports whole documents, so filtering fields within a table is rejected." })], { mode: "oneOf" })), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "CreateLogStreamArgs" })
-export type DataSyncArgs = { readonly "cursor"?: string | null, readonly "selection"?: Selection }
-export const DataSyncArgs = Schema.Struct({ "cursor": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Opaque cursor returned by a previous call. Omit to start from scratch." })), "selection": Schema.optionalKey(Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "When set, only sync the selected subset of the data.\n\nSelects the components, tables, and columns to export. Each key is a\ncomponent path (`\"\"` for the root component), mapped to the selection\nfor that component.\n\nThe selection may change between calls of the same sync: newly selected\ntables are synced from scratch, possibly moving the sync into\n`snapshotting` state if necessary, and emit a truncate on the first page\nthey appear so the consumer starts them from a clean slate. Deselected\ntables stop being synced." })) }).annotate({ "description": "Arguments to the data sync (streaming export) API (`/api/v1/data/sync`).", "identifier": "DataSyncArgs" })
-export type DataSyncStatus = DataSyncSnapshotting | DataSyncStale | DataSyncUpToDate
-export const DataSyncStatus = Schema.Union([DataSyncSnapshotting, DataSyncStale, DataSyncUpToDate], { mode: "oneOf" }).annotate({ "description": "The consistency state reported alongside a data sync page, discriminated\nby `type`.", "identifier": "DataSyncStatus" })
-export type ActiveDataSyncStatus = ActiveDataSyncSnapshotting | ActiveDataSyncStale | ActiveDataSyncUpToDate
-export const ActiveDataSyncStatus = Schema.Union([Schema.suspend((): Schema.Codec<ActiveDataSyncSnapshotting, typeof ActiveDataSyncSnapshotting.Encoded> => ActiveDataSyncSnapshotting).annotate({ "description": "The sync has not yet reached a consistent snapshot. The entries emitted\nso far are an incomplete initial traversal of the selected tables.\nSyncs begin in this state, and may reenter this state if tables are\nadded/replaced" }), Schema.suspend((): Schema.Codec<ActiveDataSyncStale, typeof ActiveDataSyncStale.Encoded> => ActiveDataSyncStale).annotate({ "description": "The entries emitted so far represent a consistent snapshot at\na stale `snapshotTs`. The sync is \"catching up\"." }), Schema.suspend((): Schema.Codec<ActiveDataSyncUpToDate, typeof ActiveDataSyncUpToDate.Encoded> => ActiveDataSyncUpToDate).annotate({ "description": "The sync is up to date and represents a latest consistent snapshot." })], { mode: "oneOf" }).annotate({ "description": "The progress of an active data sync, discriminated by `type`.", "identifier": "ActiveDataSyncStatus" })
+
+export type Value = Schema.Json
+
+export const Value = Schema.Json.annotate({ "expected": "JSON value", "identifier": "Value" })
+
 export type DeploymentAuditLogEventResponse = { readonly "actor": AuditLogActor, readonly "action": "create_environment_variable" | "update_environment_variable" | "delete_environment_variable" | "create_usage_limit" | "update_usage_limit" | "delete_usage_limit" | "usage_limit_exceeded" | "change_usage_limit_stop_state" | "replace_environment_variable" | "update_canonical_url" | "delete_canonical_url" | "push_config" | "push_config_with_components" | "build_indexes" | "change_deployment_state" | "pause_deployment" | "unpause_deployment" | "change_system_stop_state" | "clear_tables" | "snapshot_import" | "delete_scheduled_jobs_table" | "delete_tables" | "delete_component" | "cancel_all_scheduled_functions" | "cancel_scheduled_function" | "request_export" | "download_export" | "cancel_export" | "set_export_expiration" | "create_integration" | "update_integration" | "delete_integration" | "add_documents" | "delete_documents" | "update_documents" | "create_table" | "delete_files" | "generate_upload_url" | "create_data_sync", readonly "createTime": number, readonly "metadata": Value, readonly "clientIp"?: string | null, readonly "clientUserAgent"?: string | null }
+
 export const DeploymentAuditLogEventResponse = Schema.Struct({ "actor": Schema.suspend((): Schema.Codec<AuditLogActor, typeof AuditLogActor.Encoded> => AuditLogActor).annotate({ "description": "The identity that performed the action." }), "action": Schema.Literals(["create_environment_variable", "update_environment_variable", "delete_environment_variable", "create_usage_limit", "update_usage_limit", "delete_usage_limit", "usage_limit_exceeded", "change_usage_limit_stop_state", "replace_environment_variable", "update_canonical_url", "delete_canonical_url", "push_config", "push_config_with_components", "build_indexes", "change_deployment_state", "pause_deployment", "unpause_deployment", "change_system_stop_state", "clear_tables", "snapshot_import", "delete_scheduled_jobs_table", "delete_tables", "delete_component", "cancel_all_scheduled_functions", "cancel_scheduled_function", "request_export", "download_export", "cancel_export", "set_export_expiration", "create_integration", "update_integration", "delete_integration", "add_documents", "delete_documents", "update_documents", "create_table", "delete_files", "generate_upload_url", "create_data_sync"]), "createTime": Schema.Number.annotate({ "description": "Time the event was created, in milliseconds since epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "metadata": Schema.suspend((): Schema.Codec<Value, typeof Value.Encoded> => Value).annotate({ "description": "Additional JSON metadata about the audit log event." }), "clientIp": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "IP address of the client that performed the action, if known." })), "clientUserAgent": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "User agent of the client that performed the action, if known." })) }).annotate({ "identifier": "DeploymentAuditLogEventResponse" })
-export type GetCurrentUsageResponse = { readonly "metrics": { readonly [x: string]: MetricUsageResponse }, readonly "seedStatus": SeedStatusResponse }
-export const GetCurrentUsageResponse = Schema.Struct({ "metrics": Schema.Record(Schema.String, MetricUsageResponse).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), "seedStatus": SeedStatusResponse }).annotate({ "description": "Current usage across every metric, keyed by the same metric name the usage\nlimit config API uses.", "identifier": "GetCurrentUsageResponse" })
-export type ListUsageLimitsResponse = { readonly "usageLimits": ReadonlyArray<UsageLimitConfigResponse> }
-export const ListUsageLimitsResponse = Schema.Struct({ "usageLimits": Schema.Array(UsageLimitConfigResponse) }).annotate({ "identifier": "ListUsageLimitsResponse" })
-export type UsageLimitResponse = { readonly "usageLimit": UsageLimitConfigResponse }
-export const UsageLimitResponse = Schema.Struct({ "usageLimit": UsageLimitConfigResponse }).annotate({ "identifier": "UsageLimitResponse" })
-export type DataSyncResponse = { readonly "status": DataSyncStatus, readonly "truncates": ReadonlyArray<DataSyncTruncate>, readonly "values": ReadonlyArray<DataSyncValue>, readonly "syncId": SyncId, readonly "pagination": PaginationMetadata }
-export const DataSyncResponse = Schema.Struct({ "status": Schema.suspend((): Schema.Codec<DataSyncStatus, typeof DataSyncStatus.Encoded> => DataSyncStatus).annotate({ "description": "The status of the sync after this page." }), "truncates": Schema.Array(DataSyncTruncate).annotate({ "description": "Tables truncated by this page. The consumer should drop everything it\npreviously synced for each table, then apply `values` (which re-sync\nthem from scratch). Logically applies before `values`.\n\nA table is truncated whenever it (re)enters the export from scratch —\nthe first page it is synced (including on a cold start), when it is\nnewly selected, or when it is replaced by a bulk operation such as\n`npx convex import`." }), "values": Schema.Array(DataSyncValue).annotate({ "description": "Documents created, updated, or deleted in this page." }), "syncId": Schema.suspend((): Schema.Codec<SyncId, typeof SyncId.Encoded> => SyncId).annotate({ "description": "Unique id of the sync, assigned on the first page and stable across\nthe sync's lifetime. Identifies this sync in `/data/sync/{syncId}` and\n`/data/list_active_syncs`." }), "pagination": Schema.suspend((): Schema.Codec<PaginationMetadata, typeof PaginationMetadata.Encoded> => PaginationMetadata).annotate({ "description": "Pagination information. The data sync endpoint is an infinite streaming\nendpoint, so `nextCursor` is always present and `hasMore` is always\n`true` — another page can always be fetched with the cursor. Use\n`status` to pace calls: back off significantly to wait for more writes\nonce it reports `upToDate`." }) }).annotate({ "description": "One page returned by the data sync API.", "identifier": "DataSyncResponse" })
-export type ActiveDataSync = { readonly "syncId": SyncId, readonly "lastUpdated": number, readonly "status": ActiveDataSyncStatus }
-export const ActiveDataSync = Schema.Struct({ "syncId": Schema.suspend((): Schema.Codec<SyncId, typeof SyncId.Encoded> => SyncId).annotate({ "description": "Unique id of the sync, assigned when it started (i.e. when\n`/api/v1/data/sync` was called without a cursor) and stable across its\npages." }), "lastUpdated": Schema.Number.annotate({ "description": "Wall-clock time of the last `/data/sync` call made by this sync, as a\nunix timestamp in milliseconds.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "status": Schema.suspend((): Schema.Codec<ActiveDataSyncStatus, typeof ActiveDataSyncStatus.Encoded> => ActiveDataSyncStatus).annotate({ "description": "The sync's progress as of its most recently recorded page." }) }).annotate({ "description": "The status of one active data sync, as of its most recent page. Returned\nby `/api/v1/data/sync/{syncId}` and for each sync listed by\n`/api/v1/data/list_active_syncs`.", "identifier": "ActiveDataSync" })
-export type ListDeploymentAuditLogEventsResponse = { readonly "items": ReadonlyArray<DeploymentAuditLogEventResponse>, readonly "pagination": PaginationMetadata }
+
+export type PaginationMetadata = { readonly "hasMore": true, readonly "nextCursor": string } | { readonly "hasMore": false, readonly "nextCursor"?: string | null }
+
+export const PaginationMetadata = Schema.Union([Schema.Struct({ "hasMore": Schema.Literal(true), "nextCursor": Schema.String.check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })) }), Schema.Struct({ "hasMore": Schema.Literal(false), "nextCursor": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) })], { mode: "oneOf" }).annotate({ "identifier": "PaginationMetadata" })
+
+export type ListDeploymentAuditLogEventsResponse = { readonly "items": globalThis.ReadonlyArray<DeploymentAuditLogEventResponse>, readonly "pagination": PaginationMetadata }
+
 export const ListDeploymentAuditLogEventsResponse = Schema.Struct({ "items": Schema.Array(DeploymentAuditLogEventResponse).annotate({ "description": "The audit log events for this page, from least to most recent." }), "pagination": PaginationMetadata }).annotate({ "identifier": "ListDeploymentAuditLogEventsResponse" })
-export type ListActiveSyncsResponse = { readonly "syncs": ReadonlyArray<ActiveDataSync>, readonly "pagination": PaginationMetadata }
+
+export type TeamId = typeof TeamId.Type
+
+export const TeamId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "TeamId" })).pipe(Schema.brand("@confect/platform/TeamId"))
+
+export type ProjectId = typeof ProjectId.Type
+
+export const ProjectId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "ProjectId" })).pipe(Schema.brand("@confect/platform/ProjectId"))
+
+export type ProjectSlug = typeof ProjectSlug.Type
+
+export const ProjectSlug = Schema.String.annotate({ "description": "The shortened project name used in Convex Dashboard URLs.", "identifier": "ProjectSlug" }).pipe(Schema.brand("@confect/platform/ProjectSlug"))
+
+export type DeploymentId = typeof DeploymentId.Type
+
+export const DeploymentId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "DeploymentId" })).pipe(Schema.brand("@confect/platform/DeploymentId"))
+
+export type DeploymentType = "dev" | "prod" | "preview" | "custom"
+
+export const DeploymentType = Schema.Literals(["dev", "prod", "preview", "custom"]).annotate({ "identifier": "DeploymentType" })
+
+export type DeploymentReference = typeof DeploymentReference.Type
+
+export const DeploymentReference = Schema.String.annotate({ "description": "An identifier that uniquely identifies a deployment within its project.", "identifier": "DeploymentReference" }).pipe(Schema.brand("@confect/platform/DeploymentReference"))
+
+export type DeploymentInfoResponse = { readonly "teamId": TeamId, readonly "projectId": ProjectId, readonly "projectName"?: string | null, readonly "projectSlug"?: ProjectSlug | null, readonly "id": DeploymentId, readonly "deploymentType": DeploymentType, readonly "reference"?: DeploymentReference | null, readonly "kind": "cloud" } | { readonly "kind": "selfHosted" }
+
+export const DeploymentInfoResponse = Schema.Union([Schema.Struct({ "teamId": TeamId, "projectId": ProjectId, "projectName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "projectSlug": Schema.optionalKey(Schema.Union([ProjectSlug, Schema.Null], { mode: "oneOf" })), "id": DeploymentId, "deploymentType": DeploymentType, "reference": Schema.optionalKey(Schema.Union([DeploymentReference, Schema.Null], { mode: "oneOf" })), "kind": Schema.Literal("cloud") }), Schema.Struct({ "kind": Schema.Literal("selfHosted") })], { mode: "oneOf" }).annotate({ "identifier": "DeploymentInfoResponse" })
+
+export type MetricUnit = "calls" | "GB" | "Query-GB" | "GB-hours" | "dollars"
+
+export const MetricUnit = Schema.Literals(["calls", "GB", "Query-GB", "GB-hours", "dollars"]).annotate({ "description": "The user-facing unit a metric's limits and usage are expressed in.", "identifier": "MetricUnit" })
+
+export type WindowUsageResponse = { readonly "current_day": number, readonly "current_month": number }
+
+export const WindowUsageResponse = Schema.Struct({ "current_day": Schema.Number.annotate({ "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })), "current_month": Schema.Number.annotate({ "format": "double" }).check(Schema.isFinite().annotate({ "expected": "a finite number" })) }).annotate({ "description": "Usage in each calendar-aligned window currently in progress.", "identifier": "WindowUsageResponse" })
+
+export type MetricUsageResponse = { readonly "unit": MetricUnit, readonly "usage": WindowUsageResponse }
+
+export const MetricUsageResponse = Schema.Struct({ "unit": Schema.suspend((): Schema.Codec<MetricUnit, typeof MetricUnit.Encoded> => MetricUnit).annotate({ "description": "The unit `usage` is expressed in, matching the unit this metric's\nconfigured limits use." }), "usage": WindowUsageResponse }).annotate({ "description": "Current-window usage for a single metric.", "identifier": "MetricUsageResponse" })
+
+export type SeedStatusResponse = "pending" | "partial" | "complete" | "failed"
+
+export const SeedStatusResponse = Schema.Literals(["pending", "partial", "complete", "failed"]).annotate({ "description": "Progress of the historical-usage backfill. Only `complete` guarantees the\nreported usage reflects the full window. While the status is `pending` or\n`partial`, history from before this deployment was loaded may not be\nhydrated yet and the numbers can understate actual usage, so retry later for\nan accurate total. `failed` means the backfill couldn't hydrate any history.", "identifier": "SeedStatusResponse" })
+
+export type GetCurrentUsageResponse = { readonly "metrics": { readonly [x: string]: MetricUsageResponse }, readonly "seedStatus": SeedStatusResponse }
+
+export const GetCurrentUsageResponse = Schema.Struct({ "metrics": Schema.Record(Schema.String, MetricUsageResponse).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), "seedStatus": SeedStatusResponse }).annotate({ "description": "Current usage across every metric, keyed by the same metric name the usage\nlimit config API uses.", "identifier": "GetCurrentUsageResponse" })
+
+export type UsageLimitId = typeof UsageLimitId.Type
+
+export const UsageLimitId = Schema.String.annotate({ "description": "The `id` of a usage limit.", "identifier": "UsageLimitId" }).pipe(Schema.brand("@confect/platform/UsageLimitId"))
+
+export type UsageLimitMetric = "functionCalls" | "databaseIoGb" | "dataEgressGb" | "searchQueryGb" | "queryMutationComputeGbHours" | "actionComputeConvexGbHours" | "actionComputeNodeJsGbHours" | "actionComputeCpuGbHours" | "aiGatewayCostDollars"
+
+export const UsageLimitMetric = Schema.Literals(["functionCalls", "databaseIoGb", "dataEgressGb", "searchQueryGb", "queryMutationComputeGbHours", "actionComputeConvexGbHours", "actionComputeNodeJsGbHours", "actionComputeCpuGbHours", "aiGatewayCostDollars"]).annotate({ "identifier": "UsageLimitMetric" })
+
+export type UsageLimitWindow = "day" | "month"
+
+export const UsageLimitWindow = Schema.Literals(["day", "month"]).annotate({ "description": "The calendar-aligned window a limit is measured over.", "identifier": "UsageLimitWindow" })
+
+export type UsageLimitType = "warning" | "disable"
+
+export const UsageLimitType = Schema.Literals(["warning", "disable"]).annotate({ "identifier": "UsageLimitType" })
+
+export type UsageLimitConfigResponse = { readonly "id": UsageLimitId, readonly "metric": UsageLimitMetric, readonly "window": UsageLimitWindow, readonly "limitType": UsageLimitType, readonly "limit": number, readonly "enabled": boolean }
+
+export const UsageLimitConfigResponse = Schema.Struct({ "id": UsageLimitId, "metric": UsageLimitMetric, "window": UsageLimitWindow, "limitType": UsageLimitType, "limit": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(1).annotate({ "expected": "a value greater than or equal to 1" })), "enabled": Schema.Boolean }).annotate({ "identifier": "UsageLimitConfigResponse" })
+
+export type ListUsageLimitsResponse = { readonly "usageLimits": globalThis.ReadonlyArray<UsageLimitConfigResponse> }
+
+export const ListUsageLimitsResponse = Schema.Struct({ "usageLimits": Schema.Array(UsageLimitConfigResponse) }).annotate({ "identifier": "ListUsageLimitsResponse" })
+
+export type UsageLimitConfigRequest = { readonly "metric": UsageLimitMetric, readonly "window": UsageLimitWindow, readonly "limitType": UsageLimitType, readonly "limit": number, readonly "enabled": boolean }
+
+export const UsageLimitConfigRequest = Schema.Struct({ "metric": UsageLimitMetric, "window": UsageLimitWindow, "limitType": UsageLimitType, "limit": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(1).annotate({ "expected": "a value greater than or equal to 1" })), "enabled": Schema.Boolean }).annotate({ "identifier": "UsageLimitConfigRequest" })
+
+export type UsageLimitResponse = { readonly "usageLimit": UsageLimitConfigResponse }
+
+export const UsageLimitResponse = Schema.Struct({ "usageLimit": UsageLimitConfigResponse }).annotate({ "identifier": "UsageLimitResponse" })
+
+export type RequestDestination = "convexCloud" | "convexSite"
+
+export const RequestDestination = Schema.Literals(["convexCloud", "convexSite"]).annotate({ "identifier": "RequestDestination" })
+
+export type UpdateCanonicalUrlRequest = { readonly "requestDestination": RequestDestination, readonly "url"?: string | null }
+
+export const UpdateCanonicalUrlRequest = Schema.Struct({ "requestDestination": Schema.suspend((): Schema.Codec<RequestDestination, typeof RequestDestination.Encoded> => RequestDestination).annotate({ "description": "Whether to update the canonical URL for convex.cloud or convex.site" }), "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The new canonical URL. Omit this to reset the canonical URl to the\ndefault value." })) }).annotate({ "identifier": "UpdateCanonicalUrlRequest" })
+
+export type GetCanonicalUrlsResponse = { readonly "convexCloudUrl": string, readonly "convexSiteUrl": string }
+
+export const GetCanonicalUrlsResponse = Schema.Struct({ "convexCloudUrl": Schema.String, "convexSiteUrl": Schema.String }).annotate({ "identifier": "GetCanonicalUrlsResponse" })
+
+export type RotateLogStreamSecretResponse = { readonly "hmacSecret": string, readonly "logStreamType": "webhook" }
+
+export const RotateLogStreamSecretResponse = Schema.Union([Schema.Struct({ "hmacSecret": Schema.String, "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" })], { mode: "oneOf" }).annotate({ "identifier": "RotateLogStreamSecretResponse" })
+
+export type DatadogLogStreamId = typeof DatadogLogStreamId.Type
+
+export const DatadogLogStreamId = Schema.String.annotate({ "description": "The `id` of a `datadog` log stream.", "identifier": "DatadogLogStreamId" }).pipe(Schema.brand("@confect/platform/DatadogLogStreamId"))
+
+export type LogStreamStatus = { readonly "type": "pending" } | { readonly "type": "restarting" } | { readonly "reason": string, readonly "type": "failed" } | { readonly "type": "active" } | { readonly "type": "deleting" }
+
+export const LogStreamStatus = Schema.Union([Schema.Struct({ "type": Schema.Literal("pending") }), Schema.Struct({ "type": Schema.Literal("restarting") }), Schema.Struct({ "reason": Schema.String, "type": Schema.Literal("failed") }), Schema.Struct({ "type": Schema.Literal("active") }), Schema.Struct({ "type": Schema.Literal("deleting") })], { mode: "oneOf" }).annotate({ "description": "Status of a log stream", "identifier": "LogStreamStatus" })
+
+export type DatadogSiteLocation = "US1" | "US3" | "US5" | "EU" | "US1_FED" | "AP1"
+
+export const DatadogSiteLocation = Schema.Literals(["US1", "US3", "US5", "EU", "US1_FED", "AP1"]).annotate({ "description": "The Datadog deployment locations, used to construct URLs", "identifier": "DatadogSiteLocation" })
+
+export type LogTopic = "verification" | "console" | "function_execution" | "exception" | "audit_log" | "scheduler_stats" | "scheduled_job_lag" | "current_storage_usage" | "concurrency_stats" | "storage_api_bandwidth" | "ai_gateway_usage" | "log_stream_egress" | "custom_audit" | "s3_export_stats"
+
+export const LogTopic = Schema.Literals(["verification", "console", "function_execution", "exception", "audit_log", "scheduler_stats", "scheduled_job_lag", "current_storage_usage", "concurrency_stats", "storage_api_bandwidth", "ai_gateway_usage", "log_stream_egress", "custom_audit", "s3_export_stats"]).annotate({ "identifier": "LogTopic" })
+
+export type WebhookLogStreamId = typeof WebhookLogStreamId.Type
+
+export const WebhookLogStreamId = Schema.String.annotate({ "description": "The `id` of a `webhook` log stream.", "identifier": "WebhookLogStreamId" }).pipe(Schema.brand("@confect/platform/WebhookLogStreamId"))
+
+export type WebhookFormat = "json" | "jsonl"
+
+export const WebhookFormat = Schema.Literals(["json", "jsonl"]).annotate({ "identifier": "WebhookFormat" })
+
+export type AxiomLogStreamId = typeof AxiomLogStreamId.Type
+
+export const AxiomLogStreamId = Schema.String.annotate({ "description": "The `id` of a `axiom` log stream.", "identifier": "AxiomLogStreamId" }).pipe(Schema.brand("@confect/platform/AxiomLogStreamId"))
+
+export type AxiomAttribute = { readonly "key": string, readonly "value": string }
+
+export const AxiomAttribute = Schema.Struct({ "key": Schema.String, "value": Schema.String }).annotate({ "identifier": "AxiomAttribute" })
+
+export type SentryLogStreamId = typeof SentryLogStreamId.Type
+
+export const SentryLogStreamId = Schema.String.annotate({ "description": "The `id` of a `sentry` log stream.", "identifier": "SentryLogStreamId" }).pipe(Schema.brand("@confect/platform/SentryLogStreamId"))
+
+export type PostHogLogsLogStreamId = typeof PostHogLogsLogStreamId.Type
+
+export const PostHogLogsLogStreamId = Schema.String.annotate({ "description": "The `id` of a `postHogLogs` log stream.", "identifier": "PostHogLogsLogStreamId" }).pipe(Schema.brand("@confect/platform/PostHogLogsLogStreamId"))
+
+export type PostHogErrorTrackingLogStreamId = typeof PostHogErrorTrackingLogStreamId.Type
+
+export const PostHogErrorTrackingLogStreamId = Schema.String.annotate({ "description": "The `id` of a `postHogErrorTracking` log stream.", "identifier": "PostHogErrorTrackingLogStreamId" }).pipe(Schema.brand("@confect/platform/PostHogErrorTrackingLogStreamId"))
+
+export type S3ExportLogStreamId = typeof S3ExportLogStreamId.Type
+
+export const S3ExportLogStreamId = Schema.String.annotate({ "description": "The `id` of a `s3Export` log stream.", "identifier": "S3ExportLogStreamId" }).pipe(Schema.brand("@confect/platform/S3ExportLogStreamId"))
+
+export type Selection = { readonly [x: string]: Schema.Json }
+
+export const Selection = Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "identifier": "Selection" })
+
+export type LogStreamConfig = { readonly "id": DatadogLogStreamId, readonly "status": LogStreamStatus, readonly "siteLocation": DatadogSiteLocation, readonly "ddTags": globalThis.ReadonlyArray<string>, readonly "service"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "datadog" } | { readonly "id": WebhookLogStreamId, readonly "status": LogStreamStatus, readonly "url": string, readonly "format": WebhookFormat, readonly "hmacSecret": string, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "webhook" } | { readonly "id": AxiomLogStreamId, readonly "status": LogStreamStatus, readonly "datasetName": string, readonly "attributes": globalThis.ReadonlyArray<AxiomAttribute>, readonly "ingestUrl"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "axiom" } | { readonly "id": SentryLogStreamId, readonly "status": LogStreamStatus, readonly "tags"?: { readonly [x: string]: string } | null, readonly "logStreamType": "sentry" } | { readonly "id": PostHogLogsLogStreamId, readonly "status": LogStreamStatus, readonly "host"?: string | null, readonly "serviceName"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "postHogLogs" } | { readonly "id": PostHogErrorTrackingLogStreamId, readonly "status": LogStreamStatus, readonly "host"?: string | null, readonly "logStreamType": "postHogErrorTracking" } | { readonly "id": S3ExportLogStreamId, readonly "status": LogStreamStatus, readonly "bucket": string, readonly "region": string, readonly "prefix"?: string | null, readonly "roleArn": string, readonly "roleExternalId": string, readonly "selection": Selection, readonly "logStreamType": "s3Export" }
+
+export const LogStreamConfig = Schema.Union([Schema.Struct({ "id": DatadogLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "siteLocation": Schema.suspend((): Schema.Codec<DatadogSiteLocation, typeof DatadogSiteLocation.Encoded> => DatadogSiteLocation).annotate({ "description": "Location of your Datadog deployment." }), "ddTags": Schema.Array(Schema.String).annotate({ "description": "Optional comma-separated list of tags. These are sent to Datadog in each\nlog event via the `ddtags` field." }), "service": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Service name used as a special tag in Datadog." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "id": WebhookLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "url": Schema.String.annotate({ "description": "URL to send logs to." }), "format": Schema.suspend((): Schema.Codec<WebhookFormat, typeof WebhookFormat.Encoded> => WebhookFormat).annotate({ "description": "Format for the webhook payload. JSONL sends one object per line of\nrequest, JSON sends one array per request." }), "hmacSecret": Schema.String.annotate({ "description": "Use this secret to verify webhook signatures." }), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "id": AxiomLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "datasetName": Schema.String.annotate({ "description": "Name of the dataset in Axiom. This is where the logs will be sent." }), "attributes": Schema.Array(AxiomAttribute).annotate({ "description": "Optional list of attributes. These are extra fields and values sent to\nAxiom in each log event." }), "ingestUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional ingest endpoint for Axiom" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "id": SentryLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "tags": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "Tags to add to all events routed to Sentry." })), "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "id": PostHogLogsLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "serviceName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "OTLP service.name attribute." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. `null` means subscribed to\nall topics, including ones added in the future." })), "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "id": PostHogErrorTrackingLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the log stream" }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "id": S3ExportLogStreamId, "status": Schema.suspend((): Schema.Codec<LogStreamStatus, typeof LogStreamStatus.Encoded> => LogStreamStatus).annotate({ "description": "Status of the integration" }), "bucket": Schema.String.annotate({ "description": "Name of the S3 bucket being mirrored into." }), "region": Schema.String.annotate({ "description": "AWS region the bucket lives in." }), "prefix": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Folder in the bucket the export is under, if any." })), "roleArn": Schema.String.annotate({ "description": "ARN of the role Convex assumes to write. Empty if it hasn't been set\nyet, and the export doesn't sync while it's empty." }), "roleExternalId": Schema.String.annotate({ "description": "Value the role's trust policy must require as `sts:ExternalId`." }), "selection": Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "The components and tables being exported." }), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "LogStreamConfig" })
+
+export type UpdateLogStreamArgs = { readonly "siteLocation"?: null | DatadogSiteLocation, readonly "ddApiKey"?: string | null, readonly "ddTags"?: globalThis.ReadonlyArray<string> | null, readonly "service"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "datadog" } | { readonly "url"?: string | null, readonly "format"?: null | WebhookFormat, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "webhook" } | { readonly "apiKey"?: string | null, readonly "datasetName"?: string | null, readonly "attributes"?: globalThis.ReadonlyArray<AxiomAttribute> | null, readonly "ingestUrl"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "axiom" } | { readonly "dsn"?: string | null, readonly "tags"?: { readonly [x: string]: string } | null, readonly "logStreamType": "sentry" } | { readonly "apiKey"?: string | null, readonly "host"?: string | null, readonly "serviceName"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "postHogLogs" } | { readonly "apiKey"?: string | null, readonly "host"?: string | null, readonly "logStreamType": "postHogErrorTracking" } | { readonly "roleArn"?: string | null, readonly "selection"?: null | Selection, readonly "logStreamType": "s3Export" }
+
+export const UpdateLogStreamArgs = Schema.Union([Schema.Struct({ "siteLocation": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<DatadogSiteLocation, typeof DatadogSiteLocation.Encoded> => DatadogSiteLocation).annotate({ "description": "Location of your Datadog deployment." })], { mode: "oneOf" })), "ddApiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Datadog API key for authentication." })), "ddTags": Schema.optionalKey(Schema.Union([Schema.Array(Schema.String), Schema.Null]).annotate({ "description": "Optional comma-separated list of tags. These are sent to Datadog in each\nlog event via the `ddtags` field." })), "service": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Service name used as a special tag in Datadog." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "url": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "URL to send logs to." })), "format": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<WebhookFormat, typeof WebhookFormat.Encoded> => WebhookFormat).annotate({ "description": "Format for the webhook payload. JSONL sends one object per line of\nrequest, JSON sends one array per request." })], { mode: "oneOf" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "apiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Axiom API key for authentication." })), "datasetName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Name of the dataset in Axiom. This is where the logs will be sent." })), "attributes": Schema.optionalKey(Schema.Union([Schema.Array(AxiomAttribute), Schema.Null]).annotate({ "description": "Optional list of attributes. These are extra fields and values sent to\nAxiom in each log event." })), "ingestUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional ingest endpoint for Axiom" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "dsn": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Sentry Data Source Name (DSN) to route exceptions to." })), "tags": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "Tags to add to all events routed to Sentry." })), "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "apiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog project token." })), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "serviceName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "OTLP service.name attribute." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to keep the current\nsubscription, or pass `null` to subscribe to all topics (including ones\nadded in the future)." })), "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "apiKey": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog project token." })), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL." })), "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "roleArn": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "ARN of the IAM role Convex assumes to write. The role must be named\n`ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Set it to\nfinish a pending export, or to switch to a role in another account." })), "selection": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "The components and tables to export. Each table exports whole\ndocuments, so filtering fields within a table is rejected." })], { mode: "oneOf" })), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "UpdateLogStreamArgs" })
+
+export type CreateLogStreamArgs = { readonly "siteLocation": DatadogSiteLocation, readonly "ddApiKey": string, readonly "ddTags": globalThis.ReadonlyArray<string>, readonly "service"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "datadog" } | { readonly "url": string, readonly "format": WebhookFormat, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "webhook" } | { readonly "apiKey": string, readonly "datasetName": string, readonly "attributes": globalThis.ReadonlyArray<AxiomAttribute>, readonly "ingestUrl"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "axiom" } | { readonly "dsn": string, readonly "tags"?: { readonly [x: string]: string } | null, readonly "logStreamType": "sentry" } | { readonly "apiKey": string, readonly "host"?: string | null, readonly "serviceName"?: string | null, readonly "topics"?: globalThis.ReadonlyArray<LogTopic> | null, readonly "logStreamType": "postHogLogs" } | { readonly "apiKey": string, readonly "host"?: string | null, readonly "logStreamType": "postHogErrorTracking" } | { readonly "bucket": string, readonly "region": string, readonly "prefix"?: string | null, readonly "roleArn"?: string, readonly "selection"?: null | Selection, readonly "logStreamType": "s3Export" }
+
+export const CreateLogStreamArgs = Schema.Union([Schema.Struct({ "siteLocation": Schema.suspend((): Schema.Codec<DatadogSiteLocation, typeof DatadogSiteLocation.Encoded> => DatadogSiteLocation).annotate({ "description": "Location of your Datadog deployment." }), "ddApiKey": Schema.String.annotate({ "description": "Datadog API key for authentication." }), "ddTags": Schema.Array(Schema.String).annotate({ "description": "Optional comma-separated list of tags. These are sent to Datadog in each\nlog event via the `ddtags` field." }), "service": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Service name used as a special tag in Datadog." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "url": Schema.String.annotate({ "description": "URL to send logs to." }), "format": Schema.suspend((): Schema.Codec<WebhookFormat, typeof WebhookFormat.Encoded> => WebhookFormat).annotate({ "description": "Format for the webhook payload. JSONL sends one object per line of\nrequest, JSON sends one array per request." }), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "apiKey": Schema.String.annotate({ "description": "Axiom API key for authentication." }), "datasetName": Schema.String.annotate({ "description": "Name of the dataset in Axiom. This is where the logs will be sent." }), "attributes": Schema.Array(AxiomAttribute).annotate({ "description": "Optional list of attributes. These are extra fields and values sent to\nAxiom in each log event." }), "ingestUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Optional ingest endpoint for Axiom" })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "dsn": Schema.String.annotate({ "description": "Sentry Data Source Name (DSN) to route exceptions to." }), "tags": Schema.optionalKey(Schema.Union([Schema.Record(Schema.String, Schema.String).check(Schema.isPropertyNames(Schema.String).annotate({ "expected": "an object with property names matching the schema" })), Schema.Null]).annotate({ "description": "Tags to add to all events routed to Sentry." })), "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "apiKey": Schema.String.annotate({ "description": "PostHog project token." }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL. Defaults to https://us.i.posthog.com." })), "serviceName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "OTLP service.name attribute. Defaults to the deployment name." })), "topics": Schema.optionalKey(Schema.Union([Schema.Array(LogTopic), Schema.Null]).annotate({ "description": "The topics this log stream is subscribed to. Omit to\nsubscribe to all topics, including ones added in the future." })), "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "apiKey": Schema.String.annotate({ "description": "PostHog project token." }), "host": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "PostHog host URL. Defaults to https://us.i.posthog.com." })), "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "bucket": Schema.String.annotate({ "description": "Name of the S3 bucket to mirror into." }), "region": Schema.String.annotate({ "description": "AWS region the bucket lives in, e.g. `us-east-1`." }), "prefix": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Folder in the bucket to put the export under. Convex writes to\n`<prefix>/<deployment-name>/data-lake/`, or to\n`<deployment-name>/data-lake/` if you omit it." })), "roleArn": Schema.optionalKey(Schema.String.annotate({ "description": "ARN of the IAM role Convex assumes to write. The role must be named\n`ConvexIntegrations-<roleExternalId>`, with path `/convex/`. Omit it to\ncreate the export first: the response carries the `roleExternalId` the\nrole's name and trust policy need, and the export waits until an update\nsets the ARN." })), "selection": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "The components and tables to export. Defaults to everything. Each table\nexports whole documents, so filtering fields within a table is rejected." })], { mode: "oneOf" })), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "CreateLogStreamArgs" })
+
+export type CreateLogStreamResponse = { readonly "id": WebhookLogStreamId, readonly "hmacSecret": string, readonly "logStreamType": "webhook" } | { readonly "id": DatadogLogStreamId, readonly "logStreamType": "datadog" } | { readonly "id": AxiomLogStreamId, readonly "logStreamType": "axiom" } | { readonly "id": SentryLogStreamId, readonly "logStreamType": "sentry" } | { readonly "id": PostHogLogsLogStreamId, readonly "logStreamType": "postHogLogs" } | { readonly "id": PostHogErrorTrackingLogStreamId, readonly "logStreamType": "postHogErrorTracking" } | { readonly "id": S3ExportLogStreamId, readonly "roleExternalId": string, readonly "logStreamType": "s3Export" }
+
+export const CreateLogStreamResponse = Schema.Union([Schema.Struct({ "id": WebhookLogStreamId, "hmacSecret": Schema.String.annotate({ "description": "Use this secret to verify webhook signatures." }), "logStreamType": Schema.Literal("webhook") }).annotate({ "title": "Webhook" }), Schema.Struct({ "id": DatadogLogStreamId, "logStreamType": Schema.Literal("datadog") }).annotate({ "title": "Datadog" }), Schema.Struct({ "id": AxiomLogStreamId, "logStreamType": Schema.Literal("axiom") }).annotate({ "title": "Axiom" }), Schema.Struct({ "id": SentryLogStreamId, "logStreamType": Schema.Literal("sentry") }).annotate({ "title": "Sentry" }), Schema.Struct({ "id": PostHogLogsLogStreamId, "logStreamType": Schema.Literal("postHogLogs") }).annotate({ "title": "PostHogLogs" }), Schema.Struct({ "id": PostHogErrorTrackingLogStreamId, "logStreamType": Schema.Literal("postHogErrorTracking") }).annotate({ "title": "PostHogErrorTracking" }), Schema.Struct({ "id": S3ExportLogStreamId, "roleExternalId": Schema.String.annotate({ "description": "The role's trust policy must require it as `sts:ExternalId`." }), "logStreamType": Schema.Literal("s3Export") }).annotate({ "title": "S3Export" })], { mode: "oneOf" }).annotate({ "identifier": "CreateLogStreamResponse" })
+
+export type DataSyncArgs = { readonly "cursor"?: string | null, readonly "selection"?: Selection }
+
+export const DataSyncArgs = Schema.Struct({ "cursor": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Opaque cursor returned by a previous call. Omit to start from scratch." })), "selection": Schema.optionalKey(Schema.suspend((): Schema.Codec<Selection, typeof Selection.Encoded> => Selection).annotate({ "description": "When set, only sync the selected subset of the data.\n\nSelects the components, tables, and columns to export. Each key is a\ncomponent path (`\"\"` for the root component), mapped to the selection\nfor that component.\n\nThe selection may change between calls of the same sync: newly selected\ntables are synced from scratch, possibly moving the sync into\n`snapshotting` state if necessary, and emit a truncate on the first page\nthey appear so the consumer starts them from a clean slate. Deselected\ntables stop being synced." })) }).annotate({ "description": "Arguments to the data sync (streaming export) API (`/api/v1/data/sync`).", "identifier": "DataSyncArgs" })
+
+export type DataSyncSnapshotting = { readonly "type": "snapshotting" }
+
+export const DataSyncSnapshotting = Schema.Struct({ "type": Schema.Union([Schema.Literal("snapshotting").annotate({ "description": "The literal string `snapshotting`, discriminating \"snapshotting\" status\nobjects." })], { mode: "oneOf" }).annotate({ "description": "Always `snapshotting`." }) }).annotate({ "description": "The sync has not yet reached a consistent snapshot. The entries emitted\nso far are an incomplete initial traversal of the selected tables.\nSyncs begin in this state. The sync's\nprogress can be monitored via `/data/sync/{syncId}` or\n`/data/list_active_syncs`, keyed by the response's `syncId`. Syncs may\nreturn to this state if the table selection has changes that requires large\ndata sync.", "identifier": "DataSyncSnapshotting" })
+
+export type DataSyncStale = { readonly "type": "stale", readonly "snapshotTs": number }
+
+export const DataSyncStale = Schema.Struct({ "type": Schema.Union([Schema.Literal("stale").annotate({ "description": "The literal string `stale`, discriminating \"stale\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `stale`." }), "snapshotTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The entries emitted so far represent a consistent snapshot at\na stale `snapshotTs`.", "identifier": "DataSyncStale" })
+
+export type DataSyncUpToDate = { readonly "type": "upToDate", readonly "snapshotTs": number }
+
+export const DataSyncUpToDate = Schema.Struct({ "type": Schema.Union([Schema.Literal("upToDate").annotate({ "description": "The literal string `upToDate`, discriminating \"up to date\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `upToDate`." }), "snapshotTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The sync is up to date and represents a latest consistent snapshot.\nFor a streaming export in this state, it is recommended to backoff for\nsome time, wait for more data, and then continue the streaming sync.", "identifier": "DataSyncUpToDate" })
+
+export type DataSyncStatus = DataSyncSnapshotting | DataSyncStale | DataSyncUpToDate
+
+export const DataSyncStatus = Schema.Union([DataSyncSnapshotting, DataSyncStale, DataSyncUpToDate], { mode: "oneOf" }).annotate({ "description": "The consistency state reported alongside a data sync page, discriminated\nby `type`.", "identifier": "DataSyncStatus" })
+
+export type DataSyncTruncate = { readonly "component": string, readonly "table": string }
+
+export const DataSyncTruncate = Schema.Struct({ "component": Schema.String.annotate({ "description": "The path of the component the table is in." }), "table": Schema.String.annotate({ "description": "The name of the truncated table." }) }).annotate({ "description": "An entry indicating that the table should be truncated. Emitted when a table\nis newly syncing or replaced wholesale (e.g. by `npx convex import`).\nReported separately from `values` since it carries none of the per-document\nfields.", "identifier": "DataSyncTruncate" })
+
+export type DataSyncValue = { readonly "component": string, readonly "table": string, readonly "ts": number, readonly "deleted": boolean, readonly "value": { readonly [x: string]: Schema.Json } }
+
+export const DataSyncValue = Schema.Struct({ "component": Schema.String.annotate({ "description": "The path of the component this entry is from." }), "table": Schema.String.annotate({ "description": "The name of the table this entry is from." }), "ts": Schema.Number.annotate({ "description": "The timestamp at which this revision was written.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "deleted": Schema.Boolean.annotate({ "description": "Whether the document was deleted (a tombstone)." }), "value": Schema.Record(Schema.String, Schema.Json.annotate({ "expected": "JSON value" })).annotate({ "description": "The fields of the document, including the built-in `_id` and\n`_creationTime`. For `deleted` documents, only `_id` is present." }) }).annotate({ "description": "A single document-level entry emitted by the data sync API: a Convex\ndocument (or a tombstone, for a deletion) nested under `value`, with\nmetadata fields alongside it.", "identifier": "DataSyncValue" })
+
+export type SyncId = typeof SyncId.Type
+
+export const SyncId = Schema.String.annotate({ "description": "Unique id of a data sync, assigned by `/api/v1/data/sync` on the sync's\nfirst page and stable across its lifetime.", "identifier": "SyncId" }).pipe(Schema.brand("@confect/platform/SyncId"))
+
+export type DataSyncResponse = { readonly "status": DataSyncStatus, readonly "truncates": globalThis.ReadonlyArray<DataSyncTruncate>, readonly "values": globalThis.ReadonlyArray<DataSyncValue>, readonly "syncId": SyncId, readonly "pagination": PaginationMetadata }
+
+export const DataSyncResponse = Schema.Struct({ "status": Schema.suspend((): Schema.Codec<DataSyncStatus, typeof DataSyncStatus.Encoded> => DataSyncStatus).annotate({ "description": "The status of the sync after this page." }), "truncates": Schema.Array(DataSyncTruncate).annotate({ "description": "Tables truncated by this page. The consumer should drop everything it\npreviously synced for each table, then apply `values` (which re-sync\nthem from scratch). Logically applies before `values`.\n\nA table is truncated whenever it (re)enters the export from scratch —\nthe first page it is synced (including on a cold start), when it is\nnewly selected, or when it is replaced by a bulk operation such as\n`npx convex import`." }), "values": Schema.Array(DataSyncValue).annotate({ "description": "Documents created, updated, or deleted in this page." }), "syncId": Schema.suspend((): Schema.Codec<SyncId, typeof SyncId.Encoded> => SyncId).annotate({ "description": "Unique id of the sync, assigned on the first page and stable across\nthe sync's lifetime. Identifies this sync in `/data/sync/{syncId}` and\n`/data/list_active_syncs`." }), "pagination": Schema.suspend((): Schema.Codec<PaginationMetadata, typeof PaginationMetadata.Encoded> => PaginationMetadata).annotate({ "description": "Pagination information. The data sync endpoint is an infinite streaming\nendpoint, so `nextCursor` is always present and `hasMore` is always\n`true` — another page can always be fetched with the cursor. Use\n`status` to pace calls: back off significantly to wait for more writes\nonce it reports `upToDate`." }) }).annotate({ "description": "One page returned by the data sync API.", "identifier": "DataSyncResponse" })
+
+export type ActiveDataSyncSnapshotting = { readonly "type": "snapshotting", readonly "numTablesSynced": number, readonly "totalTables": number, readonly "currentComponent": string, readonly "currentTable": string, readonly "numDocumentsInCurrentTable": number, readonly "totalDocumentsInCurrentTable": number, readonly "numDocumentsSynced": number, readonly "totalDocuments": number }
+
+export const ActiveDataSyncSnapshotting = Schema.Struct({ "type": Schema.Union([Schema.Literal("snapshotting").annotate({ "description": "The literal string `snapshotting`, discriminating \"snapshotting\" status\nobjects." })], { mode: "oneOf" }).annotate({ "description": "Always `snapshotting`." }), "numTablesSynced": Schema.Number.annotate({ "description": "Tables whose initial traversal has completed.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "totalTables": Schema.Number.annotate({ "description": "Total tables selected for the sync.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "currentComponent": Schema.String.annotate({ "description": "The component of the table currently being traversed (the empty\nstring for the root component)." }), "currentTable": Schema.String.annotate({ "description": "The table currently being traversed." }), "numDocumentsInCurrentTable": Schema.Number.annotate({ "description": "Documents synced so far from the current table.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "totalDocumentsInCurrentTable": Schema.Number.annotate({ "description": "Total documents in the current table, as of a recent snapshot.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "numDocumentsSynced": Schema.Number.annotate({ "description": "Documents in the selected tables traversed so far, counted as of the\nsame snapshot as `totalDocuments`.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "totalDocuments": Schema.Number.annotate({ "description": "Total documents across all selected tables, as of a recent snapshot.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })) }).annotate({ "description": "The sync is still traversing its selected tables; the data returned so\nfar is not yet a consistent snapshot.", "identifier": "ActiveDataSyncSnapshotting" })
+
+export type ActiveDataSyncStale = { readonly "type": "stale", readonly "totalTables": number, readonly "numDocumentsSynced": number, readonly "syncedTs": number }
+
+export const ActiveDataSyncStale = Schema.Struct({ "type": Schema.Union([Schema.Literal("stale").annotate({ "description": "The literal string `stale`, discriminating \"stale\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `stale`." }), "totalTables": Schema.Number.annotate({ "description": "Total tables selected for the sync.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "numDocumentsSynced": Schema.Number.annotate({ "description": "Documents synced over the sync's lifetime, including deletions and\nre-synced revisions.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "syncedTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The sync reached a consistent snapshot at `syncedTs`, but its timestamp is\nstale; it is streaming later changes (CDC). Newer data may be available.", "identifier": "ActiveDataSyncStale" })
+
+export type ActiveDataSyncUpToDate = { readonly "type": "upToDate", readonly "totalTables": number, readonly "numDocumentsSynced": number, readonly "syncedTs": number }
+
+export const ActiveDataSyncUpToDate = Schema.Struct({ "type": Schema.Union([Schema.Literal("upToDate").annotate({ "description": "The literal string `upToDate`, discriminating \"up to date\" status objects." })], { mode: "oneOf" }).annotate({ "description": "Always `upToDate`." }), "totalTables": Schema.Number.annotate({ "description": "Total tables selected for the sync.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "numDocumentsSynced": Schema.Number.annotate({ "description": "Documents synced over the sync's lifetime, including deletions and\nre-synced revisions.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "syncedTs": Schema.Number.annotate({ "description": "The database timestamp at which the synced data is consistent.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "description": "The sync reached a consistent snapshot at `syncedTs` and has caught up to\nthe latest data.", "identifier": "ActiveDataSyncUpToDate" })
+
+export type ActiveDataSyncStatus = ActiveDataSyncSnapshotting | ActiveDataSyncStale | ActiveDataSyncUpToDate
+
+export const ActiveDataSyncStatus = Schema.Union([Schema.suspend((): Schema.Codec<ActiveDataSyncSnapshotting, typeof ActiveDataSyncSnapshotting.Encoded> => ActiveDataSyncSnapshotting).annotate({ "description": "The sync has not yet reached a consistent snapshot. The entries emitted\nso far are an incomplete initial traversal of the selected tables.\nSyncs begin in this state, and may reenter this state if tables are\nadded/replaced" }), Schema.suspend((): Schema.Codec<ActiveDataSyncStale, typeof ActiveDataSyncStale.Encoded> => ActiveDataSyncStale).annotate({ "description": "The entries emitted so far represent a consistent snapshot at\na stale `snapshotTs`. The sync is \"catching up\"." }), Schema.suspend((): Schema.Codec<ActiveDataSyncUpToDate, typeof ActiveDataSyncUpToDate.Encoded> => ActiveDataSyncUpToDate).annotate({ "description": "The sync is up to date and represents a latest consistent snapshot." })], { mode: "oneOf" }).annotate({ "description": "The progress of an active data sync, discriminated by `type`.", "identifier": "ActiveDataSyncStatus" })
+
+export type ActiveDataSync = { readonly "syncId": SyncId, readonly "lastUpdated": number, readonly "status": ActiveDataSyncStatus }
+
+export const ActiveDataSync = Schema.Struct({ "syncId": Schema.suspend((): Schema.Codec<SyncId, typeof SyncId.Encoded> => SyncId).annotate({ "description": "Unique id of the sync, assigned when it started (i.e. when\n`/api/v1/data/sync` was called without a cursor) and stable across its\npages." }), "lastUpdated": Schema.Number.annotate({ "description": "Wall-clock time of the last `/data/sync` call made by this sync, as a\nunix timestamp in milliseconds.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "status": Schema.suspend((): Schema.Codec<ActiveDataSyncStatus, typeof ActiveDataSyncStatus.Encoded> => ActiveDataSyncStatus).annotate({ "description": "The sync's progress as of its most recently recorded page." }) }).annotate({ "description": "The status of one active data sync, as of its most recent page. Returned\nby `/api/v1/data/sync/{syncId}` and for each sync listed by\n`/api/v1/data/list_active_syncs`.", "identifier": "ActiveDataSync" })
+
+export type ListActiveSyncsResponse = { readonly "syncs": globalThis.ReadonlyArray<ActiveDataSync>, readonly "pagination": PaginationMetadata }
+
 export const ListActiveSyncsResponse = Schema.Struct({ "syncs": Schema.Array(ActiveDataSync).annotate({ "description": "Page of active data syncs, most recently updated first. A sync is\nactive if it fetched a page from `/api/v1/data/sync` within the past 3\ndays." }), "pagination": PaginationMetadata }).annotate({ "description": "Response of the active-syncs listing API\n(`/api/v1/data/list_active_syncs`).", "identifier": "ListActiveSyncsResponse" })
-// schemas
+
 export type UpdateEnvironmentVariablesRequestJson = UpdateEnvVarsRequest
+
 export const UpdateEnvironmentVariablesRequestJson = UpdateEnvVarsRequest
+
 export type ListEnvironmentVariables200 = ListEnvVarsResponse
+
 export const ListEnvironmentVariables200 = ListEnvVarsResponse
+
 export type ListAuditLogEventsParams = { readonly "from": number, readonly "limit"?: number, readonly "cursor"?: string }
+
 export const ListAuditLogEventsParams = Schema.Struct({ "from": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "limit": Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))), "cursor": Schema.optionalKey(Schema.String) })
+
 export type ListAuditLogEvents200 = ListDeploymentAuditLogEventsResponse
+
 export const ListAuditLogEvents200 = ListDeploymentAuditLogEventsResponse
+
 export type GetDeploymentInfo200 = DeploymentInfoResponse
+
 export const GetDeploymentInfo200 = DeploymentInfoResponse
+
 export type GetCurrentUsage200 = GetCurrentUsageResponse
+
 export const GetCurrentUsage200 = GetCurrentUsageResponse
+
 export type ListUsageLimits200 = ListUsageLimitsResponse
+
 export const ListUsageLimits200 = ListUsageLimitsResponse
+
 export type CreateUsageLimitRequestJson = UsageLimitConfigRequest
+
 export const CreateUsageLimitRequestJson = UsageLimitConfigRequest
+
 export type CreateUsageLimit200 = UsageLimitResponse
+
 export const CreateUsageLimit200 = UsageLimitResponse
+
+export type UpdateUsageLimitPathParams = { readonly "id": string }
+
+export const UpdateUsageLimitPathParams = Schema.Struct({ "id": Schema.String })
+
 export type UpdateUsageLimitRequestJson = UsageLimitConfigRequest
+
 export const UpdateUsageLimitRequestJson = UsageLimitConfigRequest
+
 export type UpdateUsageLimit200 = UsageLimitResponse
+
 export const UpdateUsageLimit200 = UsageLimitResponse
+
+export type DeleteUsageLimitPathParams = { readonly "id": string }
+
+export const DeleteUsageLimitPathParams = Schema.Struct({ "id": Schema.String })
+
 export type UpdateCanonicalUrlRequestJson = UpdateCanonicalUrlRequest
+
 export const UpdateCanonicalUrlRequestJson = UpdateCanonicalUrlRequest
+
 export type GetCanonicalUrls200 = GetCanonicalUrlsResponse
+
 export const GetCanonicalUrls200 = GetCanonicalUrlsResponse
+
+export type RotateIntegrationWebhookSecretPathParams = { readonly "id": string }
+
+export const RotateIntegrationWebhookSecretPathParams = Schema.Struct({ "id": Schema.String })
+
 export type RotateIntegrationWebhookSecret200 = RotateLogStreamSecretResponse
+
 export const RotateIntegrationWebhookSecret200 = RotateLogStreamSecretResponse
+
+export type GetIntegrationPathParams = { readonly "id": string }
+
+export const GetIntegrationPathParams = Schema.Struct({ "id": Schema.String })
+
 export type GetIntegration200 = LogStreamConfig
+
 export const GetIntegration200 = LogStreamConfig
+
+export type DeleteIntegrationPathParams = { readonly "id": string }
+
+export const DeleteIntegrationPathParams = Schema.Struct({ "id": Schema.String })
+
+export type UpdateIntegrationPathParams = { readonly "id": string }
+
+export const UpdateIntegrationPathParams = Schema.Struct({ "id": Schema.String })
+
 export type UpdateIntegrationRequestJson = UpdateLogStreamArgs
+
 export const UpdateIntegrationRequestJson = UpdateLogStreamArgs
-export type ListIntegrations200 = ReadonlyArray<LogStreamConfig>
+
+export type ListIntegrations200 = globalThis.ReadonlyArray<LogStreamConfig>
+
 export const ListIntegrations200 = Schema.Array(LogStreamConfig)
+
 export type CreateIntegrationRequestJson = CreateLogStreamArgs
+
 export const CreateIntegrationRequestJson = CreateLogStreamArgs
+
 export type CreateIntegration200 = CreateLogStreamResponse
+
 export const CreateIntegration200 = CreateLogStreamResponse
-export type ListLogStreams200 = ReadonlyArray<LogStreamConfig>
+
+export type ListLogStreams200 = globalThis.ReadonlyArray<LogStreamConfig>
+
 export const ListLogStreams200 = Schema.Array(LogStreamConfig)
+
+export type GetLogStreamPathParams = { readonly "id": string }
+
+export const GetLogStreamPathParams = Schema.Struct({ "id": Schema.String })
+
 export type GetLogStream200 = LogStreamConfig
+
 export const GetLogStream200 = LogStreamConfig
+
+export type DeleteLogStreamPathParams = { readonly "id": string }
+
+export const DeleteLogStreamPathParams = Schema.Struct({ "id": Schema.String })
+
 export type CreateLogStreamRequestJson = CreateLogStreamArgs
+
 export const CreateLogStreamRequestJson = CreateLogStreamArgs
+
 export type CreateLogStream200 = CreateLogStreamResponse
+
 export const CreateLogStream200 = CreateLogStreamResponse
+
+export type UpdateLogStreamPathParams = { readonly "id": string }
+
+export const UpdateLogStreamPathParams = Schema.Struct({ "id": Schema.String })
+
 export type UpdateLogStreamRequestJson = UpdateLogStreamArgs
+
 export const UpdateLogStreamRequestJson = UpdateLogStreamArgs
+
+export type RotateWebhookSecretPathParams = { readonly "id": string }
+
+export const RotateWebhookSecretPathParams = Schema.Struct({ "id": Schema.String })
+
 export type RotateWebhookSecret200 = RotateLogStreamSecretResponse
+
 export const RotateWebhookSecret200 = RotateLogStreamSecretResponse
+
 export type DataSyncRequestJson = DataSyncArgs
+
 export const DataSyncRequestJson = DataSyncArgs
+
 export type DataSync200 = DataSyncResponse
+
 export const DataSync200 = DataSyncResponse
+
 export type ListActiveSyncsParams = { readonly "limit"?: number, readonly "cursor"?: string }
+
 export const ListActiveSyncsParams = Schema.Struct({ "limit": Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))), "cursor": Schema.optionalKey(Schema.String) })
+
 export type ListActiveSyncs200 = ListActiveSyncsResponse
+
 export const ListActiveSyncs200 = ListActiveSyncsResponse
+
+export type GetActiveSyncPathParams = { readonly "sync_id": SyncId }
+
+export const GetActiveSyncPathParams = Schema.Struct({ "sync_id": SyncId })
+
 export type GetActiveSync200 = ActiveDataSync
+
 export const GetActiveSync200 = ActiveDataSync
 
 export interface OperationConfig {
@@ -267,10 +501,38 @@ export const make = <E, R>(
           )
       : (request) => Effect.flatMap(httpClient.execute(request), withOptionalResponse)
   }
-  const __encodePathParam = encodeURIComponent
+  const __encodePathParam = (
+    name: string,
+    value: unknown,
+    style: "simple" | "label" | "matrix",
+    explode: boolean,
+  ): string => {
+    const encode = (value: unknown): string => {
+      if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+        throw new TypeError("Path parameters must be scalars or arrays of scalars")
+      }
+      return encodeURIComponent(String(value)).replace(/[!'()*]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase())
+    }
+    const values = Array.isArray(value) ? value.map(encode) : [encode(value)]
+    if (values.length === 0) throw new TypeError("Path parameter arrays must be non-empty")
+    switch (style) {
+      case "simple": {
+        const result = values.join(",")
+        if (result === "") throw new TypeError("Path parameters must be non-empty")
+        return result
+      }
+      case "label": return "." + values.join(explode ? "." : ",")
+      case "matrix": {
+        const prefix = ";" + encode(name)
+        return explode
+          ? values.map((value) => prefix + (value === "" ? "" : "=" + value)).join("")
+          : prefix + "=" + values.join(",")
+      }
+    }
+  }
   const __makePathRequest = (
     method: (url: string) => HttpClientRequest.HttpClientRequest,
-    parameters: ReadonlyArray<string>,
+    parameters: ReadonlyArray<unknown>,
     getPath: () => string,
   ) => Effect.suspend(() => {
     const fail = (description: string, cause?: unknown) => Effect.fail(
@@ -282,7 +544,7 @@ export const make = <E, R>(
         }),
       }),
     )
-    if (parameters.some((value) => value === "" || /^(?:\.|%2e){1,2}$/i.test(value))) {
+    if (parameters.some((value) => typeof value === "string" && (value === "" || /^(?:\.|%2e){1,2}$/i.test(value)))) {
       return fail("Path parameters must be non-empty and cannot be dot segments")
     }
     let path: string
@@ -347,7 +609,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "updateUsageLimit": (id, options: Parameters<DeploymentApi["updateUsageLimit"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/update_usage_limit/" + __encodePathParam(id) + "").pipe(
+    "updateUsageLimit": (id, options: Parameters<DeploymentApi["updateUsageLimit"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/update_usage_limit/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -356,7 +618,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteUsageLimit": (id, options: Parameters<DeploymentApi["deleteUsageLimit"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/delete_usage_limit/" + __encodePathParam(id) + "").pipe(
+    "deleteUsageLimit": (id, options: Parameters<DeploymentApi["deleteUsageLimit"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/delete_usage_limit/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": () => Effect.void,
@@ -377,7 +639,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "rotateIntegrationWebhookSecret": (id, options: Parameters<DeploymentApi["rotateIntegrationWebhookSecret"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/integrations/" + __encodePathParam(id) + "/rotate_webhook_secret").pipe(
+    "rotateIntegrationWebhookSecret": (id, options: Parameters<DeploymentApi["rotateIntegrationWebhookSecret"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/integrations/" + __encodePathParam("id", id, "simple", false) + "/rotate_webhook_secret").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(RotateIntegrationWebhookSecret200),
@@ -385,7 +647,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "getIntegration": (id, options: Parameters<DeploymentApi["getIntegration"]>[1]) => __makePathRequest(HttpClientRequest.get, [id], () => "/integrations/" + __encodePathParam(id) + "").pipe(
+    "getIntegration": (id, options: Parameters<DeploymentApi["getIntegration"]>[1]) => __makePathRequest(HttpClientRequest.get, [id], () => "/integrations/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetIntegration200),
@@ -393,7 +655,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteIntegration": (id, options: Parameters<DeploymentApi["deleteIntegration"]>[1]) => __makePathRequest(HttpClientRequest.delete, [id], () => "/integrations/" + __encodePathParam(id) + "").pipe(
+    "deleteIntegration": (id, options: Parameters<DeploymentApi["deleteIntegration"]>[1]) => __makePathRequest(HttpClientRequest.delete, [id], () => "/integrations/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": () => Effect.void,
@@ -401,7 +663,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "updateIntegration": (id, options: Parameters<DeploymentApi["updateIntegration"]>[1]) => __makePathRequest(HttpClientRequest.patch, [id], () => "/integrations/" + __encodePathParam(id) + "").pipe(
+    "updateIntegration": (id, options: Parameters<DeploymentApi["updateIntegration"]>[1]) => __makePathRequest(HttpClientRequest.patch, [id], () => "/integrations/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -429,7 +691,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "getLogStream": (id, options: Parameters<DeploymentApi["getLogStream"]>[1]) => __makePathRequest(HttpClientRequest.get, [id], () => "/get_log_stream/" + __encodePathParam(id) + "").pipe(
+    "getLogStream": (id, options: Parameters<DeploymentApi["getLogStream"]>[1]) => __makePathRequest(HttpClientRequest.get, [id], () => "/get_log_stream/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetLogStream200),
@@ -437,7 +699,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteLogStream": (id, options: Parameters<DeploymentApi["deleteLogStream"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/delete_log_stream/" + __encodePathParam(id) + "").pipe(
+    "deleteLogStream": (id, options: Parameters<DeploymentApi["deleteLogStream"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/delete_log_stream/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": () => Effect.void,
@@ -452,7 +714,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "updateLogStream": (id, options: Parameters<DeploymentApi["updateLogStream"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/update_log_stream/" + __encodePathParam(id) + "").pipe(
+    "updateLogStream": (id, options: Parameters<DeploymentApi["updateLogStream"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/update_log_stream/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -461,7 +723,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "rotateWebhookSecret": (id, options: Parameters<DeploymentApi["rotateWebhookSecret"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/rotate_webhook_secret/" + __encodePathParam(id) + "").pipe(
+    "rotateWebhookSecret": (id, options: Parameters<DeploymentApi["rotateWebhookSecret"]>[1]) => __makePathRequest(HttpClientRequest.post, [id], () => "/rotate_webhook_secret/" + __encodePathParam("id", id, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(RotateWebhookSecret200),
@@ -495,7 +757,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "getActiveSync": (syncId, options: Parameters<DeploymentApi["getActiveSync"]>[1]) => __makePathRequest(HttpClientRequest.get, [syncId], () => "/data/sync/" + __encodePathParam(syncId) + "").pipe(
+    "getActiveSync": (syncId, options: Parameters<DeploymentApi["getActiveSync"]>[1]) => __makePathRequest(HttpClientRequest.get, [syncId], () => "/data/sync/" + __encodePathParam("sync_id", syncId, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetActiveSync200),
@@ -509,6 +771,8 @@ export const make = <E, R>(
 export interface DeploymentApi<E = HttpClientError.HttpClientError, R = never> {
   readonly httpClient: HttpClient.HttpClient.With<E, R>
   /**
+* Update environment variables
+*
 * Update one or many environment variables in a deployment.
 * This will invalidate all subscriptions, since environment variables
 * are accessible in queries but are not part of the cache key of a query
@@ -519,6 +783,8 @@ readonly "updateEnvironmentVariables": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof UpdateEnvironmentVariablesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List environment variables
+*
 * Get the environment variables in a deployment that aren't secrets.
 */
 readonly "listEnvironmentVariables": {
@@ -526,6 +792,8 @@ readonly "listEnvironmentVariables": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListEnvironmentVariables200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List audit log events
+*
 * List a deployment's audit log events on or after a timestamp, from least to
 * most recent. Pass the returned `cursor` (along with the same `from`) to
 * fetch the next page.
@@ -535,6 +803,8 @@ readonly "listAuditLogEvents": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly params: typeof ListAuditLogEventsParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ListAuditLogEvents200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get deployment info
+*
 * Returns identity information about this deployment.
 */
 readonly "getDeploymentInfo": {
@@ -542,6 +812,8 @@ readonly "getDeploymentInfo": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetDeploymentInfo200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get current usage
+*
 * Get the values for each usage metric for the current day and month (UTC)
 *
 * The reported usage is only guaranteed to reflect the full window when
@@ -554,6 +826,8 @@ readonly "getCurrentUsage": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetCurrentUsage200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List usage limits
+*
 * Get all usage limit configs for a deployment.
 */
 readonly "listUsageLimits": {
@@ -561,6 +835,8 @@ readonly "listUsageLimits": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListUsageLimits200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create usage limit
+*
 * Create a new usage limit config for a deployment.
 */
 readonly "createUsageLimit": {
@@ -568,20 +844,26 @@ readonly "createUsageLimit": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreateUsageLimitRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateUsageLimit200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update usage limit
+*
 * Replace an existing usage limit config for a deployment.
 */
 readonly "updateUsageLimit": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly payload: typeof UpdateUsageLimitRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateUsageLimit200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly payload: typeof UpdateUsageLimitRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateUsageLimit200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateUsageLimitPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateUsageLimitRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateUsageLimit200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateUsageLimitPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateUsageLimitRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateUsageLimit200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete usage limit
+*
 * Delete an existing usage limit config for a deployment.
 */
 readonly "deleteUsageLimit": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteUsageLimitPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteUsageLimitPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update canonical URL
+*
 * Set or unset the canonical URL for a deployment's convex.cloud or
 * convex.site domain. This allows you to customize the  CONVEX_SITE_URL and
 * CONVEX_CLOUD_URL environment variables in your deployment.
@@ -591,6 +873,8 @@ readonly "updateCanonicalUrl": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof UpdateCanonicalUrlRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get canonical URLs
+*
 * Get the canonical URLs for a deployment.
 */
 readonly "getCanonicalUrls": {
@@ -598,36 +882,46 @@ readonly "getCanonicalUrls": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetCanonicalUrls200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Rotate webhook integration secret
+*
 * Rotate the secret for the webhook integration.
 */
 readonly "rotateIntegrationWebhookSecret": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<RotateIntegrationWebhookSecret200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<RotateIntegrationWebhookSecret200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof RotateIntegrationWebhookSecretPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<RotateIntegrationWebhookSecret200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof RotateIntegrationWebhookSecretPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<RotateIntegrationWebhookSecret200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get integration
+*
 * Get the config for a specific integration by id.
 */
 readonly "getIntegration": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetIntegration200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetIntegration200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetIntegrationPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetIntegration200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetIntegrationPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetIntegration200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete integration
+*
 * Delete the deployment's integration with the given id.
 */
 readonly "deleteIntegration": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteIntegrationPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteIntegrationPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update integration
+*
 * Update an existing integration for the deployment. Omit a field to keep the
 * existing value, and use `null` to unset a field. For S3 exports, `null`
 * keeps the existing value too.
 */
 readonly "updateIntegration": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly payload: typeof UpdateIntegrationRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly payload: typeof UpdateIntegrationRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateIntegrationPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateIntegrationRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateIntegrationPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateIntegrationRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List integrations
+*
 * List configs for all existing integrations in a deployment.
 */
 readonly "listIntegrations": {
@@ -635,6 +929,8 @@ readonly "listIntegrations": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListIntegrations200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create integration
+*
 * Create a new integration for the deployment. Errors if a integration of the
 * given type already exists.
 */
@@ -643,6 +939,8 @@ readonly "createIntegration": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreateIntegrationRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateIntegration200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List log streams
+*
 * List configs for all existing log streams in a deployment.
 *
 * Deprecated: use `GET /integrations` instead.
@@ -652,24 +950,30 @@ readonly "listLogStreams": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListLogStreams200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get log stream
+*
 * Get the config for a specific log stream by id.
 *
 * Deprecated: use `GET /integrations/{id}` instead.
 */
 readonly "getLogStream": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetLogStream200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetLogStream200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetLogStreamPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetLogStream200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof GetLogStreamPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetLogStream200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete log stream
+*
 * Delete the deployment's log stream with the given id.
 *
 * Deprecated: use `DELETE /integrations/{id}` instead.
 */
 readonly "deleteLogStream": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteLogStreamPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof DeleteLogStreamPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create log stream
+*
 * Create a new log stream for the deployment. Errors if a log stream of the
 * given type already exists.
 *
@@ -680,25 +984,31 @@ readonly "createLogStream": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreateLogStreamRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateLogStream200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update log stream
+*
 * Update an existing log stream for the deployment. Omit a field to keep the
 * existing value, and use `null` to unset a field.
 *
 * Deprecated: use `PATCH /integrations/{id}` instead.
 */
 readonly "updateLogStream": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly payload: typeof UpdateLogStreamRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly payload: typeof UpdateLogStreamRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateLogStreamPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateLogStreamRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof UpdateLogStreamPathParams.Encoded)["id"], options: { readonly payload: typeof UpdateLogStreamRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Rotate webhook log stream secret
+*
 * Rotate the secret for the webhook log stream.
 *
 * Deprecated: use `POST /integrations/{id}/rotate_webhook_secret` instead.
 */
 readonly "rotateWebhookSecret": {
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<RotateWebhookSecret200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(id: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<RotateWebhookSecret200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof RotateWebhookSecretPathParams.Encoded)["id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<RotateWebhookSecret200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(id: (typeof RotateWebhookSecretPathParams.Encoded)["id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<RotateWebhookSecret200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Pause deployment
+*
 * Disables a deployment without deleting any data. The deployment will not
 * operate until it is unpaused. While a deployment is paused, new functions
 * calls will return an error, scheduled jobs will queue and run when the
@@ -711,6 +1021,8 @@ readonly "pauseDeployment": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Unpause deployment
+*
 * Reenables a deployment that was previously paused. The deployment will
 * resume normal operation, including any scheduled jobs that were queued while
 * paused.
@@ -720,6 +1032,8 @@ readonly "unpauseDeployment": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Data sync
+*
 * Paginated streamable export of some or all of a deployment's data.
 *
 * Call this endpoint repeatedly, passing the opaque `pagination.nextCursor`
@@ -743,6 +1057,8 @@ readonly "dataSync": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof DataSyncRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<DataSync200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List active data syncs
+*
 * Returns the progress of active data sync (/v1/data/sync).
 *
 * A data sync is considered active for 3 days after the most recent API call.
@@ -753,6 +1069,8 @@ readonly "listActiveSyncs": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListActiveSyncsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListActiveSyncs200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get an active data sync
+*
 * Returns the progress of a single data sync (/v1/data/sync), identified by
 * the `syncId` that endpoint returns. The status is the same one
 * `/data/list_active_syncs` reports for each sync it lists.
@@ -764,8 +1082,8 @@ readonly "listActiveSyncs": {
 * The caller must have the `deployment:data:view` permission.
 */
 readonly "getActiveSync": {
-    <Config extends OperationConfig | undefined = undefined>(syncId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetActiveSync200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(syncId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetActiveSync200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(syncId: (typeof GetActiveSyncPathParams.Encoded)["sync_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetActiveSync200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(syncId: (typeof GetActiveSyncPathParams.Encoded)["sync_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetActiveSync200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
 }
 

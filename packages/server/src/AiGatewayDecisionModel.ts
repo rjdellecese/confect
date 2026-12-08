@@ -3,7 +3,7 @@ import * as OpenRouterDecisionModel from "@effect/ai-openrouter/OpenRouterDecisi
 import type * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import type * as DecisionModel from "effect/ai/DecisionModel";
-import type * as AiModel from "effect/ai/Model";
+import type * as Model from "effect/ai/Model";
 
 /**
  * Settings that select the gateway model for a decision service.
@@ -41,7 +41,7 @@ export interface Options {
  */
 export const model = (
   modelId: string,
-): AiModel.Model<
+): Model.Model<
   "openrouter",
   DecisionModel.DecisionModel,
   OpenRouterClient.OpenRouterClient

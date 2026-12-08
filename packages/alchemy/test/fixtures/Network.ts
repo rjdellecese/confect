@@ -166,17 +166,19 @@ export const make = (): Network => {
   const handlers = new Map<Operation, Handler>();
   const intercept = HttpClient.transform(
     (forward: ConvexResponse, request: HttpClientRequest.HttpClientRequest) =>
-      Option.match(identifyOperation(request), {
-        onNone: () =>
-          Effect.die(
-            `Unexpected request ${request.method} ${new URL(request.url).pathname}`,
-          ),
-        onSome: (operation) => {
-          calls.push(operation);
-          const handler = handlers.get(operation);
-          return handler === undefined ? forward : handler(forward, request);
-        },
-      }),
+      identifyOperation(request).pipe(
+        Option.match({
+          onNone: () =>
+            Effect.die(
+              `Unexpected request ${request.method} ${new URL(request.url).pathname}`,
+            ),
+          onSome: (operation) => {
+            calls.push(operation);
+            const handler = handlers.get(operation);
+            return handler === undefined ? forward : handler(forward, request);
+          },
+        }),
+      ),
   );
   return {
     intercept,

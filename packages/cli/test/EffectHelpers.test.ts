@@ -1,4 +1,4 @@
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import * as Array from "effect/Array";
 import { CodeBlockWriter } from "@confect/cli/CodeBlockWriter";
 import * as FunctionModule from "@confect/cli/FunctionModule";
@@ -101,7 +101,7 @@ it.effect(
       expectTypeOf(indented).toEqualTypeOf<
         Effect.Effect<void, "failure", Line>
       >();
-      expect(Rec.has(second, "indent")).toBe(false);
+      expect(Record.has(second, "indent")).toBe(false);
       expect(MutableRef.get(runs)).toBe(0);
       const contents = yield* second.toString();
       expect(contents).toBe("");

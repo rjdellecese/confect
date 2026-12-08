@@ -187,8 +187,8 @@ const make = (
       const functionReference = Ref.getFunctionReference(ref);
       const onError = Ref.decodeErrorOrElse(ref, mapUnknownError);
 
-      return Stream.unwrap(
-        Effect.match(Ref.encodeArgs(ref, args), {
+      return Ref.encodeArgs(ref, args).pipe(
+        Effect.match({
           onFailure: (error) =>
             pipe(error, Result.fail, Stream.succeed<QueryResult>),
           onSuccess: (encodedArgs) =>
@@ -211,7 +211,7 @@ const make = (
                 }),
             ),
         }),
-      ).pipe(
+        Stream.unwrap,
         Stream.mapEffect((result): Effect.Effect<QueryResult> =>
           Result.match(result, {
             onFailure: (error) => Effect.succeed(Result.fail(error)),
