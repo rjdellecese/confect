@@ -3,7 +3,7 @@
     "@changesets/cli": "3.1.0",
     "@changesets/config": "4.1.0",
     "@cloudflare/oxlint-config": "0.2.0",
-    "@effect/openapi-generator": "4.1.0",
+    "@effect/openapi-generator": "4.2.0",
     "@effect/platform-bun": "4.2.0",
     "@effect/platform-node": "4.2.0",
     "@effect/tsgo": "0.76.0",

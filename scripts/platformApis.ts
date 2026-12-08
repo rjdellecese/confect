@@ -716,14 +716,14 @@ export const brand = (
       (result, name) =>
         Result.flatMap(result, (module) => {
           const definition = new RegExp(
-            `^export type ${name} = (?:number|string)\\nexport const ${name} = (.+)$`,
+            `^export type ${name} = (?:number|string)(\\n+)export const ${name} = (.+)$`,
             "m",
           );
           return definition.test(module)
             ? Result.succeed(
                 String.replace(
                   definition,
-                  `export type ${name} = typeof ${name}.Type\nexport const ${name} = $1.pipe(Schema.brand("@confect/platform/${name}"))`,
+                  `export type ${name} = typeof ${name}.Type$1export const ${name} = $2.pipe(Schema.brand("@confect/platform/${name}"))`,
                 )(module),
               )
             : Result.fail(`${name} is not a generated number or string schema`);

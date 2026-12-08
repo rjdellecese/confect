@@ -1751,14 +1751,14 @@ export const make = (
       );
       const listProjects: Service["listProjects"] = (teamId, query) =>
         request("listProjects", (api) =>
-          api.listProjects(String(teamId), { params: query }),
+          api.listProjects(teamId, { params: query }),
         );
       const listTeamDeployments: Service["listTeamDeployments"] = (
         teamId,
         query,
       ) =>
         request("listTeamDeployments", (api) =>
-          api.listDeploymentsForTeam(String(teamId), { params: query }),
+          api.listDeploymentsForTeam(teamId, { params: query }),
         );
       const listPersonalAccessTokens: Service["listPersonalAccessTokens"] = (
         query,
@@ -1771,42 +1771,42 @@ export const make = (
         query,
       ) =>
         request("listTeamAccessTokens", (api) =>
-          api.listTeamAccessTokens(String(teamId), { params: query }),
+          api.listTeamAccessTokens(teamId, { params: query }),
         );
       const listAuditLogEvents: Service["listAuditLogEvents"] = (
         teamId,
         query,
       ) =>
         request("listAuditLogEvents", (api) =>
-          api.listAuditLogEvents(String(teamId), { params: query }),
+          api.listAuditLogEvents(teamId, { params: query }),
         );
       const listProjectTags: Service["listProjectTags"] = (teamId, query) =>
         request("listProjectTags", (api) =>
-          api.listProjectTags(String(teamId), { params: query }),
+          api.listProjectTags(teamId, { params: query }),
         );
       const listDeletedProjects: Service["listDeletedProjects"] = (
         teamId,
         query,
       ) =>
         request("listDeletedProjects", (api) =>
-          api.listDeletedProjects(String(teamId), { params: query }),
+          api.listDeletedProjects(teamId, { params: query }),
         );
       const listCustomRoles: Service["listCustomRoles"] = (teamId, query) =>
         request("listCustomRoles", (api) =>
-          api.listCustomRoles(String(teamId), { params: query }),
+          api.listCustomRoles(teamId, { params: query }),
         );
       return {
         createProject: (teamId, body) =>
           request("createProject", (api) =>
-            api.createProject(String(teamId), { payload: body }),
+            api.createProject(teamId, { payload: body }),
           ),
         getProject: (projectId) =>
           request("getProject", (api) =>
-            api.getProjectById(String(projectId), undefined),
+            api.getProjectById(projectId, undefined),
           ),
         updateProject: (projectId, body) =>
           request("updateProject", (api) =>
-            api.updateProject(String(projectId), { payload: body }),
+            api.updateProject(projectId, { payload: body }),
           ),
         listProjects,
         streamProjects: (teamId, query = {}) =>
@@ -1820,11 +1820,11 @@ export const make = (
           ),
         listDeployments: (projectId, query) =>
           request("listDeployments", (api) =>
-            api.listDeployments(String(projectId), { params: query }),
+            api.listDeployments(projectId, { params: query }),
           ),
         getProjectDeployment: (projectId, query) =>
           request("getProjectDeployment", (api) =>
-            api.getDeploymentInProjectByProjectId(String(projectId), {
+            api.getDeploymentInProjectByProjectId(projectId, {
               params: query,
             }),
           ),
@@ -1838,7 +1838,7 @@ export const make = (
           ),
         deleteProject: (projectId) =>
           request("deleteProject", (api) =>
-            api.deleteProject(String(projectId), undefined),
+            api.deleteProject(projectId, undefined),
           ),
         listDeletedProjects,
         streamDeletedProjects: (teamId, query = {}) =>
@@ -1847,7 +1847,7 @@ export const make = (
           ),
         recoverProject: (teamId, projectId) =>
           request("recoverProject", (api) =>
-            api.recoverProject(String(teamId), String(projectId), undefined),
+            api.recoverProject(teamId, projectId, undefined),
           ),
         getProjectBySlug: (teamIdOrSlug, projectSlug) =>
           request("getProjectBySlug", (api) =>
@@ -1855,7 +1855,7 @@ export const make = (
           ),
         createDeployment: (projectId, body) =>
           request("createDeployment", (api) =>
-            api.createDeployment(String(projectId), { payload: body }),
+            api.createDeployment(projectId, { payload: body }),
           ),
         deleteDeployment: (name) =>
           request("deleteDeployment", (api) =>
@@ -1888,7 +1888,7 @@ export const make = (
           ),
         listLocalTeamDeployments: (teamId) =>
           request("listLocalTeamDeployments", (api) =>
-            api.listLocalDeploymentsForTeam(String(teamId), undefined),
+            api.listLocalDeploymentsForTeam(teamId, undefined),
           ),
         mintAiGatewayJwt: (name, body) =>
           request("mintAiGatewayJwt", (api) =>
@@ -1914,7 +1914,7 @@ export const make = (
           ),
         createPreviewDeployKey: (projectId, body) =>
           request("createPreviewDeployKey", (api) =>
-            api.createPreviewDeployKey(String(projectId), { payload: body }),
+            api.createPreviewDeployKey(projectId, { payload: body }),
           ).pipe(
             Effect.map(({ previewDeployKey }) => ({
               previewDeployKey: Redacted.make(previewDeployKey),
@@ -1922,11 +1922,11 @@ export const make = (
           ),
         listPreviewDeployKeys: (projectId, query) =>
           request("listPreviewDeployKeys", (api) =>
-            api.listPreviewDeployKeys(String(projectId), { params: query }),
+            api.listPreviewDeployKeys(projectId, { params: query }),
           ),
         deletePreviewDeployKey: (projectId, body) =>
           request("deletePreviewDeployKey", (api) =>
-            api.deletePreviewDeployKey(String(projectId), {
+            api.deletePreviewDeployKey(projectId, {
               payload: { id: reveal(body.id) },
             }),
           ),
@@ -1956,7 +1956,7 @@ export const make = (
           ),
         deleteTeamAccessToken: (teamId, body) =>
           request("deleteTeamAccessToken", (api) =>
-            api.deleteTeamAccessToken(String(teamId), {
+            api.deleteTeamAccessToken(teamId, {
               payload: { id: reveal(body.id) },
             }),
           ),
@@ -1985,7 +1985,7 @@ export const make = (
           ).pipe(Effect.mapError(nameCreateTeamRefusal)),
         createTeamAccessToken: (teamId, body) =>
           request("createTeamAccessToken", (api) =>
-            api.createTeamAccessToken(String(teamId), { payload: body ?? {} }),
+            api.createTeamAccessToken(teamId, { payload: body ?? {} }),
           ).pipe(
             Effect.mapBoth({
               onFailure: nameCreateTeamAccessTokenRefusal,
@@ -2014,7 +2014,7 @@ export const make = (
           ),
         listDefaultEnvironmentVariables: (projectId, query) =>
           request("listDefaultEnvironmentVariables", (api) =>
-            api.listDefaultEnvironmentVariables(String(projectId), {
+            api.listDefaultEnvironmentVariables(projectId, {
               params: query,
             }),
           ).pipe(
@@ -2029,7 +2029,7 @@ export const make = (
           ),
         updateDefaultEnvironmentVariables: (projectId, changes, settings) =>
           request("updateDefaultEnvironmentVariables", (api) =>
-            api.updateDefaultEnvironmentVariables(String(projectId), {
+            api.updateDefaultEnvironmentVariables(projectId, {
               payload: {
                 changes: Array.flatMap(
                   Record.toEntries(changes),
@@ -2056,7 +2056,7 @@ export const make = (
           ),
         createCustomRole: (teamId, body) =>
           request("createCustomRole", (api) =>
-            api.createCustomRole(String(teamId), { payload: body }),
+            api.createCustomRole(teamId, { payload: body }),
           ),
         listCustomRoles,
         streamCustomRoles: (teamId, query = {}) =>
@@ -2065,15 +2065,15 @@ export const make = (
           ),
         updateCustomRole: (teamId, body) =>
           request("updateCustomRole", (api) =>
-            api.updateCustomRole(String(teamId), { payload: body }),
+            api.updateCustomRole(teamId, { payload: body }),
           ),
         deleteCustomRole: (teamId, body) =>
           request("deleteCustomRole", (api) =>
-            api.deleteCustomRole(String(teamId), { payload: body }),
+            api.deleteCustomRole(teamId, { payload: body }),
           ),
         updateTeamMemberRole: (teamId, body) =>
           request("updateTeamMemberRole", (api) =>
-            api.updateTeamMemberRole(String(teamId), { payload: body }),
+            api.updateTeamMemberRole(teamId, { payload: body }),
           ),
       };
     }),

@@ -329,7 +329,7 @@ const generated = Array.join(
     'export type Team = { readonly "id": TeamId }',
     'export const Team = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<TeamId> => TeamId).annotate({ "description": "The team." }) })',
   ],
-  "\n",
+  "\n\n",
 );
 
 it("brands a generated ID and the references that wrap it", () => {
@@ -342,7 +342,7 @@ it("brands a generated ID and the references that wrap it", () => {
           'export type Team = { readonly "id": TeamId }',
           'export const Team = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<TeamId, typeof TeamId.Encoded> => TeamId).annotate({ "description": "The team." }) })',
         ],
-        "\n",
+        "\n\n",
       ),
     ),
   );
