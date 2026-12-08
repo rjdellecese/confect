@@ -11,7 +11,6 @@
   },
   "dependencies": {
     "@effect/platform-node": "~4.2.0",
-    "bundle-require": "^5.0.0",
     "code-block-writer": "^13.0.2",
     "esbuild": "0.27.0 - 0.27.3 || ^0.27.5 || ^0.28.0",
     "exsolve": "^1.1.3",
