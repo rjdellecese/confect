@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { codegenHandler } from "@confect/cli/confect/codegen";
 import * as Array from "effect/Array";
 import { pipe } from "effect/Function";
@@ -14,10 +15,11 @@ const success = "Generated files are up-to-date";
 
 const validationGate = (root: string) => `
 import { existsSync, watch, unlinkSync } from "node:fs";
-const block = "${root}/block";
+const root = new URL("${pathToFileURL(root).href}/");
+const block = new URL("block", root);
 if (existsSync(block)) {
   await new Promise<void>((resolve) => {
-    const watcher = watch("${root}", (_event, file) => {
+    const watcher = watch(root, (_event, file) => {
       if (file === "release") { watcher.close(); resolve(); }
     });
     console.log("VALIDATION_BLOCKED");
