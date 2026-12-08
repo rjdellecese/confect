@@ -1,6 +1,6 @@
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Schema from "effect/Schema";
 import * as Result from "effect/Result";
 import type {
@@ -442,7 +442,7 @@ const replacement = (
   }
   const callbackText = source.getText(callback);
   const offset = opening.range[1] - callback.range[0];
-  const arrow = `${Str.slice(0, offset)(callbackText)}${row.name}${Str.slice(offset)(callbackText)}`;
+  const arrow = `${String.slice(0, offset)(callbackText)}${row.name}${String.slice(offset)(callbackText)}`;
   const encodedName = Schema.encodeResult(Schema.fromJsonString(Schema.String))(
     name,
   );

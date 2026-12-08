@@ -613,7 +613,7 @@ it("defers newly discovered dependencies until a successful graph can identify t
   });
   const edited = WatchBuild.observe(
     discovered,
-    failedBuild(HashMap.set(discoveredInputs, "library.ts", "edited")),
+    discoveredInputs.pipe(HashMap.set("library.ts", "edited"), failedBuild),
   );
   expect(WatchBuild.diff(discovered, edited, "_generated/")).toEqual(
     WatchBuild.Change.Affected({ paths: HashSet.make("library.ts") }),

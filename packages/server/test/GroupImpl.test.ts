@@ -20,11 +20,12 @@ class Clock extends Context.Service<Clock, { readonly now: number }>()(
   "@confect/server/test/GroupImpl.test/Clock",
 ) {}
 
-const GreeterLive = Layer.effect(
-  Greeter,
-  Effect.map(Effect.service(Punctuation), ({ mark }) => ({
+const GreeterLive = Punctuation.pipe(
+  Effect.service,
+  Effect.map(({ mark }) => ({
     greet: (name: string) => `Hello, ${name}${mark}`,
   })),
+  Layer.effect(Greeter),
 );
 const PunctuationLive = Layer.succeed(Punctuation, { mark: "!" });
 
@@ -38,7 +39,10 @@ const spec = GroupSpec.make().addFunction(greet);
 const group = GroupImpl.make(spec).pipe(
   Layer.provide(
     FunctionImpl.make(spec, "greet", ({ name }) =>
-      Effect.map(Effect.service(Greeter), (greeter) => greeter.greet(name)),
+      Greeter.pipe(
+        Effect.service,
+        Effect.map((greeter) => greeter.greet(name)),
+      ),
     ),
   ),
 );

@@ -121,11 +121,10 @@ export const combine = (
               HashMap.set(
                 graph,
                 file,
-                HashSet.union(
-                  Option.getOrElse(HashMap.get(graph, file), () =>
-                    HashSet.empty<string>(),
-                  ),
-                  importers,
+                graph.pipe(
+                  HashMap.get(file),
+                  Option.getOrElse(() => HashSet.empty<string>()),
+                  HashSet.union(importers),
                 ),
               ),
           ),
@@ -420,14 +419,16 @@ export const diff = (
     currentFingerprints.pipe(HashMap.keys, HashSet.fromIterable),
   );
   const changedDuringBuild = unstable(current);
-  const changed = Array.filter(
-    Array.fromIterable(files),
-    (file) =>
-      HashSet.has(changedDuringBuild, file) ||
-      !Equal.equals(
-        HashMap.get(previousFingerprints, file),
-        HashMap.get(currentFingerprints, file),
-      ),
+  const changed = files.pipe(
+    Array.fromIterable,
+    Array.filter(
+      (file) =>
+        HashSet.has(changedDuringBuild, file) ||
+        !previousFingerprints.pipe(
+          HashMap.get(file),
+          Equal.equals(HashMap.get(currentFingerprints, file)),
+        ),
+    ),
   );
   const sources = Array.filter(
     changed,
@@ -462,14 +463,16 @@ export const diff = (
     onNone: () => HashMap.empty<string, HashSet.HashSet<string>>(),
     onSome: (snapshot) => snapshot.graph,
   });
-  const affectedSources = Array.fromIterable(
+  const affectedSources = HashSet.fromIterable(sources).pipe(
     HashSet.union(
-      HashSet.fromIterable(sources),
-      HashSet.filter(
-        HashSet.union(discovered(previous), discovered(current)),
-        (file) => !String.startsWith(generatedDirectoryPrefix)(file),
+      discovered(previous).pipe(
+        HashSet.union(discovered(current)),
+        HashSet.filter(
+          (file) => !String.startsWith(generatedDirectoryPrefix)(file),
+        ),
       ),
     ),
+    Array.fromIterable,
   );
   const paths = HashSet.union(
     WatchGraph.affected(graph, affectedSources),

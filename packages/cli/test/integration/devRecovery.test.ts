@@ -4,7 +4,7 @@ import {
   renderCodegenError,
 } from "@confect/cli/CodegenError";
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import { assert, expect, layer } from "@effect/vitest";
 import * as Console from "effect/Console";
 import * as Deferred from "effect/Deferred";
@@ -141,7 +141,9 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             `${Project.rootDependencies}\n// repaired\n`,
           );
           yield* watching.waitFor(success);
-          expect(pipe(watching.output(), Str.split(success))).toHaveLength(2);
+          expect(pipe(watching.output(), String.split(success))).toHaveLength(
+            2,
+          );
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -157,7 +159,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* once.closed;
           expect(exitCode).toBe(1);
           expect(once.output()).not.toContain(success);
-          expect(Str.split(once.output(), 'Unexpected ";"')).toHaveLength(2);
+          expect(String.split(once.output(), 'Unexpected ";"')).toHaveLength(2);
           expect(once.output()).not.toContain("BundleFailedError");
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
@@ -182,7 +184,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           yield* watching.waitFor("does not implement every function");
           const current4 = watching.output();
-          expect(pipe(current4, Str.slice(before.length))).not.toContain(
+          expect(pipe(current4, String.slice(before.length))).not.toContain(
             success,
           );
           yield* project.write("confect/notes.impl.ts", Project.impl);
@@ -207,14 +209,14 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             directory !== ""
               ? pipe(
                   Project.spec,
-                  Str.replaceAll('"./_generated/', '"../_generated/'),
+                  String.replaceAll('"./_generated/', '"../_generated/'),
                 )
               : Project.spec;
           const impl =
             directory !== ""
               ? pipe(
                   Project.impl,
-                  Str.replaceAll('"./_generated/', '"../_generated/'),
+                  String.replaceAll('"./_generated/', '"../_generated/'),
                 )
               : Project.impl;
           if (directory !== "") {
@@ -264,7 +266,10 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           watching.clear();
           yield* project.write(
             "confect/notes.spec.ts",
-            pipe(Project.spec, Str.replace('name: "list"', 'name: "listAll"')),
+            pipe(
+              Project.spec,
+              String.replace('name: "list"', 'name: "listAll"'),
+            ),
           );
           yield* watching.waitFor(
             renderCodegenError(
@@ -280,7 +285,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           expect(stale).not.toContain(success);
           yield* project.write(
             "confect/notes.impl.ts",
-            pipe(Project.impl, Str.replaceAll('"list"', '"listAll"')),
+            pipe(Project.impl, String.replaceAll('"list"', '"listAll"')),
           );
           yield* watching.waitFor(success);
         }).pipe(Effect.scoped),

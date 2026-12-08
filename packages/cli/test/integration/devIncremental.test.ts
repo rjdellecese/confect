@@ -2,7 +2,7 @@ import { codegenHandler } from "@confect/cli/confect/codegen";
 import * as Array from "effect/Array";
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -108,7 +108,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            `${pipe(Project.impl, Str.replace('"list"', "Object.keys(notesSpec.functions)[0]"))}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
+            `${pipe(Project.impl, String.replace('"list"', "Object.keys(notesSpec.functions)[0]"))}\nimport { mark } from "../probe";\nmark("IMPL:notes");\n`,
           );
           yield* project.write(
             "confect/other.spec.ts",
@@ -123,13 +123,13 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           watching.clear();
           yield* project.write(
             "confect/notes.spec.ts",
-            `${pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"'))}\nimport { mark } from "../probe";\nmark("SPEC:notes");\n`,
+            `${pipe(Project.spec, String.replace('name: "list"', 'name: "latest"'))}\nimport { mark } from "../probe";\nmark("SPEC:notes");\n`,
           );
           yield* watching.waitFor("IMPL:notes");
           yield* watching.waitFor(success);
           const updated = watching.output();
           expect(
-            Option.getOrNull(pipe(updated, Str.match(/SPEC:notes/g))),
+            Option.getOrNull(pipe(updated, String.match(/SPEC:notes/g))),
           ).toHaveLength(1);
           expect(updated).not.toContain("SPEC:other");
           expect(updated).not.toContain("IMPL:other");
@@ -139,7 +139,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             "confect/tables/notes.ts",
             pipe(
               Project.table,
-              Str.replace(
+              String.replace(
                 "text: Schema.String",
                 "text: Schema.String, archived: Schema.Boolean",
               ),
@@ -180,11 +180,14 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("VALIDATION_BLOCKED");
           yield* project.write(
             "confect/notes.spec.ts",
-            pipe(Project.spec, Str.replace('name: "list"', 'name: "latest"')),
+            pipe(
+              Project.spec,
+              String.replace('name: "list"', 'name: "latest"'),
+            ),
           );
           yield* project.write(
             "confect/notes.impl.ts",
-            pipe(Project.impl, Str.replace('"list"', '"latest"')) +
+            pipe(Project.impl, String.replace('"list"', '"latest"')) +
               validationGate,
           );
           yield* project.write("release", "");
@@ -229,7 +232,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("VALIDATION_BLOCKED");
           yield* project.write(
             "confect/other.impl.ts",
-            pipe(otherImpl, Str.replace("SECOND:1", "SECOND:2")),
+            pipe(otherImpl, String.replace("SECOND:1", "SECOND:2")),
           );
           yield* project.write("release", "");
           yield* watching.waitFor("SECOND:2");
@@ -276,7 +279,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("Dependencies may have changed");
           yield* watching.waitFor(success);
           const current3 = watching.output();
-          const reload = pipe(current3, Str.slice(initial.length));
+          const reload = pipe(current3, String.slice(initial.length));
           expect(reload).toContain("EVALUATED:notes:2");
           expect(reload).toContain("EVALUATED:other:2");
           expect(reload).not.toContain("EVALUATED:unrelated");
@@ -326,7 +329,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* project.write("confect/tables/notes.ts", Project.table);
           yield* watching.waitFor(success);
           const initial = watching.output();
-          expect(Str.split(initial, unrelatedMarker)).toHaveLength(
+          expect(String.split(initial, unrelatedMarker)).toHaveLength(
             unrelatedGroups + 1,
           );
           yield* project.write(
@@ -336,9 +339,9 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* watching.waitFor("Dependencies may have changed");
           yield* watching.waitFor(success);
           const current4 = watching.output();
-          const reload = pipe(current4, Str.slice(initial.length));
+          const reload = pipe(current4, String.slice(initial.length));
           expect(reload).toContain(changedMarker);
-          expect(Str.split(reload, unrelatedMarker)).toHaveLength(1);
+          expect(String.split(reload, unrelatedMarker)).toHaveLength(1);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );

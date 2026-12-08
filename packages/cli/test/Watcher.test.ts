@@ -1,6 +1,7 @@
+import * as Number from "effect/Number";
 import * as RuntimeMarker from "./RuntimeMarker";
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Schema from "effect/Schema";
 import * as Array from "effect/Array";
 import { assert, expect, it, layer } from "@effect/vitest";
@@ -143,17 +144,19 @@ const controlledWatcher = Effect.fnUntraced(function* (
               }).pipe(Effect.asVoid),
             ),
           rebuild: () => {
-            runSync(Ref.update(rebuilds, (count) => count + 1));
+            rebuilds.pipe(Ref.update(Number.increment), runSync);
             return options.rebuild !== undefined
               ? options.rebuild(actual)
               : actual.rebuild();
           },
           dispose: () =>
-            runPromise(Deferred.succeed(disposing, undefined))
+            Deferred.succeed(disposing, undefined)
+              .pipe(runPromise)
               .then(() => actual.dispose())
               .then(() =>
-                runPromise(
-                  Deferred.succeed(disposed, undefined).pipe(Effect.asVoid),
+                Deferred.succeed(disposed, undefined).pipe(
+                  Effect.asVoid,
+                  runPromise,
                 ),
               ),
         };
@@ -330,11 +333,12 @@ layer(NodeServices.layer)("entry configuration", (test) => {
             name: "capture-configured-output",
             setup(build) {
               build.onEnd((result) =>
-                runSync(
-                  Ref.update(outputs, (current) => [
+                outputs.pipe(
+                  Ref.update((current) => [
                     ...current,
                     ...Array.map(result.outputFiles ?? [], (file) => file.text),
                   ]),
+                  runSync,
                 ),
               );
             },
@@ -400,10 +404,10 @@ layer(NodeServices.layer)("package self-reference resolution", (test) => {
               name: "force-self-reference-arrival-order",
               setup(build) {
                 build.onStart(() =>
-                  runSync(
-                    Effect.flatMap(makeGates, (next) =>
-                      Ref.set(gates, next),
-                    ).pipe(Effect.asVoid),
+                  makeGates.pipe(
+                    Effect.flatMap((next) => Ref.set(gates, next)),
+                    Effect.asVoid,
+                    runSync,
                   ),
                 );
                 build.onResolve({ filter: /leaf(?:\.ts)?$/ }, (args) =>
@@ -436,11 +440,13 @@ layer(NodeServices.layer)("package self-reference resolution", (test) => {
                   ),
                 );
                 build.onEnd((result) =>
-                  runSync(
-                    Ref.update(outputs, (recorded) => [
+                  outputs.pipe(
+                    Ref.update((recorded) => [
                       ...recorded,
                       result.outputFiles?.[0]?.text ?? "",
-                    ]).pipe(Effect.asVoid),
+                    ]),
+                    Effect.asVoid,
+                    runSync,
                   ),
                 );
               },
@@ -604,8 +610,9 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 {
                   name: "gate-removal-observations",
                   setup(build) {
-                    const context = runSync(
-                      Ref.updateAndGet(contextsCreated, (count) => count + 1),
+                    const context = contextsCreated.pipe(
+                      Ref.updateAndGet(Number.increment),
+                      runSync,
                     );
                     const builds = Ref.makeUnsafe(0);
                     build.onEnd((result) =>
@@ -613,7 +620,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                         Effect.gen(function* () {
                           const buildCount = yield* Ref.updateAndGet(
                             builds,
-                            (count) => count + 1,
+                            Number.increment,
                           );
                           if (context === 1 && buildCount === 2) {
                             expect(result.errors.length).toBeGreaterThan(0);
@@ -970,7 +977,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                       Effect.gen(function* () {
                         const buildCount = yield* Ref.updateAndGet(
                           builds,
-                          (count) => count + 1,
+                          Number.increment,
                         );
                         if (buildCount === 2) {
                           yield* Deferred.succeed(staleBlocked, undefined);
@@ -990,7 +997,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
                 Effect.gen(function* () {
                   const requestCount = yield* Ref.updateAndGet(
                     requests,
-                    (count) => count + 1,
+                    Number.increment,
                   );
                   if (requestCount === 3) {
                     yield* Deferred.succeed(joinedFresh, undefined);
@@ -1084,7 +1091,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           expect(PlatformError.isPlatformError(refreshed.failure.cause)).toBe(
             true,
           );
-          const message = String(refreshed.failure.cause);
+          const message = globalThis.String(refreshed.failure.cause);
           expect(message).toContain(
             path.join(project.root, "confect/notes.spec.ts"),
           );
@@ -1135,8 +1142,9 @@ layer(NodeServices.layer, { excludeTestServices: true })(
               },
             ],
             rebuild: (actual) => {
-              const requestCount = runSync(
-                Ref.updateAndGet(requests, (count) => count + 1),
+              const requestCount = requests.pipe(
+                Ref.updateAndGet(Number.increment),
+                runSync,
               );
               const built = actual.rebuild();
               if (requestCount === 2) {
@@ -1185,9 +1193,10 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           );
           const { watcher, first, project } = yield* controlledWatcher({
             rebuild: (actual) =>
-              Option.getOrElse(
-                runSync(Ref.getAndSet(earlier, Option.none())),
-                () => actual.rebuild(),
+              earlier.pipe(
+                Ref.getAndSet(Option.none()),
+                runSync,
+                Option.getOrElse(() => actual.rebuild()),
               ),
           });
           if (previous === "failure") {
@@ -1619,7 +1628,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           yield* Deferred.await(blocked);
           yield* project.write(file, "export const value = 2;");
           yield* Queue.offer(
-            pipe(file, Str.startsWith("confect/")) ? events : configEvents,
+            pipe(file, String.startsWith("confect/")) ? events : configEvents,
             {
               _tag: "Create",
               path: `${project.root}/${file}`,
@@ -1635,7 +1644,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const replacement = yield* Queue.take(contexts);
           expect(prematurelyDisposed).toBe(false);
           expect(queued.work._tag).toBe(
-            pipe(file, Str.startsWith("confect/")) ? "Impls" : "Full",
+            pipe(file, String.startsWith("confect/")) ? "Impls" : "Full",
           );
           const done8 = yield* Deferred.isDone(first.disposed);
           expect(done8).toBe(true);
@@ -1740,23 +1749,22 @@ layer(NodeServices.layer, { excludeTestServices: true })(
               ...fs,
               watch: (directory) =>
                 directory === confect
-                  ? Stream.unwrap(
-                      Ref.updateAndGet(
-                        subscriptions,
-                        (count) => count + 1,
-                      ).pipe(
-                        Effect.map((count) =>
-                          count === 1
-                            ? fail.pipe(
-                                Deferred.await,
-                                Stream.fromEffect,
-                                Stream.flatMap(() => Stream.fail(error)),
-                              )
-                            : Stream.fromEffect(
-                                Deferred.succeed(restored, undefined),
-                              ).pipe(Stream.drain, Stream.concat(Stream.never)),
-                        ),
+                  ? subscriptions.pipe(
+                      Ref.updateAndGet(Number.increment),
+                      Effect.map((count) =>
+                        count === 1
+                          ? fail.pipe(
+                              Deferred.await,
+                              Stream.fromEffect,
+                              Stream.flatMap(() => Stream.fail(error)),
+                            )
+                          : Deferred.succeed(restored, undefined).pipe(
+                              Stream.fromEffect,
+                              Stream.drain,
+                              Stream.concat(Stream.never),
+                            ),
                       ),
+                      Stream.unwrap,
                     )
                   : Stream.never,
             }),
@@ -1823,19 +1831,18 @@ layer(NodeServices.layer, { excludeTestServices: true })(
               ...fs,
               watch: (directory, options) =>
                 directory === confect
-                  ? Stream.unwrap(
-                      Ref.updateAndGet(
-                        subscriptions,
-                        (count) => count + 1,
-                      ).pipe(
-                        Effect.map((count) =>
-                          count === 1
-                            ? Stream.fail(error)
-                            : Stream.fromEffect(
-                                Deferred.succeed(restored, undefined),
-                              ).pipe(Stream.drain, Stream.concat(Stream.never)),
-                        ),
+                  ? subscriptions.pipe(
+                      Ref.updateAndGet(Number.increment),
+                      Effect.map((count) =>
+                        count === 1
+                          ? Stream.fail(error)
+                          : Deferred.succeed(restored, undefined).pipe(
+                              Stream.fromEffect,
+                              Stream.drain,
+                              Stream.concat(Stream.never),
+                            ),
                       ),
+                      Stream.unwrap,
                     )
                   : fs.watch(directory, options),
             }),

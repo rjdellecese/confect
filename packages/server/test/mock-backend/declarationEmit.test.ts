@@ -112,9 +112,9 @@ const emitDeclarations = Effect.gen(function* () {
   ).pipe(Effect.map(Record.fromEntries));
 });
 
-const TestLayer = Layer.provide(
-  Layer.effect(DeclarationEmit, emitDeclarations),
-  NodeServices.layer,
+const TestLayer = emitDeclarations.pipe(
+  Layer.effect(DeclarationEmit),
+  Layer.provide(NodeServices.layer),
 );
 
 layer(TestLayer, { timeout: "120 seconds" })("declaration emit", (it) => {

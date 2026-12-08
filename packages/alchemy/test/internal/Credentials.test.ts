@@ -37,10 +37,9 @@ it.effect(
           ),
         ),
       );
-      const { tokenDetails } = yield* Effect.provide(
-        Effect.service(Credentials.Credentials),
-        context,
-      );
+      const { tokenDetails } = yield* Effect.service(
+        Credentials.Credentials,
+      ).pipe(Effect.provide(context));
       expect(requests).toEqual([]);
       const failure = yield* Effect.flip(tokenDetails);
       expect(failure).toMatchObject({ _tag: "Forbidden" });

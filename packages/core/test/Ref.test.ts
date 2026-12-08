@@ -792,18 +792,18 @@ describe("paginated queries", () => {
           item: () => paginatedDoc,
         }),
       );
-      expectTypeOf<Ref.PaginatedArgs<typeof optional>>().toEqualTypeOf<{
+      expectTypeOf<Ref.PaginatedQueryArgs<typeof optional>>().toEqualTypeOf<{
         readonly count: number;
         readonly label?: string;
       }>();
-      expectTypeOf<Ref.PaginatedItem<typeof optional>>().toEqualTypeOf<{
+      expectTypeOf<Ref.PaginatedQueryItem<typeof optional>>().toEqualTypeOf<{
         readonly value: number;
       }>();
       expectTypeOf<
-        Ref.PaginatedArgs<typeof convexPaginatedRef>
+        Ref.PaginatedQueryArgs<typeof convexPaginatedRef>
       >().toEqualTypeOf<Record<string, never>>();
       expectTypeOf<
-        Ref.PaginatedItem<typeof convexPaginatedRef>
+        Ref.PaginatedQueryItem<typeof convexPaginatedRef>
       >().toEqualTypeOf<{ value: number }>();
     });
 

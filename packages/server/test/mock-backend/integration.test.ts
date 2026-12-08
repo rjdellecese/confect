@@ -1,4 +1,4 @@
-import * as RecordEffect from "effect/Record";
+import * as Record from "effect/Record";
 import * as Context from "effect/Context";
 import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { assertEquals } from "@effect/vitest/utils";
@@ -36,7 +36,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
 import * as SchemaCompiler from "effect/schema/SchemaCompiler";
 import * as Stream from "effect/Stream";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Option from "effect/Option";
 import { vi } from "vitest";
 import * as DatabaseReader_ from "@confect/server/DatabaseReader";
@@ -300,7 +300,9 @@ describe("mock search compatibility", () => {
               yield* writer.table(table).insert({ text: "123 null undefined" });
               const results = yield* reader
                 .table(table)
-                .search("text", (q) => q.search("text", String(value)))
+                .search("text", (q) =>
+                  q.search("text", globalThis.String(value)),
+                )
                 .collect();
               expect(Array.map(results, (doc) => doc.text)).toEqual([
                 "123 null undefined",
@@ -2294,7 +2296,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
 
 const patchNote = (writer: DatabaseWriter) => writer.table(notesTable).patch;
 
-const tooLongText = Str.repeat(101)("a");
+const tooLongText = String.repeat(101)("a");
 
 const tooLongDiagnostic =
   'Expected a value with a length of at most 100\n  at ["text"]';
@@ -2328,7 +2330,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
         });
 
         assertEquals(note.text, "patched");
-        assert.isFalse(RecordEffect.has<string, unknown>(note, "tag"));
+        assert.isFalse(Record.has<string, unknown>(note, "tag"));
       }),
     );
 
