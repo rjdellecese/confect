@@ -15,7 +15,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { Providers } from "./Providers.js";
-import { propsFields } from "./internal/Diff.js";
+import { propsFields, recreateAction } from "./internal/Diff.js";
 import {
   isNotFoundResponse,
   runDeletionRequest,
@@ -107,12 +107,13 @@ export type Project = Resource<
  * `OwnedBySomeoneElse` unless it runs with adoption, such as `adopt(true)` or
  * `--adopt`. Removing the resource keeps the project in Convex by default.
  *
- * A deploy compares the declaration with the stack's state and calls Convex
- * only when the declaration changed. Run `alchemy drift` to repair a project
- * that was renamed or deleted outside the stack: it restores the name, or
- * creates the project again in the same team. The recreated project has a new
- * ID, so drift fails for its deployments, and the next deploy creates them in
- * the new project.
+ * A deploy compares the declaration with the stack's state, and asks Convex
+ * only whether the saved project still exists. It creates a project that was
+ * deleted outside the stack again in the same team, and plans every resource
+ * that reads the project's outputs after it, so the same deploy creates its
+ * deployments in the new project. Run `alchemy drift` to restore a project that
+ * was renamed outside the stack. Drift also recreates a deleted project, but
+ * fails for its deployments, and the next deploy creates them.
  *
  * **Gotchas**
  *
@@ -385,13 +386,25 @@ export const ProjectProvider = () =>
         );
       return {
         stables: ["projectId", "teamId"],
-        diff: ({ news: newProjectProps, output: savedProjectAttributes }) =>
-          Effect.succeed(
-            planProjectChange(
-              propsFields<ProjectProps>(newProjectProps)?.teamId,
-              savedProjectAttributes,
-            ),
-          ),
+        diff: Effect.fn(function* ({
+          news: newProjectProps,
+          output: savedProjectAttributes,
+        }) {
+          const plannedChange = planProjectChange(
+            propsFields<ProjectProps>(newProjectProps)?.teamId,
+            savedProjectAttributes,
+          );
+          if (
+            plannedChange !== undefined ||
+            savedProjectAttributes === undefined
+          ) {
+            return plannedChange;
+          }
+          const trackedProject = yield* observeTrackedProject(
+            savedProjectAttributes.projectId,
+          );
+          return Option.isNone(trackedProject) ? recreateAction : undefined;
+        }),
         read: Effect.fn(function* ({
           id: logicalId,
           olds: oldProjectProps,

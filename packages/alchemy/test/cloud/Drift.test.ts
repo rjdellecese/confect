@@ -257,6 +257,118 @@ test.provider(
     }).pipe(Effect.scoped),
 );
 
+/**
+ * Declares a project, its production deployment, a deploy key, a variable, and
+ * a push that waits for the variable.
+ */
+const declareBackend = (
+  cloudSandbox: Cloud.Sandbox,
+  projectDirectory: string,
+) =>
+  Effect.gen(function* () {
+    const project = yield* Convex.Project("Project", {
+      name: cloudSandbox.projectName("drift"),
+    }).pipe(RemovalPolicy.destroy());
+    const deployment = yield* Convex.Deployment("Deployment", {
+      projectId: project.projectId,
+      type: "prod",
+      reference: "notes",
+    }).pipe(RemovalPolicy.destroy());
+    const deployKey = yield* Convex.DeployKey("Key", {
+      deployment,
+      name: "ci",
+      allowedActions: Confect.backendDeployKeyActions,
+    });
+    const token = yield* Convex.EnvironmentVariable("Token", {
+      deployment,
+      deployKey: deployKey.deployKey,
+      name: "TOKEN",
+      value: "managed",
+    });
+    const code = yield* Convex.Code("Code", {
+      deployment: { name: deployment.name, url: token.url },
+      deployKey: deployKey.deployKey,
+      cwd: projectDirectory,
+    });
+    return {
+      projectId: project.projectId,
+      deployment: { name: deployment.name, url: deployment.url },
+      keyId: deployKey.keyId,
+      pushedTo: code.url,
+    };
+  });
+
+test.provider(
+  "recreates a deployment deleted outside the stack and, in the same deploy, issues its key, writes its variable, and pushes code there",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectDirectory = yield* Functions.makeProject;
+      const declared = declareBackend(cloudSandbox, projectDirectory);
+      const first = yield* stack.deploy(declared);
+      const unchanged = yield* stack.plan(declared);
+      expect(Cloud.plannedActions(unchanged)).toMatchObject({
+        Project: "noop",
+        Deployment: "noop",
+        Key: "noop",
+        Token: "noop",
+      });
+      yield* cloudSandbox.managementClient.deleteDeployment(
+        first.deployment.name,
+      );
+      const plan = yield* stack.plan(declared);
+      expect(Cloud.plannedActions(plan)).toMatchObject({
+        Project: "noop",
+        Deployment: "update",
+      });
+      const second = yield* stack.deploy(declared);
+      expect(second.deployment.name).not.toBe(first.deployment.name);
+      expect(second.pushedTo).toBe(second.deployment.url);
+      expect(second.keyId).not.toBe(first.keyId);
+      const secondToken = yield* Functions.readToken(second.pushedTo);
+      expect(secondToken).toBe("managed");
+      const settled = yield* stack.plan(declared);
+      expect(Cloud.plannedActions(settled)).toMatchObject({
+        Project: "noop",
+        Deployment: "noop",
+        Key: "noop",
+        Token: "noop",
+      });
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
+test.provider(
+  "recreates a project deleted outside the stack and, in the same deploy, its deployment, key, variable, and code",
+  (stack) =>
+    Effect.gen(function* () {
+      const cloudSandbox = yield* sandbox(stack);
+      yield* stack.destroy();
+      const projectDirectory = yield* Functions.makeProject;
+      const declared = declareBackend(cloudSandbox, projectDirectory);
+      const first = yield* stack.deploy(declared);
+      yield* cloudSandbox.managementClient.deleteProject(first.projectId);
+      const plan = yield* stack.plan(declared);
+      expect(Cloud.plannedActions(plan)).toMatchObject({
+        Project: "update",
+        Deployment: "update",
+      });
+      const second = yield* stack.deploy(declared);
+      expect(second.projectId).not.toBe(first.projectId);
+      expect(second.deployment.name).not.toBe(first.deployment.name);
+      expect(second.pushedTo).toBe(second.deployment.url);
+      const recreatedDeployment =
+        yield* cloudSandbox.managementClient.getDeployment(
+          second.deployment.name,
+        );
+      expect(recreatedDeployment.projectId).toBe(second.projectId);
+      const secondToken = yield* Functions.readToken(second.pushedTo);
+      expect(secondToken).toBe("managed");
+      yield* stack.destroy();
+    }).pipe(Effect.scoped),
+);
+
 test.provider(
   "after drift recreates a deleted deployment, which it can't issue a key for, the next deploy replaces the key and variable there and pushes code to it",
   (stack) =>
@@ -264,37 +376,7 @@ test.provider(
       const cloudSandbox = yield* sandbox(stack);
       yield* stack.destroy();
       const projectDirectory = yield* Functions.makeProject;
-      const declared = Effect.gen(function* () {
-        const project = yield* Convex.Project("Project", {
-          name: cloudSandbox.projectName("drift"),
-        }).pipe(RemovalPolicy.destroy());
-        const deployment = yield* Convex.Deployment("Deployment", {
-          projectId: project.projectId,
-          type: "prod",
-          reference: "notes",
-        }).pipe(RemovalPolicy.destroy());
-        const deployKey = yield* Convex.DeployKey("Key", {
-          deployment,
-          name: "ci",
-          allowedActions: Confect.backendDeployKeyActions,
-        });
-        const token = yield* Convex.EnvironmentVariable("Token", {
-          deployment,
-          deployKey: deployKey.deployKey,
-          name: "TOKEN",
-          value: "managed",
-        });
-        const code = yield* Convex.Code("Code", {
-          deployment: { name: deployment.name, url: token.url },
-          deployKey: deployKey.deployKey,
-          cwd: projectDirectory,
-        });
-        return {
-          deployment: { name: deployment.name, url: deployment.url },
-          keyId: deployKey.keyId,
-          pushedTo: code.url,
-        };
-      });
+      const declared = declareBackend(cloudSandbox, projectDirectory);
       const first = yield* stack.deploy(declared);
       const firstToken = yield* Functions.readToken(first.pushedTo);
       expect(firstToken).toBe("managed");

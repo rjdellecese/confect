@@ -1,3 +1,4 @@
+import type { UpdateDiff } from "alchemy/Diff";
 import type { PropsInput } from "alchemy/Input";
 import * as Output from "alchemy/Output";
 import * as Config from "effect/Config";
@@ -20,3 +21,15 @@ export const propsFields = <Props extends object>(
   !Config.isConfig(props)
     ? (props as PropsInput<Props>)
     : undefined;
+
+/**
+ * The plan for a saved resource that Convex no longer has: an update, which
+ * recreates it. No output is stable across the recreation, so Alchemy plans
+ * every resource that reads one after it, in the same deploy.
+ *
+ * @internal
+ */
+export const recreateAction = {
+  action: "update",
+  stables: [],
+} satisfies UpdateDiff;

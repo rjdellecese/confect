@@ -68,12 +68,30 @@ const savedDeployment = {
 } satisfies Deployment.DeploymentAttributes;
 
 it.effect(
-  "replaces a deployment whose project, type, or region changes, deleting first only to reuse a reference in the same project, and updates it while one is unresolved",
+  "replaces a deployment that Convex still has when its project, type, or region changes, deleting first only to reuse a reference in the same project, and updates it while one is unresolved",
   () =>
     Effect.gen(function* () {
-      const provider = yield* OfflineProvider.build(
+      const provider = yield* OfflineProvider.buildAnswering(
         DeploymentModule.Deployment.Provider,
         DeploymentModule.DeploymentProvider(),
+        () =>
+          Response.json({
+            kind: "cloud",
+            id: 7,
+            name: savedDeployment.name,
+            createTime: 100,
+            deploymentType: savedDeployment.type,
+            projectId: savedDeployment.projectId,
+            creator: 5,
+            previewIdentifier: null,
+            region: savedDeployment.region,
+            isDefault: true,
+            reference: savedDeployment.reference,
+            dashboardEditConfirmation: null,
+            deploymentUrl: savedDeployment.url,
+            class: "s16",
+            sendLogsToClient: null,
+          }),
       );
       const diff = OfflineProvider.diffThrough<
         DeploymentModule.DeploymentProps,
@@ -121,6 +139,52 @@ it.effect(
         { action: "replace", deleteFirst: true },
         { action: "replace", deleteFirst: true },
         { action: "update" },
+      ]);
+    }).pipe(Effect.provide(stackContext)),
+);
+
+it.effect(
+  "plans to recreate a saved deployment that Convex no longer has, with no stable output, and plans a replacement without asking Convex",
+  () =>
+    Effect.gen(function* () {
+      const requests: Array<string> = [];
+      const provider = yield* OfflineProvider.buildAnswering(
+        DeploymentModule.Deployment.Provider,
+        DeploymentModule.DeploymentProvider(),
+        (methodAndPath) => {
+          requests.push(methodAndPath);
+          return OfflineProvider.projectNotFound();
+        },
+      );
+      const diff = OfflineProvider.diffThrough<
+        DeploymentModule.DeploymentProps,
+        DeploymentModule.DeploymentAttributes
+      >(provider);
+      const declared = { projectId, type: "prod" } as const;
+      const replaced = yield* diff({
+        olds: declared,
+        news: { ...declared, type: "dev" },
+        output: savedDeployment,
+      });
+      const unsaved = yield* diff({
+        olds: declared,
+        news: declared,
+        output: undefined,
+      });
+      expect([replaced, unsaved]).toEqual([
+        { action: "replace", deleteFirst: false },
+        undefined,
+      ]);
+      expect(requests).toEqual([]);
+      const vanished = yield* diff({
+        olds: declared,
+        news: declared,
+        output: savedDeployment,
+      });
+      expect(vanished).toEqual({ action: "update", stables: [] });
+      expect(requests).toEqual([
+        "GET /v1/deployments/happy-otter-123",
+        "GET /v1/projects/12/list_deployments",
       ]);
     }).pipe(Effect.provide(stackContext)),
 );
