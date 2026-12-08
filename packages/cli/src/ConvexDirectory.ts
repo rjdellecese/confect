@@ -110,11 +110,13 @@ const findConvexDirectory = Effect.gen(function* () {
       )
     : defaultPath;
 
-  if (yield* fs.exists(convexDirectory)) {
-    return convexDirectory;
-  } else {
-    return yield* ConvexDirectoryNotFoundError.make();
-  }
+  return yield* fs
+    .realPath(convexDirectory)
+    .pipe(
+      Effect.catchReason("PlatformError", "NotFound", () =>
+        Effect.fail(ConvexDirectoryNotFoundError.make()),
+      ),
+    );
 });
 
 /**

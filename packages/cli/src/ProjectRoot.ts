@@ -24,7 +24,7 @@ export const findProjectRoot = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const startDir = path.resolve(".");
+  const startDir = yield* fs.realPath(".");
   const root = path.parse(startDir).root;
 
   const directories = Array.unfold(startDir, (dir) =>
