@@ -94,7 +94,9 @@ export interface DatabaseReaderService<
 > {
   /**
    * Selects a bound application or system table for lookups and queries without
-   * reading any documents.
+   * reading any documents. Pass a bound application table from
+   * `_generated/tables/<name>`, or a read-only system handle from
+   * `@confect/server/Table`: `_storage` or `_scheduled_functions`.
    *
    * **Gotchas**
    *
@@ -104,12 +106,6 @@ export interface DatabaseReaderService<
    * table-specific index, range callback, or ID.
    *
    * @category Reading
-   *
-   * @param table - A bound application table from `_generated/tables/<name>`,
-   *   or a read-only system handle from `@confect/server/Table`: `_storage` or
-   *   `_scheduled_functions`.
-   *
-   * @returns The lookup and query operations available on the selected handle.
    *
    * @see {@link QueryInitializer.QueryInitializer} for lookups and queries on a single table.
    */

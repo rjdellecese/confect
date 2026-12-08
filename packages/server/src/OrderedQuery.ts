@@ -29,32 +29,27 @@ export type OrderedQuery<
 > = {
   /**
    * Reads the first match in query order, returning `None` when no document
-   * matches.
+   * matches. Decoding the stored document can fail with `DocumentDecodeError`.
    *
    * @category Reading
-   *
-   * @returns An effect yielding `Some(document)` or `None` when there is no
-   *   match; decoding the stored document can fail with `DocumentDecodeError`.
    */
   readonly first: () => Effect.Effect<
     Option.Option<Doc>,
     Document.DocumentDecodeError
   >;
   /**
-   * Reads up to `n` matching documents in query order.
+   * Reads up to `n` matching documents in query order, possibly none. Convex
+   * validates `n`, and a decoding failure fails the effect with
+   * `DocumentDecodeError`.
    *
    * @category Reading
-   *
-   * @param n - Maximum number of documents to return, validated by Convex.
-   *
-   * @returns An effect yielding up to n decoded documents, possibly an empty
-   *   array. A decoding failure fails the effect with `DocumentDecodeError`.
    */
   readonly take: (
     n: number,
   ) => Effect.Effect<ReadonlyArray<Doc>, Document.DocumentDecodeError>;
   /**
-   * Reads and decodes every matching document in query order.
+   * Reads and decodes every matching document in query order, failing with
+   * `DocumentDecodeError` when a document cannot be decoded.
    *
    * **Gotchas**
    *
@@ -62,9 +57,6 @@ export type OrderedQuery<
    * result with `take` or read one page at a time with `paginate`.
    *
    * @category Reading
-   *
-   * @returns An effect yielding a readonly array, or failing with
-   *   `DocumentDecodeError`.
    */
   readonly collect: () => Effect.Effect<
     ReadonlyArray<Doc>,
@@ -72,7 +64,7 @@ export type OrderedQuery<
   >;
   /**
    * Returns a plain Effect `Stream` that decodes matching documents as they are
-   * consumed.
+   * consumed, with `DocumentDecodeError` in its error channel.
    *
    * **When to use**
    *
@@ -81,29 +73,24 @@ export type OrderedQuery<
    * `reader.table(handle).stream(index)` instead.
    *
    * @category Reading
-   *
-   * @returns A plain stream of decoded documents with `DocumentDecodeError` in
-   *   its error channel.
    */
   readonly stream: () => Stream.Stream<Doc, Document.DocumentDecodeError>;
   /**
    * Reads one native Convex page and decodes its documents. Pass the handler's
-   * `paginationOpts` through unchanged and return the whole result so the
-   * client receives Convex's continuation and split information.
+   * `paginationOpts` through unchanged as `options` and return the whole result
+   * so the client receives Convex's continuation and split information.
+   *
+   * **Details**
+   *
+   * In `options`, `cursor: null` starts a query and `numItems` requests the
+   * page size; optional protocol fields are forwarded to Convex. The optional
+   * `filter` is a native Convex filter builder over stored field values, for
+   * example `q => q.eq(q.field("author"), author)`. The result holds the
+   * decoded `page`, `isDone`, and `continueCursor`, plus `splitCursor` and
+   * `pageStatus` when Convex supplies them. Decoding can fail with
+   * `DocumentDecodeError`; native failures are defects.
    *
    * @category Reading
-   *
-   * @param options - Convex pagination options, normally the handler's
-   *   `paginationOpts` unchanged. `cursor: null` starts a query; `numItems`
-   *   requests its page size. Optional protocol fields are forwarded to
-   *   Convex.
-   * @param filter - Optional native Convex filter builder over stored field
-   *   values, for example `q => q.eq(q.field("author"), author)`.
-   *
-   * @returns An effect yielding the decoded `page`, `isDone`, and
-   *   `continueCursor`, with `splitCursor` and `pageStatus` when supplied by
-   *   Convex. Decoding can fail with `DocumentDecodeError`; native failures are
-   *   defects.
    */
   readonly paginate: (
     options: PaginationOptions,

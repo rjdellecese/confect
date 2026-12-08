@@ -683,10 +683,6 @@ export type Any = QueryStream<any, any, any, any, any>;
  *
  * @category Guards
  *
- * @param u - Unknown value to test without consuming it.
- *
- * @returns Whether the value carries the QueryStream brand; narrows its type.
- *
  * @experimental
  */
 export const isQueryStream = (u: unknown): u is Any =>
@@ -704,11 +700,12 @@ export const isQueryStream = (u: unknown): u is Any =>
  * needs a stream it can merge or paginate. Reading a source's layout does not
  * execute the query.
  *
- * @category Constructors
+ * **Details**
  *
- * @returns A constructor accepting a layout and optional direction. The
- *   resulting stream emits nothing and has no typed failures or service
- *   requirements.
+ * The resulting stream emits nothing and has no typed failures or service
+ * requirements.
+ *
+ * @category Constructors
  *
  * @experimental
  */
@@ -1127,7 +1124,8 @@ const mergeStep =
 /**
  * Merges a nonempty tuple of query streams by their stored keys, emitting the
  * smallest next key in ascending order or the largest in descending order. The
- * order does not depend on when reads complete.
+ * order does not depend on when reads complete, and the lazy result retains the
+ * inputs' error and service types.
  *
  * **When to use**
  *
@@ -1145,11 +1143,6 @@ const mergeStep =
  *   comparable meaning. For an empty list, return an `empty` stream instead.
  *
  * @category Merging
- *
- * @param streams - Nonempty tuple of streams with compatible values, labels,
- *   implicit-ID positions, and direction.
- *
- * @returns A lazy ordered stream retaining the inputs' error and service types.
  *
  * @throws IncompatibleStreamsError if runtime layouts or directions differ.
  *
@@ -1340,22 +1333,17 @@ export interface EffectOptions {
 }
 
 /**
- * Keeps documents that satisfy a pure predicate while preserving their stored
- * keys for merging and pagination.
+ * Keeps documents that satisfy a pure, deterministic predicate while preserving
+ * their stored keys for merging and pagination.
  *
  * **Gotchas**
  *
- * Rejected documents still count as reads and advance cursors. Filtering before
- * `distinct` selects each group's first matching document; filtering afterward
- * tests only the chosen representative.
+ * Rejected documents still count as reads and advance cursors but do not change
+ * the stream's key layout. Filtering before `distinct` selects each group's
+ * first matching document; filtering afterward tests only the chosen
+ * representative.
  *
  * @category Filtering
- *
- * @param self - Input query stream in the data-first form.
- * @param predicate - Pure, deterministic test of each emitted document.
- *
- * @returns A query stream, or a pipeable function when only the predicate is
- *   supplied; rejected documents do not change the stream's key layout.
  *
  * @experimental
  *
@@ -1388,8 +1376,8 @@ export const filter = dual<
 
 /**
  * Keeps documents that satisfy an effectful predicate. The resulting stream
- * preserves the original keys and order and requires any services used by the
- * predicate.
+ * preserves the original keys and order and adds the predicate's errors and
+ * service requirements.
  *
  * **Details**
  *
@@ -1403,13 +1391,6 @@ export const filter = dual<
  * the stream's pagination budget.
  *
  * @category Filtering
- *
- * @param self - Input query stream in the data-first form.
- * @param predicate - Read-only effectful test of each emitted document.
- * @param options - Optional callback concurrency; output order is preserved.
- *
- * @returns A filtered query stream (or pipeable function) whose error and
- *   service requirements include those of the predicate.
  *
  * @experimental
  *
@@ -1454,8 +1435,8 @@ export const filterEffect = dual<
 );
 
 /**
- * Maps emitted values with a pure function while retaining the original keys
- * for merging and pagination.
+ * Maps emitted values with a pure, deterministic function while retaining the
+ * original keys, ordering, error types, and service requirements.
  *
  * **Gotchas**
  *
@@ -1464,14 +1445,6 @@ export const filterEffect = dual<
  * Return a new value rather than mutating the input.
  *
  * @category Mapping
- *
- * @param self - Input query stream in the data-first form.
- * @param f - Pure, deterministic function from a decoded value to its
- *   replacement.
- *
- * @returns A mapped query stream, or a pipeable function when only f is
- *   supplied. Keys, ordering, error types, and service requirements remain
- *   unchanged.
  *
  * @experimental
  *
@@ -1519,13 +1492,6 @@ export const map = dual<
  *
  * @category Mapping
  *
- * @param self - Input query stream in the data-first form.
- * @param f - Read-only effect producing each replacement value.
- * @param options - Optional callback concurrency; output order is preserved.
- *
- * @returns A mapped query stream (or pipeable function), adding the mapper's
- *   error and service types while preserving stored keys.
- *
  * @experimental
  *
  * @see {@link map} for a pure mapper.
@@ -1563,9 +1529,10 @@ export const mapEffect = dual<
 );
 
 /**
- * Joins each outer document to an inner query stream and emits the inner
- * results before advancing to the next outer document. Joined keys concatenate
- * the outer and inner keys, including their ID tiebreakers.
+ * Joins each outer document to the inner query stream returned by `f` and emits
+ * the inner results before advancing to the next outer document. Joined keys
+ * concatenate the outer and inner keys, including their ID tiebreakers, and the
+ * result unions the outer and inner errors and requirements.
  *
  * **Details**
  *
@@ -1576,8 +1543,8 @@ export const mapEffect = dual<
  *
  * An empty inner stream normally emits nothing but advances the cursor past its
  * outer document. Supply `onEmpty` to emit a placeholder keyed by the outer key
- * followed by null inner components. An outer document filtered out before the
- * join remains absent.
+ * followed by null inner components; its return type joins the emitted values.
+ * An outer document filtered out before the join remains absent.
  *
  * **Gotchas**
  *
@@ -1588,17 +1555,6 @@ export const mapEffect = dual<
  * read-only. Both outer and inner index reads count toward pagination budgets.
  *
  * @category Sequencing
- *
- * @param self - Outer query stream in the data-first form.
- * @param f - Deterministic callback returning an inner QueryStream per outer
- *   value.
- * @param options - Required innerKeyLayout template and optional onEmpty
- *   callback.
- *
- * @returns A query stream (or pipeable function) with concatenated outer/inner
- *   keys and the union of their errors and requirements. onEmpty adds its
- *   return type to the emitted values; layout/direction mismatches are
- *   defects.
  *
  * @experimental
  */
@@ -2013,21 +1969,16 @@ const makeFlatMap = <
  *
  * **Gotchas**
  *
- * Filter or narrow before `distinct` to control which document represents each
- * group. Filtering or narrowing afterward tests the original representatives
- * without choosing replacements. Likewise, `reverse(distinct(q))` keeps the
- * representatives, while `distinct(reverse(q))` chooses from the other
- * direction. Preserving representatives can require extra reads outside the
- * output bounds and repeated callbacks.
+ * An invalid prefix throws during composition rather than becoming a typed
+ * stream failure. Filter or narrow before `distinct` to control which document
+ * represents each group. Filtering or narrowing afterward tests the original
+ * representatives without choosing replacements. Likewise,
+ * `reverse(distinct(q))` keeps the representatives, while
+ * `distinct(reverse(q))` chooses from the other direction. Preserving
+ * representatives can require extra reads outside the output bounds and
+ * repeated callbacks.
  *
  * @category Filtering
- *
- * @param self - Input query stream in the data-first form.
- * @param prefixNames - Prefix of visible labels, in order, used to group keys.
- *
- * @returns A query stream (or pipeable function) retaining the first emitted
- *   value per group and the input's layout and direction. An invalid prefix
- *   throws during composition rather than becoming a typed stream failure.
  *
  * @experimental
  */
@@ -2077,7 +2028,8 @@ export const distinct = dual<
 
 /**
  * Renames the visible key positions without changing the emitted documents,
- * stored key values, traversal order, or positions of implicit IDs.
+ * stored key values, traversal order, positions of implicit IDs, errors, or
+ * service requirements.
  *
  * **When to use**
  *
@@ -2089,16 +2041,10 @@ export const distinct = dual<
  * **Gotchas**
  *
  * Supply one name per visible position, outer labels first for a joined stream.
- * Matching names do not make the underlying values semantically comparable.
+ * Matching names do not make the underlying values semantically comparable. A
+ * label-count mismatch throws during composition.
  *
  * @category Ordering
- *
- * @param self - Input query stream in the data-first form.
- * @param replacementNames - One new name for each visible label, in order.
- *
- * @returns A query stream (or pipeable function) with new label types and
- *   layout, but the same stored values, direction, errors, and service
- *   requirements. A label-count mismatch throws during composition.
  *
  * @experimental
  *
@@ -2356,7 +2302,8 @@ const makeDistinct = <
 
 /**
  * Reverses traversal of the query stream with index scans and seeks rather than
- * collecting and reversing the emitted values. The key layout stays unchanged.
+ * collecting and reversing the emitted values. The key layout, emitted type,
+ * typed failures, and service requirements stay unchanged.
  *
  * **When to use**
  *
@@ -2373,11 +2320,6 @@ const makeDistinct = <
  * `MissingReversalRecipeError`.
  *
  * @category Ordering
- *
- * @param self - Query stream created by the table reader or these combinators.
- *
- * @returns A query stream with the opposite direction and unchanged emitted
- *   type, layout, typed failures, and service requirements.
  *
  * @experimental
  */
@@ -2412,25 +2354,19 @@ export const reverse = <
  * `start` is the lower key for ascending streams and the upper key for
  * descending streams. A prefix such as `[startTime]` includes or excludes the
  * whole group of keys extending it. Equal endpoints select that key or prefix
- * group only when both are inclusive.
+ * group only when both are inclusive. Include intervening implicit IDs when
+ * specifying complete keys.
  *
  * **Gotchas**
  *
  * Narrowing after `distinct` tests the original representatives, which may
  * require reads outside the output bounds. Narrow first to change which
  * documents can represent a group. For pagination, pass the previous
- * `continueCursor` unchanged to `paginate` rather than decoding it into
- * bounds.
+ * `continueCursor` unchanged to `paginate` rather than decoding it into bounds.
+ * Invalid key widths throw during composition, not through the typed stream
+ * error channel.
  *
  * @category Filtering
- *
- * @param self - Input query stream in the data-first form.
- * @param narrowBounds - At least one of start/end; each contains keyValues and
- *   inclusive. Include intervening implicit IDs when specifying complete keys.
- *
- * @returns A query stream (or pipeable function) with intersected bounds and
- *   the same value, ordering, error, and service types. Invalid key widths
- *   throw during composition, not through the typed stream error channel.
  *
  * @experimental
  */
@@ -2643,14 +2579,10 @@ export class NotUniqueError extends Schema.TaggedError<NotUniqueError>()(
 /**
  * Reads up to two emitted values to check uniqueness. Returns `None` for no
  * match or `Some(value)` for one, and fails with `NotUniqueError` for two.
- * Finding those values may require reading additional filtered documents.
+ * Finding those values may require reading additional filtered documents. The
+ * effect retains the stream's failures and services.
  *
  * @category Running
- *
- * @param self - Query stream expected to emit at most one value.
- *
- * @returns An effect yielding an `Option`, retaining the stream's failures and
- *   services and adding `NotUniqueError`.
  *
  * @experimental
  */
@@ -2756,7 +2688,8 @@ export type PaginationResult<Doc> = ConvexPaginationResult<Doc>;
  * lookups in callbacks. A budget-limited page requests a split at a safe
  * boundary. If it cannot advance safely or split a pinned range at an interior
  * key, the effect fails with `ReadBudgetExceededError`; increase the budget or
- * reduce the reads needed for progress.
+ * reduce the reads needed for progress. The effect otherwise retains the
+ * stream's failures and service requirements.
  *
  * **Gotchas**
  *
@@ -2774,15 +2707,6 @@ export type PaginationResult<Doc> = ConvexPaginationResult<Doc>;
  *   failures.
  *
  * @category Pagination
- *
- * @param self - Query stream in the data-first form.
- * @param options - Pagination boundaries, requested size, and optional read
- *   budgets.
- *
- * @returns An effect yielding the pagination result, or a pipeable function
- *   when only options are supplied. The effect retains the stream's failures
- *   and service requirements and adds `ReadBudgetExceededError` as a typed
- *   failure.
  *
  * @experimental
  *

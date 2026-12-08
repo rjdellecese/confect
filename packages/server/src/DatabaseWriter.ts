@@ -45,15 +45,16 @@ export interface DatabaseWriterTableAccessor<
   Doc = DocumentWithName<DataModel_, TableName>,
 > {
   /**
-   * Encodes the user fields and inserts a document into the selected table.
+   * Encodes the user fields and inserts a document into the selected table,
+   * yielding the new table-typed ID.
+   *
+   * **Gotchas**
+   *
+   * If the fields cannot be encoded, the effect fails with a
+   * `DocumentEncodeError` that has no `id` and nothing is inserted. Native
+   * database failures remain defects.
    *
    * @category Writing
-   *
-   * @param document - Decoded user fields without `_id` or `_creationTime`.
-   *
-   * @returns An effect yielding the new table-typed ID. If the fields cannot be
-   *   encoded, it fails with a `DocumentEncodeError` that has no `id` and
-   *   nothing is inserted. Native database failures remain defects.
    */
   readonly insert: (
     document: Document.WithoutSystemFields<Doc>,
@@ -67,15 +68,13 @@ export interface DatabaseWriterTableAccessor<
    * The merge is shallow: supplying a nested object replaces it. Omitted fields
    * remain unchanged; `undefined` removes an optional field.
    *
+   * **Gotchas**
+   *
+   * A missing document fails with `GetByIdFailure`; reading or encoding can
+   * fail with `DocumentDecodeError` or `DocumentEncodeError`, each carrying
+   * `id`. Native database failures remain defects.
+   *
    * @category Writing
-   *
-   * @param id - ID of the existing document.
-   * @param patchedValues - Changed decoded user fields, without system fields.
-   *
-   * @returns An effect completing with void. Missing documents fail with
-   *   `GetByIdFailure`; reading or encoding can fail with `DocumentDecodeError`
-   *   or `DocumentEncodeError`, each carrying `id`. Native database failures
-   *   remain defects.
    *
    * @see {@link DatabaseWriterTableAccessor.replace} for a full replacement.
    */
@@ -94,16 +93,11 @@ export interface DatabaseWriterTableAccessor<
    *
    * **Gotchas**
    *
-   * A missing target is a native database defect, not `GetByIdFailure`.
+   * A missing target is a native database defect, not `GetByIdFailure`. If
+   * `value` cannot be encoded, the effect fails with a `DocumentEncodeError`
+   * carrying `id` and the stored document is unchanged.
    *
    * @category Writing
-   *
-   * @param id - ID of the document to replace.
-   * @param value - Complete replacement in decoded form, without system fields.
-   *
-   * @returns An effect completing with `void`. If the replacement cannot be
-   *   encoded, it fails with a `DocumentEncodeError` carrying `id` and the
-   *   stored document is unchanged.
    *
    * @see {@link DatabaseWriterTableAccessor.patch} to update only selected fields.
    */
@@ -112,14 +106,10 @@ export interface DatabaseWriterTableAccessor<
     value: Document.WithoutSystemFields<Doc>,
   ) => Effect.Effect<void, Document.DocumentEncodeError>;
   /**
-   * Deletes the document with the supplied ID from the selected table.
+   * Deletes the document with the supplied ID from the selected table. There is
+   * no typed failure channel; native database failures are defects.
    *
    * @category Writing
-   *
-   * @param id - Table-typed document ID.
-   *
-   * @returns An effect completing with void. There is no typed failure channel;
-   *   native database failures are defects.
    */
   readonly delete: (id: GenericId<TableName>) => Effect.Effect<void>;
 }
@@ -155,15 +145,10 @@ export interface DatabaseWriterService<
 > {
   /**
    * Selects an application table for writes without reading or changing any
-   * documents.
+   * documents. Pass the table's bound handle from `_generated/tables/<name>`;
+   * system table handles are read-only.
    *
    * @category Writing
-   *
-   * @param table - The table's bound handle from `_generated/tables/<name>`.
-   *   System table handles are read-only.
-   *
-   * @returns Write operations typed to the selected table's decoded fields and
-   *   IDs.
    *
    * @see {@link DatabaseWriterTableAccessor} for the operations on the selected table.
    */

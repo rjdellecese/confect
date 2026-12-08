@@ -29,17 +29,12 @@ const make = (
   nativeRunQuery: GenericActionCtx<GenericDataModel>["runQuery"],
 ) => {
   /**
-   * Runs a query with decoded arguments and no transaction overrides in any
-   * function context.
+   * Runs a generated public or internal query with decoded arguments and no
+   * transaction overrides in any function context. Omit `args` for an
+   * argument-free ref. Declared errors and `SchemaError` are typed failures;
+   * unexpected Convex failures are defects.
    *
    * @category Running
-   *
-   * @param query - Generated public or internal query ref.
-   * @param args - Decoded arguments; omit for an argument-free ref.
-   *
-   * @returns An Effect producing the decoded result. Declared errors and
-   *   `SchemaError` are typed failures; unexpected Convex failures are
-   *   defects.
    */
   function runQuery<Query extends Ref.AnyQuery>(
     query: Query,
@@ -47,17 +42,11 @@ const make = (
   ): Effect.Effect<Ref.Returns<Query>, Ref.Error<Query> | Schema.SchemaError>;
   /**
    * Runs a nested query with resource limits set by the enclosing query or
-   * mutation.
+   * mutation. The `options` limits apply to the nested call, not the entire
+   * handler; pass `{}` as `args` for an argument-free ref. Declared errors and
+   * `SchemaError` are typed failures; unexpected Convex failures are defects.
    *
    * @category Running
-   *
-   * @param query - Generated public or internal query ref.
-   * @param args - Decoded arguments; pass `{}` for an argument-free ref.
-   * @param options - Limits for the nested call, not the entire handler.
-   *
-   * @returns An Effect producing the decoded result. Declared errors and
-   *   `SchemaError` are typed failures; unexpected Convex failures are
-   *   defects.
    */
   function runQuery<Query extends Ref.AnyQuery>(
     query: Query,
@@ -75,17 +64,11 @@ const make = (
   /**
    * Runs a query from a mutation with an explicit snapshot choice. Setting
    * `useStaleSnapshot` to `true` permits data older than the enclosing
-   * transaction.
+   * transaction. `options` may also carry resource limits; pass `{}` as `args`
+   * for an argument-free ref. Declared errors and `SchemaError` are typed
+   * failures; unexpected Convex failures are defects.
    *
    * @category Running
-   *
-   * @param query - Generated public or internal query ref.
-   * @param args - Decoded arguments; pass `{}` for an argument-free ref.
-   * @param options - The `useStaleSnapshot` flag and optional resource limits.
-   *
-   * @returns An Effect producing the decoded result. Declared errors and
-   *   `SchemaError` are typed failures; unexpected Convex failures are
-   *   defects.
    */
   function runQuery<Query extends Ref.AnyQuery>(
     query: Query,
@@ -97,19 +80,16 @@ const make = (
     MutationTransactionContext.MutationTransactionContext
   >;
   /**
-   * Runs a query with transaction options selected at runtime.
+   * Runs a query with transaction options selected at runtime. Pass `{}` as
+   * `args` for an argument-free ref. Declared errors and `SchemaError` are
+   * typed failures; unexpected Convex failures are defects.
+   *
+   * **Gotchas**
+   *
+   * If the `options` type permits both limits and a stale-snapshot choice, the
+   * Effect requires both the query and mutation transaction services.
    *
    * @category Running
-   *
-   * @param query - Generated public or internal query ref.
-   * @param args - Decoded arguments; pass `{}` for an argument-free ref.
-   * @param options - Transaction controls. If the type permits both limits and
-   *   a stale-snapshot choice, the Effect requires both the query and mutation
-   *   transaction services.
-   *
-   * @returns An Effect producing the decoded result. Declared errors and
-   *   `SchemaError` are typed failures; unexpected Convex failures are
-   *   defects.
    */
   function runQuery<Query extends Ref.AnyQuery>(
     query: Query,
@@ -160,18 +140,11 @@ const make = (
      *
      * Passing `useStaleSnapshot`, even `false`, requires a mutation. Setting it
      * to `true` permits stale reads. In actions and HTTP handlers, omit the
-     * options object rather than passing `{}`.
+     * options object rather than passing `{}`. Omit `args` for an argument-free
+     * ref, or pass `{}` before the options. Declared errors and `SchemaError`
+     * are typed failures; unexpected Convex failures are defects.
      *
      * @category Running
-     *
-     * @param query - Generated public or internal query ref.
-     * @param args - Decoded arguments; omit for an argument-free ref, or pass
-     *   `{}` before options.
-     * @param options - Transaction limits or snapshot choice for this query.
-     *
-     * @returns An Effect producing the decoded result. Declared errors and
-     *   `SchemaError` are typed failures; unexpected Convex failures are
-     *   defects.
      */
     runQuery,
   };

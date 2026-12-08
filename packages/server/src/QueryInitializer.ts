@@ -65,30 +65,25 @@ export interface QueryInitializer<
    */
   readonly get: {
     /**
-     * Reads the document with the supplied ID.
+     * Reads the document with the supplied ID, failing with `GetByIdFailure`
+     * when it is absent or `DocumentDecodeError` when decoding fails.
      *
      * @category Reading
-     *
-     * @param id - Table-typed document ID.
-     *
-     * @returns An effect yielding the document, or failing with
-     *   `GetByIdFailure` when absent or `DocumentDecodeError` when decoding
-     *   fails.
      */
     (
       id: GenericId<TableName>,
     ): Effect.Effect<Doc, Document.DocumentDecodeError | GetByIdFailure>;
     /**
-     * Reads the unique document matching the supplied index values.
+     * Reads the unique document matching the supplied index values, given as
+     * positional stored values in index-field order. Fails with
+     * `GetByIndexFailure` when no document matches or `DocumentDecodeError`
+     * when decoding fails.
+     *
+     * **Gotchas**
+     *
+     * More than one match is a native uniqueness defect.
      *
      * @category Reading
-     *
-     * @param indexName - Standard index used for an exact lookup.
-     * @param indexFieldValues - Positional stored values in index-field order.
-     *
-     * @returns An effect yielding the unique matching document, or failing with
-     *   `GetByIndexFailure` when absent or `DocumentDecodeError` when decoding
-     *   fails. More than one match is a native uniqueness defect.
      */
     <
       IndexName extends keyof Indexes<
@@ -115,19 +110,15 @@ export interface QueryInitializer<
   readonly index: {
     /**
      * Creates an ordered query over the index entries selected by a native
-     * Convex range callback.
+     * Convex range callback, in `"asc"` order by default or `"desc"`.
+     *
+     * **Details**
+     *
+     * In `indexRange`, apply `eq` to successive index fields, then optional
+     * lower and upper bounds on the next field. Values use their stored
+     * representation, not decoded codec output.
      *
      * @category Reading
-     *
-     * @param indexName - Standard index name.
-     * @param indexRange - Optional native Convex range callback. Apply `eq` to
-     *   successive index fields, then optional lower/upper bounds on the next
-     *   field. Values use their stored representation, not decoded codec
-     *   output.
-     * @param order - `"asc"` by default, or `"desc"`.
-     *
-     * @returns An OrderedQuery exposing first, take, collect, stream, and
-     *   paginate.
      */
     <
       IndexName extends keyof Indexes<
@@ -145,16 +136,16 @@ export interface QueryInitializer<
     ): OrderedQuery.OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>;
   } & FullIndexScan<TableInfoWithName<DataModel_, TableName>, Doc>["index"];
   /**
-   * Creates a full-text search query ordered by descending relevance.
+   * Creates a full-text search query ordered by descending relevance; its
+   * consumers decode the matching documents.
+   *
+   * **Details**
+   *
+   * In `searchFilter`, call `search(field, text)` on the configured search
+   * field, then `eq(field, value)` for equality filters permitted by the index.
+   * Values use the stored representation.
    *
    * @category Reading
-   *
-   * @param indexName - Search index declared on the table.
-   * @param searchFilter - Native Convex callback: call `search(field, text)` on
-   *   the configured search field, then `eq(field, value)` for equality filters
-   *   permitted by the index. Values use the stored representation.
-   *
-   * @returns An OrderedQuery whose consumers decode the matching documents.
    */
   readonly search: <
     IndexName extends keyof SearchIndexes<
@@ -189,20 +180,17 @@ export interface QueryInitializer<
    * `lt` or `lte`, or a lower then an upper bound on the same field; these
    * bounds keep the field in the key. The arguments are stored field values,
    * not decoded values. The type tracks the remaining labels and the order
-   * (`"asc"` by default).
+   * (`"asc"` by default). Omit `indexRange` to read the full index; without a
+   * range callback, supply the direction as the second argument. The stream has
+   * `DocumentDecodeError` in its error channel and no additional service
+   * requirements.
+   *
+   * **Gotchas**
+   *
+   * `indexName` must be a standard index, not a full-text search index. Keep
+   * callback effects deterministic and read-only when composing.
    *
    * @category Reading
-   *
-   * @param indexName - Standard index name, not a full-text search index.
-   * @param indexRange - Optional typed range callback; omit it for the full
-   *   index.
-   * @param order - Optional direction, defaulting to `"asc"`. Without a range
-   *   callback, supply the direction as the second argument.
-   *
-   * @returns A reusable QueryStream of decoded documents, with
-   *   `DocumentDecodeError` in its error channel and no additional service
-   *   requirements. Keep callback effects deterministic and read-only when
-   *   composing.
    *
    * @experimental
    *
