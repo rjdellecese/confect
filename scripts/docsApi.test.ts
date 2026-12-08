@@ -104,7 +104,7 @@ test("keeps semantic groups and members in the outline without boilerplate label
   const functions = pages.get("api/reference/core/FunctionSpec.mdx") ?? "";
   expect(functions).not.toContain("**Call Signature**");
   expect(functions).toMatch(
-    /^const publicQuery: \{\n  <\n    const Name_ extends string,/m,
+    /^const publicQuery: \{\n {2}<\n {4}const Name_ extends string,/m,
   );
   expect(functions).not.toMatch(
     /^\*\*(Parameters|Returns|Type Parameters)\*\*$/m,
