@@ -13,6 +13,25 @@ import * as RuntimeMarker from "./RuntimeMarker";
 const bytes = (...values: ReadonlyArray<number>): ArrayBuffer =>
   new Uint8Array(values).buffer;
 
+type Errors = [
+  ConvexValue.ToJsonError,
+  ConvexValue.FromJsonError,
+  ConvexValue.SizeError,
+  ConvexValue.DocumentSizeError,
+];
+
+type Assignability<Types extends ReadonlyArray<unknown>> = {
+  [Self in keyof Types]: {
+    [Other in keyof Types]: [Types[Self]] extends [Types[Other]] ? true : false;
+  };
+};
+
+type Tags<Types extends ReadonlyArray<unknown>> = {
+  [Index in keyof Types]: Types[Index] extends { readonly _tag: infer Tag }
+    ? Tag
+    : never;
+};
+
 const failure = <A, E>(result: Result.Result<A, E>): E =>
   result.pipe(Result.flip, Result.getOrThrow);
 
@@ -222,29 +241,17 @@ describe("ConvexValue", () => {
       expectTypeOf(ConvexValue.documentSize).returns.toEqualTypeOf<
         Result.Result<number, ConvexValue.DocumentSizeError>
       >();
-      expectTypeOf<
-        | ConvexValue.FromJsonError
-        | ConvexValue.SizeError
-        | ConvexValue.DocumentSizeError
-      >().not.toExtend<ConvexValue.ToJsonError>();
-      expectTypeOf<
-        | ConvexValue.ToJsonError
-        | ConvexValue.SizeError
-        | ConvexValue.DocumentSizeError
-      >().not.toExtend<ConvexValue.FromJsonError>();
-      expectTypeOf<
-        | ConvexValue.ToJsonError
-        | ConvexValue.FromJsonError
-        | ConvexValue.DocumentSizeError
-      >().not.toExtend<ConvexValue.SizeError>();
-      expectTypeOf<
-        | ConvexValue.ToJsonError
-        | ConvexValue.FromJsonError
-        | ConvexValue.SizeError
-      >().not.toExtend<ConvexValue.DocumentSizeError>();
-      expectTypeOf<
-        ConvexValue.ToJsonError["_tag"]
-      >().toEqualTypeOf<"ToJsonError">();
+      expectTypeOf<Assignability<Errors>>().toEqualTypeOf<
+        [
+          [true, false, false, false],
+          [false, true, false, false],
+          [false, false, true, false],
+          [false, false, false, true],
+        ]
+      >();
+      expectTypeOf<Tags<Errors>>().toEqualTypeOf<
+        ["ToJsonError", "FromJsonError", "SizeError", "DocumentSizeError"]
+      >();
     });
   });
 
