@@ -153,15 +153,7 @@ export type ValueToValidator<Vl> = [Vl] extends [never]
   ? never
   : IsAny<Vl> extends true
     ? VAny
-    : [Vl] extends [
-          | string
-          | number
-          | bigint
-          | boolean
-          | null
-          | ArrayBuffer
-          | CommitTsPlaceholder,
-        ]
+    : [Vl] extends [string | number | bigint | boolean | null | ArrayBuffer]
       ? ConvertValueToValidator<Vl>
       : IsRecursive<Vl> extends true
         ? VAny
@@ -209,7 +201,9 @@ type ConvertValueToValidator<
                           Optionality
                         >
                       : Vl extends object
-                        ? ObjectValueToValidator<Vl, Optionality>
+                        ? Vl extends CommitTsPlaceholder
+                          ? never
+                          : ObjectValueToValidator<Vl, Optionality>
                         : never;
 
 type StringValueToValidator<
@@ -276,9 +270,21 @@ type UnionValueToValidator<Vl, Optionality extends "required" | "optional"> =
           ValueTupleToValidatorTuple<UnionToTuple<Vl>>,
           Optionality
         >
-      : CommitTsUnionToValidator<Vl, Exclude<Vl, CommitTsValue>, Optionality>;
+      : IsPartialCommitTs<Vl> extends true
+        ? never
+        : CommitTsUnionToValidator<Vl, Exclude<Vl, CommitTsValue>, Optionality>;
 
 type CommitTsValue = bigint | CommitTsPlaceholder;
+
+/**
+ * Convex values hold the placeholder only as part of `CommitTs.CommitTs`, so a
+ * placeholder without the full `bigint` member has no validator.
+ */
+type IsPartialCommitTs<Vl> = [Extract<Vl, CommitTsPlaceholder>] extends [never]
+  ? false
+  : [bigint] extends [Extract<Vl, bigint>]
+    ? false
+    : true;
 
 /**
  * `CommitTs.CommitTs` encodes to `bigint | CommitTsPlaceholder`, which Convex

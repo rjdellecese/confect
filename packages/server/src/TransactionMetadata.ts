@@ -62,8 +62,8 @@ const make = (
    *
    * @category Getters
    *
-   * @see {@link getSnapshotTs} for the timestamp of the snapshot the
-   *   transaction reads from, which is known while the function runs.
+   * @see `getSnapshotTs` for the timestamp of the snapshot the transaction
+   *   reads from, which is known while the function runs.
    */
   getCommitTs: Effect.fn("TransactionMetadata.getCommitTs")(function* () {
     const mutation =

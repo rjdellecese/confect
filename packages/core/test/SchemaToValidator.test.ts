@@ -617,6 +617,19 @@ describe("ValueToValidator", () => {
     >();
   });
 
+  it("gives no validator to the placeholder without the full bigint member", () => {
+    expectTypeOf<ValueToValidator<CommitTsPlaceholder>>().toBeNever();
+    expectTypeOf<ValueToValidator<CommitTsPlaceholder | null>>().toBeNever();
+    expectTypeOf<
+      ValueToValidator<{ readonly at: CommitTsPlaceholder }>["fields"]["at"]
+    >().toBeNever();
+    expectTypeOf<
+      ValueToValidator<{
+        readonly at: 1n | CommitTsPlaceholder;
+      }>["fields"]["at"]
+    >().toBeNever();
+  });
+
   it("converts commit timestamp values to one validator in required, optional, nested, and wider-union positions", () => {
     type Pending = bigint | CommitTsPlaceholder;
     const native = v.commitTs();
