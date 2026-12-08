@@ -192,9 +192,7 @@ export const layer = NodeServices.layer;
 export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs
-    .makeTempDirectoryScoped({ prefix: "consumer-" })
-    .pipe(Effect.flatMap(fs.realPath));
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "consumer-" });
   yield* link(root);
   const write = (file: string, contents: string) =>
     fs.writeFileString(path.join(root, file), contents);
