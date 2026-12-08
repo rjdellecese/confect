@@ -64,7 +64,6 @@
               "server/plain-convex-functions",
               "server/node-actions",
               "server/ai-gateway",
-              "server/alchemy",
               {
                 "icon": "database",
                 "group": "Database",
@@ -92,7 +91,6 @@
             "group": "Clients",
             "pages": [
               "clients/react",
-              "clients/platform",
               {
                 "icon": "js",
                 "group": "JS",
@@ -102,7 +100,7 @@
           },
           {
             "group": "Guides",
-            "pages": ["guides/testing", "guides/alchemy"]
+            "pages": ["guides/testing"]
           }
         ]
       },
@@ -291,10 +289,6 @@
       "destination": "/server/ai-gateway"
     },
     {
-      "source": "/v9/server/alchemy",
-      "destination": "/server/alchemy"
-    },
-    {
       "source": "/v9/server/database/schema",
       "destination": "/server/database/schema"
     },
@@ -359,10 +353,6 @@
       "destination": "/clients/react"
     },
     {
-      "source": "/v9/clients/platform",
-      "destination": "/clients/platform"
-    },
-    {
       "source": "/v9/clients/js/http",
       "destination": "/clients/js/http"
     },
@@ -373,10 +363,6 @@
     {
       "source": "/v9/guides/testing",
       "destination": "/guides/testing"
-    },
-    {
-      "source": "/v9/guides/alchemy",
-      "destination": "/guides/alchemy"
     },
     {
       "source": "/v10/getting-started/introduction",
@@ -437,10 +423,6 @@
     {
       "source": "/v10/server/ai-gateway",
       "destination": "/server/ai-gateway"
-    },
-    {
-      "source": "/v10/server/alchemy",
-      "destination": "/server/alchemy"
     },
     {
       "source": "/v10/server/database/schema",
@@ -507,10 +489,6 @@
       "destination": "/clients/react"
     },
     {
-      "source": "/v10/clients/platform",
-      "destination": "/clients/platform"
-    },
-    {
       "source": "/v10/clients/js/http",
       "destination": "/clients/js/http"
     },
@@ -521,10 +499,6 @@
     {
       "source": "/v10/guides/testing",
       "destination": "/guides/testing"
-    },
-    {
-      "source": "/v10/guides/alchemy",
-      "destination": "/guides/alchemy"
     }
   ]
 }

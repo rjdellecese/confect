@@ -15,16 +15,6 @@ jobs:
       - uses: ./.github/actions/confect-setup
       - run: pnpm exec vitest run --project scripts
 
-  platform-apis:
-    name: Platform API modules
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/confect-setup
-        with:
-          build: "false"
-      - run: bun scripts/platformApis.ts --check
-
   format:
     name: Format
     runs-on: ubuntu-latest
@@ -69,7 +59,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
-      - run: pnpm exec vitest run --project @confect/alchemy --project @confect/core --project @confect/js --project @confect/platform --project @confect/react --project @confect/server --coverage
+      - run: pnpm exec vitest run --project @confect/core --project @confect/js --project @confect/react --project @confect/server --coverage
 
   test-cli:
     name: Test (cli, ${{ matrix.os }})
@@ -121,23 +111,6 @@ jobs:
       - run: pnpm test:server:local-backend
       - run: pnpm test:js:local-backend
 
-  test-alchemy-local-backend:
-    name: Test (alchemy local-backend)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/confect-setup
-      - name: Cache convex local-backend binary and dashboard
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/convex/binaries
-            ~/.cache/convex/dashboard
-          key: convex-local-backend-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            convex-local-backend-${{ runner.os }}-
-      - run: pnpm test:alchemy:local-backend
-
   codegen-fixtures:
     name: Codegen (fixtures)
     runs-on: ubuntu-latest
@@ -155,16 +128,9 @@ jobs:
             convex-local-backend-${{ runner.os }}-
       - run: pnpm codegen:server:mock-backend
       - run: pnpm codegen:local-backend
-      - run: pnpm codegen:alchemy:fixtures
       - uses: ./.github/actions/verify-codegen-committed
         with:
           path: packages/server/test/mock-backend/fixtures
-      - uses: ./.github/actions/verify-codegen-committed
-        with:
-          path: packages/alchemy/test/fixtures/app
-      - uses: ./.github/actions/verify-codegen-committed
-        with:
-          path: packages/alchemy/test/fixtures/cloudflare-app
       - uses: ./.github/actions/verify-codegen-committed
         with:
           path: tools/local-backend/fixtures

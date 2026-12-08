@@ -1,7 +1,7 @@
 # Local Convex backend test support
 
 `confect-local-backend` is a private workspace package shared by the JavaScript
-client, server, and Alchemy integration suites. It owns backend startup and shutdown,
+client and server integration suites. It owns backend startup and shutdown,
 readiness checks, fixture codegen, and Vitest configuration. The tests stay in
 `packages/<package>/test/local-backend/`.
 
@@ -14,7 +14,6 @@ From the repository root:
 pnpm build
 pnpm test:js:local-backend
 pnpm test:server:local-backend
-pnpm test:alchemy:local-backend
 ```
 
 Run these suites sequentially: they use the same fixture deployment and ports
@@ -44,8 +43,7 @@ when needed, generated function refs from `confect-local-backend/refs`.
 The backend layer provides a Convex HTTP client for accessing the deployment,
 along with the backend's URL, site URL, and admin key, and the fixture
 project's directory. The client suites use the URL to construct the public HTTP
-and WebSocket client layers. The Alchemy suite uses the URL and admin key as a
-self-hosted target and pushes the fixture project from its directory.
+and WebSocket client layers.
 
 ## Maintain the fixtures
 
