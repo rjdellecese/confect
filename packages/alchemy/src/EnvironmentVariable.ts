@@ -128,7 +128,8 @@ export type EnvironmentVariable = Resource<
  * value, whether or not the name already exists, and a later deploy writes it
  * again only when the declared value or target changed. Removing the resource
  * unsets the variable; with `RemovalPolicy.retain()` it leaves the value in
- * Convex.
+ * Convex. It also leaves a variable that the pushed `auth.config.ts` reads,
+ * which Convex refuses to unset, and says so in the deploy's output.
  *
  * Changing `name`, the deployment's name, or between a Convex cloud deployment
  * and a self-hosted backend replaces the resource: the stack writes the value
@@ -241,9 +242,14 @@ export const EnvironmentVariableProvider = () =>
           );
           return { name: newVariableProps.name, url: authorizedTarget.url };
         }),
-        delete: Effect.fn(function* ({ olds: oldVariableProps }) {
+        delete: Effect.fn(function* ({ olds: oldVariableProps, session }) {
           yield* writeVariable(oldVariableProps, null).pipe(
             Effect.catchIf(isNotFoundResponse, () => Effect.void),
+            Effect.catchTag("AuthConfigMissingEnvironmentVariable", () =>
+              session.note(
+                `Left ${oldVariableProps.name} in place: the pushed auth config reads it.`,
+              ),
+            ),
           );
         }),
       };
