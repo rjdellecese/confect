@@ -14,7 +14,7 @@ import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Host from "../../src/internal/host";
 import * as Runtime from "../../src/internal/runtime";
@@ -25,7 +25,7 @@ afterEach(() => {
 
 const resolve = (recordedVariables: Host.Variables["bound"]) =>
   Effect.forEach(
-    Rec.toEntries(recordedVariables),
+    Record.toEntries(recordedVariables),
     ([name, variable]) =>
       Effect.map(
         Output.evaluate(
@@ -36,7 +36,7 @@ const resolve = (recordedVariables: Host.Variables["bound"]) =>
       ),
     { concurrency: 1 },
   ).pipe(
-    Effect.map(Rec.fromEntries),
+    Effect.map(Record.fromEntries),
     Effect.provideService(State, InMemoryService()),
   );
 
@@ -181,7 +181,7 @@ describe("record", () => {
           "fallback",
         ]);
         expect(
-          Array.sort(Rec.keys(variables.configured), Order.String),
+          Array.sort(Record.keys(variables.configured), Order.String),
         ).toEqual(["RETRIES", "SERVICE_URL", "regional_endpoint"]);
         for (const [name, value] of [
           ["SERVICE_URL", "https://service.example"],
@@ -198,7 +198,7 @@ describe("record", () => {
             ),
           ).toEqual(Redacted.make(value));
         }
-        expect(Array.sort(Rec.keys(variables.bound), Order.String)).toEqual([
+        expect(Array.sort(Record.keys(variables.bound), Order.String)).toEqual([
           "ALCHEMY_STACK_NAME",
           "ALCHEMY_STAGE",
         ]);

@@ -482,12 +482,12 @@ export const validateImpl = Effect.fn("LeafModule.validateImpl")(function* (
         : Effect.die(defect),
     ),
   );
-  const finalizedGroupImpl = yield* Option.match(
-    findFinalizedGroupImpl(context),
-    {
+  const finalizedGroupImpl = yield* context.pipe(
+    findFinalizedGroupImpl,
+    Option.match({
       onNone: () => ImplNotFinalizedError.make({ implPath: implRelativePath }),
       onSome: Effect.succeed,
-    },
+    }),
   );
 
   const registeredSet = HashSet.fromIterable(

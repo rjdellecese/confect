@@ -222,9 +222,9 @@ const append = (
     onSome: (keys) => Chunk.append(keys, key),
   });
 const midpoint = (progress: Progress): QueryStreamKey.Complete =>
-  Option.getOrElse(
-    Chunk.get(progress, Math.floor((Chunk.size(progress) - 1) / 2)),
-    () => Chunk.headNonEmpty(progress),
+  progress.pipe(
+    Chunk.get(Math.floor((Chunk.size(progress) - 1) / 2)),
+    Option.getOrElse(() => Chunk.headNonEmpty(progress)),
   );
 
 interface Stopped<Doc> {
@@ -391,44 +391,46 @@ export const finish = <Doc>(
     progress: Option.Option<Progress>,
     readLimit: boolean,
   ): Result.Result<Outcome<Doc>, UnsafePageBoundaryError> =>
-    Result.flatMap(
-      Result.fromOption(progress, () =>
+    progress.pipe(
+      Result.fromOption(() =>
         UnsafePageBoundaryError.make({ reason: "NoProgress" }),
       ),
-      (scanned): Result.Result<Outcome<Doc>, UnsafePageBoundaryError> => {
-        const splitKey = midpoint(scanned);
-        const atEnd = Range.$match(request.range, {
-          Unpinned: () => false,
-          ThroughEnd: () => false,
-          ThroughKey: ({ key }) =>
-            QueryStreamKeyValues.Order("asc")(splitKey.values, key.values) ===
-            0,
-        });
-        if (readLimit && atEnd) {
-          return Result.fail(
-            UnsafePageBoundaryError.make({ reason: "NoInteriorSplit" }),
-          );
-        }
-        const key = Chunk.lastNonEmpty(scanned);
-        if (readLimit) {
-          return Result.succeed({
-            _tag: "SplitRequired",
-            page,
-            continuation: Continuation.Key({ key }),
-            splitKey,
+      Result.flatMap(
+        (scanned): Result.Result<Outcome<Doc>, UnsafePageBoundaryError> => {
+          const splitKey = midpoint(scanned);
+          const atEnd = Range.$match(request.range, {
+            Unpinned: () => false,
+            ThroughEnd: () => false,
+            ThroughKey: ({ key }) =>
+              QueryStreamKeyValues.Order("asc")(splitKey.values, key.values) ===
+              0,
           });
-        }
-        return Result.succeed(
-          Chunk.size(scanned) >= SOFT_MAX_SCAN_LENGTH
-            ? {
-                _tag: "SplitRecommended",
-                page,
-                continuation: Continuation.Key({ key }),
-                splitKey,
-              }
-            : { _tag: "Continue", page, key },
-        );
-      },
+          if (readLimit && atEnd) {
+            return Result.fail(
+              UnsafePageBoundaryError.make({ reason: "NoInteriorSplit" }),
+            );
+          }
+          const key = Chunk.lastNonEmpty(scanned);
+          if (readLimit) {
+            return Result.succeed({
+              _tag: "SplitRequired",
+              page,
+              continuation: Continuation.Key({ key }),
+              splitKey,
+            });
+          }
+          return Result.succeed(
+            Chunk.size(scanned) >= SOFT_MAX_SCAN_LENGTH
+              ? {
+                  _tag: "SplitRecommended",
+                  page,
+                  continuation: Continuation.Key({ key }),
+                  splitKey,
+                }
+              : { _tag: "Continue", page, key },
+          );
+        },
+      ),
     );
   const exhausted = (progress: Option.Option<Progress>): Outcome<Doc> => {
     const finishRange = (

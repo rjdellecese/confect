@@ -1,7 +1,7 @@
 diff --git a/out/ts7/server.js b/out/ts7/server.js
 --- a/out/ts7/server.js
 +++ b/out/ts7/server.js
-@@ -54,8 +54,7 @@ const loadCompiler = () => {
+@@ -18,8 +18,7 @@ const loadCompiler = () => {
      if (compiler)
          return compiler;
      const name = getChecker() === "tsrs" ? "tsrs" : "typescript";

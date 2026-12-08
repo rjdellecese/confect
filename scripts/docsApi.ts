@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Record from "effect/Record";
 import { Application, Converter, ReflectionKind } from "typedoc";
 import type { TypeDocOptions } from "typedoc";
@@ -39,8 +39,8 @@ const git = (...args: ReadonlyArray<string>) => {
   }
   return result.stdout.toString();
 };
-const revision = Str.trim(git("rev-parse", "HEAD"));
-const trackedFiles = new Set(Str.split("\0")(git("ls-files", "-z")));
+const revision = String.trim(git("rev-parse", "HEAD"));
+const trackedFiles = new Set(String.split("\0")(git("ls-files", "-z")));
 const packages = ["core", "js", "react", "server", "test"];
 const rendered = await Effect.runPromise(
   fs.makeTempDirectory({ prefix: "confect-api-render-" }),
@@ -104,7 +104,7 @@ try {
           reflection.sources !== undefined &&
           reflection.sources.length > 0 &&
           Array.every(reflection.sources, (source) =>
-            Str.startsWith("node_modules/")(source.fileName),
+            String.startsWith("node_modules/")(source.fileName),
           )
         ) {
           project.removeReflection(reflection);
@@ -118,7 +118,7 @@ try {
     process.exit(1);
   }
   for (const child of project.children ?? []) {
-    child.name = Str.replace(/^packages\/(.+)\/src$/, "$1")(child.name);
+    child.name = String.replace(/^packages\/(.+)\/src$/, "$1")(child.name);
   }
   app.validate(project);
   if (app.logger.hasErrors()) {
@@ -142,7 +142,7 @@ try {
             },
           );
           const pages = Array.map(
-            Array.filter(files, Str.endsWith(".mdx")).sort((a, b) =>
+            Array.filter(files, String.endsWith(".mdx")).sort((a, b) =>
               a === "index.mdx"
                 ? -1
                 : b === "index.mdx"
@@ -154,7 +154,7 @@ try {
                       : 0,
             ),
             (file) =>
-              `api/reference/${name}/${Str.replace(/\.mdx$/, "")(file)}`,
+              `api/reference/${name}/${String.replace(/\.mdx$/, "")(file)}`,
           );
           const metadata = yield* fs.readFileString(
             `${root}/packages/${name}/package.json`,
