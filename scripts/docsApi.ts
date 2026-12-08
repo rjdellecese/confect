@@ -13,6 +13,7 @@ import type { PluginOptions } from "typedoc-plugin-markdown";
 import {
   MintlifyRouter,
   MintlifyTheme,
+  finalizeSignatures,
   presentationOptions,
   normalizeCategories,
   preserveReexportCategories,
@@ -229,6 +230,26 @@ try {
   if (format.exitCode !== 0) {
     process.exit(format.exitCode);
   }
+  await Effect.runPromise(
+    Effect.forEach(
+      Array.filter(
+        await Effect.runPromise(
+          fs.readDirectory(`${rendered}/api/reference`, { recursive: true }),
+        ),
+        String.endsWith(".mdx"),
+      ),
+      (file) =>
+        Effect.flatMap(
+          fs.readFileString(`${rendered}/api/reference/${file}`),
+          (contents) =>
+            fs.writeFileString(
+              `${rendered}/api/reference/${file}`,
+              finalizeSignatures(contents),
+            ),
+        ),
+      { concurrency: "unbounded" },
+    ),
+  );
   await Effect.runPromise(
     fs.makeDirectory(`${output}/api`, { recursive: true }),
   );

@@ -68,9 +68,12 @@ Use this order for shared declaration metadata, subject to Oxfmt:
   metadata only for an established Confect guarantee, not because the API
   exposes a dependency. Preserve existing `@public` and `@experimental` tags.
   In Confect, `@experimental` means breaking changes may occur in patch releases.
-- Retain useful `@param` and `@returns` contracts. Use `@throws` only for an
-  actual throw; distinguish typed Effect failures from defects. For services,
-  state which function contexts supply them.
+- Do not write `@param`, `@returns`, or `@typeParam`; lint rejects them. The
+  reference shows each function's full signature, so describe non-obvious
+  argument rules, type parameters, and results in the description,
+  `**Details**`, or `**Gotchas**`, naming arguments in code. Use `@throws` only
+  for an actual throw; distinguish typed Effect failures from defects. For
+  services, state which function contexts supply them.
 
 Use canonical `**Example**` sections rather than `@example` tags or loose code
 fences.

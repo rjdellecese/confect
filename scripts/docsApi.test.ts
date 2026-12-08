@@ -102,11 +102,13 @@ test("keeps semantic groups and members in the outline without boilerplate label
     assert.deepStrictEqual(detailHeadings, [], path);
   }
   const functions = pages.get("api/reference/core/FunctionSpec.mdx") ?? "";
-  expect(
-    Array.fromIterable(String.matchAll(/^\*\*Call Signature\*\*$/gm)(functions))
-      .length,
-  ).toBeGreaterThan(1);
-  expect(functions).toContain("**Returns**");
+  expect(functions).not.toContain("**Call Signature**");
+  expect(functions).toMatch(
+    /^const publicQuery: \{\n  <\n    const Name_ extends string,/m,
+  );
+  expect(functions).not.toMatch(
+    /^\*\*(Parameters|Returns|Type Parameters)\*\*$/m,
+  );
   expect(functions).toContain("**Throws**");
   expect(functions).toContain("## Combinators");
   expect(functions).toContain("### FunctionSpec.middleware()");
@@ -240,13 +242,15 @@ test("indexes middleware once under Combinators and links it from Confect constr
   ).toHaveLength(1);
   expect(functions).not.toMatch(/^### Builder\b/m);
   expect(combinators).toContain(
-    "middleware<MiddlewareSpec_>(middlewareSpec, ...options): FunctionSpec<",
+    "```ts\nmiddleware<MiddlewareSpec_ extends AnyMiddlewareSpec>(\n  middlewareSpec: MiddlewareSpec_ &\n",
+  );
+  expect(combinators).toContain(
+    "  ...options: Args<NoInfer<MiddlewareSpec_>>\n): FunctionSpec<\n",
   );
   expect(combinators).toMatch(
     /Defined in: \[packages\/core\/src\/FunctionSpec\.ts:\d+\]/,
   );
-  expect(combinators).toContain("The required attachment value");
-  expect(combinators).toContain("**Returns**");
+  expect(combinators).toContain("Pass its `options` value");
   expect(combinators).toContain("**Throws**");
   expect(functions).toContain(
     "See [FunctionSpec.middleware](#api-middleware).",
@@ -259,9 +263,7 @@ test("indexes middleware once under Combinators and links it from Confect constr
   );
   expect(
     Array.fromIterable(
-      String.matchAll(/Attaches middleware to this function's handler/g)(
-        functions,
-      ),
+      String.matchAll(/Attaches `middlewareSpec`/g)(functions),
     ),
   ).toHaveLength(1);
   const constructors = String.split("## Models")(
@@ -274,9 +276,9 @@ test("indexes middleware once under Combinators and links it from Confect constr
   for (const section of sections) {
     const name = String.split("\n")(section)[0];
     if (String.startsWith("convex")(name)) {
-      assert.include(
+      assert.match(
         section,
-        "A function that takes the local name and returns a spec",
+        /convex\w+<typeof registeredFunction>\(\)\("name"\)/,
         name,
       );
       assert.match(
@@ -287,11 +289,11 @@ test("indexes middleware once under Combinators and links it from Confect constr
       assert.notInclude(section, methodLink, name);
     } else {
       assert.include(section, methodLink, name);
-      assert.include(
+      assert.match(
         section,
         String.includes("Paginated")(name)
-          ? "A query spec whose handler returns a page with cursors"
-          : "A function spec. Call",
+          ? /returns a page with\s+cursors/
+          : /`name` must be a non-reserved JavaScript identifier/,
         name,
       );
     }
@@ -342,7 +344,7 @@ test("retains source categories and upstream contracts on public reexports", () 
     "region: string | null",
   );
   expect(pages.get("api/reference/server/ExecutionMetadata.mdx")).toContain(
-    "Reads the current function's name, component path, type, and visibility.",
+    "Reads the current function's name, component path, type, and visibility as",
   );
 });
 
@@ -352,7 +354,7 @@ test("renders public functions, overloads, classes, types, and inferred service 
   );
   const functions = pages.get("api/reference/core/FunctionSpec.mdx");
   expect(functions).toContain("publicQuery");
-  expect(functions).toContain("**Call Signature**");
+  expect(functions).not.toContain("**Call Signature**");
   expect(functions).toMatch(
     /Declares a read-only query that clients can call or subscribe to in the\s+Convex runtime\./,
   );
@@ -362,10 +364,10 @@ test("renders public functions, overloads, classes, types, and inferred service 
   expect(pages.has("api/reference/core/GenericId.mdx")).toBe(false);
   expect(pages.has("api/reference/core/Refs.mdx")).toBe(false);
   expect(pages.get("api/reference/server/ActionRunner.mdx")).toContain(
-    "Runs a generated action with decoded arguments",
+    "Runs a generated public or internal action ref with decoded `args`",
   );
   expect(pages.get("api/reference/server/ActionRunner.mdx")).toMatch(
-    /Declared errors and\s+`SchemaError` are typed failures; unexpected Convex failures are\s+defects\./,
+    /Declared errors and\s+`SchemaError`\s+are\s+typed\s+failures;\s+unexpected\s+Convex\s+failures\s+are\s+defects\./,
   );
   expect(pages.get("api/reference/server/DatabaseReader.mdx")).toMatch(
     /Selects a bound application or system table for lookups and queries without\s+reading any documents\./,
@@ -389,10 +391,10 @@ test("renders public functions, overloads, classes, types, and inferred service 
     "### Builders.makeByFunctionType",
   );
   expect(pages.get("api/reference/server/HttpRouter.mdx")).toContain(
-    "function make<DatabaseSchema_>(routes)",
+    "function make<DatabaseSchema_ extends AnyWithProps>(\n  routes: Routes<DatabaseSchema_>,\n): HttpRouter;",
   );
   expect(pages.get("api/reference/test/TestConfect.mdx")).toMatch(
-    /function layer<DatabaseSchema_>\(\s*tableNames,\s*convexSchemaDefinition,\s*modules,/,
+    /function layer<DatabaseSchema_ extends AnyWithProps>\(\s*tableNames: [\s\S]*?\s*convexSchemaDefinition: [\s\S]*?\s*modules: [\s\S]*?\): Layer<TestConfect<DatabaseSchema_>>;/,
   );
   expect(pages.get("api/reference/react/index.mdx")).toContain("useMutation");
   expect(pages.get("api/reference/react/PaginatedQueryResult.mdx")).toContain(
@@ -407,13 +409,13 @@ test("renders public functions, overloads, classes, types, and inferred service 
     "ranked `{ _id, _score }` matches",
   );
   expect(pages.get("api/reference/server/VectorSearch.mdx")).toContain(
-    "`number`[]",
+    "vector: number[];",
   );
   expect(pages.get("api/reference/server/VectorSearch.mdx")).toContain(
     "_score: number",
   );
-  expect(pages.get("api/reference/server/VectorSearch.mdx")).toContain(
-    "`query.vector`",
+  expect(pages.get("api/reference/server/VectorSearch.mdx")).toMatch(
+    /The `query`\s+supplies\s+the\s+search\s+vector/,
   );
 });
 
@@ -645,7 +647,7 @@ export const hidden = 1;
         expect(page).not.toContain("### Builder.existing()");
         expect(page).not.toContain("### Builder.label");
         expect(page).toContain("**label**");
-        expect(page).toContain("The same builder.");
+        expect(page).not.toContain("The same builder.");
         expect(
           Array.fromIterable(String.matchAll(/Attach a new step\./g)(page)),
         ).toHaveLength(1);
@@ -663,9 +665,11 @@ export const hidden = 1;
           '### make()\n\n<Badge color="gray" size="sm">function</Badge>',
         );
         expect(page).toContain(
-          "```ts\n<\n  const Key extends string,\n  Value = never,\n>\n```\n\n- `Key`: The key type.",
+          "```ts-signature\nfunction pair<const Key extends string, Value = never>(\n  key: Key,\n  value: Value,\n): [Key, Value];\n```",
         );
-        expect(page).not.toContain("| Type Parameter");
+        expect(page).not.toMatch(
+          /\*\*(Parameters|Returns|Type Parameters)\*\*/,
+        );
         expect(page).toContain("## HTTP");
         expect(page).not.toContain("## Http");
         expect(

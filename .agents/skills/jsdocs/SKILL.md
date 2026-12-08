@@ -31,7 +31,7 @@ visible: use a `@remarks` note starting with `Codegen support:` on the owner
 rather than hiding it and its members.
 
 Check public JSDoc for references to the support declaration, including prose,
-links, examples, and parameter and return descriptions. Check package barrels,
+links, examples, and argument and result descriptions. Check package barrels,
 subpaths, and comments emitted by the CLI as well as the declaration's module.
 Describe the public receiver or import instead. Verify the extracted package and
 generated references: the support-only entry should be absent, but generated

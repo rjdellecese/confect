@@ -11,6 +11,7 @@ import type {
 } from "typedoc";
 import { MarkdownTheme, ModuleRouter } from "typedoc-plugin-markdown";
 import type { MarkdownPageEvent, PluginOptions } from "typedoc-plugin-markdown";
+import type { SignatureReflection, TypeParameterReflection } from "typedoc";
 import * as Array from "effect/Array";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
@@ -18,6 +19,7 @@ import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Option from "effect/Option";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { format } from "oxfmt";
 
 const JsonString = Schema.fromJsonString(Schema.String);
 
@@ -98,6 +100,126 @@ const serviceContract = (
   return service?.type === "reflection" ? service.declaration : undefined;
 };
 
+const typeParameterList = (
+  typeParameters: ReadonlyArray<TypeParameterReflection>,
+): string =>
+  Array.join(
+    Array.map(typeParameters, (typeParameter) =>
+      Array.join(
+        Array.filter(
+          [
+            typeParameter.flags.isConst ? "const" : "",
+            typeParameter.varianceModifier ?? "",
+            typeParameter.name,
+            typeParameter.type === undefined
+              ? ""
+              : `extends ${typeParameter.type.toString()}`,
+            typeParameter.default === undefined
+              ? ""
+              : `= ${typeParameter.default.toString()}`,
+          ],
+          String.isNonEmpty,
+        ),
+        " ",
+      ),
+    ),
+    ", ",
+  );
+
+const signatureLanguage = "ts-signature";
+
+export const finalizeSignatures = String.replaceAll(
+  new RegExp(`^\`\`\`${signatureLanguage}$`, "gm"),
+  "```ts",
+);
+
+const overloads = (
+  model: DeclarationReflection,
+): ReadonlyArray<SignatureReflection> | undefined => {
+  const declaration =
+    model.type?.type === "reflection" ? model.type.declaration : undefined;
+  return declaration !== undefined &&
+    (declaration.signatures?.length ?? 0) > 1 &&
+    declaration.children === undefined &&
+    declaration.indexSignatures === undefined
+    ? declaration.signatures
+    : undefined;
+};
+
+const markSignature = String.replace(/^```ts\n/, "```ts signature\n");
+
+const unwrapBody = (formatted: string): string =>
+  Array.join(
+    Array.map(
+      Array.drop(Array.dropRight(String.split("\n")(formatted), 1), 1),
+      String.replace(/^ {2}/, ""),
+    ),
+    "\n",
+  );
+
+const signatureWrappers: ReadonlyArray<
+  (code: string) => { source: string; unwrap: (formatted: string) => string }
+> = [
+  (code) => ({ source: code, unwrap: (formatted) => formatted }),
+  (code) => ({
+    source: `declare ${code}`,
+    unwrap: String.replace(/^declare /, ""),
+  }),
+  (code) => ({
+    source: `class Signature {\n${code}\n}`,
+    unwrap: unwrapBody,
+  }),
+  (code) => ({
+    source: `interface Signature {\n${code}\n}`,
+    unwrap: unwrapBody,
+  }),
+  (code) => {
+    const name = /^new ([\w$]+)/.exec(code)?.[1] ?? "";
+    return {
+      source: `interface Signature {\nnew ${String.slice(4 + name.length)(code)}\n}`,
+      unwrap: (formatted) =>
+        String.replace(/^new /, `new ${name}`)(unwrapBody(formatted)),
+    };
+  },
+  (code) => ({
+    source: `${code} {}`,
+    unwrap: String.replace(/ \{\}$/, ""),
+  }),
+];
+
+const formatSignature = (code: string): Effect.Effect<string> =>
+  Effect.gen(function* () {
+    for (const wrap of signatureWrappers) {
+      const { source, unwrap } = wrap(code);
+      const result = yield* Effect.promise(() =>
+        format("signature.ts", source, {
+          printWidth: 56,
+          trailingComma: "all",
+        }),
+      );
+      if (result.errors.length === 0) {
+        return unwrap(String.trimEnd(result.code));
+      }
+    }
+    return code;
+  });
+
+export const formatSignatures = (markdown: string): Effect.Effect<string> =>
+  Effect.map(
+    Effect.forEach(
+      String.split(/^```ts signature\n([\s\S]+?)\n```$/m)(markdown),
+      (part, index) =>
+        index % 2 === 1
+          ? Effect.map(
+              formatSignature(part),
+              (code) => `\`\`\`${signatureLanguage}\n${code}\n\`\`\``,
+            )
+          : Effect.succeed(part),
+      { concurrency: "unbounded" },
+    ),
+    Array.join(""),
+  );
+
 export const formatDeclarationDetails = (markdown: string): string => {
   let rendered = markdown;
   for (const node of Array.reverse(fromMarkdown(markdown).children)) {
@@ -127,7 +249,8 @@ export const presentationOptions = {
   categorizeByGroup: false,
   defaultCategory: "Other",
   hideGroupHeadings: true,
-  parametersFormat: "table",
+  parametersFormat: "none",
+  expandParameters: true,
   anchorPrefix: "api-",
 } satisfies Partial<TypeDocOptions & PluginOptions>;
 
@@ -364,6 +487,12 @@ export class MintlifyTheme extends MarkdownTheme {
             headingLevel: options.headingLevel + 1,
           })
         : member(model, options);
+      if (
+        model.kindOf(ReflectionKind.Interface | ReflectionKind.Class) &&
+        (model.typeParameters?.length ?? 0) > 0
+      ) {
+        rendered = `\`\`\`ts signature\n${model.kindOf(ReflectionKind.Class) ? "class" : "interface"} ${model.name}<${typeParameterList(model.typeParameters ?? [])}>\n\`\`\`\n\n${rendered}`;
+      }
       if (currentEntry === model) {
         rendered = `<Badge color="gray" size="sm">${declarationKind(model)}</Badge>\n\n${rendered}`;
       }
@@ -391,43 +520,54 @@ export class MintlifyTheme extends MarkdownTheme {
         ? `${title} (${declarationKind(model)})`
         : title;
     };
-    context.partials.typeParametersTable = (typeParameters) => {
-      const declarations = Array.map(
-        typeParameters,
-        (typeParameter) =>
-          `  ${Array.join(
-            Array.filter(
-              [
-                typeParameter.flags.isConst ? "const" : "",
-                typeParameter.varianceModifier ?? "",
-                typeParameter.name,
-                typeParameter.type === undefined
-                  ? ""
-                  : `extends ${typeParameter.type.toString()}`,
-                typeParameter.default === undefined
-                  ? ""
-                  : `= ${typeParameter.default.toString()}`,
-              ],
-              String.isNonEmpty,
-            ),
-            " ",
-          )},`,
-      );
-      const descriptions = Array.flatMap(typeParameters, (typeParameter) =>
-        typeParameter.comment === undefined
-          ? []
-          : [
-              `- \`${typeParameter.name}\`: ${String.trim(context.partials.comment(typeParameter.comment, { isTableColumn: true }))}`,
-            ],
-      );
-      return Array.join(
-        [
-          `\`\`\`ts\n<\n${Array.join(declarations, "\n")}\n>\n\`\`\``,
-          ...(descriptions.length > 0 ? [Array.join(descriptions, "\n")] : []),
-        ],
-        "\n\n",
+    context.partials.signatureReturns = () => "";
+    const signatureTitle = context.partials.signatureTitle;
+    context.partials.signatureTitle = (model, options) =>
+      markSignature(signatureTitle(model, options));
+    const declarationTitle = context.partials.declarationTitle;
+    context.partials.declarationTitle = (model) => {
+      const title = declarationTitle(model);
+      const signatures = overloads(model);
+      const prefix = /^```ts\n(.*?: )/.exec(title)?.[1];
+      return markSignature(
+        signatures === undefined || prefix === undefined
+          ? title
+          : `\`\`\`ts\n${prefix}{\n${Array.join(
+              Array.map(signatures, (signature) =>
+                String.replace(
+                  /^```ts\n([\s\S]*)\n```$/,
+                  "$1",
+                )(signatureTitle(signature)),
+              ),
+              "\n",
+            )}\n};\n\`\`\``,
       );
     };
+    const typeDeclarationContainer = context.partials.typeDeclarationContainer;
+    context.partials.typeDeclarationContainer = (
+      model,
+      typeDeclaration,
+      options,
+    ) =>
+      overloads(model) === undefined
+        ? typeDeclarationContainer(model, typeDeclaration, options)
+        : Array.join(
+            Array.filter(
+              Array.map(typeDeclaration.signatures ?? [], (signature) =>
+                context.partials.signature(signature, {
+                  headingLevel: options.headingLevel,
+                  nested: true,
+                  hideTitle: true,
+                }),
+              ),
+              (rendered) => String.isNonEmpty(String.trim(rendered)),
+            ),
+            "\n\n",
+          );
+    context.helpers.getTypeParameters = (typeParameters) =>
+      typeParameters === undefined || typeParameters.length === 0
+        ? undefined
+        : typeParameterList(typeParameters);
     const commentParts = context.helpers.getCommentParts;
     context.helpers.getCommentParts = (parts) =>
       commentParts(
@@ -452,6 +592,17 @@ export class MintlifyTheme extends MarkdownTheme {
   }
 
   override render(page: MarkdownPageEvent): string {
+    page.preWriteAsyncJobs.push((event) =>
+      Effect.runPromise(
+        formatSignatures(event.contents ?? "").pipe(
+          Effect.flatMap((contents) =>
+            Effect.sync(() => {
+              event.contents = contents;
+            }),
+          ),
+        ),
+      ),
+    );
     const body = String.replaceAll(
       /<a id="([^"]+)"><\/a>/g,
       '<span id="$1"></span>',
