@@ -1,6 +1,6 @@
 # @confect/alchemy
 
-Deploy Convex and Confect applications from an [Alchemy](https://alchemy.run) stack. Confect's other packages do not depend on Alchemy; install this package only if you deploy with it.
+Deploy Convex and Confect applications from an [Alchemy](https://alchemy.run) stack, and use the stack's resources from Confect functions. Confect's other packages do not depend on Alchemy; install this package only if you deploy with it.
 
 ```sh
 pnpm add -D @confect/alchemy alchemy@2.0.0-beta.88 effect@~4.2.0 @effect/platform-node@~4.2.0
@@ -30,6 +30,43 @@ Use `Confect.Backend`'s `env` option to set environment variables before the pus
 Alchemy state can contain deploy keys and environment values. Keep local `.alchemy/` state out of Git. For shared deployments, use an access-controlled, encrypted [state backend](https://alchemy.run/state-store/) and protect its backups.
 
 Projects and deployments are retained by default. The stack manages only the projects and deployments it created or adopted; one found by its name or reference needs Alchemy adoption. A deploy compares each declaration with the stack's state and calls Convex only for what changed; run `alchemy drift` to repair a project or deployment that was renamed or deleted outside the stack. Changing a deploy key's deployment, name, or allowed actions replaces the key. Code deployment runs on every apply and never deletes data when removed from a stack. All resources are cloud-backed, including in `alchemy dev`.
+
+## Bindings
+
+Name the layer whose constructors use Alchemy bindings:
+
+```ts
+import { Bindings } from "@confect/alchemy";
+
+import { CacheLive } from "./Cache";
+
+export const cache = Bindings.make("Cache", CacheLive);
+```
+
+Deploy your functions with every set of bindings they use:
+
+```ts
+import * as Functions from "@confect/alchemy/Functions";
+
+export const AppFunctions = Functions.make(cache);
+
+// In the stack, in place of `Confect.Backend`, with the same properties:
+// yield* AppFunctions("Functions", { deployment, deployKey });
+```
+
+Get the layer for deployed functions by naming the stack's functions as a type:
+
+```ts
+import type { AppFunctions } from "../alchemy.run";
+
+export default Bindings.runtime<typeof AppFunctions>()(cache);
+```
+
+`Bindings.runtime` rejects bindings that `Functions.make` was not given, so a binding you forgot to declare is a type error where it is used.
+
+The deploy runs `confect codegen`, type-checks the functions with `convex typecheck`, sets the variables the bindings record on the deployment, and pushes. It fails with a `TypeCheckFailedError` if the functions do not pass or cannot be checked, before anything reaches the deployment, so that error cannot break what is running. This needs `typescript` installed in the project, or a `typeCheckCommand` that checks with another compiler.
+
+See the [bindings guide](https://confect.dev/server/alchemy) for a complete example.
 
 ## Tests
 

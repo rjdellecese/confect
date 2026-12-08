@@ -1,0 +1,224 @@
+---
+icon: "flask-conical"
+title: "Alchemy"
+description: "Use resources declared in an Alchemy stack from Confect functions."
+---
+
+[Alchemy](https://alchemy.run) deploys infrastructure from an Effect program. Its bindings let functions reach other resources the stack declares, such as a queue, a bucket, or a key-value namespace. `@confect/alchemy` [deploys your Confect backend](/guides/alchemy) from a stack and makes those bindings available to Confect functions as [dependencies](/server/dependencies).
+
+Most bindings call their resource over the network, so in practice they are for actions, and those built on a cloud provider's SDK are for [Node actions](/server/node-actions). A binding that only reads values recorded at deploy, such as a generated secret or a configuration value, also works in queries and mutations.
+
+Confect does not depend on Alchemy. Install this package only if you deploy with it.
+
+```sh
+pnpm add @confect/alchemy alchemy
+```
+
+<Warning>
+  Alchemy 2 is in beta, and this package uses parts of it that can change
+  between releases. Each release of `@confect/alchemy` names the one Alchemy
+  version it works with as a peer dependency.
+</Warning>
+
+## How a binding works
+
+A binding's constructor runs twice. During `alchemy deploy` it declares what the binding needs, such as a scoped credential, and the result is recorded in the deployment's environment variables. In a deployed function it runs again and reads those variables.
+
+`@confect/alchemy` connects the two runs and checks that they agree:
+
+- `Bindings.make` names a layer whose constructors use bindings.
+- `Functions.make` takes every set of bindings your functions use and deploys them with the functions.
+- `Bindings.runtime` returns the layer a deployed function uses. It accepts only bindings that your stack's `Functions.make` was given, so a binding you forgot to declare is a type error where it is used.
+
+## Declaring bindings
+
+Write the service and its layer as Alchemy's documentation describes for the resource, then pass the layer to `Bindings.make` with a name of its own. This example binds a Cloudflare KV namespace.
+
+```ts confect/Cache.ts
+import { Namespace } from "@alchemy.run/cloudflare/KV/Namespace";
+import { ReadWriteNamespace } from "@alchemy.run/cloudflare/KV/ReadWriteNamespace";
+import { ReadWriteNamespaceHttp } from "@alchemy.run/cloudflare/KV/ReadWriteNamespaceHttp";
+import { Bindings } from "@confect/alchemy";
+import type { RuntimeContext } from "alchemy/RuntimeContext";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+const Namespace_ = Namespace("Cache");
+
+export class Cache extends Context.Service<
+  Cache,
+  {
+    readonly remember: (
+      key: string,
+      value: string,
+    ) => Effect.Effect<void, never, RuntimeContext>;
+  }
+>()("confect/Cache/Cache") {}
+
+const CacheLive = Layer.effect(
+  Cache,
+  Effect.gen(function* () {
+    const namespace = yield* ReadWriteNamespace(Namespace_);
+    return {
+      remember: (key, value) => Effect.orDie(namespace.put(key, value)),
+    };
+  }),
+).pipe(Layer.provide(ReadWriteNamespaceHttp));
+
+export const cache = Bindings.make("Cache", CacheLive);
+```
+
+Import resources from their own subpaths, as above. Importing the `alchemy` or `@alchemy.run/cloudflare` package root in function code pulls in Alchemy's command-line interface and fails the push.
+
+<Note>
+  With Alchemy 2.0.0-beta.88, a function that imports a Cloudflare resource
+  fails to push with an unresolved `react-devtools-core` import. Add
+  `react-devtools-core` to your application's dependencies to work around it.
+</Note>
+
+## Deploying
+
+Create your stack's functions with `Functions.make`, passing every set of bindings, and export the result. Use it in the stack in place of [`Confect.Backend`](/guides/alchemy), with the same properties. The deploy runs `confect codegen`, type-checks your functions, sets the variables the bindings record, and pushes the functions.
+
+```ts alchemy.run.ts
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Confect from "@confect/alchemy/Confect";
+import * as Convex from "@confect/alchemy/Convex";
+import * as Functions from "@confect/alchemy/Functions";
+import * as Alchemy from "alchemy";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { cache } from "./confect/Cache.ts";
+
+export const AppFunctions = Functions.make(cache);
+
+export default Alchemy.Stack(
+  "App",
+  { providers: Layer.mergeAll(Convex.providers(), Cloudflare.providers()) },
+  Effect.gen(function* () {
+    const project = yield* Convex.Project("Project", {});
+    const deployment = yield* Convex.Deployment("Deployment", {
+      projectId: project.projectId,
+      type: "prod",
+    });
+    const deployKey = yield* Convex.DeployKey("DeployKey", {
+      deployment,
+      allowedActions: Confect.backendDeployKeyActions,
+    });
+    const functions = yield* AppFunctions("Functions", {
+      deployment,
+      deployKey: deployKey.deployKey,
+    });
+
+    return { convexUrl: functions.convexCloudUrl };
+  }),
+);
+```
+
+Import `Functions`, `Convex`, and `Confect` from their own entry points, as above. They are not exported from the package root, so that function code never bundles Alchemy's deployment code. See [Deploy with Alchemy](/guides/alchemy) for the `Convex` resources, credentials, and deploying to a self-hosted backend.
+
+## Providing bindings to functions
+
+`Bindings.runtime` takes the type of your stack's functions and returns a layer. Import that type with `import type`, so the stack itself stays out of your functions' bundles.
+
+To give the bindings to one group, register the layer with `Dependency.layer`:
+
+```ts confect/cache.impl.ts
+import { Bindings } from "@confect/alchemy";
+import { Dependency } from "@confect/server";
+
+import type { AppFunctions } from "../alchemy.run";
+import { cache } from "./Cache";
+
+export default GroupImpl.make(cacheSpec).pipe(
+  Layer.provide(remember),
+  Layer.provide(
+    Dependency.layer(Bindings.runtime<typeof AppFunctions>()(cache)),
+  ),
+  GroupImpl.finalize,
+);
+```
+
+To give them to every function, default-export the layer from [`confect/dependencies.ts`](/server/dependencies#application-wide-dependencies):
+
+```ts confect/dependencies.ts
+import { Bindings } from "@confect/alchemy";
+
+import type { AppFunctions } from "../alchemy.run";
+import { greeter } from "./Greeter";
+
+export default Bindings.runtime<typeof AppFunctions>()(greeter);
+```
+
+Every group imports `confect/dependencies.ts`, including groups of queries and mutations, which run in the Convex runtime. A binding built on a cloud provider's SDK needs Node.js and fails to push from there. Give those bindings to every Node action instead, from [`confect/dependencies.nodeAction.ts`](/server/dependencies#dependencies-for-one-function-type), which only Node action groups import:
+
+```ts confect/dependencies.nodeAction.ts
+import { Bindings } from "@confect/alchemy";
+
+import type { AppFunctions } from "../alchemy.run";
+import { cache } from "./Cache";
+
+export default Bindings.runtime<typeof AppFunctions>()(cache);
+```
+
+Handlers use the service like any other:
+
+```ts confect/cache.impl.ts
+const remember = FunctionImpl.make(cacheSpec, "remember", ({ key, value }) =>
+  Effect.gen(function* () {
+    const cache = yield* Cache;
+    yield* cache.remember(key, value);
+    return null;
+  }),
+);
+```
+
+## Bindings the stack does not declare
+
+If `cache` is missing from `Functions.make`, each `Bindings.runtime<typeof AppFunctions>()(cache)` fails to compile, and the error names `"Cache"`. The type argument is required: `Bindings.runtime()` without it rejects every call.
+
+A deploy can't skip that check. After `confect codegen`, `convex typecheck` checks the functions, and the deploy fails with a `TypeCheckFailedError` if they have a type error, or if they can't be checked. Nothing has reached the deployment by then: the functions already deployed keep serving, with the variables they were deployed with. If the push itself fails later, the deploy puts those variables back. The check runs during `alchemy deploy`, not `alchemy plan`. For it to run, your project needs:
+
+- `typescript` installed, since Convex checks with `tsc` unless `convex.json` or `typeCheckCommand` says otherwise.
+- A `convex/tsconfig.json`.
+- An `alchemy.run.ts` that passes under that configuration. Your functions import its type, so Convex checks it with them.
+
+To check with a compiler Convex doesn't run, pass the command as `typeCheckCommand`. It runs in `cwd` through the system shell, as a `package.json` script does, after `confect codegen` and in place of Convex's own check, and the deploy stops unless it exits with code 0. Make it cover `convex/` and everything that imports.
+
+```ts alchemy.run.ts
+Effect.gen(function* () {
+  yield* AppFunctions("Functions", {
+    deployment,
+    deployKey: deployKey.deployKey,
+    typeCheckCommand: "pnpm exec tsgo --noEmit -p convex",
+  });
+});
+```
+
+A deployed function that uses bindings its deployment's stack did not declare fails with an `UndeclaredBindingsError` naming them. This only happens when the functions reached the deployment another way, such as `convex deploy` in a project where its type check is disabled or `typescript` is not installed.
+
+## Reading configuration
+
+A binding's constructor can read configuration with Effect's `Config`. Because the constructor runs on both sides, the value has to reach the deployed function, and the deploy carries it there: it reads the value from the configuration of the machine running `alchemy deploy` and sets it as an environment variable of the same name on the Convex deployment. In a deployed function, the same `Config` reads that variable.
+
+```ts confect/Greeter.ts
+export const GreeterLive = Layer.effect(
+  Greeter,
+  Effect.gen(function* () {
+    const greeting = yield* Config.String("GREETING");
+    return {
+      greet: (name: string) => Effect.succeed(`${greeting}, ${name}`),
+    };
+  }),
+);
+
+export const greeter = Bindings.make("Greeter", GreeterLive);
+```
+
+```sh
+GREETING=Howdy alchemy deploy
+```
+
+After this deploy, the Convex deployment has a `GREETING` variable set to `Howdy`, and `greet("Ada")` returns `Howdy, Ada` in every function. Deploying again with `GREETING=Hola` updates that one variable. You don't set it on the deployment yourself: the deploy overwrites a variable of that name, whoever set it. To give the deployment another value than the deploying machine has, set the name in `env`, which replaces the value read from `Config`. A name in `env` that a binding records itself, rather than reads from `Config`, stops the stack with a `BoundEnvironmentVariableError`.

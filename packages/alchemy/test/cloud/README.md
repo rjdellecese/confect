@@ -57,6 +57,10 @@ attempt, and a handler answers every attempt, so a handler that answers with a
 the deployment's `TOKEN` variable. Tests push it with `Convex.Code` and call
 the query to check what reached the deployment.
 
+`Bindings.test.ts` deploys the fixture application in `test/fixtures/app` with
+`Functions.make`, and calls each kind of function to check that it reads its
+binding.
+
 `vitest.cloud.config.ts` discovers these tests and runs up to four files at
 once; the tests in each file run one after another. The ordinary
 `@confect/alchemy` test project excludes them.

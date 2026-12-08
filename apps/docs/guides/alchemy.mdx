@@ -4,7 +4,7 @@ title: "Deploy with Alchemy"
 description: "Provision Convex cloud resources and deploy a Confect backend to Convex cloud or a self-hosted backend as part of an Alchemy stack."
 ---
 
-`@confect/alchemy` integrates Convex cloud deployments and self-hosted Convex backends with [Alchemy](https://alchemy.run). Use `Convex` resources for plain Convex applications, or `Confect.Backend` to run Confect codegen before pushing your backend. Your existing tables, specs, impls, and client code do not change.
+`@confect/alchemy` integrates Convex cloud deployments and self-hosted Convex backends with [Alchemy](https://alchemy.run). Use `Convex` resources for plain Convex applications, or `Confect.Backend` to run Confect codegen before pushing your backend. Your existing tables, specs, impls, and client code do not change. To use other resources that the stack declares from your functions, see [Alchemy bindings](/server/alchemy).
 
 This integration supports Alchemy `2.0.0-beta.88` and Effect 4.2.x, which Alchemy, `@confect/cli`, and `@confect/server` also require. It does not start a local Convex backend or infer infrastructure from your function implementations. Under `alchemy dev`, resources keep the cloud deployment or self-hosted backend you declare.
 
@@ -270,7 +270,7 @@ Effect.gen(function* () {
 });
 ```
 
-A push stopped by the check fails with `TypeCheckFailedError`, which carries the end of the check's output. Nothing has reached the deployment by then, so its functions and variables stay as they were.
+A push stopped by the check fails with `TypeCheckFailedError`, which carries the end of the check's output. Nothing has reached the deployment by then, so its functions and variables stay as they were. Functions that use [Alchemy bindings](/server/alchemy) are always checked.
 
 ## Limit how long a command runs
 

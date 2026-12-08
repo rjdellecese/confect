@@ -155,9 +155,13 @@ jobs:
             convex-local-backend-${{ runner.os }}-
       - run: pnpm codegen:server:mock-backend
       - run: pnpm codegen:local-backend
+      - run: pnpm codegen:alchemy:fixtures
       - uses: ./.github/actions/verify-codegen-committed
         with:
           path: packages/server/test/mock-backend/fixtures
+      - uses: ./.github/actions/verify-codegen-committed
+        with:
+          path: packages/alchemy/test/fixtures/app
       - uses: ./.github/actions/verify-codegen-committed
         with:
           path: tools/local-backend/fixtures
