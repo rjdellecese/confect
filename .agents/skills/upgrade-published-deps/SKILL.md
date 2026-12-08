@@ -80,7 +80,8 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
   the effective minimum Effect version even when Confect needs no code edits.
 - Leave a published peer range alone unless Confect's code or required
   dependencies demand a higher minimum. When they do, make that minimum
-  explicit in the affected package's peer range. For Effect patches, first
+  explicit in the affected package's peer range and in the `pinVersion` group
+  that records it in `.syncpackrc.json`. For Effect patches, first
   establish the correctness or security need under the rules above; choosing
   an optional upgrade must not manufacture that need. For example, if a fix
   Confect needs requires a CLI dependency with an `effect: ^4.1.3` peer, raise
