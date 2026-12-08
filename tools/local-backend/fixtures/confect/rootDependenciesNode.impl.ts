@@ -8,9 +8,9 @@ import rootDependenciesNodeSpec from "./rootDependenciesNode.spec";
 export default GroupImpl.make(rootDependenciesNodeSpec).pipe(
   Layer.provide(
     FunctionImpl.make(rootDependenciesNodeSpec, "greet", ({ name }) =>
-      Effect.map(
-        Effect.service(Greeting),
-        (greeting) => `${greeting}, ${name}`,
+      Greeting.pipe(
+        Effect.service,
+        Effect.map((greeting) => `${greeting}, ${name}`),
       ),
     ),
   ),

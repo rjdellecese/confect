@@ -3,7 +3,7 @@ import * as OpenAiLanguageModel from "@effect/ai-openai-compat/OpenAiLanguageMod
 import type * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import type * as LanguageModel from "effect/ai/LanguageModel";
-import type * as AiModel from "effect/ai/Model";
+import type * as Model from "effect/ai/Model";
 
 /**
  * Configuration overrides for Convex AI gateway language-model requests.
@@ -50,7 +50,7 @@ export interface Options {
 export const model = (
   modelId: string,
   config?: Omit<typeof OpenAiLanguageModel.Config.Service, "model">,
-): AiModel.Model<
+): Model.Model<
   "openai",
   LanguageModel.LanguageModel,
   OpenAiClient.OpenAiClient

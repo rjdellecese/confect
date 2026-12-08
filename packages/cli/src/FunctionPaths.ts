@@ -77,14 +77,14 @@ export const diff = (
     HashSet.difference(currentFunctions, previousFunctions),
   );
   const existingGroupsToWhichFunctionsWereAdded = GroupPaths.GroupPaths.make(
-    HashSet.intersection(currentGroups, groupPaths(functionsAdded)),
+    functionsAdded.pipe(groupPaths, HashSet.intersection(currentGroups)),
   );
 
   const functionsRemoved = FunctionPaths.make(
     HashSet.difference(previousFunctions, currentFunctions),
   );
   const existingGroupsToWhichFunctionsWereRemoved = GroupPaths.GroupPaths.make(
-    HashSet.intersection(previousGroups, groupPaths(functionsRemoved)),
+    functionsRemoved.pipe(groupPaths, HashSet.intersection(previousGroups)),
   );
 
   const groupsChanged = pipe(

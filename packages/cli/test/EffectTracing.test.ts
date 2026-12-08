@@ -190,11 +190,15 @@ layer(Project.layer)("CLI operation tracing", (it) => {
       yield* fs.remove(entry);
       const actual = yield* Effect.exit(bundle);
       expect(Exit.isFailure(actual)).toBe(true);
-      expect(spans).toHaveLength(2);
-      assert(spans[0]?.status._tag === "Ended");
-      assert(spans[1]?.status._tag === "Ended");
-      expect(Exit.isSuccess(spans[0].status.exit)).toBe(true);
-      expect(Exit.isFailure(spans[1].status.exit)).toBe(true);
+      const bundles = Array.filter(
+        spans,
+        (span) => span.name === "Bundler.bundle",
+      );
+      expect(bundles).toHaveLength(2);
+      assert(bundles[0]?.status._tag === "Ended");
+      assert(bundles[1]?.status._tag === "Ended");
+      expect(Exit.isSuccess(bundles[0].status.exit)).toBe(true);
+      expect(Exit.isFailure(bundles[1].status.exit)).toBe(true);
     }),
   );
 });

@@ -125,7 +125,7 @@ export const layer = (
     Redacted.Redacted<string>,
     CredentialsUnavailable
   >,
-) => Layer.effect(Credentials, make(resolveAccessToken));
+) => make(resolveAccessToken).pipe(Layer.effect(Credentials));
 
 /**
  * Layer that resolves {@link Credentials} through the Convex auth provider.

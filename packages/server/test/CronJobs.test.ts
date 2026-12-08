@@ -1,5 +1,5 @@
 import * as Result from "effect/Result";
-import * as RecordEffect from "effect/Record";
+import * as Record from "effect/Record";
 import { FunctionSpec, Ref } from "@confect/core";
 import * as Cron from "effect/Cron";
 import * as DateTime from "effect/DateTime";
@@ -346,9 +346,7 @@ describe("CronJobs.add", () => {
       explicit: { type: "cron", cron: "23 17 * * *" },
       interval: { type: "interval", hours: 1 },
     };
-    for (const [identifier, schedule] of RecordEffect.toEntries(
-      expectedSchedules,
-    )) {
+    for (const [identifier, schedule] of Record.toEntries(expectedSchedules)) {
       const exported = jobs.convexCronJobs.crons[identifier];
       expect(exported).toEqual({
         name: "tasks/nested:count",
@@ -367,8 +365,8 @@ describe("CronJobs.add", () => {
     expect(builds).toEqual({ args: 1, returns: 0, error: 0 });
     expect(empty.cronJobs).toEqual({});
     expect(empty.convexCronJobs.crons).toEqual({});
-    expect(RecordEffect.keys(hourly.cronJobs)).toEqual(["hourly"]);
-    expect(RecordEffect.keys(hourly.convexCronJobs.crons)).toEqual(["hourly"]);
+    expect(Record.keys(hourly.cronJobs)).toEqual(["hourly"]);
+    expect(Record.keys(hourly.convexCronJobs.crons)).toEqual(["hourly"]);
     expect(jobs.cronJobs.weekly.schedule).toBe(weekly);
     expect(weekly).toEqual({ _tag: "Weekly", dayOfWeek: "monday", hourUtc: 9 });
     expect(options).toEqual({ dayOfWeek: "monday", hourUtc: 9 });
