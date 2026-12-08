@@ -127,9 +127,12 @@ export interface FunctionSpec<
   MiddlewareSpecs_
 > {
   /**
-   * Attaches middleware to this function's handler. The group chain runs first,
-   * then the function's attachments run in order. Attach a provider before
-   * middleware that needs its services.
+   * Attaches `middlewareSpec`, which must cover this function's kind, to this
+   * function's handler, returning a new spec and leaving this one unchanged.
+   * Pass its `options` value when the policy declares an options schema, and no
+   * argument otherwise. The group chain runs first, then the function's
+   * attachments run in order. Attach a provider before middleware that needs
+   * its services.
    *
    * **Gotchas**
    *
@@ -139,12 +142,6 @@ export interface FunctionSpec<
    * equivalence. Codegen and server registration check these values.
    *
    * @category Combinators
-   *
-   * @param middlewareSpec - A Confect middleware covering this function's kind.
-   * @param options - The required attachment value, or no argument for a policy
-   *   without options.
-   *
-   * @returns A new spec with the attachment; this spec is unchanged.
    *
    * @throws For a plain Convex function, an unsupported function kind, or a
    *   duplicate middleware key without an options schema.
@@ -723,6 +720,17 @@ const makePaginated = <
  * Declares a read-only query that clients can call or subscribe to in the
  * Convex runtime.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * **Example** (Declaring a query with a named argument)
  *
  * ```ts
@@ -738,21 +746,6 @@ const makePaginated = <
  *
  * @category Constructors
  *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
- *
  * @throws If the name is invalid or reserved.
  */
 export const publicQuery = make(RuntimeAndFunctionType_.ConvexQuery, "public");
@@ -760,22 +753,18 @@ export const publicQuery = make(RuntimeAndFunctionType_.ConvexQuery, "public");
  * Declares a read-only query in the Convex runtime that only server-side
  * callers can invoke.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * @category Constructors
- *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -789,24 +778,18 @@ export const internalQuery = make(
  *
  * **Details**
  *
- * Confect adds `paginationOpts` to the handler's arguments and wraps the item
- * codec in a pagination-result codec. Omitting `args` leaves only
- * `paginationOpts`. All schema factories are lazy; their codecs must encode to
- * Convex values without requiring services for encoding or decoding.
+ * Confect adds `paginationOpts` to the handler's arguments and wraps the `item`
+ * codec in a pagination-result codec, so the handler returns a page with
+ * cursors and completion status. `args` holds optional user-argument fields and
+ * must not include `paginationOpts`; omitting it leaves only `paginationOpts`.
+ * `name` must be a non-reserved JavaScript identifier, local to its group, and
+ * the optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy; their codecs must encode to Convex values without
+ * requiring services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
  *
  * @category Constructors
- *
- * @param options - The paginated function declaration.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - Optional lazy user-argument fields; must not include
- *   `paginationOpts`.
- * @param options.item - A lazy codec for one item in the returned page.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A query spec whose handler returns a page with cursors and
- *   completion status. Call {@link FunctionSpec.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
  *
  * @throws For an invalid or reserved name, or when composing args that
  *   redeclare `paginationOpts`.
@@ -823,24 +806,18 @@ export const publicPaginatedQuery = makePaginated(
  *
  * **Details**
  *
- * Confect adds `paginationOpts` to the handler's arguments and wraps the item
- * codec in a pagination-result codec. Omitting `args` leaves only
- * `paginationOpts`. All schema factories are lazy; their codecs must encode to
- * Convex values without requiring services for encoding or decoding.
+ * Confect adds `paginationOpts` to the handler's arguments and wraps the `item`
+ * codec in a pagination-result codec, so the handler returns a page with
+ * cursors and completion status. `args` holds optional user-argument fields and
+ * must not include `paginationOpts`; omitting it leaves only `paginationOpts`.
+ * `name` must be a non-reserved JavaScript identifier, local to its group, and
+ * the optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy; their codecs must encode to Convex values without
+ * requiring services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
  *
  * @category Constructors
- *
- * @param options - The paginated function declaration.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - Optional lazy user-argument fields; must not include
- *   `paginationOpts`.
- * @param options.item - A lazy codec for one item in the returned page.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A query spec whose handler returns a page with cursors and
- *   completion status. Call {@link FunctionSpec.middleware | .middleware()} to
- *   attach middleware before adding the spec to a group.
  *
  * @throws For an invalid or reserved name, or when composing args that
  *   redeclare `paginationOpts`.
@@ -853,22 +830,18 @@ export const internalPaginatedQuery = makePaginated(
  * Declares a mutation that clients can call to write data in a Convex
  * transaction.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * @category Constructors
- *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -880,22 +853,18 @@ export const publicMutation = make(
  * Declares a mutation that only server-side callers can invoke to write data in
  * a Convex transaction.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * @category Constructors
- *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -907,22 +876,18 @@ export const internalMutation = make(
  * Declares a client-callable action for work outside a database transaction in
  * the Convex runtime.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * @category Constructors
- *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -934,22 +899,18 @@ export const publicAction = make(
  * Declares a server-only action for work outside a database transaction in the
  * Convex runtime.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * @category Constructors
- *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -962,22 +923,18 @@ export const internalAction = make(
  * Declares a client-callable action for the Node.js runtime. Add it to a group
  * created with `GroupSpec.makeNode()`.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * @category Constructors
- *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -989,22 +946,18 @@ export const publicNodeAction = make(
  * Declares a server-only action for the Node.js runtime. Add it to a group
  * created with `GroupSpec.makeNode()`.
  *
+ * **Details**
+ *
+ * `name` must be a non-reserved JavaScript identifier, local to its group.
+ * `args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+ * arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+ * The optional `error` is a lazy codec for typed handler failures. All schema
+ * factories are lazy, and their codecs must encode to Convex values and require
+ * no services for encoding or decoding. Attach middleware with
+ * {@link FunctionSpec.middleware | .middleware()} before adding the spec to a
+ * group.
+ *
  * @category Constructors
- *
- * @param options - The declaration's schema factories are lazy. Their codecs
- *   must encode to Convex values and require no services for encoding or
- *   decoding.
- * @param options.name - A non-reserved JavaScript identifier, local to its
- *   group.
- * @param options.args - A lazy `Schema.Struct` field map, not a schema; omit
- *   for no arguments.
- * @param options.returns - A lazy result codec; use `Schema.Null` for no
- *   result.
- * @param options.error - An optional lazy codec for typed handler failures.
- *
- * @returns A function spec. Call
- *   {@link FunctionSpec.middleware | .middleware()} to attach middleware before
- *   adding the spec to a group.
  *
  * @throws If the name is invalid or reserved.
  */
@@ -1098,13 +1051,10 @@ const makeConvex =
  * `convexPublicQuery<typeof registeredFunction>()("name")` to infer its
  * arguments and result without importing the handler at runtime. Pass the
  * registered query of the matching visibility to `FunctionImpl.make` in the
- * implementation module.
+ * implementation module. Confect uses the registered handler unchanged, without
+ * Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered query. Confect uses the handler unchanged, without Effect codec
- *   conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */
@@ -1117,13 +1067,10 @@ export const convexPublicQuery = makeConvex(
  * `convexInternalQuery<typeof registeredFunction>()("name")` to infer its
  * arguments and result without importing the handler at runtime. Pass the
  * registered query of the matching visibility to `FunctionImpl.make` in the
- * implementation module.
+ * implementation module. Confect uses the registered handler unchanged, without
+ * Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered query. Confect uses the handler unchanged, without Effect codec
- *   conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */
@@ -1136,13 +1083,10 @@ export const convexInternalQuery = makeConvex(
  * `convexPublicMutation<typeof registeredFunction>()("name")` to infer its
  * arguments and result without importing the handler at runtime. Pass the
  * registered mutation of the matching visibility to `FunctionImpl.make` in the
- * implementation module.
+ * implementation module. Confect uses the registered handler unchanged, without
+ * Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered mutation. Confect uses the handler unchanged, without Effect
- *   codec conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */
@@ -1155,13 +1099,10 @@ export const convexPublicMutation = makeConvex(
  * `convexInternalMutation<typeof registeredFunction>()("name")` to infer its
  * arguments and result without importing the handler at runtime. Pass the
  * registered mutation of the matching visibility to `FunctionImpl.make` in the
- * implementation module.
+ * implementation module. Confect uses the registered handler unchanged, without
+ * Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered mutation. Confect uses the handler unchanged, without Effect
- *   codec conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */
@@ -1174,13 +1115,10 @@ export const convexInternalMutation = makeConvex(
  * `convexPublicAction<typeof registeredFunction>()("name")` to infer its
  * arguments and result without importing the handler at runtime. Pass the
  * registered action of the matching visibility to `FunctionImpl.make` in the
- * implementation module.
+ * implementation module. Confect uses the registered handler unchanged, without
+ * Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered action. Confect uses the handler unchanged, without Effect codec
- *   conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */
@@ -1193,13 +1131,10 @@ export const convexPublicAction = makeConvex(
  * `convexInternalAction<typeof registeredFunction>()("name")` to infer its
  * arguments and result without importing the handler at runtime. Pass the
  * registered action of the matching visibility to `FunctionImpl.make` in the
- * implementation module.
+ * implementation module. Confect uses the registered handler unchanged, without
+ * Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered action. Confect uses the handler unchanged, without Effect codec
- *   conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */
@@ -1213,13 +1148,10 @@ export const convexInternalAction = makeConvex(
  * arguments and result without importing the handler at runtime. Pass the
  * registered Node.js action of the matching visibility to `FunctionImpl.make`
  * in the implementation module. Add the spec to a group created with
- * `GroupSpec.makeNode()`.
+ * `GroupSpec.makeNode()`. Confect uses the registered handler unchanged,
+ * without Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered Node.js action. Confect uses the handler unchanged, without
- *   Effect codec conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */
@@ -1233,13 +1165,10 @@ export const convexPublicNodeAction = makeConvex(
  * arguments and result without importing the handler at runtime. Pass the
  * registered Node.js action of the matching visibility to `FunctionImpl.make`
  * in the implementation module. Add the spec to a group created with
- * `GroupSpec.makeNode()`.
+ * `GroupSpec.makeNode()`. Confect uses the registered handler unchanged,
+ * without Effect codec conversion or Confect middleware.
  *
  * @category Constructors
- *
- * @returns A function that takes the local name and returns a spec for the
- *   registered Node.js action. Confect uses the handler unchanged, without
- *   Effect codec conversion or Confect middleware.
  *
  * @throws If the supplied name is invalid or reserved.
  */

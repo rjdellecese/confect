@@ -125,10 +125,6 @@ export interface GroupSpec<
    *
    * @category Combinators
    *
-   * @param function_ - The function declaration to add.
-   *
-   * @returns A new group with the function; this group is unchanged.
-   *
    * @throws If an optionless middleware key is attached to both the group and
    *   function.
    */
@@ -143,18 +139,15 @@ export interface GroupSpec<
   >;
 
   /**
-   * Attaches middleware to this group's functions, not its child groups. Group
-   * middleware runs in attachment order before function-level middleware. If a
-   * group attachment requires a service, attach its provider earlier in the
-   * group chain.
+   * Attaches `middlewareSpec` to this group's functions, not its child groups,
+   * returning a new group and leaving this one unchanged. The policy must cover
+   * every function kind in the group, and `options` is the decoded value of its
+   * options schema, required only when that schema exists. Group middleware
+   * runs in attachment order before function-level middleware. If a group
+   * attachment requires a service, attach its provider earlier in the group
+   * chain.
    *
    * @category Combinators
-   *
-   * @param middlewareSpec - A policy covering all function kinds in the group.
-   * @param options - Its options schema's decoded value, required only when
-   *   that schema exists.
-   *
-   * @returns A new group with the attachment; this group is unchanged.
    *
    * @throws For duplicate optionless keys within the group or across the
    *   group/function boundary. Options are checked without coercion during
@@ -447,7 +440,11 @@ const makeProto = ({
 
 /**
  * Creates an empty group for queries, mutations, and actions in the Convex
- * runtime. Default-export the completed builder from a `*.spec.ts` module.
+ * runtime. Default-export the completed builder from a `*.spec.ts` module;
+ * codegen assigns the group's name from that module. Set
+ * `experimental_reuseContext` to enable experimental V8 context reuse for the
+ * group's queries and mutations; it defaults to false and does not affect
+ * actions or child groups.
  *
  * **Gotchas**
  *
@@ -472,13 +469,6 @@ const makeProto = ({
  *
  * @category Constructors
  *
- * @param options - Optional group configuration.
- * @param options.experimental_reuseContext - Enables experimental V8 context
- *   reuse for this group's queries and mutations. Defaults to false and does
- *   not affect actions or child groups.
- *
- * @returns A new unnamed group; codegen assigns the module's name.
- *
  * @see {@link makeNode} for a group of Node.js actions.
  */
 export const make = (
@@ -496,12 +486,10 @@ export const make = (
 /**
  * Creates an empty group for Node.js actions. Add `publicNodeAction`,
  * `internalNodeAction`, or their plain Convex counterparts and default-export
- * the result from a Node spec module. Node groups do not support context
- * reuse.
+ * the result from a Node spec module, whose name codegen assigns to the group.
+ * Node groups do not support context reuse.
  *
  * @category Constructors
- *
- * @returns A new unnamed Node group; codegen assigns the module's name.
  *
  * @see {@link make} for a Convex-runtime group.
  */
