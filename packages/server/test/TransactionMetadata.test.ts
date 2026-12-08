@@ -201,6 +201,167 @@ describe("TransactionMetadata", () => {
     },
   );
 
+  describe("of", () => {
+    const metricsValue: TransactionMetrics = {
+      bytesRead: { used: 0, remaining: 1000 },
+      bytesWritten: { used: 0, remaining: 1000 },
+      databaseQueries: { used: 0, remaining: 100 },
+      documentsRead: { used: 0, remaining: 100 },
+      documentsWritten: { used: 0, remaining: 100 },
+      filesWritten: { used: 0, remaining: 100 },
+      fileWriteBytes: { used: 0, remaining: 1000 },
+      filesRead: { used: 0, remaining: 100 },
+      fileReadBytes: { used: 0, remaining: 1000 },
+      functionsScheduled: { used: 0, remaining: 100 },
+      scheduledFunctionArgsBytes: { used: 0, remaining: 1000 },
+    };
+
+    it.effect(
+      "derives the deprecated getters and the commit timestamp from the new members",
+      () => {
+        const metrics = Effect.succeed(metricsValue);
+        const snapshotTimestamp = Effect.succeed(5n);
+        const commitTs = new CommitTsPlaceholder();
+        const transaction = TransactionMetadata.TransactionMetadata.of({
+          metrics,
+          snapshotTimestamp,
+        });
+
+        expect(transaction.metrics).toBe(metrics);
+        expect(transaction.snapshotTimestamp).toBe(snapshotTimestamp);
+        return Effect.gen(function* () {
+          const services = yield* Layer.build(
+            MutationTransactionContext.layer({
+              runQuery: () => expect.unreachable("Unexpected runQuery call"),
+              runMutation: () =>
+                expect.unreachable("Unexpected runMutation call"),
+              db: { vars: { commitTs } },
+            }),
+          );
+          const derivedMetrics = yield* transaction.getMetrics();
+          const derivedSnapshot = yield* transaction.getSnapshotTs();
+          const placeholder = yield* transaction.commitTimestamp.pipe(
+            Effect.provideContext(services),
+          );
+          expect(derivedMetrics).toBe(metricsValue);
+          expect(derivedSnapshot).toBe(5n);
+          expect(placeholder).toBe(commitTs);
+        });
+      },
+    );
+
+    it.effect(
+      "accepts a service written with only the deprecated getters",
+      () => {
+        const getMetrics = vi.fn<() => Effect.Effect<TransactionMetrics>>(() =>
+          Effect.succeed(metricsValue),
+        );
+        const getSnapshotTs = vi.fn<() => Effect.Effect<bigint>>(() =>
+          Effect.succeed(6n),
+        );
+        const transaction = TransactionMetadata.TransactionMetadata.of({
+          getMetrics,
+          getSnapshotTs,
+        });
+
+        expect(transaction.getMetrics).toBe(getMetrics);
+        expect(transaction.getSnapshotTs).toBe(getSnapshotTs);
+        expect(getMetrics).not.toHaveBeenCalled();
+        expect(getSnapshotTs).not.toHaveBeenCalled();
+        return Effect.gen(function* () {
+          const metrics = yield* transaction.metrics;
+          const snapshot = yield* transaction.snapshotTimestamp;
+          const repeated = yield* transaction.snapshotTimestamp;
+          expect(metrics).toBe(metricsValue);
+          expect(snapshot).toBe(6n);
+          expect(repeated).toBe(6n);
+          expect(getMetrics).toHaveBeenCalledTimes(1);
+          expect(getSnapshotTs).toHaveBeenCalledTimes(2);
+        });
+      },
+    );
+
+    it("keeps both names when a service provides both", () => {
+      const metrics = Effect.succeed(metricsValue);
+      const getMetrics = () => Effect.succeed(metricsValue);
+      const snapshotTimestamp = Effect.succeed(7n);
+      const getSnapshotTs = vi.fn<() => Effect.Effect<bigint>>(() =>
+        Effect.succeed(8n),
+      );
+      const commitTimestamp = Effect.succeed(new CommitTsPlaceholder());
+      const transaction = TransactionMetadata.TransactionMetadata.of({
+        metrics,
+        getMetrics,
+        snapshotTimestamp,
+        getSnapshotTs,
+        commitTimestamp,
+      });
+
+      expect(transaction.metrics).toBe(metrics);
+      expect(transaction.getMetrics).toBe(getMetrics);
+      expect(transaction.snapshotTimestamp).toBe(snapshotTimestamp);
+      expect(transaction.getSnapshotTs).toBe(getSnapshotTs);
+      expect(transaction.commitTimestamp).toBe(commitTimestamp);
+    });
+
+    it.effect(
+      "reads the running mutation's placeholder when commitTimestamp is explicitly undefined",
+      () => {
+        const commitTs = new CommitTsPlaceholder();
+        const service = {
+          metrics: Effect.succeed(metricsValue),
+          snapshotTimestamp: Effect.succeed(1n),
+        };
+        Reflect.set(service, "commitTimestamp", undefined);
+        const transaction = TransactionMetadata.TransactionMetadata.of(service);
+
+        return Effect.gen(function* () {
+          const services = yield* Layer.build(
+            MutationTransactionContext.layer({
+              runQuery: () => expect.unreachable("Unexpected runQuery call"),
+              runMutation: () =>
+                expect.unreachable("Unexpected runMutation call"),
+              db: { vars: { commitTs } },
+            }),
+          );
+          const placeholder = yield* transaction.commitTimestamp.pipe(
+            Effect.provideContext(services),
+          );
+          expect(placeholder).toBe(commitTs);
+        });
+      },
+    );
+
+    it("mixes new and deprecated names across members", () => {
+      const metrics = Effect.succeed(metricsValue);
+      const getSnapshotTs = vi.fn<() => Effect.Effect<bigint>>(() =>
+        Effect.succeed(9n),
+      );
+      const transaction = TransactionMetadata.TransactionMetadata.of({
+        metrics,
+        getSnapshotTs,
+      });
+
+      expect(transaction.metrics).toBe(metrics);
+      expect(transaction.getSnapshotTs).toBe(getSnapshotTs);
+      expectTypeOf(transaction).toEqualTypeOf<
+        TransactionMetadata.TransactionMetadata["Service"]
+      >();
+    });
+
+    it("requires one name for each of metrics and the snapshot timestamp", () => {
+      const metrics = Effect.succeed(metricsValue);
+      const snapshotTimestamp = Effect.succeed(1n);
+      const check = () => {
+        // @ts-expect-error `TransactionMetadata.of` needs `metrics` or `getMetrics`.
+        TransactionMetadata.TransactionMetadata.of({ snapshotTimestamp });
+        // @ts-expect-error `TransactionMetadata.of` needs `snapshotTimestamp` or `getSnapshotTs`.
+        TransactionMetadata.TransactionMetadata.of({ metrics });
+      };
+      expectTypeOf(check).toBeFunction();
+    });
+  });
+
   it.effect(
     "reads the commit timestamp placeholder from the mutation context without touching transaction metadata",
     () => {

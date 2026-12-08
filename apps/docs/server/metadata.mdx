@@ -15,7 +15,7 @@ Confect provides three services for reading Convex metadata. Import them from `c
 
 Actions include [Node actions](/server/node-actions). `TransactionMetadata`'s members are Effects you yield directly, and the other services' methods return Effects. Each Effect produces the native Convex metadata value without transforming its fields. If the underlying Convex call throws or rejects, the Effect fails with a defect rather than a typed error.
 
-`TransactionMetadata` still provides `getMetrics()` and `getSnapshotTs()`, which are deprecated and return `metrics` and `snapshotTimestamp`.
+`TransactionMetadata` still provides `getMetrics()` and `getSnapshotTs()`, which are deprecated and return `metrics` and `snapshotTimestamp`. To provide the service yourself, such as in a test, build it with `TransactionMetadata.of({ metrics, snapshotTimestamp })`, which derives the deprecated getters and reads `commitTimestamp` from the running mutation.
 
 ## Function and deployment metadata
 

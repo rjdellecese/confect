@@ -26,4 +26,13 @@ const readings = Effect.gen(function* () {
 });
 ```
 
-If you construct a `TransactionMetadata` service value yourself, such as in a test layer, add `metrics`, `snapshotTimestamp` and `commitTimestamp` to it. Keep `getMetrics` and `getSnapshotTs` until they are removed; each can return the matching new member.
+If you provide `TransactionMetadata` yourself, such as in a test layer, build it with `TransactionMetadata.of`. Pass `metrics` and `snapshotTimestamp`, and `of` derives the deprecated getters and a `commitTimestamp` that reads the running mutation's placeholder. A service written with `getMetrics` and `getSnapshotTs` still works through `of`, which derives the new members from them:
+
+```ts
+const transaction = TransactionMetadata.of({
+  metrics: Effect.succeed(metrics),
+  snapshotTimestamp: Effect.succeed(1_800_000_000_000_000_000n),
+});
+```
+
+Without `of`, nothing is derived: a plain record passed to `Layer.succeed` must list every member, the deprecated getters included, and a `Layer.mock(TransactionMetadata)` double needs every name its callers read.
