@@ -8,8 +8,8 @@
     "convex": "1.51.1",
     "cross-env": "10.1.0",
     "effect": "4.2.0",
-    "tsrs": "7.1.0-beta.tsrs5",
-    "vitest": "5.1.1"
+    "tsrs": "7.1.0-beta.tsrs9",
+    "vitest": "5.1.2"
   },
   "exports": {
     "./LocalBackend": "./src/LocalBackend.ts",

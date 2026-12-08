@@ -1,3 +1,4 @@
+import * as Number from "effect/Number";
 import { layer } from "@effect/vitest";
 import * as Layer from "effect/Layer";
 import * as Array from "effect/Array";
@@ -75,7 +76,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
         );
         const services = yield* Layer.build(
           FileSystem.layerNoop({
-            exists: (file) => Effect.succeed(HashSet.has(existing, file)),
+            exists: (file) => existing.pipe(HashSet.has(file), Effect.succeed),
             readDirectory: (directory) =>
               Effect.succeed(
                 directory === path.join(confect, "tables")
@@ -156,10 +157,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
               ),
             readDirectory: (directory) =>
               Effect.gen(function* () {
-                const scan = yield* Ref.updateAndGet(
-                  scans,
-                  (count) => count + 1,
-                );
+                const scan = yield* Ref.updateAndGet(scans, Number.increment);
                 if (scan === failedScan) {
                   yield* Ref.set(removed, true);
                   return yield* PlatformError.systemError({
@@ -224,7 +222,7 @@ layer(NodePath.layer)("runtime services", (runtimeIt) => {
           FileSystem.layerNoop({
             exists: () => Effect.succeed(false),
             readDirectory: () =>
-              Ref.update(scans, (count) => count + 1).pipe(
+              Ref.update(scans, Number.increment).pipe(
                 Effect.andThen(Effect.fail(error)),
               ),
           }),

@@ -74,6 +74,7 @@ describe("plugin", () => {
   it("registers the rule under the confect namespace", () => {
     expect(confectPlugin.meta.name).toBe("confect");
     expect(Record.keys(confectPlugin.rules)).toEqual([
+      "effect-module-import-name",
       "no-schema-codec-wrappers",
       "prefer-effect-vitest",
       "prefer-test-each",

@@ -482,9 +482,9 @@ export type Returns<Ref_> = Ref_ extends { readonly "~Returns": infer Returns_ }
  * The decoded user arguments of a paginated query, excluding `paginationOpts`.
  * When no user arguments remain, only an empty object is accepted.
  *
- * @internal
+ * @category Utility types
  */
-export type PaginatedArgs<Query extends AnyPublicPaginatedQuery> =
+export type PaginatedQueryArgs<Query extends AnyPublicPaginatedQuery> =
   OmitKey<Args<Query>, "paginationOpts"> extends infer Args_
     ? keyof Args_ extends never
       ? Record<string, never>
@@ -494,9 +494,9 @@ export type PaginatedArgs<Query extends AnyPublicPaginatedQuery> =
 /**
  * The decoded item type of a paginated query's `page` field.
  *
- * @internal
+ * @category Utility types
  */
-export type PaginatedItem<Query extends AnyPublicPaginatedQuery> =
+export type PaginatedQueryItem<Query extends AnyPublicPaginatedQuery> =
   Returns<Query>["page"][number];
 
 /**
@@ -906,7 +906,7 @@ export const encodePaginatedQueryArgsSync = <
   Ref_ extends AnyPublicPaginatedQuery,
 >(
   ref: Ref_,
-  args: Omit<Args<Ref_>, "paginationOpts"> | PaginatedArgs<Ref_>,
+  args: Omit<Args<Ref_>, "paginationOpts"> | PaginatedQueryArgs<Ref_>,
 ): DefaultFunctionArgs =>
   Match.typeTags<AnyPublicPaginatedQuery, DefaultFunctionArgs>()({
     Confect: (confectRef) =>

@@ -1,6 +1,6 @@
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import { fileURLToPath } from "node:url";
 import * as Bundler from "@confect/cli/Bundler";
 import * as Schema from "effect/Schema";
@@ -54,7 +54,7 @@ const leafAt = (pathSegments: [string, ...Array<string>]): LeafModule => {
     pathSegments,
     groupPathDot: Array.join(pathSegments, "."),
     exportName: pathSegments.at(-1)!,
-    specImportPath: `../${pipe(relativePath, Str.slice(0, -".ts".length))}`,
+    specImportPath: `../${pipe(relativePath, String.slice(0, -".ts".length))}`,
   };
 };
 
@@ -93,7 +93,7 @@ const noRootDependencies: RootDependencies.Paths = {
 };
 
 const rootDependencyLines = (code: string) =>
-  Array.filter(Str.split(code, "\n"), (line) =>
+  Array.filter(String.split(code, "\n"), (line) =>
     /^import \w+Dependencies from /i.test(line),
   );
 
@@ -524,7 +524,8 @@ const lookupRef = (
 const names = (prefix: string, count: number) =>
   Array.makeBy(
     count,
-    (index) => `${prefix}${pipe(String(index + 1), Str.padStart(3, "0"))}`,
+    (index) =>
+      `${prefix}${pipe(globalThis.String(index + 1), String.padStart(3, "0"))}`,
   );
 
 layer(NodeServices.layer)("registeredFunctionsForGroup", (test) => {
@@ -1061,7 +1062,7 @@ export const nodeGroup = () => GroupSpec.makeNode().addFunction(
               const groupsImport =
                 leaf.pathSegments.length === 1
                   ? "./groups"
-                  : `${pipe("../", Str.repeat(leaf.pathSegments.length - 1))}groups`;
+                  : `${pipe("../", String.repeat(leaf.pathSegments.length - 1))}groups`;
               yield* fs.makeDirectory(path.dirname(target), {
                 recursive: true,
               });
@@ -1160,10 +1161,10 @@ const wrongArgs: typeof deep["~Args"] = { id: 1 };
             `typeof nested_${lastChild}_level3_level4_${lastDeep}Spec`,
           );
           expect(
-            Option.getOrNull(pipe(declaration, Str.match(/typeof /g))),
+            Option.getOrNull(pipe(declaration, String.match(/typeof /g))),
           ).toHaveLength(leaves.length);
           expect(declaration).not.toContain("effect/Schema");
-          expect(Str.split(declaration, "\n").length).toBeLessThan(
+          expect(String.split(declaration, "\n").length).toBeLessThan(
             leaves.length * 2 + 10,
           );
           expect(declaration.length).toBeLessThan(leaves.length * 240);
@@ -1171,7 +1172,7 @@ const wrongArgs: typeof deep["~Args"] = { id: 1 };
             path.join(directory, "consumer.ts"),
             pipe(
               consumer,
-              Str.replace(
+              String.replace(
                 '"./_generated/spec"',
                 '"./declarations/_generated/spec"',
               ),

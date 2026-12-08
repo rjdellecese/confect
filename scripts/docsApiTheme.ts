@@ -13,7 +13,7 @@ import { MarkdownTheme, ModuleRouter } from "typedoc-plugin-markdown";
 import type { MarkdownPageEvent, PluginOptions } from "typedoc-plugin-markdown";
 import * as Array from "effect/Array";
 import * as Schema from "effect/Schema";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Option from "effect/Option";
@@ -117,8 +117,8 @@ export const formatDeclarationDetails = (markdown: string): string => {
     ) {
       continue;
     }
-    const title = Str.slice(contentStart, contentEnd)(markdown);
-    rendered = `${Str.slice(0, start)(rendered)}**${title}**${Str.slice(end)(rendered)}`;
+    const title = String.slice(contentStart, contentEnd)(markdown);
+    rendered = `${String.slice(0, start)(rendered)}**${title}**${String.slice(end)(rendered)}`;
   }
   return rendered;
 };
@@ -194,8 +194,8 @@ export const normalizeCategories = (project: ProjectReflection): void => {
         tag.content = [
           {
             kind: "text",
-            text: Str.capitalize(
-              Str.trim(Comment.combineDisplayParts(tag.content)),
+            text: String.capitalize(
+              String.trim(Comment.combineDisplayParts(tag.content)),
             ),
           },
         ];
@@ -236,7 +236,7 @@ export class MintlifyTheme extends MarkdownTheme {
     const context = super.getRenderContext(page);
     const urlTo = context.urlTo.bind(context);
     context.urlTo = (reflection) =>
-      Str.replace(/\.mdx(?=#|$)/, "")(urlTo(reflection));
+      String.replace(/\.mdx(?=#|$)/, "")(urlTo(reflection));
     const entries = new Map<
       DeclarationReflection,
       { name: string; category: string; anchor: string }
@@ -326,13 +326,13 @@ export class MintlifyTheme extends MarkdownTheme {
         (
           a: [string, Array<DeclarationReflection>],
           b: [string, Array<DeclarationReflection>],
-        ) => Str.localeCompare(b[0])(a[0]),
+        ) => String.localeCompare(b[0])(a[0]),
       )) {
         rendered.push(`## ${category}`);
         for (const declaration of Array.sort(
           declarations,
           (a: DeclarationReflection, b: DeclarationReflection) =>
-            Str.localeCompare(entries.get(b)?.name ?? b.name)(
+            String.localeCompare(entries.get(b)?.name ?? b.name)(
               entries.get(a)?.name ?? a.name,
             ),
         )) {
@@ -372,14 +372,14 @@ export class MintlifyTheme extends MarkdownTheme {
         return rendered;
       }
       const headingLevel = options.headingLevel + 1;
-      return `${rendered}\n\n${Str.repeat(headingLevel)("#")} Service operations\n\n${context.partials.typeDeclarationContainer(model, service, { headingLevel })}`;
+      return `${rendered}\n\n${String.repeat(headingLevel)("#")} Service operations\n\n${context.partials.typeDeclarationContainer(model, service, { headingLevel })}`;
     };
     const memberTitle = context.partials.memberTitle;
     context.partials.memberTitle = (model) => {
       const entry = entries.get(model);
       const title =
         entry !== undefined && entry.name !== model.name
-          ? `${Str.slice(0, entry.name.length - model.name.length)(entry.name)}${memberTitle(model)}`
+          ? `${String.slice(0, entry.name.length - model.name.length)(entry.name)}${memberTitle(model)}`
           : memberTitle(model);
       const parent = model.parent;
       return parent?.isDeclaration() === true &&
@@ -398,14 +398,14 @@ export class MintlifyTheme extends MarkdownTheme {
           part.kind === "text"
             ? {
                 ...part,
-                text: Str.replaceAll(
+                text: String.replaceAll(
                   "<",
                   "&lt;",
                 )(
-                  Str.replaceAll(
+                  String.replaceAll(
                     "{",
                     "&#123;",
-                  )(Str.replaceAll("}", "&#125;")(part.text)),
+                  )(String.replaceAll("}", "&#125;")(part.text)),
                 ),
               }
             : part,
@@ -415,7 +415,7 @@ export class MintlifyTheme extends MarkdownTheme {
   }
 
   override render(page: MarkdownPageEvent): string {
-    const body = Str.replaceAll(
+    const body = String.replaceAll(
       /<a id="([^"]+)"><\/a>/g,
       '<span id="$1"></span>',
     )(formatDeclarationDetails(super.render(page)));

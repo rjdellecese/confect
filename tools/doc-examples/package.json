@@ -9,7 +9,7 @@
     "@confect/react": "workspace:*",
     "@confect/server": "workspace:*",
     "@confect/test": "workspace:*",
-    "@effect/docgen": "4.1.0",
+    "@effect/docgen": "4.2.0",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.0"
   },

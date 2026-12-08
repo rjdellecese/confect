@@ -1,4 +1,4 @@
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
@@ -49,11 +49,12 @@ export class StreamDiagramsError extends Schema.TaggedError<StreamDiagramsError>
 type Cell = string | undefined;
 
 export const cell = (label: string): string =>
-  Str.padEnd(COLUMN_WIDTH, "─")(`─ ${label} `);
+  String.padEnd(COLUMN_WIDTH, "─")(`─ ${label} `);
 
-const gap = Str.repeat(COLUMN_WIDTH)("─");
+const gap = String.repeat(COLUMN_WIDTH)("─");
 
-const keyCell = (key: string): string => Str.padEnd(COLUMN_WIDTH)(`  ${key}`);
+const keyCell = (key: string): string =>
+  String.padEnd(COLUMN_WIDTH)(`  ${key}`);
 
 /**
  * A track: a named stream, one cell per column, ending in `end`. The name is
@@ -70,7 +71,7 @@ export const track = (
   if (COLUMN_WIDTH * start <= -1) {
     throw new RangeError(`Invalid count value: ${COLUMN_WIDTH * start}`);
   }
-  const indent = Str.repeat(COLUMN_WIDTH * start)(" ");
+  const indent = String.repeat(COLUMN_WIDTH * start)(" ");
   return (
     indent +
     name +
@@ -92,7 +93,7 @@ export const keys = (values: ReadonlyArray<Cell>): string =>
   " " +
   Array.join(
     Array.map(values, (key) =>
-      key === undefined ? Str.repeat(COLUMN_WIDTH)(" ") : keyCell(key),
+      key === undefined ? String.repeat(COLUMN_WIDTH)(" ") : keyCell(key),
     ),
     "",
   );
@@ -104,7 +105,7 @@ const op = (text: string): string => `╞═ ${text} ═╡`;
 
 const lines = (...rows: ReadonlyArray<string>): string =>
   Array.join(
-    Array.map(rows, (row) => Str.trimEnd(row)),
+    Array.map(rows, (row) => String.trimEnd(row)),
     "\n",
   );
 
@@ -112,7 +113,7 @@ const lines = (...rows: ReadonlyArray<string>): string =>
  * A cursor between two keys, drawn at the start of column `column`.
  */
 const cursorAt = (column: number): string =>
-  Str.repeat(1 + COLUMN_WIDTH * column)(" ") + "╎";
+  String.repeat(1 + COLUMN_WIDTH * column)(" ") + "╎";
 
 const BY_TEXT = ["n1", "n3", "n2", "n5", "n4", "n6"];
 const BY_TEXT_KEYS = [
@@ -281,7 +282,7 @@ export const diagrams: Readonly<Record<string, string>> = {
   narrow: lines(
     track("by_text", BY_TEXT),
     keys(BY_TEXT_KEYS),
-    `${cursorAt(3)} start${Str.repeat(COLUMN_WIDTH * 2 - 7)(" ")}╎ end`,
+    `${cursorAt(3)} start${String.repeat(COLUMN_WIDTH * 2 - 7)(" ")}╎ end`,
     "",
     op("narrow: start exclusive, end inclusive"),
     "",
@@ -299,11 +300,11 @@ export const diagrams: Readonly<Record<string, string>> = {
     "",
     op("paginate({ numItems: 2, cursor: [apple,3] })"),
     "",
-    `${cursorAt(2)}${Str.slice(1)(cell("n2"))}${cell("n5")}╎  continueCursor: [banana,5]`,
+    `${cursorAt(2)}${String.slice(1)(cell("n2"))}${cell("n5")}╎  continueCursor: [banana,5]`,
     "",
     op("paginate({ numItems: 2, cursor: [banana,5] })"),
     "",
-    `${cursorAt(4)}${Str.slice(1)(cell("n4"))}${cell("(n6)")}┤  isDone: true`,
+    `${cursorAt(4)}${String.slice(1)(cell("n4"))}${cell("(n6)")}┤  isDone: true`,
   ),
 
   "end-cursor": lines(
@@ -312,7 +313,7 @@ export const diagrams: Readonly<Record<string, string>> = {
     "",
     op("paginate({ cursor: [apple,3], endCursor: [banana,5], numItems: 2 })"),
     "",
-    `${cursorAt(2)}${Str.slice(1)(cell("n2"))}${cell("n5")}╎  exactly this range, however many documents it holds`,
+    `${cursorAt(2)}${String.slice(1)(cell("n2"))}${cell("n5")}╎  exactly this range, however many documents it holds`,
   ),
 };
 
@@ -330,7 +331,7 @@ export const renderDiagrams = Effect.fnUntraced(function* (
   let unknown: string | undefined;
   let rendered = "";
   let offset = 0;
-  for (const match of Str.matchAll(MARKED_BLOCK)(source)) {
+  for (const match of String.matchAll(MARKED_BLOCK)(source)) {
     const name = match[1] ?? "";
     const diagram = diagrams[name];
     if (diagram === undefined) {
@@ -338,11 +339,11 @@ export const renderDiagrams = Effect.fnUntraced(function* (
       continue;
     }
     seen.add(name);
-    rendered += Str.slice(offset, match.index)(source);
+    rendered += String.slice(offset, match.index)(source);
     rendered += `{/* stream-diagram: ${name} */}\n\n\`\`\`text\n${diagram}\n\`\`\``;
     offset = (match.index ?? offset) + match[0].length;
   }
-  rendered += Str.slice(offset)(source);
+  rendered += String.slice(offset)(source);
   if (unknown !== undefined) {
     return yield* StreamDiagramsError.make({
       reason: `${PAGE} references an unknown diagram: ${unknown}`,

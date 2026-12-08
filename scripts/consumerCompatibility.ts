@@ -1,5 +1,5 @@
 import * as Array from "effect/Array";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
@@ -73,7 +73,7 @@ export const provenanceProblems = (
   manager: Manager,
 ): ReadonlyArray<string> => [
   ...(resolution?.resolved !== undefined &&
-  Str.startsWith("file:")(resolution.resolved) &&
+  String.startsWith("file:")(resolution.resolved) &&
   resolvedFile === candidate.tarball
     ? []
     : ["Candidate was not installed from the intended tarball"]),
@@ -113,7 +113,7 @@ export const graphProblems = (
   const problems: Array<GraphProblem> = [];
   for (const entry of packages) {
     const { manifest } = entry;
-    if (!Str.startsWith(`${directory}/`)(entry.path)) {
+    if (!String.startsWith(`${directory}/`)(entry.path)) {
       problems.push({
         _tag: "ExternalPath",
         package: manifest.name,
@@ -122,7 +122,7 @@ export const graphProblems = (
         actual: entry.path,
       });
     }
-    if (Str.startsWith("@confect/")(manifest.name)) {
+    if (String.startsWith("@confect/")(manifest.name)) {
       const candidate = cohort.get(manifest.name);
       if (
         candidate === undefined ||
@@ -235,7 +235,7 @@ export const packedManifestProblems = (
     for (const [name, range] of Record.toEntries(source[field] ?? {})) {
       const expected = range === "workspace:^" ? `^${versions[name]}` : range;
       if (
-        Str.startsWith("workspace:")(expected) ||
+        String.startsWith("workspace:")(expected) ||
         packed[field]?.[name] !== expected
       ) {
         problems.push(

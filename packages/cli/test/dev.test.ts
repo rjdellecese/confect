@@ -1,6 +1,6 @@
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
-import * as Rec from "effect/Record";
+import * as String from "effect/String";
+import * as Record from "effect/Record";
 import * as Array from "effect/Array";
 import { assert, expect, layer } from "@effect/vitest";
 import { vi } from "vitest";
@@ -36,7 +36,7 @@ const captureOutput = Effect.gen(function* () {
             args,
             (arg) =>
               typeof arg === "string" &&
-              pipe(arg, Str.includes("Generated files are up-to-date")),
+              pipe(arg, String.includes("Generated files are up-to-date")),
           )
         ) {
           readyCount++;
@@ -54,7 +54,9 @@ const captureOutput = Effect.gen(function* () {
     ready: Queue.take(ready),
     readyCount: () => readyCount,
     waitForError: (message: string) =>
-      Queue.take(errors).pipe(Effect.repeat({ until: Str.includes(message) })),
+      Queue.take(errors).pipe(
+        Effect.repeat({ until: String.includes(message) }),
+      ),
   };
 });
 
@@ -105,7 +107,7 @@ layer(Project.layer, { excludeTestServices: true })(
           );
           yield* project.write(
             "confect/notes.spec.ts",
-            `import { name } from "./name";\n${pipe(Project.spec, Str.replace('name: "list"', "name"))}`,
+            `import { name } from "./name";\n${pipe(Project.spec, String.replace('name: "list"', "name"))}`,
           );
           yield* project
             .provide(InProcessDev.run)
@@ -203,7 +205,7 @@ layer(Project.layer, { excludeTestServices: true })(
           const fs = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const project = yield* Project.make;
-          const importPath = pipe(dependency, Str.startsWith("confect/"))
+          const importPath = pipe(dependency, String.startsWith("confect/"))
             ? "./name"
             : "../name";
           yield* project.write(dependency, 'export const name = "first";\n');
@@ -327,7 +329,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
                   name: "observe-watcher-graphs",
                   setup(build) {
                     build.onEnd((result) => {
-                      for (const input of Rec.keys(
+                      for (const input of Record.keys(
                         result.metafile?.inputs ?? {},
                       )) {
                         unseen.delete(

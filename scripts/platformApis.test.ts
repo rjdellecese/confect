@@ -189,7 +189,10 @@ it("omits null from query parameters, which a query string can't send", () => {
 });
 
 it("merges allOf parts, including referenced ones, into one object", () => {
-  const merged = Result.map(schemas(mergeAllOf(document)), ({ Item }) => Item);
+  const merged = mergeAllOf(document).pipe(
+    schemas,
+    Result.map(({ Item }) => Item),
+  );
   expect(merged).toEqual(
     Result.succeed({
       description: "An item",
@@ -211,14 +214,12 @@ it("merges a closed allOf part, since the merged object names every field", () =
       },
     ],
   };
-  const merged = Result.map(
-    schemas(
-      mergeAllOf({
-        ...document,
-        components: { schemas: { ...document.components.schemas, Item: item } },
-      }),
-    ),
-    ({ Item }) => Item,
+  const merged = mergeAllOf({
+    ...document,
+    components: { schemas: { ...document.components.schemas, Item: item } },
+  }).pipe(
+    schemas,
+    Result.map(({ Item }) => Item),
   );
   expect(merged).toEqual(
     Result.succeed({
@@ -328,7 +329,7 @@ const generated = Array.join(
     'export type Team = { readonly "id": TeamId }',
     'export const Team = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<TeamId> => TeamId).annotate({ "description": "The team." }) })',
   ],
-  "\n",
+  "\n\n",
 );
 
 it("brands a generated ID and the references that wrap it", () => {
@@ -341,7 +342,7 @@ it("brands a generated ID and the references that wrap it", () => {
           'export type Team = { readonly "id": TeamId }',
           'export const Team = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<TeamId, typeof TeamId.Encoded> => TeamId).annotate({ "description": "The team." }) })',
         ],
-        "\n",
+        "\n\n",
       ),
     ),
   );

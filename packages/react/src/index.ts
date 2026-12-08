@@ -32,26 +32,9 @@ import * as OptimisticLocalStore from "./OptimisticLocalStore";
 import * as PaginatedQueryResult from "./PaginatedQueryResult";
 import * as QueryResult from "./QueryResult";
 import * as StreamPagination from "./StreamPagination";
-import type {
-  PaginatedArgs as PaginatedQueryArgs,
-  PaginatedItem as PaginatedQueryItem,
-} from "@confect/core/Ref";
+import type { PaginatedQueryArgs, PaginatedQueryItem } from "@confect/core/Ref";
 
-export type {
-  /**
-   * Decoded argument type for a paginated query, excluding the `paginationOpts`
-   * supplied by the hook.
-   *
-   * @category Re-exports
-   */
-  PaginatedArgs as PaginatedQueryArgs,
-  /**
-   * Decoded item type for one element of a paginated query's `page`.
-   *
-   * @category Re-exports
-   */
-  PaginatedItem as PaginatedQueryItem,
-} from "@confect/core/Ref";
+export type { PaginatedQueryArgs, PaginatedQueryItem } from "@confect/core/Ref";
 
 const encodeJson = Schema.Unknown.pipe(
   Schema.fromJsonString,

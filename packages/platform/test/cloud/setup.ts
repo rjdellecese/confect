@@ -18,9 +18,9 @@ const deleteStaleProjects = Effect.gen(function* () {
     teamId,
     (project) =>
       String.startsWith(`${Sandbox.projectNamePrefix}-`)(project.name) &&
-      Duration.isGreaterThan(
-        DateTime.distance(DateTime.makeUnsafe(project.createTime), now),
-        staleAfter,
+      DateTime.makeUnsafe(project.createTime).pipe(
+        DateTime.distance(now),
+        Duration.isGreaterThan(staleAfter),
       ),
   );
 });
