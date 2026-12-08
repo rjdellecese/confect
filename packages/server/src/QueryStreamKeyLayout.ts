@@ -476,14 +476,12 @@ export const resolvePrefix = (
       InvalidLabelPrefixError.make({ keyLabels, prefixKeyLabels }),
     );
   }
-  return Result.succeed(
-    Option.match(
-      Array.get(visiblePositions(self), prefixKeyLabels.length - 1),
-      {
-        onNone: () => 0,
-        onSome: (position) => position + 1,
-      },
-    ),
+  return Array.get(visiblePositions(self), prefixKeyLabels.length - 1).pipe(
+    Option.match({
+      onNone: () => 0,
+      onSome: (position) => position + 1,
+    }),
+    Result.succeed,
   );
 };
 
@@ -522,10 +520,13 @@ export const rename = <
     consumed === replacementKeyLabels.length
       ? Option.all(renamed)
       : Option.none();
-  return Result.fromOption(Option.map(parsed, make<ReplacementKeyLabels>), () =>
-    LabelCountMismatchError.make({
-      keyLabels: visibleLabels(self),
-      replacementKeyLabels,
-    }),
+  return parsed.pipe(
+    Option.map(make<ReplacementKeyLabels>),
+    Result.fromOption(() =>
+      LabelCountMismatchError.make({
+        keyLabels: visibleLabels(self),
+        replacementKeyLabels,
+      }),
+    ),
   );
 };

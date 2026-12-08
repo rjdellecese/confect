@@ -271,18 +271,17 @@ const batchResolutionPlugin = (
 ): esbuild.Plugin => {
   const external = (args: esbuild.OnResolveArgs, resolved: string) => {
     const importer = path.resolve(args.importer);
-    Effect.runSync(
+    externalImports.pipe(
       Ref.update(
-        externalImports,
         HashMap.modifyAt(importer, (imports) =>
-          Option.some(
-            Array.append(
-              Option.getOrElse(imports, () => []),
-              { path: resolved, original: args.path },
-            ),
+          imports.pipe(
+            Option.getOrElse(() => []),
+            Array.append({ path: resolved, original: args.path }),
+            Option.some,
           ),
         ),
       ),
+      Effect.runSync,
     );
     return { path: resolved, external: true };
   };
@@ -360,7 +359,11 @@ const batchResolutionPlugin = (
 
 const configPath = (
   selected: Option.Option<TypeScriptConfig.TypeScriptConfig>,
-) => Option.getOrUndefined(Option.map(selected, (value) => value.path));
+) =>
+  selected.pipe(
+    Option.map((value) => value.path),
+    Option.getOrUndefined,
+  );
 
 interface NodeOptionsScan {
   readonly args: ReadonlyArray<string>;
@@ -542,9 +545,9 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
   );
   const inputs = Record.fromEntries(
     Array.map(Record.toEntries(result.metafile.inputs), ([input, metadata]) => {
-      const originals = Option.getOrElse(
-        HashMap.get(capturedExternalImports, path.resolve(cwd, input)),
-        () => [],
+      const originals = capturedExternalImports.pipe(
+        HashMap.get(path.resolve(cwd, input)),
+        Option.getOrElse(() => []),
       );
       return [
         input,

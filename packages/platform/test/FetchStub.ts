@@ -11,15 +11,18 @@ export type Fetch = (request: Request) => Promise<Response>;
  * `Request` the runtime would send.
  */
 export const make = (fetch: Fetch) =>
-  Effect.map(Layer.build(FetchHttpClient.layer), (context) =>
-    Context.get(context, HttpClient.HttpClient).pipe(
-      HttpClient.transformResponse(
-        Effect.provideService(
-          FetchHttpClient.Fetch,
-          Object.assign(
-            (input: RequestInfo | URL, init?: RequestInit) =>
-              fetch(new Request(input, init)),
-            { preconnect: () => {} },
+  FetchHttpClient.layer.pipe(
+    Layer.build,
+    Effect.map((context) =>
+      Context.get(context, HttpClient.HttpClient).pipe(
+        HttpClient.transformResponse(
+          Effect.provideService(
+            FetchHttpClient.Fetch,
+            Object.assign(
+              (input: RequestInfo | URL, init?: RequestInit) =>
+                fetch(new Request(input, init)),
+              { preconnect: () => {} },
+            ),
           ),
         ),
       ),

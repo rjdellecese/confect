@@ -29,11 +29,12 @@ class Greeting extends Context.Service<Greeting, string>()(
   "@confect/server/test/mock-backend/dependency.test/Greeting",
 ) {}
 
-const GreeterLive = Layer.effect(
-  Greeter,
-  Effect.map(Effect.service(Greeting), (greeting) => ({
+const GreeterLive = Greeting.pipe(
+  Effect.service,
+  Effect.map((greeting) => ({
     greet: (name: string) => `${greeting}, ${name}`,
   })),
+  Layer.effect(Greeter),
 );
 
 const args = () => ({ name: Schema.String });
@@ -93,23 +94,18 @@ describe("Dependency", () => {
             FunctionImpl.make(group, "action", ({ name }) => greet(name)),
           ),
           Layer.provide(
-            Dependency.layer(
-              Layer.effect(
-                Greeter,
-                Effect.acquireRelease(
-                  Effect.sync(() => {
-                    events.push("acquire");
-                    return {
-                      greet: (name: string) => {
-                        events.push(`greet ${name}`);
-                        return `Hello, ${name}`;
-                      },
-                    };
-                  }),
-                  () => Effect.sync(() => events.push("release")),
-                ),
-              ),
-            ),
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                events.push("acquire");
+                return {
+                  greet: (name: string) => {
+                    events.push(`greet ${name}`);
+                    return `Hello, ${name}`;
+                  },
+                };
+              }),
+              () => Effect.sync(() => events.push("release")),
+            ).pipe(Layer.effect(Greeter), Dependency.layer),
           ),
           GroupImpl.finalize,
         );
@@ -160,18 +156,13 @@ describe("Dependency", () => {
           FunctionImpl.make(group, "action", ({ name }) => greet(name)),
         ),
         Layer.provide(
-          Dependency.layer(
-            Layer.effect(
-              Greeter,
-              Effect.acquireRelease(
-                Effect.sync(() => {
-                  events.push("acquire");
-                  return { greet: (name: string) => `Hello, ${name}` };
-                }),
-                () => Effect.sync(() => events.push("release")),
-              ),
-            ),
-          ),
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              events.push("acquire");
+              return { greet: (name: string) => `Hello, ${name}` };
+            }),
+            () => Effect.sync(() => events.push("release")),
+          ).pipe(Layer.effect(Greeter), Dependency.layer),
         ),
         GroupImpl.finalize,
       );
@@ -289,19 +280,14 @@ describe("Dependency", () => {
             FunctionImpl.make(group, "query", ({ name }) => greet(name)),
           ),
           Layer.provide(
-            Dependency.layer(
-              Layer.effect(
-                Greeter,
-                Effect.suspend(() => {
-                  attempts += 1;
-                  return attempts === 1
-                    ? Effect.die(new Error("unavailable"))
-                    : Effect.succeed({
-                        greet: (name: string) => `Hello, ${name}`,
-                      });
-                }),
-              ),
-            ),
+            Effect.suspend(() => {
+              attempts += 1;
+              return attempts === 1
+                ? Effect.die(new Error("unavailable"))
+                : Effect.succeed({
+                    greet: (name: string) => `Hello, ${name}`,
+                  });
+            }).pipe(Layer.effect(Greeter), Dependency.layer),
           ),
           GroupImpl.finalize,
         );
@@ -462,15 +448,17 @@ describe("root dependencies", () => {
           return "Hello";
         });
         const greeter = (kind: string) =>
-          Layer.effect(
-            Greeter,
-            Effect.map(Effect.service(Greeting), (greeting) => {
+          Greeting.pipe(
+            Effect.service,
+            Effect.map((greeting) => {
               events.push(kind);
               return {
                 greet: (name: string) => `${greeting}, ${name} (${kind})`,
               };
             }),
-          ).pipe(Layer.provide(shared));
+            Layer.effect(Greeter),
+            Layer.provide(shared),
+          );
         const rootDependencies = {
           all: shared,
           query: greeter("query"),
@@ -570,16 +558,11 @@ describe("root dependencies", () => {
           FunctionImpl.make(group, "query", ({ name }) => greet(name)),
         ),
         Layer.provide(
-          Dependency.layer(
-            Layer.effect(
-              Greeter,
-              Effect.gen(function* () {
-                const greeting = yield* Greeting;
-                events.push("group");
-                return { greet: (name: string) => `${greeting}, ${name}` };
-              }),
-            ),
-          ),
+          Effect.gen(function* () {
+            const greeting = yield* Greeting;
+            events.push("group");
+            return { greet: (name: string) => `${greeting}, ${name}` };
+          }).pipe(Layer.effect(Greeter), Dependency.layer),
         ),
         GroupImpl.builder<typeof rootDependencies>().finalize,
       );
@@ -698,9 +681,9 @@ describe("root dependencies", () => {
         const groupDependencies = Layer.succeed(Greeter, {
           greet: (name: string) => `Group, ${name}`,
         });
-        const viaLayer = yield* Layer.build(
-          Layer.provideMerge(groupDependencies, rootDependencies),
-        ).pipe(
+        const viaLayer = yield* groupDependencies.pipe(
+          Layer.provideMerge(rootDependencies),
+          Layer.build,
           Effect.map((context) => Context.get(context, Greeter).greet("a")),
           Effect.scoped,
         );

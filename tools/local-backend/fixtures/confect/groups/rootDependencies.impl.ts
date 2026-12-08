@@ -6,7 +6,10 @@ import { Punctuation } from "../Punctuation";
 import rootDependenciesSpec from "./rootDependencies.spec";
 
 const greet = ({ name }: { readonly name: string }) =>
-  Effect.map(Effect.service(Greeting), (greeting) => `${greeting}, ${name}`);
+  Greeting.pipe(
+    Effect.service,
+    Effect.map((greeting) => `${greeting}, ${name}`),
+  );
 
 const ask = FunctionImpl.make(rootDependenciesSpec, "ask", ({ name }) =>
   Effect.gen(function* () {

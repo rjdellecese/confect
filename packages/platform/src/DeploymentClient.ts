@@ -1001,183 +1001,186 @@ export const make = (
   token: Redacted.Redacted<string>,
   options?: Options,
 ): Effect.Effect<Service, never, HttpClient.HttpClient> =>
-  Effect.map(Effect.service(HttpClient.HttpClient), (httpClient) => {
-    const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
-      ? `https://${nameOrUrl}.convex.cloud`
-      : Client.normalizeBaseUrl(nameOrUrl);
-    const request = Client.make(
-      address === undefined ? undefined : `${address}/api/v1`,
-      (baseUrl) =>
-        Api.make(Client.authorize(httpClient, baseUrl, "Convex", token)),
-      operationRetryPolicies,
-      clientCodes,
-      operationCodes,
-      options?.retry,
-    );
-    const listAuditLogEvents = (query: AuditLogQuery) =>
-      request("listAuditLogEvents", (api) =>
-        api.listAuditLogEvents({ params: query }),
+  HttpClient.HttpClient.pipe(
+    Effect.service,
+    Effect.map((httpClient) => {
+      const address = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(nameOrUrl)
+        ? `https://${nameOrUrl}.convex.cloud`
+        : Client.normalizeBaseUrl(nameOrUrl);
+      const request = Client.make(
+        address === undefined ? undefined : `${address}/api/v1`,
+        (baseUrl) =>
+          Api.make(Client.authorize(httpClient, baseUrl, "Convex", token)),
+        operationRetryPolicies,
+        clientCodes,
+        operationCodes,
+        options?.retry,
       );
-    // The sync operations read the response text themselves to keep each
-    // int64 timestamp exact.
-    const listActiveSyncs = (query: ActiveSyncsQuery = {}) =>
-      request("listActiveSyncs", (api) =>
-        api.httpClient
-          .get("/data/list_active_syncs", { urlParams: query })
-          .pipe(text, Effect.flatMap(decodeActiveSyncs)),
-      );
-    return {
-      listEnvironmentVariables: request("listEnvironmentVariables", (api) =>
-        api.listEnvironmentVariables(undefined),
-      ).pipe(
-        Effect.map(({ environmentVariables }) => ({
-          environmentVariables: Record.map(environmentVariables, (value) =>
-            Redacted.make(value),
-          ),
-        })),
-      ),
-      updateEnvironmentVariables: (changes) =>
-        request("updateEnvironmentVariables", (api) =>
-          api.updateEnvironmentVariables({
-            payload: {
-              changes: Array.map(
-                Record.toEntries(changes),
-                ([name, value]) => ({
-                  name,
-                  value: reveal(value),
-                }),
-              ),
-            },
-          }),
-        ),
-      listAuditLogEvents,
-      streamAuditLogEvents: (query) =>
-        Pagination.stream(
-          "streamAuditLogEvents",
-          query.cursor ?? undefined,
-          (cursor) =>
-            listAuditLogEvents(
-              cursor === undefined ? query : { ...query, cursor },
-            ),
-          (page) => page.items,
-        ),
-      getDeploymentInfo: request("getDeploymentInfo", (api) =>
-        api.getDeploymentInfo(undefined),
-      ),
-      getCurrentUsage: request("getCurrentUsage", (api) =>
-        api.getCurrentUsage(undefined),
-      ),
-      listUsageLimits: request("listUsageLimits", (api) =>
-        api.listUsageLimits(undefined),
-      ),
-      createUsageLimit: (body) =>
-        request("createUsageLimit", (api) =>
-          api.createUsageLimit({ payload: body }),
-        ),
-      updateUsageLimit: (id, body) =>
-        request("updateUsageLimit", (api) =>
-          api.updateUsageLimit(id, { payload: body }),
-        ),
-      deleteUsageLimit: (id) =>
-        request("deleteUsageLimit", (api) =>
-          api.deleteUsageLimit(id, undefined),
-        ),
-      updateCanonicalUrl: (body) =>
-        request("updateCanonicalUrl", (api) =>
-          api.updateCanonicalUrl({ payload: body }),
-        ),
-      getCanonicalUrls: request("getCanonicalUrls", (api) =>
-        api.getCanonicalUrls(undefined),
-      ),
-      listIntegrations: request("listIntegrations", (api) =>
-        api
-          .listIntegrations(undefined)
-          .pipe(
-            Effect.flatMap(
-              Effect.forEach(redactLogStream, { concurrency: "unbounded" }),
-            ),
-          ),
-      ),
-      getIntegration: (id) =>
-        request("getIntegration", (api) =>
-          api
-            .getIntegration(id, undefined)
-            .pipe(Effect.flatMap(redactLogStream)),
-        ),
-      createIntegration: (input) =>
-        request("createIntegration", (api) =>
-          api.createIntegration({
-            payload: logStreamBody(input, "createIntegration"),
-          }),
+      const listAuditLogEvents = (query: AuditLogQuery) =>
+        request("listAuditLogEvents", (api) =>
+          api.listAuditLogEvents({ params: query }),
+        );
+      // The sync operations read the response text themselves to keep each
+      // int64 timestamp exact.
+      const listActiveSyncs = (query: ActiveSyncsQuery = {}) =>
+        request("listActiveSyncs", (api) =>
+          api.httpClient
+            .get("/data/list_active_syncs", { urlParams: query })
+            .pipe(text, Effect.flatMap(decodeActiveSyncs)),
+        );
+      return {
+        listEnvironmentVariables: request("listEnvironmentVariables", (api) =>
+          api.listEnvironmentVariables(undefined),
         ).pipe(
-          Effect.map((stream) =>
-            stream.logStreamType === "webhook"
-              ? { ...stream, hmacSecret: Redacted.make(stream.hmacSecret) }
-              : stream,
-          ),
-        ),
-      updateIntegration: (id, input) =>
-        request("updateIntegration", (api) =>
-          api.updateIntegration(id, {
-            payload: logStreamBody(input, "updateIntegration"),
-          }),
-        ),
-      deleteIntegration: (id) =>
-        request("deleteIntegration", (api) =>
-          api.deleteIntegration(id, undefined),
-        ),
-      rotateWebhookSecret: (id) =>
-        request("rotateWebhookSecret", (api) =>
-          api.rotateIntegrationWebhookSecret(id, undefined),
-        ).pipe(
-          Effect.map(({ logStreamType, hmacSecret }) => ({
-            logStreamType,
-            hmacSecret: Redacted.make(hmacSecret),
+          Effect.map(({ environmentVariables }) => ({
+            environmentVariables: Record.map(environmentVariables, (value) =>
+              Redacted.make(value),
+            ),
           })),
         ),
-      pauseDeployment: request("pauseDeployment", (api) =>
-        api.pauseDeployment(undefined),
-      ),
-      unpauseDeployment: request("unpauseDeployment", (api) =>
-        api.unpauseDeployment(undefined),
-      ),
-      syncData: ({ selection, ...rest }) =>
-        request("syncData", (api) =>
-          api.httpClient
-            .execute(
-              HttpClientRequest.post("/data/sync").pipe(
-                HttpClientRequest.bodyJsonUnsafe(
-                  selection === undefined
-                    ? rest
-                    : { ...rest, selection: encodeSelection(selection) },
+        updateEnvironmentVariables: (changes) =>
+          request("updateEnvironmentVariables", (api) =>
+            api.updateEnvironmentVariables({
+              payload: {
+                changes: Array.map(
+                  Record.toEntries(changes),
+                  ([name, value]) => ({
+                    name,
+                    value: reveal(value),
+                  }),
                 ),
+              },
+            }),
+          ),
+        listAuditLogEvents,
+        streamAuditLogEvents: (query) =>
+          Pagination.stream(
+            "streamAuditLogEvents",
+            query.cursor ?? undefined,
+            (cursor) =>
+              listAuditLogEvents(
+                cursor === undefined ? query : { ...query, cursor },
               ),
-            )
-            .pipe(text, Effect.flatMap(decodeDataSync)),
+            (page) => page.items,
+          ),
+        getDeploymentInfo: request("getDeploymentInfo", (api) =>
+          api.getDeploymentInfo(undefined),
         ),
-      listActiveSyncs,
-      streamActiveSyncs: (query = {}) =>
-        Pagination.stream(
-          "streamActiveSyncs",
-          query.cursor ?? undefined,
-          (cursor) =>
-            listActiveSyncs(
-              cursor === undefined ? query : { ...query, cursor },
+        getCurrentUsage: request("getCurrentUsage", (api) =>
+          api.getCurrentUsage(undefined),
+        ),
+        listUsageLimits: request("listUsageLimits", (api) =>
+          api.listUsageLimits(undefined),
+        ),
+        createUsageLimit: (body) =>
+          request("createUsageLimit", (api) =>
+            api.createUsageLimit({ payload: body }),
+          ),
+        updateUsageLimit: (id, body) =>
+          request("updateUsageLimit", (api) =>
+            api.updateUsageLimit(id, { payload: body }),
+          ),
+        deleteUsageLimit: (id) =>
+          request("deleteUsageLimit", (api) =>
+            api.deleteUsageLimit(id, undefined),
+          ),
+        updateCanonicalUrl: (body) =>
+          request("updateCanonicalUrl", (api) =>
+            api.updateCanonicalUrl({ payload: body }),
+          ),
+        getCanonicalUrls: request("getCanonicalUrls", (api) =>
+          api.getCanonicalUrls(undefined),
+        ),
+        listIntegrations: request("listIntegrations", (api) =>
+          api
+            .listIntegrations(undefined)
+            .pipe(
+              Effect.flatMap(
+                Effect.forEach(redactLogStream, { concurrency: "unbounded" }),
+              ),
             ),
-          (page) => page.syncs,
         ),
-      getActiveSync: (syncId) =>
-        request("getActiveSync", (api) =>
-          // A sync ID that is empty or a dot segment would address another
-          // route.
-          /^\.{0,2}$/.test(syncId)
-            ? Effect.fail(InvalidRequest.make({ operation: "getActiveSync" }))
-            : api.httpClient
-                .get(`/data/sync/${encodeURIComponent(syncId)}`)
-                .pipe(text, Effect.flatMap(decodeActiveSync)),
+        getIntegration: (id) =>
+          request("getIntegration", (api) =>
+            api
+              .getIntegration(id, undefined)
+              .pipe(Effect.flatMap(redactLogStream)),
+          ),
+        createIntegration: (input) =>
+          request("createIntegration", (api) =>
+            api.createIntegration({
+              payload: logStreamBody(input, "createIntegration"),
+            }),
+          ).pipe(
+            Effect.map((stream) =>
+              stream.logStreamType === "webhook"
+                ? { ...stream, hmacSecret: Redacted.make(stream.hmacSecret) }
+                : stream,
+            ),
+          ),
+        updateIntegration: (id, input) =>
+          request("updateIntegration", (api) =>
+            api.updateIntegration(id, {
+              payload: logStreamBody(input, "updateIntegration"),
+            }),
+          ),
+        deleteIntegration: (id) =>
+          request("deleteIntegration", (api) =>
+            api.deleteIntegration(id, undefined),
+          ),
+        rotateWebhookSecret: (id) =>
+          request("rotateWebhookSecret", (api) =>
+            api.rotateIntegrationWebhookSecret(id, undefined),
+          ).pipe(
+            Effect.map(({ logStreamType, hmacSecret }) => ({
+              logStreamType,
+              hmacSecret: Redacted.make(hmacSecret),
+            })),
+          ),
+        pauseDeployment: request("pauseDeployment", (api) =>
+          api.pauseDeployment(undefined),
         ),
-    };
-  });
+        unpauseDeployment: request("unpauseDeployment", (api) =>
+          api.unpauseDeployment(undefined),
+        ),
+        syncData: ({ selection, ...rest }) =>
+          request("syncData", (api) =>
+            api.httpClient
+              .execute(
+                HttpClientRequest.post("/data/sync").pipe(
+                  HttpClientRequest.bodyJsonUnsafe(
+                    selection === undefined
+                      ? rest
+                      : { ...rest, selection: encodeSelection(selection) },
+                  ),
+                ),
+              )
+              .pipe(text, Effect.flatMap(decodeDataSync)),
+          ),
+        listActiveSyncs,
+        streamActiveSyncs: (query = {}) =>
+          Pagination.stream(
+            "streamActiveSyncs",
+            query.cursor ?? undefined,
+            (cursor) =>
+              listActiveSyncs(
+                cursor === undefined ? query : { ...query, cursor },
+              ),
+            (page) => page.syncs,
+          ),
+        getActiveSync: (syncId) =>
+          request("getActiveSync", (api) =>
+            // A sync ID that is empty or a dot segment would address another
+            // route.
+            /^\.{0,2}$/.test(syncId)
+              ? Effect.fail(InvalidRequest.make({ operation: "getActiveSync" }))
+              : api.httpClient
+                  .get(`/data/sync/${encodeURIComponent(syncId)}`)
+                  .pipe(text, Effect.flatMap(decodeActiveSync)),
+          ),
+      };
+    }),
+  );
 
 /**
  * Service tag for the deployment API client of one deployment. Yield it to use

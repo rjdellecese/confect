@@ -41,11 +41,12 @@ class ProvideViewer extends MiddlewareSpec.MiddlewareSpec<
   functionTypes: { query: true, mutation: true, action: true },
 }) {}
 
-const GreeterLive = Layer.effect(
-  Greeter,
-  Effect.map(Effect.service(Punctuation), ({ mark }) => ({
+const GreeterLive = Punctuation.pipe(
+  Effect.service,
+  Effect.map(({ mark }) => ({
     greet: (name: string) => `Hello, ${name}${mark}`,
   })),
+  Layer.effect(Greeter),
 );
 const PunctuationLive = Layer.succeed(Punctuation, { mark: "!" });
 
@@ -111,7 +112,10 @@ describe("FunctionImpl.make", () => {
       { readonly action: Layer.Layer<Greeter> }
     >();
     const handler = ({ name }: { readonly name: string }) =>
-      Effect.map(Effect.service(Greeter), (greeter) => greeter.greet(name));
+      Greeter.pipe(
+        Effect.service,
+        Effect.map((greeter) => greeter.greet(name)),
+      );
 
     expectTypeOf(RootFunctionImpl.make(group, "action", handler)).toEqualTypeOf<
       Layer.Layer<FunctionImpl.FunctionImpl<"action">>
@@ -137,7 +141,7 @@ describe("FunctionImpl.make", () => {
   it("rejects a Confect service the function type does not provide", () => {
     const rejected = BoundFunctionImpl.make(spec, "greet", ({ name }) =>
       // @ts-expect-error A query cannot use the database writer, and no dependency layer can provide it.
-      Effect.as(Effect.service(DatabaseWriter), name),
+      DatabaseWriter.pipe(Effect.service, Effect.as(name)),
     );
     expect(Layer.isLayer(rejected)).toBe(true);
   });
@@ -162,15 +166,18 @@ describe("MiddlewareImpl", () => {
     const provided = BoundMiddlewareImpl.provides(
       ProvideViewer,
       Viewer,
-      Effect.map(Effect.service(Greeter), (greeter) => greeter.greet("")),
+      Greeter.pipe(
+        Effect.service,
+        Effect.map((greeter) => greeter.greet("")),
+      ),
     );
     expectTypeOf(provided).toEqualTypeOf<typeof made>();
 
     const byType = BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
       query: (handler) =>
-        Effect.andThen(Effect.service(Greeter), wrap(handler)),
+        Greeter.pipe(Effect.service, Effect.andThen(wrap(handler))),
       mutation: (handler) =>
-        Effect.andThen(Effect.service(Punctuation), wrap(handler)),
+        Punctuation.pipe(Effect.service, Effect.andThen(wrap(handler))),
       action: (handler) => wrap(handler),
     });
     expectTypeOf(byType).toEqualTypeOf<
@@ -185,7 +192,7 @@ describe("MiddlewareImpl", () => {
     const byType = BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
       query: (handler) => wrap(handler),
       mutation: (handler) =>
-        Effect.andThen(Effect.service(DatabaseWriter), wrap(handler)),
+        DatabaseWriter.pipe(Effect.service, Effect.andThen(wrap(handler))),
       action: (handler) => wrap(handler),
     });
     expectTypeOf(byType).toEqualTypeOf<
@@ -194,7 +201,7 @@ describe("MiddlewareImpl", () => {
     BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
       // @ts-expect-error A query implementation cannot use the database writer.
       query: (handler) =>
-        Effect.andThen(Effect.service(DatabaseWriter), wrap(handler)),
+        DatabaseWriter.pipe(Effect.service, Effect.andThen(wrap(handler))),
       mutation: (handler) => wrap(handler),
       action: (handler) => wrap(handler),
     });
@@ -261,11 +268,12 @@ describe("layer", () => {
   });
 
   it("leaves a per-invocation Confect service required by a constructor unprovided", () => {
-    const NeedsReader = Layer.effect(
-      Greeter,
-      Effect.as(Effect.service(DatabaseReader), {
+    const NeedsReader = DatabaseReader.pipe(
+      Effect.service,
+      Effect.as({
         greet: (name: string) => name,
       }),
+      Layer.effect(Greeter),
     );
     const group = GroupImpl.make(spec).pipe(
       Layer.provide(greetImpl),

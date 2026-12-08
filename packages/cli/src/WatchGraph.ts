@@ -18,8 +18,9 @@ export const make = (
         continue;
       }
       const imported = resolve(dependency.path);
-      const parents = Option.getOrElse(HashMap.get(importers, imported), () =>
-        HashSet.empty<string>(),
+      const parents = importers.pipe(
+        HashMap.get(imported),
+        Option.getOrElse(() => HashSet.empty<string>()),
       );
       importers = HashMap.set(
         importers,
@@ -42,8 +43,9 @@ export const affected = (
     if (file === undefined) {
       break;
     }
-    for (const importer of Option.getOrElse(HashMap.get(graph, file), () =>
-      HashSet.empty<string>(),
+    for (const importer of graph.pipe(
+      HashMap.get(file),
+      Option.getOrElse(() => HashSet.empty<string>()),
     )) {
       if (HashSet.has(visited, importer)) {
         continue;

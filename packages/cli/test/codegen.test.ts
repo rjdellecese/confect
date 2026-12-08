@@ -1,5 +1,5 @@
 import { pipe } from "effect/Function";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import { Table } from "@confect/core";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -76,7 +76,7 @@ layer(Project.layer)(
               Array.map(
                 Array.filter(
                   Array.flatMap(
-                    Rec.values(installedBundle.metafile.inputs),
+                    Record.values(installedBundle.metafile.inputs),
                     (input) => input.imports,
                   ),
                   (imported) => imported.original === "@confect/core",
@@ -105,7 +105,7 @@ layer(Project.layer)(
               Array.map(
                 Array.filter(
                   Array.flatMap(
-                    Rec.values(workspaceBundle.metafile.inputs),
+                    Record.values(workspaceBundle.metafile.inputs),
                     (input) => input.imports,
                   ),
                   (imported) => imported.original === "@confect/core",
@@ -114,9 +114,9 @@ layer(Project.layer)(
               ),
             ),
           ).toEqual([false]);
-          expect(Rec.keys(installedBundle.metafile.inputs).length).toBeLessThan(
-            Rec.keys(workspaceBundle.metafile.inputs).length,
-          );
+          expect(
+            Record.keys(installedBundle.metafile.inputs).length,
+          ).toBeLessThan(Record.keys(workspaceBundle.metafile.inputs).length);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -267,7 +267,7 @@ layer(Project.layer)(
               rootDependenciesImportPaths: noRootDependencies,
             }),
           );
-          for (const registry of Rec.values(registries)) {
+          for (const registry of Record.values(registries)) {
             expect(withoutRootDependencies[registry]).not.toContain(
               "rootDependencies",
             );
@@ -279,20 +279,20 @@ layer(Project.layer)(
           );
           yield* project.provide(codegenHandler);
           const withRootDependencies = yield* project.generatedFiles;
-          expect(Rec.keys(withRootDependencies)).toEqual(
-            Rec.keys(withoutRootDependencies),
+          expect(Record.keys(withRootDependencies)).toEqual(
+            Record.keys(withoutRootDependencies),
           );
           expect(
             Array.sort(
               Array.filter(
-                Rec.keys(withRootDependencies),
+                Record.keys(withRootDependencies),
                 (file) =>
                   withRootDependencies[file] !== withoutRootDependencies[file],
               ),
               Order.String,
             ),
           ).toEqual(
-            Array.sort([server, ...Rec.values(registries)], Order.String),
+            Array.sort([server, ...Record.values(registries)], Order.String),
           );
           expect(withRootDependencies[server]).toBe(
             templates.serverBuilders({
@@ -723,9 +723,9 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
           );
           expect([...GenerationSnapshot.functionPaths(empty)]).toEqual([]);
           const removedOutputs = yield* project.generatedFiles;
-          expect(Rec.has(removedOutputs, path.join("convex", "notes.ts"))).toBe(
-            false,
-          );
+          expect(
+            Record.has(removedOutputs, path.join("convex", "notes.ts")),
+          ).toBe(false);
           const actual9 = yield* Project.writtenFiles(
             project.provide(codegenHandler),
           );
@@ -821,7 +821,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
                 const entryPoints = options?.entryPoints ?? {};
                 return Array.isArray(entryPoints)
                   ? entryPoints.length
-                  : Rec.keys(entryPoints).length;
+                  : Record.keys(entryPoints).length;
               }),
               (count) => count > 1,
             ),
@@ -1179,7 +1179,7 @@ layer(CodegenLayer)("TableModule.discover", (it) => {
 
       assert(result._tag === "Failure");
       assert(result.failure._tag === "DuplicateTableNameError");
-      const byName = Rec.fromEntries(
+      const byName = Record.fromEntries(
         Array.map(result.failure.collisions, (c) => [
           c.tableName,
           [...c.tablePaths].sort(),

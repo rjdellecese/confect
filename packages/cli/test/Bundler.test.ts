@@ -1,8 +1,9 @@
+import * as Number from "effect/Number";
 import * as Predicate from "effect/Predicate";
 import * as Option from "effect/Option";
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
-import * as Rec from "effect/Record";
+import * as String from "effect/String";
+import * as Record from "effect/Record";
 import * as Array from "effect/Array";
 import { pathToFileURL } from "node:url";
 import * as FileSystem from "effect/FileSystem";
@@ -357,7 +358,7 @@ const fixture = Effect.fn("Bundler.test.fixture")(function* (
   const directory = yield* fs
     .makeTempDirectoryScoped()
     .pipe(Effect.flatMap((temporary) => fs.realPath(temporary)));
-  for (const [name, contents] of Rec.toEntries(files)) {
+  for (const [name, contents] of Record.toEntries(files)) {
     const file = path.join(directory, name);
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFileString(file, contents);
@@ -585,8 +586,8 @@ layer(BundlerLayer)("withBatch", (it) => {
           ).toEqual([file("shared.ts")]);
           expect(bundled.metafile.inputs[file("leaf.ts")]).toBeDefined();
           expect(
-            Array.some(Rec.keys(bundled.metafile.inputs), (input) =>
-              pipe(input, Str.includes("node_modules")),
+            Array.some(Record.keys(bundled.metafile.inputs), (input) =>
+              pipe(input, String.includes("node_modules")),
             ),
           ).toBe(false);
         }
@@ -650,7 +651,7 @@ layer(BundlerLayer)("withBatch", (it) => {
             expect(messages).toHaveLength(1);
             const second = yield* bundleFixture(entries[1]);
             expect(first.module.shared).toBe(second.module.shared);
-            expect(Rec.keys(first.metafile.inputs).sort()).toEqual(
+            expect(Record.keys(first.metafile.inputs).sort()).toEqual(
               [
                 yield* fs.realPath(file("source/first.ts")),
                 yield* fs.realPath(file("source/shared.ts")),
@@ -666,10 +667,10 @@ layer(BundlerLayer)("withBatch", (it) => {
               Bundler.importersOfPackage(first, "dependency", () => true),
             ).toEqual([yield* fs.realPath(file("source/shared.ts"))]);
             expect(messages).toHaveLength(1);
-            expect(Array.join(Array.map(messages, String), "\n")).toContain(
-              "warning.ts",
-            );
-            const artifacts = Rec.keys(second.metafile.outputs);
+            expect(
+              Array.join(Array.map(messages, globalThis.String), "\n"),
+            ).toContain("warning.ts");
+            const artifacts = Record.keys(second.metafile.outputs);
             expect(artifacts.length).toBeGreaterThan(1);
             for (const output of artifacts) {
               const canonical = yield* fs.realPath(output);
@@ -762,9 +763,9 @@ layer(BundlerLayer)("withBatch", (it) => {
         assert(typeof first.module.count === "number");
         assert(typeof second.module.count === "number");
         expect(
-          [first.module.count, second.module.count].sort((a, b) => a - b),
+          [first.module.count, second.module.count].sort(Number.Order),
         ).toEqual([1, 2]);
-        expect(Rec.keys(first.metafile.inputs).sort()).toEqual(
+        expect(Record.keys(first.metafile.inputs).sort()).toEqual(
           [
             yield* fs.realPath(file("first.ts")),
             yield* fs.realPath(file("shared.ts")),
@@ -820,25 +821,25 @@ layer(BundlerLayer)("withBatch", (it) => {
               (name) => fs.realPath(file(name)),
               { concurrency: 1 },
             );
-            expect(Rec.keys(first.metafile.inputs)).toEqual(actual8);
-            expect(Rec.keys(unrelated.metafile.inputs)).toEqual([
+            expect(Record.keys(first.metafile.inputs)).toEqual(actual8);
+            expect(Record.keys(unrelated.metafile.inputs)).toEqual([
               yield* fs.realPath(file("unrelated.ts")),
             ]);
             expect(
-              Array.map(Rec.values(first.metafile.outputs), (output) =>
+              Array.map(Record.values(first.metafile.outputs), (output) =>
                 output.entryPoint !== undefined && output.entryPoint !== ""
                   ? path.basename(output.entryPoint)
                   : "shared",
               ).sort(),
             ).toEqual(["first.ts", "left.ts", "right.ts", "shared"]);
-            expect(Rec.keys(unrelated.metafile.outputs)).toHaveLength(1);
+            expect(Record.keys(unrelated.metafile.outputs)).toHaveLength(1);
             expect(
               Array.some(
-                Rec.keys(first.metafile.outputs),
+                Record.keys(first.metafile.outputs),
                 (key) => key in unrelated.metafile.outputs,
               ),
             ).toBe(false);
-            for (const output of Rec.values(first.metafile.outputs)) {
+            for (const output of Record.values(first.metafile.outputs)) {
               for (const imported of output.imports) {
                 if (imported.external !== true) {
                   expect(first.metafile.outputs).toHaveProperty([
@@ -850,7 +851,7 @@ layer(BundlerLayer)("withBatch", (it) => {
             expect(
               Option.getOrUndefined(
                 Array.findFirst(
-                  Rec.values(first.metafile.outputs),
+                  Record.values(first.metafile.outputs),
                   (output) =>
                     output.entryPoint === undefined || output.entryPoint === "",
                 ),
@@ -897,10 +898,10 @@ layer(BundlerLayer)("withBatch", (it) => {
           [file("first.ts"), file("second.ts")],
           Effect.gen(function* () {
             const first = yield* bundleFixture(file("first.ts"));
-            const outputs = Rec.keys(first.metafile.outputs);
+            const outputs = Record.keys(first.metafile.outputs);
             expect(
               Array.some(outputs, (output) =>
-                pipe(path.basename(output), Str.startsWith("chunk-")),
+                pipe(path.basename(output), String.startsWith("chunk-")),
               ),
             ).toBe(true);
             for (const output of outputs) {
@@ -1388,9 +1389,9 @@ layer(BundlerLayer)("withBatch", (it) => {
                 .pipe(
                   Effect.map((real) =>
                     real === file("short") ||
-                    pipe(real, Str.startsWith(file("short") + path.sep))
+                    pipe(real, String.startsWith(file("short") + path.sep))
                       ? file("canonical") +
-                        pipe(real, Str.slice(file("short").length))
+                        pipe(real, String.slice(file("short").length))
                       : real,
                   ),
                 ),
@@ -1404,7 +1405,7 @@ layer(BundlerLayer)("withBatch", (it) => {
             }),
           ),
         );
-        expect(Rec.keys(bundled.metafile.inputs).sort()).toEqual(
+        expect(Record.keys(bundled.metafile.inputs).sort()).toEqual(
           [file("canonical/first.ts"), file("canonical/shared.ts")].sort(),
         );
         expect(
@@ -1413,9 +1414,9 @@ layer(BundlerLayer)("withBatch", (it) => {
           expect.objectContaining({ path: file("canonical/shared.ts") }),
         );
         expect(messages).toHaveLength(1);
-        expect(Array.join(Array.map(messages, String), "\n")).toContain(
-          "Duplicate key",
-        );
+        expect(
+          Array.join(Array.map(messages, globalThis.String), "\n"),
+        ).toContain("Duplicate key");
       }).pipe(Effect.scoped),
   );
 
@@ -1435,12 +1436,12 @@ layer(BundlerLayer)("withBatch", (it) => {
           expect(messages).toHaveLength(1);
           yield* bundleFixture(file("second.ts"));
           expect(messages).toHaveLength(1);
-          expect(Array.join(Array.map(messages, String), "\n")).toContain(
-            "Duplicate key",
-          );
-          expect(Array.join(Array.map(messages, String), "\n")).toContain(
-            "warning.ts",
-          );
+          expect(
+            Array.join(Array.map(messages, globalThis.String), "\n"),
+          ).toContain("Duplicate key");
+          expect(
+            Array.join(Array.map(messages, globalThis.String), "\n"),
+          ).toContain("warning.ts");
         }),
       ).pipe(
         Effect.provideService(
@@ -1557,8 +1558,8 @@ layer(NodeServices.layer)("runtimeConditions", (it) => {
     "--conditions=custom --no-addons",
     "  --conditions=custom   -C   x  ",
     '--conditions=a"b c"d',
-    String.raw`--conditions="my\"q"`,
-    String.raw`--conditions="a\\b"`,
+    globalThis.String.raw`--conditions="my\"q"`,
+    globalThis.String.raw`--conditions="a\\b"`,
     "--max-old-space-size=4096 --conditions=dev",
     "--require ./preload.cjs -C dev",
     "--enable-source-maps --conditions=development --conditions=react-server",

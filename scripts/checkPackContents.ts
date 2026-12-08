@@ -1,4 +1,4 @@
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
 import * as BunRuntime from "@effect/platform-bun/BunRuntime";
@@ -70,7 +70,7 @@ export class NpmPackError extends Schema.TaggedError<NpmPackError>()(
   },
 ) {
   override get message() {
-    return `npm pack failed for ${this.directory} (exit ${this.exitCode}): ${Str.trim(this.stderr)}`;
+    return `npm pack failed for ${this.directory} (exit ${this.exitCode}): ${String.trim(this.stderr)}`;
   }
 }
 
@@ -87,7 +87,7 @@ export const packProblems = (
   files: ReadonlyArray<string>,
 ): ReadonlyArray<typeof PackProblem.Type> => {
   const problems: Array<typeof PackProblem.Type> = [];
-  if (!Array.some(files, (path) => Str.startsWith("dist/")(path))) {
+  if (!Array.some(files, (path) => String.startsWith("dist/")(path))) {
     problems.push({
       path: "dist/",
       reason: "no build output packed—did this run before `pnpm build`?",

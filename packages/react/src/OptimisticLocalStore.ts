@@ -297,9 +297,11 @@ const writePages = <Query extends Ref.AnyPublicPaginatedQuery>(
     QueryArgsEncodingError
   >,
 ): void =>
-  Array.forEach(
-    Result.getOrThrowWith(updates, (error) => error.cause),
-    ({ args, value }) => store.setQuery(query, args, Option.some(value)),
+  updates.pipe(
+    Result.getOrThrowWith((error) => error.cause),
+    Array.forEach(({ args, value }) =>
+      store.setQuery(query, args, Option.some(value)),
+    ),
   );
 
 /**

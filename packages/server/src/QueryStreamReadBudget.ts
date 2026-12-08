@@ -212,11 +212,15 @@ export const make = Effect.fnUntraced(function* (
         );
   return QueryStreamReadBudget.of({
     isUnlimited: Effect.succeed(unlimited),
-    isStopped: Effect.map(SynchronizedRef.get(stateRef), State.$is("Stopped")),
-    isExhausted: Effect.map(SynchronizedRef.get(stateRef), (state) =>
-      isExhausted(state, limits),
+    isStopped: stateRef.pipe(
+      SynchronizedRef.get,
+      Effect.map(State.$is("Stopped")),
     ),
-    getReadCounts: Effect.map(SynchronizedRef.get(stateRef), readCounts),
+    isExhausted: stateRef.pipe(
+      SynchronizedRef.get,
+      Effect.map((state) => isExhausted(state, limits)),
+    ),
+    getReadCounts: stateRef.pipe(SynchronizedRef.get, Effect.map(readCounts)),
     accountFor: (encodedDocuments) =>
       Stream.transformPull(encodedDocuments, (pull) =>
         pull.pipe(accountForPull, Effect.succeed),

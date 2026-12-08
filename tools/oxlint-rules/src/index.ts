@@ -8,12 +8,14 @@
  * imports.
  */
 import { Plugin } from "effect-oxlint";
+import { effectModuleImportName } from "./effectModuleImportName.ts";
 import { preferEffectVitest } from "./preferEffectVitest.ts";
 import { preferTestEach } from "./preferTestEach.ts";
 import { requireQueryStreamExperimental } from "./requireQueryStreamExperimental.ts";
 import { noSchemaCodecWrappers } from "./noSchemaCodecWrappers.ts";
 
 export {
+  effectModuleImportName,
   preferEffectVitest,
   preferTestEach,
   requireQueryStreamExperimental,
@@ -24,6 +26,7 @@ export default Plugin.define({
   name: "confect",
   specifier: "confect-oxlint-rules",
   rules: {
+    "effect-module-import-name": effectModuleImportName,
     "no-schema-codec-wrappers": noSchemaCodecWrappers,
     "prefer-effect-vitest": preferEffectVitest,
     "prefer-test-each": preferTestEach,
