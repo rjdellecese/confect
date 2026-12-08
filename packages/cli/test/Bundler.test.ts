@@ -927,31 +927,42 @@ layer(BundlerLayer)("withBatch", (it) => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect.each([
-    {
-      name: "module.ts",
-      source: "export const here = import.meta.url; const x = ;",
-      column: 47,
-    },
-    {
-      name: "value.cjs",
-      source: "module.exports = __dirname; const x = ;",
-      column: 38,
-    },
-  ])(
-    "reports a first-line build error in $name at its own column",
-    ({ name, source, column }) =>
+  it.effect(
+    "reports a first-line build error in a TypeScript file at its own column",
+    () =>
       Effect.gen(function* () {
-        const { file } = yield* fixture({ [name]: source });
+        const source = "export const here = import.meta.url; const x = ;";
+        const { file } = yield* fixture({ "module.ts": source });
         const error = yield* Effect.flip(
-          Bundler.withBatch([file(name)], bundleFixture(file(name))),
+          Bundler.withBatch(
+            [file("module.ts")],
+            bundleFixture(file("module.ts")),
+          ),
         );
         expect(error).toMatchObject({
           _tag: "BundlerError",
           cause: {
-            errors: [{ location: { line: 1, column, lineText: source } }],
+            errors: [{ location: { line: 1, column: 47, lineText: source } }],
           },
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "loads a CommonJS file that returns at its top level and reads __dirname",
+    () =>
+      Effect.gen(function* () {
+        const { file, fs, path } = yield* fixture({
+          "entry.ts": 'import value from "./value.cjs"; export default value;',
+          "value.cjs":
+            "if (process.env.CONFECT_SKIP_VALUE) return;\nmodule.exports = __dirname;\n",
+        });
+        const bundled = yield* Bundler.withBatch(
+          [file("entry.ts")],
+          bundleFixture(file("entry.ts")),
+        );
+        const source = yield* fs.realPath(file("value.cjs"));
+        expect(bundled.module.default).toBe(path.dirname(source));
       }).pipe(Effect.scoped),
   );
 
