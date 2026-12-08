@@ -3,17 +3,18 @@ import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { compareValues } from "convex/values";
 import type { JSONValue, Value } from "convex/values";
 import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
 import type * as Order from "effect/Order";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import * as RuntimeMarker from "./RuntimeMarker";
 
 const bytes = (...values: ReadonlyArray<number>): ArrayBuffer =>
   new Uint8Array(values).buffer;
 
-const failure = <A>(
-  result: Result.Result<A, ConvexValue.ConvexValueError>,
-): ConvexValue.ConvexValueError => result.pipe(Result.flip, Result.getOrThrow);
+const failure = <A, E>(result: Result.Result<A, E>): E =>
+  result.pipe(Result.flip, Result.getOrThrow);
 
 describe("ConvexValue", () => {
   describe("toJson", () => {
@@ -77,15 +78,19 @@ describe("ConvexValue", () => {
         ),
       ).toStrictEqual(note);
       expectTypeOf(ConvexValue.toJson).returns.toEqualTypeOf<
-        Result.Result<JSONValue, ConvexValue.ConvexValueError>
+        Result.Result<JSONValue, ConvexValue.ToJsonError>
       >();
     });
 
     it("fails for undefined at the top level and in an array", () => {
-      // @ts-expect-error `undefined` is not a Convex value.
-      expect(failure(ConvexValue.toJson(undefined)).operation).toBe("toJson");
-      // @ts-expect-error An array that holds `undefined` is not a Convex value.
-      expect(failure(ConvexValue.toJson([undefined])).operation).toBe("toJson");
+      expect(
+        // @ts-expect-error `undefined` is not a Convex value.
+        ConvexValue.ToJsonError.is(failure(ConvexValue.toJson(undefined))),
+      ).toBe(true);
+      expect(
+        // @ts-expect-error An array that holds `undefined` is not a Convex value.
+        ConvexValue.ToJsonError.is(failure(ConvexValue.toJson([undefined]))),
+      ).toBe(true);
     });
 
     it.each([
@@ -95,15 +100,16 @@ describe("ConvexValue", () => {
     ])("fails for %s", (_, value) => {
       const error = failure(ConvexValue.toJson(value));
 
-      expect(ConvexValue.ConvexValueError.is(error)).toBe(true);
-      expect(error._tag).toBe("ConvexValueError");
-      expect(error.operation).toBe("toJson");
+      expect(ConvexValue.ToJsonError.is(error)).toBe(true);
+      expect(error._tag).toBe("ToJsonError");
       expect(error.cause).toBeInstanceOf(Error);
     });
 
     it("fails for a value that is not built from Convex's types", () => {
-      // @ts-expect-error A `Map` is not a Convex value.
-      expect(failure(ConvexValue.toJson(new Map())).operation).toBe("toJson");
+      expect(
+        // @ts-expect-error A `Map` is not a Convex value.
+        ConvexValue.ToJsonError.is(failure(ConvexValue.toJson(new Map()))),
+      ).toBe(true);
     });
   });
 
@@ -148,7 +154,7 @@ describe("ConvexValue", () => {
 
       expect(Result.getOrThrow(ConvexValue.fromJson(json))).toStrictEqual([1n]);
       expectTypeOf(ConvexValue.fromJson).returns.toEqualTypeOf<
-        Result.Result<Value, ConvexValue.ConvexValueError>
+        Result.Result<Value, ConvexValue.FromJsonError>
       >();
     });
 
@@ -160,30 +166,85 @@ describe("ConvexValue", () => {
     ])("fails for %s", (_, json) => {
       const error = failure(ConvexValue.fromJson(json));
 
-      expect(ConvexValue.ConvexValueError.is(error)).toBe(true);
-      expect(error.operation).toBe("fromJson");
+      expect(ConvexValue.FromJsonError.is(error)).toBe(true);
+      expect(error._tag).toBe("FromJsonError");
       expect(error.cause).toBeInstanceOf(Error);
     });
   });
 
-  describe("ConvexValueError", () => {
-    it("names the failed operation and Convex's reason in its message", () => {
+  describe("errors", () => {
+    it("name the failed operation and Convex's reason in their message", () => {
       const error = failure(ConvexValue.toJson(2n ** 63n));
 
       expect(error.message).toBe(
         "ConvexValue.toJson failed: BigInt 9223372036854775808 does not fit into a 64-bit signed integer.",
       );
-    });
-
-    it("describes a cause that is not an error", () => {
+      expect(ConvexValue.FromJsonError.make({ cause: "boom" }).message).toBe(
+        "ConvexValue.fromJson failed: boom",
+      );
+      expect(ConvexValue.SizeError.make({ cause: "boom" }).message).toBe(
+        "ConvexValue.size failed: boom",
+      );
       expect(
-        ConvexValue.ConvexValueError.make({ operation: "size", cause: "boom" })
-          .message,
-      ).toBe("ConvexValue.size failed: boom");
+        ConvexValue.DocumentSizeError.make({ cause: "boom" }).message,
+      ).toBe("ConvexValue.documentSize failed: boom");
     });
 
-    it("is not recognized in other errors", () => {
-      expect(ConvexValue.ConvexValueError.is(new Error("other"))).toBe(false);
+    it("are recognized only by their own guard", () => {
+      const toJson = ConvexValue.ToJsonError.make({ cause: "boom" });
+      const fromJson = ConvexValue.FromJsonError.make({ cause: "boom" });
+      const size = ConvexValue.SizeError.make({ cause: "boom" });
+      const documentSize = ConvexValue.DocumentSizeError.make({
+        cause: "boom",
+      });
+      const other = new Error("other");
+
+      expect(
+        Array.map([toJson, fromJson, size, documentSize, other], (error) => [
+          ConvexValue.ToJsonError.is(error),
+          ConvexValue.FromJsonError.is(error),
+          ConvexValue.SizeError.is(error),
+          ConvexValue.DocumentSizeError.is(error),
+        ]),
+      ).toStrictEqual([
+        [true, false, false, false],
+        [false, true, false, false],
+        [false, false, true, false],
+        [false, false, false, true],
+        [false, false, false, false],
+      ]);
+    });
+
+    it("type each operation's failure as its own error alone", () => {
+      expectTypeOf(ConvexValue.size).returns.toEqualTypeOf<
+        Result.Result<number, ConvexValue.SizeError>
+      >();
+      expectTypeOf(ConvexValue.documentSize).returns.toEqualTypeOf<
+        Result.Result<number, ConvexValue.DocumentSizeError>
+      >();
+      expectTypeOf<
+        | ConvexValue.FromJsonError
+        | ConvexValue.SizeError
+        | ConvexValue.DocumentSizeError
+      >().not.toExtend<ConvexValue.ToJsonError>();
+      expectTypeOf<
+        | ConvexValue.ToJsonError
+        | ConvexValue.SizeError
+        | ConvexValue.DocumentSizeError
+      >().not.toExtend<ConvexValue.FromJsonError>();
+      expectTypeOf<
+        | ConvexValue.ToJsonError
+        | ConvexValue.FromJsonError
+        | ConvexValue.DocumentSizeError
+      >().not.toExtend<ConvexValue.SizeError>();
+      expectTypeOf<
+        | ConvexValue.ToJsonError
+        | ConvexValue.FromJsonError
+        | ConvexValue.SizeError
+      >().not.toExtend<ConvexValue.DocumentSizeError>();
+      expectTypeOf<
+        ConvexValue.ToJsonError["_tag"]
+      >().toEqualTypeOf<"ToJsonError">();
     });
   });
 
@@ -301,7 +362,7 @@ describe("ConvexValue", () => {
       // @ts-expect-error A `Map` is not a Convex value.
       const error = failure(ConvexValue.size({ at: new Map() }));
 
-      expect(error.operation).toBe("size");
+      expect(ConvexValue.SizeError.is(error)).toBe(true);
       expect(error.cause).toBeInstanceOf(Error);
     });
   });
@@ -351,8 +412,52 @@ describe("ConvexValue", () => {
       // @ts-expect-error A `Map` is not a Convex value.
       const error = failure(ConvexValue.documentSize({ at: new Map() }));
 
-      expect(error.operation).toBe("documentSize");
+      expect(ConvexValue.DocumentSizeError.is(error)).toBe(true);
       expect(error.cause).toBeInstanceOf(Error);
     });
   });
 });
+
+const wire = (_tag: string) => ({
+  _tag,
+  cause: { name: "Error", message: "boom" },
+});
+
+it.effect(
+  "recognizes each error by its runtime marker across module copies",
+  () =>
+    Effect.gen(function* () {
+      const copy = yield* RuntimeMarker.reimport(
+        () => import("@confect/core/ConvexValue"),
+      );
+      const fields = { cause: new Error("boom") };
+      yield* RuntimeMarker.verify({
+        original: ConvexValue.ToJsonError,
+        copy: copy.ToJsonError,
+        typeId: "~@confect/core/ConvexValue/ToJsonError",
+        fields,
+        wire: wire("ToJsonError"),
+      });
+      yield* RuntimeMarker.verify({
+        original: ConvexValue.FromJsonError,
+        copy: copy.FromJsonError,
+        typeId: "~@confect/core/ConvexValue/FromJsonError",
+        fields,
+        wire: wire("FromJsonError"),
+      });
+      yield* RuntimeMarker.verify({
+        original: ConvexValue.SizeError,
+        copy: copy.SizeError,
+        typeId: "~@confect/core/ConvexValue/SizeError",
+        fields,
+        wire: wire("SizeError"),
+      });
+      yield* RuntimeMarker.verify({
+        original: ConvexValue.DocumentSizeError,
+        copy: copy.DocumentSizeError,
+        typeId: "~@confect/core/ConvexValue/DocumentSizeError",
+        fields,
+        wire: wire("DocumentSizeError"),
+      });
+    }),
+);

@@ -4,7 +4,7 @@
 
 Add `ConvexValue` to `@confect/core` for working with Convex values outside the database: `ConvexValue.toJson` and `ConvexValue.fromJson` convert to and from Convex's JSON wire format, `ConvexValue.Order` sorts values as a Convex index does, and `ConvexValue.size` and `ConvexValue.documentSize` return the bytes that Convex counts toward its limits.
 
-The four fallible operations return a `Result` whose failure is a `ConvexValue.ConvexValueError`, rather than throwing as their `convex/values` counterparts do.
+The four fallible operations return a `Result` rather than throwing as their `convex/values` counterparts do. Each fails with its own error: `ConvexValue.ToJsonError`, `ConvexValue.FromJsonError`, `ConvexValue.SizeError`, or `ConvexValue.DocumentSizeError`.
 
 ```ts
 import { ConvexValue } from "@confect/core";

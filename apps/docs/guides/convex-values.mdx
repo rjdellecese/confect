@@ -25,7 +25,7 @@ Each operation delegates to the utility of the same purpose in [`convex/values`]
 | `getDocumentSize` | `ConvexValue.documentSize`                  | Returns a `Result` rather than throwing.                                                                     |
 | `Base64`          | `Base64` and `Base64Url`, `effect/encoding` | Confect adds no wrapper. See [Encode bytes as Base64](#encode-bytes-as-base64).                              |
 
-A failed operation returns a `ConvexValueError`. Its `operation` field names the operation that failed, and its `cause` field holds the error that Convex threw.
+Each fallible operation fails with an error of its own: `toJson` with `ConvexValue.ToJsonError`, `fromJson` with `ConvexValue.FromJsonError`, `size` with `ConvexValue.SizeError`, and `documentSize` with `ConvexValue.DocumentSizeError`. Each error's `cause` field holds the error that Convex threw.
 
 Every operation accepts readonly arrays and objects as well as mutable ones, and none changes its input.
 

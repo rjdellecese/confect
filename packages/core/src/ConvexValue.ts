@@ -30,24 +30,21 @@ export type ConvexValue =
   | ReadonlyArray<ConvexValue>
   | { readonly [key: string]: ConvexValue | undefined };
 
-const ConvexValueErrorTypeId = "~@confect/core/ConvexValue/ConvexValueError";
+const failureMessage = (operation: string, cause: unknown): string =>
+  `ConvexValue.${operation} failed: ${Predicate.isError(cause) ? cause.message : String(cause)}`;
+
+const ToJsonErrorTypeId = "~@confect/core/ConvexValue/ToJsonError";
 
 /**
- * The failure of a `ConvexValue` operation whose input Convex rejected. Read
- * `operation` to learn which operation failed and `cause` for the error that
- * Convex threw.
+ * The failure of {@link toJson} for a value that Convex cannot store, such as a
+ * `bigint` beyond 64 bits or an object with a field name that starts with `$`.
+ * Read `cause` for the error that Convex threw.
  *
  * @category Errors
  */
-export class ConvexValueError extends Schema.TaggedError<ConvexValueError>()(
-  "ConvexValueError",
+export class ToJsonError extends Schema.TaggedError<ToJsonError>()(
+  "ToJsonError",
   {
-    /**
-     * The name of the `ConvexValue` operation that failed.
-     *
-     * @category Errors
-     */
-    operation: Schema.Literals(["toJson", "fromJson", "size", "documentSize"]),
     /**
      * The error that Convex threw, retained for diagnosis.
      *
@@ -57,14 +54,14 @@ export class ConvexValueError extends Schema.TaggedError<ConvexValueError>()(
   },
 ) {
   /**
-   * Marks this value as a Convex value error for runtime guards.
+   * Marks this value as a `ToJsonError` for runtime guards.
    *
    * @category Type IDs
    */
-  readonly [ConvexValueErrorTypeId] = ConvexValueErrorTypeId;
+  readonly [ToJsonErrorTypeId] = ToJsonErrorTypeId;
 
   /**
-   * Returns `true` when the value is a `ConvexValueError`.
+   * Returns `true` when the value is a `ToJsonError`.
    *
    * **When to use**
    *
@@ -73,23 +70,148 @@ export class ConvexValueError extends Schema.TaggedError<ConvexValueError>()(
    *
    * @category Guards
    */
-  static is(u: unknown): u is ConvexValueError {
-    return Predicate.hasProperty(u, ConvexValueErrorTypeId);
+  static is(u: unknown): u is ToJsonError {
+    return Predicate.hasProperty(u, ToJsonErrorTypeId);
   }
 
   override get message(): string {
-    return `ConvexValue.${this.operation} failed: ${Predicate.isError(this.cause) ? this.cause.message : String(this.cause)}`;
+    return failureMessage("toJson", this.cause);
   }
 }
 
-const attempt = <A>(
-  operation: ConvexValueError["operation"],
-  evaluate: () => A,
-): Result.Result<A, ConvexValueError> =>
-  Result.try({
-    try: evaluate,
-    catch: (cause) => ConvexValueError.make({ operation, cause }),
-  });
+const FromJsonErrorTypeId = "~@confect/core/ConvexValue/FromJsonError";
+
+/**
+ * The failure of {@link fromJson} for JSON that does not stand for a Convex
+ * value, such as a malformed tagged object. Read `cause` for the error that
+ * Convex threw.
+ *
+ * @category Errors
+ */
+export class FromJsonError extends Schema.TaggedError<FromJsonError>()(
+  "FromJsonError",
+  {
+    /**
+     * The error that Convex threw, retained for diagnosis.
+     *
+     * @category Errors
+     */
+    cause: Schema.Defect(),
+  },
+) {
+  /**
+   * Marks this value as a `FromJsonError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [FromJsonErrorTypeId] = FromJsonErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `FromJsonError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/core` or another
+   * realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is FromJsonError {
+    return Predicate.hasProperty(u, FromJsonErrorTypeId);
+  }
+
+  override get message(): string {
+    return failureMessage("fromJson", this.cause);
+  }
+}
+
+const SizeErrorTypeId = "~@confect/core/ConvexValue/SizeError";
+
+/**
+ * The failure of {@link size} for a value that is not built from Convex's types,
+ * such as a `Date`. Read `cause` for the error that Convex threw.
+ *
+ * @category Errors
+ */
+export class SizeError extends Schema.TaggedError<SizeError>()("SizeError", {
+  /**
+   * The error that Convex threw, retained for diagnosis.
+   *
+   * @category Errors
+   */
+  cause: Schema.Defect(),
+}) {
+  /**
+   * Marks this value as a `SizeError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [SizeErrorTypeId] = SizeErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `SizeError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/core` or another
+   * realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is SizeError {
+    return Predicate.hasProperty(u, SizeErrorTypeId);
+  }
+
+  override get message(): string {
+    return failureMessage("size", this.cause);
+  }
+}
+
+const DocumentSizeErrorTypeId = "~@confect/core/ConvexValue/DocumentSizeError";
+
+/**
+ * The failure of {@link documentSize} for a document that holds a value that is
+ * not built from Convex's types, such as a `Date`. Read `cause` for the error
+ * that Convex threw.
+ *
+ * @category Errors
+ */
+export class DocumentSizeError extends Schema.TaggedError<DocumentSizeError>()(
+  "DocumentSizeError",
+  {
+    /**
+     * The error that Convex threw, retained for diagnosis.
+     *
+     * @category Errors
+     */
+    cause: Schema.Defect(),
+  },
+) {
+  /**
+   * Marks this value as a `DocumentSizeError` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [DocumentSizeErrorTypeId] = DocumentSizeErrorTypeId;
+
+  /**
+   * Returns `true` when the value is a `DocumentSizeError`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/core` or another
+   * realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(u: unknown): u is DocumentSizeError {
+    return Predicate.hasProperty(u, DocumentSizeErrorTypeId);
+  }
+
+  override get message(): string {
+    return failureMessage("documentSize", this.cause);
+  }
+}
 
 /**
  * Converts a Convex value to the JSON that Convex sends over the wire, where
@@ -113,8 +235,9 @@ const attempt = <A>(
  *   `Date`, an `Option`, or a class instance, none of which is a Convex value.
  * - This is not the JSON of a Convex data export, which writes a 64-bit integer
  *   as a decimal string.
- * - Fails for a value that Convex cannot store, such as a `bigint` beyond 64 bits
- *   or an object with a field name that starts with `$`.
+ * - Fails with {@link ToJsonError} for a value that Convex cannot store, such as
+ *   a `bigint` beyond 64 bits or an object with a field name that starts with
+ *   `$`.
  *
  * **Example** (Keeping a 64-bit integer and bytes through JSON)
  *
@@ -137,8 +260,11 @@ const attempt = <A>(
  */
 export const toJson = (
   value: ConvexValue,
-): Result.Result<JSONValue, ConvexValueError> =>
-  attempt("toJson", () => convexToJson(value as Value));
+): Result.Result<JSONValue, ToJsonError> =>
+  Result.try({
+    try: () => convexToJson(value as Value),
+    catch: (cause) => ToJsonError.make({ cause }),
+  });
 
 /**
  * Converts the JSON that Convex sends over the wire back to the Convex value it
@@ -155,8 +281,9 @@ export const toJson = (
  * - Takes a JSON value, not a string. Parse the text first.
  * - The result is an encoded value. Decode it with your schema to get the decoded
  *   type.
- * - Fails for JSON that does not stand for a Convex value, such as a malformed
- *   tagged object or an object with a field name that starts with `$`.
+ * - Fails with {@link FromJsonError} for JSON that does not stand for a Convex
+ *   value, such as a malformed tagged object or an object with a field name
+ *   that starts with `$`.
  *
  * @category Converting
  *
@@ -164,8 +291,11 @@ export const toJson = (
  */
 export const fromJson = (
   json: Schema.Json,
-): Result.Result<Value, ConvexValueError> =>
-  attempt("fromJson", () => jsonToConvex(json as JSONValue));
+): Result.Result<Value, FromJsonError> =>
+  Result.try({
+    try: () => jsonToConvex(json as JSONValue),
+    catch: (cause) => FromJsonError.make({ cause }),
+  });
 
 /**
  * Order that sorts Convex values the way a Convex index does, with a missing
@@ -244,7 +374,8 @@ export const Order: Order_.Order<ConvexValue | undefined> = (self, that) => {
  *   encoded value.
  * - Measuring does not validate. A `bigint` beyond 64 bits still measures 9
  *   bytes; use {@link toJson} to learn whether Convex accepts a value.
- * - Fails for a value that is not built from Convex's types, such as a `Date`.
+ * - Fails with {@link SizeError} for a value that is not built from Convex's
+ *   types, such as a `Date`.
  *
  * @category Measuring
  *
@@ -252,8 +383,11 @@ export const Order: Order_.Order<ConvexValue | undefined> = (self, that) => {
  */
 export const size = (
   value: ConvexValue | undefined,
-): Result.Result<number, ConvexValueError> =>
-  attempt("size", () => getConvexSize(value as Value | undefined));
+): Result.Result<number, SizeError> =>
+  Result.try({
+    try: () => getConvexSize(value as Value | undefined),
+    catch: (cause) => SizeError.make({ cause }),
+  });
 
 /**
  * Returns the number of bytes that Convex counts for a document, including its
@@ -275,8 +409,8 @@ export const size = (
  * - Pass the encoded document, not the decoded one.
  * - The size of a missing `_id` is an estimate, because the length of an ID
  *   depends on its table.
- * - Fails for a document that holds a value that is not built from Convex's
- *   types, such as a `Date`.
+ * - Fails with {@link DocumentSizeError} for a document that holds a value that
+ *   is not built from Convex's types, such as a `Date`.
  *
  * @category Measuring
  *
@@ -284,7 +418,8 @@ export const size = (
  */
 export const documentSize = (document: {
   readonly [key: string]: ConvexValue | undefined;
-}): Result.Result<number, ConvexValueError> =>
-  attempt("documentSize", () =>
-    getDocumentSize(document as Record<string, Value>),
-  );
+}): Result.Result<number, DocumentSizeError> =>
+  Result.try({
+    try: () => getDocumentSize(document as Record<string, Value>),
+    catch: (cause) => DocumentSizeError.make({ cause }),
+  });
