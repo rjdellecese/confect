@@ -88,7 +88,8 @@ The reference documents each declaration once, under its declaring module when
 that module is exported, and renders every other export as a reference to it.
 An `@internal` declaration or module therefore hides its re-exports too. Mark a
 public re-export of a declaration from an internal module `@primaryExport`, and
-declare a public alias instead of re-exporting an `@internal` type.
+make an `@internal` type public in its declaring module rather than
+re-exporting it.
 
 Inline `{@link Symbol}` targets must resolve to TypeScript symbols; use normal
 Markdown links for URLs. Prefer code formatting when navigation does not help a
