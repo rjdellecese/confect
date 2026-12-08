@@ -7,9 +7,9 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 
-const fromUserIdentity = (
-  userIdentity: Effect.Effect<UserIdentity, NoUserIdentityFoundError>,
-) => ({
+type UserIdentityEffect = Effect.Effect<UserIdentity, NoUserIdentityFoundError>;
+
+const fromUserIdentity = (userIdentity: UserIdentityEffect) => ({
   /**
    * Effect that reads the caller's Convex identity. Yield `auth.userIdentity`
    * without calling it.
@@ -76,8 +76,13 @@ export class Auth extends Context.Service<
    *
    * **Gotchas**
    *
-   * A service built without `of`, such as a `Layer.mock(Auth)` double, does not
-   * derive either name. Give it `userIdentity`, which callers read.
+   * - A service built without `of`, such as a `Layer.mock(Auth)` double, does not
+   *   derive either name, and reading a name it lacks dies with an
+   *   `UnimplementedError`. Build its value with `of`.
+   * - The two names hold separate values when both are given, so overriding one
+   *   name of an existing service, as in `Auth.of({ ...auth, userIdentity })`,
+   *   leaves the other unchanged. Set both names, or build the service from
+   *   `userIdentity` alone.
    *
    * **Example** (Providing a signed-in caller)
    *
@@ -104,29 +109,26 @@ export class Auth extends Context.Service<
     this: void,
     service:
       | {
-          readonly userIdentity: Effect.Effect<
-            UserIdentity,
-            NoUserIdentityFoundError
-          >;
-        }
-      | {
+          readonly userIdentity: UserIdentityEffect;
           /**
            * @deprecated Provide `userIdentity` instead.
            */
-          readonly getUserIdentity: Effect.Effect<
-            UserIdentity,
-            NoUserIdentityFoundError
-          >;
+          readonly getUserIdentity?: UserIdentityEffect | undefined;
+        }
+      | {
+          readonly userIdentity?: undefined;
+          /**
+           * @deprecated Provide `userIdentity` instead.
+           */
+          readonly getUserIdentity: UserIdentityEffect;
         },
   ): Auth["Service"] {
-    return {
-      ...fromUserIdentity(
-        "userIdentity" in service
-          ? service.userIdentity
-          : service.getUserIdentity,
-      ),
-      ...service,
-    };
+    return service.userIdentity === undefined
+      ? fromUserIdentity(service.getUserIdentity)
+      : {
+          userIdentity: service.userIdentity,
+          getUserIdentity: service.getUserIdentity ?? service.userIdentity,
+        };
   }
 }
 

@@ -11,4 +11,4 @@ Effect.gen(function* () {
 });
 ```
 
-`Auth.of` accepts a service that provides either name and fills in the missing one. A service built without `Auth.of` must now provide `userIdentity` itself: `Layer.succeed(Auth, { getUserIdentity })` no longer typechecks, and a `Layer.mock(Auth)` double or a spread such as `{ ...auth, getUserIdentity }` that sets only `getUserIdentity` leaves `auth.userIdentity` reading something else.
+`Auth.of` accepts a service that provides either name and fills in the missing one. A service built without `Auth.of` must now provide `userIdentity` itself: `Layer.succeed(Auth, { getUserIdentity })` no longer typechecks, and a `Layer.mock(Auth)` double that sets only `getUserIdentity` dies with an `UnimplementedError` when a caller reads `userIdentity`. The two names hold separate values when both are given, so a service that overrides only `getUserIdentity` of another, as in `{ ...auth, getUserIdentity }`, must set `userIdentity` as well.

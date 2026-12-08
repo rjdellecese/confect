@@ -84,6 +84,22 @@ describe("Auth", () => {
       expect(auth.getUserIdentity).toBe(getUserIdentity);
     });
 
+    it("ignores a name set to undefined", () => {
+      const userIdentity = Effect.succeed(identity);
+      const withoutAlias = Auth.Auth.of({
+        userIdentity,
+        getUserIdentity: undefined,
+      });
+      const withoutUserIdentity = Auth.Auth.of({
+        userIdentity: undefined,
+        getUserIdentity: userIdentity,
+      });
+
+      expect(withoutAlias.getUserIdentity).toBe(userIdentity);
+      expect(withoutUserIdentity.userIdentity).toBe(userIdentity);
+      expect(withoutUserIdentity.getUserIdentity).toBe(userIdentity);
+    });
+
     it("types the service with both names and requires one of them", () => {
       expectTypeOf<Auth.Auth["Service"]["userIdentity"]>().toEqualTypeOf<
         Effect.Effect<UserIdentity, Auth.NoUserIdentityFoundError>
@@ -93,6 +109,8 @@ describe("Auth", () => {
       >();
       // @ts-expect-error `Auth.of` needs `userIdentity`.
       Auth.Auth.of({});
+      // @ts-expect-error `Auth.of` needs one name set to an Effect.
+      Auth.Auth.of({ userIdentity: undefined, getUserIdentity: undefined });
     });
   });
 });
