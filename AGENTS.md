@@ -26,7 +26,7 @@ instructions above directly.
 
 # Repo Overview
 
-Confect is a library that integrates Effect with the Convex backend platform. It is a pnpm monorepo (requires Node >= 22, pnpm >= 10).
+Confect is a library that integrates Effect with the Convex backend platform. It is a pnpm monorepo. The published packages' `engines.node` field sets the minimum Node version, `.node-version` pins the Node version used for development and CI, and the root `packageManager` field pins pnpm.
 
 ## Package Dependency Graph
 
