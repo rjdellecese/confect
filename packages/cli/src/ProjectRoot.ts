@@ -44,8 +44,8 @@ export const findPackageRoot = Effect.fnUntraced(function* (startDir: string) {
 /**
  * @internal
  */
-export const findProjectRoot = Effect.flatMap(Path.Path, (path) =>
-  findPackageRoot(path.resolve(".")),
+export const findProjectRoot = Effect.flatMap(FileSystem.FileSystem, (fs) =>
+  Effect.flatMap(fs.realPath("."), findPackageRoot),
 );
 
 /**

@@ -54,11 +54,13 @@ export const findConfectDirectory = Effect.gen(function* () {
 
   const confectDirectory = path.join(path.dirname(convexDirectory), "confect");
 
-  if (yield* fs.exists(confectDirectory)) {
-    return confectDirectory;
-  } else {
-    return yield* ConfectDirectoryNotFoundError.make();
-  }
+  return yield* fs
+    .realPath(confectDirectory)
+    .pipe(
+      Effect.catchReason("PlatformError", "NotFound", () =>
+        Effect.fail(ConfectDirectoryNotFoundError.make()),
+      ),
+    );
 });
 
 /**

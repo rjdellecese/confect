@@ -2,7 +2,6 @@ import * as NodeWorker from "@effect/platform-node/NodeWorker";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Process isolation and advanced IPC require native fork; Effect's process handle cannot back NodeWorker.
 import { fork } from "node:child_process";
 import * as Cause from "effect/Cause";
-import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashSet from "effect/HashSet";
@@ -20,6 +19,7 @@ import type { RpcClientError } from "effect/rpc/RpcClientError";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import type * as Array from "effect/Array";
 import * as Ansi from "./Ansi";
+import { BundleFailedError } from "./BuildError";
 import * as CodegenError from "./CodegenError";
 import * as EntryPoint from "./EntryPoint";
 import * as GenerationSnapshot from "./GenerationSnapshot";
@@ -41,7 +41,7 @@ const EvaluationErrorTypeId = "~@confect/cli/Evaluation/EvaluationError";
 
 export class EvaluationError extends Schema.TaggedError<EvaluationError>()(
   "EvaluationError",
-  { diagnostic: Schema.String },
+  { diagnostic: Schema.String, bundleFailed: Schema.Boolean },
 ) {
   /**
    * Marks this value as an evaluation error for runtime guards.
@@ -82,7 +82,8 @@ export const renderCause = (cause: Cause.Cause<unknown>): string =>
 
 /**
  * Convert every failure or defect of a module evaluation into an
- * `EvaluationError` whose diagnostic is its {@link renderCause} rendering.
+ * `EvaluationError` whose diagnostic is its {@link renderCause} rendering,
+ * marking whether esbuild failed to bundle a module.
  *
  * @internal
  */
@@ -90,7 +91,15 @@ export const catchAsEvaluationError = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, EvaluationError, R> =>
   Effect.catchCause(effect, (cause) =>
-    Effect.fail(EvaluationError.make({ diagnostic: renderCause(cause) })),
+    Effect.fail(
+      EvaluationError.make({
+        diagnostic: renderCause(cause),
+        bundleFailed: cause.pipe(
+          Cause.findErrorOption,
+          Option.exists((error) => BundleFailedError.is(error)),
+        ),
+      }),
+    ),
   );
 
 /**
@@ -170,9 +179,19 @@ const withWorker = Effect.fn("Evaluation.withWorker")(function* <A>(
   ).pipe(
     Effect.catchTags({
       WorkerError: (error) =>
-        Effect.fail(EvaluationError.make({ diagnostic: error.message })),
+        Effect.fail(
+          EvaluationError.make({
+            diagnostic: error.message,
+            bundleFailed: false,
+          }),
+        ),
       RpcClientError: (error) =>
-        Effect.fail(EvaluationError.make({ diagnostic: error.message })),
+        Effect.fail(
+          EvaluationError.make({
+            diagnostic: error.message,
+            bundleFailed: false,
+          }),
+        ),
     }),
   );
 });
@@ -219,14 +238,4 @@ export const updateDeclarations = (
 export const validate = (paths: ReadonlyArray<ImplModulePath>) =>
   withWorker((client, requestContext) =>
     client.Validate({ ...requestContext, paths }),
-  );
-
-export const catchAndLog = <A, R>(
-  effect: Effect.Effect<A, EvaluationError, R>,
-): Effect.Effect<Option.Option<A>, never, R> =>
-  effect.pipe(
-    Effect.asSome,
-    Effect.catchTag("EvaluationError", ({ diagnostic }) =>
-      Console.error(diagnostic).pipe(Effect.as(Option.none<A>())),
-    ),
   );

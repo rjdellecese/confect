@@ -24,9 +24,9 @@ export const setup = (project: TestProject) => {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const installation = yield* fs
-      .makeTempDirectoryScoped({ prefix: "confect-installation-" })
-      .pipe(Effect.flatMap(fs.realPath));
+    const installation = yield* fs.makeTempDirectoryScoped({
+      prefix: "confect-installation-",
+    });
     const modules = path.join(installation, "node_modules");
     const installed = path.join(modules, "@confect");
     yield* Effect.forEach(

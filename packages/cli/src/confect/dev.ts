@@ -86,14 +86,39 @@ const logForGroups = (
     { concurrency: 1 },
   );
 
+/**
+ * Recover from a failed evaluation, logging its diagnostic unless esbuild
+ * failed to bundle a module while the watcher, which reports build errors,
+ * holds errors of its own.
+ */
+const catchAndLog =
+  (watcher: Watcher.Watcher) =>
+  <A, R>(
+    effect: Effect.Effect<A, Evaluation.EvaluationError, R>,
+  ): Effect.Effect<Option.Option<A>, never, R> =>
+    effect.pipe(
+      Effect.asSome,
+      Effect.catchTag("EvaluationError", ({ diagnostic, bundleFailed }) =>
+        watcher.diagnostics.pipe(
+          Effect.flatMap(({ errors }) =>
+            bundleFailed && Array.isReadonlyArrayNonEmpty(errors)
+              ? Effect.void
+              : Console.error(diagnostic),
+          ),
+          Effect.as(Option.none<A>()),
+        ),
+      ),
+    );
+
 const validate = (
+  watcher: Watcher.Watcher,
   paths: ReadonlyArray<ImplModulePath>,
   snapshot: GenerationSnapshot.GenerationSnapshot,
 ) =>
   Effect.gen(function* () {
     if (Array.isReadonlyArrayNonEmpty(paths)) {
       const validated = yield* Evaluation.validate(paths).pipe(
-        Evaluation.catchAndLog,
+        catchAndLog(watcher),
       );
       if (Option.isNone(validated)) {
         return SyncState.Outcome.ValidationFailed({ paths, snapshot });
@@ -164,9 +189,13 @@ const dedupeWatcherMessages = (
     ),
   );
 
-const watcherMessagesSignature = (
-  messages: ReadonlyArray<esbuild.Message>,
-): string =>
+/**
+ * Identifies a set of warnings regardless of order and repetition, so the loop
+ * prints them only when they change. The evaluator prints the warnings of each
+ * build it runs, and some files, such as `crons.ts`, are built only by the
+ * watcher.
+ */
+const warningsSignature = (messages: ReadonlyArray<esbuild.Message>): string =>
   pipe(
     messages,
     Array.map(esbuildMessageKey),
@@ -175,53 +204,16 @@ const watcherMessagesSignature = (
     Array.join("\n"),
   );
 
-/**
- * Log any watcher messages (errors or warnings) that haven't already been
- * logged at their current signature. Suppresses the per-watcher fanout that
- * happens when one root cause (e.g. a missing import) breaks every entry
- * point's build at the same source location.
- */
-const logChangedWatcherMessages = Effect.fnUntraced(function* (
-  messages: ReadonlyArray<esbuild.Message>,
-  lastLoggedSignatureRef: Ref.Ref<string>,
-  log: (messages: ReadonlyArray<esbuild.Message>) => Effect.Effect<void>,
-) {
-  const signature = watcherMessagesSignature(messages);
-  const previous = yield* Ref.get(lastLoggedSignatureRef);
-  if (signature === previous) {
-    return;
-  }
-  yield* Ref.set(lastLoggedSignatureRef, signature);
-  if (messages.length === 0) {
-    return;
-  }
-  yield* log(dedupeWatcherMessages(messages));
-});
-
 const syncLoop = Effect.fnUntraced(function* (
   initialFunctionPaths: FunctionPaths.FunctionPaths,
   watcher: Watcher.Watcher,
 ) {
   const functionPathsRef = yield* Ref.make(initialFunctionPaths);
-  const lastLoggedErrorsRef = yield* Ref.make<string>("");
-  const lastLoggedWarningsRef = yield* Ref.make<string>("");
   const phaseRef = yield* Ref.make<SyncState.Phase>(
     SyncState.Phase.Bootstrapping(),
   );
   const optionalPendingRef = yield* Ref.make(HashSet.empty<OptionalFile>());
-  const logMessages = Effect.gen(function* () {
-    const { errors, warnings } = yield* watcher.diagnostics;
-    yield* logChangedWatcherMessages(
-      errors,
-      lastLoggedErrorsRef,
-      logCoalescedBuildErrors,
-    );
-    yield* logChangedWatcherMessages(
-      warnings,
-      lastLoggedWarningsRef,
-      logCoalescedBuildWarnings,
-    );
-  });
+  const loggedWarningsRef = yield* Ref.make("");
 
   return yield* Effect.forever(
     Effect.gen(function* () {
@@ -230,10 +222,17 @@ const syncLoop = Effect.fnUntraced(function* (
 
       const phase = yield* Ref.get(phaseRef);
       const firstSync = SyncState.Phase.$is("Bootstrapping")(phase);
-      if (!firstSync) {
-        yield* logMessages;
-      }
 
+      if (!firstSync) {
+        const { errors, warnings } = yield* watcher.diagnostics;
+        yield* logCoalescedBuildErrors(dedupeWatcherMessages(errors));
+        const signature = warningsSignature(warnings);
+        if (
+          signature !== (yield* Ref.getAndSet(loggedWarningsRef, signature))
+        ) {
+          yield* logCoalescedBuildWarnings(dedupeWatcherMessages(warnings));
+        }
+      }
       if (!SyncState.isDirty(pending)) {
         return;
       }
@@ -275,7 +274,7 @@ const syncLoop = Effect.fnUntraced(function* (
                 yield* Ref.set(functionPathsRef, nextFunctionPaths);
               }),
             ),
-            Evaluation.catchAndLog,
+            catchAndLog(watcher),
           );
           if (Option.isNone(current)) {
             return failed;
@@ -288,7 +287,6 @@ const syncLoop = Effect.fnUntraced(function* (
             return SyncState.Outcome.ReconciliationFailed();
           }
           if (!Watcher.isRefreshSuccessful(refreshed.success)) {
-            yield* logMessages;
             return SyncState.Outcome.ReconciliationFailed();
           }
           return SyncState.Outcome.Succeeded({ snapshot: current.value });
@@ -300,7 +298,7 @@ const syncLoop = Effect.fnUntraced(function* (
             Evaluation.generateSnapshot,
             SyncState.Outcome.GenerationFailed(),
           ),
-        Validate: ({ paths, snapshot }) => validate(paths, snapshot),
+        Validate: ({ paths, snapshot }) => validate(watcher, paths, snapshot),
         Update: ({ snapshot, declarations, paths }) =>
           regenerate(
             Evaluation.updateDeclarations(snapshot, declarations, paths),
