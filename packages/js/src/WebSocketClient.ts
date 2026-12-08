@@ -248,100 +248,91 @@ const make = (
        *
        * **Details**
        *
-       * Running this Effect captures the services that the callbacks need
-       * later. Installation does not wait for Convex to accept the token.
+       * Convex calls `fetchToken` when it needs a token. Honor
+       * `forceRefreshToken` by bypassing a cached token, and return `null` or
+       * `undefined` when no token is available. The optional `onChange`
+       * receives whether Convex accepted authentication and runs in a forked
+       * Effect. Running the returned Effect requires both callbacks' services
+       * and captures them for later calls; it has no typed failure.
+       * Installation does not wait for Convex to accept the token.
        *
        * **Gotchas**
        *
-       * All callers using this client share the registration. Provide separate
-       * client instances for independent sessions.
+       * Neither callback may have typed failures; handle recoverable
+       * token-fetch failures inside `fetchToken`. All callers using this client
+       * share the registration. Provide separate client instances for
+       * independent sessions.
        *
        * @category Authentication
-       *
-       * @param fetchToken - Called when Convex needs a token. Honor
-       *   `forceRefreshToken` by bypassing a cached token; return `null` or
-       *   `undefined` when no token is available. The Effect must not have
-       *   typed failures; handle recoverable token-fetch failures inside it.
-       * @param onChange - Optional callback receiving whether Convex accepted
-       *   authentication. Runs in a forked Effect using the captured services;
-       *   it must not have typed failures either.
-       *
-       * @returns An Effect requiring both callbacks' services that installs the
-       *   callbacks without a typed failure.
        */
       setAuth,
       /**
-       * Runs a public query once; use `reactiveQuery` to observe later updates.
-       *
-       * @category Running
-       *
-       * @param ref - The public query ref.
-       * @param rest - Decoded arguments; omit them only for an argument-free
-       *   ref.
-       *
-       * @returns An Effect of the decoded result. Failures are the ref's typed
-       *   error, `WebSocketClientError` for other request failures, or
-       *   `Schema.SchemaError` for argument/result codec failures.
-       */
-      query,
-      /**
-       * Runs a public mutation, encoding its arguments and decoding its result.
-       *
-       * @category Running
-       *
-       * @param ref - The public mutation ref.
-       * @param rest - Decoded arguments; omit them only for an argument-free
-       *   ref.
-       *
-       * @returns An Effect of the decoded result, failing with the ref's typed
-       *   error, `WebSocketClientError` for other request failures, or
-       *   `Schema.SchemaError` for argument/result codec failures.
-       */
-      mutation,
-      /**
-       * Runs a public action, encoding its arguments and decoding its result.
-       *
-       * @category Running
-       *
-       * @param ref - The public action ref.
-       * @param rest - Decoded arguments; omit them only for an argument-free
-       *   ref.
-       *
-       * @returns An Effect of the decoded result, failing with the ref's typed
-       *   error, `WebSocketClientError` for other request failures, or
-       *   `Schema.SchemaError` for argument/result codec failures.
-       */
-      action,
-      /**
-       * Subscribes to decoded query updates and fails the stream on the first
-       * query or codec error.
+       * Runs a public query once with decoded arguments, omitted only for an
+       * argument-free ref; use `reactiveQuery` to observe later updates.
        *
        * **Details**
        *
-       * Each consumption opens its own listener and releases it when the stream
-       * ends or is interrupted. Consume the stream while the client layer is in
-       * scope.
+       * The Effect fails with the ref's typed error, `WebSocketClientError` for
+       * other request failures, or `Schema.SchemaError` for argument or result
+       * codec failures.
+       *
+       * @category Running
+       */
+      query,
+      /**
+       * Runs a public mutation, encoding its decoded arguments and decoding its
+       * result. Omit the arguments only for an argument-free ref.
+       *
+       * **Details**
+       *
+       * The Effect fails with the ref's typed error, `WebSocketClientError` for
+       * other request failures, or `Schema.SchemaError` for argument or result
+       * codec failures.
+       *
+       * @category Running
+       */
+      mutation,
+      /**
+       * Runs a public action, encoding its decoded arguments and decoding its
+       * result. Omit the arguments only for an argument-free ref.
+       *
+       * **Details**
+       *
+       * The Effect fails with the ref's typed error, `WebSocketClientError` for
+       * other request failures, or `Schema.SchemaError` for argument or result
+       * codec failures.
+       *
+       * @category Running
+       */
+      action,
+      /**
+       * Subscribes to decoded updates of a public query and fails the stream on
+       * the first query or codec error. Omit the arguments only for an
+       * argument-free ref.
+       *
+       * **Details**
+       *
+       * The stream fails with the ref's typed error, `WebSocketClientError`, or
+       * an argument or result `Schema.SchemaError`; use `reactiveQueryResult`
+       * to keep listening after a query failure. Each consumption opens its own
+       * listener and releases it when the stream ends or is interrupted.
+       * Consume the stream while the client layer is in scope.
        *
        * @category Subscriptions
-       *
-       * @param ref - The public query ref to observe.
-       * @param rest - Decoded arguments; omit them only for an argument-free
-       *   ref.
-       *
-       * @returns A stream that terminates on the ref's typed error,
-       *   `WebSocketClientError`, or an argument/result `Schema.SchemaError`.
-       *   Use `reactiveQueryResult` to keep listening after a query failure.
        */
       reactiveQuery,
       /**
        * Subscribes to query updates as `Result` values so a later success can
-       * follow a query or decoding failure.
+       * follow a query or decoding failure. Omit the arguments only for an
+       * argument-free ref.
        *
        * **Details**
        *
-       * Each consumption owns a listener that stays open after failed updates
-       * and is removed when the stream ends or is interrupted. Keep the client
-       * layer in scope while consuming it.
+       * The stream has no typed error channel; each `Result` holds a decoded
+       * value, the ref's typed error, `WebSocketClientError`, or
+       * `Schema.SchemaError`. Each consumption owns a listener that stays open
+       * after failed updates and is removed when the stream ends or is
+       * interrupted. Keep the client layer in scope while consuming it.
        *
        * **Gotchas**
        *
@@ -349,14 +340,6 @@ const make = (
        * without subscribing.
        *
        * @category Subscriptions
-       *
-       * @param ref - The public query ref to observe.
-       * @param rest - Decoded arguments; omit them only for an argument-free
-       *   ref.
-       *
-       * @returns A stream with no typed error channel. Each element is a
-       *   `Result` containing a decoded value, the ref's typed error,
-       *   `WebSocketClientError`, or `Schema.SchemaError`.
        */
       reactiveQueryResult,
     };
@@ -384,8 +367,10 @@ export const WebSocketClient =
 export type WebSocketClient = typeof WebSocketClient.Identifier;
 
 /**
- * Creates a layer that constructs a WebSocket client when built and closes it
- * when the layer's scope ends.
+ * Creates a layer that constructs a WebSocket client for the Convex deployment
+ * at `address`, such as `https://example.convex.cloud`, when built and closes
+ * it when the layer's scope ends. `options` are forwarded to Convex's
+ * `ConvexClient` constructor.
  *
  * **Gotchas**
  *
@@ -408,13 +393,6 @@ export type WebSocketClient = typeof WebSocketClient.Identifier;
  * ```
  *
  * @category Layers
- *
- * @param address - The Convex deployment URL, such as
- *   `https://example.convex.cloud`.
- * @param options - Options forwarded to Convex's `ConvexClient` constructor.
- *
- * @returns A layer providing {@link WebSocketClient} for the lifetime of the
- *   connection.
  */
 export const layer = (
   address: string,
