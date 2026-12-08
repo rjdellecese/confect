@@ -61,6 +61,25 @@ the query to check what reached the deployment.
 `Functions.make`, and calls each kind of function to check that it reads its
 binding.
 
+`CloudflareBindings.test.ts` deploys the fixture application in
+`test/fixtures/cloudflare-app`, whose Node action uses a Cloudflare KV
+namespace through Alchemy's `ReadWriteNamespaceHttp` binding, and calls the
+action to check that it writes a key to the namespace and reads it back. Its
+file adds `Cloudflare.providers()` to the scratch stacks through
+`Cloud.make({ providers })`; those providers' requests bypass the network. The
+test needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for an account
+set aside for testing, as well as `CONVEX_ACCESS_TOKEN`. Without either
+Cloudflare variable it is skipped, and its name says which variables are
+missing. Besides a Convex project, it creates a KV namespace and an account API
+token scoped to KV reads and writes in that account. It destroys its stack when
+it starts and when it finishes, which deletes both. An interrupted run can leave
+them behind; the global setup doesn't clean up Cloudflare.
+
+```sh
+CONVEX_ACCESS_TOKEN=<token> CLOUDFLARE_API_TOKEN=<token> \
+  CLOUDFLARE_ACCOUNT_ID=<account> pnpm test:alchemy:cloud
+```
+
 `vitest.cloud.config.ts` discovers these tests and runs up to four files at
 once; the tests in each file run one after another. The ordinary
 `@confect/alchemy` test project excludes them.
@@ -71,7 +90,9 @@ The `Alchemy Cloud` workflow runs the suite on pull requests and pushes to
 `main` that change `packages/alchemy`, `packages/platform`, or the lockfile,
 once a night, and on demand. It reads a team access token for a dedicated test
 team from the `ALCHEMY_TEST_CONVEX_ACCESS_TOKEN` repository secret and declares
-the team dedicated.
+the team dedicated. It reads the Cloudflare credentials for
+`CloudflareBindings.test.ts` from the `CLOUDFLARE_API_TOKEN` and
+`CLOUDFLARE_ACCOUNT_ID` repository secrets; without them, that test is skipped.
 
 - Pull requests from forks receive no secrets, so the job passes without
   running the suite and says so in a notice. Run the workflow by hand on the

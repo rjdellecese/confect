@@ -1,0 +1,25 @@
+{
+  "name": "confect-alchemy-cloudflare-fixtures",
+  "description": "Confect application whose functions use a Cloudflare KV binding, for the @confect/alchemy cloud tests.",
+  "version": "0.0.0",
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@confect/alchemy": "workspace:*",
+    "@confect/core": "workspace:*",
+    "@confect/server": "workspace:*",
+    "alchemy": "2.0.0-beta.88",
+    "convex": "1.51.1",
+    "effect": "4.2.0",
+    "react-devtools-core": "8.0.0"
+  },
+  "devDependencies": {
+    "@confect/cli": "workspace:*",
+    "@types/node": "26.6.11",
+    "typescript": "7.1.0-beta"
+  },
+  "private": true,
+  "scripts": {
+    "codegen": "confect codegen"
+  },
+  "type": "module"
+}

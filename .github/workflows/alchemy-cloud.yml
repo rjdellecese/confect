@@ -58,5 +58,7 @@ jobs:
         if: steps.token.outputs.available == 'true'
         env:
           CONVEX_ACCESS_TOKEN: ${{ secrets.ALCHEMY_TEST_CONVEX_ACCESS_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           ALCHEMY_TEST_CONVEX_TEAM_DEDICATED: "true"
         run: pnpm test:alchemy:cloud

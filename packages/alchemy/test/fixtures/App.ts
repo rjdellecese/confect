@@ -45,9 +45,8 @@ const inNodeAction = makeFunctionReference<
 >("boundNode:inNodeAction");
 
 /**
- * Copies the fixture application in `./app`, a Confect project whose functions
- * read a `Settings` binding from `confect/dependencies.ts`, into a scoped
- * temporary directory, and returns the directory.
+ * Copies the fixture application in the directory `name` next to this module
+ * into a scoped temporary directory, and returns the directory.
  *
  * **Details**
  *
@@ -55,35 +54,46 @@ const inNodeAction = makeFunctionReference<
  * a deploy needs no install, and what `confect codegen` and `convex deploy`
  * generate, or a test rewrites, stays out of the repository.
  */
-export const makeProject = Effect.gen(function* () {
-  const fileSystem = yield* FileSystem;
-  const path = yield* Path;
-  const source = path.join(import.meta.dirname, "app");
-  const directory = yield* fileSystem.makeTempDirectoryScoped({
-    prefix: "confect-alchemy-app-",
+export const copyFixtureProject = (name: string) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem;
+    const path = yield* Path;
+    const source = path.join(import.meta.dirname, name);
+    const directory = yield* fileSystem.makeTempDirectoryScoped({
+      prefix: `confect-alchemy-${name}-`,
+    });
+    yield* Effect.forEach(
+      ["confect", "convex"],
+      (entry) =>
+        fileSystem.copy(path.join(source, entry), path.join(directory, entry)),
+      { concurrency: 1 },
+    );
+    yield* Effect.forEach(
+      ["convex.json", "package.json"],
+      (entry) =>
+        fileSystem.copyFile(
+          path.join(source, entry),
+          path.join(directory, entry),
+        ),
+      { concurrency: 1 },
+    );
+    yield* fileSystem.remove(path.join(directory, "convex", "_generated"), {
+      recursive: true,
+      force: true,
+    });
+    yield* fileSystem.symlink(
+      path.join(source, "node_modules"),
+      path.join(directory, "node_modules"),
+    );
+    return directory;
   });
-  yield* Effect.forEach(
-    ["confect", "convex"],
-    (name) =>
-      fileSystem.copy(path.join(source, name), path.join(directory, name)),
-    { concurrency: 1 },
-  );
-  yield* Effect.forEach(
-    ["convex.json", "package.json"],
-    (name) =>
-      fileSystem.copyFile(path.join(source, name), path.join(directory, name)),
-    { concurrency: 1 },
-  );
-  yield* fileSystem.remove(path.join(directory, "convex", "_generated"), {
-    recursive: true,
-    force: true,
-  });
-  yield* fileSystem.symlink(
-    path.join(source, "node_modules"),
-    path.join(directory, "node_modules"),
-  );
-  return directory;
-});
+
+/**
+ * Copies the fixture application in `./app`, a Confect project whose functions
+ * read a `Settings` binding from `confect/dependencies.ts`, with
+ * {@link copyFixtureProject}.
+ */
+export const makeProject = copyFixtureProject("app");
 
 /**
  * Calls the fixture application's query, mutation, action, and Node action on

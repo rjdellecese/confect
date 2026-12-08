@@ -154,6 +154,9 @@ jobs:
           path: packages/alchemy/test/fixtures/app
       - uses: ./.github/actions/verify-codegen-committed
         with:
+          path: packages/alchemy/test/fixtures/cloudflare-app
+      - uses: ./.github/actions/verify-codegen-committed
+        with:
           path: tools/local-backend/fixtures
 
   bench:

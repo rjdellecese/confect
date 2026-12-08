@@ -5,6 +5,7 @@ import * as Drift from "alchemy/Drift";
 import type { Input } from "alchemy/Input";
 import type * as Plan from "alchemy/Plan";
 import type { ProviderError } from "alchemy/Provider";
+import type { StackServices } from "alchemy/Stack";
 import { State } from "alchemy/State";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -248,17 +249,29 @@ export const drift: DriftApi = Drift;
  * through one {@link Network.Network}, and a `sandbox` for out-of-band calls.
  * The network forgets its calls and handlers before each test.
  */
-export const make = () => {
+export const make = <ROut = never>(
+  options: {
+    /**
+     * Providers that the file's scratch stacks get alongside
+     * `Convex.providers()`. Their requests bypass the network.
+     */
+    readonly providers?: Layer.Layer<ROut, never, StackServices>;
+  } = {},
+) => {
   const network = Network.make();
-  const { test } = Test.make({
-    providers: Convex.providers().pipe(
-      Layer.provide(
-        Layer.effect(
-          HttpClient.HttpClient,
-          Effect.map(HttpClient.HttpClient, network.intercept),
-        ),
+  const convexProviders = Convex.providers().pipe(
+    Layer.provide(
+      Layer.effect(
+        HttpClient.HttpClient,
+        Effect.map(HttpClient.HttpClient, network.intercept),
       ),
     ),
+  );
+  const { test } = Test.make({
+    providers:
+      options.providers === undefined
+        ? convexProviders
+        : Layer.merge(convexProviders, options.providers),
   });
   beforeEach(() => network.reset());
   return {
@@ -276,6 +289,22 @@ export const make = () => {
           (scratchStack) => body(scratchStack as Stack),
           timeout,
         ),
+      /**
+       * Registers a test that gets its own scratch stack, or a skipped test
+       * when `condition` holds.
+       */
+      providerSkipIf:
+        (condition: boolean) =>
+        <E, R>(
+          name: string,
+          body: (stack: Stack) => Effect.Effect<void, E, R>,
+          timeout?: number,
+        ) =>
+          test.provider.skipIf(condition)(
+            name,
+            (scratchStack) => body(scratchStack as Stack),
+            timeout,
+          ),
     },
     sandbox: (stack: Stack) => makeSandbox(stack, network),
   };
