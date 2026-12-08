@@ -111,6 +111,9 @@ describe("Auth", () => {
       Auth.Auth.of({});
       // @ts-expect-error `Auth.of` needs one name set to an Effect.
       Auth.Auth.of({ userIdentity: undefined, getUserIdentity: undefined });
+      const partial: Partial<Auth.Auth["Service"]> = {};
+      // @ts-expect-error A partial service may lack both names.
+      Auth.Auth.of(partial);
     });
   });
 });

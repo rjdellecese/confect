@@ -108,27 +108,27 @@ export class Auth extends Context.Service<
   static override of(
     this: void,
     service:
+      | { readonly userIdentity: UserIdentityEffect }
       | {
-          readonly userIdentity: UserIdentityEffect;
-          /**
-           * @deprecated Provide `userIdentity` instead.
-           */
-          readonly getUserIdentity?: UserIdentityEffect | undefined;
-        }
-      | {
-          readonly userIdentity?: undefined;
           /**
            * @deprecated Provide `userIdentity` instead.
            */
           readonly getUserIdentity: UserIdentityEffect;
         },
   ): Auth["Service"] {
-    return service.userIdentity === undefined
-      ? fromUserIdentity(service.getUserIdentity)
-      : {
-          userIdentity: service.userIdentity,
-          getUserIdentity: service.getUserIdentity ?? service.userIdentity,
-        };
+    const names: {
+      readonly userIdentity?: UserIdentityEffect | undefined;
+      readonly getUserIdentity?: UserIdentityEffect | undefined;
+    } = service;
+    const userIdentity =
+      names.userIdentity ??
+      ("getUserIdentity" in service
+        ? service.getUserIdentity
+        : service.userIdentity);
+    return {
+      userIdentity,
+      getUserIdentity: names.getUserIdentity ?? userIdentity,
+    };
   }
 }
 
