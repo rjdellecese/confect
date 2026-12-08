@@ -67,29 +67,6 @@ export const writeFileStringAndLog = Effect.fnUntraced(function* (
   }
 });
 
-/**
- * @internal
- */
-export const findProjectRoot = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-
-  const startDir = path.resolve(".");
-  const root = path.parse(startDir).root;
-
-  const directories = Array.unfold(startDir, (dir) =>
-    dir === root
-      ? Option.none()
-      : Option.some([dir, path.dirname(dir)] as const),
-  );
-
-  const projectRoot = yield* Effect.findFirst(directories, (dir) =>
-    fs.exists(path.join(dir, "package.json")),
-  );
-
-  return Option.getOrElse(projectRoot, () => startDir);
-});
-
 export type WriteChange = "Added" | "Modified" | "Unchanged";
 
 /**
