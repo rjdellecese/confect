@@ -61,17 +61,15 @@ describe("TransactionMetadata", () => {
           services,
           TransactionMetadata.TransactionMetadata,
         );
-        const getMetrics = transaction.getMetrics();
-
-        expectTypeOf(getMetrics).toEqualTypeOf<
+        expectTypeOf(transaction.metrics).toEqualTypeOf<
           Effect.Effect<TransactionMetrics>
         >();
         expect(getTransactionMetrics).not.toHaveBeenCalled();
-        const getMetricsResult = yield* getMetrics;
-        expect(getMetricsResult).toBe(before);
+        const first = yield* transaction.metrics;
+        expect(first).toBe(before);
         current = after;
-        const getMetricsResult2 = yield* getMetrics;
-        expect(getMetricsResult2).toBe(after);
+        const second = yield* transaction.metrics;
+        expect(second).toBe(after);
         expect(before.documentsRead).toEqual({ used: 0, remaining: 100 });
         expect(getTransactionMetrics).toHaveBeenCalledTimes(2);
         expect(getTransactionMetrics.mock.contexts[0]).toBe(meta);
@@ -93,9 +91,9 @@ describe("TransactionMetadata", () => {
         services,
         TransactionMetadata.TransactionMetadata,
       );
-      const pipeResult = yield* transaction
-        .getMetrics()
-        .pipe(Effect.catchDefect(Effect.succeed));
+      const pipeResult = yield* transaction.metrics.pipe(
+        Effect.catchDefect(Effect.succeed),
+      );
       expect(pipeResult).toBe(failure);
     });
   });
@@ -116,13 +114,14 @@ describe("TransactionMetadata", () => {
           services,
           TransactionMetadata.TransactionMetadata,
         );
-        const snapshot = transaction.getSnapshotTs();
-        expectTypeOf(snapshot).toEqualTypeOf<Effect.Effect<bigint>>();
+        expectTypeOf(transaction.snapshotTimestamp).toEqualTypeOf<
+          Effect.Effect<bigint>
+        >();
         expect(getSnapshotTs).not.toHaveBeenCalled();
-        const firstSnapshot = yield* snapshot;
+        const firstSnapshot = yield* transaction.snapshotTimestamp;
         expect(firstSnapshot).toBe(first);
         getSnapshotTs.mockReturnValueOnce(first + 1n);
-        const secondSnapshot = yield* snapshot;
+        const secondSnapshot = yield* transaction.snapshotTimestamp;
         expect(secondSnapshot).toBe(first + 1n);
         expect(getSnapshotTs.mock.contexts).toEqual([meta, meta]);
         expect(getTransactionMetrics).not.toHaveBeenCalled();
@@ -146,12 +145,61 @@ describe("TransactionMetadata", () => {
         services,
         TransactionMetadata.TransactionMetadata,
       );
-      const snapshot = transaction.getSnapshotTs();
       expect(getSnapshotTs).not.toHaveBeenCalled();
-      const defect = yield* snapshot.pipe(Effect.catchDefect(Effect.succeed));
+      const defect = yield* transaction.snapshotTimestamp.pipe(
+        Effect.catchDefect(Effect.succeed),
+      );
       expect(defect).toBe(failure);
     });
   });
+
+  it.effect(
+    "keeps getMetrics and getSnapshotTs as deprecated aliases of the new members",
+    () => {
+      const metrics: TransactionMetrics = {
+        bytesRead: { used: 1, remaining: 999 },
+        bytesWritten: { used: 0, remaining: 1000 },
+        databaseQueries: { used: 1, remaining: 99 },
+        documentsRead: { used: 1, remaining: 99 },
+        documentsWritten: { used: 0, remaining: 100 },
+        filesWritten: { used: 0, remaining: 100 },
+        fileWriteBytes: { used: 0, remaining: 1000 },
+        filesRead: { used: 0, remaining: 100 },
+        fileReadBytes: { used: 0, remaining: 1000 },
+        functionsScheduled: { used: 0, remaining: 100 },
+        scheduledFunctionArgsBytes: { used: 0, remaining: 1000 },
+      };
+      const getTransactionMetrics = vi.fn<QueryMeta["getTransactionMetrics"]>(
+        () => Promise.resolve(metrics),
+      );
+      const getSnapshotTs = vi.fn<QueryMeta["getSnapshotTs"]>(() => 7n);
+
+      return Effect.gen(function* () {
+        const services = yield* Layer.build(
+          TransactionMetadata.layer({ getTransactionMetrics, getSnapshotTs }),
+        );
+        const transaction = Context.get(
+          services,
+          TransactionMetadata.TransactionMetadata,
+        );
+        const getMetrics = transaction.getMetrics();
+        const snapshot = transaction.getSnapshotTs();
+
+        expectTypeOf(getMetrics).toEqualTypeOf<
+          Effect.Effect<TransactionMetrics>
+        >();
+        expectTypeOf(snapshot).toEqualTypeOf<Effect.Effect<bigint>>();
+        expect(getTransactionMetrics).not.toHaveBeenCalled();
+        expect(getSnapshotTs).not.toHaveBeenCalled();
+        const metricsResult = yield* getMetrics;
+        const snapshotResult = yield* snapshot;
+        expect(metricsResult).toBe(metrics);
+        expect(snapshotResult).toBe(7n);
+        expect(getTransactionMetrics).toHaveBeenCalledTimes(1);
+        expect(getSnapshotTs).toHaveBeenCalledTimes(1);
+      });
+    },
+  );
 
   it.effect(
     "reads the commit timestamp placeholder from the mutation context without touching transaction metadata",
@@ -168,8 +216,7 @@ describe("TransactionMetadata", () => {
 
       return Effect.gen(function* () {
         const transaction = yield* TransactionMetadata.TransactionMetadata;
-        const getCommitTs = transaction.getCommitTs();
-        expectTypeOf(getCommitTs).toEqualTypeOf<
+        expectTypeOf(transaction.commitTimestamp).toEqualTypeOf<
           Effect.Effect<
             CommitTsPlaceholder,
             never,
@@ -177,9 +224,9 @@ describe("TransactionMetadata", () => {
           >
         >();
         expect(read).not.toHaveBeenCalled();
-        const first = yield* getCommitTs;
+        const first = yield* transaction.commitTimestamp;
         expect(first).toBe(commitTs);
-        const second = yield* getCommitTs;
+        const second = yield* transaction.commitTimestamp;
         expect(second).toBe(commitTs);
         expect(read).toHaveBeenCalledTimes(2);
         expect(getSnapshotTs).not.toHaveBeenCalled();

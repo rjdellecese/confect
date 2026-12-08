@@ -33,7 +33,7 @@ const record = FunctionImpl.make(commitTimestampsSpec, "record", ({ label }) =>
     const reader = yield* DatabaseReader;
     const { runMutation } = yield* MutationRunner;
 
-    const commitTimestamp = yield* transaction.getCommitTs();
+    const commitTimestamp = yield* transaction.commitTimestamp;
     const id = yield* writer
       .table(commitLogTable)
       .insert({ label, committedAt: commitTimestamp });

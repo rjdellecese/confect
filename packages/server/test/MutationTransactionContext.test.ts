@@ -151,14 +151,13 @@ describe("MutationTransactionContext", () => {
           services,
           MutationTransactionContext.MutationTransactionContext,
         );
-        const getCommitTs = controls.getCommitTs();
-        expectTypeOf(getCommitTs).toEqualTypeOf<
+        expectTypeOf(controls.commitTimestamp).toEqualTypeOf<
           Effect.Effect<CommitTsPlaceholder>
         >();
         expect(read).not.toHaveBeenCalled();
-        const first = yield* getCommitTs;
+        const first = yield* controls.commitTimestamp;
         expect(first).toBe(commitTs);
-        const second = yield* getCommitTs;
+        const second = yield* controls.commitTimestamp;
         expect(second).toBe(commitTs);
         expect(read).toHaveBeenCalledTimes(2);
       });

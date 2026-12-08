@@ -11,9 +11,10 @@ import * as TestConfect from "./TestConfect";
 
 const functions = refs.public.groups.commitTimestamps;
 
-const getCommitTs = () =>
-  Effect.flatMap(TransactionMetadata, (transaction) =>
-    transaction.getCommitTs(),
+const readCommitTimestamp = () =>
+  Effect.flatMap(
+    TransactionMetadata,
+    (transaction) => transaction.commitTimestamp,
   );
 
 describe("commit timestamps", () => {
@@ -32,12 +33,12 @@ describe("commit timestamps", () => {
         }),
       );
 
-    const write = FunctionImpl.make(spec, "write", getCommitTs);
+    const write = FunctionImpl.make(spec, "write", readCommitTimestamp);
     const read = FunctionImpl.make(
       spec,
       "read",
-      // @ts-expect-error Queries cannot provide the mutation-only requirement of getCommitTs.
-      getCommitTs,
+      // @ts-expect-error Queries cannot provide the mutation-only requirement of commitTimestamp.
+      readCommitTimestamp,
     );
 
     expect(Layer.isLayer(write)).toBe(true);

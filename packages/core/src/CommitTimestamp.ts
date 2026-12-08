@@ -28,7 +28,7 @@ const ConvexCommitTimestamp = "~@confect/core/CommitTimestamp";
  * with the timestamp when the mutation commits. Both the decoded and encoded
  * types are `bigint | CommitTsPlaceholder`, and the schema compiles to Convex's
  * `v.commitTs()` validator. Get the placeholder to write from
- * `TransactionMetadata.getCommitTs()` in `confect/_generated/services`.
+ * `TransactionMetadata.commitTimestamp` in `confect/_generated/services`.
  *
  * **Gotchas**
  *

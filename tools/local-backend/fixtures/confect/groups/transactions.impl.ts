@@ -178,7 +178,7 @@ const recordCommit = FunctionImpl.make(
       const reader = yield* DatabaseReader;
       const mutations = yield* MutationRunner;
 
-      const commitTimestamp = yield* transaction.getCommitTs();
+      const commitTimestamp = yield* transaction.commitTimestamp;
       const id = yield* writer
         .table(commitLogTable)
         .insert({ caseId, label, committedAt: commitTimestamp });

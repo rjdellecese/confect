@@ -120,7 +120,7 @@ const boundedRead = Effect.gen(function* () {
 `documentsRead`, `bytesRead`, and `databaseQueries`. Each field sets a maximum
 for the nested call. Convex caps these values at its platform transaction
 limits. Use
-[`TransactionMetadata.getMetrics()`](/server/metadata#transaction-metrics)
+[`TransactionMetadata.metrics`](/server/metadata#transaction-metrics)
 to inspect usage and remaining limits.
 
 | Method and options                                                               | Available in          |

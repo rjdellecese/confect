@@ -65,8 +65,8 @@ const make = (ctx: NativeMutationCtx) => ({
         ctx.runMutation(ref, encodedArgs, options),
       ),
   ),
-  getCommitTs: Effect.fn("MutationTransactionContext.getCommitTs")(() =>
-    Effect.sync(() => ctx.db.vars.commitTs),
+  commitTimestamp: Effect.sync(() => ctx.db.vars.commitTs).pipe(
+    Effect.withSpan("MutationTransactionContext.commitTimestamp"),
   ),
 });
 
@@ -74,8 +74,8 @@ const make = (ctx: NativeMutationCtx) => ({
  * Backs mutation-only capabilities of services that queries also receive. In a
  * mutation, pass `useStaleSnapshot` to the yielded `QueryRunner`'s `runQuery`,
  * pass `transactionLimits` to the yielded `MutationRunner`'s `runMutation`, or
- * call `getCommitTs` on the yielded `TransactionMetadata`, using the tags from
- * `confect/_generated/services` instead.
+ * yield `commitTimestamp` from the yielded `TransactionMetadata`, using the
+ * tags from `confect/_generated/services` instead.
  *
  * @internal
  */

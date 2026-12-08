@@ -95,17 +95,15 @@ describe("Handler", () => {
     });
 
     it("permits reading the commit timestamp placeholder in mutations only", () => {
-      type GetCommitTs = ReturnType<
-        TransactionMetadata["Service"]["getCommitTs"]
-      >;
-      expectTypeOf<GetCommitTs>().toExtend<
+      type CommitTimestamp = TransactionMetadata["Service"]["commitTimestamp"];
+      expectTypeOf<CommitTimestamp>().toExtend<
         Effect.Effect<
           CommitTsPlaceholder,
           never,
           Handler.MutationServices<typeof schema>
         >
       >();
-      expectTypeOf<GetCommitTs>().not.toExtend<
+      expectTypeOf<CommitTimestamp>().not.toExtend<
         Effect.Effect<
           CommitTsPlaceholder,
           never,
@@ -113,7 +111,7 @@ describe("Handler", () => {
         >
       >();
       expectTypeOf<
-        ReturnType<TransactionMetadata["Service"]["getSnapshotTs"]>
+        TransactionMetadata["Service"]["snapshotTimestamp"]
       >().toExtend<
         Effect.Effect<bigint, never, Handler.QueryServices<typeof schema>>
       >();

@@ -1298,16 +1298,16 @@ const servicesEffect = Effect.fnUntraced(function* ({
   yield* cbw.writeLine(`/**
  * Capability behind the mutation-only members of services that queries also
  * receive. Instead of yielding this tag, use runQuery with useStaleSnapshot,
- * runMutation with transactionLimits, or getCommitTs on the yielded QueryRunner,
- * MutationRunner, or TransactionMetadata.
+ * runMutation with transactionLimits, or commitTimestamp on the yielded
+ * QueryRunner, MutationRunner, or TransactionMetadata.
  * @internal
  */`);
   yield* cbw.writeLine(
     "export const MutationTransactionContext = MutationTransactionContext_.MutationTransactionContext;",
   );
   yield* cbw.writeLine(`/**
- * Internal requirement of mutation-only runner options and getCommitTs. An
- * Effect with this requirement runs only in mutations and mutation-only
+ * Internal requirement of mutation-only runner options and commitTimestamp.
+ * An Effect with this requirement runs only in mutations and mutation-only
  * middleware. Use the yielded QueryRunner, MutationRunner, or
  * TransactionMetadata rather than importing this type.
  * @internal
