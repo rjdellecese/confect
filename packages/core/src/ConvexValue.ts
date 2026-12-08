@@ -17,6 +17,12 @@ import * as Schema from "effect/Schema";
  * installed `convex/values` package, and also the readonly arrays and objects
  * that a Confect schema encodes to.
  *
+ * **Gotchas**
+ *
+ * As with `Value`, an object typed by an `interface` is not assignable, because
+ * an interface has no index signature. Type the object with a type alias or a
+ * schema's `Encoded` type.
+ *
  * @category Models
  */
 export type ConvexValue =
@@ -179,10 +185,15 @@ export const fromJson = (
  *
  * **Gotchas**
  *
- * This is not the order of `Order.Number` or `Order.String` from Effect: `-0`
- * sorts before `0`, `NaN` sorts after `Infinity`, and strings that hold
- * characters outside the Basic Multilingual Plane can sort differently than
- * they do by UTF-16 code unit.
+ * - This is not the order of `Order.Number` or `Order.String` from Effect: `-0`
+ *   sorts before `0`, and strings that hold characters outside the Basic
+ *   Multilingual Plane can sort differently than they do by UTF-16 code unit.
+ * - `NaN` sorts by its sign bit. The `NaN` constant sorts after `Infinity`, but
+ *   arithmetic such as `0 / 0` can produce a `NaN` with the sign bit set, which
+ *   sorts before `-Infinity`.
+ * - An object property set to `undefined` counts as a field: `{ a: undefined }`
+ *   sorts after `{}`, although Convex stores the two as the same value. Leave
+ *   such properties out of an object you compare.
  *
  * **Example** (Sorting documents as an index on `score` would)
  *
@@ -221,8 +232,7 @@ export const Order: Order_.Order<ConvexValue | undefined> = (self, that) => {
  *
  * **When to use**
  *
- * Use to measure one value, such as a field or a function argument. Use
- * {@link documentSize} for a whole document.
+ * Use to measure one value, such as a field or a function argument.
  *
  * **Details**
  *

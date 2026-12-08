@@ -1,12 +1,21 @@
 import * as ConvexValue from "@confect/core/ConvexValue";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
-import { compareValues } from "convex/values";
+import { compareValues, getConvexSize } from "convex/values";
+import type * as ConvexValues from "convex/values";
 import type { JSONValue, Value } from "convex/values";
 import * as Array from "effect/Array";
 import type * as Order from "effect/Order";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import { vi } from "vitest";
+
+vi.mock("convex/values", (importOriginal) =>
+  importOriginal<typeof ConvexValues>().then((original) => ({
+    ...original,
+    getConvexSize: vi.fn<typeof original.getConvexSize>(original.getConvexSize),
+  })),
+);
 
 const bytes = (...values: ReadonlyArray<number>): ArrayBuffer =>
   new Uint8Array(values).buffer;
@@ -175,6 +184,13 @@ describe("ConvexValue", () => {
       );
     });
 
+    it("describes a cause that is not an error", () => {
+      expect(
+        ConvexValue.ConvexValueError.make({ operation: "size", cause: "boom" })
+          .message,
+      ).toBe("ConvexValue.size failed: boom");
+    });
+
     it("is not recognized in other errors", () => {
       expect(ConvexValue.ConvexValueError.is(new Error("other"))).toBe(false);
     });
@@ -222,6 +238,17 @@ describe("ConvexValue", () => {
       expect(ConvexValue.Order(-0, -0)).toBe(0);
     });
 
+    it("sorts NaN by its sign bit", () => {
+      const signed = new Float64Array(
+        new BigUint64Array([0xff_f8_00_00_00_00_00_00n]).buffer,
+      ).at(0);
+
+      expect(signed).toBeNaN();
+      expect(ConvexValue.Order(signed, Number.NEGATIVE_INFINITY)).toBe(-1);
+      expect(ConvexValue.Order(signed, Number.NaN)).toBe(-1);
+      expect(ConvexValue.Order(Number.NaN, Number.POSITIVE_INFINITY)).toBe(1);
+    });
+
     it("sorts strings by their UTF-8 bytes", () => {
       const privateUse = "\uE000";
       const supplementary = "\u{10000}";
@@ -242,6 +269,11 @@ describe("ConvexValue", () => {
       expect(ConvexValue.Order([1], [1, 0])).toBe(-1);
       expect(ConvexValue.Order({ a: 2 }, { a: 1, b: 0 })).toBe(1);
       expect(ConvexValue.Order(bytes(1, 2), bytes(1, 3))).toBe(-1);
+    });
+
+    it("counts a property set to undefined as a field", () => {
+      expect(ConvexValue.Order({ a: undefined }, {})).toBe(1);
+      expect(ConvexValue.Order({}, { a: undefined })).toBe(-1);
     });
 
     it("orders both Convex values and readonly encoded values", () => {
@@ -268,6 +300,17 @@ describe("ConvexValue", () => {
       ["an object with an undefined property", { x: 1, y: undefined }, 13],
     ])("measures %s", (_, value, expected) => {
       expect(Result.getOrThrow(ConvexValue.size(value))).toBe(expected);
+    });
+
+    it("measures undefined where Convex before 1.33 throws", () => {
+      vi.mocked(getConvexSize).mockImplementationOnce(() => {
+        throw new TypeError("Cannot convert undefined or null to object");
+      });
+
+      const result = ConvexValue.size(undefined);
+      vi.mocked(getConvexSize).mockReset();
+
+      expect(result).toStrictEqual(Result.succeed(0));
     });
 
     it("does not validate what it measures", () => {

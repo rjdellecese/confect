@@ -108,7 +108,7 @@ const highestFirst = Array.sort(Order.flip(byScore));
 
 A player without a score sorts first, as a document without the field does in an index.
 
-Sort documents by a key, as above, rather than sorting the keys themselves: JavaScript moves every `undefined` array element to the end without asking the order.
+Sort documents by a key, as above, rather than sorting the keys themselves: JavaScript's `Array.prototype.sort` moves every `undefined` element to the end without asking the order, and so does Effect's `Array.sort` before `effect` 4.2.1.
 
 ## Measure a document before you write it
 
