@@ -9,6 +9,7 @@ import * as Equal from "effect/Equal";
 import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
@@ -188,6 +189,21 @@ const dedupeWatcherMessages = (
     ),
   );
 
+/**
+ * Identifies a set of warnings regardless of order and repetition, so the loop
+ * prints them only when they change. The evaluator prints the warnings of each
+ * build it runs, and some files, such as `crons.ts`, are built only by the
+ * watcher.
+ */
+const warningsSignature = (messages: ReadonlyArray<esbuild.Message>): string =>
+  pipe(
+    messages,
+    Array.map(esbuildMessageKey),
+    Array.dedupe,
+    Array.sort(Order.String),
+    Array.join("\n"),
+  );
+
 const syncLoop = Effect.fnUntraced(function* (
   initialFunctionPaths: FunctionPaths.FunctionPaths,
   watcher: Watcher.Watcher,
@@ -197,6 +213,7 @@ const syncLoop = Effect.fnUntraced(function* (
     SyncState.Phase.Bootstrapping(),
   );
   const optionalPendingRef = yield* Ref.make(HashSet.empty<OptionalFile>());
+  const loggedWarningsRef = yield* Ref.make("");
 
   return yield* Effect.forever(
     Effect.gen(function* () {
@@ -206,19 +223,18 @@ const syncLoop = Effect.fnUntraced(function* (
       const phase = yield* Ref.get(phaseRef);
       const firstSync = SyncState.Phase.$is("Bootstrapping")(phase);
 
-      const diagnostics = yield* watcher.diagnostics;
       if (!firstSync) {
-        yield* logCoalescedBuildErrors(
-          dedupeWatcherMessages(diagnostics.errors),
-        );
+        const { errors, warnings } = yield* watcher.diagnostics;
+        yield* logCoalescedBuildErrors(dedupeWatcherMessages(errors));
+        const signature = warningsSignature(warnings);
+        if (
+          signature !== (yield* Ref.getAndSet(loggedWarningsRef, signature))
+        ) {
+          yield* logCoalescedBuildWarnings(dedupeWatcherMessages(warnings));
+        }
       }
       if (!SyncState.isDirty(pending)) {
         return;
-      }
-      if (!firstSync) {
-        yield* logCoalescedBuildWarnings(
-          dedupeWatcherMessages(diagnostics.warnings),
-        );
       }
 
       const optional = yield* Ref.updateAndGet(
