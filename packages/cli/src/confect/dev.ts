@@ -86,14 +86,39 @@ const logForGroups = (
     { concurrency: 1 },
   );
 
+/**
+ * Recover from a failed evaluation, logging its diagnostic unless esbuild
+ * failed to bundle a module while the watcher, which reports build errors,
+ * holds errors of its own.
+ */
+const catchAndLog =
+  (watcher: Watcher.Watcher) =>
+  <A, R>(
+    effect: Effect.Effect<A, Evaluation.EvaluationError, R>,
+  ): Effect.Effect<Option.Option<A>, never, R> =>
+    effect.pipe(
+      Effect.asSome,
+      Effect.catchTag("EvaluationError", ({ diagnostic, bundleFailed }) =>
+        watcher.diagnostics.pipe(
+          Effect.flatMap(({ errors }) =>
+            bundleFailed && Array.isReadonlyArrayNonEmpty(errors)
+              ? Effect.void
+              : Console.error(diagnostic),
+          ),
+          Effect.as(Option.none<A>()),
+        ),
+      ),
+    );
+
 const validate = (
+  watcher: Watcher.Watcher,
   paths: ReadonlyArray<ImplModulePath>,
   snapshot: GenerationSnapshot.GenerationSnapshot,
 ) =>
   Effect.gen(function* () {
     if (Array.isReadonlyArrayNonEmpty(paths)) {
       const validated = yield* Evaluation.validate(paths).pipe(
-        Evaluation.catchAndLog,
+        catchAndLog(watcher),
       );
       if (Option.isNone(validated)) {
         return SyncState.Outcome.ValidationFailed({ paths, snapshot });
@@ -275,7 +300,7 @@ const syncLoop = Effect.fnUntraced(function* (
                 yield* Ref.set(functionPathsRef, nextFunctionPaths);
               }),
             ),
-            Evaluation.catchAndLog,
+            catchAndLog(watcher),
           );
           if (Option.isNone(current)) {
             return failed;
@@ -300,7 +325,7 @@ const syncLoop = Effect.fnUntraced(function* (
             Evaluation.generateSnapshot,
             SyncState.Outcome.GenerationFailed(),
           ),
-        Validate: ({ paths, snapshot }) => validate(paths, snapshot),
+        Validate: ({ paths, snapshot }) => validate(watcher, paths, snapshot),
         Update: ({ snapshot, declarations, paths }) =>
           regenerate(
             Evaluation.updateDeclarations(snapshot, declarations, paths),
