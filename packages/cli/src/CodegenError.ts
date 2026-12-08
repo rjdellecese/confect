@@ -259,7 +259,7 @@ export class ImplUnknownFunctionError extends Schema.TaggedError<ImplUnknownFunc
   {
     implPath: Schema.String,
     groupPath: Schema.String,
-    functionName: Schema.String,
+    functionNames: Schema.Array(Schema.String),
     specFunctionNames: Schema.Array(Schema.String),
   },
 ) {
@@ -614,7 +614,7 @@ const renderImplUnknownFunctionError = (
   return singleLine(
     "Impl ",
     formatPath(error.implPath),
-    ` implements function \`${error.functionName}\`, which group \`${error.groupPath}\` does not declare; ${declared}. Rename or remove its \`FunctionImpl.make\` call to match the spec.`,
+    ` implements functions that group \`${error.groupPath}\` does not declare: ${Array.join(error.functionNames, ", ")}; ${declared}. Rename or remove their \`FunctionImpl.make\` calls to match the spec.`,
   );
 };
 

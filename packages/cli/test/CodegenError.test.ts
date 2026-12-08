@@ -27,17 +27,17 @@ it.each([
   [["listAll", "remove"], "it declares: listAll, remove"],
   [[], "it declares no functions"],
 ] as const)(
-  "names the impl, group, and function an impl implements but its spec lacks (%j)",
+  "names the impl, group, and every function an impl implements but its spec lacks (%j)",
   (specFunctionNames, declared) => {
     const error = ImplUnknownFunctionError.make({
       implPath: "nested/notes.impl.ts",
       groupPath: "nested.notes",
-      functionName: "list",
+      functionNames: ["list", "remove"],
       specFunctionNames,
     });
     expect(isCodegenError(error)).toBe(true);
     expect(renderCodegenError(error)).toBe(
-      `${Ansi.red("✘")} Impl ${Ansi.blackBright("nested/")}notes.impl.ts implements function \`list\`, which group \`nested.notes\` does not declare; ${declared}. Rename or remove its \`FunctionImpl.make\` call to match the spec.`,
+      `${Ansi.red("✘")} Impl ${Ansi.blackBright("nested/")}notes.impl.ts implements functions that group \`nested.notes\` does not declare: list, remove; ${declared}. Rename or remove their \`FunctionImpl.make\` calls to match the spec.`,
     );
   },
 );
@@ -235,14 +235,14 @@ it.effect(
         fields: {
           implPath: "notes.impl.ts",
           groupPath: "notes",
-          functionName: "list",
+          functionNames: ["list"],
           specFunctionNames: ["listAll"],
         },
         wire: {
           _tag: "ImplUnknownFunctionError",
           implPath: "notes.impl.ts",
           groupPath: "notes",
-          functionName: "list",
+          functionNames: ["list"],
           specFunctionNames: ["listAll"],
         },
       });

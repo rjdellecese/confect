@@ -87,51 +87,6 @@ describe("FunctionImpl.make", () => {
         ]);
       }),
   );
-
-  it.effect(
-    "dies with an UnknownFunctionError when the group spec lacks the function",
-    () =>
-      Effect.gen(function* () {
-        const notes = GroupSpec.make()
-          .addFunction(fnSpec("insert"))
-          .addFunction(fnSpec("listAll"));
-
-        const exit = yield* collectRegistry(
-          // @ts-expect-error The group spec does not declare `list`.
-          FunctionImpl.make(notes, "list", handler),
-        ).pipe(Effect.exit);
-
-        expect(exit).toEqual(
-          Exit.die(
-            FunctionImpl.UnknownFunctionError.make({
-              functionName: "list",
-              specFunctionNames: ["insert", "listAll"],
-            }),
-          ),
-        );
-      }),
-  );
-
-  it.effect(
-    "recognizes UnknownFunctionError by its runtime marker across module copies",
-    () =>
-      Effect.gen(function* () {
-        const copy = yield* RuntimeMarker.reimport(
-          () => import("@confect/server/FunctionImpl"),
-        );
-        yield* RuntimeMarker.verify({
-          original: FunctionImpl.UnknownFunctionError,
-          copy: copy.UnknownFunctionError,
-          typeId: "~@confect/server/FunctionImpl/UnknownFunctionError",
-          fields: { functionName: "list", specFunctionNames: ["listAll"] },
-          wire: {
-            _tag: "UnknownFunctionError",
-            functionName: "list",
-            specFunctionNames: ["listAll"],
-          },
-        });
-      }),
-  );
 });
 
 describe("GroupImpl.finalize", () => {
@@ -161,6 +116,58 @@ describe("GroupImpl.finalize", () => {
         }).pipe(Effect.scoped);
 
         expect([...registeredFunctionNames].sort()).toEqual(["insert", "list"]);
+      }),
+  );
+
+  it.effect(
+    "dies with an UnknownFunctionError naming every function the spec lacks",
+    () =>
+      Effect.gen(function* () {
+        const notes = GroupSpec.make()
+          .addFunction(fnSpec("insert"))
+          .addFunction(fnSpec("listAll"));
+
+        const exit = yield* collectRegistry(
+          GroupImpl.make(notes).pipe(
+            Layer.provide(FunctionImpl.make(notes, "insert", handler)),
+            Layer.provide(FunctionImpl.make(notes, "listAll", handler)),
+            // @ts-expect-error The group spec does not declare `list`.
+            Layer.provide(FunctionImpl.make(notes, "list", handler)),
+            // @ts-expect-error The group spec does not declare `remove`.
+            Layer.provide(FunctionImpl.make(notes, "remove", handler)),
+            GroupImpl.finalize,
+          ),
+        ).pipe(Effect.exit);
+
+        expect(exit).toEqual(
+          Exit.die(
+            GroupImpl.UnknownFunctionError.make({
+              functionNames: ["list", "remove"],
+              specFunctionNames: ["insert", "listAll"],
+            }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "recognizes UnknownFunctionError by its runtime marker across module copies",
+    () =>
+      Effect.gen(function* () {
+        const copy = yield* RuntimeMarker.reimport(
+          () => import("@confect/server/GroupImpl"),
+        );
+        yield* RuntimeMarker.verify({
+          original: GroupImpl.UnknownFunctionError,
+          copy: copy.UnknownFunctionError,
+          typeId: "~@confect/server/GroupImpl/UnknownFunctionError",
+          fields: { functionNames: ["list"], specFunctionNames: ["listAll"] },
+          wire: {
+            _tag: "UnknownFunctionError",
+            functionNames: ["list"],
+            specFunctionNames: ["listAll"],
+          },
+        });
       }),
   );
 });

@@ -8,8 +8,16 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import type * as Dependency from "./Dependency";
+import * as DependencyRegistryItem from "./DependencyRegistryItem";
+import * as FunctionRegistryItem from "./FunctionRegistryItem";
+import type * as Handler from "./Handler";
+import * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
 import type * as FunctionImpl from "./FunctionImpl";
 import type * as MiddlewareImpl from "./MiddlewareImpl";
 import type * as RootDependencies from "./RootDependencies";
@@ -55,6 +63,13 @@ export interface GroupImpl<
    * @internal
    */
   readonly finalizationStatus: FinalizationStatus_;
+  /**
+   * The spec passed to `make`, against which `finalize` resolves the functions
+   * registered into the group's layer scope.
+   *
+   * @internal
+   */
+  readonly spec: GroupSpec.AnyWithProps;
   /**
    * Names of every function registered into this group's layer scope by
    * `FunctionImpl.make`. Authoritative only when `finalizationStatus` is
@@ -143,13 +158,13 @@ export const GroupImpl = <FinalizationStatus_ extends FinalizationStatus>({
  *
  * @category Layers
  *
- * @param _group - Group declaration from the sibling `.spec.ts` module.
+ * @param group - Group declaration from the sibling `.spec.ts` module.
  *
  * @returns An unfinalized layer to pass to {@link finalize} after supplying all
  *   implementations.
  */
 export const make = <Group extends GroupSpec.AnyWithProps>(
-  _group: Group &
+  group: Group &
     MiddlewareSpec.ValidateImplRequires<
       GroupSpec.Functions<Group>,
       GroupSpec.MiddlewareSpecs<Group>
@@ -164,6 +179,7 @@ export const make = <Group extends GroupSpec.AnyWithProps>(
     {
       [TypeId]: TypeId,
       finalizationStatus: "Unfinalized" as const,
+      spec: group,
       registeredFunctionNames: [],
       registeredMiddlewareKeys: [],
     },
@@ -178,6 +194,64 @@ const findUnfinalizedGroupImpl = <S>(
 ): Option.Option<AnyUnfinalized> =>
   Array.findFirst(context.mapUnsafe.values(), isUnfinalizedGroupImpl);
 
+const UnknownFunctionErrorTypeId =
+  "~@confect/server/GroupImpl/UnknownFunctionError";
+
+/**
+ * Defect raised when finalizing a group whose layer registers functions its
+ * spec does not declare. The type of `FunctionImpl.make` rules this out, so it
+ * arises only from code that was not typechecked, such as an impl saved before
+ * its spec during `confect dev`.
+ *
+ * @internal
+ */
+export class UnknownFunctionError extends Schema.TaggedError<UnknownFunctionError>()(
+  "UnknownFunctionError",
+  {
+    functionNames: Schema.Array(Schema.String),
+    specFunctionNames: Schema.Array(Schema.String),
+  },
+) {
+  /**
+   * Marks this value as an unknown function error for runtime guards.
+   */
+  readonly [UnknownFunctionErrorTypeId] = UnknownFunctionErrorTypeId;
+
+  /**
+   * Returns `true` when the value is an `UnknownFunctionError`.
+   */
+  static is(u: unknown): u is UnknownFunctionError {
+    return Predicate.hasProperty(u, UnknownFunctionErrorTypeId);
+  }
+}
+
+const resolveFunctions = (
+  spec: GroupSpec.AnyWithProps,
+  items: RegistryItems.RegistryItems,
+) =>
+  Record.partition(
+    Record.filter(
+      items,
+      (item) =>
+        !MiddlewareRegistryItem.isMiddlewareRegistryItem(item) &&
+        !DependencyRegistryItem.isDependencyRegistryItem(item),
+    ),
+    (handler, name) =>
+      Option.match(Record.get(spec.functions, name), {
+        onNone: () => Result.fail(name),
+        onSome: (functionSpec) =>
+          Result.succeed(
+            FunctionRegistryItem.make({
+              functionSpec,
+              groupMiddlewareAttachments: spec.middlewareAttachments,
+              // Registry entries are `unknown` by design; `FunctionImpl.make`
+              // is the only writer of function entries and stores its handler.
+              handler: handler as Handler.Any,
+            }),
+          ),
+      }),
+  );
+
 /**
  * Returns the finalized group layer to default-export from the group's
  * `.impl.ts` module.
@@ -186,8 +260,9 @@ const findUnfinalizedGroupImpl = <S>(
  *
  * The input type rejects groups with outstanding function or middleware
  * implementations. If a layer supplied outside that type contract builds a
- * context with no unfinalized group service, building the finalized layer dies
- * with a defect.
+ * context with no unfinalized group service, or registers functions the spec
+ * does not declare, building the finalized layer dies with a defect; an
+ * {@link UnknownFunctionError} names every such function.
  *
  * @category Combinators
  *
@@ -213,16 +288,34 @@ export const finalize = (
               ),
             ),
           ),
-        onSome: () =>
+        onSome: ({ spec }) =>
           Layer.effect(
             GroupImpl<"Finalized">({ finalizationStatus: "Finalized" }),
             Effect.gen(function* () {
               const registry = yield* Registry.Registry;
-              const items = yield* Ref.get(registry);
+              const [functions, unknown] = yield* Ref.get(registry).pipe(
+                Effect.map((items) => resolveFunctions(spec, items)),
+              );
+              if (!Record.isEmptyRecord(unknown)) {
+                return yield* Effect.die(
+                  UnknownFunctionError.make({
+                    functionNames: Array.sort(
+                      Record.values(unknown),
+                      String.Order,
+                    ),
+                    specFunctionNames: Record.keys(spec.functions),
+                  }),
+                );
+              }
+              const items = yield* Ref.updateAndGet(registry, (current) => ({
+                ...current,
+                ...functions,
+              }));
               return {
                 [TypeId]: TypeId,
                 finalizationStatus: "Finalized" as const,
-                registeredFunctionNames: RegistryItems.functionNames(items),
+                spec,
+                registeredFunctionNames: Record.keys(functions),
                 registeredMiddlewareKeys: RegistryItems.middlewareKeys(items),
               };
             }),

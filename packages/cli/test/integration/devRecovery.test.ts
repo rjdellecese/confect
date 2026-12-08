@@ -276,7 +276,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
               ImplUnknownFunctionError.make({
                 implPath: "notes.impl.ts",
                 groupPath: "notes",
-                functionName: "list",
+                functionNames: ["list"],
                 specFunctionNames: ["listAll"],
               }),
             ),
