@@ -22,7 +22,7 @@ including cached pages of a paginated query.
 getAllQueries<Query>(queryRef): QueryEntry<Query>[];
 ```
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:75](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L75)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:72](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L72)
 
 Reads every cached argument set for the query, including entries that are
 still loading.
@@ -64,7 +64,7 @@ When cached argument or result decoding fails.
 getQuery<Query>(queryRef, ...args): Option<Returns<Query>>;
 ```
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L59)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:56](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L56)
 
 Reads the cached result for one query and argument set, using the ref to
 encode the cache key and decode the value.
@@ -109,7 +109,7 @@ When argument encoding or cached-result decoding fails.
   type
 </Badge>
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:42](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L42)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:39](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L39)
 
 A mutation callback's temporary view of the Convex cache. Its methods accept
 Confect query refs, decoded arguments, and decoded results.
@@ -150,7 +150,7 @@ See [OptimisticLocalStore.setQuery](#api-setquery).
 function insertAtBottomIfLoaded<Query>(options): void;
 ```
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:422](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L422)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:421](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L421)
 
 Appends a decoded item to the first loaded, matching page that reaches the
 end of the query.
@@ -201,7 +201,7 @@ When argument matching, a codec, or a store operation fails.
 function insertAtPosition<Query>(options): void;
 ```
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:544](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L544)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:543](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L543)
 
 Inserts a decoded item in sort order into each matching pagination instance,
 changing at most one page per instance.
@@ -254,7 +254,7 @@ fails.
 function insertAtTop<Query>(options): void;
 ```
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:371](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L371)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:370](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L370)
 
 Prepends a decoded item to the first matching initial page if that page is
 loaded.
@@ -310,7 +310,7 @@ function optimisticallyUpdateValueInPaginatedQuery<Query>(
 ): void;
 ```
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:324](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L324)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:323](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L323)
 
 Replaces each decoded item in the loaded pages of a query that match the full
 set of user arguments.
@@ -323,12 +323,12 @@ set of user arguments.
 
 **Parameters**
 
-| Parameter     | Type                                                                                         | Description                                                                                                                |
-| ------------- | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `localStore`  | [`OptimisticLocalStore`](/api/reference/react/OptimisticLocalStore#api-optimisticlocalstore) | The mutation callback's optimistic store.                                                                                  |
-| `query`       | `Query`                                                                                      | The public paginated query ref.                                                                                            |
-| `args`        | `PaginatedArgs`\<`Query`\>                                                                   | All decoded user arguments, excluding `paginationOpts`. Matching compares encoded values, not decoded object identities.   |
-| `updateValue` | (`currentValue`) => `PaginatedItem`\<`Query`\>                                               | Synchronously returns a replacement for each loaded item. Return the current item to leave it unchanged; do not mutate it. |
+| Parameter     | Type                                                                                                  | Description                                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `localStore`  | [`OptimisticLocalStore`](/api/reference/react/OptimisticLocalStore#api-optimisticlocalstore)          | The mutation callback's optimistic store.                                                                                  |
+| `query`       | `Query`                                                                                               | The public paginated query ref.                                                                                            |
+| `args`        | [`PaginatedQueryArgs`](/api/reference/core/Ref#api-paginatedqueryargs)\<`Query`\>                     | All decoded user arguments, excluding `paginationOpts`. Matching compares encoded values, not decoded object identities.   |
+| `updateValue` | (`currentValue`) => [`PaginatedQueryItem`](/api/reference/core/Ref#api-paginatedqueryitem)\<`Query`\> | Synchronously returns a replacement for each loaded item. Return the current item to leave it unchanged; do not mutate it. |
 
 **Returns**
 
@@ -360,7 +360,7 @@ setQuery<Query>(
 ): void;
 ```
 
-Defined in: [packages/react/src/OptimisticLocalStore.ts:96](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/OptimisticLocalStore.ts#L96)
+Defined in: [packages/react/src/OptimisticLocalStore.ts:93](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/OptimisticLocalStore.ts#L93)
 
 Replaces the cached value for one argument set until Convex reconciles the
 optimistic mutation. It does not write to the backend.

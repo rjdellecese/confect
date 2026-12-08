@@ -21,7 +21,7 @@ Router for mounting Effect HTTP routes on a native Convex HTTP router.
 function make<DatabaseSchema_>(routes): HttpRouter;
 ```
 
-Defined in: [packages/server/src/HttpRouter.ts:133](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/HttpRouter.ts#L133)
+Defined in: [packages/server/src/HttpRouter.ts:133](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/HttpRouter.ts#L133)
 
 Creates a Convex HTTP router that serves Effect routes. It registers a
 catch-all HTTP action at `/` for every routable method; the Effect router
@@ -86,7 +86,7 @@ type Services<DatabaseSchema_> =
     >;
 ```
 
-Defined in: [packages/server/src/HttpRouter.ts:55](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/HttpRouter.ts#L55)
+Defined in: [packages/server/src/HttpRouter.ts:55](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/HttpRouter.ts#L55)
 
 Confect service requirements that an HTTP route handler or its middleware can
 leave to the router. The services come from the current request's Convex
@@ -127,7 +127,7 @@ type Routes<DatabaseSchema_> = Layer.Layer<
 >;
 ```
 
-Defined in: [packages/server/src/HttpRouter.ts:96](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/HttpRouter.ts#L96)
+Defined in: [packages/server/src/HttpRouter.ts:96](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/HttpRouter.ts#L96)
 
 Route registration layer accepted by [make](/api/reference/server/HttpRouter#api-make). Handlers and middleware
 can require the Confect [Services](/api/reference/server/HttpRouter#api-services) that the router supplies per

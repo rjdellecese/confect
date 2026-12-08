@@ -24,7 +24,7 @@ function make<TableSchema_>(
 ): UnnamedTable<TableSchema_, TableSchemaToTableValidator<TableSchema_>>;
 ```
 
-Defined in: [packages/core/src/Table.ts:599](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L599)
+Defined in: [packages/core/src/Table.ts:599](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L599)
 
 Creates an unnamed table definition from a lazy codec for its user fields.
 Chain index declarations before default-exporting it from your table module.
@@ -76,7 +76,7 @@ An unnamed definition to default-export from
 index<IndexName, FirstFieldPath, RestFieldPaths>(name, fields): UnnamedTable<TableSchema_, TableValidator_, Expand<Indexes_ & Record<IndexName, [FirstFieldPath, ...RestFieldPaths[], "_creationTime"]>>, SearchIndexes_, VectorIndexes_>;
 ```
 
-Defined in: [packages/core/src/Table.ts:242](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L242)
+Defined in: [packages/core/src/Table.ts:242](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L242)
 
 Adds an ordered index for looking up documents by the specified field
 paths.
@@ -119,7 +119,7 @@ searchIndex<IndexName, SearchField, FilterFields>(name, indexConfig): UnnamedTab
 }>>, VectorIndexes_>;
 ```
 
-Defined in: [packages/core/src/Table.ts:274](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L274)
+Defined in: [packages/core/src/Table.ts:274](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L274)
 
 Adds a full-text index for the table reader's `search` method.
 
@@ -167,7 +167,7 @@ vectorIndex<IndexName, VectorField, FilterFields>(name, indexConfig): UnnamedTab
 }>>>;
 ```
 
-Defined in: [packages/core/src/Table.ts:310](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L310)
+Defined in: [packages/core/src/Table.ts:310](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L310)
 
 Adds an index for finding similar vectors with the generated `VectorSearch`
 service.
@@ -212,7 +212,7 @@ A new definition with the vector index added.
   type
 </Badge>
 
-Defined in: [packages/core/src/Table.ts:88](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L88)
+Defined in: [packages/core/src/Table.ts:88](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L88)
 
 A named table with document codecs and index metadata. Default-import it from
 `confect/_generated/tables/<name>`. Pass the handle to `reader.table` or
@@ -246,7 +246,7 @@ does not construct either schema: the first access builds and caches it.
 readonly Doc: ExtendWithSystemFields<Name_, TableSchema_>;
 ```
 
-Defined in: [packages/core/src/Table.ts:122](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L122)
+Defined in: [packages/core/src/Table.ts:122](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L122)
 
 The user-field codec extended with `_id` and `_creationTime`, evaluated on
 first access. Use it for document returns and `typeof table.Doc.Type` for
@@ -260,7 +260,7 @@ the decoded document type.
 readonly Fields: TableSchema_;
 ```
 
-Defined in: [packages/core/src/Table.ts:114](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L114)
+Defined in: [packages/core/src/Table.ts:114](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L114)
 
 The user-field codec, evaluated on first access. Use `typeof
 table.Fields.Type` for its decoded TypeScript type; system fields are not
@@ -274,7 +274,7 @@ included.
 readonly tableName: Name_;
 ```
 
-Defined in: [packages/core/src/Table.ts:106](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L106)
+Defined in: [packages/core/src/Table.ts:106](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L106)
 
 The table name assigned by the generated wrapper from its filename.
 
@@ -288,7 +288,7 @@ The table name assigned by the generated wrapper from its filename.
   type
 </Badge>
 
-Defined in: [packages/core/src/Table.ts:182](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/Table.ts#L182)
+Defined in: [packages/core/src/Table.ts:182](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Table.ts#L182)
 
 An immutable table definition returned by [make](/api/reference/core/Table#api-make), before codegen
 assigns its filename-derived name. Default-export it from

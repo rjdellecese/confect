@@ -22,7 +22,7 @@ endpoints, and scheduled work.
 withIdentity: (userIdentity) => TestConfectWithoutIdentity<DatabaseSchema_>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:202](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L202)
+Defined in: [packages/test/src/TestConfect.ts:202](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L202)
 
 Returns a caller with the given identity without changing the original
 caller or creating another database. The test backend fills in a missing
@@ -55,7 +55,7 @@ method on the original caller.
 jwks: () => Effect.Effect<DeploymentJwks>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:56](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L56)
+Defined in: [packages/test/src/TestConfect.ts:56](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L56)
 
 Reads the public keys that verify JWTs signed by this backend's
 `MutationAuth`. A rejected key lookup is a defect.
@@ -84,7 +84,7 @@ function layer<DatabaseSchema_>(
 ): Layer<TestConfect<DatabaseSchema_>>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:454](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L454)
+Defined in: [packages/test/src/TestConfect.ts:454](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L454)
 
 Creates a layer that supplies the schema-specialized [TestConfect](/api/reference/test/TestConfect#api-testconfect-1)
 service with an in-memory Convex backend.
@@ -152,7 +152,7 @@ type DeploymentJwk = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:230
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:230
 
 A public key that verifies tokens signed by `ctx.auth.signJwt`.
 
@@ -166,7 +166,7 @@ A public key that verifies tokens signed by `ctx.auth.signJwt`.
 alg: "ES256";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:236
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:236
 
 <span id="api-crv"></span>
 
@@ -176,7 +176,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/no
 crv: "P-256";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:232
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:232
 
 <span id="api-kid"></span>
 
@@ -186,7 +186,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/no
 kid: string;
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:235
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:235
 
 <span id="api-kty"></span>
 
@@ -196,7 +196,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/no
 kty: "EC";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:231
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:231
 
 <span id="api-use"></span>
 
@@ -206,7 +206,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/no
 use: "sig";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:237
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:237
 
 <span id="api-x"></span>
 
@@ -216,7 +216,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/no
 x: string;
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:233
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:233
 
 <span id="api-y"></span>
 
@@ -226,7 +226,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/no
 y: string;
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:234
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:234
 
 ---
 
@@ -244,7 +244,7 @@ type DeploymentJwks = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:224
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:224
 
 A JSON Web Key Set, as returned by TestConvexForDataModel.jwks.
 
@@ -258,7 +258,7 @@ A JSON Web Key Set, as returned by TestConvexForDataModel.jwks.
 keys: DeploymentJwk[];
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.73_convex@1.51.0_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:225
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:225
 
 ---
 
@@ -280,7 +280,7 @@ action: <ActionRef>(actionRef, ...args) =>
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:91](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L91)
+Defined in: [packages/test/src/TestConfect.ts:91](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L91)
 
 Runs a public or internal action with the given arguments and returns its
 decoded result. For a reference with no required arguments, pass the
@@ -317,7 +317,7 @@ reference alone.
 fetch: (pathQueryFragment, init?) => Effect.Effect<Response>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:153](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L153)
+Defined in: [packages/test/src/TestConfect.ts:153](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L153)
 
 Calls an HTTP endpoint with the given path, optional query and fragment,
 and standard fetch options. Returns the raw `Response` even for a non-2xx
@@ -352,7 +352,7 @@ mutation: <MutationRef>(mutationRef, ...args) =>
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:77](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L77)
+Defined in: [packages/test/src/TestConfect.ts:77](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L77)
 
 Runs a public or internal mutation against the test database and returns
 its decoded result. Omit the arguments for a reference with no required
@@ -393,7 +393,7 @@ query: <QueryRef>(queryRef, ...args) =>
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:63](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L63)
+Defined in: [packages/test/src/TestConfect.ts:63](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L63)
 
 Runs a public or internal query and returns its decoded result. Omit the
 arguments only when the reference has no required arguments.
@@ -432,7 +432,7 @@ run: {
 };
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:121](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L121)
+Defined in: [packages/test/src/TestConfect.ts:121](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L121)
 
 Runs a setup Effect in a mutation transaction, with the database services
 for this application's schema. Pass a return codec to get a value back.
@@ -523,7 +523,7 @@ with `returns`. The codec must encode to a Convex value.
 finishAllScheduledFunctions: (advanceTimers) => Effect.Effect<void>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:182](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L182)
+Defined in: [packages/test/src/TestConfect.ts:182](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L182)
 
 Advances the test clock and waits for scheduled functions to finish or
 fail, including functions they schedule in turn.
@@ -558,7 +558,7 @@ reaches its iteration limit or the timer callback throws, the Effect dies.
 finishInProgressScheduledFunctions: () => Effect.Effect<void>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:166](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L166)
+Defined in: [packages/test/src/TestConfect.ts:166](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L166)
 
 Waits for scheduled functions that have already started to finish or fail.
 It does not advance the clock to start future work. A rejection from the
@@ -590,7 +590,7 @@ type TestConfect<DatabaseSchema_> = {
 } & TestConfectWithoutIdentity<DatabaseSchema_>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:193](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L193)
+Defined in: [packages/test/src/TestConfect.ts:193](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L193)
 
 Test caller that can select a user identity and run all the operations in
 [TestConfectWithoutIdentity](/api/reference/test/TestConfect#api-testconfectwithoutidentity) against one in-memory backend.
@@ -649,7 +649,7 @@ type TestConfectWithoutIdentity<DatabaseSchema_> = {
 };
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:47](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L47)
+Defined in: [packages/test/src/TestConfect.ts:47](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L47)
 
 Operations for testing functions, HTTP routes, and scheduled work against an
 in-memory backend. An identity-scoped caller has these same operations but
@@ -707,7 +707,7 @@ TestConfect: <DatabaseSchema_>() =>
   Service<TestConfect<DatabaseSchema_>, TestConfect<DatabaseSchema_>>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:193](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/test/src/TestConfect.ts#L193)
+Defined in: [packages/test/src/TestConfect.ts:193](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L193)
 
 Creates a service tag for the generated database schema type. Provide
 [layer](/api/reference/test/TestConfect#api-layer) to run Effects that acquire the tag and call the in-memory

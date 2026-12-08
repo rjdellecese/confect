@@ -22,7 +22,7 @@ queries.
 setAuth: <R1, R2>(fetchToken, onChange?) => Effect<void, never, R1 | R2>;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:272](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L272)
+Defined in: [packages/js/src/WebSocketClient.ts:272](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L272)
 
 Installs an Effect-based token provider and optional
 authentication-change callback on the shared client.
@@ -70,7 +70,7 @@ callbacks without a typed failure.
   class
 </Badge>
 
-Defined in: [packages/js/src/WebSocketClient.ts:29](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L29)
+Defined in: [packages/js/src/WebSocketClient.ts:29](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L29)
 
 A WebSocket request or subscription failure that could not be decoded as one
 of the ref's declared errors. The client preserves the original failure in
@@ -97,7 +97,7 @@ and result decoding use `Schema.SchemaError` instead.
 new WebSocketClientError(...args): WebSocketClientError;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
 
 **Parameters**
 
@@ -123,7 +123,7 @@ Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts
 cause: unknown;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:38](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L38)
+Defined in: [packages/js/src/WebSocketClient.ts:38](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L38)
 
 The original failure, encoded with Effect's defect schema when
 serialized.
@@ -146,7 +146,7 @@ See [WebSocketClientError.is](#api-is).
 readonly "~@confect/js/WebSocketClient/WebSocketClientError": "~@confect/js/WebSocketClient/WebSocketClientError" = WebSocketClientErrorTypeId;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:46](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L46)
+Defined in: [packages/js/src/WebSocketClient.ts:46](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L46)
 
 Marks this value as a WebSocket client error for runtime guards.
 
@@ -166,7 +166,7 @@ Marks this value as a WebSocket client error for runtime guards.
 static is(u): u is WebSocketClientError;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:58](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L58)
+Defined in: [packages/js/src/WebSocketClient.ts:58](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L58)
 
 Returns `true` when the value is a `WebSocketClientError`.
 
@@ -240,7 +240,7 @@ function layer(
 >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:419](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L419)
+Defined in: [packages/js/src/WebSocketClient.ts:419](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L419)
 
 Creates a layer that constructs a WebSocket client when built and closes it
 when the layer's scope ends.
@@ -311,7 +311,7 @@ action: <Action>(ref, ...rest) =>
   Effect<Returns<Action>, SchemaError | WebSocketClientError | Error<Action>>;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:314](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L314)
+Defined in: [packages/js/src/WebSocketClient.ts:314](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L314)
 
 Runs a public action, encoding its arguments and decoding its result.
 
@@ -357,7 +357,7 @@ mutation: <Mutation>(ref, ...rest) =>
   >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:300](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L300)
+Defined in: [packages/js/src/WebSocketClient.ts:300](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L300)
 
 Runs a public mutation, encoding its arguments and decoding its result.
 
@@ -400,7 +400,7 @@ query: <Query>(ref, ...rest) =>
   Effect<Returns<Query>, SchemaError | WebSocketClientError | Error<Query>>;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:286](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L286)
+Defined in: [packages/js/src/WebSocketClient.ts:286](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L286)
 
 Runs a public query once; use `reactiveQuery` to observe later updates.
 
@@ -444,7 +444,7 @@ error, `WebSocketClientError` for other request failures, or
 type WebSocketClient = typeof WebSocketClient.Identifier;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:372](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L372)
+Defined in: [packages/js/src/WebSocketClient.ts:372](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L372)
 
 Service requirement for Effects that use [WebSocketClient](/api/reference/js/WebSocketClient#api-websocketclient-1); [layer](/api/reference/js/WebSocketClient#api-layer)
 supplies the client.
@@ -466,7 +466,7 @@ reactiveQuery: <Query>(ref, ...rest) =>
   Stream<Returns<Query>, ReactiveQueryError<Query>>;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:335](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L335)
+Defined in: [packages/js/src/WebSocketClient.ts:335](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L335)
 
 Subscribes to decoded query updates and fails the stream on the first
 query or codec error.
@@ -513,7 +513,7 @@ reactiveQueryResult: <Query>(ref, ...rest) =>
   Stream<Result<Returns<Query>, ReactiveQueryError<Query>>>;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:361](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L361)
+Defined in: [packages/js/src/WebSocketClient.ts:361](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L361)
 
 Subscribes to query updates as `Result` values so a later success can
 follow a query or decoding failure.
@@ -633,7 +633,7 @@ const WebSocketClient: Service<
 >;
 ```
 
-Defined in: [packages/js/src/WebSocketClient.ts:372](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/WebSocketClient.ts#L372)
+Defined in: [packages/js/src/WebSocketClient.ts:372](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/WebSocketClient.ts#L372)
 
 Service tag for one-shot function calls and reactive queries over a shared
 WebSocket connection. Provide [layer](/api/reference/js/WebSocketClient#api-layer) to use Confect refs with

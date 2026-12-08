@@ -18,7 +18,7 @@ could not remove.
   class
 </Badge>
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:18](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L18)
+Defined in: [packages/server/src/BlobNotFoundError.ts:18](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L18)
 
 Tagged failure of a storage operation that could not read a blob or its
 download URL. The `id` identifies the requested storage object.
@@ -43,7 +43,7 @@ catching this tag after a delete does not prove the blob was missing.
 new BlobNotFoundError(...args): BlobNotFoundError;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
 
 **Parameters**
 
@@ -69,7 +69,7 @@ Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts
 readonly id: string = Schema.String;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:26](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L26)
+Defined in: [packages/server/src/BlobNotFoundError.ts:26](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L26)
 
 Storage ID supplied to the operation that failed.
 
@@ -89,7 +89,7 @@ Storage ID supplied to the operation that failed.
 get message(): string;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:55](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L55)
+Defined in: [packages/server/src/BlobNotFoundError.ts:55](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L55)
 
 Returns a message containing the requested storage ID.
 
@@ -115,7 +115,7 @@ See [BlobNotFoundError.is](#api-is).
 readonly "~@confect/server/BlobNotFoundError/BlobNotFoundError": "~@confect/server/BlobNotFoundError/BlobNotFoundError" = BlobNotFoundErrorTypeId;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:34](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L34)
+Defined in: [packages/server/src/BlobNotFoundError.ts:34](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L34)
 
 Marks this value as a missing blob error for runtime guards.
 
@@ -135,7 +135,7 @@ Marks this value as a missing blob error for runtime guards.
 static is(u): u is BlobNotFoundError;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:46](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/BlobNotFoundError.ts#L46)
+Defined in: [packages/server/src/BlobNotFoundError.ts:46](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L46)
 
 Returns `true` when the value is a `BlobNotFoundError`.
 

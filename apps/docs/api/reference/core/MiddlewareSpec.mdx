@@ -18,7 +18,7 @@ contracts.
   type
 </Badge>
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:43](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L43)
+Defined in: [packages/core/src/MiddlewareSpec.ts:43](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L43)
 
 The function kinds a middleware may cover. Supply all three flags as literal
 `true` or `false`, with at least one enabled. A group attachment must cover
@@ -34,7 +34,7 @@ every function in that group; Node.js actions use the `action` flag.
 readonly action: boolean;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:61](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L61)
+Defined in: [packages/core/src/MiddlewareSpec.ts:61](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L61)
 
 Whether the middleware may cover actions in either runtime.
 
@@ -46,7 +46,7 @@ Whether the middleware may cover actions in either runtime.
 readonly mutation: boolean;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:55](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L55)
+Defined in: [packages/core/src/MiddlewareSpec.ts:55](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L55)
 
 Whether the middleware may cover mutations.
 
@@ -58,7 +58,7 @@ Whether the middleware may cover mutations.
 readonly query: boolean;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:49](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L49)
+Defined in: [packages/core/src/MiddlewareSpec.ts:49](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L49)
 
 Whether the middleware may cover queries.
 
@@ -88,7 +88,7 @@ MiddlewareSpec: <Self, Config>() =>
     >;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:184](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L184)
+Defined in: [packages/core/src/MiddlewareSpec.ts:184](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L184)
 
 Declares a client-safe middleware policy by key, supported function kinds,
 and optional failure and attachment-options schemas. Extend the returned
@@ -156,7 +156,7 @@ If no function kind is enabled.
   type
 </Badge>
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:90](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L90)
+Defined in: [packages/core/src/MiddlewareSpec.ts:90](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L90)
 
 A middleware implementation that wraps the remaining middleware and function
 handler. It receives the downstream effect and invocation metadata and
@@ -179,19 +179,19 @@ wrapper itself requires.
 | <span id="api-type-parameter-options_"></span> `Options_`   | `never`      |
 
 ```ts
-MiddlewareImpl(effect, context): Effect<SuccessValue, E | unhandled, R>;
+MiddlewareImpl(handler, context): Effect<SuccessValue, E | unhandled, R>;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:103](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L103)
+Defined in: [packages/core/src/MiddlewareSpec.ts:103](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L103)
 
 Wraps the remaining middleware and handler for one invocation.
 
 **Parameters**
 
-| Parameter | Type                                                                                          | Description                                                   |
-| --------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `effect`  | `Effect`\<`SuccessValue`, `E` \| `unhandled`, `Provides_`\>                                   | The downstream middleware and handler, with an opaque result. |
-| `context` | [`MiddlewareOptions`](/api/reference/core/MiddlewareSpec#api-middlewareoptions)\<`Options_`\> | The decoded invocation and this attachment's options.         |
+| Parameter | Type                                                                                          | Description                                                                                              |
+| --------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `handler` | `Effect`\<`SuccessValue`, `E` \| `unhandled`, `Provides_`\>                                   | The function handler, already wrapped by any middleware that runs after this one, with an opaque result. |
+| `context` | [`MiddlewareOptions`](/api/reference/core/MiddlewareSpec#api-middlewareoptions)\<`Options_`\> | The decoded invocation and this attachment's options.                                                    |
 
 **Returns**
 
@@ -225,7 +225,7 @@ type MiddlewareOptions<Options_> = {
     });
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:125](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L125)
+Defined in: [packages/core/src/MiddlewareSpec.ts:125](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L125)
 
 The context passed to middleware for one function invocation. It contains
 metadata about the function and its decoded arguments.
@@ -301,7 +301,7 @@ The function's local spec name.
   type
 </Badge>
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:184](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L184)
+Defined in: [packages/core/src/MiddlewareSpec.ts:184](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L184)
 
 The static contract of a middleware declaration created with
 [MiddlewareSpec](/api/reference/core/MiddlewareSpec#api-middlewarespec-1). The class carries the key, supported function kinds,
@@ -336,7 +336,7 @@ declaration in the Effect context.
 readonly "~@confect/core/MiddlewareSpec": "~@confect/core/MiddlewareSpec";
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:218](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L218)
+Defined in: [packages/core/src/MiddlewareSpec.ts:218](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L218)
 
 Identifies a middleware declaration.
 
@@ -348,7 +348,7 @@ Identifies a middleware declaration.
 readonly "~Error": ErrorSchema_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:264](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L264)
+Defined in: [packages/core/src/MiddlewareSpec.ts:264](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L264)
 
 The declared error codec's type; not a runtime property.
 
@@ -360,7 +360,7 @@ The declared error codec's type; not a runtime property.
 readonly "~FunctionTypes": FunctionTypes_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:270](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L270)
+Defined in: [packages/core/src/MiddlewareSpec.ts:270](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L270)
 
 The union of covered function kinds; not a runtime property.
 
@@ -372,7 +372,7 @@ The union of covered function kinds; not a runtime property.
 readonly "~Options": OptionsSchema_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:282](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L282)
+Defined in: [packages/core/src/MiddlewareSpec.ts:282](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L282)
 
 The attachment-options schema's type; not a runtime property.
 
@@ -384,7 +384,7 @@ The attachment-options schema's type; not a runtime property.
 readonly "~Provides": Provides_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:251](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L251)
+Defined in: [packages/core/src/MiddlewareSpec.ts:251](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L251)
 
 The type-only services provided downstream; not a runtime property.
 
@@ -396,7 +396,7 @@ The type-only services provided downstream; not a runtime property.
 readonly "~Requires": Requires_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:258](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L258)
+Defined in: [packages/core/src/MiddlewareSpec.ts:258](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L258)
 
 The type-only services required from earlier middleware; not a runtime
 property.
@@ -409,7 +409,7 @@ property.
 readonly "~Self": Self;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:276](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L276)
+Defined in: [packages/core/src/MiddlewareSpec.ts:276](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L276)
 
 The middleware subclass identity; not a runtime property.
 
@@ -421,7 +421,7 @@ The middleware subclass identity; not a runtime property.
 readonly key: Key_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:225](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L225)
+Defined in: [packages/core/src/MiddlewareSpec.ts:225](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L225)
 
 The unique key shared by this declaration and its registered
 implementation.
@@ -436,7 +436,7 @@ implementation.
 readonly functionTypes: SupportedFunctionTypes;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:231](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L231)
+Defined in: [packages/core/src/MiddlewareSpec.ts:231](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L231)
 
 The function kinds this middleware may cover.
 
@@ -450,7 +450,7 @@ The function kinds this middleware may cover.
 readonly error?: ErrorSchema_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:238](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L238)
+Defined in: [packages/core/src/MiddlewareSpec.ts:238](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L238)
 
 The lazy codec for declared middleware failures; absent when none is
 declared.
@@ -463,7 +463,7 @@ declared.
 readonly options?: OptionsSchema_;
 ```
 
-Defined in: [packages/core/src/MiddlewareSpec.ts:245](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/MiddlewareSpec.ts#L245)
+Defined in: [packages/core/src/MiddlewareSpec.ts:245](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/MiddlewareSpec.ts#L245)
 
 The lazy schema used to validate attachment values and compare their
 equivalence.

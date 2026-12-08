@@ -31,7 +31,7 @@ type OrderedQuery<TableInfo_, Doc> = {
 };
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:26](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/OrderedQuery.ts#L26)
+Defined in: [packages/server/src/OrderedQuery.ts:26](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L26)
 
 Ordered reads from the standard index selected by
 `reader.table(handle).index(...)` or the relevance-ranked results of
@@ -74,7 +74,7 @@ See [OrderedQuery.take](#api-take).
 readonly collect: () => Effect.Effect<ReadonlyArray<Doc>, DocumentDecodeError>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:69](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/OrderedQuery.ts#L69)
+Defined in: [packages/server/src/OrderedQuery.ts:69](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L69)
 
 Reads and decodes every matching document in query order.
 
@@ -104,7 +104,7 @@ An effect yielding a readonly array, or failing with
 readonly first: () => Effect.Effect<Option.Option<Doc>, DocumentDecodeError>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:39](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/OrderedQuery.ts#L39)
+Defined in: [packages/server/src/OrderedQuery.ts:39](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L39)
 
 Reads the first match in query order, returning `None` when no document
 matches.
@@ -130,7 +130,7 @@ match; decoding the stored document can fail with `DocumentDecodeError`.
 readonly paginate: (options, filter?) => Effect.Effect<PaginationResult<Doc>, DocumentDecodeError>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:108](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/OrderedQuery.ts#L108)
+Defined in: [packages/server/src/OrderedQuery.ts:108](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L108)
 
 Reads one native Convex page and decodes its documents. Pass the handler's
 `paginationOpts` through unchanged and return the whole result so the
@@ -166,7 +166,7 @@ defects.
 readonly stream: () => Stream.Stream<Doc, DocumentDecodeError>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:88](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/OrderedQuery.ts#L88)
+Defined in: [packages/server/src/OrderedQuery.ts:88](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L88)
 
 Returns a plain Effect `Stream` that decodes matching documents as they are
 consumed.
@@ -198,7 +198,7 @@ its error channel.
 readonly take: (n) => Effect.Effect<ReadonlyArray<Doc>, DocumentDecodeError>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/OrderedQuery.ts#L53)
+Defined in: [packages/server/src/OrderedQuery.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L53)
 
 Reads up to `n` matching documents in query order.
 

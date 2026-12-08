@@ -22,7 +22,7 @@ token management.
 setAuth: (token) => Effect<void, never, never>;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:167](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L167)
+Defined in: [packages/js/src/HttpClient.ts:167](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L167)
 
 Sets the JWT for subsequent requests when the returned Effect runs.
 
@@ -55,7 +55,7 @@ An Effect with no typed failure that updates the client locally.
   class
 </Badge>
 
-Defined in: [packages/js/src/HttpClient.ts:25](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L25)
+Defined in: [packages/js/src/HttpClient.ts:25](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L25)
 
 An HTTP request failure that could not be decoded as one of the ref's
 declared errors. Handle it with `Effect.catchTag("HttpClientError", ...)` and
@@ -82,7 +82,7 @@ instead.
 new HttpClientError(...args): HttpClientError;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
 
 **Parameters**
 
@@ -108,7 +108,7 @@ Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts
 cause: unknown = Schema.Unknown;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:33](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L33)
+Defined in: [packages/js/src/HttpClient.ts:33](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L33)
 
 The original rejected value, including undeclared Convex errors.
 
@@ -130,7 +130,7 @@ See [HttpClientError.is](#api-is).
 readonly "~@confect/js/HttpClient/HttpClientError": "~@confect/js/HttpClient/HttpClientError" = HttpClientErrorTypeId;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:41](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L41)
+Defined in: [packages/js/src/HttpClient.ts:41](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L41)
 
 Marks this value as an HTTP client error for runtime guards.
 
@@ -150,7 +150,7 @@ Marks this value as an HTTP client error for runtime guards.
 static is(u): u is HttpClientError;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L53)
+Defined in: [packages/js/src/HttpClient.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L53)
 
 Returns `true` when the value is an `HttpClientError`.
 
@@ -211,7 +211,7 @@ function layer(
 >;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:286](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L286)
+Defined in: [packages/js/src/HttpClient.ts:286](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L286)
 
 Creates a layer that provides an HTTP client with its own authentication
 state and mutation queue.
@@ -287,7 +287,7 @@ action: <Action>(ref, ...rest) =>
   Effect<Returns<Action>, SchemaError | HttpClientError | Error<Action>>;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:226](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L226)
+Defined in: [packages/js/src/HttpClient.ts:226](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L226)
 
 Runs a public action, encoding its arguments and decoding its result.
 
@@ -330,7 +330,7 @@ mutation: <Mutation>(ref, ...rest) =>
   Effect<Returns<Mutation>, SchemaError | HttpClientError | Error<Mutation>>;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:213](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L213)
+Defined in: [packages/js/src/HttpClient.ts:213](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L213)
 
 Runs a public mutation with decoded arguments and queues it behind
 earlier mutations on the same HTTP client by default.
@@ -380,7 +380,7 @@ query: <Query>(ref, ...rest) =>
   Effect<Returns<Query>, SchemaError | HttpClientError | Error<Query>>;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:192](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L192)
+Defined in: [packages/js/src/HttpClient.ts:192](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L192)
 
 Runs a public query once, encoding its arguments and decoding its result.
 
@@ -424,7 +424,7 @@ error, `HttpClientError` for other request failures, or
 type HttpClient = typeof HttpClient.Identifier;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:238](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L238)
+Defined in: [packages/js/src/HttpClient.ts:238](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L238)
 
 Service requirement for Effects that use [HttpClient](/api/reference/js/HttpClient#api-httpclient-1); [layer](/api/reference/js/HttpClient#api-layer)
 supplies the client.
@@ -486,7 +486,7 @@ const HttpClient: Service<
 >;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:238](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/js/src/HttpClient.ts#L238)
+Defined in: [packages/js/src/HttpClient.ts:238](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L238)
 
 Service tag for one-shot queries, mutations, and actions over HTTP. Provide
 [layer](/api/reference/js/HttpClient#api-layer) to use Confect refs with

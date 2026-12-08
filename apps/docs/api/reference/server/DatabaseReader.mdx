@@ -22,7 +22,7 @@ queries and mutations.
 readonly table: <Table_>(table) => TableReader<WithName<IncludedTables<DatabaseSchema_>, Name<Table_>>, Docs>;
 ```
 
-Defined in: [packages/server/src/DatabaseReader.ts:116](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseReader.ts#L116)
+Defined in: [packages/server/src/DatabaseReader.ts:116](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseReader.ts#L116)
 
 Selects a bound application or system table for lookups and queries without
 reading any documents.
@@ -72,7 +72,7 @@ The lookup and query operations available on the selected handle.
 type DatabaseReader<DatabaseSchema_> = DatabaseReaderService<DatabaseSchema_>;
 ```
 
-Defined in: [packages/server/src/DatabaseReader.ts:194](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseReader.ts#L194)
+Defined in: [packages/server/src/DatabaseReader.ts:194](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseReader.ts#L194)
 
 Service requirement for effects that read from this database schema. Yield
 `DatabaseReader` from `confect/_generated/services` and call
@@ -94,7 +94,7 @@ Service requirement for effects that read from this database schema. Yield
   type
 </Badge>
 
-Defined in: [packages/server/src/DatabaseReader.ts:91](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DatabaseReader.ts#L91)
+Defined in: [packages/server/src/DatabaseReader.ts:91](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseReader.ts#L91)
 
 Service for reading decoded documents in queries and mutations. Yield the
 generated `DatabaseReader` tag and pass a bound table handle to `table`; the

@@ -22,7 +22,7 @@ generated `Storage` tag in application code.
 get: (storageId) => Effect<Blob, BlobNotFoundError, never>;
 ```
 
-Defined in: [packages/server/src/StorageActionWriter.ts:22](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageActionWriter.ts#L22)
+Defined in: [packages/server/src/StorageActionWriter.ts:22](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/StorageActionWriter.ts#L22)
 
 Reads a stored blob's contents in a mutation, action, or HTTP handler.
 
@@ -52,7 +52,7 @@ defect.
   class
 </Badge>
 
-Defined in: [packages/server/src/StorageActionWriter.ts:58](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageActionWriter.ts#L58)
+Defined in: [packages/server/src/StorageActionWriter.ts:58](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/StorageActionWriter.ts#L58)
 
 Compatibility tag for reading and storing blob contents. Despite the name,
 Confect supplies the service in mutations as well as actions and HTTP
@@ -75,7 +75,7 @@ handlers. Use the generated `Storage` tag in new code.
 new StorageActionWriter(_): StorageActionWriter;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
 
 **Parameters**
 
@@ -117,7 +117,7 @@ See [StorageActionWriter.store](#api-operationstorageactionwriterstore).
 store: (blob, options?) => Effect<Id<"_storage">, never, never>;
 ```
 
-Defined in: [packages/server/src/StorageActionWriter.ts:47](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/StorageActionWriter.ts#L47)
+Defined in: [packages/server/src/StorageActionWriter.ts:47](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/StorageActionWriter.ts#L47)
 
 Stores a blob in a mutation, action, or HTTP handler and returns its
 storage ID.

@@ -18,7 +18,7 @@ query streams.
   class
 </Badge>
 
-Defined in: [packages/server/src/QueryInitializer.ts:519](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L519)
+Defined in: [packages/server/src/QueryInitializer.ts:519](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L519)
 
 Typed failure from `get(id)` or the initial read in `patch` when the selected
 table contains no document with that ID. Validating the ID's format does not
@@ -40,7 +40,7 @@ establish that the document exists.
 new GetByIdFailure(...args): GetByIdFailure;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
 
 **Parameters**
 
@@ -66,7 +66,7 @@ Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts
 readonly id: string = Schema.String;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:527](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L527)
+Defined in: [packages/server/src/QueryInitializer.ts:527](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L527)
 
 The requested document ID.
 
@@ -82,7 +82,7 @@ The requested document ID.
 readonly tableName: string = Schema.String;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:533](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L533)
+Defined in: [packages/server/src/QueryInitializer.ts:533](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L533)
 
 The selected table's name.
 
@@ -100,7 +100,7 @@ The selected table's name.
 get message(): string;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:562](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L562)
+Defined in: [packages/server/src/QueryInitializer.ts:562](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L562)
 
 Returns a message identifying the table and missing document ID.
 
@@ -126,7 +126,7 @@ See [GetByIdFailure.is](#api-is).
 readonly "~@confect/server/QueryInitializer/GetByIdFailure": "~@confect/server/QueryInitializer/GetByIdFailure" = GetByIdFailureTypeId;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:541](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L541)
+Defined in: [packages/server/src/QueryInitializer.ts:541](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L541)
 
 Marks this value as a failed ID lookup for runtime guards.
 
@@ -140,7 +140,7 @@ Marks this value as a failed ID lookup for runtime guards.
   class
 </Badge>
 
-Defined in: [packages/server/src/QueryInitializer.ts:581](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L581)
+Defined in: [packages/server/src/QueryInitializer.ts:581](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L581)
 
 Typed failure from `get(indexName, ...indexFieldValues)` when no document
 matches the indexed values. If several documents match, the native uniqueness
@@ -163,7 +163,7 @@ check produces a defect instead.
 new GetByIndexFailure(...args): GetByIndexFailure;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
 
 **Parameters**
 
@@ -189,7 +189,7 @@ Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts
 readonly indexFieldValues: readonly unknown[];
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:601](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L601)
+Defined in: [packages/server/src/QueryInitializer.ts:601](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L601)
 
 Requested values in index-field order, before any document decoding.
 
@@ -205,7 +205,7 @@ Requested values in index-field order, before any document decoding.
 readonly indexName: string = Schema.String;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:595](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L595)
+Defined in: [packages/server/src/QueryInitializer.ts:595](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L595)
 
 The standard index used for lookup.
 
@@ -221,7 +221,7 @@ The standard index used for lookup.
 readonly tableName: string = Schema.String;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:589](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L589)
+Defined in: [packages/server/src/QueryInitializer.ts:589](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L589)
 
 The selected table's name.
 
@@ -239,7 +239,7 @@ The selected table's name.
 get message(): string;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:631](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L631)
+Defined in: [packages/server/src/QueryInitializer.ts:631](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L631)
 
 Returns a message identifying the table, index, and values that had no
 match.
@@ -266,7 +266,7 @@ See [GetByIndexFailure.is](#api-is-1).
 readonly "~@confect/server/QueryInitializer/GetByIndexFailure": "~@confect/server/QueryInitializer/GetByIndexFailure" = GetByIndexFailureTypeId;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:609](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L609)
+Defined in: [packages/server/src/QueryInitializer.ts:609](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L609)
 
 Marks this value as a failed index lookup for runtime guards.
 
@@ -286,7 +286,7 @@ Marks this value as a failed index lookup for runtime guards.
 static is(u): u is GetByIdFailure;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:553](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L553)
+Defined in: [packages/server/src/QueryInitializer.ts:553](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L553)
 
 Returns `true` when the value is a `GetByIdFailure`.
 
@@ -319,7 +319,7 @@ another realm, where `instanceof` does not recognize it.
 static is(u): u is GetByIndexFailure;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:621](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L621)
+Defined in: [packages/server/src/QueryInitializer.ts:621](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L621)
 
 Returns `true` when the value is a `GetByIndexFailure`.
 
@@ -350,7 +350,7 @@ another realm, where `instanceof` does not recognize it.
   type
 </Badge>
 
-Defined in: [packages/server/src/QueryInitializer.ts:49](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L49)
+Defined in: [packages/server/src/QueryInitializer.ts:49](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L49)
 
 Lookup and query builders for the table selected by `reader.table(handle)`.
 Lookups return decoded documents; index and search callbacks compare the
@@ -397,7 +397,7 @@ readonly get: {
 };
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:66](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L66)
+Defined in: [packages/server/src/QueryInitializer.ts:66](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L66)
 
 Reads one decoded document by ID or by its unique combination of index
 field values. A missing document is a typed failure, not `None`.
@@ -481,7 +481,7 @@ fails. More than one match is a native uniqueness defect.
 readonly index: (<IndexName>(indexName, indexRange?, order?) => OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>) & (<Index>(indexName, order?) => OrderedQuery<TableInfo<WithName<Tables<DataModel_>, TableName>>, Doc>);
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:115](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L115)
+Defined in: [packages/server/src/QueryInitializer.ts:115](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L115)
 
 Creates an ordered standard-index query without fetching documents. Use
 `index(name)` to scan the whole index ascending or `index(name, "desc")` to
@@ -505,7 +505,7 @@ scan descending. Every table has `by_creation_time` and `by_id` indexes.
 readonly search: <IndexName>(indexName, searchFilter) => OrderedQuery<TableInfoWithName<DataModel_, TableName>, Doc>;
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:159](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L159)
+Defined in: [packages/server/src/QueryInitializer.ts:159](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L159)
 
 Creates a full-text search query ordered by descending relevance.
 
@@ -548,7 +548,7 @@ readonly stream: {
 };
 ```
 
-Defined in: [packages/server/src/QueryInitializer.ts:211](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/QueryInitializer.ts#L211)
+Defined in: [packages/server/src/QueryInitializer.ts:211](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryInitializer.ts#L211)
 
 **`Experimental`**
 

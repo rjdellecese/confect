@@ -22,7 +22,7 @@ JWT signing with the deployment's signing key through the mutation-only
 signJwt: (...args) => Effect<string, never, never>;
 ```
 
-Defined in: [packages/server/src/MutationAuth.ts:28](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationAuth.ts#L28)
+Defined in: [packages/server/src/MutationAuth.ts:28](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/MutationAuth.ts#L28)
 
 Signs a JWT with the deployment's signing key when the returned Effect
 runs.
@@ -61,7 +61,7 @@ type SignJwtClaims = Record<string, JSONValue> & {
 } & ReservedPrefixJwtClaims;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:262
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:262
 
 The claims a caller passes to MutationAuth.signJwt: any JSON value,
 except for the ReservedJwtClaims and names starting with a
@@ -104,7 +104,7 @@ type SignJwtOptions = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:274
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:274
 
 Native Convex JWT claims and signing options accepted by `signJwt`.
 
@@ -118,7 +118,7 @@ Native Convex JWT claims and signing options accepted by `signJwt`.
 claims: SignJwtClaims;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:275
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:275
 
 <span id="api-expiresinseconds"></span>
 
@@ -128,7 +128,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 expiresInSeconds: number;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:277
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/authentication.d.ts:277
 
 How long the token stays valid, at least 1 second and at most 1 hour.
 
@@ -144,7 +144,7 @@ How long the token stays valid, at least 1 second and at most 1 hour.
   class
 </Badge>
 
-Defined in: [packages/server/src/MutationAuth.ts:40](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/MutationAuth.ts#L40)
+Defined in: [packages/server/src/MutationAuth.ts:40](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/MutationAuth.ts#L40)
 
 Tag for the deployment's JWT signing service. Yield the generated
 `MutationAuth` tag in a mutation or mutation-only middleware to sign a
@@ -166,7 +166,7 @@ token.
 new MutationAuth(_): MutationAuth;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
 
 **Parameters**
 

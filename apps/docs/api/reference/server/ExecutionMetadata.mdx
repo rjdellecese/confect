@@ -22,7 +22,7 @@ Metadata for the current function and deployment, read through the generated
 getDeployment: (...args) => Effect<DeploymentMetadata, never, never>;
 ```
 
-Defined in: [packages/server/src/ExecutionMetadata.ts:36](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ExecutionMetadata.ts#L36)
+Defined in: [packages/server/src/ExecutionMetadata.ts:36](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/ExecutionMetadata.ts#L36)
 
 Reads the name, region, and class of the deployment running the function.
 
@@ -53,7 +53,7 @@ rejection is a defect.
 getFunction: (...args) => Effect<FunctionMetadata, never, never>;
 ```
 
-Defined in: [packages/server/src/ExecutionMetadata.ts:25](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ExecutionMetadata.ts#L25)
+Defined in: [packages/server/src/ExecutionMetadata.ts:25](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/ExecutionMetadata.ts#L25)
 
 Reads the current function's name, component path, type, and visibility.
 
@@ -90,7 +90,7 @@ type DeploymentMetadata = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:77
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:77
 
 Metadata about the deployment this function is running on.
 
@@ -104,7 +104,7 @@ Metadata about the deployment this function is running on.
 class: "s16" | "s256" | "d1024" | "d2048" | "p256";
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:93
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:93
 
 The deployment class, e.g. `"s16"`, `"s256"`, `"d1024"`, `"d2048"`, or
 `"p256"`.
@@ -117,7 +117,7 @@ The deployment class, e.g. `"s16"`, `"s256"`, `"d1024"`, `"d2048"`, or
 name: string;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:83
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:83
 
 The deployment name, e.g. `"tall-tiger-123"` for cloud deployments,
 `"local-my_team-my_project"` for local deployments, or
@@ -131,7 +131,7 @@ The deployment name, e.g. `"tall-tiger-123"` for cloud deployments,
 region: string | null;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:88
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:88
 
 The deployment region, e.g. `"aws-us-east-1"`.
 `null` for local and self-hosted deployments.
@@ -155,7 +155,7 @@ type FunctionMetadata = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:57
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:57
 
 Metadata about the currently executing Convex function.
 
@@ -169,7 +169,7 @@ Metadata about the currently executing Convex function.
 componentPath: string;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:66
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:66
 
 The path of the component this function belongs to.
 This is an empty string `""` for the app.
@@ -182,7 +182,7 @@ This is an empty string `""` for the app.
 name: string;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:61
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:61
 
 The name of the function, in the format `"path/to/module:functionName"`
 
@@ -194,7 +194,7 @@ The name of the function, in the format `"path/to/module:functionName"`
 type: FunctionType;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:68
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:68
 
 Whether it's a query, mutation, or action.
 
@@ -206,7 +206,7 @@ Whether it's a query, mutation, or action.
 visibility: FunctionVisibility;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:70
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:70
 
 Whether the function is public or internal.
 
@@ -222,7 +222,7 @@ Whether the function is public or internal.
   class
 </Badge>
 
-Defined in: [packages/server/src/ExecutionMetadata.ts:48](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/ExecutionMetadata.ts#L48)
+Defined in: [packages/server/src/ExecutionMetadata.ts:48](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/ExecutionMetadata.ts#L48)
 
 Tag for the service that identifies the running function and deployment.
 Yield the generated `ExecutionMetadata` tag in a query, mutation, action, or
@@ -245,7 +245,7 @@ HTTP handler to read the native metadata.
 new ExecutionMetadata(_): ExecutionMetadata;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
 
 **Parameters**
 

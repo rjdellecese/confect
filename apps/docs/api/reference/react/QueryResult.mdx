@@ -25,7 +25,7 @@ const match: {
 };
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:315](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L315)
+Defined in: [packages/react/src/QueryResult.ts:315](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L315)
 
 Returns the value of the handler for the current [QueryResult](/api/reference/react/QueryResult#api-queryresult-1) state.
 Only a query that declares an error needs an `onFailure` handler.
@@ -137,7 +137,7 @@ if the selected callback throws.
 function isFailure<A, E>(queryResult): queryResult is Failure<A, E>;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:252](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L252)
+Defined in: [packages/react/src/QueryResult.ts:252](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L252)
 
 Narrows `queryResult` to `Failure`, making its decoded declared `error`
 available.
@@ -173,7 +173,7 @@ available.
 function isLoading<A, E>(queryResult): queryResult is Loading<A, E>;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:233](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L233)
+Defined in: [packages/react/src/QueryResult.ts:233](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L233)
 
 Narrows `queryResult` to `Loading`, including skipped queries; inspect
 `skipped` to distinguish them.
@@ -209,7 +209,7 @@ Narrows `queryResult` to `Loading`, including skipped queries; inspect
 function isSuccess<A, E>(queryResult): queryResult is Success<A, E>;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:242](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L242)
+Defined in: [packages/react/src/QueryResult.ts:242](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L242)
 
 Narrows `queryResult` to `Success`, making its decoded `value` available.
 
@@ -242,7 +242,7 @@ Narrows `queryResult` to `Success`, making its decoded `value` available.
   type
 </Badge>
 
-Defined in: [packages/react/src/QueryResult.ts:131](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L131)
+Defined in: [packages/react/src/QueryResult.ts:131](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L131)
 
 A declared query error; undeclared failures are thrown by the hook instead.
 
@@ -267,7 +267,7 @@ A declared query error; undeclared failures are thrown by the hook instead.
 readonly _tag: "Failure";
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:137](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L137)
+Defined in: [packages/react/src/QueryResult.ts:137](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L137)
 
 Discriminant for narrowing to a declared error.
 
@@ -279,7 +279,7 @@ Discriminant for narrowing to a declared error.
 readonly error: E;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:143](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L143)
+Defined in: [packages/react/src/QueryResult.ts:143](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L143)
 
 The failure decoded through the ref's error schemas.
 
@@ -293,7 +293,7 @@ The failure decoded through the ref's error schemas.
 readonly "~@confect/react/QueryResult": "~@confect/react/QueryResult";
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L53)
+Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L53)
 
 Brand shared by all query result variants.
 
@@ -311,7 +311,7 @@ Brand shared by all query result variants.
 readonly "~A": A;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L59)
+Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L59)
 
 Type-only witness for the decoded success value.
 
@@ -327,7 +327,7 @@ Type-only witness for the decoded success value.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L65)
+Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L65)
 
 Type-only witness for the decoded declared error.
 
@@ -345,7 +345,7 @@ Type-only witness for the decoded declared error.
   type
 </Badge>
 
-Defined in: [packages/react/src/QueryResult.ts:91](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L91)
+Defined in: [packages/react/src/QueryResult.ts:91](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L91)
 
 No query value is available yet, either while loading or because it was
 skipped.
@@ -371,7 +371,7 @@ skipped.
 readonly _tag: "Loading";
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:97](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L97)
+Defined in: [packages/react/src/QueryResult.ts:97](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L97)
 
 Discriminant for narrowing to the pending/skipped state.
 
@@ -383,7 +383,7 @@ Discriminant for narrowing to the pending/skipped state.
 readonly skipped: boolean;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:103](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L103)
+Defined in: [packages/react/src/QueryResult.ts:103](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L103)
 
 `true` when the hook received `"skip"` and did not subscribe.
 
@@ -397,7 +397,7 @@ Defined in: [packages/react/src/QueryResult.ts:103](https://github.com/rjdellece
 readonly "~@confect/react/QueryResult": "~@confect/react/QueryResult";
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L53)
+Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L53)
 
 Brand shared by all query result variants.
 
@@ -415,7 +415,7 @@ Brand shared by all query result variants.
 readonly "~A": A;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L59)
+Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L59)
 
 Type-only witness for the decoded success value.
 
@@ -431,7 +431,7 @@ Type-only witness for the decoded success value.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L65)
+Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L65)
 
 Type-only witness for the decoded declared error.
 
@@ -453,7 +453,7 @@ Type-only witness for the decoded declared error.
 type QueryResult<A, E> = Loading<A, E> | Success<A, E> | Failure<A, E>;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:31](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L31)
+Defined in: [packages/react/src/QueryResult.ts:31](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L31)
 
 The state of a reactive query: pending or skipped, a decoded value, or a
 decoded declared error.
@@ -479,7 +479,7 @@ decoded declared error.
   type
 </Badge>
 
-Defined in: [packages/react/src/QueryResult.ts:111](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L111)
+Defined in: [packages/react/src/QueryResult.ts:111](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L111)
 
 A query value decoded through the ref's return schema.
 
@@ -504,7 +504,7 @@ A query value decoded through the ref's return schema.
 readonly _tag: "Success";
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:117](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L117)
+Defined in: [packages/react/src/QueryResult.ts:117](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L117)
 
 Discriminant for narrowing to a decoded value.
 
@@ -516,7 +516,7 @@ Discriminant for narrowing to a decoded value.
 readonly value: A;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:123](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L123)
+Defined in: [packages/react/src/QueryResult.ts:123](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L123)
 
 The decoded query result, not its Convex wire representation.
 
@@ -530,7 +530,7 @@ The decoded query result, not its Convex wire representation.
 readonly "~@confect/react/QueryResult": "~@confect/react/QueryResult";
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L53)
+Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L53)
 
 Brand shared by all query result variants.
 
@@ -548,7 +548,7 @@ Brand shared by all query result variants.
 readonly "~A": A;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L59)
+Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L59)
 
 Type-only witness for the decoded success value.
 
@@ -564,7 +564,7 @@ Type-only witness for the decoded success value.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L65)
+Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L65)
 
 Type-only witness for the decoded declared error.
 
@@ -584,7 +584,7 @@ Type-only witness for the decoded declared error.
   type
 </Badge>
 
-Defined in: [packages/react/src/QueryResult.ts:47](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L47)
+Defined in: [packages/react/src/QueryResult.ts:47](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L47)
 
 Shared pipeable shape; the phantom fields describe types, not runtime data.
 
@@ -615,7 +615,7 @@ Shared pipeable shape; the phantom fields describe types, not runtime data.
 readonly "~@confect/react/QueryResult": "~@confect/react/QueryResult";
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L53)
+Defined in: [packages/react/src/QueryResult.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L53)
 
 Brand shared by all query result variants.
 
@@ -629,7 +629,7 @@ Brand shared by all query result variants.
 readonly "~A": A;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L59)
+Defined in: [packages/react/src/QueryResult.ts:59](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L59)
 
 Type-only witness for the decoded success value.
 
@@ -641,7 +641,7 @@ Type-only witness for the decoded success value.
 readonly "~E": E;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L65)
+Defined in: [packages/react/src/QueryResult.ts:65](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L65)
 
 Type-only witness for the decoded declared error.
 
@@ -689,7 +689,7 @@ type Failure<R> = R extends {
   : never;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:82](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L82)
+Defined in: [packages/react/src/QueryResult.ts:82](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L82)
 
 Extracts the declared error type from a result type, or `never` otherwise.
 
@@ -717,7 +717,7 @@ type Success<R> = R extends {
   : never;
 ```
 
-Defined in: [packages/react/src/QueryResult.ts:74](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/QueryResult.ts#L74)
+Defined in: [packages/react/src/QueryResult.ts:74](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/QueryResult.ts#L74)
 
 Extracts the decoded success type from a result type, or `never` otherwise.
 

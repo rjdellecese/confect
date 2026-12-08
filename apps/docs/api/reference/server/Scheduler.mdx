@@ -22,7 +22,7 @@ generated `Scheduler` service.
 type Scheduler = typeof Scheduler.Identifier;
 ```
 
-Defined in: [packages/server/src/Scheduler.ts:86](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Scheduler.ts#L86)
+Defined in: [packages/server/src/Scheduler.ts:86](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Scheduler.ts#L86)
 
 Effect environment requirement for an operation that schedules or cancels a
 function through the generated `Scheduler` service.
@@ -43,7 +43,7 @@ function through the generated `Scheduler` service.
 cancel: (id) => Effect<void, never, never>;
 ```
 
-Defined in: [packages/server/src/Scheduler.ts:22](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Scheduler.ts#L22)
+Defined in: [packages/server/src/Scheduler.ts:22](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Scheduler.ts#L22)
 
 Cancels a scheduled invocation by its scheduled-function ID. Cancellation
 does not undo work that has already run.
@@ -76,7 +76,7 @@ runAfter: <Ref_>(delay, ref, ...args) =>
   Effect<Id<"_scheduled_functions">, never, never>;
 ```
 
-Defined in: [packages/server/src/Scheduler.ts:38](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Scheduler.ts#L38)
+Defined in: [packages/server/src/Scheduler.ts:38](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Scheduler.ts#L38)
 
 Schedules a mutation or action to run after the given delay.
 
@@ -120,7 +120,7 @@ runAt: <Ref_>(dateTime, ref, ...args) =>
   Effect<Id<"_scheduled_functions">, never, never>;
 ```
 
-Defined in: [packages/server/src/Scheduler.ts:65](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Scheduler.ts#L65)
+Defined in: [packages/server/src/Scheduler.ts:65](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Scheduler.ts#L65)
 
 Schedules a mutation or action to run at the given instant.
 
@@ -192,7 +192,7 @@ const Scheduler: Service<
 >;
 ```
 
-Defined in: [packages/server/src/Scheduler.ts:86](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/Scheduler.ts#L86)
+Defined in: [packages/server/src/Scheduler.ts:86](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Scheduler.ts#L86)
 
 Tag for scheduling mutations and actions or canceling a scheduled invocation.
 Yield the generated `Scheduler` tag in a mutation, action, or HTTP handler.

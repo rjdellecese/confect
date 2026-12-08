@@ -22,7 +22,7 @@ mutations.
 getMetrics: (...args) => Effect<TransactionMetrics, never, never>;
 ```
 
-Defined in: [packages/server/src/TransactionMetadata.ts:27](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/TransactionMetadata.ts#L27)
+Defined in: [packages/server/src/TransactionMetadata.ts:27](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/TransactionMetadata.ts#L27)
 
 Reads how much of each transaction limit has been used and how much
 remains. Each execution reads fresh metrics, so successive reads may
@@ -55,7 +55,7 @@ rejection is a defect.
 getSnapshotTs: (...args) => Effect<bigint, never, never>;
 ```
 
-Defined in: [packages/server/src/TransactionMetadata.ts:44](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/TransactionMetadata.ts#L44)
+Defined in: [packages/server/src/TransactionMetadata.ts:44](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/TransactionMetadata.ts#L44)
 
 Reads the database snapshot timestamp of the current transaction in
 nanoseconds.
@@ -97,7 +97,7 @@ type TransactionMetric = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:8
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:8
 
 Used and remaining amounts for a single transaction limit.
 
@@ -111,7 +111,7 @@ Used and remaining amounts for a single transaction limit.
 remaining: number;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:10
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:10
 
 <span id="api-used"></span>
 
@@ -121,7 +121,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 used: number;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:9
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:9
 
 ---
 
@@ -149,7 +149,7 @@ type TransactionMetrics = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:19
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:19
 
 The remaining headroom for a transaction before hitting limits.
 
@@ -165,7 +165,7 @@ See https://docs.convex.dev/production/state/limits
 bytesRead: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:20
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:20
 
 <span id="api-byteswritten"></span>
 
@@ -175,7 +175,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 bytesWritten: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:21
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:21
 
 <span id="api-databasequeries"></span>
 
@@ -185,7 +185,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 databaseQueries: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:22
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:22
 
 <span id="api-documentsread"></span>
 
@@ -195,7 +195,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 documentsRead: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:23
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:23
 
 <span id="api-documentswritten"></span>
 
@@ -205,7 +205,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 documentsWritten: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:24
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:24
 
 <span id="api-filereadbytes"></span>
 
@@ -215,7 +215,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 fileReadBytes: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:30
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:30
 
 <span id="api-filesread"></span>
 
@@ -225,7 +225,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 filesRead: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:29
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:29
 
 <span id="api-fileswritten"></span>
 
@@ -235,7 +235,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 filesWritten: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:27
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:27
 
 <span id="api-filewritebytes"></span>
 
@@ -245,7 +245,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 fileWriteBytes: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:28
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:28
 
 <span id="api-functionsscheduled"></span>
 
@@ -255,7 +255,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 functionsScheduled: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:25
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:25
 
 <span id="api-scheduledfunctionargsbytes"></span>
 
@@ -265,7 +265,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
 scheduledFunctionArgsBytes: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:26
+Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:26
 
 ---
 
@@ -279,7 +279,7 @@ Defined in: node_modules/.pnpm/convex@1.51.0_react@19.3.1/node_modules/convex/di
   class
 </Badge>
 
-Defined in: [packages/server/src/TransactionMetadata.ts:56](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/TransactionMetadata.ts#L56)
+Defined in: [packages/server/src/TransactionMetadata.ts:56](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/TransactionMetadata.ts#L56)
 
 Tag for the service that reports resource usage and snapshot time for the
 current transaction. Yield the generated `TransactionMetadata` tag in a query
@@ -302,7 +302,7 @@ or mutation.
 new TransactionMetadata(_): TransactionMetadata;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Context.d.ts:121
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
 
 **Parameters**
 

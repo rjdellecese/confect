@@ -22,7 +22,7 @@ Effect or plain Convex handlers.
 middleware<MiddlewareSpec_>(middlewareSpec, ...options): FunctionSpec<RuntimeAndFunctionType__, FunctionVisibility_, Name_, FunctionProvenance, MiddlewareSpecs_ | MiddlewareSpec_>;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:152](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L152)
+Defined in: [packages/core/src/FunctionSpec.ts:152](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L152)
 
 Attaches middleware to this function's handler. The group chain runs first,
 then the function's attachments run in order. Attach a provider before
@@ -83,7 +83,7 @@ const convexInternalAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1206](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1206)
+Defined in: [packages/core/src/FunctionSpec.ts:1206](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1206)
 
 Creates a spec factory for a server-only Convex action. Call
 `convexInternalAction<typeof registeredFunction>()("name")` to infer its
@@ -134,7 +134,7 @@ const convexInternalMutation: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1168](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1168)
+Defined in: [packages/core/src/FunctionSpec.ts:1168](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1168)
 
 Creates a spec factory for a server-only Convex mutation. Call
 `convexInternalMutation<typeof registeredFunction>()("name")` to infer its
@@ -185,7 +185,7 @@ const convexInternalNodeAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1246](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1246)
+Defined in: [packages/core/src/FunctionSpec.ts:1246](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1246)
 
 Creates a spec factory for a server-only Convex Node.js action. Call
 `convexInternalNodeAction<typeof registeredFunction>()("name")` to infer its
@@ -237,7 +237,7 @@ const convexInternalQuery: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1130](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1130)
+Defined in: [packages/core/src/FunctionSpec.ts:1130](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1130)
 
 Creates a spec factory for a server-only Convex query. Call
 `convexInternalQuery<typeof registeredFunction>()("name")` to infer its
@@ -288,7 +288,7 @@ const convexPublicAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1187](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1187)
+Defined in: [packages/core/src/FunctionSpec.ts:1187](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1187)
 
 Creates a spec factory for a client-callable Convex action. Call
 `convexPublicAction<typeof registeredFunction>()("name")` to infer its
@@ -339,7 +339,7 @@ const convexPublicMutation: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1149](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1149)
+Defined in: [packages/core/src/FunctionSpec.ts:1149](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1149)
 
 Creates a spec factory for a client-callable Convex mutation. Call
 `convexPublicMutation<typeof registeredFunction>()("name")` to infer its
@@ -390,7 +390,7 @@ const convexPublicNodeAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1226](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1226)
+Defined in: [packages/core/src/FunctionSpec.ts:1226](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1226)
 
 Creates a spec factory for a client-callable Convex Node.js action. Call
 `convexPublicNodeAction<typeof registeredFunction>()("name")` to infer its
@@ -442,7 +442,7 @@ const convexPublicQuery: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1111](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1111)
+Defined in: [packages/core/src/FunctionSpec.ts:1111](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1111)
 
 Creates a spec factory for a client-callable Convex query. Call
 `convexPublicQuery<typeof registeredFunction>()("name")` to infer its
@@ -508,7 +508,7 @@ const internalAction: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:956](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L956)
+Defined in: [packages/core/src/FunctionSpec.ts:956](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L956)
 
 Declares a server-only action for work outside a database transaction in the
 Convex runtime.
@@ -664,7 +664,7 @@ const internalMutation: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:902](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L902)
+Defined in: [packages/core/src/FunctionSpec.ts:902](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L902)
 
 Declares a mutation that only server-side callers can invoke to write data in
 a Convex transaction.
@@ -820,7 +820,7 @@ const internalNodeAction: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1011](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L1011)
+Defined in: [packages/core/src/FunctionSpec.ts:1011](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1011)
 
 Declares a server-only action for the Node.js runtime. Add it to a group
 created with `GroupSpec.makeNode()`.
@@ -976,7 +976,7 @@ const internalPaginatedQuery: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:848](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L848)
+Defined in: [packages/core/src/FunctionSpec.ts:848](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L848)
 
 Declares a server-only query that returns a page of items and a cursor.
 Supply the item codec rather than a codec for the entire page.
@@ -1137,7 +1137,7 @@ const internalQuery: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:782](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L782)
+Defined in: [packages/core/src/FunctionSpec.ts:782](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L782)
 
 Declares a read-only query in the Convex runtime that only server-side
 callers can invoke.
@@ -1293,7 +1293,7 @@ const publicAction: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:929](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L929)
+Defined in: [packages/core/src/FunctionSpec.ts:929](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L929)
 
 Declares a client-callable action for work outside a database transaction in
 the Convex runtime.
@@ -1449,7 +1449,7 @@ const publicMutation: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:875](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L875)
+Defined in: [packages/core/src/FunctionSpec.ts:875](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L875)
 
 Declares a mutation that clients can call to write data in a Convex
 transaction.
@@ -1605,7 +1605,7 @@ const publicNodeAction: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:984](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L984)
+Defined in: [packages/core/src/FunctionSpec.ts:984](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L984)
 
 Declares a client-callable action for the Node.js runtime. Add it to a group
 created with `GroupSpec.makeNode()`.
@@ -1761,7 +1761,7 @@ const publicPaginatedQuery: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:816](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L816)
+Defined in: [packages/core/src/FunctionSpec.ts:816](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L816)
 
 Declares a query that clients can subscribe to one page at a time. Supply a
 codec for a single item rather than for the entire page.
@@ -1926,7 +1926,7 @@ const publicQuery: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:758](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L758)
+Defined in: [packages/core/src/FunctionSpec.ts:758](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L758)
 
 Declares a read-only query that clients can call or subscribe to in the
 Convex runtime.
@@ -2070,7 +2070,7 @@ If the name is invalid or reserved.
   type
 </Badge>
 
-Defined in: [packages/core/src/FunctionSpec.ts:115](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L115)
+Defined in: [packages/core/src/FunctionSpec.ts:115](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L115)
 
 The client-safe declaration of a function's name, runtime, visibility,
 schemas, and middleware. Create one with a function constructor, then add it
@@ -2112,7 +2112,7 @@ See [FunctionSpec.middleware](#api-middleware).
 readonly middlewareAttachments: readonly MiddlewareAttachment<MiddlewareSpecs_>[];
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:91](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L91)
+Defined in: [packages/core/src/FunctionSpec.ts:91](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L91)
 
 Function-level middleware declarations paired with their attachment
 options.
@@ -2129,7 +2129,7 @@ options.
 readonly middlewareSpecs: readonly MiddlewareSpecs_[];
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:84](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L84)
+Defined in: [packages/core/src/FunctionSpec.ts:84](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L84)
 
 Function-level middleware declarations in attachment order.
 
@@ -2147,7 +2147,7 @@ Function-level middleware declarations in attachment order.
 readonly "~@confect/core/FunctionSpec": "~@confect/core/FunctionSpec";
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L53)
+Defined in: [packages/core/src/FunctionSpec.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L53)
 
 Identifies a Confect function declaration.
 
@@ -2163,7 +2163,7 @@ Identifies a Confect function declaration.
 readonly functionProvenance: FunctionProvenance;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:78](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L78)
+Defined in: [packages/core/src/FunctionSpec.ts:78](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L78)
 
 Whether the function uses Confect codecs or a plain Convex handler. Confect
 schemas remain lazy until accessed.
@@ -2180,7 +2180,7 @@ schemas remain lazy until accessed.
 readonly functionVisibility: FunctionVisibility_;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:65](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L65)
+Defined in: [packages/core/src/FunctionSpec.ts:65](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L65)
 
 Whether clients may call this function or only server-side callers may.
 
@@ -2196,7 +2196,7 @@ Whether clients may call this function or only server-side callers may.
 readonly name: Name_;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:71](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L71)
+Defined in: [packages/core/src/FunctionSpec.ts:71](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L71)
 
 The function's local name within its group.
 
@@ -2212,7 +2212,7 @@ The function's local name within its group.
 readonly runtimeAndFunctionType: RuntimeAndFunctionType__;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:59](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/FunctionSpec.ts#L59)
+Defined in: [packages/core/src/FunctionSpec.ts:59](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L59)
 
 The execution runtime and function kind: query, mutation, or action.
 

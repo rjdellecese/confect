@@ -18,7 +18,7 @@ Convex AI gateway.
   type
 </Badge>
 
-Defined in: [packages/server/src/AiGatewayDecisionModel.ts:13](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionModel.ts#L13)
+Defined in: [packages/server/src/AiGatewayDecisionModel.ts:13](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionModel.ts#L13)
 
 Settings that select the gateway model for a decision service.
 
@@ -32,7 +32,7 @@ Settings that select the gateway model for a decision service.
 readonly model: string;
 ```
 
-Defined in: [packages/server/src/AiGatewayDecisionModel.ts:20](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionModel.ts#L20)
+Defined in: [packages/server/src/AiGatewayDecisionModel.ts:20](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionModel.ts#L20)
 
 Gateway model identifier in `provider/model` format, such as
 `"typesafe/jev-1.13"`.
@@ -53,7 +53,7 @@ Gateway model identifier in `provider/model` format, such as
 function make(options): Effect<DecisionModel, never, OpenRouterClient>;
 ```
 
-Defined in: [packages/server/src/AiGatewayDecisionModel.ts:63](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionModel.ts#L63)
+Defined in: [packages/server/src/AiGatewayDecisionModel.ts:63](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionModel.ts#L63)
 
 Creates an Effect that builds a `DecisionModel` service using the gateway
 decision client.
@@ -89,7 +89,7 @@ request. Individual decisions retain Effect AI's result and error types.
 function model(modelId): Model<"openrouter", DecisionModel, OpenRouterClient>;
 ```
 
-Defined in: [packages/server/src/AiGatewayDecisionModel.ts:42](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionModel.ts#L42)
+Defined in: [packages/server/src/AiGatewayDecisionModel.ts:42](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionModel.ts#L42)
 
 Creates an Effect AI model descriptor that provides `DecisionModel` through
 the Convex AI gateway.
@@ -132,7 +132,7 @@ decision client.
 function layer(options): Layer<DecisionModel, never, OpenRouterClient>;
 ```
 
-Defined in: [packages/server/src/AiGatewayDecisionModel.ts:82](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/AiGatewayDecisionModel.ts#L82)
+Defined in: [packages/server/src/AiGatewayDecisionModel.ts:82](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionModel.ts#L82)
 
 Creates a layer that provides `DecisionModel` through the Convex AI gateway.
 

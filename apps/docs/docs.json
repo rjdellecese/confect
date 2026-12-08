@@ -60,6 +60,7 @@
               "server/functions",
               "server/error-handling",
               "server/middleware",
+              "server/dependencies",
               "server/plain-convex-functions",
               "server/node-actions",
               "server/ai-gateway",
@@ -94,8 +95,7 @@
                 "icon": "js",
                 "group": "JS",
                 "pages": ["clients/js/http", "clients/js/websocket"]
-              },
-              "clients/foldkit"
+              }
             ]
           },
           {
@@ -127,17 +127,6 @@
                   "api/reference/core/Spec",
                   "api/reference/core/SystemFields",
                   "api/reference/core/Table"
-                ]
-              },
-              {
-                "group": "@confect/foldkit",
-                "pages": [
-                  "api/reference/foldkit/index",
-                  "api/reference/foldkit/Client",
-                  "api/reference/foldkit/Command",
-                  "api/reference/foldkit/PaginatedQuery",
-                  "api/reference/foldkit/QueryResult",
-                  "api/reference/foldkit/Subscription"
                 ]
               },
               {
@@ -177,6 +166,7 @@
                   "api/reference/server/DatabaseReader",
                   "api/reference/server/DatabaseSchema",
                   "api/reference/server/DatabaseWriter",
+                  "api/reference/server/Dependency",
                   "api/reference/server/Document",
                   "api/reference/server/DocumentIds",
                   "api/reference/server/ExecutionMetadata",
@@ -283,6 +273,10 @@
       "destination": "/server/middleware"
     },
     {
+      "source": "/v9/server/dependencies",
+      "destination": "/server/dependencies"
+    },
+    {
       "source": "/v9/server/plain-convex-functions",
       "destination": "/server/plain-convex-functions"
     },
@@ -367,10 +361,6 @@
       "destination": "/clients/js/websocket"
     },
     {
-      "source": "/v9/clients/foldkit",
-      "destination": "/clients/foldkit"
-    },
-    {
       "source": "/v9/guides/testing",
       "destination": "/guides/testing"
     },
@@ -417,6 +407,10 @@
     {
       "source": "/v10/server/middleware",
       "destination": "/server/middleware"
+    },
+    {
+      "source": "/v10/server/dependencies",
+      "destination": "/server/dependencies"
     },
     {
       "source": "/v10/server/plain-convex-functions",
@@ -501,10 +495,6 @@
     {
       "source": "/v10/clients/js/websocket",
       "destination": "/clients/js/websocket"
-    },
-    {
-      "source": "/v10/clients/foldkit",
-      "destination": "/clients/foldkit"
     },
     {
       "source": "/v10/guides/testing",

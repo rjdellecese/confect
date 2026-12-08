@@ -19,7 +19,7 @@ Import path: `@confect/react`.
 type PaginatedQueryOptions = Parameters<typeof useConvexPaginatedQuery>[2];
 ```
 
-Defined in: [packages/react/src/index.ts:249](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L249)
+Defined in: [packages/react/src/index.ts:232](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L232)
 
 Options for [usePaginatedQuery](/api/reference/react/index#api-usepaginatedquery). Set `initialNumItems` to the number of
 items to request for the first page; `loadMore(numItems)` sets the target for
@@ -41,7 +41,7 @@ each later page.
 function useAction<Action>(ref): (...args) => InvokeReturn<Action>;
 ```
 
-Defined in: [packages/react/src/index.ts:913](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L913)
+Defined in: [packages/react/src/index.ts:896](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L896)
 
 Returns a memoized function that invokes a public action with decoded
 arguments through the surrounding Convex React provider.
@@ -97,7 +97,7 @@ During render if the Convex provider is missing.
 function useMutation<Mutation>(ref): ReactMutation<Mutation>;
 ```
 
-Defined in: [packages/react/src/index.ts:869](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L869)
+Defined in: [packages/react/src/index.ts:852](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L852)
 
 Returns a memoized [ReactMutation](/api/reference/react/index#api-reactmutation) for invoking a public mutation with
 decoded arguments and optionally applying an optimistic update.
@@ -155,10 +155,10 @@ function usePaginatedQuery<Query>(
   ref,
   args,
   options,
-): PaginatedQueryResult<PaginatedItem<Query>, Error<Query>>;
+): PaginatedQueryResult<PaginatedQueryItem<Query>, Error<Query>>;
 ```
 
-Defined in: [packages/react/src/index.ts:357](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L357)
+Defined in: [packages/react/src/index.ts:340](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L340)
 
 Subscribes to a paginated query through the Convex React provider and returns
 its decoded items and loading state as a
@@ -192,7 +192,7 @@ skipped.
 
 **Returns**
 
-[`PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)\<`PaginatedItem`\<`Query`\>, `Error`\<`Query`\>\>
+[`PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)\<[`PaginatedQueryItem`](/api/reference/core/Ref#api-paginatedqueryitem)\<`Query`\>, `Error`\<`Query`\>\>
 
 The reactive pagination state and decoded items in query order.
 
@@ -223,7 +223,7 @@ function useQuery<Query>(
 ): QueryResult<Returns<Query>, Error<Query>>;
 ```
 
-Defined in: [packages/react/src/index.ts:182](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L182)
+Defined in: [packages/react/src/index.ts:165](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L165)
 
 Subscribes to a public query through the surrounding Convex React provider.
 The result distinguishes a pending or skipped query from a decoded value or a
@@ -276,10 +276,10 @@ function useStreamPaginatedQuery<Query>(
   ref,
   args,
   options,
-): PaginatedQueryResult<PaginatedItem<Query>, Error<Query>>;
+): PaginatedQueryResult<PaginatedQueryItem<Query>, Error<Query>>;
 ```
 
-Defined in: [packages/react/src/index.ts:520](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L520)
+Defined in: [packages/react/src/index.ts:503](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L503)
 
 Subscribes to a paginated query using fixed cursor ranges so adjacent pages
 stay contiguous as their contents change. This hook is experimental.
@@ -322,7 +322,7 @@ budget or reduce the reads.
 
 **Returns**
 
-[`PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)\<`PaginatedItem`\<`Query`\>, `Error`\<`Query`\>\>
+[`PaginatedQueryResult`](/api/reference/react/PaginatedQueryResult#api-paginatedqueryresult-1)\<[`PaginatedQueryItem`](/api/reference/core/Ref#api-paginatedqueryitem)\<`Query`\>, `Error`\<`Query`\>\>
 
 Reactive decoded items and pagination state. Declared query errors
 produce `Failure` with items retained from preceding pages. Each loaded
@@ -350,7 +350,7 @@ refs, or a missing Convex provider.
   type
 </Badge>
 
-Defined in: [packages/react/src/index.ts:782](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L782)
+Defined in: [packages/react/src/index.ts:765](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L765)
 
 Callable mutation handle returned by [useMutation](/api/reference/react/index#api-usemutation). Call it with decoded
 arguments, or use `withOptimisticUpdate` to create a handle that also changes
@@ -366,7 +366,7 @@ the local cache.
 ReactMutation(...args): InvokeReturn<Mutation>;
 ```
 
-Defined in: [packages/react/src/index.ts:790](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L790)
+Defined in: [packages/react/src/index.ts:773](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L773)
 
 Invokes the mutation with decoded arguments. Omit them only for an
 argument-free ref. The promise follows [InvokeReturn](/api/reference/react/index#api-invokereturn): undeclared and
@@ -402,7 +402,7 @@ See [ReactMutation.withOptimisticUpdate](#api-withoptimisticupdate).
 type OptimisticUpdate<Mutation> = (localStore, args) => void;
 ```
 
-Defined in: [packages/react/src/index.ts:770](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L770)
+Defined in: [packages/react/src/index.ts:753](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L753)
 
 Callback that applies temporary changes to an
 [OptimisticLocalStore.OptimisticLocalStore](/api/reference/react/OptimisticLocalStore#api-optimisticlocalstore) using the mutation's
@@ -448,7 +448,7 @@ completes.
 withOptimisticUpdate<T>(optimisticUpdate): ReactMutation<Mutation>;
 ```
 
-Defined in: [packages/react/src/index.ts:806](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L806)
+Defined in: [packages/react/src/index.ts:789](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L789)
 
 Returns a new mutation handle with a synchronous optimistic callback. Call
 the new handle to apply the update; the original handle stays unchanged.
@@ -544,7 +544,7 @@ type InvokeReturn<Ref_> = [Ref.Error<Ref_>] extends [never]
   : Promise<Result.Result<Ref.Returns<Ref_>, Ref.Error<Ref_>>>;
 ```
 
-Defined in: [packages/react/src/index.ts:135](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L135)
+Defined in: [packages/react/src/index.ts:118](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L118)
 
 The promise returned by a mutation or action handle. It resolves directly to
 the decoded value for a ref without a typed error, or to an Effect `Result`
@@ -563,6 +563,30 @@ promise rather than producing a failed `Result`.
 
 ---
 
+<span id="api-paginatedqueryargs"></span>
+
+### PaginatedQueryArgs
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Re-exports [PaginatedQueryArgs](/api/reference/core/Ref#api-paginatedqueryargs)
+
+---
+
+<span id="api-paginatedqueryitem"></span>
+
+### PaginatedQueryItem
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Re-exports [PaginatedQueryItem](/api/reference/core/Ref#api-paginatedqueryitem)
+
+---
+
 <span id="api-usepaginatedqueryargs"></span>
 
 ### UsePaginatedQueryArgs
@@ -575,7 +599,7 @@ promise rather than producing a failed `Result`.
 type UsePaginatedQueryArgs<Query> = PaginatedQueryArgs<Query> | "skip";
 ```
 
-Defined in: [packages/react/src/index.ts:238](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/react/src/index.ts#L238)
+Defined in: [packages/react/src/index.ts:221](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/react/src/index.ts#L221)
 
 Decoded user arguments for [usePaginatedQuery](/api/reference/react/index#api-usepaginatedquery), or `"skip"` to leave the
 query unsubscribed. The hook supplies `paginationOpts`.

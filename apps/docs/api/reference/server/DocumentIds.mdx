@@ -30,7 +30,7 @@ readonly identify: (input) => Effect<Option<
 | IdentifiedId<AppTableName>>>;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:94](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L94)
+Defined in: [packages/server/src/DocumentIds.ts:94](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L94)
 
 Identifies the first known table for which the input is a current-format
 ID. It checks the application's generated table names, then the system
@@ -79,7 +79,7 @@ components' tables.
 readonly parse: <Name>(table, input) => Effect<Option<Id<Name>>>;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:70](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L70)
+Defined in: [packages/server/src/DocumentIds.ts:70](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L70)
 
 Checks whether the input is already a current-format ID for the named
 table. A string that would normalize to a different ID is not accepted.
@@ -126,7 +126,7 @@ type DocumentIds<DatabaseSchema_> = DocumentIdsService<
 >;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:109](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L109)
+Defined in: [packages/server/src/DocumentIds.ts:109](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L109)
 
 Service requirement for validating IDs against the tables of a particular
 database schema. Import the `DocumentIds` type from
@@ -149,7 +149,7 @@ application.
   type
 </Badge>
 
-Defined in: [packages/server/src/DocumentIds.ts:53](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/server/src/DocumentIds.ts#L53)
+Defined in: [packages/server/src/DocumentIds.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L53)
 
 Service for checking untrusted ID strings against application and system
 table names without reading documents. Yield the generated `DocumentIds` tag

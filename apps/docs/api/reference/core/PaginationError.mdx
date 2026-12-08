@@ -17,9 +17,9 @@ The named invalid-cursor failure exposed by pagination clients.
   class
 </Badge>
 
-Defined in: [packages/core/src/PaginationError.ts:19](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L19)
+Defined in: [packages/core/src/PaginationError.ts:19](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/PaginationError.ts#L19)
 
-A pagination failure that Foldkit reports when Convex rejects a cursor for
+A pagination failure that a client reports when Convex rejects a cursor for
 the current query. Match on `_tag: "InvalidCursor"` and restart pagination
 rather than retrying the rejected cursor. The `cause` field retains the
 original failure or error data.
@@ -39,7 +39,7 @@ original failure or error data.
 new InvalidCursor(...args): InvalidCursor;
 ```
 
-Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts:11612
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
 
 **Parameters**
 
@@ -65,7 +65,7 @@ Defined in: node_modules/.pnpm/effect@4.1.0/node_modules/effect/dist/Schema.d.ts
 cause: unknown;
 ```
 
-Defined in: [packages/core/src/PaginationError.ts:27](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L27)
+Defined in: [packages/core/src/PaginationError.ts:27](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/PaginationError.ts#L27)
 
 The original Convex failure or error data, retained for diagnosis.
 
@@ -87,7 +87,7 @@ See [InvalidCursor.is](#api-is).
 readonly "~@confect/core/PaginationError/InvalidCursor": "~@confect/core/PaginationError/InvalidCursor" = InvalidCursorTypeId;
 ```
 
-Defined in: [packages/core/src/PaginationError.ts:35](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L35)
+Defined in: [packages/core/src/PaginationError.ts:35](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/PaginationError.ts#L35)
 
 Marks this value as an invalid cursor error for runtime guards.
 
@@ -107,7 +107,7 @@ Marks this value as an invalid cursor error for runtime guards.
 static is(u): u is InvalidCursor;
 ```
 
-Defined in: [packages/core/src/PaginationError.ts:47](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/PaginationError.ts#L47)
+Defined in: [packages/core/src/PaginationError.ts:47](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/PaginationError.ts#L47)
 
 Returns `true` when the value is an `InvalidCursor`.
 

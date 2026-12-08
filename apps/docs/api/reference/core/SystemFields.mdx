@@ -31,7 +31,7 @@ type ExtendWithSystemFields<TableName, TableSchema> =
     : ApplySystemFields<TableName, TableSchema>;
 ```
 
-Defined in: [packages/core/src/SystemFields.ts:262](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/SystemFields.ts#L262)
+Defined in: [packages/core/src/SystemFields.ts:262](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/SystemFields.ts#L262)
 
 The codec type of a bound table's `Doc` field. Both decoded and encoded
 documents include an `_id` branded for `TableName` and a numeric
@@ -73,7 +73,7 @@ type WithSystemFields<TableName, Document> = Document extends unknown
   : never;
 ```
 
-Defined in: [packages/core/src/SystemFields.ts:286](https://github.com/rjdellecese/confect/blob/688c379b696ea9f05b1c91f30d847e4c42b3ec71/packages/core/src/SystemFields.ts#L286)
+Defined in: [packages/core/src/SystemFields.ts:286](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/SystemFields.ts#L286)
 
 A document value with the table's fields plus Convex's system fields.
 `TableName` brands the `_id` string for that table; `_creationTime` is a
