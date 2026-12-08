@@ -1,0 +1,8 @@
+import * as Functions from "@confect/alchemy/Functions";
+import { cache } from "./Cache";
+
+/**
+ * The functions of the stack that deploys this application. Function code names
+ * its type alone, so the stack stays out of the functions' bundles.
+ */
+export const AppFunctions = Functions.make(cache);

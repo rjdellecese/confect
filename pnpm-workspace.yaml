@@ -5,6 +5,7 @@ packages:
   - packages/server/test/mock-backend/fixtures
   - tools/local-backend/fixtures
   - packages/alchemy/test/fixtures/app
+  - packages/alchemy/test/fixtures/cloudflare-app
 
 allowBuilds:
   "@parcel/watcher": false
@@ -16,6 +17,7 @@ allowBuilds:
   opensrc: false
   puppeteer: false
   sharp: true
+  workerd: false
 
 minimumReleaseAgeExclude:
   - effect-oxlint@0.3.4
