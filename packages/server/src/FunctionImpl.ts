@@ -5,16 +5,11 @@ import * as Registry from "./Registry";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Predicate from "effect/Predicate";
-import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as Dependency from "./Dependency";
 import type * as Handler from "./Handler";
 import { setNestedProperty } from "./internal/utils";
-import * as FunctionRegistryItem from "./FunctionRegistryItem";
 import type * as RootDependencies from "./RootDependencies";
 
 /**
@@ -37,48 +32,6 @@ export interface FunctionImpl<Name_ extends string> {
  */
 export const FunctionImpl = <Name_ extends string>({ name }: { name: Name_ }) =>
   Context.Service<FunctionImpl<Name_>>(`@confect/server/FunctionImpl/${name}`);
-
-const UnknownFunctionErrorTypeId =
-  "~@confect/server/FunctionImpl/UnknownFunctionError";
-
-/**
- * Defect raised when building a `FunctionImpl.make` layer whose function name
- * its group spec does not declare. The type of `FunctionImpl.make` rules this
- * out, so it arises only from code that was not typechecked, such as an impl
- * saved before its spec during `confect dev`.
- *
- * @internal
- */
-export class UnknownFunctionError extends Schema.TaggedError<UnknownFunctionError>()(
-  "UnknownFunctionError",
-  {
-    functionName: Schema.String,
-    specFunctionNames: Schema.Array(Schema.String),
-  },
-) {
-  /**
-   * Marks this value as an unknown function error for runtime guards.
-   */
-  readonly [UnknownFunctionErrorTypeId] = UnknownFunctionErrorTypeId;
-
-  /**
-   * Returns `true` when the value is an `UnknownFunctionError`.
-   */
-  static is(u: unknown): u is UnknownFunctionError {
-    return Predicate.hasProperty(u, UnknownFunctionErrorTypeId);
-  }
-}
-
-const functionSpecFor = (
-  group: GroupSpec.AnyWithProps,
-  name: string,
-): Result.Result<FunctionSpec.AnyWithProps, UnknownFunctionError> =>
-  Result.fromOption(Record.get(group.functions, name), () =>
-    UnknownFunctionError.make({
-      functionName: name,
-      specFunctionNames: Record.keys(group.functions),
-    }),
-  );
 
 /**
  * The services the handler of function `Name_` can use without a dependency
@@ -193,29 +146,18 @@ export const builder = <
   RootDependencies_ extends RootDependencies.ByFunctionType =
     RootDependencies.ByFunctionType,
 >(): Builder<DatabaseSchema_, RootDependencies_> => ({
-  make: (group, name, handler) =>
+  make: (_group, name, handler) =>
     Layer.effect(
       FunctionImpl({ name }),
       Effect.gen(function* () {
-        const functionSpec = yield* Effect.fromResult(
-          functionSpecFor(group, name),
-        );
         const registry = yield* Registry.Registry;
 
         yield* Ref.update(registry, (registryItems) =>
-          setNestedProperty(
-            registryItems,
-            [name],
-            FunctionRegistryItem.make({
-              functionSpec,
-              groupMiddlewareAttachments: group.middlewareAttachments,
-              handler,
-            }),
-          ),
+          setNestedProperty(registryItems, [name], handler),
         );
 
         return { name };
-      }).pipe(Effect.orDie),
+      }),
     ),
 });
 
