@@ -1,3 +1,4 @@
+import * as Number from "effect/Number";
 import * as Path from "effect/Path";
 import * as NodePath from "@effect/platform-node/NodePath";
 import { expect, layer } from "@effect/vitest";
@@ -77,7 +78,7 @@ const refusedRemoval = Effect.fnUntraced(function* (
       FileSystem.makeNoop({
         exists: () => Effect.succeed(true),
         remove: () =>
-          Ref.updateAndGet(attempts, (count) => count + 1).pipe(
+          Ref.updateAndGet(attempts, Number.increment).pipe(
             Effect.flatMap((count) =>
               count > refusals ? Effect.void : Effect.fail(error),
             ),

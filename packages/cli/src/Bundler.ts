@@ -1,9 +1,8 @@
 import { createRequire, isBuiltin } from "node:module";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import * as BundleRequire from "bundle-require";
 import { resolveModulePath } from "exsolve";
-import { constUndefined, identity, pipe } from "effect/Function";
+import { identity, pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Chunk from "effect/Chunk";
 import * as Config from "effect/Config";
@@ -17,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as String from "effect/String";
 import * as esbuild from "esbuild";
@@ -31,12 +31,11 @@ export interface Bundled {
 }
 
 /**
- * `bundle-require` sets `absWorkingDir: cwd` on the underlying esbuild build,
- * so the metafile's input keys (and each input's `imports[].path`) are stored
- * relative to that cwd. Callers reach for the metafile with absolute paths
- * (e.g. {@link directlyImports}), so we normalize every key/import path to
- * absolute up front. That way the lookup logic stays oblivious to whatever cwd
- * was used during bundling.
+ * Esbuild stores the metafile's input keys (and each input's `imports[].path`)
+ * relative to the build's `absWorkingDir`. Callers reach for the metafile with
+ * absolute paths (e.g. {@link directlyImports}), so we normalize every
+ * key/import path to absolute up front. That way the lookup logic stays
+ * oblivious to whatever cwd was used during bundling.
  *
  * `original` (the specifier as written, before resolution) is filled in from
  * `path` when esbuild omits it—esbuild only sets it when it differs from the
@@ -128,25 +127,21 @@ export const resolveModule = (
   );
 
 /**
- * Bundles first-party workspace dependencies that `bundle-require` would
- * otherwise externalize and hand to Node's native ESM resolver. Resolves each
- * bare specifier and, following symlinks, bundles it when its real path lives
- * outside `node_modules`—mirroring Vite's "linked dependencies are not
- * externalized" heuristic. Registered ahead of `externalPlugin`, so deferring
- * (returning `undefined`) leaves third-party externalization untouched.
- * `skipPatterns` leave tsconfig `paths` aliases and package self-references to
- * esbuild's native resolution.
+ * Resolves the watcher's bare specifiers: it bundles a dependency whose real
+ * path, following symlinks, lives outside `node_modules`—mirroring Vite's
+ * "linked dependencies are not externalized" heuristic—and leaves every other
+ * package external. `skipPatterns` leave tsconfig `paths` aliases and package
+ * self-references to esbuild's native resolution.
  *
  * @internal
  */
 export const bundleWorkspacePlugin = (
   path: Path.Path,
   fs: FileSystem.FileSystem,
-  skipPatterns: ReadonlyArray<string | RegExp>,
+  skipPatterns: ReadonlyArray<RegExp>,
 ): esbuild.Plugin => ({
   name: "confect:bundle-workspace",
   setup(build) {
-    const patterns = [...skipPatterns];
     build.onResolve({ filter: /^[^./]/ }, (args) => {
       if (args.namespace !== "file" && args.namespace !== "") {
         return undefined;
@@ -154,7 +149,7 @@ export const bundleWorkspacePlugin = (
       if (isBuiltin(args.path) || path.isAbsolute(args.path)) {
         return undefined;
       }
-      if (BundleRequire.match(args.path, patterns)) {
+      if (Array.some(skipPatterns, (pattern) => pattern.test(args.path))) {
         return undefined;
       }
 
@@ -176,7 +171,7 @@ export const bundleWorkspacePlugin = (
             fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved)),
           ).then((real) =>
             pipe(real, String.split(path.sep), Array.contains("node_modules"))
-              ? undefined
+              ? { path: args.path, external: true }
               : { path: real },
           ),
       });
@@ -184,32 +179,66 @@ export const bundleWorkspacePlugin = (
   },
 });
 
-interface CapturedBuildResult {
-  readonly metafile: esbuild.Metafile | undefined;
-  readonly warnings: ReadonlyArray<esbuild.Message>;
-}
+const FILE_SCOPE = {
+  __filename: "__confect_filename",
+  __dirname: "__confect_dirname",
+  "import.meta.url": "__confect_import_meta_url",
+} as const;
 
-const captureBuildResultPlugin = (
-  ref: Ref.Ref<CapturedBuildResult>,
+const USES_FILE_SCOPE = /__filename|__dirname|import\.meta\.url/;
+
+const FileScopeJson = Schema.fromJsonString(
+  Schema.Tuple([Schema.String, Schema.String, Schema.String]),
+);
+
+const filePrelude = (path: Path.Path, file: string) =>
+  Effect.map(
+    Schema.encodeEffect(FileScopeJson)([
+      file,
+      path.dirname(file),
+      pathToFileURL(file).href,
+    ]),
+    (values) =>
+      `const [${FILE_SCOPE.__filename}, ${FILE_SCOPE.__dirname}, ${FILE_SCOPE["import.meta.url"]}] = ${values};`,
+  );
+
+/**
+ * With the build's `define` of {@link FILE_SCOPE}, keeps `__filename`,
+ * `__dirname` and `import.meta.url` pointing at a module's source file rather
+ * than the temporary chunk it is bundled into, by prepending their values to
+ * line 1. Only modules that mention one of them get this prelude, so build
+ * errors in every other module keep their columns.
+ */
+const fileScopePlugin = (
+  path: Path.Path,
+  fs: FileSystem.FileSystem,
 ): esbuild.Plugin => ({
-  name: "confect:capture-build-result",
+  name: "confect:file-scope",
   setup(build) {
-    build.onEnd((result) => {
-      Effect.runSync(
-        Ref.set(ref, {
-          metafile: result.metafile,
-          warnings: result.warnings,
+    build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, (args) =>
+      Effect.runPromise(
+        Effect.gen(function* () {
+          const contents = yield* fs.readFileString(args.path);
+          const prelude = USES_FILE_SCOPE.test(contents)
+            ? yield* filePrelude(path, args.path)
+            : "";
+          return {
+            contents: `${prelude}${contents}`,
+            loader: "default" as const,
+          };
         }),
-      );
-    });
+      ),
+    );
   },
 });
 
+interface Artifact {
+  readonly source: string;
+  readonly output: string;
+}
+
 interface BatchCompilation {
-  readonly entries: HashMap.HashMap<
-    string,
-    { readonly source: string; readonly output: string }
-  >;
+  readonly entries: Array.NonEmptyReadonlyArray<readonly [string, Artifact]>;
   readonly metafile: esbuild.Metafile;
   readonly cwd: string;
 }
@@ -234,7 +263,7 @@ interface ExternalImport {
 const batchResolutionPlugin = (
   path: Path.Path,
   fs: FileSystem.FileSystem,
-  skipPatterns: ReadonlyArray<string | RegExp>,
+  skipPatterns: ReadonlyArray<RegExp>,
   conditions: Array<string>,
   externalImports: Ref.Ref<
     HashMap.HashMap<string, ReadonlyArray<ExternalImport>>
@@ -242,25 +271,23 @@ const batchResolutionPlugin = (
 ): esbuild.Plugin => {
   const external = (args: esbuild.OnResolveArgs, resolved: string) => {
     const importer = path.resolve(args.importer);
-    Effect.runSync(
+    externalImports.pipe(
       Ref.update(
-        externalImports,
         HashMap.modifyAt(importer, (imports) =>
-          Option.some(
-            Array.append(
-              Option.getOrElse(imports, () => []),
-              { path: resolved, original: args.path },
-            ),
+          imports.pipe(
+            Option.getOrElse(() => []),
+            Array.append({ path: resolved, original: args.path }),
+            Option.some,
           ),
         ),
       ),
+      Effect.runSync,
     );
     return { path: resolved, external: true };
   };
   return {
     name: "confect:batch-resolution",
     setup(build) {
-      const patterns = [...skipPatterns];
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === "entry-point") {
           return undefined;
@@ -268,7 +295,7 @@ const batchResolutionPlugin = (
         if (isBuiltin(args.path)) {
           return { path: args.path, external: true };
         }
-        if (BundleRequire.match(args.path, patterns)) {
+        if (Array.some(skipPatterns, (pattern) => pattern.test(args.path))) {
           return undefined;
         }
         if (/[\\/]node_modules[\\/]/.test(args.path)) {
@@ -332,7 +359,11 @@ const batchResolutionPlugin = (
 
 const configPath = (
   selected: Option.Option<TypeScriptConfig.TypeScriptConfig>,
-) => Option.getOrUndefined(Option.map(selected, (value) => value.path));
+) =>
+  selected.pipe(
+    Option.map((value) => value.path),
+    Option.getOrUndefined,
+  );
 
 interface NodeOptionsScan {
   readonly args: ReadonlyArray<string>;
@@ -428,6 +459,7 @@ export const runtimeConditions = Effect.fnUntraced(function* () {
 const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
   entries: Array.NonEmptyReadonlyArray<string>,
   config: Option.Option<TypeScriptConfig.TypeScriptConfig>,
+  plugins: ReadonlyArray<esbuild.Plugin>,
 ) {
   const path = yield* Path.Path;
   const fs = yield* FileSystem.FileSystem;
@@ -459,7 +491,10 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
     PackageSelfReference.discover,
     { concurrency: 1 },
   );
-  const selfReferences = Array.getSomes(discoveredSelfReferences);
+  const selfReferences = Array.map(
+    Array.getSomes(discoveredSelfReferences),
+    PackageSelfReference.pattern,
+  );
   const result = yield* Effect.tryPromise({
     try: () =>
       esbuild.build({
@@ -479,8 +514,10 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
         metafile: true,
         write: false,
         logLevel: "silent",
+        define: FILE_SCOPE,
         ...TypeScriptConfig.buildOptions(config),
         plugins: [
+          ...plugins,
           batchResolutionPlugin(
             path,
             fs,
@@ -488,7 +525,7 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
             conditions,
             externalImports,
           ),
-          BundleRequire.injectFileScopePlugin(),
+          fileScopePlugin(path, fs),
         ],
       }),
     catch: (cause) => BundlerError.make({ cause }),
@@ -508,9 +545,9 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
   );
   const inputs = Record.fromEntries(
     Array.map(Record.toEntries(result.metafile.inputs), ([input, metadata]) => {
-      const originals = Option.getOrElse(
-        HashMap.get(capturedExternalImports, path.resolve(cwd, input)),
-        () => [],
+      const originals = capturedExternalImports.pipe(
+        HashMap.get(path.resolve(cwd, input)),
+        Option.getOrElse(() => []),
       );
       return [
         input,
@@ -537,7 +574,7 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
     }),
   );
   return {
-    entries: HashMap.fromIterable(artifacts),
+    entries: artifacts,
     metafile: absolutizeMetafile(
       path,
       { ...result.metafile, inputs },
@@ -585,6 +622,7 @@ const compileBatches = Effect.fnUntraced(function* (
       compileBatch(
         Array.map(group, ([entry]) => entry),
         Array.headNonEmpty(group)[1],
+        [],
       ),
     { concurrency: 1 },
   );
@@ -706,23 +744,18 @@ const entryMetafile = (
 });
 
 /**
- * Bundle a TypeScript entry point with esbuild via
- * {@link BundleRequire.bundleRequire} and import the result. `bundle-require`
- * writes a temp `.mjs` next to the source, `import()`s it, and deletes it—so
- * third-party `node_modules` externals resolve through the user's normal
- * `node_modules` walk, while first-party workspace deps are bundled by
- * {@link bundleWorkspacePlugin} and tsconfig `paths` aliases stay inside the
- * bundle.
+ * Bundle a TypeScript entry point with esbuild and import the result. An entry
+ * of the enclosing {@link withBatch} reuses the batch's shared build; any other
+ * entry, or one given `options.plugins`, gets a build of its own. Either way
+ * third-party `node_modules` packages stay external, while first-party
+ * workspace deps and tsconfig `paths` aliases are bundled.
  *
  * The returned pair carries both the imported module and the esbuild metafile
- * so callers can inspect the import graph (see {@link directlyImports}); the
- * metafile is captured via a small `onEnd` plugin because `bundle-require`
- * itself only exposes a flat `dependencies: string[]`.
+ * so callers can inspect the import graph (see {@link directlyImports}).
  *
- * `options.plugins` are registered ahead of every other plugin—including
- * `bundle-require`'s own `externalPlugin`—so a caller-supplied plugin can claim
- * resolutions (e.g. `convex.config` imports) before the workspace and
- * externalization heuristics see them.
+ * `options.plugins` are registered ahead of every other plugin, so a
+ * caller-supplied plugin can claim resolutions (e.g. `convex.config` imports)
+ * before the workspace and externalization heuristics see them.
  */
 export const bundle = Effect.fn("Bundler.bundle")(
   (
@@ -754,99 +787,68 @@ const bundleWith = Effect.fnUntraced(function* (
     const compilations = yield* batch.value.compilation;
     const found = Array.findFirst(compilations, (compilation) =>
       Option.map(
-        HashMap.get(compilation.entries, path.resolve(entryPoint)),
-        (entry) => [compilation, entry] as const,
+        Array.findFirst(
+          compilation.entries,
+          ([entry]) => entry === path.resolve(entryPoint),
+        ),
+        ([, artifact]) => [compilation, artifact] as const,
       ),
     );
     if (Option.isSome(found)) {
-      const [compilation, entry] = found.value;
-      const metafile = entryMetafile(
-        path,
-        compilation,
-        entry.source,
-        entry.output,
-      );
-      const module: unknown =
-        mode === "check"
-          ? undefined
-          : yield* Effect.tryPromise({
-              try: () => import(pathToFileURL(entry.output).href),
-              catch: (cause) => BundlerError.make({ cause }),
-            });
-      return { module, metafile };
+      return yield* load(...found.value, mode);
     }
   }
 
   return yield* buildEntry(entryPoint, mode, options);
 });
 
-const buildEntry = Effect.fnUntraced(function* (
-  entryPoint: string,
+const buildEntry = Effect.fnUntraced(
+  function* (
+    entryPoint: string,
+    mode: "import" | "check",
+    options?: { readonly plugins?: ReadonlyArray<esbuild.Plugin> },
+  ) {
+    const path = yield* Path.Path;
+    const entry = path.resolve(entryPoint);
+    const config = yield* TypeScriptConfig.discover(path.dirname(entry));
+    const compilation = yield* compileBatch(
+      [entry],
+      config,
+      options?.plugins ?? [],
+    );
+    return yield* load(
+      compilation,
+      Array.headNonEmpty(compilation.entries)[1],
+      mode,
+    );
+  },
+  Effect.scoped,
+  Effect.mapError((error) =>
+    BundlerError.is(error) ? error : BundlerError.make({ cause: error }),
+  ),
+);
+
+const load = Effect.fnUntraced(function* (
+  compilation: BatchCompilation,
+  artifact: Artifact,
   mode: "import" | "check",
-  options?: { readonly plugins?: ReadonlyArray<esbuild.Plugin> },
-): Effect.fn.Return<Bundled, BundlerError, Path.Path | FileSystem.FileSystem> {
+) {
   const path = yield* Path.Path;
-  const fs = yield* FileSystem.FileSystem;
-  const buildResultRef = yield* Ref.make<CapturedBuildResult>({
-    metafile: undefined,
-    warnings: [],
-  });
-
-  const cwd = path.dirname(entryPoint);
-  const selfReference = yield* PackageSelfReference.discover(cwd);
-  const selfReferences = Option.toArray(selfReference);
-  const config = yield* TypeScriptConfig.discover(cwd);
-  const skipPatterns = [
-    ...TypeScriptConfig.aliasPatterns(config),
-    ...selfReferences,
-  ];
-  const result = yield* Effect.tryPromise({
-    try: () =>
-      BundleRequire.bundleRequire<unknown>({
-        filepath: entryPoint,
-        require:
-          mode === "check" ? constUndefined : BundleRequire.dynamicImport,
-        cwd,
-        format: "esm",
-        tsconfig: false,
-        notExternal: skipPatterns,
-        esbuildOptions: {
-          plugins: [
-            {
-              name: "confect:typescript-config",
-              setup(build) {
-                delete build.initialOptions.tsconfigRaw;
-                Object.assign(
-                  build.initialOptions,
-                  TypeScriptConfig.buildOptions(config),
-                );
-              },
-            },
-            ...(options?.plugins ?? []),
-            bundleWorkspacePlugin(path, fs, skipPatterns),
-            captureBuildResultPlugin(buildResultRef),
-          ],
-          logLevel: "silent",
-        },
-      }),
-    catch: (cause) => BundlerError.make({ cause }),
-  }).pipe(
-    Effect.ensuring(
-      Effect.andThen(Ref.get(buildResultRef), (captured) =>
-        logCoalescedBuildWarnings(captured.warnings),
-      ),
-    ),
-  );
-
-  const { metafile } = yield* Ref.get(buildResultRef);
-  if (metafile === undefined) {
-    return yield* Effect.die(new Error("esbuild metafile missing"));
-  }
-
-  const inputPaths = yield* canonicalInputPaths(path, fs, metafile, cwd);
+  const module: unknown =
+    mode === "check"
+      ? undefined
+      : yield* Effect.tryPromise({
+          try: () => import(pathToFileURL(artifact.output).href),
+          catch: (cause) => BundlerError.make({ cause }),
+        });
   return {
-    module: result.mod,
-    metafile: absolutizeMetafile(path, metafile, cwd, inputPaths),
+    module,
+    metafile: entryMetafile(
+      path,
+      compilation,
+      artifact.source,
+      artifact.output,
+    ),
   };
 });
 

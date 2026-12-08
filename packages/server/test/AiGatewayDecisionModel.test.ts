@@ -1,7 +1,8 @@
+import * as Number from "effect/Number";
 import * as Result from "effect/Result";
 import type * as ConvexServer from "convex/server";
 import { vi } from "vitest";
-import * as RecordEffect from "effect/Record";
+import * as Record from "effect/Record";
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
 import { AiGatewayDecisionModel } from "@confect/server";
@@ -272,13 +273,12 @@ describe("AiGatewayDecisionModel", () => {
           },
         ],
       ] as const) {
-        for (const [label, probability] of RecordEffect.toEntries<
-          string,
-          number
-        >(probabilities)) {
+        for (const [label, probability] of Record.toEntries<string, number>(
+          probabilities,
+        )) {
           const expectedProbability = Option.getOrUndefined(
             Array.findFirst(
-              RecordEffect.toEntries<string, number>(expected),
+              Record.toEntries<string, number>(expected),
               ([key]) => key === label,
             ),
           )?.[1];
@@ -287,11 +287,7 @@ describe("AiGatewayDecisionModel", () => {
         }
         assert(
           Math.abs(
-            Array.reduce(
-              RecordEffect.values<string, number>(probabilities),
-              0,
-              (total, value) => total + value,
-            ) - 1,
+            Number.sumAll(Record.values<string, number>(probabilities)) - 1,
           ) < 1e-10,
         );
       }

@@ -179,18 +179,15 @@ export const discover = Effect.fnUntraced(function* (directory: string) {
       }
       const lineage = HashSet.add(ancestors, source.value.path);
       const extension = property(source.value.tree, "extends");
-      const inherited = yield* Effect.forEach(
-        Array.getSomes(
-          Array.map(
-            Match.value(extension).pipe(
-              Match.when({ type: "array" }, (array) => array.children ?? []),
-              Match.orElse((node) => [node]),
-            ),
-            string,
-          ),
+      const inherited = yield* Match.value(extension).pipe(
+        Match.when({ type: "array" }, (array) => array.children ?? []),
+        Match.orElse((node) => [node]),
+        Array.map(string),
+        Array.getSomes,
+        Effect.forEach(
+          (value) => extend(path.dirname(source.value.path), value, lineage),
+          { concurrency: 1 },
         ),
-        (value) => extend(path.dirname(source.value.path), value, lineage),
-        { concurrency: 1 },
       );
       const paths = property(
         property(source.value.tree, "compilerOptions"),
@@ -211,9 +208,9 @@ export const discover = Effect.fnUntraced(function* (directory: string) {
             inherited,
             Option.none<ReadonlyArray<string>>(),
             (previous, base) =>
-              Option.orElse(
-                Option.flatMap(base, (config) => config.aliases),
-                () => previous,
+              base.pipe(
+                Option.flatMap((config) => config.aliases),
+                Option.orElse(() => previous),
               ),
           ),
         ),
@@ -335,10 +332,12 @@ export const buildOptions = (
 export const aliasPatterns = (
   self: Option.Option<TypeScriptConfig>,
 ): ReadonlyArray<globalThis.RegExp> =>
-  Array.map(
-    Option.match(self, { onNone: () => [], onSome: ({ aliases }) => aliases }),
-    (alias) =>
-      new globalThis.RegExp(
-        `^${Array.join(Array.map(String.split(alias, "*"), RegExp.escape), ".*")}$`,
-      ),
+  self.pipe(
+    Option.match({ onNone: () => [], onSome: ({ aliases }) => aliases }),
+    Array.map(
+      (alias) =>
+        new globalThis.RegExp(
+          `^${Array.join(Array.map(String.split(alias, "*"), RegExp.escape), ".*")}$`,
+        ),
+    ),
   );

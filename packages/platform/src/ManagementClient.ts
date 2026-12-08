@@ -1735,348 +1735,349 @@ export const make = (
   token: Redacted.Redacted<string>,
   options?: Options,
 ): Effect.Effect<Service, never, HttpClient.HttpClient> =>
-  Effect.map(Effect.service(HttpClient.HttpClient), (httpClient) => {
-    const request = Client.make(
-      options?.baseUrl === undefined
-        ? "https://api.convex.dev/v1"
-        : Client.normalizeBaseUrl(options.baseUrl),
-      (baseUrl) =>
-        Api.make(Client.authorize(httpClient, baseUrl, "Bearer", token)),
-      operationRetryPolicies,
-      clientCodes,
-      operationCodes,
-      options?.retry,
-    );
-
-    const listProjects: Service["listProjects"] = (teamId, query) =>
-      request("listProjects", (api) =>
-        api.listProjects(String(teamId), { params: query }),
+  HttpClient.HttpClient.pipe(
+    Effect.service,
+    Effect.map((httpClient) => {
+      const request = Client.make(
+        options?.baseUrl === undefined
+          ? "https://api.convex.dev/v1"
+          : Client.normalizeBaseUrl(options.baseUrl),
+        (baseUrl) =>
+          Api.make(Client.authorize(httpClient, baseUrl, "Bearer", token)),
+        operationRetryPolicies,
+        clientCodes,
+        operationCodes,
+        options?.retry,
       );
-
-    const listTeamDeployments: Service["listTeamDeployments"] = (
-      teamId,
-      query,
-    ) =>
-      request("listTeamDeployments", (api) =>
-        api.listDeploymentsForTeam(String(teamId), { params: query }),
-      );
-
-    const listPersonalAccessTokens: Service["listPersonalAccessTokens"] = (
-      query,
-    ) =>
-      request("listPersonalAccessTokens", (api) =>
-        api.listPersonalAccessTokens({ params: query }),
-      );
-
-    const listTeamAccessTokens: Service["listTeamAccessTokens"] = (
-      teamId,
-      query,
-    ) =>
-      request("listTeamAccessTokens", (api) =>
-        api.listTeamAccessTokens(String(teamId), { params: query }),
-      );
-
-    const listAuditLogEvents: Service["listAuditLogEvents"] = (teamId, query) =>
-      request("listAuditLogEvents", (api) =>
-        api.listAuditLogEvents(String(teamId), { params: query }),
-      );
-
-    const listProjectTags: Service["listProjectTags"] = (teamId, query) =>
-      request("listProjectTags", (api) =>
-        api.listProjectTags(String(teamId), { params: query }),
-      );
-
-    const listDeletedProjects: Service["listDeletedProjects"] = (
-      teamId,
-      query,
-    ) =>
-      request("listDeletedProjects", (api) =>
-        api.listDeletedProjects(String(teamId), { params: query }),
-      );
-
-    const listCustomRoles: Service["listCustomRoles"] = (teamId, query) =>
-      request("listCustomRoles", (api) =>
-        api.listCustomRoles(String(teamId), { params: query }),
-      );
-
-    return {
-      createProject: (teamId, body) =>
-        request("createProject", (api) =>
-          api.createProject(String(teamId), { payload: body }),
-        ),
-      getProject: (projectId) =>
-        request("getProject", (api) =>
-          api.getProjectById(String(projectId), undefined),
-        ),
-      updateProject: (projectId, body) =>
-        request("updateProject", (api) =>
-          api.updateProject(String(projectId), { payload: body }),
-        ),
-      listProjects,
-      streamProjects: (teamId, query = {}) =>
-        streamItems("listProjects", query, (next) =>
-          listProjects(teamId, next),
-        ),
-      listProjectTags,
-      streamProjectTags: (teamId, query = {}) =>
-        streamItems("listProjectTags", query, (next) =>
-          listProjectTags(teamId, next),
-        ),
-      listDeployments: (projectId, query) =>
-        request("listDeployments", (api) =>
-          api.listDeployments(String(projectId), { params: query }),
-        ),
-      getProjectDeployment: (projectId, query) =>
-        request("getProjectDeployment", (api) =>
-          api.getDeploymentInProjectByProjectId(String(projectId), {
-            params: query,
-          }),
-        ),
-      getProjectDeploymentBySlug: (teamIdOrSlug, projectSlug, query) =>
-        request("getProjectDeploymentBySlug", (api) =>
-          api.getDeploymentInProjectByProjectSlug(
-            String(teamIdOrSlug),
-            projectSlug,
-            { params: query },
+      const listProjects: Service["listProjects"] = (teamId, query) =>
+        request("listProjects", (api) =>
+          api.listProjects(teamId, { params: query }),
+        );
+      const listTeamDeployments: Service["listTeamDeployments"] = (
+        teamId,
+        query,
+      ) =>
+        request("listTeamDeployments", (api) =>
+          api.listDeploymentsForTeam(teamId, { params: query }),
+        );
+      const listPersonalAccessTokens: Service["listPersonalAccessTokens"] = (
+        query,
+      ) =>
+        request("listPersonalAccessTokens", (api) =>
+          api.listPersonalAccessTokens({ params: query }),
+        );
+      const listTeamAccessTokens: Service["listTeamAccessTokens"] = (
+        teamId,
+        query,
+      ) =>
+        request("listTeamAccessTokens", (api) =>
+          api.listTeamAccessTokens(teamId, { params: query }),
+        );
+      const listAuditLogEvents: Service["listAuditLogEvents"] = (
+        teamId,
+        query,
+      ) =>
+        request("listAuditLogEvents", (api) =>
+          api.listAuditLogEvents(teamId, { params: query }),
+        );
+      const listProjectTags: Service["listProjectTags"] = (teamId, query) =>
+        request("listProjectTags", (api) =>
+          api.listProjectTags(teamId, { params: query }),
+        );
+      const listDeletedProjects: Service["listDeletedProjects"] = (
+        teamId,
+        query,
+      ) =>
+        request("listDeletedProjects", (api) =>
+          api.listDeletedProjects(teamId, { params: query }),
+        );
+      const listCustomRoles: Service["listCustomRoles"] = (teamId, query) =>
+        request("listCustomRoles", (api) =>
+          api.listCustomRoles(teamId, { params: query }),
+        );
+      return {
+        createProject: (teamId, body) =>
+          request("createProject", (api) =>
+            api.createProject(teamId, { payload: body }),
           ),
-        ),
-      deleteProject: (projectId) =>
-        request("deleteProject", (api) =>
-          api.deleteProject(String(projectId), undefined),
-        ),
-      listDeletedProjects,
-      streamDeletedProjects: (teamId, query = {}) =>
-        streamItems("listDeletedProjects", query, (next) =>
-          listDeletedProjects(teamId, next),
-        ),
-      recoverProject: (teamId, projectId) =>
-        request("recoverProject", (api) =>
-          api.recoverProject(String(teamId), String(projectId), undefined),
-        ),
-      getProjectBySlug: (teamIdOrSlug, projectSlug) =>
-        request("getProjectBySlug", (api) =>
-          api.getProjectBySlug(String(teamIdOrSlug), projectSlug, undefined),
-        ),
-      createDeployment: (projectId, body) =>
-        request("createDeployment", (api) =>
-          api.createDeployment(String(projectId), { payload: body }),
-        ),
-      deleteDeployment: (name) =>
-        request("deleteDeployment", (api) =>
-          api.deleteDeployment(name, undefined),
-        ),
-      getDeployment: (name) =>
-        request("getDeployment", (api) =>
-          api.platformGetDeployment(name, undefined),
-        ),
-      updateDeployment: (name, body) =>
-        request("updateDeployment", (api) =>
-          api.updateDeployment(name, { payload: body }),
-        ),
-      transferDeployment: (name, body) =>
-        request("transferDeployment", (api) =>
-          api.transferDeployment(name, { payload: body }),
-        ),
-      listDeploymentClasses: (teamId) =>
-        request("listDeploymentClasses", (api) =>
-          api.listDeploymentClasses(String(teamId), undefined),
-        ),
-      listDeploymentRegions: (teamId) =>
-        request("listDeploymentRegions", (api) =>
-          api.listDeploymentRegions(String(teamId), undefined),
-        ),
-      listTeamDeployments,
-      streamTeamDeployments: (teamId, query = {}) =>
-        streamItems("listTeamDeployments", query, (next) =>
-          listTeamDeployments(teamId, next),
-        ),
-      listLocalTeamDeployments: (teamId) =>
-        request("listLocalTeamDeployments", (api) =>
-          api.listLocalDeploymentsForTeam(String(teamId), undefined),
-        ),
-      mintAiGatewayJwt: (name, body) =>
-        request("mintAiGatewayJwt", (api) =>
-          api.mintAiGatewayJwt(name, { payload: body }),
-        ).pipe(Effect.map(({ token: jwt }) => ({ token: Redacted.make(jwt) }))),
-      createDeployKey: (name, body) =>
-        request("createDeployKey", (api) =>
-          api.createDeployKey(name, { payload: body }),
-        ).pipe(
-          Effect.map(({ deployKey }) => ({
-            deployKey: Redacted.make(deployKey),
-          })),
-        ),
-      listDeployKeys: (name) =>
-        request("listDeployKeys", (api) => api.listDeployKeys(name, undefined)),
-      deleteDeployKey: (name, body) =>
-        request("deleteDeployKey", (api) =>
-          api.deleteDeployKey(name, { payload: { id: reveal(body.id) } }),
-        ),
-      createPreviewDeployKey: (projectId, body) =>
-        request("createPreviewDeployKey", (api) =>
-          api.createPreviewDeployKey(String(projectId), { payload: body }),
-        ).pipe(
-          Effect.map(({ previewDeployKey }) => ({
-            previewDeployKey: Redacted.make(previewDeployKey),
-          })),
-        ),
-      listPreviewDeployKeys: (projectId, query) =>
-        request("listPreviewDeployKeys", (api) =>
-          api.listPreviewDeployKeys(String(projectId), { params: query }),
-        ),
-      deletePreviewDeployKey: (projectId, body) =>
-        request("deletePreviewDeployKey", (api) =>
-          api.deletePreviewDeployKey(String(projectId), {
-            payload: { id: reveal(body.id) },
-          }),
-        ),
-      listPersonalAccessTokens,
-      streamPersonalAccessTokens: (query = {}) =>
-        streamItems(
-          "listPersonalAccessTokens",
-          query,
-          listPersonalAccessTokens,
-        ),
-      createPersonalAccessToken: (body) =>
-        request("createPersonalAccessToken", (api) =>
-          api.createPersonalAccessToken({ payload: body }),
-        ).pipe(
-          Effect.map(({ accessToken }) => ({
-            accessToken: Redacted.make(accessToken),
-          })),
-        ),
-      deletePersonalAccessToken: (body) =>
-        request("deletePersonalAccessToken", (api) =>
-          api.deletePersonalAccessToken({ payload: { id: reveal(body.id) } }),
-        ),
-      listTeamAccessTokens,
-      streamTeamAccessTokens: (teamId, query = {}) =>
-        streamItems("listTeamAccessTokens", query, (next) =>
-          listTeamAccessTokens(teamId, next),
-        ),
-      deleteTeamAccessToken: (teamId, body) =>
-        request("deleteTeamAccessToken", (api) =>
-          api.deleteTeamAccessToken(String(teamId), {
-            payload: { id: reveal(body.id) },
-          }),
-        ),
-      getTokenDetails: request("getTokenDetails", (api) =>
-        api.getTokenDetails(undefined),
-      ),
-      createCustomDomain: (name, body) =>
-        request("createCustomDomain", (api) =>
-          api.createCustomDomain(name, { payload: body }),
-        ),
-      deleteCustomDomain: (name, body) =>
-        request("deleteCustomDomain", (api) =>
-          api.deleteCustomDomain(name, { payload: body }),
-        ),
-      listCustomDomains: (name) =>
-        request("listCustomDomains", (api) =>
-          api.listCustomDomains(name, undefined),
-        ),
-      listTeamMembers: (teamId) =>
-        request("listTeamMembers", (api) =>
-          api.listTeamMembers(String(teamId), undefined),
-        ),
-      createTeam: (body) =>
-        request("createTeam", (api) => api.createTeam({ payload: body })).pipe(
-          Effect.mapError(nameCreateTeamRefusal),
-        ),
-      createTeamAccessToken: (teamId, body) =>
-        request("createTeamAccessToken", (api) =>
-          api.createTeamAccessToken(String(teamId), { payload: body ?? {} }),
-        ).pipe(
-          Effect.mapBoth({
-            onFailure: nameCreateTeamAccessTokenRefusal,
-            onSuccess: ({ accessToken, tokenType }) => ({
-              accessToken: Redacted.make(accessToken),
-              tokenType,
+        getProject: (projectId) =>
+          request("getProject", (api) =>
+            api.getProjectById(projectId, undefined),
+          ),
+        updateProject: (projectId, body) =>
+          request("updateProject", (api) =>
+            api.updateProject(projectId, { payload: body }),
+          ),
+        listProjects,
+        streamProjects: (teamId, query = {}) =>
+          streamItems("listProjects", query, (next) =>
+            listProjects(teamId, next),
+          ),
+        listProjectTags,
+        streamProjectTags: (teamId, query = {}) =>
+          streamItems("listProjectTags", query, (next) =>
+            listProjectTags(teamId, next),
+          ),
+        listDeployments: (projectId, query) =>
+          request("listDeployments", (api) =>
+            api.listDeployments(projectId, { params: query }),
+          ),
+        getProjectDeployment: (projectId, query) =>
+          request("getProjectDeployment", (api) =>
+            api.getDeploymentInProjectByProjectId(projectId, {
+              params: query,
             }),
-          }),
-        ),
-      listAuditLogEvents,
-      streamAuditLogEvents: (teamId, query) =>
-        streamItems("listAuditLogEvents", query, (next) =>
-          listAuditLogEvents(teamId, next),
-        ),
-      inviteTeamMember: (teamId, body) =>
-        request("inviteTeamMember", (api) =>
-          api.inviteTeamMember(String(teamId), { payload: body }),
-        ),
-      listPendingTeamInvites: (teamId) =>
-        request("listPendingTeamInvites", (api) =>
-          api.listPendingTeamInvites(String(teamId), undefined),
-        ),
-      cancelTeamMemberInvite: (teamId, body) =>
-        request("cancelTeamMemberInvite", (api) =>
-          api.cancelTeamMemberInvite(String(teamId), { payload: body }),
-        ),
-      listDefaultEnvironmentVariables: (projectId, query) =>
-        request("listDefaultEnvironmentVariables", (api) =>
-          api.listDefaultEnvironmentVariables(String(projectId), {
-            params: query,
-          }),
-        ).pipe(
-          Effect.map(({ items, pagination }) => ({
-            items: Array.map(items, ({ name, value, deploymentTypes }) => ({
-              name,
-              value: Redacted.make(value),
-              deploymentTypes,
+          ),
+        getProjectDeploymentBySlug: (teamIdOrSlug, projectSlug, query) =>
+          request("getProjectDeploymentBySlug", (api) =>
+            api.getDeploymentInProjectByProjectSlug(
+              String(teamIdOrSlug),
+              projectSlug,
+              { params: query },
+            ),
+          ),
+        deleteProject: (projectId) =>
+          request("deleteProject", (api) =>
+            api.deleteProject(projectId, undefined),
+          ),
+        listDeletedProjects,
+        streamDeletedProjects: (teamId, query = {}) =>
+          streamItems("listDeletedProjects", query, (next) =>
+            listDeletedProjects(teamId, next),
+          ),
+        recoverProject: (teamId, projectId) =>
+          request("recoverProject", (api) =>
+            api.recoverProject(teamId, projectId, undefined),
+          ),
+        getProjectBySlug: (teamIdOrSlug, projectSlug) =>
+          request("getProjectBySlug", (api) =>
+            api.getProjectBySlug(String(teamIdOrSlug), projectSlug, undefined),
+          ),
+        createDeployment: (projectId, body) =>
+          request("createDeployment", (api) =>
+            api.createDeployment(projectId, { payload: body }),
+          ),
+        deleteDeployment: (name) =>
+          request("deleteDeployment", (api) =>
+            api.deleteDeployment(name, undefined),
+          ),
+        getDeployment: (name) =>
+          request("getDeployment", (api) =>
+            api.platformGetDeployment(name, undefined),
+          ),
+        updateDeployment: (name, body) =>
+          request("updateDeployment", (api) =>
+            api.updateDeployment(name, { payload: body }),
+          ),
+        transferDeployment: (name, body) =>
+          request("transferDeployment", (api) =>
+            api.transferDeployment(name, { payload: body }),
+          ),
+        listDeploymentClasses: (teamId) =>
+          request("listDeploymentClasses", (api) =>
+            api.listDeploymentClasses(String(teamId), undefined),
+          ),
+        listDeploymentRegions: (teamId) =>
+          request("listDeploymentRegions", (api) =>
+            api.listDeploymentRegions(String(teamId), undefined),
+          ),
+        listTeamDeployments,
+        streamTeamDeployments: (teamId, query = {}) =>
+          streamItems("listTeamDeployments", query, (next) =>
+            listTeamDeployments(teamId, next),
+          ),
+        listLocalTeamDeployments: (teamId) =>
+          request("listLocalTeamDeployments", (api) =>
+            api.listLocalDeploymentsForTeam(teamId, undefined),
+          ),
+        mintAiGatewayJwt: (name, body) =>
+          request("mintAiGatewayJwt", (api) =>
+            api.mintAiGatewayJwt(name, { payload: body }),
+          ).pipe(
+            Effect.map(({ token: jwt }) => ({ token: Redacted.make(jwt) })),
+          ),
+        createDeployKey: (name, body) =>
+          request("createDeployKey", (api) =>
+            api.createDeployKey(name, { payload: body }),
+          ).pipe(
+            Effect.map(({ deployKey }) => ({
+              deployKey: Redacted.make(deployKey),
             })),
-            pagination,
-          })),
+          ),
+        listDeployKeys: (name) =>
+          request("listDeployKeys", (api) =>
+            api.listDeployKeys(name, undefined),
+          ),
+        deleteDeployKey: (name, body) =>
+          request("deleteDeployKey", (api) =>
+            api.deleteDeployKey(name, { payload: { id: reveal(body.id) } }),
+          ),
+        createPreviewDeployKey: (projectId, body) =>
+          request("createPreviewDeployKey", (api) =>
+            api.createPreviewDeployKey(projectId, { payload: body }),
+          ).pipe(
+            Effect.map(({ previewDeployKey }) => ({
+              previewDeployKey: Redacted.make(previewDeployKey),
+            })),
+          ),
+        listPreviewDeployKeys: (projectId, query) =>
+          request("listPreviewDeployKeys", (api) =>
+            api.listPreviewDeployKeys(projectId, { params: query }),
+          ),
+        deletePreviewDeployKey: (projectId, body) =>
+          request("deletePreviewDeployKey", (api) =>
+            api.deletePreviewDeployKey(projectId, {
+              payload: { id: reveal(body.id) },
+            }),
+          ),
+        listPersonalAccessTokens,
+        streamPersonalAccessTokens: (query = {}) =>
+          streamItems(
+            "listPersonalAccessTokens",
+            query,
+            listPersonalAccessTokens,
+          ),
+        createPersonalAccessToken: (body) =>
+          request("createPersonalAccessToken", (api) =>
+            api.createPersonalAccessToken({ payload: body }),
+          ).pipe(
+            Effect.map(({ accessToken }) => ({
+              accessToken: Redacted.make(accessToken),
+            })),
+          ),
+        deletePersonalAccessToken: (body) =>
+          request("deletePersonalAccessToken", (api) =>
+            api.deletePersonalAccessToken({ payload: { id: reveal(body.id) } }),
+          ),
+        listTeamAccessTokens,
+        streamTeamAccessTokens: (teamId, query = {}) =>
+          streamItems("listTeamAccessTokens", query, (next) =>
+            listTeamAccessTokens(teamId, next),
+          ),
+        deleteTeamAccessToken: (teamId, body) =>
+          request("deleteTeamAccessToken", (api) =>
+            api.deleteTeamAccessToken(teamId, {
+              payload: { id: reveal(body.id) },
+            }),
+          ),
+        getTokenDetails: request("getTokenDetails", (api) =>
+          api.getTokenDetails(undefined),
         ),
-      updateDefaultEnvironmentVariables: (projectId, changes, settings) =>
-        request("updateDefaultEnvironmentVariables", (api) =>
-          api.updateDefaultEnvironmentVariables(String(projectId), {
-            payload: {
-              changes: Array.flatMap(
-                Record.toEntries(changes),
-                ([name, values]) =>
-                  Array.flatMap(
-                    Api.DeploymentType.literals,
-                    (deploymentType) => {
-                      const value = values[deploymentType];
-                      return value === undefined
-                        ? []
-                        : [
-                            {
-                              ...settings,
-                              name,
-                              deploymentType,
-                              value: value === null ? null : reveal(value),
-                            },
-                          ];
-                    },
-                  ),
-              ),
-            },
-          }),
-        ),
-      createCustomRole: (teamId, body) =>
-        request("createCustomRole", (api) =>
-          api.createCustomRole(String(teamId), { payload: body }),
-        ),
-      listCustomRoles,
-      streamCustomRoles: (teamId, query = {}) =>
-        streamItems("listCustomRoles", query, (next) =>
-          listCustomRoles(teamId, next),
-        ),
-      updateCustomRole: (teamId, body) =>
-        request("updateCustomRole", (api) =>
-          api.updateCustomRole(String(teamId), { payload: body }),
-        ),
-      deleteCustomRole: (teamId, body) =>
-        request("deleteCustomRole", (api) =>
-          api.deleteCustomRole(String(teamId), { payload: body }),
-        ),
-      updateTeamMemberRole: (teamId, body) =>
-        request("updateTeamMemberRole", (api) =>
-          api.updateTeamMemberRole(String(teamId), { payload: body }),
-        ),
-    };
-  });
+        createCustomDomain: (name, body) =>
+          request("createCustomDomain", (api) =>
+            api.createCustomDomain(name, { payload: body }),
+          ),
+        deleteCustomDomain: (name, body) =>
+          request("deleteCustomDomain", (api) =>
+            api.deleteCustomDomain(name, { payload: body }),
+          ),
+        listCustomDomains: (name) =>
+          request("listCustomDomains", (api) =>
+            api.listCustomDomains(name, undefined),
+          ),
+        listTeamMembers: (teamId) =>
+          request("listTeamMembers", (api) =>
+            api.listTeamMembers(String(teamId), undefined),
+          ),
+        createTeam: (body) =>
+          request("createTeam", (api) =>
+            api.createTeam({ payload: body }),
+          ).pipe(Effect.mapError(nameCreateTeamRefusal)),
+        createTeamAccessToken: (teamId, body) =>
+          request("createTeamAccessToken", (api) =>
+            api.createTeamAccessToken(teamId, { payload: body ?? {} }),
+          ).pipe(
+            Effect.mapBoth({
+              onFailure: nameCreateTeamAccessTokenRefusal,
+              onSuccess: ({ accessToken, tokenType }) => ({
+                accessToken: Redacted.make(accessToken),
+                tokenType,
+              }),
+            }),
+          ),
+        listAuditLogEvents,
+        streamAuditLogEvents: (teamId, query) =>
+          streamItems("listAuditLogEvents", query, (next) =>
+            listAuditLogEvents(teamId, next),
+          ),
+        inviteTeamMember: (teamId, body) =>
+          request("inviteTeamMember", (api) =>
+            api.inviteTeamMember(String(teamId), { payload: body }),
+          ),
+        listPendingTeamInvites: (teamId) =>
+          request("listPendingTeamInvites", (api) =>
+            api.listPendingTeamInvites(String(teamId), undefined),
+          ),
+        cancelTeamMemberInvite: (teamId, body) =>
+          request("cancelTeamMemberInvite", (api) =>
+            api.cancelTeamMemberInvite(String(teamId), { payload: body }),
+          ),
+        listDefaultEnvironmentVariables: (projectId, query) =>
+          request("listDefaultEnvironmentVariables", (api) =>
+            api.listDefaultEnvironmentVariables(projectId, {
+              params: query,
+            }),
+          ).pipe(
+            Effect.map(({ items, pagination }) => ({
+              items: Array.map(items, ({ name, value, deploymentTypes }) => ({
+                name,
+                value: Redacted.make(value),
+                deploymentTypes,
+              })),
+              pagination,
+            })),
+          ),
+        updateDefaultEnvironmentVariables: (projectId, changes, settings) =>
+          request("updateDefaultEnvironmentVariables", (api) =>
+            api.updateDefaultEnvironmentVariables(projectId, {
+              payload: {
+                changes: Array.flatMap(
+                  Record.toEntries(changes),
+                  ([name, values]) =>
+                    Array.flatMap(
+                      Api.DeploymentType.literals,
+                      (deploymentType) => {
+                        const value = values[deploymentType];
+                        return value === undefined
+                          ? []
+                          : [
+                              {
+                                ...settings,
+                                name,
+                                deploymentType,
+                                value: value === null ? null : reveal(value),
+                              },
+                            ];
+                      },
+                    ),
+                ),
+              },
+            }),
+          ),
+        createCustomRole: (teamId, body) =>
+          request("createCustomRole", (api) =>
+            api.createCustomRole(teamId, { payload: body }),
+          ),
+        listCustomRoles,
+        streamCustomRoles: (teamId, query = {}) =>
+          streamItems("listCustomRoles", query, (next) =>
+            listCustomRoles(teamId, next),
+          ),
+        updateCustomRole: (teamId, body) =>
+          request("updateCustomRole", (api) =>
+            api.updateCustomRole(teamId, { payload: body }),
+          ),
+        deleteCustomRole: (teamId, body) =>
+          request("deleteCustomRole", (api) =>
+            api.deleteCustomRole(teamId, { payload: body }),
+          ),
+        updateTeamMemberRole: (teamId, body) =>
+          request("updateTeamMemberRole", (api) =>
+            api.updateTeamMemberRole(teamId, { payload: body }),
+          ),
+      };
+    }),
+  );
 
 /**
  * Service tag for the management API client. Yield it to use the operations in

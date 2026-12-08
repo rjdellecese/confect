@@ -285,11 +285,9 @@ describe("QueryStreamCursor serialization", () => {
     expect(
       QueryStreamKey.values(
         Schema.decodeResult(
-          QueryStreamCursor.fromKeyLayout(
-            Result.getOrThrowWith(
-              QueryStreamKeyLayout.fromIndex(["_id"], 1),
-              identity,
-            ),
+          QueryStreamKeyLayout.fromIndex(["_id"], 1).pipe(
+            Result.getOrThrowWith(identity),
+            QueryStreamCursor.fromKeyLayout,
           ),
         )(cursor).pipe(Result.getOrThrow),
       ),

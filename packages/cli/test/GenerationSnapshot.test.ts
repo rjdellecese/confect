@@ -1,6 +1,6 @@
 import { pipe } from "effect/Function";
-import * as Str from "effect/String";
-import * as Rec from "effect/Record";
+import * as String from "effect/String";
+import * as Record from "effect/Record";
 import * as Array from "effect/Array";
 import { FunctionSpec, GroupSpec, Table } from "@confect/core";
 import * as Bundler from "@confect/cli/Bundler";
@@ -65,11 +65,9 @@ const getLeaf = (
   snapshot: GenerationSnapshot.GenerationSnapshot,
   path: string,
 ) =>
-  Option.getOrThrow(
-    HashMap.get(
-      snapshot.leaves,
-      SpecModulePath.make(pipe(path, Str.replaceAll("\\", "/"))),
-    ),
+  snapshot.leaves.pipe(
+    HashMap.get(SpecModulePath.make(pipe(path, String.replaceAll("\\", "/")))),
+    Option.getOrThrow,
   );
 
 const fromLoadedLeaves = (leaves: ReadonlyArray<LeafModule.LoadedLeafModule>) =>
@@ -231,7 +229,7 @@ describe("GenerationSnapshot parsing", () => {
         "notes//child.spec.ts",
         "notes/./child.spec.ts",
         "notes/../child.spec.ts",
-        String.raw`notes\child.spec.ts`,
+        globalThis.String.raw`notes\child.spec.ts`,
         "C:notes.spec.ts",
         "C:/notes.spec.ts",
         "notes\0.spec.ts",
@@ -319,7 +317,7 @@ describe("GenerationSnapshot parsing", () => {
         (left: (typeof groups)[number], right: (typeof groups)[number]) => {
           const compared = pipe(
             Array.join(left.path, "/"),
-            Str.localeCompare(Array.join(right.path, "/")),
+            String.localeCompare(Array.join(right.path, "/")),
           );
           return compared < 0 ? -1 : compared > 0 ? 1 : 0;
         },
@@ -330,7 +328,7 @@ describe("GenerationSnapshot parsing", () => {
       { path: ["nested", "notes", "zebra"], names: ["a", "z"] },
     ]);
     expect(tree.functionNames).toEqual(["zebra", "alpha"]);
-    expect(Rec.keys(tree.groups)).toEqual(["zebra", "alpha"]);
+    expect(Record.keys(tree.groups)).toEqual(["zebra", "alpha"]);
     expect(GenerationSnapshot.diff(snapshot, roundtrip(snapshot))).toEqual({
       removed: [],
       changed: [],
@@ -351,7 +349,7 @@ describe("GenerationSnapshot parsing", () => {
           FunctionPath.toString,
         ),
       ).toEqual([`${name}.${name}.run`]);
-      expect(Rec.keys(getLeaf(decoded, `${name}.spec.ts`).groups)).toEqual([
+      expect(Record.keys(getLeaf(decoded, `${name}.spec.ts`).groups)).toEqual([
         name,
       ]);
       expect(Object.getPrototypeOf(tree.groups)).toBe(Object.prototype);
@@ -533,7 +531,7 @@ layer(Layer.merge(baseLayer, NodePath.layerPosix))(
           expect(leaves).toEqual([leaf]);
           expect(leaf.spec).toBe(spec);
           expect(spec.functions).toBe(functions);
-          expect(Rec.keys(functions)).toEqual(["zebra", "alpha"]);
+          expect(Record.keys(functions)).toEqual(["zebra", "alpha"]);
           expect(spec.groups).toBe(authoredGroups);
           expect(spec.name).toBe("notTheFilesystemName");
           expect(empty.name).toBe("originalEmpty");
