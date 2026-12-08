@@ -11,6 +11,7 @@ import { initialCwd } from "alchemy/Util/Node";
 import { sha256 } from "alchemy/Util/sha256";
 import { execPath, env as processEnv } from "node:process";
 import * as Array from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -239,12 +240,15 @@ export type CodeProps = (
    * The push writes every value in one request after the type check passes and
    * before `convex deploy` runs, without reading the deployment's variables.
    * After the push succeeds, it unsets the names that the last successful push
-   * set and this one no longer lists. Removing the resource unsets them all,
-   * unless it is retained. Changing `deployment` to another deployment, or
-   * switching between a cloud deployment and a self-hosted backend, replaces
-   * the resource: the names are unset on the previous target and none is unset
-   * on the new one. The deploy key needs the `deployment:env:write` action as
-   * well as `deployment:deploy`.
+   * set and this one no longer lists. When `convex deploy` fails, times out, or
+   * is interrupted, the push puts back the values that the last successful push
+   * set and unsets the names it did not set, then fails with the original
+   * error, or with `EnvironmentRestoreFailure` when that request fails too.
+   * Removing the resource unsets every name, unless it is retained. Changing
+   * `deployment` to another deployment, or switching between a cloud deployment
+   * and a self-hosted backend, replaces the resource: the names are unset on
+   * the previous target and none is unset on the new one. The deploy key needs
+   * the `deployment:env:write` action as well as `deployment:deploy`.
    *
    * @category Models
    */
@@ -401,8 +405,13 @@ export type Code = Resource<
  *   `Convex.EnvironmentVariable` is written, pass that resource's `url` as
  *   `deployment.url` or `selfHostedUrl`. The push's own `env` needs no such
  *   wiring.
- * - A push that fails after it set the `env` variables leaves the new values on
- *   the deployment, where the functions deployed before read them.
+ * - The previous values that a failed push puts back are the ones the stack last
+ *   pushed, kept in its state. A value that was changed outside the stack, or
+ *   that a name held before the stack first set it, is not restored.
+ * - A deploy whose process is killed between setting the variables and the end of
+ *   the push restores nothing. The next deploy sets every `env` value again,
+ *   but a name that only the killed deploy introduced stays set if it has since
+ *   left `env`.
  *
  * **Example** (Skipping a push whose inputs are unchanged)
  *
@@ -581,6 +590,71 @@ export class CommandTimeout extends Schema.TaggedError<CommandTimeout>()(
       `The ${this.phase} command did not finish within ${this.timeout}, so its processes were stopped.`,
       this.output,
     );
+  }
+}
+
+const EnvironmentRestoreFailureTypeId =
+  "~@confect/alchemy/Code/EnvironmentRestoreFailure";
+
+/**
+ * A `Convex.Code` push failed after it set its `env` variables, and the request
+ * that puts their previous values back failed too.
+ *
+ * **Details**
+ *
+ * The deployment still holds the values of the failed push under
+ * `variableNames`, where the functions deployed before read them. The next
+ * successful deploy sets them again. To put the previous values back sooner,
+ * deploy the stack as it was last deployed.
+ *
+ * @category Errors
+ */
+export class EnvironmentRestoreFailure extends Schema.TaggedError<EnvironmentRestoreFailure>()(
+  "EnvironmentRestoreFailure",
+  {
+    /**
+     * The names that still hold the values of the failed push.
+     *
+     * @category Errors
+     */
+    variableNames: Schema.Array(Schema.String),
+    /**
+     * Why the push failed, with the deploy key or admin key redacted.
+     *
+     * @category Errors
+     */
+    pushFailure: Schema.String,
+    /**
+     * Why the previous values could not be put back.
+     *
+     * @category Errors
+     */
+    restoreFailure: Schema.String,
+  },
+) {
+  /**
+   * Marks this value as an `EnvironmentRestoreFailure` for runtime guards.
+   *
+   * @category Type IDs
+   */
+  readonly [EnvironmentRestoreFailureTypeId] = EnvironmentRestoreFailureTypeId;
+
+  /**
+   * Returns `true` when the value is an `EnvironmentRestoreFailure`.
+   *
+   * **When to use**
+   *
+   * Use when the error may come from another copy of `@confect/alchemy` or
+   * another realm, where `instanceof` does not recognize it.
+   *
+   * @category Guards
+   */
+  static is(value: unknown): value is EnvironmentRestoreFailure {
+    return Predicate.hasProperty(value, EnvironmentRestoreFailureTypeId);
+  }
+
+  override get message(): string {
+    return `The push failed, and the environment variables it had set could not be put back, so ${Array.join(this.variableNames, ", ")} still hold the values of the failed push. The push failed with:\n${this.pushFailure}\nPutting the previous values back failed with:\n${this.restoreFailure}`;
   }
 }
 
@@ -1374,24 +1448,58 @@ const provider = Effect.gen(function* () {
               ),
             );
       const declaredEnv = newCodeProps.env ?? {};
-      if (!Record.isEmptyRecord(declaredEnv)) {
-        yield* deploymentClient.updateEnvironmentVariables(declaredEnv);
-      }
-      yield* runCommand(
+      // A deployment name that was not known when the deploy was planned can
+      // turn out to be another deployment's. The saved values were set on the
+      // previous one, so none is put back or unset here.
+      const previousEnv =
+        oldCodeProps === undefined ||
+        pushesToAnotherDeployment(newCodeProps, oldCodeProps)
+          ? {}
+          : (oldCodeProps.env ?? {});
+      const runDeploy = runCommand(
         "deploy",
         workingDirectory,
         { command: "convex", args: deploy.args },
         { ...isolatedEnv, ...deploy.env },
         commandReporting,
       );
-      // A deployment name that was not known when the deploy was planned can
-      // turn out to be another deployment's. The saved names were set on the
-      // previous one, so none is unset here.
-      const previousEnv =
-        oldCodeProps === undefined ||
-        pushesToAnotherDeployment(newCodeProps, oldCodeProps)
-          ? {}
-          : (oldCodeProps.env ?? {});
+      if (Record.isEmptyRecord(declaredEnv)) {
+        yield* runDeploy;
+      } else {
+        yield* deploymentClient.updateEnvironmentVariables(declaredEnv);
+        const restoreEnv = deploymentClient.updateEnvironmentVariables(
+          Record.map(
+            declaredEnv,
+            (_, variableName) => previousEnv[variableName] ?? null,
+          ),
+        );
+        yield* Effect.uninterruptibleMask((restoreInterruptibility) =>
+          restoreInterruptibility(runDeploy).pipe(
+            Effect.catchCause((pushCause) =>
+              session
+                .note(
+                  "The push failed, so the environment variables it set are put back.",
+                )
+                .pipe(
+                  Effect.andThen(restoreEnv),
+                  Effect.matchCauseEffect({
+                    onFailure: (restoreCause) =>
+                      Effect.fail(
+                        EnvironmentRestoreFailure.make({
+                          variableNames: Record.keys(declaredEnv),
+                          pushFailure: commandReporting.redactor.redact(
+                            Cause.pretty(pushCause),
+                          ),
+                          restoreFailure: Cause.pretty(restoreCause),
+                        }),
+                      ),
+                    onSuccess: () => Effect.failCause(pushCause),
+                  }),
+                ),
+            ),
+          ),
+        );
+      }
       const removedEnv = Record.map(
         Record.filter(
           previousEnv,

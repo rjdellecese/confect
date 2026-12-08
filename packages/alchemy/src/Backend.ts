@@ -248,8 +248,10 @@ const environmentEntriesFromEnv = (
  *   unsets the `env` variables unless the backend has `RemovalPolicy.retain()`.
  *   Removing a name from `env` unsets that variable after the next successful
  *   push.
- * - The variable write and the push are separate operations. A push that fails
- *   after the write leaves the new values on the deployment.
+ * - When `convex deploy` fails after the variables were set, the push puts back
+ *   the values that the last successful push set, and fails with
+ *   `Convex.EnvironmentRestoreFailure` when it cannot. See `Convex.Code`'s
+ *   `env`.
  * - An `env` name that contains `__` or `/` is a mistake in the declaration, so
  *   declaring the backend dies with `ReservedEnvironmentVariableName` as a
  *   defect, which `Effect.catchTag` does not catch. Declare a

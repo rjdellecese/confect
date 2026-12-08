@@ -25,7 +25,7 @@ See the [deployment guide](https://confect.dev/guides/alchemy) for complete exam
 
 Management resources resolve a Convex access token through the `Convex` auth provider: from `CONVEX_ACCESS_TOKEN`, or from an Alchemy profile set up with `alchemy profile edit --add Convex`. A `Convex.Project` without `teamId` uses the token's team.
 
-Use `Confect.Backend`'s `env` option to set environment variables before the push, or declare a `Convex.EnvironmentVariable` for a single name. The backend type-checks the functions first, then writes every `env` value without reading the previous one, then pushes; a `Convex.EnvironmentVariable` writes when its value differs from the value the stack last wrote. Removing either unsets the variable. Pass `convexCloudUrl` from `Convex.Code` or `Confect.Backend` to a frontend as its Convex URL, and `convexSiteUrl` for HTTP actions; both follow a custom domain.
+Use `Confect.Backend`'s `env` option to set environment variables before the push, or declare a `Convex.EnvironmentVariable` for a single name. The backend type-checks the functions first, then writes every `env` value without reading the previous one, then pushes, and puts the previous values back if the push fails; a `Convex.EnvironmentVariable` writes when its value differs from the value the stack last wrote. Removing either unsets the variable. Pass `convexCloudUrl` from `Convex.Code` or `Confect.Backend` to a frontend as its Convex URL, and `convexSiteUrl` for HTTP actions; both follow a custom domain.
 
 Alchemy state can contain deploy keys and environment values. Keep local `.alchemy/` state out of Git. For shared deployments, use an access-controlled, encrypted [state backend](https://alchemy.run/state-store/) and protect its backups.
 
