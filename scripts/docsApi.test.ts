@@ -558,6 +558,11 @@ export const make = (name: string): Widget => ({ name });
  * @category Routing
  */
 export const route = (value: Widget): string => value.name;
+/** Pair two values.
+ * @category Constructors
+ * @typeParam Key - The key type.
+ */
+export const pair = <const Key extends string, Value = never>(key: Key, value: Value): [Key, Value] => [key, value];
 /** The protocol name.
  * @category HTTP
  */
@@ -657,6 +662,10 @@ export const hidden = 1;
         expect(page).toContain(
           '### make()\n\n<Badge color="gray" size="sm">function</Badge>',
         );
+        expect(page).toContain(
+          "```ts\n<\n  const Key extends string,\n  Value = never,\n>\n```\n\n- `Key`: The key type.",
+        );
+        expect(page).not.toContain("| Type Parameter");
         expect(page).toContain("## HTTP");
         expect(page).not.toContain("## Http");
         expect(

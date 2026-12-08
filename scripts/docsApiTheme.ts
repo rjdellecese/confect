@@ -391,6 +391,43 @@ export class MintlifyTheme extends MarkdownTheme {
         ? `${title} (${declarationKind(model)})`
         : title;
     };
+    context.partials.typeParametersTable = (typeParameters) => {
+      const declarations = Array.map(
+        typeParameters,
+        (typeParameter) =>
+          `  ${Array.join(
+            Array.filter(
+              [
+                typeParameter.flags.isConst ? "const" : "",
+                typeParameter.varianceModifier ?? "",
+                typeParameter.name,
+                typeParameter.type === undefined
+                  ? ""
+                  : `extends ${typeParameter.type.toString()}`,
+                typeParameter.default === undefined
+                  ? ""
+                  : `= ${typeParameter.default.toString()}`,
+              ],
+              String.isNonEmpty,
+            ),
+            " ",
+          )},`,
+      );
+      const descriptions = Array.flatMap(typeParameters, (typeParameter) =>
+        typeParameter.comment === undefined
+          ? []
+          : [
+              `- \`${typeParameter.name}\`: ${String.trim(context.partials.comment(typeParameter.comment, { isTableColumn: true }))}`,
+            ],
+      );
+      return Array.join(
+        [
+          `\`\`\`ts\n<\n${Array.join(declarations, "\n")}\n>\n\`\`\``,
+          ...(descriptions.length > 0 ? [Array.join(descriptions, "\n")] : []),
+        ],
+        "\n\n",
+      );
+    };
     const commentParts = context.helpers.getCommentParts;
     context.helpers.getCommentParts = (parts) =>
       commentParts(
