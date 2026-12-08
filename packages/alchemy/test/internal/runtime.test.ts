@@ -68,8 +68,10 @@ describe("layer", () => {
           apiKey: Config.String("API_KEY"),
           empty: Config.option(Config.String("EMPTY")),
         });
-        const values = yield* Layer.build(
-          Layer.effect(Values, read).pipe(Layer.provide(Runtime.layer)),
+        const values = yield* read.pipe(
+          Layer.effect(Values),
+          Layer.provide(Runtime.layer),
+          Layer.build,
         );
         expect(Context.get(values, Values)).toEqual({
           greeting: "Howdy",

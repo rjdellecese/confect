@@ -18,7 +18,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import type { BackendProps } from "../src/Backend";
 import { Providers } from "../src/Providers";
@@ -167,7 +167,7 @@ describe("the functions resource", () => {
           env: { SERVICE_TOKEN: Redacted.make("token"), MODE: "live" },
         });
         expect(defect).toBeUndefined();
-        expect(Array.sort(Rec.keys(environment), Order.String)).toEqual([
+        expect(Array.sort(Record.keys(environment), Order.String)).toEqual([
           "ALCHEMY_STACK_NAME",
           "ALCHEMY_STAGE",
           "CONFECT_ALCHEMY_DECLARED_BINDINGS",

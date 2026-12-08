@@ -10,7 +10,7 @@ import type * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { Backend } from "./Backend.js";
 import type { BackendProps } from "./Backend.js";
@@ -225,8 +225,8 @@ export const make = <
           >,
         );
         const conflict = Array.findFirst(
-          Rec.keys(backendProps.env ?? {}),
-          (variableName) => Rec.has(variables.bound, variableName),
+          Record.keys(backendProps.env ?? {}),
+          (variableName) => Record.has(variables.bound, variableName),
         );
         if (Option.isSome(conflict)) {
           return yield* Effect.die(
