@@ -3,9 +3,10 @@ import * as DatabaseWriter from "@confect/server/DatabaseWriter";
 import * as DatabaseSchema from "@confect/server/DatabaseSchema";
 import type * as DataModel from "@confect/server/DataModel";
 import * as Table from "@confect/server/Table";
+import * as CommitTs from "@confect/core/CommitTs";
 import { expectTypeOf, it } from "@effect/vitest";
 import type { GenericDatabaseWriter, GenericDataModel } from "convex/server";
-import type { GenericId } from "convex/values";
+import type { CommitTsPlaceholder, GenericId } from "convex/values";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -48,6 +49,38 @@ it("preserves union members when omitting system fields", () => {
     | { kind?: "text"; text?: string }
     | { kind?: "image"; url?: string; caption?: string | undefined }
   >();
+});
+
+it("accepts pending and committed commit timestamps in writes", () => {
+  const commitLog = Table.make(() =>
+    Schema.Struct({
+      label: Schema.String,
+      committedAt: CommitTs.CommitTs,
+      previous: Schema.optionalKey(CommitTs.CommitTs),
+    }),
+  )("commitLog");
+  const schema = DatabaseSchema.make({ commitLog });
+  const check = (
+    writer: DatabaseWriter.DatabaseWriterService<typeof schema>,
+    id: GenericId<"commitLog">,
+    pending: CommitTsPlaceholder,
+  ) => {
+    const table = writer.table(commitLog);
+    const inserted = table.insert({ label: "a", committedAt: pending });
+    expectTypeOf<Effect.Success<typeof inserted>>().toEqualTypeOf<
+      GenericId<"commitLog">
+    >();
+    expectTypeOf(
+      table.insert({ label: "a", committedAt: 1n, previous: pending }),
+    ).toBeObject();
+    expectTypeOf(table.patch(id, { committedAt: pending })).toBeObject();
+    expectTypeOf(
+      table.replace(id, { label: "a", committedAt: pending }),
+    ).toBeObject();
+    // @ts-expect-error A commit timestamp is a bigint or the placeholder, not a number.
+    expectTypeOf(table.insert({ label: "a", committedAt: 1 })).toBeObject();
+  };
+  expectTypeOf(check).toBeFunction();
 });
 
 it("accepts only documents and IDs for the selected application handle", () => {

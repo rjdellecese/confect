@@ -1,9 +1,11 @@
 import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { TransactionMetadata as BarrelTransactionMetadata } from "@confect/server";
+import * as MutationTransactionContext from "@confect/server/MutationTransactionContext";
 import * as TransactionMetadata from "@confect/server/TransactionMetadata";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import type { QueryMeta, TransactionMetrics } from "convex/server";
+import { CommitTsPlaceholder } from "convex/values";
 import * as Effect from "effect/Effect";
 import { vi } from "vitest";
 
@@ -150,4 +152,49 @@ describe("TransactionMetadata", () => {
       expect(defect).toBe(failure);
     });
   });
+
+  it.effect(
+    "reads the commit timestamp placeholder from the mutation context without touching transaction metadata",
+    () => {
+      const commitTs = new CommitTsPlaceholder();
+      const getSnapshotTs = vi.fn<QueryMeta["getSnapshotTs"]>();
+      const getTransactionMetrics = vi.fn<QueryMeta["getTransactionMetrics"]>();
+      const read = vi.fn<() => CommitTsPlaceholder>(() => commitTs);
+      const vars = {
+        get commitTs() {
+          return read();
+        },
+      };
+
+      return Effect.gen(function* () {
+        const transaction = yield* TransactionMetadata.TransactionMetadata;
+        const getCommitTs = transaction.getCommitTs();
+        expectTypeOf(getCommitTs).toEqualTypeOf<
+          Effect.Effect<
+            CommitTsPlaceholder,
+            never,
+            MutationTransactionContext.MutationTransactionContext
+          >
+        >();
+        expect(read).not.toHaveBeenCalled();
+        const first = yield* getCommitTs;
+        expect(first).toBe(commitTs);
+        const second = yield* getCommitTs;
+        expect(second).toBe(commitTs);
+        expect(read).toHaveBeenCalledTimes(2);
+        expect(getSnapshotTs).not.toHaveBeenCalled();
+        expect(getTransactionMetrics).not.toHaveBeenCalled();
+      }).pipe(
+        Effect.provide([
+          TransactionMetadata.layer({ getSnapshotTs, getTransactionMetrics }),
+          MutationTransactionContext.layer({
+            runQuery: () => expect.unreachable("Unexpected runQuery call"),
+            runMutation: () =>
+              expect.unreachable("Unexpected runMutation call"),
+            db: { vars },
+          }),
+        ]),
+      );
+    },
+  );
 });

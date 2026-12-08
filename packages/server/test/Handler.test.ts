@@ -5,7 +5,7 @@ import type {
   RegisteredMutation,
   RegisteredQuery,
 } from "convex/server";
-import type { Infer } from "convex/values";
+import type { CommitTsPlaceholder, Infer } from "convex/values";
 import { v } from "convex/values";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -91,6 +91,31 @@ describe("Handler", () => {
         Effect.Effect<string, never, MutationTransactionContext>
       >().not.toExtend<
         Effect.Effect<string, never, Handler.QueryServices<typeof schema>>
+      >();
+    });
+
+    it("permits reading the commit timestamp placeholder in mutations only", () => {
+      type GetCommitTs = ReturnType<
+        TransactionMetadata["Service"]["getCommitTs"]
+      >;
+      expectTypeOf<GetCommitTs>().toExtend<
+        Effect.Effect<
+          CommitTsPlaceholder,
+          never,
+          Handler.MutationServices<typeof schema>
+        >
+      >();
+      expectTypeOf<GetCommitTs>().not.toExtend<
+        Effect.Effect<
+          CommitTsPlaceholder,
+          never,
+          Handler.QueryServices<typeof schema>
+        >
+      >();
+      expectTypeOf<
+        ReturnType<TransactionMetadata["Service"]["getSnapshotTs"]>
+      >().toExtend<
+        Effect.Effect<bigint, never, Handler.QueryServices<typeof schema>>
       >();
     });
 

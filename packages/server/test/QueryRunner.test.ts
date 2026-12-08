@@ -10,7 +10,7 @@ import type {
   AdvancedRunQueryOptions,
   TransactionLimits,
 } from "convex/server";
-import { ConvexError } from "convex/values";
+import { CommitTsPlaceholder, ConvexError } from "convex/values";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -209,6 +209,7 @@ describe("QueryRunner", () => {
       const mutationCtx = {
         runQuery: mutationNative,
         runMutation: () => expect.unreachable("Unexpected runMutation call"),
+        db: { vars: { commitTs: new CommitTsPlaceholder() } },
       };
       return Effect.gen(function* () {
         const runner = yield* QueryRunner.QueryRunner;

@@ -1,4 +1,5 @@
 import type {
+  CommitTsPlaceholder,
   GenericValidator,
   PropertyValidators,
   Validator,
@@ -6,6 +7,7 @@ import type {
   VArray,
   VBoolean,
   VBytes,
+  VCommitTs,
   VFloat64,
   VId,
   VInt64,
@@ -29,6 +31,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 import * as String from "effect/String";
 
+import * as CommitTs from "./CommitTs";
 import * as GenericId from "./GenericId";
 import type {
   IsAny,
@@ -122,6 +125,7 @@ export type ReadonlyValue =
   | bigint
   | boolean
   | ArrayBuffer
+  | CommitTsPlaceholder
   | ReadonlyArrayValue
   | ReadonlyRecordValue
   | null;
@@ -149,7 +153,15 @@ export type ValueToValidator<Vl> = [Vl] extends [never]
   ? never
   : IsAny<Vl> extends true
     ? VAny
-    : [Vl] extends [string | number | bigint | boolean | null | ArrayBuffer]
+    : [Vl] extends [
+          | string
+          | number
+          | bigint
+          | boolean
+          | null
+          | ArrayBuffer
+          | CommitTsPlaceholder,
+        ]
       ? ConvertValueToValidator<Vl>
       : IsRecursive<Vl> extends true
         ? VAny
@@ -258,11 +270,34 @@ export type UndefinedOrValueToValidator<Vl extends ReadonlyValue | undefined> =
 type UnionValueToValidator<Vl, Optionality extends "required" | "optional"> =
   IsRecursive<Vl> extends true
     ? VAny<any, Optionality>
-    : VUnion<
-        OptionalValue<MutableValue<Vl>, Optionality>,
-        ValueTupleToValidatorTuple<UnionToTuple<Vl>>,
-        Optionality
-      >;
+    : [Extract<Vl, CommitTsPlaceholder>] extends [never]
+      ? VUnion<
+          OptionalValue<MutableValue<Vl>, Optionality>,
+          ValueTupleToValidatorTuple<UnionToTuple<Vl>>,
+          Optionality
+        >
+      : CommitTsUnionToValidator<Vl, Exclude<Vl, CommitTsValue>, Optionality>;
+
+type CommitTsValue = bigint | CommitTsPlaceholder;
+
+/**
+ * `CommitTs.CommitTs` encodes to `bigint | CommitTsPlaceholder`, which Convex
+ * validates with one `v.commitTs()` rather than a union of two validators.
+ */
+type CommitTsUnionToValidator<
+  Vl,
+  Others,
+  Optionality extends "required" | "optional",
+> = [Others] extends [never]
+  ? VCommitTs<OptionalValue<CommitTsValue, Optionality>, Optionality>
+  : VUnion<
+      OptionalValue<MutableValue<Vl>, Optionality>,
+      ValueTupleToValidatorTuple<
+        UnionToTuple<Others>,
+        [VCommitTs<CommitTsValue>]
+      >,
+      Optionality
+    >;
 
 type ValueTupleToValidatorTuple<
   VlTuple extends ReadonlyArray<unknown>,
@@ -382,7 +417,9 @@ export const compileAst = (
         Match.tag("Number", () => Effect.succeed(v.float64())),
         Match.tag("BigInt", () => Effect.succeed(v.int64())),
         Match.tag("Union", (unionAst) =>
-          handleUnion(unionAst, isOptionalPropertyOfTypeLiteral),
+          CommitTs.isCommitTs(unionAst)
+            ? Effect.succeed(v.commitTs())
+            : handleUnion(unionAst, isOptionalPropertyOfTypeLiteral),
         ),
         Match.tag("Objects", (objectsAst) => handleObjects(objectsAst)),
         Match.tag("Arrays", (arraysAst) => handleArrays(arraysAst)),

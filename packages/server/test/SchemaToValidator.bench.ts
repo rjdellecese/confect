@@ -109,7 +109,7 @@ bench("large object", () =>
     h: { nested: number };
     i?: string | undefined;
     j: "admin" | "user";
-  }>).types([2900, "instantiations"]);
+  }>).types([2914, "instantiations"]);
 
 // --- Optional fields ---
 

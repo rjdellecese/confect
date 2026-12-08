@@ -8,7 +8,9 @@ import {
   DatabaseWriter,
   MutationRunner,
   QueryRunner,
+  TransactionMetadata,
 } from "../_generated/services";
+import commitLogTable from "../_generated/tables/commitLog";
 import transactionNotesTable from "../_generated/tables/transactionNotes";
 import transactionsSpec, { RejectedWrite } from "./transactions.spec";
 
@@ -151,6 +153,70 @@ const staleRead = FunctionImpl.make(
     }).pipe(Effect.orDie),
 );
 
+const stamp = FunctionImpl.make(
+  transactionsSpec,
+  "stamp",
+  ({ caseId, label, at }) =>
+    Effect.gen(function* () {
+      const writer = yield* DatabaseWriter;
+      const reader = yield* DatabaseReader;
+      const id = yield* writer
+        .table(commitLogTable)
+        .insert({ caseId, label, committedAt: at });
+      const inserted = yield* reader.table(commitLogTable).get(id);
+      return inserted.committedAt;
+    }).pipe(Effect.orDie),
+);
+
+const recordCommit = FunctionImpl.make(
+  transactionsSpec,
+  "recordCommit",
+  ({ caseId, label }) =>
+    Effect.gen(function* () {
+      const transaction = yield* TransactionMetadata;
+      const writer = yield* DatabaseWriter;
+      const reader = yield* DatabaseReader;
+      const mutations = yield* MutationRunner;
+
+      const commitTs = yield* transaction.getCommitTs();
+      const id = yield* writer
+        .table(commitLogTable)
+        .insert({ caseId, label, committedAt: commitTs });
+      const inserted = yield* reader.table(commitLogTable).get(id);
+      yield* writer
+        .table(commitLogTable)
+        .patch(id, { label: `${label} (patched)` });
+      const patched = yield* reader.table(commitLogTable).get(id);
+      const nested = yield* mutations.runMutation(
+        refs.internal.groups.transactions.stamp,
+        { caseId, label: `${label} (nested)`, at: patched.committedAt },
+      );
+
+      return {
+        committedAt: patched.committedAt,
+        nested,
+        pendingWhileRunning:
+          inserted.committedAt === commitTs &&
+          patched.committedAt === commitTs &&
+          nested === commitTs,
+      };
+    }).pipe(Effect.orDie),
+);
+
+const commits = FunctionImpl.make(transactionsSpec, "commits", ({ caseId }) =>
+  Effect.gen(function* () {
+    const reader = yield* DatabaseReader;
+    const documents = yield* reader
+      .table(commitLogTable)
+      .index("by_caseId_and_committedAt", (q) => q.eq("caseId", caseId))
+      .collect();
+    return Array.map(documents, ({ label, committedAt }) => ({
+      label,
+      committedAt,
+    }));
+  }).pipe(Effect.orDie),
+);
+
 export default GroupImpl.make(transactionsSpec).pipe(
   Layer.provide(read),
   Layer.provide(write),
@@ -160,5 +226,8 @@ export default GroupImpl.make(transactionsSpec).pipe(
   Layer.provide(limitedWrite),
   Layer.provide(rollback),
   Layer.provide(staleRead),
+  Layer.provide(stamp),
+  Layer.provide(recordCommit),
+  Layer.provide(commits),
   GroupImpl.finalize,
 );

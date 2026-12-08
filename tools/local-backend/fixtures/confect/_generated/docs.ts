@@ -2,6 +2,13 @@ import type { Document } from "@confect/server";
 import type schemaDefinition from "./schema";
 
 /**
+ * Decoded document from `commitLog`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type CommitLogDoc = Document.Document<typeof schemaDefinition, "commitLog">;
+/**
  * Decoded document from `httpVectors`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -30,6 +37,7 @@ export type TransactionNotesDoc = Document.Document<typeof schemaDefinition, "tr
  * @category models
  */
 export interface Docs {
+  commitLog: CommitLogDoc;
   httpVectors: HttpVectorsDoc;
   queryStreamNotes: QueryStreamNotesDoc;
   transactionNotes: TransactionNotesDoc;

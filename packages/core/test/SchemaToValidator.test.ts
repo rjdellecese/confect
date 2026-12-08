@@ -22,11 +22,19 @@ import type {
 } from "@confect/core/SchemaToValidator";
 import { paginationOptsValidator } from "convex/server";
 import * as PaginationOptions from "@confect/core/PaginationOptions";
+import * as CommitTs from "@confect/core/CommitTs";
 import { GenericId } from "@confect/core/GenericId";
 import type { TypeError } from "@confect/core/Types";
 import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
-import { v } from "convex/values";
-import type { VAny, VArray, VObject, VOptional } from "convex/values";
+import { CommitTsPlaceholder, v } from "convex/values";
+import type {
+  VAny,
+  VArray,
+  VCommitTs,
+  VInt64,
+  VObject,
+  VOptional,
+} from "convex/values";
 import type { Brand } from "effect";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -608,6 +616,57 @@ describe("ValueToValidator", () => {
       TypeError<"Provided value is not a valid Convex value", Date | string>
     >();
   });
+
+  it("converts commit timestamp values to one validator in required, optional, nested, and wider-union positions", () => {
+    type Pending = bigint | CommitTsPlaceholder;
+    const native = v.commitTs();
+    expectTypeOf<ValueToValidator<Pending>>().toEqualTypeOf<typeof native>();
+    expectTypeOf<ValueToValidator<Pending>>().toEqualTypeOf<
+      VCommitTs<Pending>
+    >();
+    expectTypeOf<ValueToValidator<bigint>>().toEqualTypeOf<VInt64>();
+
+    type Converted = ValueToValidator<{
+      readonly at: Pending;
+      readonly optional?: Pending;
+      readonly nullable: Pending | null;
+      readonly nested: { readonly history: ReadonlyArray<Pending> };
+      readonly byKey: Record<string, Pending>;
+    }>;
+    const nativeObject = v.object({
+      at: v.commitTs(),
+      optional: v.optional(v.commitTs()),
+      nullable: v.union(v.commitTs(), v.null()),
+      nested: v.object({ history: v.array(v.commitTs()) }),
+      byKey: v.record(v.string(), v.commitTs()),
+    });
+    type NativeFields = (typeof nativeObject)["fields"];
+    expectTypeOf<Converted["fields"]["at"]>().toEqualTypeOf<
+      NativeFields["at"]
+    >();
+    expectTypeOf<Converted["fields"]["optional"]>().toEqualTypeOf<
+      NativeFields["optional"]
+    >();
+    expectTypeOf<Converted["fields"]["nested"]>().toEqualTypeOf<
+      NativeFields["nested"]
+    >();
+    expectTypeOf<Converted["fields"]["byKey"]>().toEqualTypeOf<
+      NativeFields["byKey"]
+    >();
+    expectTypeOf<Converted["fields"]["nullable"]>().toEqualTypeOf<
+      NativeFields["nullable"]
+    >();
+    expectTypeOf<Converted["type"]["at"]>().toEqualTypeOf<Pending>();
+    expectTypeOf<Converted["fieldPaths"]>().toEqualTypeOf<
+      | "at"
+      | "optional"
+      | "nullable"
+      | "nested"
+      | "nested.history"
+      | "byKey"
+      | `byKey.${string}`
+    >();
+  });
 });
 
 describe("UndefinedOrValueToValidator", () => {
@@ -772,6 +831,56 @@ describe("compileAst", () => {
 });
 
 describe("compileSchema", () => {
+  it("commit timestamp", () => {
+    const expectedValidator = v.commitTs();
+
+    const compiledValidator = compileSchema(CommitTs.CommitTs);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    expect(compileSchema(Schema.BigInt)).toStrictEqual(v.int64());
+  });
+
+  it("commit timestamps in optional, nested, and wider-union positions", () => {
+    const expectedValidator = v.object({
+      at: v.commitTs(),
+      optionalKey: v.optional(v.commitTs()),
+      optional: v.optional(v.commitTs()),
+      nullable: v.union(v.commitTs(), v.null()),
+      nested: v.object({ history: v.array(v.commitTs()) }),
+      titled: v.commitTs(),
+    });
+
+    const schema = Schema.Struct({
+      at: CommitTs.CommitTs,
+      optionalKey: Schema.optionalKey(CommitTs.CommitTs),
+      optional: Schema.optional(CommitTs.CommitTs),
+      nullable: Schema.Union([CommitTs.CommitTs, Schema.Null]),
+      nested: Schema.Struct({ history: Schema.Array(CommitTs.CommitTs) }),
+      titled: CommitTs.CommitTs.annotate({ title: "Committed at" }),
+    });
+    const compiledValidator = compileSchema(schema);
+
+    expect(compiledValidator).toStrictEqual(expectedValidator);
+    expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
+    expect(compileTableSchema(schema)).toStrictEqual(expectedValidator);
+    expect(compileArgsSchema(schema)).toStrictEqual(expectedValidator.fields);
+    expect(compileReturnsSchema(schema)).toStrictEqual(expectedValidator);
+  });
+
+  it("rejects the commit timestamp placeholder outside the commit timestamp schema", () => {
+    const result = compileAst(Schema.instanceOf(CommitTsPlaceholder).ast).pipe(
+      Effect.result,
+      Effect.runSync,
+    );
+
+    expect(result).toStrictEqual(
+      Result.fail(
+        UnsupportedSchemaTypeError.make({ schemaType: "Declaration" }),
+      ),
+    );
+  });
+
   it("any", () => {
     const expectedValidator = v.any();
 

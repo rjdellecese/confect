@@ -1020,7 +1020,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
 
   yield* cbw.writeLine(`/**
  * Service tag for reading transaction metrics and the snapshot timestamp in
- * queries and mutations.
+ * queries and mutations, and the commit timestamp placeholder in mutations.
  *
  * @category tags
  */`);
@@ -1296,17 +1296,20 @@ const servicesEffect = Effect.fnUntraced(function* ({
   );
   yield* cbw.blankLine();
   yield* cbw.writeLine(`/**
- * Capability used by generated runners in mutations. Instead of yielding this
- * tag, use runQuery with useStaleSnapshot or runMutation with transactionLimits
- * on the yielded QueryRunner or MutationRunner.
+ * Capability behind the mutation-only members of services that queries also
+ * receive. Instead of yielding this tag, use runQuery with useStaleSnapshot,
+ * runMutation with transactionLimits, or getCommitTs on the yielded QueryRunner,
+ * MutationRunner, or TransactionMetadata.
  * @internal
  */`);
   yield* cbw.writeLine(
     "export const MutationTransactionContext = MutationTransactionContext_.MutationTransactionContext;",
   );
   yield* cbw.writeLine(`/**
- * Internal requirement of runner options in mutations. Use runQuery or runMutation
- * on the yielded QueryRunner or MutationRunner rather than importing this type.
+ * Internal requirement of mutation-only runner options and getCommitTs. An
+ * Effect with this requirement runs only in mutations and mutation-only
+ * middleware. Use the yielded QueryRunner, MutationRunner, or
+ * TransactionMetadata rather than importing this type.
  * @internal
  */`);
   yield* cbw.writeLine(

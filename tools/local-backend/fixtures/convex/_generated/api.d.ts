@@ -355,6 +355,15 @@ export declare const api: {
       >;
     };
     transactions: {
+      commits: FunctionReference<
+        "query",
+        "public",
+        { caseId: string },
+        Array<{
+          committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+          label: string;
+        }>
+      >;
       limitedRead: FunctionReference<
         "query",
         "public",
@@ -372,6 +381,16 @@ export declare const api: {
         "public",
         { caseId: string; limit: number },
         null
+      >;
+      recordCommit: FunctionReference<
+        "mutation",
+        "public",
+        { caseId: string; label: string },
+        {
+          committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+          nested: bigint | import("convex/values").CommitTsPlaceholder;
+          pendingWhileRunning: boolean;
+        }
       >;
       rollback: FunctionReference<
         "mutation",
@@ -472,6 +491,16 @@ export declare const internal: {
         "internal",
         { caseId: string },
         Array<string>
+      >;
+      stamp: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          at: bigint | import("convex/values").CommitTsPlaceholder;
+          caseId: string;
+          label: string;
+        },
+        bigint | import("convex/values").CommitTsPlaceholder
       >;
       write: FunctionReference<
         "mutation",
