@@ -33,10 +33,10 @@ const record = FunctionImpl.make(commitTimestampsSpec, "record", ({ label }) =>
     const reader = yield* DatabaseReader;
     const { runMutation } = yield* MutationRunner;
 
-    const commitTs = yield* transaction.getCommitTs();
+    const commitTimestamp = yield* transaction.getCommitTs();
     const id = yield* writer
       .table(commitLogTable)
-      .insert({ label, committedAt: commitTs });
+      .insert({ label, committedAt: commitTimestamp });
     const inserted = yield* reader.table(commitLogTable).get(id);
     yield* writer
       .table(commitLogTable)
@@ -52,9 +52,9 @@ const record = FunctionImpl.make(commitTimestampsSpec, "record", ({ label }) =>
       committedAt: patched.committedAt,
       nested,
       pendingWhileRunning:
-        inserted.committedAt === commitTs &&
-        patched.committedAt === commitTs &&
-        nested === commitTs,
+        inserted.committedAt === commitTimestamp &&
+        patched.committedAt === commitTimestamp &&
+        nested === commitTimestamp,
     };
   }).pipe(Effect.orDie),
 );

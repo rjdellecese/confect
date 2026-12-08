@@ -9,7 +9,7 @@ import { CommitTsPlaceholder } from "convex/values";
 import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 
-const ConvexCommitTs = "~@confect/core/CommitTs";
+const ConvexCommitTimestamp = "~@confect/core/CommitTimestamp";
 
 /**
  * Schema for a value that holds the commit timestamp of the mutation that wrote
@@ -41,29 +41,29 @@ const ConvexCommitTs = "~@confect/core/CommitTs";
  * **Example** (Indexing documents by commit order)
  *
  * ```ts
- * import { CommitTs, Table } from "@confect/core";
+ * import { CommitTimestamp, Table } from "@confect/core";
  * import * as Schema from "effect/Schema";
  *
  * export default Table.make(() =>
  *   Schema.Struct({
  *     payload: Schema.String,
- *     updatedAt: CommitTs.CommitTs,
+ *     updatedAt: CommitTimestamp.CommitTimestamp,
  *   }),
  * ).index("by_updatedAt", ["updatedAt"]);
  * ```
  *
  * @category Schemas
  */
-export const CommitTs = Schema.Union([
+export const CommitTimestamp = Schema.Union([
   Schema.BigInt,
   Schema.instanceOf<typeof CommitTsPlaceholder, CommitTsPlaceholder>(
     CommitTsPlaceholder,
   ),
-]).annotate({ [ConvexCommitTs]: true });
+]).annotate({ [ConvexCommitTimestamp]: true });
 
 /**
  * @internal
  */
-export const isCommitTs = (ast: SchemaAST.AST): boolean =>
-  (ast.annotations?.[ConvexCommitTs] ??
-    SchemaAST.resolveAt<unknown>(ConvexCommitTs)(ast)) === true;
+export const isCommitTimestamp = (ast: SchemaAST.AST): boolean =>
+  (ast.annotations?.[ConvexCommitTimestamp] ??
+    SchemaAST.resolveAt<unknown>(ConvexCommitTimestamp)(ast)) === true;

@@ -1,5 +1,5 @@
-import { CommitTs as BarrelCommitTs } from "@confect/core";
-import * as CommitTs from "@confect/core/CommitTs";
+import { CommitTimestamp as BarrelCommitTimestamp } from "@confect/core";
+import * as CommitTimestamp from "@confect/core/CommitTimestamp";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { CommitTsPlaceholder, jsonToConvex } from "convex/values";
 import * as Result from "effect/Result";
@@ -7,18 +7,20 @@ import * as Schema from "effect/Schema";
 
 const placeholder = jsonToConvex({ $commitTs: null });
 
-describe("CommitTs", () => {
+describe("CommitTimestamp", () => {
   it("exports the same fixed schema through the barrel and leaf module", () => {
-    expect(BarrelCommitTs.CommitTs).toBe(CommitTs.CommitTs);
+    expect(BarrelCommitTimestamp.CommitTimestamp).toBe(
+      CommitTimestamp.CommitTimestamp,
+    );
   });
 
   it("decodes and encodes the native union without wrapping either member", () => {
-    expectTypeOf<typeof CommitTs.CommitTs.Type>().toEqualTypeOf<
+    expectTypeOf<typeof CommitTimestamp.CommitTimestamp.Type>().toEqualTypeOf<
       bigint | CommitTsPlaceholder
     >();
-    expectTypeOf<typeof CommitTs.CommitTs.Encoded>().toEqualTypeOf<
-      bigint | CommitTsPlaceholder
-    >();
+    expectTypeOf<
+      typeof CommitTimestamp.CommitTimestamp.Encoded
+    >().toEqualTypeOf<bigint | CommitTsPlaceholder>();
     expect(placeholder).toBeInstanceOf(CommitTsPlaceholder);
 
     for (const value of [
@@ -28,19 +30,23 @@ describe("CommitTs", () => {
       9_223_372_036_854_775_807n,
     ]) {
       expect(
-        Result.getOrThrow(Schema.decodeUnknownResult(CommitTs.CommitTs)(value)),
+        Result.getOrThrow(
+          Schema.decodeUnknownResult(CommitTimestamp.CommitTimestamp)(value),
+        ),
       ).toBe(value);
       expect(
-        Result.getOrThrow(Schema.encodeUnknownResult(CommitTs.CommitTs)(value)),
+        Result.getOrThrow(
+          Schema.encodeUnknownResult(CommitTimestamp.CommitTimestamp)(value),
+        ),
       ).toBe(value);
     }
   });
 
   it("preserves a pending value inside a document in both codec directions", () => {
     const Doc = Schema.Struct({
-      updatedAt: CommitTs.CommitTs,
-      history: Schema.Array(CommitTs.CommitTs),
-      previous: Schema.optionalKey(CommitTs.CommitTs),
+      updatedAt: CommitTimestamp.CommitTimestamp,
+      history: Schema.Array(CommitTimestamp.CommitTimestamp),
+      previous: Schema.optionalKey(CommitTimestamp.CommitTimestamp),
     });
     const input = { updatedAt: placeholder, history: [1n, placeholder] };
 
@@ -60,33 +66,45 @@ describe("CommitTs", () => {
   it("rejects values that are neither a bigint nor the placeholder", () => {
     for (const value of [1, "1", null, undefined, {}, { $commitTs: null }]) {
       expect(() =>
-        Result.getOrThrow(Schema.decodeUnknownResult(CommitTs.CommitTs)(value)),
+        Result.getOrThrow(
+          Schema.decodeUnknownResult(CommitTimestamp.CommitTimestamp)(value),
+        ),
       ).toThrow(Schema.SchemaError);
     }
   });
 
   it("identifies the schema through optional keys and added annotations only", () => {
     const Doc = Schema.Struct({
-      optional: Schema.optionalKey(CommitTs.CommitTs),
+      optional: Schema.optionalKey(CommitTimestamp.CommitTimestamp),
     });
 
-    expect(CommitTs.isCommitTs(CommitTs.CommitTs.ast)).toBe(true);
-    expect(CommitTs.isCommitTs(Schema.toEncoded(CommitTs.CommitTs).ast)).toBe(
+    expect(
+      CommitTimestamp.isCommitTimestamp(CommitTimestamp.CommitTimestamp.ast),
+    ).toBe(true);
+    expect(
+      CommitTimestamp.isCommitTimestamp(
+        Schema.toEncoded(CommitTimestamp.CommitTimestamp).ast,
+      ),
+    ).toBe(true);
+    expect(
+      CommitTimestamp.isCommitTimestamp(
+        CommitTimestamp.CommitTimestamp.annotate({ title: "At" }).ast,
+      ),
+    ).toBe(true);
+    expect(CommitTimestamp.isCommitTimestamp(Doc.fields.optional.ast)).toBe(
       true,
     );
+    expect(CommitTimestamp.isCommitTimestamp(Schema.BigInt.ast)).toBe(false);
     expect(
-      CommitTs.isCommitTs(CommitTs.CommitTs.annotate({ title: "At" }).ast),
-    ).toBe(true);
-    expect(CommitTs.isCommitTs(Doc.fields.optional.ast)).toBe(true);
-    expect(CommitTs.isCommitTs(Schema.BigInt.ast)).toBe(false);
-    expect(
-      CommitTs.isCommitTs(
+      CommitTimestamp.isCommitTimestamp(
         Schema.Union([Schema.BigInt, Schema.instanceOf(CommitTsPlaceholder)])
           .ast,
       ),
     ).toBe(false);
     expect(
-      CommitTs.isCommitTs(Schema.Union([CommitTs.CommitTs, Schema.Null]).ast),
+      CommitTimestamp.isCommitTimestamp(
+        Schema.Union([CommitTimestamp.CommitTimestamp, Schema.Null]).ast,
+      ),
     ).toBe(false);
   });
 });

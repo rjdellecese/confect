@@ -1,4 +1,4 @@
-import { CommitTs, FunctionSpec, GroupSpec } from "@confect/core";
+import { CommitTimestamp, FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 import { Id } from "../_generated/id";
 import commitLogTable from "../_generated/tables/commitLog";
@@ -7,8 +7,11 @@ export default GroupSpec.make()
   .addFunction(
     FunctionSpec.internalMutation({
       name: "stamp",
-      args: () => ({ label: Schema.String, at: CommitTs.CommitTs }),
-      returns: () => CommitTs.CommitTs,
+      args: () => ({
+        label: Schema.String,
+        at: CommitTimestamp.CommitTimestamp,
+      }),
+      returns: () => CommitTimestamp.CommitTimestamp,
     }),
   )
   .addFunction(
@@ -18,8 +21,8 @@ export default GroupSpec.make()
       returns: () =>
         Schema.Struct({
           id: Id("commitLog"),
-          committedAt: CommitTs.CommitTs,
-          nested: CommitTs.CommitTs,
+          committedAt: CommitTimestamp.CommitTimestamp,
+          nested: CommitTimestamp.CommitTimestamp,
           pendingWhileRunning: Schema.Boolean,
         }),
     }),

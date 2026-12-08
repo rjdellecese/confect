@@ -22,7 +22,7 @@ import type {
 } from "@confect/core/SchemaToValidator";
 import { paginationOptsValidator } from "convex/server";
 import * as PaginationOptions from "@confect/core/PaginationOptions";
-import * as CommitTs from "@confect/core/CommitTs";
+import * as CommitTimestamp from "@confect/core/CommitTimestamp";
 import { GenericId } from "@confect/core/GenericId";
 import type { TypeError } from "@confect/core/Types";
 import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
@@ -847,7 +847,7 @@ describe("compileSchema", () => {
   it("commit timestamp", () => {
     const expectedValidator = v.commitTs();
 
-    const compiledValidator = compileSchema(CommitTs.CommitTs);
+    const compiledValidator = compileSchema(CommitTimestamp.CommitTimestamp);
 
     expect(compiledValidator).toStrictEqual(expectedValidator);
     expectTypeOf(compiledValidator).toEqualTypeOf(expectedValidator);
@@ -865,12 +865,16 @@ describe("compileSchema", () => {
     });
 
     const schema = Schema.Struct({
-      at: CommitTs.CommitTs,
-      optionalKey: Schema.optionalKey(CommitTs.CommitTs),
-      optional: Schema.optional(CommitTs.CommitTs),
-      nullable: Schema.Union([CommitTs.CommitTs, Schema.Null]),
-      nested: Schema.Struct({ history: Schema.Array(CommitTs.CommitTs) }),
-      titled: CommitTs.CommitTs.annotate({ title: "Committed at" }),
+      at: CommitTimestamp.CommitTimestamp,
+      optionalKey: Schema.optionalKey(CommitTimestamp.CommitTimestamp),
+      optional: Schema.optional(CommitTimestamp.CommitTimestamp),
+      nullable: Schema.Union([CommitTimestamp.CommitTimestamp, Schema.Null]),
+      nested: Schema.Struct({
+        history: Schema.Array(CommitTimestamp.CommitTimestamp),
+      }),
+      titled: CommitTimestamp.CommitTimestamp.annotate({
+        title: "Committed at",
+      }),
     });
     const compiledValidator = compileSchema(schema);
 

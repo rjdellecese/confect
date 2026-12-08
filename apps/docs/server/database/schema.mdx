@@ -111,16 +111,16 @@ These types are compatible with Convex's generated `Id` types. IDs remain string
 
 ## Commit timestamps
 
-Use `CommitTs.CommitTs` from `@confect/core` for a field that records when the mutation that wrote it committed, in nanoseconds. Unlike `_creationTime`, the value follows commit order, so you can index it to read documents in the order they were written:
+Use `CommitTimestamp.CommitTimestamp` from `@confect/core` for a field that records when the mutation that wrote it committed, in nanoseconds. Unlike `_creationTime`, the value follows commit order, so you can index it to read documents in the order they were written:
 
 ```ts confect/tables/work.ts
-import { CommitTs, Table } from "@confect/core";
+import { CommitTimestamp, Table } from "@confect/core";
 import * as Schema from "effect/Schema";
 
 export default Table.make(() =>
   Schema.Struct({
     payload: Schema.String,
-    updatedAt: CommitTs.CommitTs,
+    updatedAt: CommitTimestamp.CommitTimestamp,
   }),
 ).index("by_updatedAt", ["updatedAt"]);
 ```

@@ -1,4 +1,4 @@
-import { CommitTs, FunctionSpec, GroupSpec } from "@confect/core";
+import { CommitTimestamp, FunctionSpec, GroupSpec } from "@confect/core";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import type { CommitTsPlaceholder } from "convex/values";
 import * as Array from "effect/Array";
@@ -22,13 +22,13 @@ describe("commit timestamps", () => {
       .addFunction(
         FunctionSpec.publicMutation({
           name: "write",
-          returns: () => CommitTs.CommitTs,
+          returns: () => CommitTimestamp.CommitTimestamp,
         }),
       )
       .addFunction(
         FunctionSpec.publicQuery({
           name: "read",
-          returns: () => CommitTs.CommitTs,
+          returns: () => CommitTimestamp.CommitTimestamp,
         }),
       );
 

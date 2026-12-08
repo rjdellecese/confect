@@ -41,9 +41,9 @@ const make = (
   ),
   /**
    * Reads the placeholder for the current mutation's commit timestamp. Write it
-   * to a field declared with `CommitTs.CommitTs` from `@confect/core`, and
-   * Convex replaces it with the timestamp in nanoseconds when the mutation
-   * commits.
+   * to a field declared with `CommitTimestamp.CommitTimestamp` from
+   * `@confect/core`, and Convex replaces it with the timestamp in nanoseconds
+   * when the mutation commits.
    *
    * **When to use**
    *

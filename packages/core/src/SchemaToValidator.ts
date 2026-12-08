@@ -31,7 +31,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 import * as String from "effect/String";
 
-import * as CommitTs from "./CommitTs";
+import * as CommitTimestamp from "./CommitTimestamp";
 import * as GenericId from "./GenericId";
 import type {
   IsAny,
@@ -270,37 +270,45 @@ type UnionValueToValidator<Vl, Optionality extends "required" | "optional"> =
           ValueTupleToValidatorTuple<UnionToTuple<Vl>>,
           Optionality
         >
-      : IsPartialCommitTs<Vl> extends true
+      : IsPartialCommitTimestamp<Vl> extends true
         ? never
-        : CommitTsUnionToValidator<Vl, Exclude<Vl, CommitTsValue>, Optionality>;
+        : CommitTimestampUnionToValidator<
+            Vl,
+            Exclude<Vl, CommitTimestampValue>,
+            Optionality
+          >;
 
-type CommitTsValue = bigint | CommitTsPlaceholder;
+type CommitTimestampValue = bigint | CommitTsPlaceholder;
 
 /**
- * Convex values hold the placeholder only as part of `CommitTs.CommitTs`, so a
- * placeholder without the full `bigint` member has no validator.
+ * Convex values hold the placeholder only as part of
+ * `CommitTimestamp.CommitTimestamp`, so a placeholder without the full `bigint`
+ * member has no validator.
  */
-type IsPartialCommitTs<Vl> = [Extract<Vl, CommitTsPlaceholder>] extends [never]
+type IsPartialCommitTimestamp<Vl> = [Extract<Vl, CommitTsPlaceholder>] extends [
+  never,
+]
   ? false
   : [bigint] extends [Extract<Vl, bigint>]
     ? false
     : true;
 
 /**
- * `CommitTs.CommitTs` encodes to `bigint | CommitTsPlaceholder`, which Convex
- * validates with one `v.commitTs()` rather than a union of two validators.
+ * `CommitTimestamp.CommitTimestamp` encodes to `bigint | CommitTsPlaceholder`,
+ * which Convex validates with one `v.commitTs()` rather than a union of two
+ * validators.
  */
-type CommitTsUnionToValidator<
+type CommitTimestampUnionToValidator<
   Vl,
   Others,
   Optionality extends "required" | "optional",
 > = [Others] extends [never]
-  ? VCommitTs<OptionalValue<CommitTsValue, Optionality>, Optionality>
+  ? VCommitTs<OptionalValue<CommitTimestampValue, Optionality>, Optionality>
   : VUnion<
       OptionalValue<MutableValue<Vl>, Optionality>,
       ValueTupleToValidatorTuple<
         UnionToTuple<Others>,
-        [VCommitTs<CommitTsValue>]
+        [VCommitTs<CommitTimestampValue>]
       >,
       Optionality
     >;
@@ -423,7 +431,7 @@ export const compileAst = (
         Match.tag("Number", () => Effect.succeed(v.float64())),
         Match.tag("BigInt", () => Effect.succeed(v.int64())),
         Match.tag("Union", (unionAst) =>
-          CommitTs.isCommitTs(unionAst)
+          CommitTimestamp.isCommitTimestamp(unionAst)
             ? Effect.succeed(v.commitTs())
             : handleUnion(unionAst, isOptionalPropertyOfTypeLiteral),
         ),

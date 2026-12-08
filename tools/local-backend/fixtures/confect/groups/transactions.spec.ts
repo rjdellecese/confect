@@ -1,4 +1,4 @@
-import { CommitTs, FunctionSpec, GroupSpec } from "@confect/core";
+import { CommitTimestamp, FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 
 export class RejectedWrite extends Schema.TaggedError<RejectedWrite>()(
@@ -76,9 +76,9 @@ export default GroupSpec.make()
       args: () => ({
         caseId: Schema.String,
         label: Schema.String,
-        at: CommitTs.CommitTs,
+        at: CommitTimestamp.CommitTimestamp,
       }),
-      returns: () => CommitTs.CommitTs,
+      returns: () => CommitTimestamp.CommitTimestamp,
     }),
   )
   .addFunction(
@@ -87,8 +87,8 @@ export default GroupSpec.make()
       args: () => ({ caseId: Schema.String, label: Schema.String }),
       returns: () =>
         Schema.Struct({
-          committedAt: CommitTs.CommitTs,
-          nested: CommitTs.CommitTs,
+          committedAt: CommitTimestamp.CommitTimestamp,
+          nested: CommitTimestamp.CommitTimestamp,
           pendingWhileRunning: Schema.Boolean,
         }),
     }),
@@ -101,7 +101,7 @@ export default GroupSpec.make()
         Schema.Array(
           Schema.Struct({
             label: Schema.String,
-            committedAt: CommitTs.CommitTs,
+            committedAt: CommitTimestamp.CommitTimestamp,
           }),
         ),
     }),

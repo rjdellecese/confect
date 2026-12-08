@@ -178,10 +178,10 @@ const recordCommit = FunctionImpl.make(
       const reader = yield* DatabaseReader;
       const mutations = yield* MutationRunner;
 
-      const commitTs = yield* transaction.getCommitTs();
+      const commitTimestamp = yield* transaction.getCommitTs();
       const id = yield* writer
         .table(commitLogTable)
-        .insert({ caseId, label, committedAt: commitTs });
+        .insert({ caseId, label, committedAt: commitTimestamp });
       const inserted = yield* reader.table(commitLogTable).get(id);
       yield* writer
         .table(commitLogTable)
@@ -196,9 +196,9 @@ const recordCommit = FunctionImpl.make(
         committedAt: patched.committedAt,
         nested,
         pendingWhileRunning:
-          inserted.committedAt === commitTs &&
-          patched.committedAt === commitTs &&
-          nested === commitTs,
+          inserted.committedAt === commitTimestamp &&
+          patched.committedAt === commitTimestamp &&
+          nested === commitTimestamp,
       };
     }).pipe(Effect.orDie),
 );

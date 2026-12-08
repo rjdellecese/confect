@@ -3,7 +3,7 @@ import * as DatabaseWriter from "@confect/server/DatabaseWriter";
 import * as DatabaseSchema from "@confect/server/DatabaseSchema";
 import type * as DataModel from "@confect/server/DataModel";
 import * as Table from "@confect/server/Table";
-import * as CommitTs from "@confect/core/CommitTs";
+import * as CommitTimestamp from "@confect/core/CommitTimestamp";
 import { expectTypeOf, it } from "@effect/vitest";
 import type { GenericDatabaseWriter, GenericDataModel } from "convex/server";
 import type { CommitTsPlaceholder, GenericId } from "convex/values";
@@ -55,8 +55,8 @@ it("accepts pending and committed commit timestamps in writes", () => {
   const commitLog = Table.make(() =>
     Schema.Struct({
       label: Schema.String,
-      committedAt: CommitTs.CommitTs,
-      previous: Schema.optionalKey(CommitTs.CommitTs),
+      committedAt: CommitTimestamp.CommitTimestamp,
+      previous: Schema.optionalKey(CommitTimestamp.CommitTimestamp),
     }),
   )("commitLog");
   const schema = DatabaseSchema.make({ commitLog });

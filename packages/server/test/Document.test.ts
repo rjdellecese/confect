@@ -1,5 +1,5 @@
 import * as RuntimeMarker from "./RuntimeMarker";
-import * as CommitTs from "@confect/core/CommitTs";
+import * as CommitTimestamp from "@confect/core/CommitTimestamp";
 import { GenericId } from "@confect/core/GenericId";
 import * as Table from "@confect/server/Table";
 import * as SystemFields from "@confect/core/SystemFields";
@@ -135,8 +135,8 @@ describe("pending commit timestamps", () => {
   const commitLog = Table.make(() =>
     Schema.Struct({
       label: Schema.String,
-      committedAt: CommitTs.CommitTs,
-      history: Schema.Array(CommitTs.CommitTs),
+      committedAt: CommitTimestamp.CommitTimestamp,
+      history: Schema.Array(CommitTimestamp.CommitTimestamp),
     }),
   )("commitLog");
   type CommitLog = TableInfo.TableInfo<typeof commitLog>;

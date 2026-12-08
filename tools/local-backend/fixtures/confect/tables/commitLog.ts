@@ -1,10 +1,10 @@
-import { CommitTs, Table } from "@confect/core";
+import { CommitTimestamp, Table } from "@confect/core";
 import * as Schema from "effect/Schema";
 
 export default Table.make(() =>
   Schema.Struct({
     caseId: Schema.String,
     label: Schema.String,
-    committedAt: CommitTs.CommitTs,
+    committedAt: CommitTimestamp.CommitTimestamp,
   }),
 ).index("by_caseId_and_committedAt", ["caseId", "committedAt"]);
