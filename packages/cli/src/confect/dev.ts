@@ -9,7 +9,6 @@ import * as Equal from "effect/Equal";
 import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Order from "effect/Order";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
@@ -189,64 +188,15 @@ const dedupeWatcherMessages = (
     ),
   );
 
-const watcherMessagesSignature = (
-  messages: ReadonlyArray<esbuild.Message>,
-): string =>
-  pipe(
-    messages,
-    Array.map(esbuildMessageKey),
-    Array.dedupe,
-    Array.sort(Order.String),
-    Array.join("\n"),
-  );
-
-/**
- * Log any watcher messages (errors or warnings) that haven't already been
- * logged at their current signature. Suppresses the per-watcher fanout that
- * happens when one root cause (e.g. a missing import) breaks every entry
- * point's build at the same source location.
- */
-const logChangedWatcherMessages = Effect.fnUntraced(function* (
-  messages: ReadonlyArray<esbuild.Message>,
-  lastLoggedSignatureRef: Ref.Ref<string>,
-  log: (messages: ReadonlyArray<esbuild.Message>) => Effect.Effect<void>,
-) {
-  const signature = watcherMessagesSignature(messages);
-  const previous = yield* Ref.get(lastLoggedSignatureRef);
-  if (signature === previous) {
-    return;
-  }
-  yield* Ref.set(lastLoggedSignatureRef, signature);
-  if (messages.length === 0) {
-    return;
-  }
-  yield* log(dedupeWatcherMessages(messages));
-});
-
 const syncLoop = Effect.fnUntraced(function* (
   initialFunctionPaths: FunctionPaths.FunctionPaths,
   watcher: Watcher.Watcher,
 ) {
   const functionPathsRef = yield* Ref.make(initialFunctionPaths);
-  const lastLoggedErrorsRef = yield* Ref.make<string>("");
-  const lastLoggedWarningsRef = yield* Ref.make<string>("");
   const phaseRef = yield* Ref.make<SyncState.Phase>(
     SyncState.Phase.Bootstrapping(),
   );
   const optionalPendingRef = yield* Ref.make(HashSet.empty<OptionalFile>());
-  const logMessages = Effect.gen(function* () {
-    const { errors, warnings } = yield* watcher.diagnostics;
-    yield* logChangedWatcherMessages(
-      errors,
-      lastLoggedErrorsRef,
-      logCoalescedBuildErrors,
-    );
-    yield* logChangedWatcherMessages(
-      warnings,
-      lastLoggedWarningsRef,
-      logCoalescedBuildWarnings,
-    );
-  });
 
   return yield* Effect.forever(
     Effect.gen(function* () {
@@ -255,12 +205,20 @@ const syncLoop = Effect.fnUntraced(function* (
 
       const phase = yield* Ref.get(phaseRef);
       const firstSync = SyncState.Phase.$is("Bootstrapping")(phase);
-      if (!firstSync) {
-        yield* logMessages;
-      }
 
+      const diagnostics = yield* watcher.diagnostics;
+      if (!firstSync) {
+        yield* logCoalescedBuildErrors(
+          dedupeWatcherMessages(diagnostics.errors),
+        );
+      }
       if (!SyncState.isDirty(pending)) {
         return;
+      }
+      if (!firstSync) {
+        yield* logCoalescedBuildWarnings(
+          dedupeWatcherMessages(diagnostics.warnings),
+        );
       }
 
       const optional = yield* Ref.updateAndGet(
@@ -313,7 +271,6 @@ const syncLoop = Effect.fnUntraced(function* (
             return SyncState.Outcome.ReconciliationFailed();
           }
           if (!Watcher.isRefreshSuccessful(refreshed.success)) {
-            yield* logMessages;
             return SyncState.Outcome.ReconciliationFailed();
           }
           return SyncState.Outcome.Succeeded({ snapshot: current.value });
