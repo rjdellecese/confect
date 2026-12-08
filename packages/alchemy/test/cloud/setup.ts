@@ -40,9 +40,9 @@ const deleteStaleProjects = Effect.gen(function* () {
       (staleProject) =>
         (deleteEveryStaleProject ||
           String.startsWith(`${projectNamePrefix}-`)(staleProject.name)) &&
-        Duration.isGreaterThan(
-          DateTime.distance(DateTime.makeUnsafe(staleProject.createTime), now),
-          staleAfter,
+        DateTime.makeUnsafe(staleProject.createTime).pipe(
+          DateTime.distance(now),
+          Duration.isGreaterThan(staleAfter),
         ),
     ),
     Stream.runForEach((staleProject) =>

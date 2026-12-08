@@ -8,6 +8,7 @@ import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -413,8 +414,9 @@ export const ProjectProvider = () =>
             const trackedProject = yield* observeTrackedProject(
               savedProjectAttributes.projectId,
             );
-            return Option.getOrUndefined(
-              Option.map(trackedProject, projectAttributesFromConvexProject),
+            return trackedProject.pipe(
+              Option.map(projectAttributesFromConvexProject),
+              Option.getOrUndefined,
             );
           }
           const teamId = yield* resolveTeamId(oldProjectProps.teamId);
@@ -426,10 +428,12 @@ export const ProjectProvider = () =>
             teamId,
             projectName,
           ).pipe(Effect.catchIf(isNotFoundResponse, () => Effect.succeedNone));
-          return Option.getOrUndefined(
-            Option.map(candidateProject, (convexProject) =>
+          return pipe(
+            candidateProject,
+            Option.map((convexProject: ConvexProject) =>
               Unowned(projectAttributesFromConvexProject(convexProject)),
             ),
+            Option.getOrUndefined,
           );
         }),
         reconcile: Effect.fn(function* ({

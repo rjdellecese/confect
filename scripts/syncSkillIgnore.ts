@@ -1,5 +1,5 @@
 import * as Record from "effect/Record";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as Option from "effect/Option";
 import * as Array from "effect/Array";
 import * as BunRuntime from "@effect/platform-bun/BunRuntime";
@@ -41,14 +41,14 @@ export interface SyncOptions {
 // Lock keys are logical skill names, while the skills CLI installs them using
 // this normalized directory name. This mirrors skills@1.5.23's sanitizeName.
 export const installedDirectoryName = (name: string): string =>
-  Str.slice(
+  String.slice(
     0,
     255,
   )(
-    Str.replaceAll(
+    String.replaceAll(
       /^[.-]+|[.-]+$/g,
       "",
-    )(Str.replaceAll(/[^a-z0-9._]+/g, "-")(Str.toLowerCase(name))),
+    )(String.replaceAll(/[^a-z0-9._]+/g, "-")(String.toLowerCase(name))),
   ) || "unnamed-skill";
 
 export const vendoredSkillDirectories = Effect.fnUntraced(function* (
@@ -113,7 +113,7 @@ export const updateManagedBlock = Effect.fnUntraced(function* (
   ignoreText: string,
   managedBlock: string,
 ) {
-  const lines = Str.split("\n")(Str.replaceAll("\r\n", "\n")(ignoreText));
+  const lines = String.split("\n")(String.replaceAll("\r\n", "\n")(ignoreText));
   if (lines.at(-1) === "") {
     lines.pop();
   }
@@ -136,7 +136,7 @@ export const updateManagedBlock = Effect.fnUntraced(function* (
     });
   }
 
-  const managedLines = Str.split("\n")(managedBlock);
+  const managedLines = String.split("\n")(managedBlock);
   if (startIndexes.length === 0) {
     if (lines.length > 0 && lines.at(-1) !== "") {
       lines.push("");

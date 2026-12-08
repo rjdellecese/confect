@@ -37,10 +37,8 @@ export const logger: Logger.Logger<unknown, void> = Logger.make((options) => {
  *
  * @category Layers
  */
-export const layer: Layer.Layer<never> = Layer.effect(
-  Logger.CurrentLoggers,
+export const layer: Layer.Layer<never> = Logger.CurrentLoggers.pipe(
   Effect.map(
-    Logger.CurrentLoggers,
     (loggers) =>
       new Set(
         Array.from(loggers, (current) =>
@@ -48,4 +46,5 @@ export const layer: Layer.Layer<never> = Layer.effect(
         ),
       ),
   ),
+  Layer.effect(Logger.CurrentLoggers),
 );

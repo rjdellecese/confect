@@ -11,347 +11,869 @@ import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientError from "effect/http/HttpClientError"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
-// non-recursive definitions
-export type ProjectName = string
-export const ProjectName = Schema.String.annotate({ "identifier": "ProjectName" })
-export type CreateDeploymentType = "dev" | "prod" | "preview" | "custom"
-export const CreateDeploymentType = Schema.Literals(["dev", "prod", "preview", "custom"]).annotate({ "identifier": "CreateDeploymentType" })
-export type RegionName = "aws-us-east-1" | "aws-eu-west-1" | "aws-ca-central-1" | "aws-ap-southeast-2"
-export const RegionName = Schema.Literals(["aws-us-east-1", "aws-eu-west-1", "aws-ca-central-1", "aws-ap-southeast-2"]).annotate({ "identifier": "RegionName" })
-export type ProjectId = typeof ProjectId.Type
-export const ProjectId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "ProjectId" })).pipe(Schema.brand("@confect/platform/ProjectId"))
-export type ProjectSlug = typeof ProjectSlug.Type
-export const ProjectSlug = Schema.String.annotate({ "identifier": "ProjectSlug" }).pipe(Schema.brand("@confect/platform/ProjectSlug"))
-export type DeploymentName = typeof DeploymentName.Type
-export const DeploymentName = Schema.String.annotate({ "description": "The readable identifier of a deployment, like `playful-otter-123`.", "identifier": "DeploymentName" }).pipe(Schema.brand("@confect/platform/DeploymentName"))
+
 export type TeamId = typeof TeamId.Type
+
 export const TeamId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "TeamId" })).pipe(Schema.brand("@confect/platform/TeamId"))
-export type TeamSlug = typeof TeamSlug.Type
-export const TeamSlug = Schema.String.annotate({ "identifier": "TeamSlug" }).pipe(Schema.brand("@confect/platform/TeamSlug"))
-export type DeploymentReference = typeof DeploymentReference.Type
-export const DeploymentReference = Schema.String.annotate({ "description": "An identifier that uniquely identifies this deployment within the project.", "identifier": "DeploymentReference" }).pipe(Schema.brand("@confect/platform/DeploymentReference"))
-export type PaginationMetadata = { readonly "hasMore": true, readonly "nextCursor": string } | { readonly "hasMore": false, readonly "nextCursor"?: string | null }
-export const PaginationMetadata = Schema.Union([Schema.Struct({ "hasMore": Schema.Literal(true), "nextCursor": Schema.String.check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })) }), Schema.Struct({ "hasMore": Schema.Literal(false), "nextCursor": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) })], { mode: "oneOf" }).annotate({ "identifier": "PaginationMetadata" })
-export type ProjectTagResponse = { readonly "name": string }
-export const ProjectTagResponse = Schema.Struct({ "name": Schema.String }).annotate({ "identifier": "ProjectTagResponse" })
-export type DeploymentType = "dev" | "prod" | "preview" | "custom"
-export const DeploymentType = Schema.Literals(["dev", "prod", "preview", "custom"]).annotate({ "identifier": "DeploymentType" })
-export type DeploymentId = typeof DeploymentId.Type
-export const DeploymentId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "DeploymentId" })).pipe(Schema.brand("@confect/platform/DeploymentId"))
-export type MemberId = typeof MemberId.Type
-export const MemberId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "MemberId" })).pipe(Schema.brand("@confect/platform/MemberId"))
-export type PreviewDeploymentIdentifier = string
-export const PreviewDeploymentIdentifier = Schema.String.annotate({ "identifier": "PreviewDeploymentIdentifier" })
-export type IsDefaultDeployment = boolean
-export const IsDefaultDeployment = Schema.Boolean.annotate({ "description": "Indicates whether the deployment is the default prod deployment for the\nproject, or the default cloud dev deployment for the member in the project.", "identifier": "IsDefaultDeployment" })
-export type DeviceName = string
-export const DeviceName = Schema.String.annotate({ "identifier": "DeviceName" })
-export type DeploymentClass = "s16" | "s256" | "d1024" | "d2048" | "p256"
-export const DeploymentClass = Schema.Literals(["s16", "s256", "d1024", "d2048", "p256"]).annotate({ "identifier": "DeploymentClass" })
-export type AttributionClaims = { readonly "componentPath"?: string | null, readonly "functionName"?: string | null, readonly "functionType"?: string | null }
-export const AttributionClaims = Schema.Struct({ "componentPath": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "functionName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "functionType": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }).annotate({ "description": "The wire format of the claims sent to the gateway.\n\nAll three are absent when we cannot identify the caller. A caller in the\nroot component has a `function_name` but no `component_path`.", "identifier": "AttributionClaims" })
-export type MintLocalAiGatewayJwtResponse = { readonly "token": string }
-export const MintLocalAiGatewayJwtResponse = Schema.Struct({ "token": Schema.String }).annotate({ "identifier": "MintLocalAiGatewayJwtResponse" })
-export type PlatformCreateDeployKeyArgs = { readonly "name": string, readonly "allowedActions"?: ReadonlyArray<"deployment:deploy" | "deployment:env:view" | "deployment:env:write" | "deployment:pause" | "deployment:unpause" | "deployment:logs:view" | "deployment:metrics:view" | "deployment:integrations:view" | "deployment:integrations:write" | "deployment:data:view" | "deployment:data:write" | "deployment:backups:view" | "deployment:backups:create" | "deployment:backups:download" | "deployment:backups:delete" | "deployment:backups:import" | "deployment:functions:actAsUser" | "deployment:functions:runInternalQueries" | "deployment:functions:runInternalMutations" | "deployment:functions:runInternalActions" | "deployment:functions:runTestQuery" | "deployment:auditLog:view" | "deployment:usageLimits:view" | "deployment:usageLimits:write" | "deployment:usage:view" | "deployment:aiGateway:use" | "deployment:backups:configurePeriodic" | "deployment:backups:disablePeriodic">, readonly "expiresAt"?: number | null }
-export const PlatformCreateDeployKeyArgs = Schema.Struct({ "name": Schema.String.annotate({ "description": "Name for the deploy key." }), "allowedActions": Schema.optionalKey(Schema.Array(Schema.Literals(["deployment:deploy", "deployment:env:view", "deployment:env:write", "deployment:pause", "deployment:unpause", "deployment:logs:view", "deployment:metrics:view", "deployment:integrations:view", "deployment:integrations:write", "deployment:data:view", "deployment:data:write", "deployment:backups:view", "deployment:backups:create", "deployment:backups:download", "deployment:backups:delete", "deployment:backups:import", "deployment:functions:actAsUser", "deployment:functions:runInternalQueries", "deployment:functions:runInternalMutations", "deployment:functions:runInternalActions", "deployment:functions:runTestQuery", "deployment:auditLog:view", "deployment:usageLimits:view", "deployment:usageLimits:write", "deployment:usage:view", "deployment:aiGateway:use", "deployment:backups:configurePeriodic", "deployment:backups:disablePeriodic"])).annotate({ "description": "Optional list of allowed operations for this deploy key. If omitted, the key is allowed every action the caller is currently allowed to perform on this deployment. Must contain at least one action if provided." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deploy key will expire. Must be\nat least 30 minutes in the future.", "format": "int64" })) }).annotate({ "identifier": "PlatformCreateDeployKeyArgs" })
-export type DeployKey = string
-export const DeployKey = Schema.String.annotate({ "description": "An access token with a deployment or project routing prefix.", "identifier": "DeployKey" })
-export type AccessTokenId = typeof AccessTokenId.Type
-export const AccessTokenId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "AccessTokenId" })).pipe(Schema.brand("@confect/platform/AccessTokenId"))
-export type ManagedBy = "vercel" | { readonly "oauthApp": string }
-export const ManagedBy = Schema.Union([Schema.Literal("vercel"), Schema.Struct({ "oauthApp": Schema.String })], { mode: "oneOf" }).annotate({ "identifier": "ManagedBy" })
-export type PlatformDeleteDeployKeyArgs = { readonly "id": string }
-export const PlatformDeleteDeployKeyArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be the secret value of the token or the\ntoken's unique name." }) }).annotate({ "identifier": "PlatformDeleteDeployKeyArgs" })
-export type PlatformCreatePreviewDeployKeyArgs = { readonly "name": string, readonly "expiresAt"?: number | null }
-export const PlatformCreatePreviewDeployKeyArgs = Schema.Struct({ "name": Schema.String.annotate({ "description": "Name for the preview deploy key." }), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this preview deploy key will expire.\nMust be at least 30 minutes in the future.", "format": "int64" })) }).annotate({ "identifier": "PlatformCreatePreviewDeployKeyArgs" })
-export type PlatformDeletePreviewDeployKeyArgs = { readonly "id": string }
-export const PlatformDeletePreviewDeployKeyArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be the secret value of the token or the\ntoken's unique name." }) }).annotate({ "identifier": "PlatformDeletePreviewDeployKeyArgs" })
-export type CreatePersonalAccessTokenArgs = { readonly "name": string, readonly "expiresAt"?: number | null }
-export const CreatePersonalAccessTokenArgs = Schema.Struct({ "name": Schema.String.annotate({ "description": "Name for the personal access token." }), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this personal access token will\nexpire. Must be at least 30 minutes in the future.", "format": "int64" })) }).annotate({ "identifier": "CreatePersonalAccessTokenArgs" })
-export type CreatePersonalAccessTokenResponse = { readonly "accessToken": string }
-export const CreatePersonalAccessTokenResponse = Schema.Struct({ "accessToken": Schema.String.annotate({ "description": "The generated personal access token." }) }).annotate({ "identifier": "CreatePersonalAccessTokenResponse" })
-export type DeletePersonalAccessTokenArgs = { readonly "id": string }
-export const DeletePersonalAccessTokenArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be the secret value of the token or the\ntoken's unique name." }) }).annotate({ "identifier": "DeletePersonalAccessTokenArgs" })
-export type DeleteTeamAccessTokenArgs = { readonly "id": string }
-export const DeleteTeamAccessTokenArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be its secret value or its name." }) }).annotate({ "identifier": "DeleteTeamAccessTokenArgs" })
-export type RequestDestination = "convexCloud" | "convexSite"
-export const RequestDestination = Schema.Literals(["convexCloud", "convexSite"]).annotate({ "identifier": "RequestDestination" })
-export type Role = "admin" | "developer" | "custom"
-export const Role = Schema.Literals(["admin", "developer", "custom"]).annotate({ "identifier": "Role" })
-export type CustomRoleId = typeof CustomRoleId.Type
-export const CustomRoleId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "CustomRoleId" })).pipe(Schema.brand("@confect/platform/CustomRoleId"))
-export type ProposedTeamName = string
-export const ProposedTeamName = Schema.String.annotate({ "identifier": "ProposedTeamName" })
-export type TeamName = string
-export const TeamName = Schema.String.annotate({ "identifier": "TeamName" })
-export type ReferralCode = string
-export const ReferralCode = Schema.String.annotate({ "identifier": "ReferralCode" })
-export type CreateTeamAccessTokenArgs = { readonly "name"?: string | null, readonly "expiresAt"?: number | null }
-export const CreateTeamAccessTokenArgs = Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Name for the access token." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this token will expire. Must be at least\n30 minutes in the future. Defaults to no expiry if omitted.", "format": "int64" })) }).annotate({ "identifier": "CreateTeamAccessTokenArgs" })
-export type CreateTeamAccessTokenResponse = { readonly "accessToken": string, readonly "tokenType": string }
-export const CreateTeamAccessTokenResponse = Schema.Struct({ "accessToken": Schema.String, "tokenType": Schema.String }).annotate({ "identifier": "CreateTeamAccessTokenResponse" })
-export type Value = Schema.Json
-export const Value = Schema.Json.annotate({ "expected": "JSON value", "identifier": "Value" })
-export type CancelInvitationArgs = { readonly "email": string }
-export const CancelInvitationArgs = Schema.Struct({ "email": Schema.String }).annotate({ "identifier": "CancelInvitationArgs" })
-export type RoleStatementEffect = "allow" | "deny"
-export const RoleStatementEffect = Schema.Literals(["allow", "deny"]).annotate({ "description": "Whether a rule grants or revokes access.", "identifier": "RoleStatementEffect" })
-export type RoleStatementWildcardAction = "*"
-export const RoleStatementWildcardAction = Schema.Literal("*").annotate({ "identifier": "RoleStatementWildcardAction" })
-export type RoleStatementAction = "team:update" | "team:delete" | "project:create" | "project:transfer" | "project:receive" | "project:update" | "project:delete" | "project:view" | "project:updateMemberRole" | "defaultEnvironmentVariable:create" | "defaultEnvironmentVariable:update" | "defaultEnvironmentVariable:delete" | "defaultEnvironmentVariable:view" | "deployment:create" | "deployment:transfer" | "deployment:receive" | "deployment:updateReference" | "deployment:updateDashboardEditConfirmation" | "deployment:updateExpiresAt" | "deployment:updateSendLogsToClient" | "deployment:updateClass" | "deployment:updateIsDefault" | "deployment:updateType" | "deployment:delete" | "deployment:view" | "deployment:integrations:view" | "deployment:integrations:write" | "deployment:customDomain:create" | "deployment:customDomain:delete" | "deployment:customDomain:view" | "member:invite" | "member:cancelInvitation" | "member:remove" | "member:updateRole" | "member:view" | "billing:paymentMethod:update" | "billing:contact:update" | "billing:address:update" | "billing:subscription:changePlan" | "billing:spendingLimit:update" | "billing:view" | "billing:invoices:view" | "team:auditLog:view" | "team:domain:create" | "team:domain:delete" | "team:domain:view" | "team:projectTags:view" | "team:token:create" | "team:token:update" | "team:token:delete" | "team:token:view" | "project:token:create" | "project:token:update" | "project:token:delete" | "project:token:view" | "deployment:token:create" | "deployment:token:update" | "deployment:token:delete" | "deployment:token:view" | "oauthApplication:create" | "oauthApplication:update" | "oauthApplication:delete" | "oauthApplication:view" | "oauthApplication:generateClientSecret" | "team:usage:view" | "deployment:insights:view" | "deployment:backups:create" | "deployment:backups:import" | "deployment:backups:configurePeriodic" | "deployment:backups:disablePeriodic" | "deployment:backups:delete" | "deployment:backups:view" | "sso:enable" | "sso:disable" | "sso:update" | "sso:view" | "directorySync:enable" | "directorySync:disable" | "directorySync:updateGroupMapping" | "directorySync:deleteGroupMapping" | "directorySync:view" | "customRole:view" | "integration:view" | "integration:create" | "integration:update" | "integration:delete" | "deployment:deploy" | "deployment:env:view" | "deployment:env:write" | "deployment:pause" | "deployment:unpause" | "deployment:logs:view" | "deployment:metrics:view" | "deployment:data:view" | "deployment:data:write" | "deployment:backups:download" | "deployment:functions:actAsUser" | "deployment:functions:runInternalQueries" | "deployment:functions:runInternalMutations" | "deployment:functions:runInternalActions" | "deployment:functions:runTestQuery" | "deployment:auditLog:view" | "deployment:usageLimits:view" | "deployment:usageLimits:write" | "deployment:usage:view" | "deployment:aiGateway:use"
-export const RoleStatementAction = Schema.Literals(["team:update", "team:delete", "project:create", "project:transfer", "project:receive", "project:update", "project:delete", "project:view", "project:updateMemberRole", "defaultEnvironmentVariable:create", "defaultEnvironmentVariable:update", "defaultEnvironmentVariable:delete", "defaultEnvironmentVariable:view", "deployment:create", "deployment:transfer", "deployment:receive", "deployment:updateReference", "deployment:updateDashboardEditConfirmation", "deployment:updateExpiresAt", "deployment:updateSendLogsToClient", "deployment:updateClass", "deployment:updateIsDefault", "deployment:updateType", "deployment:delete", "deployment:view", "deployment:integrations:view", "deployment:integrations:write", "deployment:customDomain:create", "deployment:customDomain:delete", "deployment:customDomain:view", "member:invite", "member:cancelInvitation", "member:remove", "member:updateRole", "member:view", "billing:paymentMethod:update", "billing:contact:update", "billing:address:update", "billing:subscription:changePlan", "billing:spendingLimit:update", "billing:view", "billing:invoices:view", "team:auditLog:view", "team:domain:create", "team:domain:delete", "team:domain:view", "team:projectTags:view", "team:token:create", "team:token:update", "team:token:delete", "team:token:view", "project:token:create", "project:token:update", "project:token:delete", "project:token:view", "deployment:token:create", "deployment:token:update", "deployment:token:delete", "deployment:token:view", "oauthApplication:create", "oauthApplication:update", "oauthApplication:delete", "oauthApplication:view", "oauthApplication:generateClientSecret", "team:usage:view", "deployment:insights:view", "deployment:backups:create", "deployment:backups:import", "deployment:backups:configurePeriodic", "deployment:backups:disablePeriodic", "deployment:backups:delete", "deployment:backups:view", "sso:enable", "sso:disable", "sso:update", "sso:view", "directorySync:enable", "directorySync:disable", "directorySync:updateGroupMapping", "directorySync:deleteGroupMapping", "directorySync:view", "customRole:view", "integration:view", "integration:create", "integration:update", "integration:delete", "deployment:deploy", "deployment:env:view", "deployment:env:write", "deployment:pause", "deployment:unpause", "deployment:logs:view", "deployment:metrics:view", "deployment:data:view", "deployment:data:write", "deployment:backups:download", "deployment:functions:actAsUser", "deployment:functions:runInternalQueries", "deployment:functions:runInternalMutations", "deployment:functions:runInternalActions", "deployment:functions:runTestQuery", "deployment:auditLog:view", "deployment:usageLimits:view", "deployment:usageLimits:write", "deployment:usage:view", "deployment:aiGateway:use"]).annotate({ "description": "An action that can be allowed or denied by a custom role statement.", "identifier": "RoleStatementAction" })
-export type PlatformUpdateProjectArgs = { readonly "name"?: null | ProjectName, readonly "slug"?: string | null, readonly "tags"?: ReadonlyArray<string> | null }
-export const PlatformUpdateProjectArgs = Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<ProjectName, typeof ProjectName.Encoded> => ProjectName).annotate({ "description": "New name for the project. If omitted, the name is left unchanged." })], { mode: "oneOf" })), "slug": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "tags": Schema.optionalKey(Schema.Union([Schema.Array(Schema.String), Schema.Null]).annotate({ "description": "Replaces the project's full set of tags; `[]` clears them. If omitted,\nthe tags are left unchanged." })) }).annotate({ "identifier": "PlatformUpdateProjectArgs" })
-export type PlatformCreateProjectArgs = { readonly "projectName": ProjectName, readonly "deploymentType"?: null | CreateDeploymentType, readonly "deploymentClass"?: string | null, readonly "deploymentRegion"?: null | RegionName, readonly "tags"?: ReadonlyArray<string> | null }
+
+export type ProjectName = string
+
+export const ProjectName = Schema.String.annotate({ "identifier": "ProjectName" })
+
+export type CreateDeploymentType = "dev" | "prod" | "preview" | "custom"
+
+export const CreateDeploymentType = Schema.Literals(["dev", "prod", "preview", "custom"]).annotate({ "identifier": "CreateDeploymentType" })
+
+export type RegionName = "aws-us-east-1" | "aws-eu-west-1" | "aws-ca-central-1" | "aws-ap-southeast-2"
+
+export const RegionName = Schema.Literals(["aws-us-east-1", "aws-eu-west-1", "aws-ca-central-1", "aws-ap-southeast-2"]).annotate({ "identifier": "RegionName" })
+
+export type PlatformCreateProjectArgs = { readonly "projectName": ProjectName, readonly "deploymentType"?: null | CreateDeploymentType, readonly "deploymentClass"?: string | null, readonly "deploymentRegion"?: null | RegionName, readonly "tags"?: globalThis.ReadonlyArray<string> | null }
+
 export const PlatformCreateProjectArgs = Schema.Struct({ "projectName": Schema.suspend((): Schema.Codec<ProjectName, typeof ProjectName.Encoded> => ProjectName).annotate({ "description": "The full name of the project as it will appear in the dashboard. Spaces\nand punctuations allowed." }), "deploymentType": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<CreateDeploymentType, typeof CreateDeploymentType.Encoded> => CreateDeploymentType).annotate({ "description": "Optionally provision a \"dev\" development deployment or \"prod\" production\ndeployment alongside the project. If omitted, a project is created\nwithout a deployment." })], { mode: "oneOf" })), "deploymentClass": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "When creating a deployment, the class to use for the deployment.\nIf not provided, the default deployment class for your team will be\nused." })), "deploymentRegion": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<RegionName, typeof RegionName.Encoded> => RegionName).annotate({ "description": "When creating a deployment, the hosting region to use for the\ndeployment. If not provided, the default deployment region for your\nteam will be used." })], { mode: "oneOf" })), "tags": Schema.optionalKey(Schema.Union([Schema.Array(Schema.String), Schema.Null])) }).annotate({ "identifier": "PlatformCreateProjectArgs" })
-export type PlatformCreateDeploymentArgs = { readonly "type": CreateDeploymentType, readonly "class"?: string | null, readonly "region"?: null | RegionName, readonly "reference"?: string | null, readonly "isDefault"?: boolean | null, readonly "expiresAt"?: number | null }
-export const PlatformCreateDeploymentArgs = Schema.Struct({ "type": CreateDeploymentType, "class": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The class to use for this deployment. If not provided, the default\ndeployment class for your team will be used." })), "region": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<RegionName, typeof RegionName.Encoded> => RegionName).annotate({ "description": "The hosting region to use for this deployment. If not provided, the\ndefault deployment region for your team will be used." })], { mode: "oneOf" })), "reference": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "An identifier that uniquely identifies this deployment within the\nproject. By providing a reference, you can create multiple dev and prod\ndeployments in the project. If you don’t provide a reference, the\nendpoint will create the default production deployment for the project,\nor the default development deployment for the member that creates it\n(i.e. the deployment used by default when running `npx convex deploy`\nor `npx convex dev` respectively). When not providing a reference,\na reference will be automatically generated." })), "isDefault": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "When creating a prod deployment, whether the deployment is the default\nproduction deployment for the project (i.e. the one used by default\nwhen running `npx convex deploy`).\nWhen creating a dev deployment, whether the deployment is the default\ndevelopment deployment for the member that creates it (i.e. the one used\nby default when running `npx convex dev`).\nThis option can’t be set on other types of deployments.\nIf not provided, defaults to `true` when creating a dev or prod\ndeployment without providing a reference (and defaults to `false`\notherwise)." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deployment will be deleted.\nPreview deployments have this set by default unless overridden.\nMust be at least 30 minutes in the future and cannot exceed the\nteam’s preview deployment retention days entitlement from now.\nSet to `null` to clear the expiration.", "format": "int64" })) }).annotate({ "identifier": "PlatformCreateDeploymentArgs" })
-export type DeploymentRegionMetadata = { readonly "name": RegionName, readonly "displayName": string, readonly "available": boolean }
-export const DeploymentRegionMetadata = Schema.Struct({ "name": RegionName, "displayName": Schema.String, "available": Schema.Boolean }).annotate({ "identifier": "DeploymentRegionMetadata" })
-export type PlatformTransferDeploymentArgs = { readonly "destinationProjectId": ProjectId }
-export const PlatformTransferDeploymentArgs = Schema.Struct({ "destinationProjectId": ProjectId }).annotate({ "identifier": "PlatformTransferDeploymentArgs" })
-export type DeletedProject = { readonly "id": ProjectId, readonly "name": ProjectName, readonly "slug": ProjectSlug, readonly "deletedAt": number, readonly "recoverableUntil": number }
-export const DeletedProject = Schema.Struct({ "id": ProjectId, "name": ProjectName, "slug": ProjectSlug, "deletedAt": Schema.Number.annotate({ "description": "Deletion time in milliseconds since epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "recoverableUntil": Schema.Number.annotate({ "description": "Recovery deadline in milliseconds since epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "identifier": "DeletedProject" })
+
+export type ProjectId = typeof ProjectId.Type
+
+export const ProjectId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "ProjectId" })).pipe(Schema.brand("@confect/platform/ProjectId"))
+
+export type ProjectSlug = typeof ProjectSlug.Type
+
+export const ProjectSlug = Schema.String.annotate({ "identifier": "ProjectSlug" }).pipe(Schema.brand("@confect/platform/ProjectSlug"))
+
+export type DeploymentName = typeof DeploymentName.Type
+
+export const DeploymentName = Schema.String.annotate({ "description": "The readable identifier of a deployment, like `playful-otter-123`.", "identifier": "DeploymentName" }).pipe(Schema.brand("@confect/platform/DeploymentName"))
+
 export type PlatformCreateProjectResponse = { readonly "projectId": ProjectId, readonly "id": ProjectId, readonly "slug": ProjectSlug, readonly "deploymentName"?: DeploymentName | null, readonly "deploymentUrl"?: string | null }
+
 export const PlatformCreateProjectResponse = Schema.Struct({ "projectId": Schema.suspend((): Schema.Codec<ProjectId, typeof ProjectId.Encoded> => ProjectId).annotate({ "description": "Deprecated alias for `id`, kept for backwards compatibility." }), "id": ProjectId, "slug": Schema.suspend((): Schema.Codec<ProjectSlug, typeof ProjectSlug.Encoded> => ProjectSlug).annotate({ "description": "The shortened version of the project name used in Convex Dashboard URLs." }), "deploymentName": Schema.optionalKey(Schema.Union([DeploymentName, Schema.Null], { mode: "oneOf" })), "deploymentUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Deployment cloud URL, where this deployment lives. Only present when a\ndeployment was requested." })) }).annotate({ "identifier": "PlatformCreateProjectResponse" })
-export type ProjectResponse = { readonly "id": ProjectId, readonly "name": ProjectName, readonly "slug": ProjectSlug, readonly "teamId": TeamId, readonly "teamSlug": TeamSlug, readonly "createTime": number, readonly "prodDeploymentName"?: DeploymentName | null, readonly "devDeploymentName"?: DeploymentName | null, readonly "prodDeploymentReference"?: DeploymentReference | null, readonly "devDeploymentReference"?: DeploymentReference | null, readonly "tags": ReadonlyArray<string> }
+
+export type TeamSlug = typeof TeamSlug.Type
+
+export const TeamSlug = Schema.String.annotate({ "identifier": "TeamSlug" }).pipe(Schema.brand("@confect/platform/TeamSlug"))
+
+export type DeploymentReference = typeof DeploymentReference.Type
+
+export const DeploymentReference = Schema.String.annotate({ "description": "An identifier that uniquely identifies this deployment within the project.", "identifier": "DeploymentReference" }).pipe(Schema.brand("@confect/platform/DeploymentReference"))
+
+export type ProjectResponse = { readonly "id": ProjectId, readonly "name": ProjectName, readonly "slug": ProjectSlug, readonly "teamId": TeamId, readonly "teamSlug": TeamSlug, readonly "createTime": number, readonly "prodDeploymentName"?: DeploymentName | null, readonly "devDeploymentName"?: DeploymentName | null, readonly "prodDeploymentReference"?: DeploymentReference | null, readonly "devDeploymentReference"?: DeploymentReference | null, readonly "tags": globalThis.ReadonlyArray<string> }
+
 export const ProjectResponse = Schema.Struct({ "id": ProjectId, "name": Schema.suspend((): Schema.Codec<ProjectName, typeof ProjectName.Encoded> => ProjectName).annotate({ "description": "The full project name, including spaces and punctuation." }), "slug": Schema.suspend((): Schema.Codec<ProjectSlug, typeof ProjectSlug.Encoded> => ProjectSlug).annotate({ "description": "This shortened version of the name used in Convex Dashboard URLs." }), "teamId": TeamId, "teamSlug": Schema.suspend((): Schema.Codec<TeamSlug, typeof TeamSlug.Encoded> => TeamSlug).annotate({ "description": "The slug of the team that owns this project." }), "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "prodDeploymentName": Schema.optionalKey(Schema.Union([DeploymentName, Schema.Null], { mode: "oneOf" })), "devDeploymentName": Schema.optionalKey(Schema.Union([DeploymentName, Schema.Null], { mode: "oneOf" })), "prodDeploymentReference": Schema.optionalKey(Schema.Union([DeploymentReference, Schema.Null], { mode: "oneOf" })), "devDeploymentReference": Schema.optionalKey(Schema.Union([DeploymentReference, Schema.Null], { mode: "oneOf" })), "tags": Schema.Array(Schema.String) }).annotate({ "identifier": "ProjectResponse" })
-export type ProjectTagsResponse = { readonly "items": ReadonlyArray<ProjectTagResponse>, readonly "pagination": PaginationMetadata }
-export const ProjectTagsResponse = Schema.Struct({ "items": Schema.Array(ProjectTagResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "ProjectTagsResponse" })
-export type PlatformUpdateDeploymentArgs = { readonly "reference"?: string | null, readonly "dashboardEditConfirmation"?: boolean | null, readonly "expiresAt"?: number | null, readonly "sendLogsToClient"?: boolean | null, readonly "class"?: string | null, readonly "isDefault"?: boolean | null, readonly "deploymentType"?: null | DeploymentType }
-export const PlatformUpdateDeploymentArgs = Schema.Struct({ "reference": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The reference of the deployment. When provided, must match the following\nrules:\n  - be unique across deployment references in the project\n  - 3 to 100 characters (included)\n  - only lowercase letters, numbers, \"-\"\" and \"/\"\n  - not follow the deployment name format [a-z]+-[a-z]+-[0-9]+ (e.g.\n    \"happy-capybara-123\")\n  - not start with \"local-\"\"\n  - not be one of the following reserved keywords: \"prod\", \"dev\",\n    \"cloud\", \"local\", \"default\", \"name\", \"new\", \"existing\",\n    \"deployment\", \"preview\"" })), "dashboardEditConfirmation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Controls whether the dashboard requires a confirmation before allowing\nedits during a browser session for this deployment. If set to `null`,\nthe setting is reset to the default behavior (true for prod deployments,\nfalse for dev and preview deployments). If set to `true` or `false`, the\nsetting is explicitly overridden." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deployment will be deleted.\nPreview deployments have this set by default unless overridden.\nMust be at least 30 minutes in the future and cannot exceed the\nteam's preview deployment retention days entitlement from now.\nSet to `null` to clear the expiration.", "format": "int64" })), "sendLogsToClient": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether to send function logs to the client. If set to `null`, the\nsetting is reset to the deployment-type default (true for dev/preview,\nfalse for prod). If set to `true` or `false`, the setting is explicitly\noverridden." })), "class": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The deployment class to move this deployment to (e.g. \"s16\", \"s256\").\nRequires the deployment class selection entitlement." })), "isDefault": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "For a prod deployment, whether the deployment is the default\nproduction deployment for the project (i.e. the one used by default\nwhen running `npx convex deploy`).\nFor a dev deployment, whether the deployment is the default\ndevelopment deployment for the member that created it (i.e. the one\nused by default when running `npx convex dev`).\nSetting this to `true` will fail on preview or custom deployments,\nor if there is already a matching default deployment in the project." })), "deploymentType": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<DeploymentType, typeof DeploymentType.Encoded> => DeploymentType).annotate({ "description": "Set this field to change the deployment type of this deployment.\nIf the deployment is a default deployment, you will need to set\n`isDefault` explicitly." })], { mode: "oneOf" })) }).annotate({ "identifier": "PlatformUpdateDeploymentArgs" })
-export type DefaultEnvironmentVariableResponse = { readonly "name": string, readonly "value": string, readonly "deploymentTypes": ReadonlyArray<DeploymentType> }
-export const DefaultEnvironmentVariableResponse = Schema.Struct({ "name": Schema.String, "value": Schema.String, "deploymentTypes": Schema.Array(DeploymentType).annotate({ "description": "The deployment types that this env var name + value apply to.\nNote that when filtering by a particular deployment type,\nall items in the result will have a single element\nin `deploymentType`." }) }).annotate({ "identifier": "DefaultEnvironmentVariableResponse" })
-export type DefaultEnvironmentVariableChangeArgs = { readonly "name": string, readonly "deploymentType": DeploymentType, readonly "value"?: string | null, readonly "applyToExistingDeployments"?: boolean }
-export const DefaultEnvironmentVariableChangeArgs = Schema.Struct({ "name": Schema.String, "deploymentType": DeploymentType, "value": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Set to a value to upsert the default environment variable\nwith the given name and type. If null, will delete the\nenvironment variable with the given name and deployment\ntype if it exists (and do nothing if it doesn’t exist)." })), "applyToExistingDeployments": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Apply this change to every existing cloud deployment of the selected\ntype, overwriting/deleting any existing values. Defaults to false." })) }).annotate({ "identifier": "DefaultEnvironmentVariableChangeArgs" })
-export type PlatformDeploymentResponse = { readonly "id": DeploymentId, readonly "name": DeploymentName, readonly "createTime": number, readonly "lastDeployTime"?: number | null, readonly "deploymentType": DeploymentType, readonly "projectId": ProjectId, readonly "creator"?: null | MemberId, readonly "previewIdentifier"?: null | PreviewDeploymentIdentifier, readonly "region": RegionName, readonly "isDefault": IsDefaultDeployment, readonly "reference": DeploymentReference, readonly "dashboardEditConfirmation"?: boolean | null, readonly "deploymentUrl": string, readonly "expiresAt"?: number | null, readonly "class": string, readonly "sendLogsToClient"?: boolean | null, readonly "kind": "cloud" } | { readonly "name": DeploymentName, readonly "createTime": number, readonly "deploymentType": DeploymentType, readonly "projectId": ProjectId, readonly "creator": MemberId, readonly "previewIdentifier"?: null | PreviewDeploymentIdentifier, readonly "port": number, readonly "deviceName": DeviceName, readonly "isActive": boolean, readonly "kind": "local" }
-export const PlatformDeploymentResponse = Schema.Union([Schema.Struct({ "id": DeploymentId, "name": DeploymentName, "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this deployment was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastDeployTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds of the last deploy to this deployment, if\nany.", "format": "int64" })), "deploymentType": Schema.suspend((): Schema.Codec<DeploymentType, typeof DeploymentType.Encoded> => DeploymentType).annotate({ "description": "The type of this deployment." }), "projectId": Schema.suspend((): Schema.Codec<ProjectId, typeof ProjectId.Encoded> => ProjectId).annotate({ "description": "The project this deployment belongs to." }), "creator": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member who created this deployment." })], { mode: "oneOf" })), "previewIdentifier": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<PreviewDeploymentIdentifier, typeof PreviewDeploymentIdentifier.Encoded> => PreviewDeploymentIdentifier).annotate({ "description": "Preview deployment identifier, if this is a preview deployment." })], { mode: "oneOf" })), "region": Schema.suspend((): Schema.Codec<RegionName, typeof RegionName.Encoded> => RegionName).annotate({ "description": "The region where this deployment is hosted." }), "isDefault": Schema.suspend((): Schema.Codec<IsDefaultDeployment, typeof IsDefaultDeployment.Encoded> => IsDefaultDeployment).annotate({ "description": "For prod deployments, whether they are the default prod deployment\nof the project. For dev deployments, whether they are the default\ndev deployment for the member that created it.\nFor other deployments, set to false." }), "reference": Schema.suspend((): Schema.Codec<DeploymentReference, typeof DeploymentReference.Encoded> => DeploymentReference).annotate({ "description": "An identifier that uniquely identifies this deployment within the\nproject." }), "dashboardEditConfirmation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Controls whether the dashboard requires a confirmation before\nallowing edits during a browser session for this deployment.\nIf not set, defaults to true for prod deployments and false\nfor dev and preview deployments." })), "deploymentUrl": Schema.String.annotate({ "description": "The full backend URL for this deployment (e.g. \"https://joyful-capybara-123.convex.cloud\" or \"https://calm-cow-456.eu-west-1.convex.cloud\"). This is always a `.convex.cloud` URL, even when the deployment is using custom domains. To get the canonical URL, use [`/get_canonical_urls`](https://docs.convex.dev/deployment-api/get-canonical-urls)." }), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deployment will be\ndeleted. Preview deployments have this set by default unless\noverridden.", "format": "int64" })), "class": Schema.String.annotate({ "description": "The deployment class for this deployment." }), "sendLogsToClient": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether to send function logs to the client. If `null`, the\ndeployment-type default is used (true for dev/preview, false for\nprod)." })), "kind": Schema.Literal("cloud") }), Schema.Struct({ "name": DeploymentName, "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this deployment was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "deploymentType": Schema.suspend((): Schema.Codec<DeploymentType, typeof DeploymentType.Encoded> => DeploymentType).annotate({ "description": "Whether this is a \"dev\" development deployment or \"prod\" production\ndeployment. Note that this will always be \"dev\" for local\ndeployments." }), "projectId": Schema.suspend((): Schema.Codec<ProjectId, typeof ProjectId.Encoded> => ProjectId).annotate({ "description": "The project this deployment belongs to." }), "creator": Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member who created this deployment." }), "previewIdentifier": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<PreviewDeploymentIdentifier, typeof PreviewDeploymentIdentifier.Encoded> => PreviewDeploymentIdentifier).annotate({ "description": "Preview deployment identifier. Note that this will always be None\nfor local deployments." })], { mode: "oneOf" })), "port": Schema.Number.annotate({ "description": "The port where this local deployment is running.", "format": "int32" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "deviceName": Schema.suspend((): Schema.Codec<DeviceName, typeof DeviceName.Encoded> => DeviceName).annotate({ "description": "The device name where this local deployment is running." }), "isActive": Schema.Boolean.annotate({ "description": "Whether this local deployment is currently active." }), "kind": Schema.Literal("local") })], { mode: "oneOf" }).annotate({ "identifier": "PlatformDeploymentResponse" })
-export type DeploymentClassMetadata = { readonly "type": DeploymentClass, readonly "available": boolean }
-export const DeploymentClassMetadata = Schema.Struct({ "type": DeploymentClass, "available": Schema.Boolean }).annotate({ "identifier": "DeploymentClassMetadata" })
-export type MintLocalAiGatewayJwtArgs = { readonly "attribution": AttributionClaims }
-export const MintLocalAiGatewayJwtArgs = Schema.Struct({ "attribution": AttributionClaims }).annotate({ "identifier": "MintLocalAiGatewayJwtArgs" })
-export type PlatformCreateDeployKeyResponse = { readonly "deployKey": DeployKey }
-export const PlatformCreateDeployKeyResponse = Schema.Struct({ "deployKey": Schema.suspend((): Schema.Codec<DeployKey, typeof DeployKey.Encoded> => DeployKey).annotate({ "description": "The generated deploy key." }) }).annotate({ "identifier": "PlatformCreateDeployKeyResponse" })
-export type PlatformCreatePreviewDeployKeyResponse = { readonly "previewDeployKey": DeployKey }
-export const PlatformCreatePreviewDeployKeyResponse = Schema.Struct({ "previewDeployKey": Schema.suspend((): Schema.Codec<DeployKey, typeof DeployKey.Encoded> => DeployKey).annotate({ "description": "The generated preview deploy key." }) }).annotate({ "identifier": "PlatformCreatePreviewDeployKeyResponse" })
-export type PersonalAccessTokenResponse = { readonly "id": AccessTokenId, readonly "name": DeviceName, readonly "creationTime": number, readonly "lastUsedTime"?: number | null, readonly "expiresAt"?: number | null, readonly "ssoTeamId"?: null | TeamId }
-export const PersonalAccessTokenResponse = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this access token." }), "name": DeviceName, "creationTime": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastUsedTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "ssoTeamId": Schema.optionalKey(Schema.Union([Schema.Null, TeamId], { mode: "oneOf" })) }).annotate({ "identifier": "PersonalAccessTokenResponse" })
-export type TeamAccessTokenResponse = { readonly "id": AccessTokenId, readonly "name": string, readonly "creationTime": number, readonly "lastUsedTime"?: number | null, readonly "expiresAt"?: number | null, readonly "creator"?: null | MemberId }
-export const TeamAccessTokenResponse = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "The id of this access token." }), "name": Schema.String.annotate({ "description": "Name of the token." }), "creationTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when the token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastUsedTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when the token was last used, if ever.", "format": "int64" })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when the token expires, if set.", "format": "int64" })), "creator": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member who created the token." })], { mode: "oneOf" })) }).annotate({ "identifier": "TeamAccessTokenResponse" })
-export type PlatformTokenDetailsResponse = { readonly "id": AccessTokenId, readonly "teamId": TeamId, readonly "name": DeviceName, readonly "createTime": number, readonly "type": "teamToken" } | { readonly "id": AccessTokenId, readonly "projectId": ProjectId, readonly "name": DeviceName, readonly "createTime": number, readonly "type": "projectToken" }
-export const PlatformTokenDetailsResponse = Schema.Union([Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this access token." }), "teamId": Schema.suspend((): Schema.Codec<TeamId, typeof TeamId.Encoded> => TeamId).annotate({ "description": "The team ID this token is associated with." }), "name": Schema.suspend((): Schema.Codec<DeviceName, typeof DeviceName.Encoded> => DeviceName).annotate({ "description": "The name given to the token at creation." }), "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "type": Schema.Literal("teamToken") }), Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this access token." }), "projectId": Schema.suspend((): Schema.Codec<ProjectId, typeof ProjectId.Encoded> => ProjectId).annotate({ "description": "The project ID this token is associated with." }), "name": Schema.suspend((): Schema.Codec<DeviceName, typeof DeviceName.Encoded> => DeviceName).annotate({ "description": "The name given to the token at creation." }), "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "type": Schema.Literal("projectToken") })], { mode: "oneOf" }).annotate({ "identifier": "PlatformTokenDetailsResponse" })
-export type AuditLogActor = { readonly "kind": "system" } | { readonly "member_id": MemberId, readonly "kind": "member" } | { readonly "member_id"?: null | MemberId, readonly "token_id": AccessTokenId, readonly "client_id"?: string | null, readonly "kind": "token" } | { readonly "client_id": string, readonly "kind": "integration" }
-export const AuditLogActor = Schema.Union([Schema.Struct({ "kind": Schema.Literal("system") }).annotate({ "title": "System", "description": "The internal Convex system." }), Schema.Struct({ "member_id": Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "Member ID" }), "kind": Schema.Literal("member") }).annotate({ "title": "Member", "description": "A member acting via the dashboard." }), Schema.Struct({ "member_id": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "Member ID" })], { mode: "oneOf" })), "token_id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Token ID. `0` for legacy audit log rows created before token IDs\nwere recorded." }), "client_id": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Client ID of the OAuth application the token was issued to or is\nmanaged by, if any." })), "kind": Schema.Literal("token") }).annotate({ "title": "Token", "description": "A token." }), Schema.Struct({ "client_id": Schema.String.annotate({ "description": "Client ID of the integration" }), "kind": Schema.Literal("integration") }).annotate({ "title": "Integration", "description": "An integration (OAuth application)." })], { mode: "oneOf" }).annotate({ "description": "The identity that executed an audit log action.", "identifier": "AuditLogActor" })
-export type PlatformDeployKeyResponse = { readonly "id": AccessTokenId, readonly "name": string, readonly "creationTime": number, readonly "lastUsedTime"?: number | null, readonly "expiresAt"?: number | null, readonly "creator"?: null | MemberId, readonly "managedBy"?: null | ManagedBy, readonly "allowedActions": ReadonlyArray<string> }
-export const PlatformDeployKeyResponse = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this deploy key." }), "name": Schema.String.annotate({ "description": "The name given to the deploy key at creation." }), "creationTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastUsedTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this token was last used (if ever).", "format": "int64" })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deploy key will expire.", "format": "int64" })), "creator": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member ID that created this deploy key (if available)." })], { mode: "oneOf" })), "managedBy": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<ManagedBy, typeof ManagedBy.Encoded> => ManagedBy).annotate({ "description": "The external integration that manages this deploy key, if any." })], { mode: "oneOf" })), "allowedActions": Schema.Array(Schema.String).annotate({ "description": "The same operations as `allowedOperations`, in the colon-based action format (e.g. `\"deployment:data:view\"`). Unlike `allowedOperations`, this is always present: an unrestricted key (where `allowedOperations` is omitted) lists every deployment action here." }) }).annotate({ "identifier": "PlatformDeployKeyResponse" })
-export type PlatformDeleteCustomDomainArgs = { readonly "requestDestination": RequestDestination, readonly "domain": string }
-export const PlatformDeleteCustomDomainArgs = Schema.Struct({ "requestDestination": Schema.suspend((): Schema.Codec<RequestDestination, typeof RequestDestination.Encoded> => RequestDestination).annotate({ "description": "The destination for this custom domain (convexCloud or convexSite)." }), "domain": Schema.String.annotate({ "description": "The custom domain name to delete." }) }).annotate({ "identifier": "PlatformDeleteCustomDomainArgs" })
-export type PlatformCustomDomainResponse = { readonly "creationTime": number, readonly "deploymentName": DeploymentName, readonly "requestDestination": RequestDestination, readonly "domain": string, readonly "verificationTime"?: number | null }
-export const PlatformCustomDomainResponse = Schema.Struct({ "creationTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this domain was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "deploymentName": DeploymentName, "requestDestination": Schema.suspend((): Schema.Codec<RequestDestination, typeof RequestDestination.Encoded> => RequestDestination).annotate({ "description": "The destination for this custom domain (convexCloud or convexSite)." }), "domain": Schema.String.annotate({ "description": "The custom domain name." }), "verificationTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this domain was verified, or null if not\nyet verified.", "format": "int64" })) }).annotate({ "identifier": "PlatformCustomDomainResponse" })
-export type TeamMemberCustomRole = { readonly "id": CustomRoleId, readonly "name": string }
-export const TeamMemberCustomRole = Schema.Struct({ "id": CustomRoleId, "name": Schema.String }).annotate({ "description": "A custom role attached to a team member, denormalized with the\nrole's display name so API consumers can render members without a\nseparate roles lookup.", "identifier": "TeamMemberCustomRole" })
-export type CreateInvitationArgs = { readonly "email": string, readonly "role": Role, readonly "customRoles"?: ReadonlyArray<CustomRoleId> | null }
-export const CreateInvitationArgs = Schema.Struct({ "email": Schema.String, "role": Schema.suspend((): Schema.Codec<Role, typeof Role.Encoded> => Role).annotate({ "description": "Role to assign when the invitation is accepted.\nPass `custom` together with a non-empty `customRoles` list to invite a\nmember into a custom role; `admin` and `developer` must be sent without\n`customRoles`." }), "customRoles": Schema.optionalKey(Schema.Union([Schema.Array(CustomRoleId), Schema.Null]).annotate({ "description": "Custom roles to attach when `role` is `custom`. Required and non-empty\nin that case, and forbidden otherwise." })) }).annotate({ "identifier": "CreateInvitationArgs" })
-export type DeleteCustomRoleArgs = { readonly "id": CustomRoleId }
-export const DeleteCustomRoleArgs = Schema.Struct({ "id": CustomRoleId }).annotate({ "identifier": "DeleteCustomRoleArgs" })
-export type UpdateTeamMemberRoleArgs = { readonly "memberId": MemberId, readonly "role"?: null | Role, readonly "customRoles"?: ReadonlyArray<CustomRoleId> | null }
-export const UpdateTeamMemberRoleArgs = Schema.Struct({ "memberId": MemberId, "role": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<Role, typeof Role.Encoded> => Role).annotate({ "description": "Set the member's built-in role to `admin` or `developer`. Mutually\nexclusive with `customRoles`. The `custom` value is not accepted\nhere; assign `customRoles` to put the member in the custom state." })], { mode: "oneOf" })), "customRoles": Schema.optionalKey(Schema.Union([Schema.Array(CustomRoleId), Schema.Null]).annotate({ "description": "Replace the member's custom roles. Mutually exclusive with `role`.\nMust be non-empty. Sets the member's role to `custom`." })) }).annotate({ "identifier": "UpdateTeamMemberRoleArgs" })
-export type PlatformCreateTeamArgs = { readonly "defaultRegion": RegionName, readonly "name": ProposedTeamName }
-export const PlatformCreateTeamArgs = Schema.Struct({ "defaultRegion": RegionName, "name": ProposedTeamName }).annotate({ "identifier": "PlatformCreateTeamArgs" })
-export type TeamResponse = { readonly "id": TeamId, readonly "name": TeamName, readonly "slug": TeamSlug, readonly "creator"?: null | MemberId, readonly "suspended": boolean, readonly "referralCode": ReferralCode, readonly "referredBy"?: null | TeamId, readonly "managedBy"?: null | ManagedBy, readonly "defaultRegion"?: null | RegionName, readonly "ssoLoginId"?: string | null, readonly "managedByUrl"?: string | null }
-export const TeamResponse = Schema.Struct({ "id": TeamId, "name": TeamName, "slug": TeamSlug, "creator": Schema.optionalKey(Schema.Union([Schema.Null, MemberId], { mode: "oneOf" })), "suspended": Schema.Boolean, "referralCode": ReferralCode, "referredBy": Schema.optionalKey(Schema.Union([Schema.Null, TeamId], { mode: "oneOf" })), "managedBy": Schema.optionalKey(Schema.Union([Schema.Null, ManagedBy], { mode: "oneOf" })), "defaultRegion": Schema.optionalKey(Schema.Union([Schema.Null, RegionName], { mode: "oneOf" })), "ssoLoginId": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "managedByUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }).annotate({ "identifier": "TeamResponse" })
-export type RoleStatementActions = RoleStatementWildcardAction | ReadonlyArray<RoleStatementAction>
-export const RoleStatementActions = Schema.Union([RoleStatementWildcardAction, Schema.Array(RoleStatementAction)], { mode: "oneOf" }).annotate({ "identifier": "RoleStatementActions" })
-export type ListDeploymentRegionsResponse = { readonly "items": ReadonlyArray<DeploymentRegionMetadata> }
-export const ListDeploymentRegionsResponse = Schema.Struct({ "items": Schema.Array(DeploymentRegionMetadata) }).annotate({ "identifier": "ListDeploymentRegionsResponse" })
-export type PaginatedDeletedProjectsResponse = { readonly "items": ReadonlyArray<DeletedProject>, readonly "pagination": PaginationMetadata }
-export const PaginatedDeletedProjectsResponse = Schema.Struct({ "items": Schema.Array(DeletedProject), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedDeletedProjectsResponse" })
-export type PlatformPaginatedProjectsResponse = { readonly "items": ReadonlyArray<ProjectResponse>, readonly "pagination": PaginationMetadata }
+
+export type PlatformUpdateProjectArgs = { readonly "name"?: null | ProjectName, readonly "slug"?: string | null, readonly "tags"?: globalThis.ReadonlyArray<string> | null }
+
+export const PlatformUpdateProjectArgs = Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<ProjectName, typeof ProjectName.Encoded> => ProjectName).annotate({ "description": "New name for the project. If omitted, the name is left unchanged." })], { mode: "oneOf" })), "slug": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "tags": Schema.optionalKey(Schema.Union([Schema.Array(Schema.String), Schema.Null]).annotate({ "description": "Replaces the project's full set of tags; `[]` clears them. If omitted,\nthe tags are left unchanged." })) }).annotate({ "identifier": "PlatformUpdateProjectArgs" })
+
+export type PaginationMetadata = { readonly "hasMore": true, readonly "nextCursor": string } | { readonly "hasMore": false, readonly "nextCursor"?: string | null }
+
+export const PaginationMetadata = Schema.Union([Schema.Struct({ "hasMore": Schema.Literal(true), "nextCursor": Schema.String.check(Schema.isMinLength(1).annotate({ "expected": "a value with a length of at least 1" })) }), Schema.Struct({ "hasMore": Schema.Literal(false), "nextCursor": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) })], { mode: "oneOf" }).annotate({ "identifier": "PaginationMetadata" })
+
+export type PlatformPaginatedProjectsResponse = { readonly "items": globalThis.ReadonlyArray<ProjectResponse>, readonly "pagination": PaginationMetadata }
+
 export const PlatformPaginatedProjectsResponse = Schema.Struct({ "items": Schema.Array(ProjectResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "PlatformPaginatedProjectsResponse" })
-export type PaginatedDefaultEnvironmentVariablesResponse = { readonly "items": ReadonlyArray<DefaultEnvironmentVariableResponse>, readonly "pagination": PaginationMetadata }
-export const PaginatedDefaultEnvironmentVariablesResponse = Schema.Struct({ "items": Schema.Array(DefaultEnvironmentVariableResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedDefaultEnvironmentVariablesResponse" })
-export type UpdateDefaultEnvironmentVariablesArgs = { readonly "changes": ReadonlyArray<DefaultEnvironmentVariableChangeArgs> }
-export const UpdateDefaultEnvironmentVariablesArgs = Schema.Struct({ "changes": Schema.Array(DefaultEnvironmentVariableChangeArgs) }).annotate({ "identifier": "UpdateDefaultEnvironmentVariablesArgs" })
-export type PaginatedDeploymentsResponse = { readonly "items": ReadonlyArray<PlatformDeploymentResponse>, readonly "pagination": PaginationMetadata }
-export const PaginatedDeploymentsResponse = Schema.Struct({ "items": Schema.Array(PlatformDeploymentResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedDeploymentsResponse" })
-export type ListLocalDeploymentsResponse = { readonly "items": ReadonlyArray<PlatformDeploymentResponse> }
-export const ListLocalDeploymentsResponse = Schema.Struct({ "items": Schema.Array(PlatformDeploymentResponse) }).annotate({ "identifier": "ListLocalDeploymentsResponse" })
-export type ListDeploymentClassesResponse = { readonly "items": ReadonlyArray<DeploymentClassMetadata> }
+
+export type ProjectTagResponse = { readonly "name": string }
+
+export const ProjectTagResponse = Schema.Struct({ "name": Schema.String }).annotate({ "identifier": "ProjectTagResponse" })
+
+export type ProjectTagsResponse = { readonly "items": globalThis.ReadonlyArray<ProjectTagResponse>, readonly "pagination": PaginationMetadata }
+
+export const ProjectTagsResponse = Schema.Struct({ "items": Schema.Array(ProjectTagResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "ProjectTagsResponse" })
+
+export type DeploymentType = "dev" | "prod" | "preview" | "custom"
+
+export const DeploymentType = Schema.Literals(["dev", "prod", "preview", "custom"]).annotate({ "identifier": "DeploymentType" })
+
+export type DeploymentId = typeof DeploymentId.Type
+
+export const DeploymentId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "DeploymentId" })).pipe(Schema.brand("@confect/platform/DeploymentId"))
+
+export type MemberId = typeof MemberId.Type
+
+export const MemberId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "MemberId" })).pipe(Schema.brand("@confect/platform/MemberId"))
+
+export type PreviewDeploymentIdentifier = string
+
+export const PreviewDeploymentIdentifier = Schema.String.annotate({ "identifier": "PreviewDeploymentIdentifier" })
+
+export type IsDefaultDeployment = boolean
+
+export const IsDefaultDeployment = Schema.Boolean.annotate({ "description": "Indicates whether the deployment is the default prod deployment for the\nproject, or the default cloud dev deployment for the member in the project.", "identifier": "IsDefaultDeployment" })
+
+export type DeviceName = string
+
+export const DeviceName = Schema.String.annotate({ "identifier": "DeviceName" })
+
+export type PlatformDeploymentResponse = { readonly "id": DeploymentId, readonly "name": DeploymentName, readonly "createTime": number, readonly "lastDeployTime"?: number | null, readonly "deploymentType": DeploymentType, readonly "projectId": ProjectId, readonly "creator"?: null | MemberId, readonly "previewIdentifier"?: null | PreviewDeploymentIdentifier, readonly "region": RegionName, readonly "isDefault": IsDefaultDeployment, readonly "reference": DeploymentReference, readonly "dashboardEditConfirmation"?: boolean | null, readonly "deploymentUrl": string, readonly "expiresAt"?: number | null, readonly "class": string, readonly "sendLogsToClient"?: boolean | null, readonly "kind": "cloud" } | { readonly "name": DeploymentName, readonly "createTime": number, readonly "deploymentType": DeploymentType, readonly "projectId": ProjectId, readonly "creator": MemberId, readonly "previewIdentifier"?: null | PreviewDeploymentIdentifier, readonly "port": number, readonly "deviceName": DeviceName, readonly "isActive": boolean, readonly "kind": "local" }
+
+export const PlatformDeploymentResponse = Schema.Union([Schema.Struct({ "id": DeploymentId, "name": DeploymentName, "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this deployment was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastDeployTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds of the last deploy to this deployment, if\nany.", "format": "int64" })), "deploymentType": Schema.suspend((): Schema.Codec<DeploymentType, typeof DeploymentType.Encoded> => DeploymentType).annotate({ "description": "The type of this deployment." }), "projectId": Schema.suspend((): Schema.Codec<ProjectId, typeof ProjectId.Encoded> => ProjectId).annotate({ "description": "The project this deployment belongs to." }), "creator": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member who created this deployment." })], { mode: "oneOf" })), "previewIdentifier": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<PreviewDeploymentIdentifier, typeof PreviewDeploymentIdentifier.Encoded> => PreviewDeploymentIdentifier).annotate({ "description": "Preview deployment identifier, if this is a preview deployment." })], { mode: "oneOf" })), "region": Schema.suspend((): Schema.Codec<RegionName, typeof RegionName.Encoded> => RegionName).annotate({ "description": "The region where this deployment is hosted." }), "isDefault": Schema.suspend((): Schema.Codec<IsDefaultDeployment, typeof IsDefaultDeployment.Encoded> => IsDefaultDeployment).annotate({ "description": "For prod deployments, whether they are the default prod deployment\nof the project. For dev deployments, whether they are the default\ndev deployment for the member that created it.\nFor other deployments, set to false." }), "reference": Schema.suspend((): Schema.Codec<DeploymentReference, typeof DeploymentReference.Encoded> => DeploymentReference).annotate({ "description": "An identifier that uniquely identifies this deployment within the\nproject." }), "dashboardEditConfirmation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Controls whether the dashboard requires a confirmation before\nallowing edits during a browser session for this deployment.\nIf not set, defaults to true for prod deployments and false\nfor dev and preview deployments." })), "deploymentUrl": Schema.String.annotate({ "description": "The full backend URL for this deployment (e.g. \"https://joyful-capybara-123.convex.cloud\" or \"https://calm-cow-456.eu-west-1.convex.cloud\"). This is always a `.convex.cloud` URL, even when the deployment is using custom domains. To get the canonical URL, use [`/get_canonical_urls`](https://docs.convex.dev/deployment-api/get-canonical-urls)." }), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deployment will be\ndeleted. Preview deployments have this set by default unless\noverridden.", "format": "int64" })), "class": Schema.String.annotate({ "description": "The deployment class for this deployment." }), "sendLogsToClient": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether to send function logs to the client. If `null`, the\ndeployment-type default is used (true for dev/preview, false for\nprod)." })), "kind": Schema.Literal("cloud") }), Schema.Struct({ "name": DeploymentName, "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this deployment was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "deploymentType": Schema.suspend((): Schema.Codec<DeploymentType, typeof DeploymentType.Encoded> => DeploymentType).annotate({ "description": "Whether this is a \"dev\" development deployment or \"prod\" production\ndeployment. Note that this will always be \"dev\" for local\ndeployments." }), "projectId": Schema.suspend((): Schema.Codec<ProjectId, typeof ProjectId.Encoded> => ProjectId).annotate({ "description": "The project this deployment belongs to." }), "creator": Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member who created this deployment." }), "previewIdentifier": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<PreviewDeploymentIdentifier, typeof PreviewDeploymentIdentifier.Encoded> => PreviewDeploymentIdentifier).annotate({ "description": "Preview deployment identifier. Note that this will always be None\nfor local deployments." })], { mode: "oneOf" })), "port": Schema.Number.annotate({ "description": "The port where this local deployment is running.", "format": "int32" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" })), "deviceName": Schema.suspend((): Schema.Codec<DeviceName, typeof DeviceName.Encoded> => DeviceName).annotate({ "description": "The device name where this local deployment is running." }), "isActive": Schema.Boolean.annotate({ "description": "Whether this local deployment is currently active." }), "kind": Schema.Literal("local") })], { mode: "oneOf" }).annotate({ "identifier": "PlatformDeploymentResponse" })
+
+export type DeletedProject = { readonly "id": ProjectId, readonly "name": ProjectName, readonly "slug": ProjectSlug, readonly "deletedAt": number, readonly "recoverableUntil": number }
+
+export const DeletedProject = Schema.Struct({ "id": ProjectId, "name": ProjectName, "slug": ProjectSlug, "deletedAt": Schema.Number.annotate({ "description": "Deletion time in milliseconds since epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "recoverableUntil": Schema.Number.annotate({ "description": "Recovery deadline in milliseconds since epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "identifier": "DeletedProject" })
+
+export type PaginatedDeletedProjectsResponse = { readonly "items": globalThis.ReadonlyArray<DeletedProject>, readonly "pagination": PaginationMetadata }
+
+export const PaginatedDeletedProjectsResponse = Schema.Struct({ "items": Schema.Array(DeletedProject), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedDeletedProjectsResponse" })
+
+export type PlatformCreateDeploymentArgs = { readonly "type": CreateDeploymentType, readonly "class"?: string | null, readonly "region"?: null | RegionName, readonly "reference"?: string | null, readonly "isDefault"?: boolean | null, readonly "expiresAt"?: number | null }
+
+export const PlatformCreateDeploymentArgs = Schema.Struct({ "type": CreateDeploymentType, "class": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The class to use for this deployment. If not provided, the default\ndeployment class for your team will be used." })), "region": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<RegionName, typeof RegionName.Encoded> => RegionName).annotate({ "description": "The hosting region to use for this deployment. If not provided, the\ndefault deployment region for your team will be used." })], { mode: "oneOf" })), "reference": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "An identifier that uniquely identifies this deployment within the\nproject. By providing a reference, you can create multiple dev and prod\ndeployments in the project. If you don’t provide a reference, the\nendpoint will create the default production deployment for the project,\nor the default development deployment for the member that creates it\n(i.e. the deployment used by default when running `npx convex deploy`\nor `npx convex dev` respectively). When not providing a reference,\na reference will be automatically generated." })), "isDefault": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "When creating a prod deployment, whether the deployment is the default\nproduction deployment for the project (i.e. the one used by default\nwhen running `npx convex deploy`).\nWhen creating a dev deployment, whether the deployment is the default\ndevelopment deployment for the member that creates it (i.e. the one used\nby default when running `npx convex dev`).\nThis option can’t be set on other types of deployments.\nIf not provided, defaults to `true` when creating a dev or prod\ndeployment without providing a reference (and defaults to `false`\notherwise)." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deployment will be deleted.\nPreview deployments have this set by default unless overridden.\nMust be at least 30 minutes in the future and cannot exceed the\nteam’s preview deployment retention days entitlement from now.\nSet to `null` to clear the expiration.", "format": "int64" })) }).annotate({ "identifier": "PlatformCreateDeploymentArgs" })
+
+export type PlatformUpdateDeploymentArgs = { readonly "reference"?: string | null, readonly "dashboardEditConfirmation"?: boolean | null, readonly "expiresAt"?: number | null, readonly "sendLogsToClient"?: boolean | null, readonly "class"?: string | null, readonly "isDefault"?: boolean | null, readonly "deploymentType"?: null | DeploymentType }
+
+export const PlatformUpdateDeploymentArgs = Schema.Struct({ "reference": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The reference of the deployment. When provided, must match the following\nrules:\n  - be unique across deployment references in the project\n  - 3 to 100 characters (included)\n  - only lowercase letters, numbers, \"-\"\" and \"/\"\n  - not follow the deployment name format [a-z]+-[a-z]+-[0-9]+ (e.g.\n    \"happy-capybara-123\")\n  - not start with \"local-\"\"\n  - not be one of the following reserved keywords: \"prod\", \"dev\",\n    \"cloud\", \"local\", \"default\", \"name\", \"new\", \"existing\",\n    \"deployment\", \"preview\"" })), "dashboardEditConfirmation": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Controls whether the dashboard requires a confirmation before allowing\nedits during a browser session for this deployment. If set to `null`,\nthe setting is reset to the default behavior (true for prod deployments,\nfalse for dev and preview deployments). If set to `true` or `false`, the\nsetting is explicitly overridden." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deployment will be deleted.\nPreview deployments have this set by default unless overridden.\nMust be at least 30 minutes in the future and cannot exceed the\nteam's preview deployment retention days entitlement from now.\nSet to `null` to clear the expiration.", "format": "int64" })), "sendLogsToClient": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "Whether to send function logs to the client. If set to `null`, the\nsetting is reset to the deployment-type default (true for dev/preview,\nfalse for prod). If set to `true` or `false`, the setting is explicitly\noverridden." })), "class": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The deployment class to move this deployment to (e.g. \"s16\", \"s256\").\nRequires the deployment class selection entitlement." })), "isDefault": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null]).annotate({ "description": "For a prod deployment, whether the deployment is the default\nproduction deployment for the project (i.e. the one used by default\nwhen running `npx convex deploy`).\nFor a dev deployment, whether the deployment is the default\ndevelopment deployment for the member that created it (i.e. the one\nused by default when running `npx convex dev`).\nSetting this to `true` will fail on preview or custom deployments,\nor if there is already a matching default deployment in the project." })), "deploymentType": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<DeploymentType, typeof DeploymentType.Encoded> => DeploymentType).annotate({ "description": "Set this field to change the deployment type of this deployment.\nIf the deployment is a default deployment, you will need to set\n`isDefault` explicitly." })], { mode: "oneOf" })) }).annotate({ "identifier": "PlatformUpdateDeploymentArgs" })
+
+export type PlatformTransferDeploymentArgs = { readonly "destinationProjectId": ProjectId }
+
+export const PlatformTransferDeploymentArgs = Schema.Struct({ "destinationProjectId": ProjectId }).annotate({ "identifier": "PlatformTransferDeploymentArgs" })
+
+export type DeploymentClass = "s16" | "s256" | "d1024" | "d2048" | "p256"
+
+export const DeploymentClass = Schema.Literals(["s16", "s256", "d1024", "d2048", "p256"]).annotate({ "identifier": "DeploymentClass" })
+
+export type DeploymentClassMetadata = { readonly "type": DeploymentClass, readonly "available": boolean }
+
+export const DeploymentClassMetadata = Schema.Struct({ "type": DeploymentClass, "available": Schema.Boolean }).annotate({ "identifier": "DeploymentClassMetadata" })
+
+export type ListDeploymentClassesResponse = { readonly "items": globalThis.ReadonlyArray<DeploymentClassMetadata> }
+
 export const ListDeploymentClassesResponse = Schema.Struct({ "items": Schema.Array(DeploymentClassMetadata) }).annotate({ "identifier": "ListDeploymentClassesResponse" })
-export type PaginatedPersonalAccessTokensResponse = { readonly "items": ReadonlyArray<PersonalAccessTokenResponse>, readonly "pagination": PaginationMetadata }
-export const PaginatedPersonalAccessTokensResponse = Schema.Struct({ "items": Schema.Array(PersonalAccessTokenResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedPersonalAccessTokensResponse" })
-export type ListTeamAccessTokensResponse = { readonly "items": ReadonlyArray<TeamAccessTokenResponse>, readonly "pagination": PaginationMetadata }
-export const ListTeamAccessTokensResponse = Schema.Struct({ "items": Schema.Array(TeamAccessTokenResponse).annotate({ "description": "The team access tokens created by the authenticated member." }), "pagination": PaginationMetadata }).annotate({ "identifier": "ListTeamAccessTokensResponse" })
-export type AuditLogEventResponse = { readonly "teamId": TeamId, readonly "actor": AuditLogActor, readonly "action": "team:join" | "team:create" | "team:update" | "team:delete" | "project:create" | "project:transfer" | "project:receive" | "project:update" | "project:delete" | "project:recover" | "defaultEnvironmentVariable:create" | "defaultEnvironmentVariable:update" | "defaultEnvironmentVariable:delete" | "deployment:create" | "deployment:delete" | "member:invite" | "member:cancelInvitation" | "member:remove" | "member:updateRole" | "project:updateMemberRole" | "billing:paymentMethod:update" | "billing:contact:update" | "billing:address:update" | "billing:subscription:create" | "billing:subscription:resume" | "billing:subscription:cancel" | "billing:subscription:changePlan" | "team:token:create" | "team:token:update" | "team:token:delete" | "team:token:view" | "project:token:create" | "project:token:update" | "project:token:delete" | "project:token:view" | "deployment:token:create" | "deployment:token:update" | "deployment:token:delete" | "deployment:token:view" | "member:token:createWithSsoAccess" | "team:domain:create" | "team:domain:delete" | "deployment:customDomain:create" | "deployment:customDomain:delete" | "deployment:backups:create" | "deployment:backups:import" | "deployment:backups:configurePeriodic" | "deployment:backups:disablePeriodic" | "deployment:backups:delete" | "team:disableExceedingSpendingLimits" | "billing:spendingLimit:update" | "team:applyReferralCode" | "oauthApplication:create" | "oauthApplication:update" | "oauthApplication:delete" | "oauthApplication:verify" | "oauthApplication:generateClientSecret" | "integration:workos:team:create" | "integration:workos:environment:create" | "integration:workos:environment:delete" | "integration:workos:environment:retrieveCredentials" | "integration:workos:team:disconnect" | "integration:workos:team:inviteMember" | "integration:workos:projectEnvironment:create" | "integration:workos:projectEnvironment:delete" | "integration:workos:projectEnvironment:retrieveCredentials" | "sso:enable" | "sso:disable" | "sso:update" | "member:loginWithSso" | "directorySync:enable" | "directorySync:disable" | "directorySync:updateGroupMapping" | "directorySync:deleteGroupMapping" | "deployment:transfer" | "deployment:receive" | "deployment:update" | "customRole:create" | "customRole:update" | "customRole:delete", readonly "createTime": number, readonly "metadata": Value, readonly "clientIp"?: string | null, readonly "clientUserAgent"?: string | null }
-export const AuditLogEventResponse = Schema.Struct({ "teamId": Schema.suspend((): Schema.Codec<TeamId, typeof TeamId.Encoded> => TeamId).annotate({ "description": "Team ID" }), "actor": Schema.suspend((): Schema.Codec<AuditLogActor, typeof AuditLogActor.Encoded> => AuditLogActor).annotate({ "description": "The identity that executed the action" }), "action": Schema.Literals(["team:join", "team:create", "team:update", "team:delete", "project:create", "project:transfer", "project:receive", "project:update", "project:delete", "project:recover", "defaultEnvironmentVariable:create", "defaultEnvironmentVariable:update", "defaultEnvironmentVariable:delete", "deployment:create", "deployment:delete", "member:invite", "member:cancelInvitation", "member:remove", "member:updateRole", "project:updateMemberRole", "billing:paymentMethod:update", "billing:contact:update", "billing:address:update", "billing:subscription:create", "billing:subscription:resume", "billing:subscription:cancel", "billing:subscription:changePlan", "team:token:create", "team:token:update", "team:token:delete", "team:token:view", "project:token:create", "project:token:update", "project:token:delete", "project:token:view", "deployment:token:create", "deployment:token:update", "deployment:token:delete", "deployment:token:view", "member:token:createWithSsoAccess", "team:domain:create", "team:domain:delete", "deployment:customDomain:create", "deployment:customDomain:delete", "deployment:backups:create", "deployment:backups:import", "deployment:backups:configurePeriodic", "deployment:backups:disablePeriodic", "deployment:backups:delete", "team:disableExceedingSpendingLimits", "billing:spendingLimit:update", "team:applyReferralCode", "oauthApplication:create", "oauthApplication:update", "oauthApplication:delete", "oauthApplication:verify", "oauthApplication:generateClientSecret", "integration:workos:team:create", "integration:workos:environment:create", "integration:workos:environment:delete", "integration:workos:environment:retrieveCredentials", "integration:workos:team:disconnect", "integration:workos:team:inviteMember", "integration:workos:projectEnvironment:create", "integration:workos:projectEnvironment:delete", "integration:workos:projectEnvironment:retrieveCredentials", "sso:enable", "sso:disable", "sso:update", "member:loginWithSso", "directorySync:enable", "directorySync:disable", "directorySync:updateGroupMapping", "directorySync:deleteGroupMapping", "deployment:transfer", "deployment:receive", "deployment:update", "customRole:create", "customRole:update", "customRole:delete"]), "createTime": Schema.Number.annotate({ "description": "Time the event was created, in milliseconds since epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "metadata": Schema.suspend((): Schema.Codec<Value, typeof Value.Encoded> => Value).annotate({ "description": "Additional JSON metadata about the audit log event" }), "clientIp": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "IP address of the client that performed the action, if known." })), "clientUserAgent": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "User agent of the client that performed the action, if known." })) }).annotate({ "identifier": "AuditLogEventResponse" })
-export type PlatformListPreviewDeployKeysResponse = { readonly "items": ReadonlyArray<PlatformDeployKeyResponse> }
+
+export type DeploymentRegionMetadata = { readonly "name": RegionName, readonly "displayName": string, readonly "available": boolean }
+
+export const DeploymentRegionMetadata = Schema.Struct({ "name": RegionName, "displayName": Schema.String, "available": Schema.Boolean }).annotate({ "identifier": "DeploymentRegionMetadata" })
+
+export type ListDeploymentRegionsResponse = { readonly "items": globalThis.ReadonlyArray<DeploymentRegionMetadata> }
+
+export const ListDeploymentRegionsResponse = Schema.Struct({ "items": Schema.Array(DeploymentRegionMetadata) }).annotate({ "identifier": "ListDeploymentRegionsResponse" })
+
+export type PaginatedDeploymentsResponse = { readonly "items": globalThis.ReadonlyArray<PlatformDeploymentResponse>, readonly "pagination": PaginationMetadata }
+
+export const PaginatedDeploymentsResponse = Schema.Struct({ "items": Schema.Array(PlatformDeploymentResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedDeploymentsResponse" })
+
+export type ListLocalDeploymentsResponse = { readonly "items": globalThis.ReadonlyArray<PlatformDeploymentResponse> }
+
+export const ListLocalDeploymentsResponse = Schema.Struct({ "items": Schema.Array(PlatformDeploymentResponse) }).annotate({ "identifier": "ListLocalDeploymentsResponse" })
+
+export type AttributionClaims = { readonly "componentPath"?: string | null, readonly "functionName"?: string | null, readonly "functionType"?: string | null }
+
+export const AttributionClaims = Schema.Struct({ "componentPath": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "functionName": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "functionType": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }).annotate({ "description": "The wire format of the claims sent to the gateway.\n\nAll three are absent when we cannot identify the caller. A caller in the\nroot component has a `function_name` but no `component_path`.", "identifier": "AttributionClaims" })
+
+export type MintLocalAiGatewayJwtArgs = { readonly "attribution": AttributionClaims }
+
+export const MintLocalAiGatewayJwtArgs = Schema.Struct({ "attribution": AttributionClaims }).annotate({ "identifier": "MintLocalAiGatewayJwtArgs" })
+
+export type MintLocalAiGatewayJwtResponse = { readonly "token": string }
+
+export const MintLocalAiGatewayJwtResponse = Schema.Struct({ "token": Schema.String }).annotate({ "identifier": "MintLocalAiGatewayJwtResponse" })
+
+export type PlatformCreateDeployKeyArgs = { readonly "name": string, readonly "allowedActions"?: globalThis.ReadonlyArray<"deployment:deploy" | "deployment:env:view" | "deployment:env:write" | "deployment:pause" | "deployment:unpause" | "deployment:logs:view" | "deployment:metrics:view" | "deployment:integrations:view" | "deployment:integrations:write" | "deployment:data:view" | "deployment:data:write" | "deployment:backups:view" | "deployment:backups:create" | "deployment:backups:download" | "deployment:backups:delete" | "deployment:backups:import" | "deployment:functions:actAsUser" | "deployment:functions:runInternalQueries" | "deployment:functions:runInternalMutations" | "deployment:functions:runInternalActions" | "deployment:functions:runTestQuery" | "deployment:auditLog:view" | "deployment:usageLimits:view" | "deployment:usageLimits:write" | "deployment:usage:view" | "deployment:aiGateway:use" | "deployment:backups:configurePeriodic" | "deployment:backups:disablePeriodic">, readonly "expiresAt"?: number | null }
+
+export const PlatformCreateDeployKeyArgs = Schema.Struct({ "name": Schema.String.annotate({ "description": "Name for the deploy key." }), "allowedActions": Schema.optionalKey(Schema.Array(Schema.Literals(["deployment:deploy", "deployment:env:view", "deployment:env:write", "deployment:pause", "deployment:unpause", "deployment:logs:view", "deployment:metrics:view", "deployment:integrations:view", "deployment:integrations:write", "deployment:data:view", "deployment:data:write", "deployment:backups:view", "deployment:backups:create", "deployment:backups:download", "deployment:backups:delete", "deployment:backups:import", "deployment:functions:actAsUser", "deployment:functions:runInternalQueries", "deployment:functions:runInternalMutations", "deployment:functions:runInternalActions", "deployment:functions:runTestQuery", "deployment:auditLog:view", "deployment:usageLimits:view", "deployment:usageLimits:write", "deployment:usage:view", "deployment:aiGateway:use", "deployment:backups:configurePeriodic", "deployment:backups:disablePeriodic"])).annotate({ "description": "Optional list of allowed operations for this deploy key. If omitted, the key is allowed every action the caller is currently allowed to perform on this deployment. Must contain at least one action if provided." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deploy key will expire. Must be\nat least 30 minutes in the future.", "format": "int64" })) }).annotate({ "identifier": "PlatformCreateDeployKeyArgs" })
+
+export type DeployKey = string
+
+export const DeployKey = Schema.String.annotate({ "description": "An access token with a deployment or project routing prefix.", "identifier": "DeployKey" })
+
+export type PlatformCreateDeployKeyResponse = { readonly "deployKey": DeployKey }
+
+export const PlatformCreateDeployKeyResponse = Schema.Struct({ "deployKey": Schema.suspend((): Schema.Codec<DeployKey, typeof DeployKey.Encoded> => DeployKey).annotate({ "description": "The generated deploy key." }) }).annotate({ "identifier": "PlatformCreateDeployKeyResponse" })
+
+export type AccessTokenId = typeof AccessTokenId.Type
+
+export const AccessTokenId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "AccessTokenId" })).pipe(Schema.brand("@confect/platform/AccessTokenId"))
+
+export type ManagedBy = "vercel" | { readonly "oauthApp": string }
+
+export const ManagedBy = Schema.Union([Schema.Literal("vercel"), Schema.Struct({ "oauthApp": Schema.String })], { mode: "oneOf" }).annotate({ "identifier": "ManagedBy" })
+
+export type PlatformDeployKeyResponse = { readonly "id": AccessTokenId, readonly "name": string, readonly "creationTime": number, readonly "lastUsedTime"?: number | null, readonly "expiresAt"?: number | null, readonly "creator"?: null | MemberId, readonly "managedBy"?: null | ManagedBy, readonly "allowedActions": globalThis.ReadonlyArray<string> }
+
+export const PlatformDeployKeyResponse = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this deploy key." }), "name": Schema.String.annotate({ "description": "The name given to the deploy key at creation." }), "creationTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastUsedTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this token was last used (if ever).", "format": "int64" })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this deploy key will expire.", "format": "int64" })), "creator": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member ID that created this deploy key (if available)." })], { mode: "oneOf" })), "managedBy": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<ManagedBy, typeof ManagedBy.Encoded> => ManagedBy).annotate({ "description": "The external integration that manages this deploy key, if any." })], { mode: "oneOf" })), "allowedActions": Schema.Array(Schema.String).annotate({ "description": "The same operations as `allowedOperations`, in the colon-based action format (e.g. `\"deployment:data:view\"`). Unlike `allowedOperations`, this is always present: an unrestricted key (where `allowedOperations` is omitted) lists every deployment action here." }) }).annotate({ "identifier": "PlatformDeployKeyResponse" })
+
+export type PlatformDeleteDeployKeyArgs = { readonly "id": string }
+
+export const PlatformDeleteDeployKeyArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be the secret value of the token or the\ntoken's unique name." }) }).annotate({ "identifier": "PlatformDeleteDeployKeyArgs" })
+
+export type PlatformCreatePreviewDeployKeyArgs = { readonly "name": string, readonly "expiresAt"?: number | null }
+
+export const PlatformCreatePreviewDeployKeyArgs = Schema.Struct({ "name": Schema.String.annotate({ "description": "Name for the preview deploy key." }), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this preview deploy key will expire.\nMust be at least 30 minutes in the future.", "format": "int64" })) }).annotate({ "identifier": "PlatformCreatePreviewDeployKeyArgs" })
+
+export type PlatformCreatePreviewDeployKeyResponse = { readonly "previewDeployKey": DeployKey }
+
+export const PlatformCreatePreviewDeployKeyResponse = Schema.Struct({ "previewDeployKey": Schema.suspend((): Schema.Codec<DeployKey, typeof DeployKey.Encoded> => DeployKey).annotate({ "description": "The generated preview deploy key." }) }).annotate({ "identifier": "PlatformCreatePreviewDeployKeyResponse" })
+
+export type PlatformListPreviewDeployKeysResponse = { readonly "items": globalThis.ReadonlyArray<PlatformDeployKeyResponse> }
+
 export const PlatformListPreviewDeployKeysResponse = Schema.Struct({ "items": Schema.Array(PlatformDeployKeyResponse).annotate({ "description": "The list of preview deploy keys." }) }).annotate({ "identifier": "PlatformListPreviewDeployKeysResponse" })
-export type PlatformListCustomDomainsResponse = { readonly "domains": ReadonlyArray<PlatformCustomDomainResponse> }
+
+export type PlatformDeletePreviewDeployKeyArgs = { readonly "id": string }
+
+export const PlatformDeletePreviewDeployKeyArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be the secret value of the token or the\ntoken's unique name." }) }).annotate({ "identifier": "PlatformDeletePreviewDeployKeyArgs" })
+
+export type PersonalAccessTokenResponse = { readonly "id": AccessTokenId, readonly "name": DeviceName, readonly "creationTime": number, readonly "lastUsedTime"?: number | null, readonly "expiresAt"?: number | null, readonly "ssoTeamId"?: null | TeamId }
+
+export const PersonalAccessTokenResponse = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this access token." }), "name": DeviceName, "creationTime": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastUsedTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "format": "int64" })), "ssoTeamId": Schema.optionalKey(Schema.Union([Schema.Null, TeamId], { mode: "oneOf" })) }).annotate({ "identifier": "PersonalAccessTokenResponse" })
+
+export type PaginatedPersonalAccessTokensResponse = { readonly "items": globalThis.ReadonlyArray<PersonalAccessTokenResponse>, readonly "pagination": PaginationMetadata }
+
+export const PaginatedPersonalAccessTokensResponse = Schema.Struct({ "items": Schema.Array(PersonalAccessTokenResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedPersonalAccessTokensResponse" })
+
+export type CreatePersonalAccessTokenArgs = { readonly "name": string, readonly "expiresAt"?: number | null }
+
+export const CreatePersonalAccessTokenArgs = Schema.Struct({ "name": Schema.String.annotate({ "description": "Name for the personal access token." }), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this personal access token will\nexpire. Must be at least 30 minutes in the future.", "format": "int64" })) }).annotate({ "identifier": "CreatePersonalAccessTokenArgs" })
+
+export type CreatePersonalAccessTokenResponse = { readonly "accessToken": string }
+
+export const CreatePersonalAccessTokenResponse = Schema.Struct({ "accessToken": Schema.String.annotate({ "description": "The generated personal access token." }) }).annotate({ "identifier": "CreatePersonalAccessTokenResponse" })
+
+export type DeletePersonalAccessTokenArgs = { readonly "id": string }
+
+export const DeletePersonalAccessTokenArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be the secret value of the token or the\ntoken's unique name." }) }).annotate({ "identifier": "DeletePersonalAccessTokenArgs" })
+
+export type TeamAccessTokenResponse = { readonly "id": AccessTokenId, readonly "name": string, readonly "creationTime": number, readonly "lastUsedTime"?: number | null, readonly "expiresAt"?: number | null, readonly "creator"?: null | MemberId }
+
+export const TeamAccessTokenResponse = Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "The id of this access token." }), "name": Schema.String.annotate({ "description": "Name of the token." }), "creationTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when the token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "lastUsedTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when the token was last used, if ever.", "format": "int64" })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when the token expires, if set.", "format": "int64" })), "creator": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "The member who created the token." })], { mode: "oneOf" })) }).annotate({ "identifier": "TeamAccessTokenResponse" })
+
+export type ListTeamAccessTokensResponse = { readonly "items": globalThis.ReadonlyArray<TeamAccessTokenResponse>, readonly "pagination": PaginationMetadata }
+
+export const ListTeamAccessTokensResponse = Schema.Struct({ "items": Schema.Array(TeamAccessTokenResponse).annotate({ "description": "The team access tokens created by the authenticated member." }), "pagination": PaginationMetadata }).annotate({ "identifier": "ListTeamAccessTokensResponse" })
+
+export type DeleteTeamAccessTokenArgs = { readonly "id": string }
+
+export const DeleteTeamAccessTokenArgs = Schema.Struct({ "id": Schema.String.annotate({ "description": "The token to delete. This can be its secret value or its name." }) }).annotate({ "identifier": "DeleteTeamAccessTokenArgs" })
+
+export type PlatformTokenDetailsResponse = { readonly "id": AccessTokenId, readonly "teamId": TeamId, readonly "name": DeviceName, readonly "createTime": number, readonly "type": "teamToken" } | { readonly "id": AccessTokenId, readonly "projectId": ProjectId, readonly "name": DeviceName, readonly "createTime": number, readonly "type": "projectToken" }
+
+export const PlatformTokenDetailsResponse = Schema.Union([Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this access token." }), "teamId": Schema.suspend((): Schema.Codec<TeamId, typeof TeamId.Encoded> => TeamId).annotate({ "description": "The team ID this token is associated with." }), "name": Schema.suspend((): Schema.Codec<DeviceName, typeof DeviceName.Encoded> => DeviceName).annotate({ "description": "The name given to the token at creation." }), "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "type": Schema.Literal("teamToken") }), Schema.Struct({ "id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Stable identifier for this access token." }), "projectId": Schema.suspend((): Schema.Codec<ProjectId, typeof ProjectId.Encoded> => ProjectId).annotate({ "description": "The project ID this token is associated with." }), "name": Schema.suspend((): Schema.Codec<DeviceName, typeof DeviceName.Encoded> => DeviceName).annotate({ "description": "The name given to the token at creation." }), "createTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this token was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "type": Schema.Literal("projectToken") })], { mode: "oneOf" }).annotate({ "identifier": "PlatformTokenDetailsResponse" })
+
+export type RequestDestination = "convexCloud" | "convexSite"
+
+export const RequestDestination = Schema.Literals(["convexCloud", "convexSite"]).annotate({ "identifier": "RequestDestination" })
+
+export type PlatformDeleteCustomDomainArgs = { readonly "requestDestination": RequestDestination, readonly "domain": string }
+
+export const PlatformDeleteCustomDomainArgs = Schema.Struct({ "requestDestination": Schema.suspend((): Schema.Codec<RequestDestination, typeof RequestDestination.Encoded> => RequestDestination).annotate({ "description": "The destination for this custom domain (convexCloud or convexSite)." }), "domain": Schema.String.annotate({ "description": "The custom domain name to delete." }) }).annotate({ "identifier": "PlatformDeleteCustomDomainArgs" })
+
+export type PlatformCustomDomainResponse = { readonly "creationTime": number, readonly "deploymentName": DeploymentName, readonly "requestDestination": RequestDestination, readonly "domain": string, readonly "verificationTime"?: number | null }
+
+export const PlatformCustomDomainResponse = Schema.Struct({ "creationTime": Schema.Number.annotate({ "description": "Timestamp in milliseconds when this domain was created.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "deploymentName": DeploymentName, "requestDestination": Schema.suspend((): Schema.Codec<RequestDestination, typeof RequestDestination.Encoded> => RequestDestination).annotate({ "description": "The destination for this custom domain (convexCloud or convexSite)." }), "domain": Schema.String.annotate({ "description": "The custom domain name." }), "verificationTime": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this domain was verified, or null if not\nyet verified.", "format": "int64" })) }).annotate({ "identifier": "PlatformCustomDomainResponse" })
+
+export type PlatformListCustomDomainsResponse = { readonly "domains": globalThis.ReadonlyArray<PlatformCustomDomainResponse> }
+
 export const PlatformListCustomDomainsResponse = Schema.Struct({ "domains": Schema.Array(PlatformCustomDomainResponse).annotate({ "description": "List of custom domains configured for this deployment." }) }).annotate({ "identifier": "PlatformListCustomDomainsResponse" })
-export type TeamMember = { readonly "id": MemberId, readonly "name"?: string | null, readonly "email": string, readonly "role": Role, readonly "customRoles"?: ReadonlyArray<TeamMemberCustomRole> | null, readonly "directoryManaged"?: boolean | null }
+
+export type Role = "admin" | "developer" | "custom"
+
+export const Role = Schema.Literals(["admin", "developer", "custom"]).annotate({ "identifier": "Role" })
+
+export type CustomRoleId = typeof CustomRoleId.Type
+
+export const CustomRoleId = Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0", "identifier": "CustomRoleId" })).pipe(Schema.brand("@confect/platform/CustomRoleId"))
+
+export type TeamMemberCustomRole = { readonly "id": CustomRoleId, readonly "name": string }
+
+export const TeamMemberCustomRole = Schema.Struct({ "id": CustomRoleId, "name": Schema.String }).annotate({ "description": "A custom role attached to a team member, denormalized with the\nrole's display name so API consumers can render members without a\nseparate roles lookup.", "identifier": "TeamMemberCustomRole" })
+
+export type TeamMember = { readonly "id": MemberId, readonly "name"?: string | null, readonly "email": string, readonly "role": Role, readonly "customRoles"?: globalThis.ReadonlyArray<TeamMemberCustomRole> | null, readonly "directoryManaged"?: boolean | null }
+
 export const TeamMember = Schema.Struct({ "id": MemberId, "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "The name of the team member" })), "email": Schema.String.annotate({ "description": "The email of the team member" }), "role": Schema.suspend((): Schema.Codec<Role, typeof Role.Encoded> => Role).annotate({ "description": "The role of the team member. `custom` indicates the member's\npermissions come from the attached `customRoles`." }), "customRoles": Schema.optionalKey(Schema.Union([Schema.Array(TeamMemberCustomRole), Schema.Null]).annotate({ "description": "The custom roles attached to this team member. Present iff\n`role` is `custom`." })), "directoryManaged": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])) }).annotate({ "identifier": "TeamMember" })
-export type InvitationResponse = { readonly "email": string, readonly "expired": boolean, readonly "role": Role, readonly "customRoles"?: ReadonlyArray<TeamMemberCustomRole> | null }
-export const InvitationResponse = Schema.Struct({ "email": Schema.String, "expired": Schema.Boolean, "role": Role, "customRoles": Schema.optionalKey(Schema.Union([Schema.Array(TeamMemberCustomRole), Schema.Null]).annotate({ "description": "The custom roles attached to this invitation. Present iff `role` is\n`custom`." })) }).annotate({ "identifier": "InvitationResponse" })
-export type RoleStatement = { readonly "effect": RoleStatementEffect, readonly "actions": RoleStatementActions, readonly "resource": string }
-export const RoleStatement = Schema.Struct({ "effect": RoleStatementEffect, "actions": RoleStatementActions, "resource": Schema.String.annotate({ "description": "Resource path like `project:*`, `project:slug=my-app`,\n`project:tag=prod`, or `project:*:deployment:type=prod`.", "examples": ["project:*"] }) }).annotate({ "description": "A single permission rule within a custom role.", "identifier": "RoleStatement" })
-export type ListAuditLogEventsResponse = { readonly "items": ReadonlyArray<AuditLogEventResponse>, readonly "pagination": PaginationMetadata }
-export const ListAuditLogEventsResponse = Schema.Struct({ "items": Schema.Array(AuditLogEventResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "ListAuditLogEventsResponse" })
-export type PlatformListTeamMembersResponse = { readonly "items": ReadonlyArray<TeamMember>, readonly "directorySynced"?: boolean | null }
+
+export type PlatformListTeamMembersResponse = { readonly "items": globalThis.ReadonlyArray<TeamMember>, readonly "directorySynced"?: boolean | null }
+
 export const PlatformListTeamMembersResponse = Schema.Struct({ "items": Schema.Array(TeamMember), "directorySynced": Schema.optionalKey(Schema.Union([Schema.Boolean, Schema.Null])) }).annotate({ "identifier": "PlatformListTeamMembersResponse" })
-export type PlatformListInvitationsResponse = { readonly "items": ReadonlyArray<InvitationResponse> }
+
+export type ProposedTeamName = string
+
+export const ProposedTeamName = Schema.String.annotate({ "identifier": "ProposedTeamName" })
+
+export type PlatformCreateTeamArgs = { readonly "defaultRegion": RegionName, readonly "name": ProposedTeamName }
+
+export const PlatformCreateTeamArgs = Schema.Struct({ "defaultRegion": RegionName, "name": ProposedTeamName }).annotate({ "identifier": "PlatformCreateTeamArgs" })
+
+export type TeamName = string
+
+export const TeamName = Schema.String.annotate({ "identifier": "TeamName" })
+
+export type ReferralCode = string
+
+export const ReferralCode = Schema.String.annotate({ "identifier": "ReferralCode" })
+
+export type TeamResponse = { readonly "id": TeamId, readonly "name": TeamName, readonly "slug": TeamSlug, readonly "creator"?: null | MemberId, readonly "suspended": boolean, readonly "referralCode": ReferralCode, readonly "referredBy"?: null | TeamId, readonly "managedBy"?: null | ManagedBy, readonly "defaultRegion"?: null | RegionName, readonly "ssoLoginId"?: string | null, readonly "managedByUrl"?: string | null }
+
+export const TeamResponse = Schema.Struct({ "id": TeamId, "name": TeamName, "slug": TeamSlug, "creator": Schema.optionalKey(Schema.Union([Schema.Null, MemberId], { mode: "oneOf" })), "suspended": Schema.Boolean, "referralCode": ReferralCode, "referredBy": Schema.optionalKey(Schema.Union([Schema.Null, TeamId], { mode: "oneOf" })), "managedBy": Schema.optionalKey(Schema.Union([Schema.Null, ManagedBy], { mode: "oneOf" })), "defaultRegion": Schema.optionalKey(Schema.Union([Schema.Null, RegionName], { mode: "oneOf" })), "ssoLoginId": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "managedByUrl": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])) }).annotate({ "identifier": "TeamResponse" })
+
+export type CreateTeamAccessTokenArgs = { readonly "name"?: string | null, readonly "expiresAt"?: number | null }
+
+export const CreateTeamAccessTokenArgs = Schema.Struct({ "name": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Name for the access token." })), "expiresAt": Schema.optionalKey(Schema.Union([Schema.Int, Schema.Null]).annotate({ "description": "Timestamp in milliseconds when this token will expire. Must be at least\n30 minutes in the future. Defaults to no expiry if omitted.", "format": "int64" })) }).annotate({ "identifier": "CreateTeamAccessTokenArgs" })
+
+export type CreateTeamAccessTokenResponse = { readonly "accessToken": string, readonly "tokenType": string }
+
+export const CreateTeamAccessTokenResponse = Schema.Struct({ "accessToken": Schema.String, "tokenType": Schema.String }).annotate({ "identifier": "CreateTeamAccessTokenResponse" })
+
+export type AuditLogActor = { readonly "kind": "system" } | { readonly "member_id": MemberId, readonly "kind": "member" } | { readonly "member_id"?: null | MemberId, readonly "token_id": AccessTokenId, readonly "client_id"?: string | null, readonly "kind": "token" } | { readonly "client_id": string, readonly "kind": "integration" }
+
+export const AuditLogActor = Schema.Union([Schema.Struct({ "kind": Schema.Literal("system") }).annotate({ "title": "System", "description": "The internal Convex system." }), Schema.Struct({ "member_id": Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "Member ID" }), "kind": Schema.Literal("member") }).annotate({ "title": "Member", "description": "A member acting via the dashboard." }), Schema.Struct({ "member_id": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<MemberId, typeof MemberId.Encoded> => MemberId).annotate({ "description": "Member ID" })], { mode: "oneOf" })), "token_id": Schema.suspend((): Schema.Codec<AccessTokenId, typeof AccessTokenId.Encoded> => AccessTokenId).annotate({ "description": "Token ID. `0` for legacy audit log rows created before token IDs\nwere recorded." }), "client_id": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Client ID of the OAuth application the token was issued to or is\nmanaged by, if any." })), "kind": Schema.Literal("token") }).annotate({ "title": "Token", "description": "A token." }), Schema.Struct({ "client_id": Schema.String.annotate({ "description": "Client ID of the integration" }), "kind": Schema.Literal("integration") }).annotate({ "title": "Integration", "description": "An integration (OAuth application)." })], { mode: "oneOf" }).annotate({ "description": "The identity that executed an audit log action.", "identifier": "AuditLogActor" })
+
+export type Value = Schema.Json
+
+export const Value = Schema.Json.annotate({ "expected": "JSON value", "identifier": "Value" })
+
+export type AuditLogEventResponse = { readonly "teamId": TeamId, readonly "actor": AuditLogActor, readonly "action": "team:join" | "team:create" | "team:update" | "team:delete" | "project:create" | "project:transfer" | "project:receive" | "project:update" | "project:delete" | "project:recover" | "defaultEnvironmentVariable:create" | "defaultEnvironmentVariable:update" | "defaultEnvironmentVariable:delete" | "deployment:create" | "deployment:delete" | "member:invite" | "member:cancelInvitation" | "member:remove" | "member:updateRole" | "project:updateMemberRole" | "billing:paymentMethod:update" | "billing:contact:update" | "billing:address:update" | "billing:subscription:create" | "billing:subscription:resume" | "billing:subscription:cancel" | "billing:subscription:changePlan" | "team:token:create" | "team:token:update" | "team:token:delete" | "team:token:view" | "project:token:create" | "project:token:update" | "project:token:delete" | "project:token:view" | "deployment:token:create" | "deployment:token:update" | "deployment:token:delete" | "deployment:token:view" | "member:token:createWithSsoAccess" | "team:domain:create" | "team:domain:delete" | "deployment:customDomain:create" | "deployment:customDomain:delete" | "deployment:backups:create" | "deployment:backups:import" | "deployment:backups:configurePeriodic" | "deployment:backups:disablePeriodic" | "deployment:backups:delete" | "team:disableExceedingSpendingLimits" | "billing:spendingLimit:update" | "team:applyReferralCode" | "oauthApplication:create" | "oauthApplication:update" | "oauthApplication:delete" | "oauthApplication:verify" | "oauthApplication:generateClientSecret" | "integration:workos:team:create" | "integration:workos:environment:create" | "integration:workos:environment:delete" | "integration:workos:environment:retrieveCredentials" | "integration:workos:team:disconnect" | "integration:workos:team:inviteMember" | "integration:workos:projectEnvironment:create" | "integration:workos:projectEnvironment:delete" | "integration:workos:projectEnvironment:retrieveCredentials" | "sso:enable" | "sso:disable" | "sso:update" | "member:loginWithSso" | "directorySync:enable" | "directorySync:disable" | "directorySync:updateGroupMapping" | "directorySync:deleteGroupMapping" | "deployment:transfer" | "deployment:receive" | "deployment:update" | "customRole:create" | "customRole:update" | "customRole:delete", readonly "createTime": number, readonly "metadata": Value, readonly "clientIp"?: string | null, readonly "clientUserAgent"?: string | null }
+
+export const AuditLogEventResponse = Schema.Struct({ "teamId": Schema.suspend((): Schema.Codec<TeamId, typeof TeamId.Encoded> => TeamId).annotate({ "description": "Team ID" }), "actor": Schema.suspend((): Schema.Codec<AuditLogActor, typeof AuditLogActor.Encoded> => AuditLogActor).annotate({ "description": "The identity that executed the action" }), "action": Schema.Literals(["team:join", "team:create", "team:update", "team:delete", "project:create", "project:transfer", "project:receive", "project:update", "project:delete", "project:recover", "defaultEnvironmentVariable:create", "defaultEnvironmentVariable:update", "defaultEnvironmentVariable:delete", "deployment:create", "deployment:delete", "member:invite", "member:cancelInvitation", "member:remove", "member:updateRole", "project:updateMemberRole", "billing:paymentMethod:update", "billing:contact:update", "billing:address:update", "billing:subscription:create", "billing:subscription:resume", "billing:subscription:cancel", "billing:subscription:changePlan", "team:token:create", "team:token:update", "team:token:delete", "team:token:view", "project:token:create", "project:token:update", "project:token:delete", "project:token:view", "deployment:token:create", "deployment:token:update", "deployment:token:delete", "deployment:token:view", "member:token:createWithSsoAccess", "team:domain:create", "team:domain:delete", "deployment:customDomain:create", "deployment:customDomain:delete", "deployment:backups:create", "deployment:backups:import", "deployment:backups:configurePeriodic", "deployment:backups:disablePeriodic", "deployment:backups:delete", "team:disableExceedingSpendingLimits", "billing:spendingLimit:update", "team:applyReferralCode", "oauthApplication:create", "oauthApplication:update", "oauthApplication:delete", "oauthApplication:verify", "oauthApplication:generateClientSecret", "integration:workos:team:create", "integration:workos:environment:create", "integration:workos:environment:delete", "integration:workos:environment:retrieveCredentials", "integration:workos:team:disconnect", "integration:workos:team:inviteMember", "integration:workos:projectEnvironment:create", "integration:workos:projectEnvironment:delete", "integration:workos:projectEnvironment:retrieveCredentials", "sso:enable", "sso:disable", "sso:update", "member:loginWithSso", "directorySync:enable", "directorySync:disable", "directorySync:updateGroupMapping", "directorySync:deleteGroupMapping", "deployment:transfer", "deployment:receive", "deployment:update", "customRole:create", "customRole:update", "customRole:delete"]), "createTime": Schema.Number.annotate({ "description": "Time the event was created, in milliseconds since epoch.", "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "metadata": Schema.suspend((): Schema.Codec<Value, typeof Value.Encoded> => Value).annotate({ "description": "Additional JSON metadata about the audit log event" }), "clientIp": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "IP address of the client that performed the action, if known." })), "clientUserAgent": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "User agent of the client that performed the action, if known." })) }).annotate({ "identifier": "AuditLogEventResponse" })
+
+export type ListAuditLogEventsResponse = { readonly "items": globalThis.ReadonlyArray<AuditLogEventResponse>, readonly "pagination": PaginationMetadata }
+
+export const ListAuditLogEventsResponse = Schema.Struct({ "items": Schema.Array(AuditLogEventResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "ListAuditLogEventsResponse" })
+
+export type CreateInvitationArgs = { readonly "email": string, readonly "role": Role, readonly "customRoles"?: globalThis.ReadonlyArray<CustomRoleId> | null }
+
+export const CreateInvitationArgs = Schema.Struct({ "email": Schema.String, "role": Schema.suspend((): Schema.Codec<Role, typeof Role.Encoded> => Role).annotate({ "description": "Role to assign when the invitation is accepted.\nPass `custom` together with a non-empty `customRoles` list to invite a\nmember into a custom role; `admin` and `developer` must be sent without\n`customRoles`." }), "customRoles": Schema.optionalKey(Schema.Union([Schema.Array(CustomRoleId), Schema.Null]).annotate({ "description": "Custom roles to attach when `role` is `custom`. Required and non-empty\nin that case, and forbidden otherwise." })) }).annotate({ "identifier": "CreateInvitationArgs" })
+
+export type InvitationResponse = { readonly "email": string, readonly "expired": boolean, readonly "role": Role, readonly "customRoles"?: globalThis.ReadonlyArray<TeamMemberCustomRole> | null }
+
+export const InvitationResponse = Schema.Struct({ "email": Schema.String, "expired": Schema.Boolean, "role": Role, "customRoles": Schema.optionalKey(Schema.Union([Schema.Array(TeamMemberCustomRole), Schema.Null]).annotate({ "description": "The custom roles attached to this invitation. Present iff `role` is\n`custom`." })) }).annotate({ "identifier": "InvitationResponse" })
+
+export type PlatformListInvitationsResponse = { readonly "items": globalThis.ReadonlyArray<InvitationResponse> }
+
 export const PlatformListInvitationsResponse = Schema.Struct({ "items": Schema.Array(InvitationResponse) }).annotate({ "identifier": "PlatformListInvitationsResponse" })
-export type CreateCustomRoleArgs = { readonly "name": string, readonly "description"?: string | null, readonly "statements": ReadonlyArray<RoleStatement> }
+
+export type CancelInvitationArgs = { readonly "email": string }
+
+export const CancelInvitationArgs = Schema.Struct({ "email": Schema.String }).annotate({ "identifier": "CancelInvitationArgs" })
+
+export type DefaultEnvironmentVariableResponse = { readonly "name": string, readonly "value": string, readonly "deploymentTypes": globalThis.ReadonlyArray<DeploymentType> }
+
+export const DefaultEnvironmentVariableResponse = Schema.Struct({ "name": Schema.String, "value": Schema.String, "deploymentTypes": Schema.Array(DeploymentType).annotate({ "description": "The deployment types that this env var name + value apply to.\nNote that when filtering by a particular deployment type,\nall items in the result will have a single element\nin `deploymentType`." }) }).annotate({ "identifier": "DefaultEnvironmentVariableResponse" })
+
+export type PaginatedDefaultEnvironmentVariablesResponse = { readonly "items": globalThis.ReadonlyArray<DefaultEnvironmentVariableResponse>, readonly "pagination": PaginationMetadata }
+
+export const PaginatedDefaultEnvironmentVariablesResponse = Schema.Struct({ "items": Schema.Array(DefaultEnvironmentVariableResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "PaginatedDefaultEnvironmentVariablesResponse" })
+
+export type DefaultEnvironmentVariableChangeArgs = { readonly "name": string, readonly "deploymentType": DeploymentType, readonly "value"?: string | null, readonly "applyToExistingDeployments"?: boolean }
+
+export const DefaultEnvironmentVariableChangeArgs = Schema.Struct({ "name": Schema.String, "deploymentType": DeploymentType, "value": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null]).annotate({ "description": "Set to a value to upsert the default environment variable\nwith the given name and type. If null, will delete the\nenvironment variable with the given name and deployment\ntype if it exists (and do nothing if it doesn’t exist)." })), "applyToExistingDeployments": Schema.optionalKey(Schema.Boolean.annotate({ "description": "Apply this change to every existing cloud deployment of the selected\ntype, overwriting/deleting any existing values. Defaults to false." })) }).annotate({ "identifier": "DefaultEnvironmentVariableChangeArgs" })
+
+export type UpdateDefaultEnvironmentVariablesArgs = { readonly "changes": globalThis.ReadonlyArray<DefaultEnvironmentVariableChangeArgs> }
+
+export const UpdateDefaultEnvironmentVariablesArgs = Schema.Struct({ "changes": Schema.Array(DefaultEnvironmentVariableChangeArgs) }).annotate({ "identifier": "UpdateDefaultEnvironmentVariablesArgs" })
+
+export type RoleStatementEffect = "allow" | "deny"
+
+export const RoleStatementEffect = Schema.Literals(["allow", "deny"]).annotate({ "description": "Whether a rule grants or revokes access.", "identifier": "RoleStatementEffect" })
+
+export type RoleStatementWildcardAction = "*"
+
+export const RoleStatementWildcardAction = Schema.Literal("*").annotate({ "identifier": "RoleStatementWildcardAction" })
+
+export type RoleStatementAction = "team:update" | "team:delete" | "project:create" | "project:transfer" | "project:receive" | "project:update" | "project:delete" | "project:view" | "project:updateMemberRole" | "defaultEnvironmentVariable:create" | "defaultEnvironmentVariable:update" | "defaultEnvironmentVariable:delete" | "defaultEnvironmentVariable:view" | "deployment:create" | "deployment:transfer" | "deployment:receive" | "deployment:updateReference" | "deployment:updateDashboardEditConfirmation" | "deployment:updateExpiresAt" | "deployment:updateSendLogsToClient" | "deployment:updateClass" | "deployment:updateIsDefault" | "deployment:updateType" | "deployment:delete" | "deployment:view" | "deployment:integrations:view" | "deployment:integrations:write" | "deployment:customDomain:create" | "deployment:customDomain:delete" | "deployment:customDomain:view" | "member:invite" | "member:cancelInvitation" | "member:remove" | "member:updateRole" | "member:view" | "billing:paymentMethod:update" | "billing:contact:update" | "billing:address:update" | "billing:subscription:changePlan" | "billing:spendingLimit:update" | "billing:view" | "billing:invoices:view" | "team:auditLog:view" | "team:domain:create" | "team:domain:delete" | "team:domain:view" | "team:projectTags:view" | "team:token:create" | "team:token:update" | "team:token:delete" | "team:token:view" | "project:token:create" | "project:token:update" | "project:token:delete" | "project:token:view" | "deployment:token:create" | "deployment:token:update" | "deployment:token:delete" | "deployment:token:view" | "oauthApplication:create" | "oauthApplication:update" | "oauthApplication:delete" | "oauthApplication:view" | "oauthApplication:generateClientSecret" | "team:usage:view" | "deployment:insights:view" | "deployment:backups:create" | "deployment:backups:import" | "deployment:backups:configurePeriodic" | "deployment:backups:disablePeriodic" | "deployment:backups:delete" | "deployment:backups:view" | "sso:enable" | "sso:disable" | "sso:update" | "sso:view" | "directorySync:enable" | "directorySync:disable" | "directorySync:updateGroupMapping" | "directorySync:deleteGroupMapping" | "directorySync:view" | "customRole:view" | "integration:view" | "integration:create" | "integration:update" | "integration:delete" | "deployment:deploy" | "deployment:env:view" | "deployment:env:write" | "deployment:pause" | "deployment:unpause" | "deployment:logs:view" | "deployment:metrics:view" | "deployment:data:view" | "deployment:data:write" | "deployment:backups:download" | "deployment:functions:actAsUser" | "deployment:functions:runInternalQueries" | "deployment:functions:runInternalMutations" | "deployment:functions:runInternalActions" | "deployment:functions:runTestQuery" | "deployment:auditLog:view" | "deployment:usageLimits:view" | "deployment:usageLimits:write" | "deployment:usage:view" | "deployment:aiGateway:use"
+
+export const RoleStatementAction = Schema.Literals(["team:update", "team:delete", "project:create", "project:transfer", "project:receive", "project:update", "project:delete", "project:view", "project:updateMemberRole", "defaultEnvironmentVariable:create", "defaultEnvironmentVariable:update", "defaultEnvironmentVariable:delete", "defaultEnvironmentVariable:view", "deployment:create", "deployment:transfer", "deployment:receive", "deployment:updateReference", "deployment:updateDashboardEditConfirmation", "deployment:updateExpiresAt", "deployment:updateSendLogsToClient", "deployment:updateClass", "deployment:updateIsDefault", "deployment:updateType", "deployment:delete", "deployment:view", "deployment:integrations:view", "deployment:integrations:write", "deployment:customDomain:create", "deployment:customDomain:delete", "deployment:customDomain:view", "member:invite", "member:cancelInvitation", "member:remove", "member:updateRole", "member:view", "billing:paymentMethod:update", "billing:contact:update", "billing:address:update", "billing:subscription:changePlan", "billing:spendingLimit:update", "billing:view", "billing:invoices:view", "team:auditLog:view", "team:domain:create", "team:domain:delete", "team:domain:view", "team:projectTags:view", "team:token:create", "team:token:update", "team:token:delete", "team:token:view", "project:token:create", "project:token:update", "project:token:delete", "project:token:view", "deployment:token:create", "deployment:token:update", "deployment:token:delete", "deployment:token:view", "oauthApplication:create", "oauthApplication:update", "oauthApplication:delete", "oauthApplication:view", "oauthApplication:generateClientSecret", "team:usage:view", "deployment:insights:view", "deployment:backups:create", "deployment:backups:import", "deployment:backups:configurePeriodic", "deployment:backups:disablePeriodic", "deployment:backups:delete", "deployment:backups:view", "sso:enable", "sso:disable", "sso:update", "sso:view", "directorySync:enable", "directorySync:disable", "directorySync:updateGroupMapping", "directorySync:deleteGroupMapping", "directorySync:view", "customRole:view", "integration:view", "integration:create", "integration:update", "integration:delete", "deployment:deploy", "deployment:env:view", "deployment:env:write", "deployment:pause", "deployment:unpause", "deployment:logs:view", "deployment:metrics:view", "deployment:data:view", "deployment:data:write", "deployment:backups:download", "deployment:functions:actAsUser", "deployment:functions:runInternalQueries", "deployment:functions:runInternalMutations", "deployment:functions:runInternalActions", "deployment:functions:runTestQuery", "deployment:auditLog:view", "deployment:usageLimits:view", "deployment:usageLimits:write", "deployment:usage:view", "deployment:aiGateway:use"]).annotate({ "description": "An action that can be allowed or denied by a custom role statement.", "identifier": "RoleStatementAction" })
+
+export type RoleStatementActions = RoleStatementWildcardAction | globalThis.ReadonlyArray<RoleStatementAction>
+
+export const RoleStatementActions = Schema.Union([RoleStatementWildcardAction, Schema.Array(RoleStatementAction)], { mode: "oneOf" }).annotate({ "identifier": "RoleStatementActions" })
+
+export type RoleStatement = { readonly "effect": RoleStatementEffect, readonly "actions": RoleStatementActions, readonly "resource": string }
+
+export const RoleStatement = Schema.Struct({ "effect": RoleStatementEffect, "actions": RoleStatementActions, "resource": Schema.String.annotate({ "description": "Resource path like `project:*`, `project:slug=my-app`,\n`project:tag=prod`, or `project:*:deployment:type=prod`.", "examples": ["project:*"] }) }).annotate({ "description": "A single permission rule within a custom role.", "identifier": "RoleStatement" })
+
+export type CreateCustomRoleArgs = { readonly "name": string, readonly "description"?: string | null, readonly "statements": globalThis.ReadonlyArray<RoleStatement> }
+
 export const CreateCustomRoleArgs = Schema.Struct({ "name": Schema.String, "description": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "statements": Schema.Array(RoleStatement) }).annotate({ "identifier": "CreateCustomRoleArgs" })
-export type CustomRoleResponse = { readonly "id": CustomRoleId, readonly "teamId": TeamId, readonly "name": string, readonly "description"?: string | null, readonly "statements": ReadonlyArray<RoleStatement>, readonly "creator"?: null | MemberId, readonly "createTime": number }
+
+export type CustomRoleResponse = { readonly "id": CustomRoleId, readonly "teamId": TeamId, readonly "name": string, readonly "description"?: string | null, readonly "statements": globalThis.ReadonlyArray<RoleStatement>, readonly "creator"?: null | MemberId, readonly "createTime": number }
+
 export const CustomRoleResponse = Schema.Struct({ "id": CustomRoleId, "teamId": TeamId, "name": Schema.String, "description": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "statements": Schema.Array(RoleStatement), "creator": Schema.optionalKey(Schema.Union([Schema.Null, MemberId], { mode: "oneOf" })), "createTime": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })) }).annotate({ "identifier": "CustomRoleResponse" })
-export type UpdateCustomRoleArgs = { readonly "id": CustomRoleId, readonly "name": string, readonly "description"?: string | null, readonly "statements": ReadonlyArray<RoleStatement> }
-export const UpdateCustomRoleArgs = Schema.Struct({ "id": CustomRoleId, "name": Schema.String, "description": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "statements": Schema.Array(RoleStatement) }).annotate({ "identifier": "UpdateCustomRoleArgs" })
-export type ListCustomRolesResponse = { readonly "items": ReadonlyArray<CustomRoleResponse>, readonly "pagination": PaginationMetadata }
+
+export type ListCustomRolesResponse = { readonly "items": globalThis.ReadonlyArray<CustomRoleResponse>, readonly "pagination": PaginationMetadata }
+
 export const ListCustomRolesResponse = Schema.Struct({ "items": Schema.Array(CustomRoleResponse), "pagination": PaginationMetadata }).annotate({ "identifier": "ListCustomRolesResponse" })
-// schemas
+
+export type UpdateCustomRoleArgs = { readonly "id": CustomRoleId, readonly "name": string, readonly "description"?: string | null, readonly "statements": globalThis.ReadonlyArray<RoleStatement> }
+
+export const UpdateCustomRoleArgs = Schema.Struct({ "id": CustomRoleId, "name": Schema.String, "description": Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])), "statements": Schema.Array(RoleStatement) }).annotate({ "identifier": "UpdateCustomRoleArgs" })
+
+export type DeleteCustomRoleArgs = { readonly "id": CustomRoleId }
+
+export const DeleteCustomRoleArgs = Schema.Struct({ "id": CustomRoleId }).annotate({ "identifier": "DeleteCustomRoleArgs" })
+
+export type UpdateTeamMemberRoleArgs = { readonly "memberId": MemberId, readonly "role"?: null | Role, readonly "customRoles"?: globalThis.ReadonlyArray<CustomRoleId> | null }
+
+export const UpdateTeamMemberRoleArgs = Schema.Struct({ "memberId": MemberId, "role": Schema.optionalKey(Schema.Union([Schema.Null, Schema.suspend((): Schema.Codec<Role, typeof Role.Encoded> => Role).annotate({ "description": "Set the member's built-in role to `admin` or `developer`. Mutually\nexclusive with `customRoles`. The `custom` value is not accepted\nhere; assign `customRoles` to put the member in the custom state." })], { mode: "oneOf" })), "customRoles": Schema.optionalKey(Schema.Union([Schema.Array(CustomRoleId), Schema.Null]).annotate({ "description": "Replace the member's custom roles. Mutually exclusive with `role`.\nMust be non-empty. Sets the member's role to `custom`." })) }).annotate({ "identifier": "UpdateTeamMemberRoleArgs" })
+
+export type CreateProjectPathParams = { readonly "team_id": TeamId }
+
+export const CreateProjectPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type CreateProjectRequestJson = PlatformCreateProjectArgs
+
 export const CreateProjectRequestJson = PlatformCreateProjectArgs
+
 export type CreateProject200 = PlatformCreateProjectResponse
+
 export const CreateProject200 = PlatformCreateProjectResponse
+
+export type GetProjectByIdPathParams = { readonly "project_id": ProjectId }
+
+export const GetProjectByIdPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type GetProjectById200 = ProjectResponse
+
 export const GetProjectById200 = ProjectResponse
+
+export type UpdateProjectPathParams = { readonly "project_id": ProjectId }
+
+export const UpdateProjectPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type UpdateProjectRequestJson = PlatformUpdateProjectArgs
+
 export const UpdateProjectRequestJson = PlatformUpdateProjectArgs
+
 export type UpdateProject200 = ProjectResponse
+
 export const UpdateProject200 = ProjectResponse
-export type ListProjectsParams = { readonly "cursor"?: string, readonly "limit"?: number, readonly "q"?: string, readonly "tag"?: ReadonlyArray<string> }
+
+export type ListProjectsParams = { readonly "cursor"?: string, readonly "limit"?: number, readonly "q"?: string, readonly "tag"?: globalThis.ReadonlyArray<string> }
+
 export const ListProjectsParams = Schema.Struct({ "cursor": Schema.optionalKey(Schema.String), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))), "q": Schema.optionalKey(Schema.String), "tag": Schema.optionalKey(Schema.Array(Schema.String)) })
+
+export type ListProjectsPathParams = { readonly "team_id": TeamId }
+
+export const ListProjectsPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListProjects200 = PlatformPaginatedProjectsResponse
+
 export const ListProjects200 = PlatformPaginatedProjectsResponse
+
 export type ListProjectTagsParams = { readonly "cursor"?: string, readonly "limit"?: number }
+
 export const ListProjectTagsParams = Schema.Struct({ "cursor": Schema.optionalKey(Schema.String), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))) })
+
+export type ListProjectTagsPathParams = { readonly "team_id": TeamId }
+
+export const ListProjectTagsPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListProjectTags200 = ProjectTagsResponse
+
 export const ListProjectTags200 = ProjectTagsResponse
+
 export type ListDeploymentsParams = { readonly "includeLocal"?: boolean, readonly "isDefault"?: boolean, readonly "deploymentType"?: DeploymentType }
+
 export const ListDeploymentsParams = Schema.Struct({ "includeLocal": Schema.optionalKey(Schema.Boolean), "isDefault": Schema.optionalKey(Schema.Boolean), "deploymentType": Schema.optionalKey(DeploymentType) })
-export type ListDeployments200 = ReadonlyArray<PlatformDeploymentResponse>
+
+export type ListDeploymentsPathParams = { readonly "project_id": ProjectId }
+
+export const ListDeploymentsPathParams = Schema.Struct({ "project_id": ProjectId })
+
+export type ListDeployments200 = globalThis.ReadonlyArray<PlatformDeploymentResponse>
+
 export const ListDeployments200 = Schema.Array(PlatformDeploymentResponse)
+
 export type GetDeploymentInProjectByProjectIdParams = { readonly "reference"?: DeploymentReference, readonly "defaultProd"?: boolean, readonly "defaultDev"?: boolean }
+
 export const GetDeploymentInProjectByProjectIdParams = Schema.Struct({ "reference": Schema.optionalKey(DeploymentReference), "defaultProd": Schema.optionalKey(Schema.Boolean), "defaultDev": Schema.optionalKey(Schema.Boolean) })
+
+export type GetDeploymentInProjectByProjectIdPathParams = { readonly "project_id": ProjectId }
+
+export const GetDeploymentInProjectByProjectIdPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type GetDeploymentInProjectByProjectId200 = PlatformDeploymentResponse
+
 export const GetDeploymentInProjectByProjectId200 = PlatformDeploymentResponse
+
 export type GetDeploymentInProjectByProjectSlugParams = { readonly "reference"?: DeploymentReference, readonly "defaultProd"?: boolean, readonly "defaultDev"?: boolean }
+
 export const GetDeploymentInProjectByProjectSlugParams = Schema.Struct({ "reference": Schema.optionalKey(DeploymentReference), "defaultProd": Schema.optionalKey(Schema.Boolean), "defaultDev": Schema.optionalKey(Schema.Boolean) })
+
+export type GetDeploymentInProjectByProjectSlugPathParams = { readonly "team_id_or_slug": string, readonly "project_slug": string }
+
+export const GetDeploymentInProjectByProjectSlugPathParams = Schema.Struct({ "team_id_or_slug": Schema.String, "project_slug": Schema.String })
+
 export type GetDeploymentInProjectByProjectSlug200 = PlatformDeploymentResponse
+
 export const GetDeploymentInProjectByProjectSlug200 = PlatformDeploymentResponse
+
+export type DeleteProjectPathParams = { readonly "project_id": ProjectId }
+
+export const DeleteProjectPathParams = Schema.Struct({ "project_id": ProjectId })
+
+export type RecoverProjectPathParams = { readonly "team_id": TeamId, readonly "project_id": ProjectId }
+
+export const RecoverProjectPathParams = Schema.Struct({ "team_id": TeamId, "project_id": ProjectId })
+
 export type ListDeletedProjectsParams = { readonly "cursor"?: string, readonly "limit"?: number }
+
 export const ListDeletedProjectsParams = Schema.Struct({ "cursor": Schema.optionalKey(Schema.String), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))) })
+
+export type ListDeletedProjectsPathParams = { readonly "team_id": TeamId }
+
+export const ListDeletedProjectsPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListDeletedProjects200 = PaginatedDeletedProjectsResponse
+
 export const ListDeletedProjects200 = PaginatedDeletedProjectsResponse
+
+export type GetProjectBySlugPathParams = { readonly "team_id_or_slug": string, readonly "project_slug": string }
+
+export const GetProjectBySlugPathParams = Schema.Struct({ "team_id_or_slug": Schema.String, "project_slug": Schema.String })
+
 export type GetProjectBySlug200 = ProjectResponse
+
 export const GetProjectBySlug200 = ProjectResponse
+
+export type CreateDeploymentPathParams = { readonly "project_id": ProjectId }
+
+export const CreateDeploymentPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type CreateDeploymentRequestJson = PlatformCreateDeploymentArgs
+
 export const CreateDeploymentRequestJson = PlatformCreateDeploymentArgs
+
 export type CreateDeployment200 = PlatformDeploymentResponse
+
 export const CreateDeployment200 = PlatformDeploymentResponse
+
+export type DeleteDeploymentPathParams = { readonly "deployment_name": string }
+
+export const DeleteDeploymentPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
+export type PlatformGetDeploymentPathParams = { readonly "deployment_name": string }
+
+export const PlatformGetDeploymentPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type PlatformGetDeployment200 = PlatformDeploymentResponse
+
 export const PlatformGetDeployment200 = PlatformDeploymentResponse
+
+export type UpdateDeploymentPathParams = { readonly "deployment_name": string }
+
+export const UpdateDeploymentPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type UpdateDeploymentRequestJson = PlatformUpdateDeploymentArgs
+
 export const UpdateDeploymentRequestJson = PlatformUpdateDeploymentArgs
+
+export type TransferDeploymentPathParams = { readonly "deployment_name": string }
+
+export const TransferDeploymentPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type TransferDeploymentRequestJson = PlatformTransferDeploymentArgs
+
 export const TransferDeploymentRequestJson = PlatformTransferDeploymentArgs
+
+export type ListDeploymentClassesPathParams = { readonly "team_id": string }
+
+export const ListDeploymentClassesPathParams = Schema.Struct({ "team_id": Schema.String })
+
 export type ListDeploymentClasses200 = ListDeploymentClassesResponse
+
 export const ListDeploymentClasses200 = ListDeploymentClassesResponse
+
+export type ListDeploymentRegionsPathParams = { readonly "team_id": string }
+
+export const ListDeploymentRegionsPathParams = Schema.Struct({ "team_id": Schema.String })
+
 export type ListDeploymentRegions200 = ListDeploymentRegionsResponse
+
 export const ListDeploymentRegions200 = ListDeploymentRegionsResponse
+
 export type ListDeploymentsForTeamParams = { readonly "cursor"?: string, readonly "limit"?: number, readonly "sortBy"?: string, readonly "sortOrder"?: string, readonly "deploymentType"?: string, readonly "q"?: string, readonly "projectId"?: ProjectId, readonly "creator"?: MemberId, readonly "isDefault"?: boolean }
+
 export const ListDeploymentsForTeamParams = Schema.Struct({ "cursor": Schema.optionalKey(Schema.String), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))), "sortBy": Schema.optionalKey(Schema.String), "sortOrder": Schema.optionalKey(Schema.String), "deploymentType": Schema.optionalKey(Schema.String), "q": Schema.optionalKey(Schema.String), "projectId": Schema.optionalKey(ProjectId), "creator": Schema.optionalKey(MemberId), "isDefault": Schema.optionalKey(Schema.Boolean) })
+
+export type ListDeploymentsForTeamPathParams = { readonly "team_id": TeamId }
+
+export const ListDeploymentsForTeamPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListDeploymentsForTeam200 = PaginatedDeploymentsResponse
+
 export const ListDeploymentsForTeam200 = PaginatedDeploymentsResponse
+
+export type ListLocalDeploymentsForTeamPathParams = { readonly "team_id": TeamId }
+
+export const ListLocalDeploymentsForTeamPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListLocalDeploymentsForTeam200 = ListLocalDeploymentsResponse
+
 export const ListLocalDeploymentsForTeam200 = ListLocalDeploymentsResponse
+
+export type MintAiGatewayJwtPathParams = { readonly "deployment_name": string }
+
+export const MintAiGatewayJwtPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type MintAiGatewayJwtRequestJson = MintLocalAiGatewayJwtArgs
+
 export const MintAiGatewayJwtRequestJson = MintLocalAiGatewayJwtArgs
+
 export type MintAiGatewayJwt200 = MintLocalAiGatewayJwtResponse
+
 export const MintAiGatewayJwt200 = MintLocalAiGatewayJwtResponse
+
+export type CreateDeployKeyPathParams = { readonly "deployment_name": string }
+
+export const CreateDeployKeyPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type CreateDeployKeyRequestJson = PlatformCreateDeployKeyArgs
+
 export const CreateDeployKeyRequestJson = PlatformCreateDeployKeyArgs
+
 export type CreateDeployKey200 = PlatformCreateDeployKeyResponse
+
 export const CreateDeployKey200 = PlatformCreateDeployKeyResponse
-export type ListDeployKeys200 = ReadonlyArray<PlatformDeployKeyResponse>
+
+export type ListDeployKeysPathParams = { readonly "deployment_name": string }
+
+export const ListDeployKeysPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
+export type ListDeployKeys200 = globalThis.ReadonlyArray<PlatformDeployKeyResponse>
+
 export const ListDeployKeys200 = Schema.Array(PlatformDeployKeyResponse)
+
+export type DeleteDeployKeyPathParams = { readonly "deployment_name": string }
+
+export const DeleteDeployKeyPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type DeleteDeployKeyRequestJson = PlatformDeleteDeployKeyArgs
+
 export const DeleteDeployKeyRequestJson = PlatformDeleteDeployKeyArgs
+
+export type CreatePreviewDeployKeyPathParams = { readonly "project_id": ProjectId }
+
+export const CreatePreviewDeployKeyPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type CreatePreviewDeployKeyRequestJson = PlatformCreatePreviewDeployKeyArgs
+
 export const CreatePreviewDeployKeyRequestJson = PlatformCreatePreviewDeployKeyArgs
+
 export type CreatePreviewDeployKey200 = PlatformCreatePreviewDeployKeyResponse
+
 export const CreatePreviewDeployKey200 = PlatformCreatePreviewDeployKeyResponse
+
 export type ListPreviewDeployKeysParams = { readonly "includeManaged"?: boolean }
+
 export const ListPreviewDeployKeysParams = Schema.Struct({ "includeManaged": Schema.optionalKey(Schema.Boolean) })
+
+export type ListPreviewDeployKeysPathParams = { readonly "project_id": ProjectId }
+
+export const ListPreviewDeployKeysPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type ListPreviewDeployKeys200 = PlatformListPreviewDeployKeysResponse
+
 export const ListPreviewDeployKeys200 = PlatformListPreviewDeployKeysResponse
+
+export type DeletePreviewDeployKeyPathParams = { readonly "project_id": ProjectId }
+
+export const DeletePreviewDeployKeyPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type DeletePreviewDeployKeyRequestJson = PlatformDeletePreviewDeployKeyArgs
+
 export const DeletePreviewDeployKeyRequestJson = PlatformDeletePreviewDeployKeyArgs
+
 export type ListPersonalAccessTokensParams = { readonly "cursor"?: string, readonly "limit"?: number }
+
 export const ListPersonalAccessTokensParams = Schema.Struct({ "cursor": Schema.optionalKey(Schema.String), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))) })
+
 export type ListPersonalAccessTokens200 = PaginatedPersonalAccessTokensResponse
+
 export const ListPersonalAccessTokens200 = PaginatedPersonalAccessTokensResponse
+
 export type CreatePersonalAccessTokenRequestJson = CreatePersonalAccessTokenArgs
+
 export const CreatePersonalAccessTokenRequestJson = CreatePersonalAccessTokenArgs
+
 export type CreatePersonalAccessToken200 = CreatePersonalAccessTokenResponse
+
 export const CreatePersonalAccessToken200 = CreatePersonalAccessTokenResponse
+
 export type DeletePersonalAccessTokenRequestJson = DeletePersonalAccessTokenArgs
+
 export const DeletePersonalAccessTokenRequestJson = DeletePersonalAccessTokenArgs
+
 export type ListTeamAccessTokensParams = { readonly "cursor"?: string, readonly "limit"?: number }
+
 export const ListTeamAccessTokensParams = Schema.Struct({ "cursor": Schema.optionalKey(Schema.String), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))) })
+
+export type ListTeamAccessTokensPathParams = { readonly "team_id": TeamId }
+
+export const ListTeamAccessTokensPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListTeamAccessTokens200 = ListTeamAccessTokensResponse
+
 export const ListTeamAccessTokens200 = ListTeamAccessTokensResponse
+
+export type DeleteTeamAccessTokenPathParams = { readonly "team_id": TeamId }
+
+export const DeleteTeamAccessTokenPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type DeleteTeamAccessTokenRequestJson = DeleteTeamAccessTokenArgs
+
 export const DeleteTeamAccessTokenRequestJson = DeleteTeamAccessTokenArgs
+
 export type GetTokenDetails200 = PlatformTokenDetailsResponse
+
 export const GetTokenDetails200 = PlatformTokenDetailsResponse
+
+export type CreateCustomDomainPathParams = { readonly "deployment_name": string }
+
+export const CreateCustomDomainPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type CreateCustomDomainRequestJson = PlatformDeleteCustomDomainArgs
+
 export const CreateCustomDomainRequestJson = PlatformDeleteCustomDomainArgs
+
+export type DeleteCustomDomainPathParams = { readonly "deployment_name": string }
+
+export const DeleteCustomDomainPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type DeleteCustomDomainRequestJson = PlatformDeleteCustomDomainArgs
+
 export const DeleteCustomDomainRequestJson = PlatformDeleteCustomDomainArgs
+
+export type ListCustomDomainsPathParams = { readonly "deployment_name": string }
+
+export const ListCustomDomainsPathParams = Schema.Struct({ "deployment_name": Schema.String })
+
 export type ListCustomDomains200 = PlatformListCustomDomainsResponse
+
 export const ListCustomDomains200 = PlatformListCustomDomainsResponse
+
+export type ListTeamMembersPathParams = { readonly "team_id": string }
+
+export const ListTeamMembersPathParams = Schema.Struct({ "team_id": Schema.String })
+
 export type ListTeamMembers200 = PlatformListTeamMembersResponse
+
 export const ListTeamMembers200 = PlatformListTeamMembersResponse
+
 export type CreateTeamRequestJson = PlatformCreateTeamArgs
+
 export const CreateTeamRequestJson = PlatformCreateTeamArgs
+
 export type CreateTeam201 = TeamResponse
+
 export const CreateTeam201 = TeamResponse
+
+export type CreateTeamAccessTokenPathParams = { readonly "team_id": TeamId }
+
+export const CreateTeamAccessTokenPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type CreateTeamAccessTokenRequestJson = null | CreateTeamAccessTokenArgs
+
 export const CreateTeamAccessTokenRequestJson = Schema.Union([Schema.Null, CreateTeamAccessTokenArgs], { mode: "oneOf" })
+
 export type CreateTeamAccessToken201 = CreateTeamAccessTokenResponse
+
 export const CreateTeamAccessToken201 = CreateTeamAccessTokenResponse
+
 export type ListAuditLogEventsParams = { readonly "from": number, readonly "to": number, readonly "memberId"?: MemberId, readonly "action"?: "team:join" | "team:create" | "team:update" | "team:delete" | "project:create" | "project:transfer" | "project:receive" | "project:update" | "project:delete" | "project:recover" | "defaultEnvironmentVariable:create" | "defaultEnvironmentVariable:update" | "defaultEnvironmentVariable:delete" | "deployment:create" | "deployment:delete" | "member:invite" | "member:cancelInvitation" | "member:remove" | "member:updateRole" | "project:updateMemberRole" | "billing:paymentMethod:update" | "billing:contact:update" | "billing:address:update" | "billing:subscription:create" | "billing:subscription:resume" | "billing:subscription:cancel" | "billing:subscription:changePlan" | "team:token:create" | "team:token:update" | "team:token:delete" | "team:token:view" | "project:token:create" | "project:token:update" | "project:token:delete" | "project:token:view" | "deployment:token:create" | "deployment:token:update" | "deployment:token:delete" | "deployment:token:view" | "member:token:createWithSsoAccess" | "team:domain:create" | "team:domain:delete" | "deployment:customDomain:create" | "deployment:customDomain:delete" | "deployment:backups:create" | "deployment:backups:import" | "deployment:backups:configurePeriodic" | "deployment:backups:disablePeriodic" | "deployment:backups:delete" | "team:disableExceedingSpendingLimits" | "billing:spendingLimit:update" | "team:applyReferralCode" | "oauthApplication:create" | "oauthApplication:update" | "oauthApplication:delete" | "oauthApplication:verify" | "oauthApplication:generateClientSecret" | "integration:workos:team:create" | "integration:workos:environment:create" | "integration:workos:environment:delete" | "integration:workos:environment:retrieveCredentials" | "integration:workos:team:disconnect" | "integration:workos:team:inviteMember" | "integration:workos:projectEnvironment:create" | "integration:workos:projectEnvironment:delete" | "integration:workos:projectEnvironment:retrieveCredentials" | "sso:enable" | "sso:disable" | "sso:update" | "member:loginWithSso" | "directorySync:enable" | "directorySync:disable" | "directorySync:updateGroupMapping" | "directorySync:deleteGroupMapping" | "deployment:transfer" | "deployment:receive" | "deployment:update" | "customRole:create" | "customRole:update" | "customRole:delete", readonly "limit"?: number, readonly "cursor"?: string }
+
 export const ListAuditLogEventsParams = Schema.Struct({ "from": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "to": Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })), "memberId": Schema.optionalKey(MemberId), "action": Schema.optionalKey(Schema.Literals(["team:join", "team:create", "team:update", "team:delete", "project:create", "project:transfer", "project:receive", "project:update", "project:delete", "project:recover", "defaultEnvironmentVariable:create", "defaultEnvironmentVariable:update", "defaultEnvironmentVariable:delete", "deployment:create", "deployment:delete", "member:invite", "member:cancelInvitation", "member:remove", "member:updateRole", "project:updateMemberRole", "billing:paymentMethod:update", "billing:contact:update", "billing:address:update", "billing:subscription:create", "billing:subscription:resume", "billing:subscription:cancel", "billing:subscription:changePlan", "team:token:create", "team:token:update", "team:token:delete", "team:token:view", "project:token:create", "project:token:update", "project:token:delete", "project:token:view", "deployment:token:create", "deployment:token:update", "deployment:token:delete", "deployment:token:view", "member:token:createWithSsoAccess", "team:domain:create", "team:domain:delete", "deployment:customDomain:create", "deployment:customDomain:delete", "deployment:backups:create", "deployment:backups:import", "deployment:backups:configurePeriodic", "deployment:backups:disablePeriodic", "deployment:backups:delete", "team:disableExceedingSpendingLimits", "billing:spendingLimit:update", "team:applyReferralCode", "oauthApplication:create", "oauthApplication:update", "oauthApplication:delete", "oauthApplication:verify", "oauthApplication:generateClientSecret", "integration:workos:team:create", "integration:workos:environment:create", "integration:workos:environment:delete", "integration:workos:environment:retrieveCredentials", "integration:workos:team:disconnect", "integration:workos:team:inviteMember", "integration:workos:projectEnvironment:create", "integration:workos:projectEnvironment:delete", "integration:workos:projectEnvironment:retrieveCredentials", "sso:enable", "sso:disable", "sso:update", "member:loginWithSso", "directorySync:enable", "directorySync:disable", "directorySync:updateGroupMapping", "directorySync:deleteGroupMapping", "deployment:transfer", "deployment:receive", "deployment:update", "customRole:create", "customRole:update", "customRole:delete"])), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" })).check(Schema.isGreaterThanOrEqualTo(0).annotate({ "expected": "a value greater than or equal to 0" }))), "cursor": Schema.optionalKey(Schema.String) })
+
+export type ListAuditLogEventsPathParams = { readonly "team_id": TeamId }
+
+export const ListAuditLogEventsPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListAuditLogEvents200 = ListAuditLogEventsResponse
+
 export const ListAuditLogEvents200 = ListAuditLogEventsResponse
+
+export type InviteTeamMemberPathParams = { readonly "team_id": string }
+
+export const InviteTeamMemberPathParams = Schema.Struct({ "team_id": Schema.String })
+
 export type InviteTeamMemberRequestJson = CreateInvitationArgs
+
 export const InviteTeamMemberRequestJson = CreateInvitationArgs
+
+export type ListPendingTeamInvitesPathParams = { readonly "team_id": string }
+
+export const ListPendingTeamInvitesPathParams = Schema.Struct({ "team_id": Schema.String })
+
 export type ListPendingTeamInvites200 = PlatformListInvitationsResponse
+
 export const ListPendingTeamInvites200 = PlatformListInvitationsResponse
+
+export type CancelTeamMemberInvitePathParams = { readonly "team_id": string }
+
+export const CancelTeamMemberInvitePathParams = Schema.Struct({ "team_id": Schema.String })
+
 export type CancelTeamMemberInviteRequestJson = CancelInvitationArgs
+
 export const CancelTeamMemberInviteRequestJson = CancelInvitationArgs
+
 export type ListDefaultEnvironmentVariablesParams = { readonly "name"?: string, readonly "deploymentType"?: DeploymentType }
+
 export const ListDefaultEnvironmentVariablesParams = Schema.Struct({ "name": Schema.optionalKey(Schema.String), "deploymentType": Schema.optionalKey(DeploymentType) })
+
+export type ListDefaultEnvironmentVariablesPathParams = { readonly "project_id": ProjectId }
+
+export const ListDefaultEnvironmentVariablesPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type ListDefaultEnvironmentVariables200 = PaginatedDefaultEnvironmentVariablesResponse
+
 export const ListDefaultEnvironmentVariables200 = PaginatedDefaultEnvironmentVariablesResponse
+
+export type UpdateDefaultEnvironmentVariablesPathParams = { readonly "project_id": ProjectId }
+
+export const UpdateDefaultEnvironmentVariablesPathParams = Schema.Struct({ "project_id": ProjectId })
+
 export type UpdateDefaultEnvironmentVariablesRequestJson = UpdateDefaultEnvironmentVariablesArgs
+
 export const UpdateDefaultEnvironmentVariablesRequestJson = UpdateDefaultEnvironmentVariablesArgs
+
+export type CreateCustomRolePathParams = { readonly "team_id": TeamId }
+
+export const CreateCustomRolePathParams = Schema.Struct({ "team_id": TeamId })
+
 export type CreateCustomRoleRequestJson = CreateCustomRoleArgs
+
 export const CreateCustomRoleRequestJson = CreateCustomRoleArgs
+
 export type CreateCustomRole201 = CustomRoleResponse
+
 export const CreateCustomRole201 = CustomRoleResponse
+
 export type ListCustomRolesParams = { readonly "cursor"?: string, readonly "limit"?: number }
+
 export const ListCustomRolesParams = Schema.Struct({ "cursor": Schema.optionalKey(Schema.String), "limit": Schema.optionalKey(Schema.Number.annotate({ "format": "int64" }).check(Schema.isInt().annotate({ "expected": "an integer" }))) })
+
+export type ListCustomRolesPathParams = { readonly "team_id": TeamId }
+
+export const ListCustomRolesPathParams = Schema.Struct({ "team_id": TeamId })
+
 export type ListCustomRoles200 = ListCustomRolesResponse
+
 export const ListCustomRoles200 = ListCustomRolesResponse
+
+export type UpdateCustomRolePathParams = { readonly "team_id": TeamId }
+
+export const UpdateCustomRolePathParams = Schema.Struct({ "team_id": TeamId })
+
 export type UpdateCustomRoleRequestJson = UpdateCustomRoleArgs
+
 export const UpdateCustomRoleRequestJson = UpdateCustomRoleArgs
+
 export type UpdateCustomRole200 = CustomRoleResponse
+
 export const UpdateCustomRole200 = CustomRoleResponse
+
+export type DeleteCustomRolePathParams = { readonly "team_id": TeamId }
+
+export const DeleteCustomRolePathParams = Schema.Struct({ "team_id": TeamId })
+
 export type DeleteCustomRoleRequestJson = DeleteCustomRoleArgs
+
 export const DeleteCustomRoleRequestJson = DeleteCustomRoleArgs
+
+export type UpdateTeamMemberRolePathParams = { readonly "team_id": TeamId }
+
+export const UpdateTeamMemberRolePathParams = Schema.Struct({ "team_id": TeamId })
+
 export type UpdateTeamMemberRoleRequestJson = UpdateTeamMemberRoleArgs
+
 export const UpdateTeamMemberRoleRequestJson = UpdateTeamMemberRoleArgs
 
 export interface OperationConfig {
@@ -414,10 +936,38 @@ export const make = <E, R>(
           )
       : (request) => Effect.flatMap(httpClient.execute(request), withOptionalResponse)
   }
-  const __encodePathParam = encodeURIComponent
+  const __encodePathParam = (
+    name: string,
+    value: unknown,
+    style: "simple" | "label" | "matrix",
+    explode: boolean,
+  ): string => {
+    const encode = (value: unknown): string => {
+      if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+        throw new TypeError("Path parameters must be scalars or arrays of scalars")
+      }
+      return encodeURIComponent(String(value)).replace(/[!'()*]/g, (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase())
+    }
+    const values = Array.isArray(value) ? value.map(encode) : [encode(value)]
+    if (values.length === 0) throw new TypeError("Path parameter arrays must be non-empty")
+    switch (style) {
+      case "simple": {
+        const result = values.join(",")
+        if (result === "") throw new TypeError("Path parameters must be non-empty")
+        return result
+      }
+      case "label": return "." + values.join(explode ? "." : ",")
+      case "matrix": {
+        const prefix = ";" + encode(name)
+        return explode
+          ? values.map((value) => prefix + (value === "" ? "" : "=" + value)).join("")
+          : prefix + "=" + values.join(",")
+      }
+    }
+  }
   const __makePathRequest = (
     method: (url: string) => HttpClientRequest.HttpClientRequest,
-    parameters: ReadonlyArray<string>,
+    parameters: ReadonlyArray<unknown>,
     getPath: () => string,
   ) => Effect.suspend(() => {
     const fail = (description: string, cause?: unknown) => Effect.fail(
@@ -429,7 +979,7 @@ export const make = <E, R>(
         }),
       }),
     )
-    if (parameters.some((value) => value === "" || /^(?:\.|%2e){1,2}$/i.test(value))) {
+    if (parameters.some((value) => typeof value === "string" && (value === "" || /^(?:\.|%2e){1,2}$/i.test(value)))) {
       return fail("Path parameters must be non-empty and cannot be dot segments")
     }
     let path: string
@@ -452,7 +1002,7 @@ export const make = <E, R>(
       HttpClientResponse.schemaBodyJson(schema)(response)
   return {
     httpClient,
-    "createProject": (teamId, options: Parameters<ManagementApi["createProject"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/create_project").pipe(
+    "createProject": (teamId, options: Parameters<ManagementApi["createProject"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/create_project").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -461,7 +1011,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "getProjectById": (projectId, options: Parameters<ManagementApi["getProjectById"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam(projectId) + "").pipe(
+    "getProjectById": (projectId, options: Parameters<ManagementApi["getProjectById"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetProjectById200),
@@ -469,7 +1019,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "updateProject": (projectId, options: Parameters<ManagementApi["updateProject"]>[1]) => __makePathRequest(HttpClientRequest.patch, [projectId], () => "/projects/" + __encodePathParam(projectId) + "").pipe(
+    "updateProject": (projectId, options: Parameters<ManagementApi["updateProject"]>[1]) => __makePathRequest(HttpClientRequest.patch, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -478,7 +1028,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listProjects": (teamId, options: Parameters<ManagementApi["listProjects"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/projects").pipe(
+    "listProjects": (teamId, options: Parameters<ManagementApi["listProjects"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/projects").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any, "q": options?.params?.["q"] as any, "tag": options?.params?.["tag"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -487,7 +1037,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listProjectTags": (teamId, options: Parameters<ManagementApi["listProjectTags"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_project_tags").pipe(
+    "listProjectTags": (teamId, options: Parameters<ManagementApi["listProjectTags"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_project_tags").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -496,7 +1046,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listDeployments": (projectId, options: Parameters<ManagementApi["listDeployments"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/list_deployments").pipe(
+    "listDeployments": (projectId, options: Parameters<ManagementApi["listDeployments"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/list_deployments").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "includeLocal": options?.params?.["includeLocal"] as any, "isDefault": options?.params?.["isDefault"] as any, "deploymentType": options?.params?.["deploymentType"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -505,7 +1055,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "getDeploymentInProjectByProjectId": (projectId, options: Parameters<ManagementApi["getDeploymentInProjectByProjectId"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/deployment").pipe(
+    "getDeploymentInProjectByProjectId": (projectId, options: Parameters<ManagementApi["getDeploymentInProjectByProjectId"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/deployment").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "reference": options?.params?.["reference"] as any, "defaultProd": options?.params?.["defaultProd"] as any, "defaultDev": options?.params?.["defaultDev"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -514,7 +1064,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "getDeploymentInProjectByProjectSlug": (teamIdOrSlug, projectSlug, options: Parameters<ManagementApi["getDeploymentInProjectByProjectSlug"]>[2]) => __makePathRequest(HttpClientRequest.get, [teamIdOrSlug, projectSlug], () => "/teams/" + __encodePathParam(teamIdOrSlug) + "/projects/" + __encodePathParam(projectSlug) + "/deployment").pipe(
+    "getDeploymentInProjectByProjectSlug": (teamIdOrSlug, projectSlug, options: Parameters<ManagementApi["getDeploymentInProjectByProjectSlug"]>[2]) => __makePathRequest(HttpClientRequest.get, [teamIdOrSlug, projectSlug], () => "/teams/" + __encodePathParam("team_id_or_slug", teamIdOrSlug, "simple", false) + "/projects/" + __encodePathParam("project_slug", projectSlug, "simple", false) + "/deployment").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "reference": options?.params?.["reference"] as any, "defaultProd": options?.params?.["defaultProd"] as any, "defaultDev": options?.params?.["defaultDev"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -523,7 +1073,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteProject": (projectId, options: Parameters<ManagementApi["deleteProject"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/delete").pipe(
+    "deleteProject": (projectId, options: Parameters<ManagementApi["deleteProject"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/delete").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": () => Effect.void,
@@ -531,7 +1081,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "recoverProject": (teamId, projectId, options: Parameters<ManagementApi["recoverProject"]>[2]) => __makePathRequest(HttpClientRequest.post, [teamId, projectId], () => "/teams/" + __encodePathParam(teamId) + "/projects/" + __encodePathParam(projectId) + "/recover").pipe(
+    "recoverProject": (teamId, projectId, options: Parameters<ManagementApi["recoverProject"]>[2]) => __makePathRequest(HttpClientRequest.post, [teamId, projectId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/recover").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": () => Effect.void,
@@ -539,7 +1089,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listDeletedProjects": (teamId, options: Parameters<ManagementApi["listDeletedProjects"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_deleted_projects").pipe(
+    "listDeletedProjects": (teamId, options: Parameters<ManagementApi["listDeletedProjects"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_deleted_projects").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -548,7 +1098,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "getProjectBySlug": (teamIdOrSlug, projectSlug, options: Parameters<ManagementApi["getProjectBySlug"]>[2]) => __makePathRequest(HttpClientRequest.get, [teamIdOrSlug, projectSlug], () => "/teams/" + __encodePathParam(teamIdOrSlug) + "/projects/" + __encodePathParam(projectSlug) + "").pipe(
+    "getProjectBySlug": (teamIdOrSlug, projectSlug, options: Parameters<ManagementApi["getProjectBySlug"]>[2]) => __makePathRequest(HttpClientRequest.get, [teamIdOrSlug, projectSlug], () => "/teams/" + __encodePathParam("team_id_or_slug", teamIdOrSlug, "simple", false) + "/projects/" + __encodePathParam("project_slug", projectSlug, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(GetProjectBySlug200),
@@ -556,7 +1106,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "createDeployment": (projectId, options: Parameters<ManagementApi["createDeployment"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/create_deployment").pipe(
+    "createDeployment": (projectId, options: Parameters<ManagementApi["createDeployment"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/create_deployment").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -565,7 +1115,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteDeployment": (deploymentName, options: Parameters<ManagementApi["deleteDeployment"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/delete").pipe(
+    "deleteDeployment": (deploymentName, options: Parameters<ManagementApi["deleteDeployment"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/delete").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": () => Effect.void,
@@ -573,7 +1123,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "platformGetDeployment": (deploymentName, options: Parameters<ManagementApi["platformGetDeployment"]>[1]) => __makePathRequest(HttpClientRequest.get, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "").pipe(
+    "platformGetDeployment": (deploymentName, options: Parameters<ManagementApi["platformGetDeployment"]>[1]) => __makePathRequest(HttpClientRequest.get, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(PlatformGetDeployment200),
@@ -581,7 +1131,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "updateDeployment": (deploymentName, options: Parameters<ManagementApi["updateDeployment"]>[1]) => __makePathRequest(HttpClientRequest.patch, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "").pipe(
+    "updateDeployment": (deploymentName, options: Parameters<ManagementApi["updateDeployment"]>[1]) => __makePathRequest(HttpClientRequest.patch, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -590,7 +1140,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "transferDeployment": (deploymentName, options: Parameters<ManagementApi["transferDeployment"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/transfer").pipe(
+    "transferDeployment": (deploymentName, options: Parameters<ManagementApi["transferDeployment"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/transfer").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -599,7 +1149,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listDeploymentClasses": (teamId, options: Parameters<ManagementApi["listDeploymentClasses"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_deployment_classes").pipe(
+    "listDeploymentClasses": (teamId, options: Parameters<ManagementApi["listDeploymentClasses"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_deployment_classes").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListDeploymentClasses200),
@@ -607,7 +1157,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listDeploymentRegions": (teamId, options: Parameters<ManagementApi["listDeploymentRegions"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_deployment_regions").pipe(
+    "listDeploymentRegions": (teamId, options: Parameters<ManagementApi["listDeploymentRegions"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_deployment_regions").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListDeploymentRegions200),
@@ -615,7 +1165,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listDeploymentsForTeam": (teamId, options: Parameters<ManagementApi["listDeploymentsForTeam"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_deployments").pipe(
+    "listDeploymentsForTeam": (teamId, options: Parameters<ManagementApi["listDeploymentsForTeam"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_deployments").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any, "sortBy": options?.params?.["sortBy"] as any, "sortOrder": options?.params?.["sortOrder"] as any, "deploymentType": options?.params?.["deploymentType"] as any, "q": options?.params?.["q"] as any, "projectId": options?.params?.["projectId"] as any, "creator": options?.params?.["creator"] as any, "isDefault": options?.params?.["isDefault"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -624,7 +1174,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listLocalDeploymentsForTeam": (teamId, options: Parameters<ManagementApi["listLocalDeploymentsForTeam"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_local_deployments").pipe(
+    "listLocalDeploymentsForTeam": (teamId, options: Parameters<ManagementApi["listLocalDeploymentsForTeam"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_local_deployments").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListLocalDeploymentsForTeam200),
@@ -632,7 +1182,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "mintAiGatewayJwt": (deploymentName, options: Parameters<ManagementApi["mintAiGatewayJwt"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/mint_ai_gateway_jwt").pipe(
+    "mintAiGatewayJwt": (deploymentName, options: Parameters<ManagementApi["mintAiGatewayJwt"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/mint_ai_gateway_jwt").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -641,7 +1191,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "createDeployKey": (deploymentName, options: Parameters<ManagementApi["createDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/create_deploy_key").pipe(
+    "createDeployKey": (deploymentName, options: Parameters<ManagementApi["createDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/create_deploy_key").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -650,7 +1200,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listDeployKeys": (deploymentName, options: Parameters<ManagementApi["listDeployKeys"]>[1]) => __makePathRequest(HttpClientRequest.get, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/list_deploy_keys").pipe(
+    "listDeployKeys": (deploymentName, options: Parameters<ManagementApi["listDeployKeys"]>[1]) => __makePathRequest(HttpClientRequest.get, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/list_deploy_keys").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListDeployKeys200),
@@ -658,7 +1208,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteDeployKey": (deploymentName, options: Parameters<ManagementApi["deleteDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/delete_deploy_key").pipe(
+    "deleteDeployKey": (deploymentName, options: Parameters<ManagementApi["deleteDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/delete_deploy_key").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -667,7 +1217,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "createPreviewDeployKey": (projectId, options: Parameters<ManagementApi["createPreviewDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/create_preview_deploy_key").pipe(
+    "createPreviewDeployKey": (projectId, options: Parameters<ManagementApi["createPreviewDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/create_preview_deploy_key").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -676,7 +1226,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listPreviewDeployKeys": (projectId, options: Parameters<ManagementApi["listPreviewDeployKeys"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/list_preview_deploy_keys").pipe(
+    "listPreviewDeployKeys": (projectId, options: Parameters<ManagementApi["listPreviewDeployKeys"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/list_preview_deploy_keys").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "includeManaged": options?.params?.["includeManaged"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -685,7 +1235,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deletePreviewDeployKey": (projectId, options: Parameters<ManagementApi["deletePreviewDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/delete_preview_deploy_key").pipe(
+    "deletePreviewDeployKey": (projectId, options: Parameters<ManagementApi["deletePreviewDeployKey"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/delete_preview_deploy_key").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -715,7 +1265,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "listTeamAccessTokens": (teamId, options: Parameters<ManagementApi["listTeamAccessTokens"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_access_tokens").pipe(
+    "listTeamAccessTokens": (teamId, options: Parameters<ManagementApi["listTeamAccessTokens"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_access_tokens").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -724,7 +1274,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteTeamAccessToken": (teamId, options: Parameters<ManagementApi["deleteTeamAccessToken"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/delete_access_token").pipe(
+    "deleteTeamAccessToken": (teamId, options: Parameters<ManagementApi["deleteTeamAccessToken"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/delete_access_token").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -739,7 +1289,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "createCustomDomain": (deploymentName, options: Parameters<ManagementApi["createCustomDomain"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/create_custom_domain").pipe(
+    "createCustomDomain": (deploymentName, options: Parameters<ManagementApi["createCustomDomain"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/create_custom_domain").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -748,7 +1298,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteCustomDomain": (deploymentName, options: Parameters<ManagementApi["deleteCustomDomain"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/delete_custom_domain").pipe(
+    "deleteCustomDomain": (deploymentName, options: Parameters<ManagementApi["deleteCustomDomain"]>[1]) => __makePathRequest(HttpClientRequest.post, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/delete_custom_domain").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -757,7 +1307,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listCustomDomains": (deploymentName, options: Parameters<ManagementApi["listCustomDomains"]>[1]) => __makePathRequest(HttpClientRequest.get, [deploymentName], () => "/deployments/" + __encodePathParam(deploymentName) + "/custom_domains").pipe(
+    "listCustomDomains": (deploymentName, options: Parameters<ManagementApi["listCustomDomains"]>[1]) => __makePathRequest(HttpClientRequest.get, [deploymentName], () => "/deployments/" + __encodePathParam("deployment_name", deploymentName, "simple", false) + "/custom_domains").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListCustomDomains200),
@@ -765,7 +1315,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listTeamMembers": (teamId, options: Parameters<ManagementApi["listTeamMembers"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_members").pipe(
+    "listTeamMembers": (teamId, options: Parameters<ManagementApi["listTeamMembers"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_members").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListTeamMembers200),
@@ -782,7 +1332,7 @@ export const make = <E, R>(
       orElse: unexpectedStatus
     }))
     ),
-    "createTeamAccessToken": (teamId, options: Parameters<ManagementApi["createTeamAccessToken"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/create_access_token").pipe(
+    "createTeamAccessToken": (teamId, options: Parameters<ManagementApi["createTeamAccessToken"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/create_access_token").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -792,7 +1342,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listAuditLogEvents": (teamId, options: Parameters<ManagementApi["listAuditLogEvents"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_audit_log_events").pipe(
+    "listAuditLogEvents": (teamId, options: Parameters<ManagementApi["listAuditLogEvents"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_audit_log_events").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "from": options.params["from"] as any, "to": options.params["to"] as any, "memberId": options.params["memberId"] as any, "action": options.params["action"] as any, "limit": options.params["limit"] as any, "cursor": options.params["cursor"] as any }),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -801,7 +1351,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "inviteTeamMember": (teamId, options: Parameters<ManagementApi["inviteTeamMember"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/invite_team_member").pipe(
+    "inviteTeamMember": (teamId, options: Parameters<ManagementApi["inviteTeamMember"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/invite_team_member").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -810,7 +1360,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listPendingTeamInvites": (teamId, options: Parameters<ManagementApi["listPendingTeamInvites"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_pending_invites").pipe(
+    "listPendingTeamInvites": (teamId, options: Parameters<ManagementApi["listPendingTeamInvites"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_pending_invites").pipe(
     Effect.flatMap((request) => request.pipe(
       withResponse(options?.config)(HttpClientResponse.matchStatus({
       "2xx": decodeSuccess(ListPendingTeamInvites200),
@@ -818,7 +1368,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "cancelTeamMemberInvite": (teamId, options: Parameters<ManagementApi["cancelTeamMemberInvite"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/cancel_team_member_invite").pipe(
+    "cancelTeamMemberInvite": (teamId, options: Parameters<ManagementApi["cancelTeamMemberInvite"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/cancel_team_member_invite").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -827,7 +1377,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listDefaultEnvironmentVariables": (projectId, options: Parameters<ManagementApi["listDefaultEnvironmentVariables"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/list_default_environment_variables").pipe(
+    "listDefaultEnvironmentVariables": (projectId, options: Parameters<ManagementApi["listDefaultEnvironmentVariables"]>[1]) => __makePathRequest(HttpClientRequest.get, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/list_default_environment_variables").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "name": options?.params?.["name"] as any, "deploymentType": options?.params?.["deploymentType"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -836,7 +1386,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "updateDefaultEnvironmentVariables": (projectId, options: Parameters<ManagementApi["updateDefaultEnvironmentVariables"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam(projectId) + "/update_default_environment_variables").pipe(
+    "updateDefaultEnvironmentVariables": (projectId, options: Parameters<ManagementApi["updateDefaultEnvironmentVariables"]>[1]) => __makePathRequest(HttpClientRequest.post, [projectId], () => "/projects/" + __encodePathParam("project_id", projectId, "simple", false) + "/update_default_environment_variables").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -845,7 +1395,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "createCustomRole": (teamId, options: Parameters<ManagementApi["createCustomRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/create_custom_role").pipe(
+    "createCustomRole": (teamId, options: Parameters<ManagementApi["createCustomRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/create_custom_role").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -854,7 +1404,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "listCustomRoles": (teamId, options: Parameters<ManagementApi["listCustomRoles"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/list_custom_roles").pipe(
+    "listCustomRoles": (teamId, options: Parameters<ManagementApi["listCustomRoles"]>[1]) => __makePathRequest(HttpClientRequest.get, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/list_custom_roles").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.setUrlParams({ "cursor": options?.params?.["cursor"] as any, "limit": options?.params?.["limit"] as any }),
       withResponse(options?.config)(HttpClientResponse.matchStatus({
@@ -863,7 +1413,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "updateCustomRole": (teamId, options: Parameters<ManagementApi["updateCustomRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/update_custom_role").pipe(
+    "updateCustomRole": (teamId, options: Parameters<ManagementApi["updateCustomRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/update_custom_role").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -872,7 +1422,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "deleteCustomRole": (teamId, options: Parameters<ManagementApi["deleteCustomRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/delete_custom_role").pipe(
+    "deleteCustomRole": (teamId, options: Parameters<ManagementApi["deleteCustomRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/delete_custom_role").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -881,7 +1431,7 @@ export const make = <E, R>(
     }))
     ))
   ),
-    "updateTeamMemberRole": (teamId, options: Parameters<ManagementApi["updateTeamMemberRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam(teamId) + "/update_team_member_role").pipe(
+    "updateTeamMemberRole": (teamId, options: Parameters<ManagementApi["updateTeamMemberRole"]>[1]) => __makePathRequest(HttpClientRequest.post, [teamId], () => "/teams/" + __encodePathParam("team_id", teamId, "simple", false) + "/update_team_member_role").pipe(
     Effect.flatMap((request) => request.pipe(
       HttpClientRequest.bodyJsonUnsafe(options.payload),
       withResponse(options.config)(HttpClientResponse.matchStatus({
@@ -896,133 +1446,167 @@ export const make = <E, R>(
 export interface ManagementApi<E = HttpClientError.HttpClientError, R = never> {
   readonly httpClient: HttpClient.HttpClient.With<E, R>
   /**
+* Create project
+*
 * Create a new project on a team, optionally provisioning a dev or prod
 * deployment.
 */
 readonly "createProject": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CreateProjectRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateProject200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CreateProjectRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateProject200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CreateProjectPathParams.Encoded)["team_id"], options: { readonly payload: typeof CreateProjectRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateProject200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CreateProjectPathParams.Encoded)["team_id"], options: { readonly payload: typeof CreateProjectRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateProject200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get project by ID
+*
 * Get a project by its ID.
 */
 readonly "getProjectById": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetProjectById200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetProjectById200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof GetProjectByIdPathParams.Encoded)["project_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetProjectById200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof GetProjectByIdPathParams.Encoded)["project_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetProjectById200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update project
+*
 * Update a project's name, slug, and/or tags. Returns the updated project.
 */
 readonly "updateProject": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof UpdateProjectRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateProject200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof UpdateProjectRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateProject200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof UpdateProjectPathParams.Encoded)["project_id"], options: { readonly payload: typeof UpdateProjectRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateProject200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof UpdateProjectPathParams.Encoded)["project_id"], options: { readonly payload: typeof UpdateProjectRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateProject200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List projects
+*
 * List a page of projects for a team, ordered by descending project ID. Pass
 * `limit` to set the page size and the `nextCursor` from the previous response
 * as `cursor` to fetch the next page.
 */
 readonly "listProjects": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListProjectsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListProjects200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListProjectsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListProjects200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListProjectsPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListProjectsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListProjects200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListProjectsPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListProjectsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListProjects200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List project tags
+*
 * List a page of the distinct tags used by a team's projects, ordered by tag
 * name. Pass the `nextCursor` from the previous response as `cursor` to fetch
 * the next page.
 */
 readonly "listProjectTags": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListProjectTagsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListProjectTags200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListProjectTagsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListProjectTags200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListProjectTagsPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListProjectTagsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListProjectTags200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListProjectTagsPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListProjectTagsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListProjectTags200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List deployments
+*
 * List deployments for a projects.
 */
 readonly "listDeployments": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof ListDeploymentsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeployments200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof ListDeploymentsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeployments200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof ListDeploymentsPathParams.Encoded)["project_id"], options: { readonly params?: typeof ListDeploymentsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeployments200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof ListDeploymentsPathParams.Encoded)["project_id"], options: { readonly params?: typeof ListDeploymentsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeployments200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get deployment in project by id
+*
 * Get a deployment within a project by reference, default production
 * deployment, or default dev deployment for the calling user.
 */
 readonly "getDeploymentInProjectByProjectId": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof GetDeploymentInProjectByProjectIdParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectId200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof GetDeploymentInProjectByProjectIdParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectId200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof GetDeploymentInProjectByProjectIdPathParams.Encoded)["project_id"], options: { readonly params?: typeof GetDeploymentInProjectByProjectIdParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectId200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof GetDeploymentInProjectByProjectIdPathParams.Encoded)["project_id"], options: { readonly params?: typeof GetDeploymentInProjectByProjectIdParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectId200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get deployment in project by slug
+*
 * Get a deployment within a project identified by team and project slug,
 * by reference, default production deployment, or default dev deployment
 * for the calling user.
 */
 readonly "getDeploymentInProjectByProjectSlug": {
-    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: string, projectSlug: string, options: { readonly params?: typeof GetDeploymentInProjectByProjectSlugParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectSlug200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: string, projectSlug: string, options: { readonly params?: typeof GetDeploymentInProjectByProjectSlugParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectSlug200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: (typeof GetDeploymentInProjectByProjectSlugPathParams.Encoded)["team_id_or_slug"], projectSlug: (typeof GetDeploymentInProjectByProjectSlugPathParams.Encoded)["project_slug"], options: { readonly params?: typeof GetDeploymentInProjectByProjectSlugParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectSlug200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: (typeof GetDeploymentInProjectByProjectSlugPathParams.Encoded)["team_id_or_slug"], projectSlug: (typeof GetDeploymentInProjectByProjectSlugPathParams.Encoded)["project_slug"], options: { readonly params?: typeof GetDeploymentInProjectByProjectSlugParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetDeploymentInProjectByProjectSlug200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete project
+*
 * Delete a project. Deletes all deployments in the project as well.
 */
 readonly "deleteProject": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof DeleteProjectPathParams.Encoded)["project_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof DeleteProjectPathParams.Encoded)["project_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Recover project
+*
 * Recover a recently deleted project and its eligible deployments.
 *
 * Deleted projects are recoverable for 7 days before they are purged.
 */
 readonly "recoverProject": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, projectId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, projectId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof RecoverProjectPathParams.Encoded)["team_id"], projectId: (typeof RecoverProjectPathParams.Encoded)["project_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof RecoverProjectPathParams.Encoded)["team_id"], projectId: (typeof RecoverProjectPathParams.Encoded)["project_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List deleted projects
+*
 * List a team's deleted projects within the recovery window, newest first.
 *
 * Deleted projects are recoverable for 7 days before they are purged.
 */
 readonly "listDeletedProjects": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListDeletedProjectsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeletedProjects200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListDeletedProjectsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeletedProjects200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeletedProjectsPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListDeletedProjectsParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeletedProjects200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeletedProjectsPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListDeletedProjectsParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeletedProjects200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get project by slug
+*
 * Get a project by its slug.
 */
 readonly "getProjectBySlug": {
-    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: string, projectSlug: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetProjectBySlug200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: string, projectSlug: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetProjectBySlug200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: (typeof GetProjectBySlugPathParams.Encoded)["team_id_or_slug"], projectSlug: (typeof GetProjectBySlugPathParams.Encoded)["project_slug"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<GetProjectBySlug200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamIdOrSlug: (typeof GetProjectBySlugPathParams.Encoded)["team_id_or_slug"], projectSlug: (typeof GetProjectBySlugPathParams.Encoded)["project_slug"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<GetProjectBySlug200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create deployment
+*
 * Create a new deployment for a project.
 */
 readonly "createDeployment": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof CreateDeploymentRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateDeployment200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof CreateDeploymentRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateDeployment200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof CreateDeploymentPathParams.Encoded)["project_id"], options: { readonly payload: typeof CreateDeploymentRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateDeployment200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof CreateDeploymentPathParams.Encoded)["project_id"], options: { readonly payload: typeof CreateDeploymentRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateDeployment200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete deployment
+*
 * Delete a deployment. This will delete all data and files in the deployment,
 * so we recommend creating and downloading a backup before calling this
 * endpoint. This does not delete the project itself.
 */
 readonly "deleteDeployment": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof DeleteDeploymentPathParams.Encoded)["deployment_name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof DeleteDeploymentPathParams.Encoded)["deployment_name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get deployment
+*
 * Get details about a cloud deployment.
 */
 readonly "platformGetDeployment": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<PlatformGetDeployment200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<PlatformGetDeployment200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof PlatformGetDeploymentPathParams.Encoded)["deployment_name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<PlatformGetDeployment200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof PlatformGetDeploymentPathParams.Encoded)["deployment_name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<PlatformGetDeployment200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update deployment
+*
 * Updates properties of an existing deployment. Only the fields provided in
 * the request body are modified; omitted fields are left unchanged.
 */
 readonly "updateDeployment": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof UpdateDeploymentRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof UpdateDeploymentRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof UpdateDeploymentPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof UpdateDeploymentRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof UpdateDeploymentPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof UpdateDeploymentRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Transfer deployment
+*
 * Transfer a deployment from its current project to another project within the
 * same team. For production deployments, the caller must be a project admin on
 * both the source and destination projects. For other deployment types, any
@@ -1030,45 +1614,57 @@ readonly "updateDeployment": {
 * transfer any deployment.
 */
 readonly "transferDeployment": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof TransferDeploymentRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof TransferDeploymentRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof TransferDeploymentPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof TransferDeploymentRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof TransferDeploymentPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof TransferDeploymentRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List deployment classes
+*
 * Lists the available deployment classes for a team.
 */
 readonly "listDeploymentClasses": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeploymentClasses200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeploymentClasses200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeploymentClassesPathParams.Encoded)["team_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeploymentClasses200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeploymentClassesPathParams.Encoded)["team_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeploymentClasses200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List deployment regions
+*
 * Lists the available deployment regions for a team.
 */
 readonly "listDeploymentRegions": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeploymentRegions200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeploymentRegions200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeploymentRegionsPathParams.Encoded)["team_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeploymentRegions200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeploymentRegionsPathParams.Encoded)["team_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeploymentRegions200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List deployments for team
+*
 * Lists deployments for a team with pagination, sorting, and filtering.
 */
 readonly "listDeploymentsForTeam": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListDeploymentsForTeamParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeploymentsForTeam200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListDeploymentsForTeamParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeploymentsForTeam200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeploymentsForTeamPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListDeploymentsForTeamParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeploymentsForTeam200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListDeploymentsForTeamPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListDeploymentsForTeamParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeploymentsForTeam200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List local deployments
+*
 * Lists the local deployments for a team.
 */
 readonly "listLocalDeploymentsForTeam": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListLocalDeploymentsForTeam200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListLocalDeploymentsForTeam200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListLocalDeploymentsForTeamPathParams.Encoded)["team_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListLocalDeploymentsForTeam200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListLocalDeploymentsForTeamPathParams.Encoded)["team_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListLocalDeploymentsForTeam200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Mint an AI gateway JWT
+*
 * Mints a short-lived AI gateway JWT for a local deployment.
 */
 readonly "mintAiGatewayJwt": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof MintAiGatewayJwtRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<MintAiGatewayJwt200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof MintAiGatewayJwtRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<MintAiGatewayJwt200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof MintAiGatewayJwtPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof MintAiGatewayJwtRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<MintAiGatewayJwt200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof MintAiGatewayJwtPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof MintAiGatewayJwtRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<MintAiGatewayJwt200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create deploy key
+*
 * Create a deploy key like "dev:happy-animal-123|ey..." which can be
 * used with the Convex CLI to develop against or deploy code.
 *
@@ -1079,26 +1675,32 @@ readonly "mintAiGatewayJwt": {
 * created which grants access only to this deployment.
 */
 readonly "createDeployKey": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof CreateDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateDeployKey200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof CreateDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateDeployKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof CreateDeployKeyPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof CreateDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateDeployKey200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof CreateDeployKeyPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof CreateDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateDeployKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List deploy keys
+*
 * Lists all deploy keys for the specified deployment.
 */
 readonly "listDeployKeys": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeployKeys200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeployKeys200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof ListDeployKeysPathParams.Encoded)["deployment_name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDeployKeys200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof ListDeployKeysPathParams.Encoded)["deployment_name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDeployKeys200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete deploy key
+*
 * Deletes a deploy key for the specified deployment. The `id` in the request
 * body can be the full deploy key (with prefix), encoded token, or the name of
 * the deploy key.
 */
 readonly "deleteDeployKey": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof DeleteDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof DeleteDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof DeleteDeployKeyPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof DeleteDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof DeleteDeployKeyPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof DeleteDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create preview deploy key
+*
 * Create a preview deploy key like "preview:team-slug:project-slug|ey..."
 * which can be used with the Convex CLI to create and manage preview
 * deployments within the project.
@@ -1110,26 +1712,32 @@ readonly "deleteDeployKey": {
 * preview deployments in this project will be created.
 */
 readonly "createPreviewDeployKey": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof CreatePreviewDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreatePreviewDeployKey200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof CreatePreviewDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreatePreviewDeployKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof CreatePreviewDeployKeyPathParams.Encoded)["project_id"], options: { readonly payload: typeof CreatePreviewDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreatePreviewDeployKey200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof CreatePreviewDeployKeyPathParams.Encoded)["project_id"], options: { readonly payload: typeof CreatePreviewDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreatePreviewDeployKey200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List preview deploy keys
+*
 * Lists all preview deploy keys for the specified project.
 */
 readonly "listPreviewDeployKeys": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof ListPreviewDeployKeysParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListPreviewDeployKeys200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof ListPreviewDeployKeysParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListPreviewDeployKeys200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof ListPreviewDeployKeysPathParams.Encoded)["project_id"], options: { readonly params?: typeof ListPreviewDeployKeysParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListPreviewDeployKeys200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof ListPreviewDeployKeysPathParams.Encoded)["project_id"], options: { readonly params?: typeof ListPreviewDeployKeysParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListPreviewDeployKeys200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete preview deploy key
+*
 * Deletes a preview deploy key for the specified project. The `id` in the
 * request body can be the full preview deploy key (with prefix), encoded
 * token, or the name of the preview deploy key.
 */
 readonly "deletePreviewDeployKey": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof DeletePreviewDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof DeletePreviewDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof DeletePreviewDeployKeyPathParams.Encoded)["project_id"], options: { readonly payload: typeof DeletePreviewDeployKeyRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof DeletePreviewDeployKeyPathParams.Encoded)["project_id"], options: { readonly payload: typeof DeletePreviewDeployKeyRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List personal access tokens
+*
 * Lists all personal access tokens for the authenticated user.
 */
 readonly "listPersonalAccessTokens": {
@@ -1137,6 +1745,8 @@ readonly "listPersonalAccessTokens": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly params?: typeof ListPersonalAccessTokensParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListPersonalAccessTokens200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create personal access token
+*
 * Creates a new personal access token for the authenticated user.
 */
 readonly "createPersonalAccessToken": {
@@ -1144,6 +1754,8 @@ readonly "createPersonalAccessToken": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof CreatePersonalAccessTokenRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreatePersonalAccessToken200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete personal access token
+*
 * Deletes a personal access token for the authenticated user. The `id` in the
 * request body can be the encoded token secret or the name of the token.
 */
@@ -1152,21 +1764,27 @@ readonly "deletePersonalAccessToken": {
     <Config extends OperationConfig | undefined = undefined>(options: { readonly payload: typeof DeletePersonalAccessTokenRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List team access tokens
+*
 * Lists the team access tokens created by the authenticated member for the
 * given team.
 */
 readonly "listTeamAccessTokens": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListTeamAccessTokensParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListTeamAccessTokens200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListTeamAccessTokensParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListTeamAccessTokens200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListTeamAccessTokensPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListTeamAccessTokensParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListTeamAccessTokens200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListTeamAccessTokensPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListTeamAccessTokensParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListTeamAccessTokens200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete a team access token
+*
 * Deletes a team access token, identified by its secret value or name.
 */
 readonly "deleteTeamAccessToken": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof DeleteTeamAccessTokenRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof DeleteTeamAccessTokenRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof DeleteTeamAccessTokenPathParams.Encoded)["team_id"], options: { readonly payload: typeof DeleteTeamAccessTokenRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof DeleteTeamAccessTokenPathParams.Encoded)["team_id"], options: { readonly payload: typeof DeleteTeamAccessTokenRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Get token details
+*
 * Returns the team ID for team tokens.
 * Especially useful after receiving a team token from an OAuth flow
 * since most endpoints require team ID.
@@ -1179,31 +1797,39 @@ readonly "getTokenDetails": {
 * Create custom domain
 */
 readonly "createCustomDomain": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof CreateCustomDomainRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof CreateCustomDomainRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof CreateCustomDomainPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof CreateCustomDomainRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof CreateCustomDomainPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof CreateCustomDomainRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete custom domain
+*
 * Remove a custom domain from a deployment.
 */
 readonly "deleteCustomDomain": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof DeleteCustomDomainRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly payload: typeof DeleteCustomDomainRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof DeleteCustomDomainPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof DeleteCustomDomainRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof DeleteCustomDomainPathParams.Encoded)["deployment_name"], options: { readonly payload: typeof DeleteCustomDomainRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List custom domains
+*
 * Get all custom domains configured for a deployment.
 */
 readonly "listCustomDomains": {
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListCustomDomains200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(deploymentName: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListCustomDomains200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof ListCustomDomainsPathParams.Encoded)["deployment_name"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListCustomDomains200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(deploymentName: (typeof ListCustomDomainsPathParams.Encoded)["deployment_name"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListCustomDomains200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List team members
+*
 * List the members of the given team.
 */
 readonly "listTeamMembers": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListTeamMembers200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListTeamMembers200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListTeamMembersPathParams.Encoded)["team_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListTeamMembers200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListTeamMembersPathParams.Encoded)["team_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListTeamMembers200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create a team
+*
 * This endpoint is not publicly accessible. It is reserved for specific
 * integrations that have been granted permission to create teams on behalf of
 * users. To request access, contact platforms@convex.dev.
@@ -1216,49 +1842,59 @@ readonly "createTeam": {
 * Create a team access token
 */
 readonly "createTeamAccessToken": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CreateTeamAccessTokenRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateTeamAccessToken201, Config>, E | HttpClientError.HttpClientError | SchemaError | ManagementApiError<"403", undefined>, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CreateTeamAccessTokenRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateTeamAccessToken201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | ManagementApiError<"403", undefined>, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CreateTeamAccessTokenPathParams.Encoded)["team_id"], options: { readonly payload: typeof CreateTeamAccessTokenRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateTeamAccessToken201, Config>, E | HttpClientError.HttpClientError | SchemaError | ManagementApiError<"403", undefined>, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CreateTeamAccessTokenPathParams.Encoded)["team_id"], options: { readonly payload: typeof CreateTeamAccessTokenRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateTeamAccessToken201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError | ManagementApiError<"403", undefined>, R>;
   }
   /**
+* List audit log events
+*
 * List a team's audit log events within a time range, with optional filters.
 */
 readonly "listAuditLogEvents": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params: typeof ListAuditLogEventsParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListAuditLogEvents200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params: typeof ListAuditLogEventsParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ListAuditLogEvents200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListAuditLogEventsPathParams.Encoded)["team_id"], options: { readonly params: typeof ListAuditLogEventsParams.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListAuditLogEvents200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListAuditLogEventsPathParams.Encoded)["team_id"], options: { readonly params: typeof ListAuditLogEventsParams.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<ListAuditLogEvents200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Invite a team member
+*
 * Invite a member to the given team by email. `role` is required and must be
 * one of `admin`, `developer`, or `custom`. Pass `custom` together with a
 * non-empty `customRoles` list to invite a member into a custom role; for
 * `admin` and `developer`, `customRoles` must be omitted.
 */
 readonly "inviteTeamMember": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof InviteTeamMemberRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof InviteTeamMemberRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof InviteTeamMemberPathParams.Encoded)["team_id"], options: { readonly payload: typeof InviteTeamMemberRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof InviteTeamMemberPathParams.Encoded)["team_id"], options: { readonly payload: typeof InviteTeamMemberRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List pending team invitations
+*
 * List the pending invitations for the given team.
 */
 readonly "listPendingTeamInvites": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListPendingTeamInvites200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListPendingTeamInvites200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListPendingTeamInvitesPathParams.Encoded)["team_id"], options: { readonly config: Config }): Effect.Effect<WithOptionalResponse<ListPendingTeamInvites200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListPendingTeamInvitesPathParams.Encoded)["team_id"], options: { readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListPendingTeamInvites200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
 * Cancel a pending team invitation
 */
 readonly "cancelTeamMemberInvite": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CancelTeamMemberInviteRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CancelTeamMemberInviteRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CancelTeamMemberInvitePathParams.Encoded)["team_id"], options: { readonly payload: typeof CancelTeamMemberInviteRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CancelTeamMemberInvitePathParams.Encoded)["team_id"], options: { readonly payload: typeof CancelTeamMemberInviteRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List default environment variables
+*
 * Lists all default environment variables for the specified project, with
 * optional filtering by name and deployment type.
 */
 readonly "listDefaultEnvironmentVariables": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof ListDefaultEnvironmentVariablesParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDefaultEnvironmentVariables200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly params?: typeof ListDefaultEnvironmentVariablesParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDefaultEnvironmentVariables200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof ListDefaultEnvironmentVariablesPathParams.Encoded)["project_id"], options: { readonly params?: typeof ListDefaultEnvironmentVariablesParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListDefaultEnvironmentVariables200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof ListDefaultEnvironmentVariablesPathParams.Encoded)["project_id"], options: { readonly params?: typeof ListDefaultEnvironmentVariablesParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListDefaultEnvironmentVariables200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update default environment variables
+*
 * Creates, updates, or deletes default environment variables for the specified
 * project. When `value` is a string, the variable is upserted. When `value` is
 * null, the variable is deleted. Each item in `changes` can set
@@ -1266,50 +1902,60 @@ readonly "listDefaultEnvironmentVariables": {
 * variable on every existing cloud deployment of that item's `deploymentType`.
 */
 readonly "updateDefaultEnvironmentVariables": {
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof UpdateDefaultEnvironmentVariablesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(projectId: string, options: { readonly payload: typeof UpdateDefaultEnvironmentVariablesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof UpdateDefaultEnvironmentVariablesPathParams.Encoded)["project_id"], options: { readonly payload: typeof UpdateDefaultEnvironmentVariablesRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(projectId: (typeof UpdateDefaultEnvironmentVariablesPathParams.Encoded)["project_id"], options: { readonly payload: typeof UpdateDefaultEnvironmentVariablesRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Create a custom role
+*
 * Creates a new custom role for the team with the specified name,
 * description, and permission statements.
 */
 readonly "createCustomRole": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CreateCustomRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateCustomRole201, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof CreateCustomRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateCustomRole201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CreateCustomRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof CreateCustomRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<CreateCustomRole201, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof CreateCustomRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof CreateCustomRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<CreateCustomRole201, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* List custom roles
+*
 * Lists all custom roles for the team with cursor-based pagination.
 */
 readonly "listCustomRoles": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListCustomRolesParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListCustomRoles200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly params?: typeof ListCustomRolesParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListCustomRoles200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListCustomRolesPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListCustomRolesParams.Encoded | undefined; readonly config: Config }): Effect.Effect<WithOptionalResponse<ListCustomRoles200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof ListCustomRolesPathParams.Encoded)["team_id"], options: { readonly params?: typeof ListCustomRolesParams.Encoded | undefined; readonly config?: Config | undefined } | undefined): Effect.Effect<WithOptionalResponse<ListCustomRoles200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update a custom role
+*
 * Updates an existing custom role's name, description, and permission
 * statements.
 */
 readonly "updateCustomRole": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof UpdateCustomRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateCustomRole200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof UpdateCustomRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateCustomRole200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof UpdateCustomRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof UpdateCustomRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<UpdateCustomRole200, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof UpdateCustomRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof UpdateCustomRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<UpdateCustomRole200, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Delete a custom role
+*
 * Deletes a custom role from the team. Fails with `CustomRoleInUse` if
 * the role is still attached to any team members; reassign those members
 * (e.g. via `update_team_member_role`) before retrying.
 */
 readonly "deleteCustomRole": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof DeleteCustomRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof DeleteCustomRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof DeleteCustomRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof DeleteCustomRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof DeleteCustomRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof DeleteCustomRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
   /**
+* Update a team member's role
+*
 * Sets either the member's built-in `role` (admin/developer) or their
 * `customRoles`. The two fields are mutually exclusive: setting `role`
 * clears `customRoles`, and setting `customRoles` (must be non-empty)
 * puts the member in the `custom` role.
 */
 readonly "updateTeamMemberRole": {
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof UpdateTeamMemberRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
-    <Config extends OperationConfig | undefined = undefined>(teamId: string, options: { readonly payload: typeof UpdateTeamMemberRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof UpdateTeamMemberRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof UpdateTeamMemberRoleRequestJson.Encoded; readonly config: Config }): Effect.Effect<WithOptionalResponse<void, Config>, E | HttpClientError.HttpClientError | SchemaError, R>;
+    <Config extends OperationConfig | undefined = undefined>(teamId: (typeof UpdateTeamMemberRolePathParams.Encoded)["team_id"], options: { readonly payload: typeof UpdateTeamMemberRoleRequestJson.Encoded; readonly config?: Config | undefined }): Effect.Effect<WithOptionalResponse<void, Config | undefined>, E | HttpClientError.HttpClientError | SchemaError, R>;
   }
 }
 

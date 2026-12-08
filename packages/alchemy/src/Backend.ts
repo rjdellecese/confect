@@ -6,7 +6,7 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -210,7 +210,7 @@ const environmentEntriesFromEnv = (
   ReadonlyArray<readonly [string, Input<string | Redacted.Redacted<string>>]>,
   ReservedEnvironmentVariableName
 > => {
-  const environmentEntries = Rec.toEntries(backendEnv ?? {});
+  const environmentEntries = Record.toEntries(backendEnv ?? {});
   const reservedEntry = Array.findFirst(
     environmentEntries,
     ([variableName]) =>
@@ -356,7 +356,7 @@ export const Backend = (logicalId: string, backendProps: BackendProps) =>
       const code = yield* Code("Code", {
         ...codeProps,
         ...Struct.pick(backendProps, ["cwd", "timeout", "typeCheck"]),
-        env: Rec.fromEntries(environmentEntries),
+        env: Record.fromEntries(environmentEntries),
         memo: backendProps.memo ?? false,
       });
       return {

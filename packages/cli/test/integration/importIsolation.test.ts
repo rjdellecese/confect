@@ -6,7 +6,7 @@ import { pipe } from "effect/Function";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as esbuild from "esbuild";
 import { pathToFileURL } from "node:url";
 import * as Project from "./Project";
@@ -190,7 +190,7 @@ export default GroupImpl.make(auditedSpec).pipe(
             );
             assert.include(inputs, `confect/${entry}.impl.ts`, entry);
             assert.deepEqual(
-              Array.filter(inputs, Str.startsWith("confect/tables/")),
+              Array.filter(inputs, String.startsWith("confect/tables/")),
               Array.map(names, (name) => `confect/tables/${name}.ts`),
               entry,
             );
@@ -213,7 +213,7 @@ export default GroupImpl.make(auditedSpec).pipe(
           ]);
           assert(Array.isArray(deploy.runtime.reads));
           assert(Array.every(deploy.runtime.reads, Predicate.isString));
-          expect(Array.sort(deploy.runtime.reads, Str.Order)).toEqual([
+          expect(Array.sort(deploy.runtime.reads, String.Order)).toEqual([
             "notes",
             "unused",
             "users",

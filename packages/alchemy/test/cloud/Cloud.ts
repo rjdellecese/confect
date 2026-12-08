@@ -253,9 +253,9 @@ export const make = () => {
   const { test } = Test.make({
     providers: Convex.providers().pipe(
       Layer.provide(
-        Layer.effect(
-          HttpClient.HttpClient,
-          Effect.map(HttpClient.HttpClient, network.intercept),
+        HttpClient.HttpClient.pipe(
+          Effect.map(network.intercept),
+          Layer.effect(HttpClient.HttpClient),
         ),
       ),
     ),

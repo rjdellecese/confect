@@ -1,5 +1,5 @@
 import { pipe } from "effect/Function";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import { Table } from "@confect/core";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -8,13 +8,13 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import { assert, expect, layer } from "@effect/vitest";
 import { vi } from "vitest";
 import * as esbuild from "esbuild";
-import * as BundleRequire from "bundle-require";
 import * as Bundler from "@confect/cli/Bundler";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Order from "effect/Order";
 import * as TestClock from "effect/testing/TestClock";
 import * as Fiber from "effect/Fiber";
@@ -38,13 +38,6 @@ import {
 import * as Project from "./integration/Project";
 import type * as RootDependencies from "@confect/cli/RootDependencies";
 import * as templates from "@confect/cli/templates";
-
-vi.mock("bundle-require", (importOriginal) =>
-  importOriginal<typeof BundleRequire>().then((original) => ({
-    ...original,
-    bundleRequire: vi.fn<typeof original.bundleRequire>(original.bundleRequire),
-  })),
-);
 
 vi.mock("esbuild", (importOriginal) =>
   importOriginal<typeof esbuild>().then((original) => ({
@@ -83,7 +76,7 @@ layer(Project.layer)(
               Array.map(
                 Array.filter(
                   Array.flatMap(
-                    Rec.values(installedBundle.metafile.inputs),
+                    Record.values(installedBundle.metafile.inputs),
                     (input) => input.imports,
                   ),
                   (imported) => imported.original === "@confect/core",
@@ -93,9 +86,12 @@ layer(Project.layer)(
             ),
           ).toEqual([true]);
           const workspace = yield* Project.make;
-          yield* fs.remove(path.join(workspace.root, "node_modules"), {
-            recursive: true,
-          });
+          const workspaceModules = path.join(workspace.root, "node_modules");
+          yield* fs.remove(workspaceModules);
+          yield* fs.symlink(
+            path.resolve(import.meta.dirname, "../node_modules"),
+            workspaceModules,
+          );
           yield* workspace.provide(codegenHandler);
           const actual = yield* workspace.generatedFiles;
           expect(actual).toEqual(expected);
@@ -109,7 +105,7 @@ layer(Project.layer)(
               Array.map(
                 Array.filter(
                   Array.flatMap(
-                    Rec.values(workspaceBundle.metafile.inputs),
+                    Record.values(workspaceBundle.metafile.inputs),
                     (input) => input.imports,
                   ),
                   (imported) => imported.original === "@confect/core",
@@ -118,9 +114,9 @@ layer(Project.layer)(
               ),
             ),
           ).toEqual([false]);
-          expect(Rec.keys(installedBundle.metafile.inputs).length).toBeLessThan(
-            Rec.keys(workspaceBundle.metafile.inputs).length,
-          );
+          expect(
+            Record.keys(installedBundle.metafile.inputs).length,
+          ).toBeLessThan(Record.keys(workspaceBundle.metafile.inputs).length);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -271,7 +267,7 @@ layer(Project.layer)(
               rootDependenciesImportPaths: noRootDependencies,
             }),
           );
-          for (const registry of Rec.values(registries)) {
+          for (const registry of Record.values(registries)) {
             expect(withoutRootDependencies[registry]).not.toContain(
               "rootDependencies",
             );
@@ -283,20 +279,20 @@ layer(Project.layer)(
           );
           yield* project.provide(codegenHandler);
           const withRootDependencies = yield* project.generatedFiles;
-          expect(Rec.keys(withRootDependencies)).toEqual(
-            Rec.keys(withoutRootDependencies),
+          expect(Record.keys(withRootDependencies)).toEqual(
+            Record.keys(withoutRootDependencies),
           );
           expect(
             Array.sort(
               Array.filter(
-                Rec.keys(withRootDependencies),
+                Record.keys(withRootDependencies),
                 (file) =>
                   withRootDependencies[file] !== withoutRootDependencies[file],
               ),
               Order.String,
             ),
           ).toEqual(
-            Array.sort([server, ...Rec.values(registries)], Order.String),
+            Array.sort([server, ...Record.values(registries)], Order.String),
           );
           expect(withRootDependencies[server]).toBe(
             templates.serverBuilders({
@@ -727,9 +723,9 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
           );
           expect([...GenerationSnapshot.functionPaths(empty)]).toEqual([]);
           const removedOutputs = yield* project.generatedFiles;
-          expect(Rec.has(removedOutputs, path.join("convex", "notes.ts"))).toBe(
-            false,
-          );
+          expect(
+            Record.has(removedOutputs, path.join("convex", "notes.ts")),
+          ).toBe(false);
           const actual9 = yield* Project.writtenFiles(
             project.provide(codegenHandler),
           );
@@ -825,7 +821,7 @@ export default GroupImpl.make(notesSpec).pipe(Layer.provide(FunctionImpl.make(no
                 const entryPoints = options?.entryPoints ?? {};
                 return Array.isArray(entryPoints)
                   ? entryPoints.length
-                  : Rec.keys(entryPoints).length;
+                  : Record.keys(entryPoints).length;
               }),
               (count) => count > 1,
             ),
@@ -950,15 +946,26 @@ export default GroupImpl.make(group${index}Spec).pipe(GroupImpl.finalize);`,
             "confect/notes.impl.ts",
             `import "./optional";\n${Project.impl}`,
           );
-          vi.mocked(BundleRequire.bundleRequire).mockClear();
+          vi.mocked(esbuild.build).mockClear();
           yield* project.provide(codegenHandler);
           expect(
-            Array.filter(
-              vi.mocked(BundleRequire.bundleRequire).mock.calls,
-              ([options]) =>
-                /\.(?:spec|impl)\.ts$|[\\/]tables[\\/]/.test(options.filepath),
+            Array.map(
+              [/\.spec\.ts$/, /\.impl\.ts$/, /[\\/]tables[\\/]/],
+              (kind) =>
+                Array.filter(
+                  vi.mocked(esbuild.build).mock.calls,
+                  ([options]) =>
+                    Array.isArray(options?.entryPoints) &&
+                    Array.some(
+                      options.entryPoints,
+                      (entry) =>
+                        Predicate.hasProperty(entry, "in") &&
+                        typeof entry.in === "string" &&
+                        kind.test(entry.in),
+                    ),
+                ).length,
             ),
-          ).toEqual([]);
+          ).toEqual([1, 1, 1]);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -1172,7 +1179,7 @@ layer(CodegenLayer)("TableModule.discover", (it) => {
 
       assert(result._tag === "Failure");
       assert(result.failure._tag === "DuplicateTableNameError");
-      const byName = Rec.fromEntries(
+      const byName = Record.fromEntries(
         Array.map(result.failure.collisions, (c) => [
           c.tableName,
           [...c.tablePaths].sort(),

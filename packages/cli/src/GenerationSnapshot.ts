@@ -63,9 +63,9 @@ export class Snapshot {
   static parseLeaves(
     leaves: HashMap.HashMap<SpecModulePath.SpecModulePath, GroupTree>,
   ): Result.Result<GenerationSnapshot, ParentChildNameCollisionError> {
-    return Result.map(
-      parseNoParentChildNameCollisions(leaves),
-      (parsed) => new Snapshot(parsed),
+    return leaves.pipe(
+      parseNoParentChildNameCollisions,
+      Result.map((parsed) => new Snapshot(parsed)),
     );
   }
 
@@ -359,14 +359,17 @@ export const diff = (
   const previous = generatedGroups(before);
   const current = generatedGroups(after);
   return {
-    removed: Array.filter(
-      HashMap.keys(previous),
-      (path) => !HashMap.has(current, path),
+    removed: previous.pipe(
+      HashMap.keys,
+      Array.filter((path) => !HashMap.has(current, path)),
     ),
-    changed: Array.filter(HashMap.values(current), (group) => {
-      const old = HashMap.get(previous, group.path);
-      return Option.isNone(old) || !equivalentGroup(old.value, group);
-    }),
+    changed: current.pipe(
+      HashMap.values,
+      Array.filter((group) => {
+        const old = HashMap.get(previous, group.path);
+        return Option.isNone(old) || !equivalentGroup(old.value, group);
+      }),
+    ),
   };
 };
 

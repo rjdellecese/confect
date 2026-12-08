@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Option from "effect/Option";
@@ -65,11 +65,11 @@ beforeAll(
         }
         const head = yield* run("git", ["rev-parse", "HEAD"]);
         assert.strictEqual(head.exitCode, 0, head.stderr);
-        revision = Str.trim(head.stdout);
+        revision = String.trim(head.stdout);
         const files = yield* fs.readDirectory(`${directory}/first`, {
           recursive: true,
         });
-        for (const file of Array.filter(files, Str.endsWith(".mdx"))) {
+        for (const file of Array.filter(files, String.endsWith(".mdx"))) {
           const first = yield* fs.readFileString(`${directory}/first/${file}`);
           const second = yield* fs.readFileString(
             `${directory}/second/${file}`,
@@ -103,7 +103,7 @@ test("keeps semantic groups and members in the outline without boilerplate label
   }
   const functions = pages.get("api/reference/core/FunctionSpec.mdx") ?? "";
   expect(
-    Array.fromIterable(Str.matchAll(/^\*\*Call Signature\*\*$/gm)(functions))
+    Array.fromIterable(String.matchAll(/^\*\*Call Signature\*\*$/gm)(functions))
       .length,
   ).toBeGreaterThan(1);
   expect(functions).toContain("**Returns**");
@@ -164,10 +164,10 @@ test("formats detail labels without rewriting fenced examples, tables, or anchor
     "\n",
   );
   expect(formatDeclarationDetails(input)).toBe(
-    Str.replace(
+    String.replace(
       "##### `value`",
       "**`value`**",
-    )(Str.replace("#### Parameters", "**Parameters**")(input)),
+    )(String.replace("#### Parameters", "**Parameters**")(input)),
   );
 });
 
@@ -189,8 +189,8 @@ test("renders each titled source example once in its module, as a single TypeScr
         const source = yield* fs.readFileString(
           resolve(root, "packages", module[1], "src", module[2] + ".ts"),
         );
-        const prose = Str.replaceAll(/^\s*\* ?/gm, "")(source);
-        for (const [, title, block] of Str.matchAll(
+        const prose = String.replaceAll(/^\s*\* ?/gm, "")(source);
+        for (const [, title, block] of String.matchAll(
           /^\*\*Example\*\* (\([^\n]+\))\n\n(```ts\n[\s\S]*?\n```)/gm,
         )(prose)) {
           expected.push({ path, title: `**Example** ${title}`, block });
@@ -212,7 +212,7 @@ test("renders each titled source example once in its module, as a single TypeScr
       expect(blocks).toHaveLength(expected.length);
       for (const [i, { path, title }] of expected.entries()) {
         const page = pages.get(path) ?? "";
-        const sections = Str.split(title)(page);
+        const sections = String.split(title)(page);
         assert.lengthOf(sections, 2, `${path}: ${title}`);
         const [example, next] = fromMarkdown(sections[1]).children;
         assert.deepInclude(
@@ -231,13 +231,13 @@ test("renders each titled source example once in its module, as a single TypeScr
 
 test("indexes middleware once under Combinators and links it from Confect constructors", () => {
   const functions = pages.get("api/reference/core/FunctionSpec.mdx") ?? "";
-  const combinators = Str.split("## Constructors")(functions)[0];
+  const combinators = String.split("## Constructors")(functions)[0];
   expect(combinators).toMatch(
     /## Combinators[\s\S]*<span id="api-middleware"><\/span>\n\n### FunctionSpec\.middleware\(\)/,
   );
-  expect(Array.fromIterable(Str.matchAll(/^### /gm)(combinators))).toHaveLength(
-    1,
-  );
+  expect(
+    Array.fromIterable(String.matchAll(/^### /gm)(combinators)),
+  ).toHaveLength(1);
   expect(functions).not.toMatch(/^### Builder\b/m);
   expect(combinators).toContain(
     "middleware<MiddlewareSpec_>(middlewareSpec, ...options): FunctionSpec<",
@@ -259,21 +259,21 @@ test("indexes middleware once under Combinators and links it from Confect constr
   );
   expect(
     Array.fromIterable(
-      Str.matchAll(/Attaches middleware to this function's handler/g)(
+      String.matchAll(/Attaches middleware to this function's handler/g)(
         functions,
       ),
     ),
   ).toHaveLength(1);
-  const constructors = Str.split("## Models")(
-    Str.split("## Constructors")(functions)[1],
+  const constructors = String.split("## Models")(
+    String.split("## Constructors")(functions)[1],
   )[0];
-  const sections = Array.drop(Str.split(/^### /m)(constructors), 1);
+  const sections = Array.drop(String.split(/^### /m)(constructors), 1);
   expect(sections).toHaveLength(18);
   const methodLink =
     "[.middleware()](/api/reference/core/FunctionSpec#api-middleware)";
   for (const section of sections) {
-    const name = Str.split("\n")(section)[0];
-    if (Str.startsWith("convex")(name)) {
+    const name = String.split("\n")(section)[0];
+    if (String.startsWith("convex")(name)) {
       assert.include(
         section,
         "A function that takes the local name and returns a spec",
@@ -289,7 +289,7 @@ test("indexes middleware once under Combinators and links it from Confect constr
       assert.include(section, methodLink, name);
       assert.include(
         section,
-        Str.includes("Paginated")(name)
+        String.includes("Paginated")(name)
           ? "A query spec whose handler returns a page with cursors"
           : "A function spec. Call",
         name,
@@ -443,7 +443,7 @@ test("keeps public error aliases and experimental QueryStream docs without inter
 test("all generated page links and explicit TypeDoc anchors resolve", () => {
   for (const [path, content] of pages) {
     const anchors = Array.fromIterable(
-      Str.matchAll(/<span id="([^"]+)"><\/span>/g)(content),
+      String.matchAll(/<span id="([^"]+)"><\/span>/g)(content),
     );
     assert.strictEqual(
       new Set(Array.map(anchors, (match) => match[1])).size,
@@ -453,17 +453,17 @@ test("all generated page links and explicit TypeDoc anchors resolve", () => {
     for (const anchor of anchors) {
       expect(anchor[1]).toMatch(/^api-/);
     }
-    for (const match of Str.matchAll(/\]\(([^)\s]+)\)/g)(content)) {
+    for (const match of String.matchAll(/\]\(([^)\s]+)\)/g)(content)) {
       const href = match[1];
       if (/^(?:https?:|mailto:)/.test(href)) {
         continue;
       }
-      const [file, anchor] = Str.split("#")(href);
+      const [file, anchor] = String.split("#")(href);
       assert.isTrue(
-        file === "" || Str.startsWith("/api/reference/")(file),
+        file === "" || String.startsWith("/api/reference/")(file),
         `${path}: ${href}`,
       );
-      const target = file === "" ? path : `${Str.slice(1)(file)}.mdx`;
+      const target = file === "" ? path : `${String.slice(1)(file)}.mdx`;
       assert.isTrue(pages.has(target), `${path}: ${href}`);
       if (anchor !== undefined) {
         assert.include(
@@ -642,7 +642,7 @@ export const hidden = 1;
         expect(page).toContain("**label**");
         expect(page).toContain("The same builder.");
         expect(
-          Array.fromIterable(Str.matchAll(/Attach a new step\./g)(page)),
+          Array.fromIterable(String.matchAll(/Attach a new step\./g)(page)),
         ).toHaveLength(1);
         expect(page).toContain(
           '### Widget (type)\n\n<Badge color="gray" size="sm">type</Badge>',
@@ -660,7 +660,7 @@ export const hidden = 1;
         expect(page).toContain("## HTTP");
         expect(page).not.toContain("## Http");
         expect(
-          Array.fromIterable(Str.matchAll(/^## Models$/gm)(page)),
+          Array.fromIterable(String.matchAll(/^## Models$/gm)(page)),
         ).toHaveLength(1);
         expect(page).not.toContain("## models");
         expect(page).toMatch(/## Constructors[\s\S]*## Models/);

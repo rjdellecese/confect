@@ -138,11 +138,12 @@ const combineKeyBound = (
   Option.match(self, {
     onNone: () => that,
     onSome: (first) =>
-      Option.some(
-        Option.match(that, {
+      that.pipe(
+        Option.match({
           onNone: () => first,
           onSome: (second) => combine(first, second),
         }),
+        Option.some,
       ),
   });
 

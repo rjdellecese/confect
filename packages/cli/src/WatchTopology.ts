@@ -80,9 +80,9 @@ export const make = Effect.fn("WatchTopology.make")(function* (
                   });
                 }
                 return Decision.Wait({
-                  ready: Effect.raceFirst(
-                    Deferred.await(notification),
-                    Deferred.await(initial),
+                  ready: notification.pipe(
+                    Deferred.await,
+                    Effect.raceFirst(Deferred.await(initial)),
                   ),
                 });
               }),

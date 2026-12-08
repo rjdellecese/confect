@@ -1,6 +1,6 @@
 import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
-import * as Str from "effect/String";
+import * as String from "effect/String";
 import { assert, expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -19,7 +19,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const project = yield* Project.make;
           const spec = pipe(
             Project.spec,
-            Str.replace(
+            String.replace(
               'import { FunctionSpec, GroupSpec } from "@confect/core";',
               'import * as FunctionSpec from "@confect/core/FunctionSpec"; import * as GroupSpec from "@confect/core/GroupSpec";',
             ),
@@ -28,7 +28,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             "confect/tables/notes.ts",
             pipe(
               Project.table,
-              Str.replace(
+              String.replace(
                 'import { Table } from "@confect/core";',
                 'import * as Table from "@confect/core/Table";',
               ),
@@ -39,7 +39,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
             "confect/notes.impl.ts",
             pipe(
               Project.impl,
-              Str.replace(
+              String.replace(
                 'import { FunctionImpl, GroupImpl } from "./_generated/server";',
                 'import * as FunctionImpl from "@confect/server/FunctionImpl"; import * as GroupImpl from "@confect/server/GroupImpl";',
               ),
@@ -54,7 +54,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const startup = watching.output();
           assert.lengthOf(
             Option.getOrElse(
-              pipe(startup, Str.match(/^FULL_GENERATION$/gm)),
+              pipe(startup, String.match(/^FULL_GENERATION$/gm)),
               () => [],
             ),
             1,
@@ -104,7 +104,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           );
           expect(generated).toBe(true);
           yield* Effect.sleep("2 seconds");
-          expect(Str.split(watching.output(), success)).toHaveLength(2);
+          expect(String.split(watching.output(), success)).toHaveLength(2);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
