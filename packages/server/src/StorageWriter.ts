@@ -27,14 +27,10 @@ const make = (storageWriter: ConvexStorageWriter) => ({
     ),
   ),
   /**
-   * Deletes a stored blob in a mutation, action, or HTTP handler.
+   * Deletes a stored blob in a mutation, action, or HTTP handler. Any Convex
+   * rejection becomes {@link BlobNotFoundError}.
    *
    * @category Writing
-   *
-   * @param storageId - ID of the blob to delete.
-   *
-   * @returns An Effect that completes without a value. Any Convex rejection
-   *   becomes {@link BlobNotFoundError}.
    */
   delete: (storageId: GenericId<"_storage">) =>
     Effect.tryPromise({

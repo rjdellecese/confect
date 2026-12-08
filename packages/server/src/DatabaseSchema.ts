@@ -76,8 +76,9 @@ export type Tables<DatabaseSchema_ extends AnyWithProps> =
   DatabaseSchema_[TypeId][keyof DatabaseSchema_[TypeId]];
 
 /**
- * Returns the registry's bound application tables by name without evaluating
- * their codecs.
+ * Returns a readonly record of the bound tables in the application registry
+ * from `_generated/schema`, keyed by name, without evaluating their codecs.
+ * System tables are not part of the record.
  *
  * **When to use**
  *
@@ -86,11 +87,6 @@ export type Tables<DatabaseSchema_ extends AnyWithProps> =
  * table modules.
  *
  * @category Getters
- *
- * @param self - The application registry from `_generated/schema`.
- *
- * @returns A readonly record keyed by application table name. The system tables
- *   are not part of this record.
  */
 export const tables = <DatabaseSchema_ extends AnyWithProps>(
   self: DatabaseSchema_,

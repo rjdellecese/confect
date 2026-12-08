@@ -27,23 +27,19 @@ export interface Options {
 
 /**
  * Creates an Effect AI model descriptor that provides `LanguageModel` through
- * the Convex AI gateway.
+ * the Convex AI gateway for `modelId`, a gateway identifier in `provider/model`
+ * format such as `"openai/gpt-4o-mini"`. The descriptor also serves as a layer
+ * requiring the gateway language client.
  *
  * **Details**
  *
  * Provide `AiGatewayLanguageClient.layer` and an Effect HTTP client to run the
- * model. Request settings apply to both text generation and streaming; support
- * for individual settings depends on the selected model.
+ * model. The optional `config` sets OpenAI-compatible request defaults, such as
+ * `temperature` or `max_output_tokens`. Request settings apply to both text
+ * generation and streaming; support for individual settings depends on the
+ * selected model.
  *
  * @category Constructors
- *
- * @param modelId - Gateway model identifier in `provider/model` format, such as
- *   `"openai/gpt-4o-mini"`.
- * @param config - OpenAI-compatible request defaults, such as `temperature` or
- *   `max_output_tokens`.
- *
- * @returns A model descriptor that also serves as a layer requiring the gateway
- *   language client.
  *
  * @see {@link withConfigOverride} to change request settings for one Effect.
  */
@@ -87,11 +83,10 @@ export const layer = ({
 /**
  * Applies OpenAI-compatible request settings to a single Effect. The supplied
  * fields override inherited settings for that Effect without changing the
- * model's defaults or capabilities.
+ * model's defaults or capabilities. The result keeps the Effect's success and
+ * error types; given only the overrides, it returns a function that transforms
+ * an Effect.
  *
  * @category Configuration
- *
- * @returns An Effect with the same success and error types, or a function that
- *   transforms the Effect when given only the overrides.
  */
 export const withConfigOverride = OpenAiLanguageModel.withConfigOverride;

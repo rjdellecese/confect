@@ -10,15 +10,11 @@ import { BlobNotFoundError } from "./BlobNotFoundError";
 
 const make = (storageReader: ConvexStorageReader) => ({
   /**
-   * Reads a stored blob's download URL without fetching its contents.
+   * Reads a stored blob's download URL without fetching its contents, failing
+   * with {@link BlobNotFoundError} if no URL exists. An invalid URL or Convex
+   * rejection is a defect.
    *
    * @category Reading
-   *
-   * @param storageId - ID in the `_storage` table.
-   *
-   * @returns An Effect producing a `URL`, or failing with
-   *   {@link BlobNotFoundError} if no URL exists. An invalid URL or Convex
-   *   rejection is a defect.
    */
   getUrl: (storageId: GenericId<"_storage">) =>
     Effect.promise(() => storageReader.getUrl(storageId)).pipe(

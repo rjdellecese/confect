@@ -11,15 +11,11 @@ const make = Effect.gen(function* () {
   const reader = yield* StorageReader;
   return {
     /**
-     * Reads the download URL for a stored blob in any function context.
+     * Reads the download URL for a stored blob in any function context, failing
+     * with `BlobNotFoundError` if no URL exists. An invalid URL or unexpected
+     * Convex failure is a defect.
      *
      * @category Reading
-     *
-     * @param storageId - ID in the `_storage` table.
-     *
-     * @returns An Effect producing a `URL`, or failing with `BlobNotFoundError`
-     *   if no URL exists. An invalid URL or unexpected Convex failure is a
-     *   defect.
      */
     getUrl: reader.getUrl,
     /**
@@ -34,41 +30,28 @@ const make = Effect.gen(function* () {
       (writer) => writer.generateUploadUrl,
     ),
     /**
-     * Deletes a stored blob in a mutation, action, or HTTP handler.
+     * Deletes a stored blob in a mutation, action, or HTTP handler. Any Convex
+     * rejection becomes `BlobNotFoundError`.
      *
      * @category Writing
-     *
-     * @param storageId - ID of the blob to delete.
-     *
-     * @returns An Effect that completes without a value. Any Convex rejection
-     *   becomes `BlobNotFoundError`.
      */
     delete: (storageId: GenericId<"_storage">) =>
       Effect.flatMap(StorageWriter, (writer) => writer.delete(storageId)),
     /**
      * Reads the contents of a stored blob in a mutation, action, or HTTP
-     * handler.
+     * handler, failing with `BlobNotFoundError` if none exists. A Convex
+     * rejection is a defect.
      *
      * @category Reading
-     *
-     * @param storageId - ID of the blob to read.
-     *
-     * @returns An Effect producing a `Blob`, or failing with
-     *   `BlobNotFoundError` if none exists. A Convex rejection is a defect.
      */
     get: (storageId: GenericId<"_storage">) =>
       Effect.flatMap(StorageActionWriter, (writer) => writer.get(storageId)),
     /**
-     * Stores a blob in a mutation, action, or HTTP handler and returns its
-     * storage ID.
+     * Stores a blob's contents and media type in a mutation, action, or HTTP
+     * handler and returns its storage ID. Pass an optional `sha256` checksum
+     * for Convex to verify. A Convex rejection is a defect.
      *
      * @category Writing
-     *
-     * @param blob - Contents and media type to store.
-     * @param options - Optional `sha256` checksum for Convex to verify.
-     *
-     * @returns An Effect producing an ID in `_storage`. A Convex rejection is a
-     *   defect.
      */
     store: (blob: Blob, options?: { sha256?: string }) =>
       Effect.flatMap(StorageActionWriter, (writer) =>

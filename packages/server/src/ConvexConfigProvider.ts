@@ -8,8 +8,8 @@ declare const process: { env: Record<string, string | undefined> };
 
 /**
  * Creates an Effect configuration provider that looks up Convex environment
- * variables by exact key. Confect already supplies it to function handlers and
- * HTTP routes.
+ * variables in `process.env` by exact key. Confect already supplies it to
+ * function handlers and HTTP routes.
  *
  * **Details**
  *
@@ -23,9 +23,6 @@ declare const process: { env: Record<string, string | undefined> };
  * to discover child keys cannot use this provider.
  *
  * @category Constructors
- *
- * @returns A provider that resolves exact configuration paths against
- *   `process.env`.
  */
 export const make = (): ConfigProvider.ConfigProvider =>
   ConfigProvider.make((path) => {
