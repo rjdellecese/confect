@@ -176,6 +176,7 @@ layer(Project.layer)("CLI operation tracing", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const directory = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(path.join(directory, "package.json"), "{}");
       const entry = path.join(directory, "entry.ts");
       const { spans, tracer } = makeRecordingTracer();
       const bundle = Bundler.bundle(entry).pipe(

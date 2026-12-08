@@ -181,6 +181,7 @@ layer(TestLayer)("discoverInstalledComponents", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const directory = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(path.join(directory, "package.json"), "{}");
       const file = path.join(directory, "convex.config.ts");
       yield* fs.writeFileString(
         file,

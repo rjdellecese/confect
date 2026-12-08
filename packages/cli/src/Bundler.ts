@@ -23,6 +23,7 @@ import * as esbuild from "esbuild";
 import { BundlerError } from "./BuildError";
 import { logCoalescedBuildWarnings } from "./log";
 import * as PackageSelfReference from "./PackageSelfReference";
+import * as ProjectRoot from "./ProjectRoot";
 import * as TypeScriptConfig from "./TypeScriptConfig";
 
 export interface Bundled {
@@ -467,8 +468,11 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
   const first = Array.headNonEmpty(entries);
 
   const cwd = yield* fs.realPath(path.dirname(first));
+  const packageRoot = yield* ProjectRoot.findPackageRoot(cwd);
+  const modules = path.join(packageRoot, "node_modules");
+  yield* fs.makeDirectory(modules, { recursive: true });
   const directory = yield* fs
-    .makeTempDirectoryScoped({ prefix: "confect-batch-" })
+    .makeTempDirectoryScoped({ directory: modules, prefix: ".confect-" })
     .pipe(Effect.flatMap((temporary) => fs.realPath(temporary)));
   const artifacts = yield* Effect.forEach(
     entries,

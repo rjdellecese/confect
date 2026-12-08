@@ -75,6 +75,7 @@ layer(BundlerLayer)("bundle", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const tempDir = yield* fs.makeTempDirectoryScoped();
+        yield* fs.writeFileString(path.join(tempDir, "package.json"), "{}");
 
         yield* fs.writeFileString(
           path.join(tempDir, "tsconfig.json"),
@@ -102,6 +103,7 @@ layer(BundlerLayer)("bundle", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const tempDir = yield* fs.makeTempDirectoryScoped();
+        yield* fs.writeFileString(path.join(tempDir, "package.json"), "{}");
 
         const pkgDir = path.join(tempDir, "pkg");
         yield* fs.makeDirectory(path.join(pkgDir, "dist", "Scenario"), {
@@ -148,6 +150,7 @@ layer(BundlerLayer)("bundle", (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const tempDir = yield* fs.makeTempDirectoryScoped();
+        yield* fs.writeFileString(path.join(tempDir, "package.json"), "{}");
 
         const pkgDir = path.join(tempDir, "pkg");
         yield* fs.makeDirectory(path.join(pkgDir, "dist", "Widget"), {
@@ -220,6 +223,7 @@ layer(BundlerLayer)("bundle", (it) => {
           .makeTempDirectoryScoped()
           .pipe(Effect.flatMap((directory) => fs.realPath(directory)));
 
+        yield* fs.writeFileString(path.join(tempDir, "package.json"), "{}");
         const entry = path.join(tempDir, "entry.ts");
         yield* fs.writeFileString(entry, `export default import.meta.url;\n`);
 
@@ -267,6 +271,7 @@ layer(BundlerLayer)("importersOfPackage", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const tempDir = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(path.join(tempDir, "package.json"), "{}");
 
       const pkgDir = path.join(tempDir, "pkg");
       yield* fs.makeDirectory(path.join(pkgDir, "dist"), { recursive: true });
@@ -358,6 +363,7 @@ const fixture = Effect.fn("Bundler.test.fixture")(function* (
   const directory = yield* fs
     .makeTempDirectoryScoped()
     .pipe(Effect.flatMap((temporary) => fs.realPath(temporary)));
+  yield* fs.writeFileString(path.join(directory, "package.json"), "{}");
   for (const [name, contents] of Record.toEntries(files)) {
     const file = path.join(directory, name);
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
@@ -392,7 +398,15 @@ layer(BundlerLayer)("check", (it) => {
         );
         yield* checked;
         const actual2 = yield* fs.readDirectory(directory);
-        expect(actual2).toHaveLength(3);
+        expect(actual2.sort()).toEqual([
+          "entry.ts",
+          "node_modules",
+          "package.json",
+          "src",
+          "tsconfig.json",
+        ]);
+        const actual2Modules = yield* fs.readDirectory(file("node_modules"));
+        expect(actual2Modules).toEqual([]);
         yield* fs.writeFileString(
           file("src/dependency.ts"),
           "export default ;",
@@ -406,7 +420,15 @@ layer(BundlerLayer)("check", (it) => {
           },
         });
         const actual3 = yield* fs.readDirectory(directory);
-        expect(actual3).toHaveLength(3);
+        expect(actual3.sort()).toEqual([
+          "entry.ts",
+          "node_modules",
+          "package.json",
+          "src",
+          "tsconfig.json",
+        ]);
+        const actual3Modules = yield* fs.readDirectory(file("node_modules"));
+        expect(actual3Modules).toEqual([]);
       }).pipe(Effect.scoped),
   );
 });
@@ -974,6 +996,23 @@ layer(BundlerLayer)("withBatch", (it) => {
           Bundler.importersOfPackage(first, "@fixture/lib", () => true),
         ).toEqual([source]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("loads a computed import of an installed package", () =>
+    Effect.gen(function* () {
+      const { file } = yield* fixture({
+        "entry.ts":
+          'const name = ["depend", "ency"].join(""); export default (await import(name)).default;',
+        "node_modules/dependency/package.json":
+          '{ "type": "module", "exports": { "import": "./index.js" } }',
+        "node_modules/dependency/index.js": 'export default "installed";',
+      });
+      const bundled = yield* Bundler.withBatch(
+        [file("entry.ts")],
+        bundleFixture(file("entry.ts")),
+      );
+      expect(bundled.module.default).toBe("installed");
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
