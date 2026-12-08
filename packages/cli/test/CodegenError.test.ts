@@ -23,6 +23,16 @@ it("suggests a sibling spec import named after the group", () => {
   );
 });
 
+it("says an impl does not use its sibling spec at runtime and why an import may not count", () => {
+  const error = ImplMissingSpecImportError.make({
+    implPath: "nested/notes.impl.ts",
+    expectedSpecPath: "nested/notes.spec.ts",
+  });
+  expect(renderCodegenError(error)).toBe(
+    `${Ansi.red("✘")} Impl ${Ansi.blackBright("nested/")}notes.impl.ts does not use its sibling spec at runtime; import it with \`import notesSpec from "./notes.spec"\` and pass it to FunctionImpl.make/GroupImpl.make. The build drops an import that no value refers to, such as one used only as a type or shadowed by a declaration of the same name.`,
+  );
+});
+
 it.each([
   [["listAll", "remove"], "it declares: listAll, remove"],
   [[], "it declares no functions"],

@@ -880,9 +880,11 @@ const findMetafileInputKey = Effect.fnUntraced(function* (
 });
 
 /**
- * Returns `true` when the module bundled from `sourceAbsolutePath` declares a
+ * Returns `true` when the module bundled from `sourceAbsolutePath` keeps a
  * direct import of `targetAbsolutePath` (according to the bundle's esbuild
  * metafile). Returns `false` if either path is missing from the metafile.
+ * esbuild drops a TypeScript import that no value refers to, so such an import
+ * does not count.
  */
 export const directlyImports = Effect.fnUntraced(function* (
   bundled: Bundled,

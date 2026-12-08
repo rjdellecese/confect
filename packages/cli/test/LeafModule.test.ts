@@ -741,6 +741,26 @@ export default Layer.empty;
     }),
   );
 
+  it.effect("rejects impl whose sibling spec import is shadowed", () =>
+    Effect.gen(function* () {
+      const result = yield* Effect.result(
+        withTempLeaf(
+          "_shadowed",
+          `import _shadowedSpec from "./_shadowed.spec";
+import * as Layer from "effect/Layer";
+const _shadowedSpec = "node:path";
+void _shadowedSpec;
+export default Layer.empty;
+`,
+          validateImpl,
+        ),
+      );
+
+      assert(result._tag === "Failure");
+      expect(result.failure._tag).toBe("ImplMissingSpecImportError");
+    }),
+  );
+
   it.effect("rejects impl without a layer default export", () =>
     Effect.gen(function* () {
       const result = yield* Effect.result(

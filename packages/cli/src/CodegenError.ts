@@ -574,7 +574,7 @@ const renderImplMissingSpecImportError = (
   return singleLine(
     "Impl ",
     formatPath(error.implPath),
-    ` does not import its sibling spec; add \`import ${stem}Spec from "./${stem}.spec"\` and pass it to FunctionImpl.make/GroupImpl.make.`,
+    ` does not use its sibling spec at runtime; import it with \`import ${stem}Spec from "./${stem}.spec"\` and pass it to FunctionImpl.make/GroupImpl.make. The build drops an import that no value refers to, such as one used only as a type or shadowed by a declaration of the same name.`,
   );
 };
 
