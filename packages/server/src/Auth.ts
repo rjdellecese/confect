@@ -1,4 +1,4 @@
-import type { Auth as ConvexAuth } from "convex/server";
+import type { Auth as ConvexAuth, UserIdentity } from "convex/server";
 import * as Context from "effect/Context";
 import { flow } from "effect/Function";
 import * as Effect from "effect/Effect";
@@ -7,10 +7,12 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 
-const make = (auth: ConvexAuth) => ({
+const fromUserIdentity = (
+  userIdentity: Effect.Effect<UserIdentity, NoUserIdentityFoundError>,
+) => ({
   /**
-   * Effect that reads the caller's Convex identity. Yield
-   * `auth.getUserIdentity` without calling it.
+   * Effect that reads the caller's Convex identity. Yield `auth.userIdentity`
+   * without calling it.
    *
    * **Gotchas**
    *
@@ -19,29 +21,105 @@ const make = (auth: ConvexAuth) => ({
    *
    * @category Authentication
    */
-  getUserIdentity: Effect.promise(() => auth.getUserIdentity()).pipe(
-    Effect.andThen(
-      flow(
-        Option.fromNullishOr,
-        Option.match({
-          onNone: () => Effect.fail(NoUserIdentityFoundError.make()),
-          onSome: Effect.succeed,
-        }),
+  userIdentity,
+  /**
+   * Effect that reads the caller's Convex identity.
+   *
+   * @deprecated Use `userIdentity`, the same Effect.
+   *
+   * @category Authentication
+   */
+  getUserIdentity: userIdentity,
+});
+
+const make = (auth: ConvexAuth) =>
+  fromUserIdentity(
+    Effect.promise(() => auth.getUserIdentity()).pipe(
+      Effect.andThen(
+        flow(
+          Option.fromNullishOr,
+          Option.match({
+            onNone: () => Effect.fail(NoUserIdentityFoundError.make()),
+            onSome: Effect.succeed,
+          }),
+        ),
       ),
     ),
-  ),
-});
+  );
 
 /**
  * Tag for the current invocation's authentication service. Yield the
  * application's generated `Auth` tag in a query, mutation, action, or HTTP
- * handler to access `getUserIdentity`.
+ * handler to access `userIdentity`.
  *
  * @category Tags
  */
-export class Auth extends Context.Service<Auth, ReturnType<typeof make>>()(
-  "@confect/server/Auth",
-) {}
+export class Auth extends Context.Service<
+  Auth,
+  ReturnType<typeof fromUserIdentity>
+>()("@confect/server/Auth") {
+  /**
+   * Creates an `Auth` service that reads the caller's identity with the given
+   * Effect.
+   *
+   * **When to use**
+   *
+   * Use to provide `Auth` yourself, such as in a test or a script that runs a
+   * handler outside Convex.
+   *
+   * **Details**
+   *
+   * Provide `userIdentity`. The service derives the deprecated
+   * `getUserIdentity` from it. A service written before the rename, which
+   * provides only `getUserIdentity`, is still accepted.
+   *
+   * **Example** (Providing a signed-in caller)
+   *
+   * ```ts
+   * import * as Effect from "effect/Effect";
+   * import * as Layer from "effect/Layer";
+   * import { Auth } from "confect/_generated/services";
+   *
+   * const SignedIn = Layer.succeed(
+   *   Auth,
+   *   Auth.of({
+   *     userIdentity: Effect.succeed({
+   *       subject: "user-1",
+   *       issuer: "https://auth.example.com",
+   *       tokenIdentifier: "https://auth.example.com|user-1",
+   *     }),
+   *   }),
+   * );
+   * ```
+   *
+   * @category Constructors
+   */
+  static override of(
+    this: void,
+    service:
+      | {
+          readonly userIdentity: Effect.Effect<
+            UserIdentity,
+            NoUserIdentityFoundError
+          >;
+        }
+      | {
+          /**
+           * @deprecated Provide `userIdentity` instead.
+           */
+          readonly getUserIdentity: Effect.Effect<
+            UserIdentity,
+            NoUserIdentityFoundError
+          >;
+        },
+  ): ReturnType<typeof fromUserIdentity> {
+    return fromUserIdentity(
+      "userIdentity" in service
+        ? service.userIdentity
+        : service.getUserIdentity,
+    );
+  }
+}
 
 /**
  * @internal
@@ -52,7 +130,7 @@ const NoUserIdentityFoundErrorTypeId =
   "~@confect/server/Auth/NoUserIdentityFoundError";
 
 /**
- * Tagged failure of `getUserIdentity` when the caller is unauthenticated. Match
+ * Tagged failure of `userIdentity` when the caller is unauthenticated. Match
  * `NoUserIdentityFoundError` to handle a missing identity; the error carries no
  * additional payload.
  *

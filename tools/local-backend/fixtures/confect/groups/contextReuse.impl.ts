@@ -19,7 +19,7 @@ const previousInvocations = new Map<
 const observeInvocation = Effect.fn("contextReuse.observeInvocation")(
   function* (nonce: number) {
     const auth = yield* Auth;
-    const subject = yield* auth.getUserIdentity.pipe(
+    const subject = yield* auth.userIdentity.pipe(
       Effect.map((identity) => identity.subject),
       Effect.catchTag("NoUserIdentityFoundError", () => Effect.succeed(null)),
     );

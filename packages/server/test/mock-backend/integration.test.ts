@@ -100,9 +100,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             Effect.gen(function* () {
               const auth = yield* MutationAuth;
               const identityAuth = yield* Auth;
-              const identity = yield* Effect.result(
-                identityAuth.getUserIdentity,
-              );
+              const identity = yield* Effect.result(identityAuth.userIdentity);
               if (authenticated) {
                 assert(identity._tag === "Success");
                 expect(identity.success.subject).toBe("jwt-owner");
