@@ -195,3 +195,37 @@ it.effect(
       ]);
     }),
 );
+
+it.live(
+  "keeps unsetting a removed variable while its deleted deployment answers 503, and treats the 404 that follows as unset",
+  () =>
+    Effect.gen(function* () {
+      const answers = { unavailable: 0 };
+      const statuses: Array<number> = [];
+      const fixture = stackFixture({
+        fetch: () =>
+          Effect.sync(() => {
+            const status =
+              answers.unavailable === 0
+                ? 200
+                : statuses.length < answers.unavailable
+                  ? 503
+                  : 404;
+            if (answers.unavailable > 0) {
+              statuses.push(status);
+            }
+            return new Response(null, { status });
+          }),
+      });
+      yield* fixture.deploy(
+        Convex.EnvironmentVariable("Managed", {
+          ...cloudTarget("notes-9"),
+          name: "MANAGED",
+          value: "desired",
+        }).pipe(Effect.asVoid),
+      );
+      answers.unavailable = 4;
+      yield* fixture.deploy(Effect.void);
+      expect(statuses).toEqual([503, 503, 503, 503, 404]);
+    }),
+);

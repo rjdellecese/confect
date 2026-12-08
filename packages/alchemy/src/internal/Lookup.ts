@@ -2,6 +2,7 @@ import { PlatformError } from "@confect/platform";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
+import * as Schedule from "effect/Schedule";
 
 /**
  * A 404 response from one of the operations the resources send: either Convex's
@@ -101,4 +102,28 @@ export const runLookupRequest = <A, E>(
           : Lookup.Inaccessible({ notFoundError }),
       ),
     ),
+  );
+
+/**
+ * Runs the request that unsets a removed resource's environment variables,
+ * treating a deployment that no longer exists as already unset.
+ *
+ * For about half a minute after Convex deletes a deployment, its API answers
+ * 404 but now and then answers 503 for a few seconds. The platform client's own
+ * two retries can all land in such a spell, so a 503 is retried for several
+ * more seconds before the request fails with it.
+ *
+ * @internal
+ */
+export const runUnsetRequest = <A, E, R>(
+  unsetRequest: Effect.Effect<A, E, R>,
+) =>
+  unsetRequest.pipe(
+    Effect.retry({
+      while: (unsetFailure) =>
+        PlatformError.ServiceUnavailable.is(unsetFailure),
+      times: 5,
+      schedule: Schedule.exponential("250 millis"),
+    }),
+    Effect.catchIf(isNotFoundResponse, () => Effect.void),
   );
