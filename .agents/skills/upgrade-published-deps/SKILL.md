@@ -78,17 +78,17 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
   `pnpm view @effect/platform-node@4.0.1 peerDependencies --json`). Account for
   relevant transitive peer requirements too. A dependency upgrade can raise
   the effective minimum Effect version even when Confect needs no code edits.
-- Leave a published peer range alone unless Confect's code or required
-  dependencies demand a higher minimum. When they do, make that minimum
-  explicit in the affected package's peer range and in the `pinVersion` group
-  that records it in `.syncpackrc.json`. For Effect patches, first
+- Leave published peer ranges alone unless Confect's code or required
+  dependencies demand a higher minimum. The published packages share one
+  floor per peer, recorded by a `pinVersion` group in `.syncpackrc.json`, so
+  when any package needs a higher minimum, raise that group and every
+  published package's peer range together. For Effect patches, first
   establish the correctness or security need under the rules above; choosing
   an optional upgrade must not manufacture that need. For example, if a fix
   Confect needs requires a CLI dependency with an `effect: ^4.1.3` peer, raise
-  the CLI's Effect floor to `~4.1.3` and explain why older patches cannot meet
-  that requirement. Do not raise unrelated packages' floors just to match
-  development pins, and do not require every Effect package to have the same
-  version number. Document a raised peer floor in a **minor changeset**, per
+  the shared Effect floor to `~4.1.3` and explain why older patches cannot meet
+  that requirement. Do not raise the floor just to match development pins,
+  and do not require every Effect package to have the same version number. Document a raised peer floor in a **minor changeset**, per
   the create-changeset skill, with the version consumers must install.
 - Check peer compatibility without treating workspace overrides as evidence:
   our lockfile and overrides do not constrain consumers' installations.

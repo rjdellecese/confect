@@ -67,22 +67,15 @@
       "pinVersion": "~4.2.0"
     },
     {
-      "label": "Convex floor of @confect/core and of @confect/js and @confect/test, which peer on it: ConvexValue.size relies on getConvexSize(undefined) returning 0, added in Convex 1.33.0",
-      "packages": ["@confect/core", "@confect/js", "@confect/test"],
-      "dependencies": ["convex"],
-      "dependencyTypes": ["prod", "peer"],
-      "pinVersion": "^1.33.0"
-    },
-    {
-      "label": "Convex floor of @confect/react: usePaginatedQuery needs the throwOnError parameter of usePaginatedQueryInternal, added in Convex 1.36.0",
-      "packages": ["@confect/react"],
-      "dependencies": ["convex"],
-      "dependencyTypes": ["prod", "peer"],
-      "pinVersion": "^1.36.0"
-    },
-    {
-      "label": "Convex floor of @confect/server: Storage.get and Storage.store in mutations need transactional file storage, added in Convex 1.48.0",
-      "packages": ["@confect/server"],
+      "label": "Every published @confect/* package shares one Convex peer floor, the one its most demanding package requires, so a raise in one raises all: today @confect/server's transactional Storage.get and Storage.store in mutations need Convex 1.48.0",
+      "packages": [
+        "@confect/cli",
+        "@confect/core",
+        "@confect/js",
+        "@confect/react",
+        "@confect/server",
+        "@confect/test"
+      ],
       "dependencies": ["convex"],
       "dependencyTypes": ["prod", "peer"],
       "pinVersion": "^1.48.0"

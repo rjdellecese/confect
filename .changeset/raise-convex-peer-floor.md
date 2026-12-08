@@ -1,7 +1,8 @@
 ---
 "@confect/core": minor
 "@confect/js": minor
+"@confect/react": minor
 "@confect/test": minor
 ---
 
-Raise the minimum `convex` peer of `@confect/core`, `@confect/js`, and `@confect/test` from 1.32.0 to 1.33.0. Install `convex@^1.33.0` or newer alongside them. `@confect/react` and `@confect/server` already require newer versions of `convex` (1.36.0 and 1.48.0).
+Every published `@confect/*` package now requires `convex` 1.48.0 or newer. The minimum `convex` peer of `@confect/core`, `@confect/js`, and `@confect/test` rises from 1.32.0, and that of `@confect/react` from 1.36.0; `@confect/server` already required 1.48.0. Install `convex@^1.48.0` or newer alongside them.
