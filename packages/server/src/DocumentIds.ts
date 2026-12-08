@@ -52,18 +52,18 @@ type IdentifiedId<Name extends string> = Name extends unknown
  */
 export interface DocumentIdsService<AppTableName extends string> {
   /**
-   * Checks whether the input is already a current-format ID for the named
-   * table. A string that would normalize to a different ID is not accepted.
+   * Checks whether `input` is already a current-format ID for the named
+   * `table`, yielding `Some(id)` if Convex normalizes it for that table to
+   * exactly the same string, or `None` otherwise. A string that would normalize
+   * to a different ID is not accepted.
+   *
+   * **Details**
+   *
+   * `table` is an application table name, `"_storage"`, or
+   * `"_scheduled_functions"`. Unlike `reader.table`, this takes a string, not a
+   * table handle.
    *
    * @category Decoding
-   *
-   * @param table - An application table name, `"_storage"`, or
-   *   `"_scheduled_functions"`. Unlike `reader.table`, this takes a string, not
-   *   a table handle.
-   * @param input - The string to validate without modification.
-   *
-   * @returns An effect yielding `Some(id)` if Convex normalizes the input for
-   *   this table to exactly the same string, or `None` otherwise.
    *
    * @see `ids.identify` when the table name is unknown.
    */
@@ -74,20 +74,23 @@ export interface DocumentIdsService<AppTableName extends string> {
     input: string,
   ) => Effect.Effect<Option.Option<GenericId<Name>>>;
   /**
-   * Identifies the first known table for which the input is a current-format
-   * ID. It checks the application's generated table names, then the system
-   * tables, without loading codecs or fetching documents.
+   * Identifies the first known table for which an untrusted `input` is a
+   * current-format ID, yielding `Some({ table, id })` for the first match or
+   * `None` when none matches. It checks the application's generated table
+   * names, then the system tables, without loading codecs or fetching
+   * documents.
+   *
+   * **Details**
+   *
+   * Both fields are readonly and correlated: narrowing `table` also narrows the
+   * ID's table type.
+   *
+   * **Gotchas**
+   *
+   * This uses runtime ID lookups, not document scans, and cannot discover other
+   * components' tables.
    *
    * @category Decoding
-   *
-   * @param input - Untrusted ID string to check against application and system
-   *   tables.
-   *
-   * @returns An effect yielding `Some({ table, id })` for the first matching
-   *   table, or `None` when none matches. Both fields are readonly and
-   *   correlated: narrowing `table` also narrows the ID's table type. This uses
-   *   runtime ID lookups, not document scans, and cannot discover other
-   *   components' tables.
    *
    * @see `ids.parse` when the table name is known.
    */

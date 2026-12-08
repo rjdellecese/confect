@@ -15,15 +15,11 @@ export type { SignJwtClaims, SignJwtOptions } from "convex/server";
 
 const make = (auth: Pick<ConvexMutationAuth, "signJwt">) => ({
   /**
-   * Signs a JWT with the deployment's signing key when the returned Effect
-   * runs.
+   * Signs a JWT with the deployment's signing key and the Convex signing
+   * `options`, including the token claims, when the returned Effect runs,
+   * producing the signed token. A Convex rejection is a defect.
    *
    * @category Authentication
-   *
-   * @param options - Convex signing options, including the token claims.
-   *
-   * @returns An Effect producing the signed token. A Convex rejection is a
-   *   defect.
    */
   signJwt: Effect.fn("MutationAuth.signJwt")((options: SignJwtOptions) =>
     Effect.promise(() => auth.signJwt(options)),

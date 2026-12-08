@@ -50,8 +50,9 @@ export interface CronJobs {
   readonly convexCronJobs: Crons;
 
   /**
-   * Returns a new collection containing the job, encoding its arguments for
-   * Convex without changing this collection.
+   * Returns a new collection containing a job created with `CronJob.make`
+   * alongside the existing jobs, encoding its arguments for Convex without
+   * changing this collection.
    *
    * **Gotchas**
    *
@@ -62,10 +63,6 @@ export interface CronJobs {
    * window.
    *
    * @category Combinators
-   *
-   * @param cron - Job description created with `CronJob.make`.
-   *
-   * @returns A collection with the new job alongside the existing jobs.
    *
    * @throws If argument encoding fails, the identifier is invalid or already
    *   registered, or the schedule cannot be represented.
@@ -166,12 +163,11 @@ const makeProto = (
   });
 
 /**
- * Creates an empty collection of recurring jobs for `confect/crons.ts`.
+ * Creates an empty collection of recurring jobs for `confect/crons.ts`. Extend
+ * it with `add` and default-export it for code generation; the CLI emits the
+ * matching Convex cron entry.
  *
  * @category Constructors
- *
- * @returns A collection to extend with `add` and default-export for code
- *   generation. The CLI emits the matching Convex cron entry.
  */
 export const make = (): CronJobs => makeProto({}, makeConvexCrons());
 

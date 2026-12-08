@@ -17,14 +17,10 @@ const TypeId = "~@confect/react/QueryResult";
 type TypeId = typeof TypeId;
 
 /**
- * The state of a reactive query: pending or skipped, a decoded value, or a
- * decoded declared error.
+ * The state of a reactive query: pending or skipped, a decoded `returns` value
+ * of type `A`, or a decoded declared error of type `E`.
  *
  * @category Models
- *
- * @typeParam A - The type of the decoded `returns` value in the `Success`
- *   variant.
- * @typeParam E - The type of the decoded typed error in the `Failure` variant.
  *
  * @see {@link match} to handle the result by state.
  */
@@ -282,8 +278,14 @@ type MatchOptions<A, E, X, Y, Z> = {
 type MatchReturns<E, X, Y, Z> = [E] extends [never] ? X | Y : X | Y | Z;
 
 /**
- * Returns the value of the handler for the current {@link QueryResult} state.
- * Only a query that declares an error needs an `onFailure` handler.
+ * Returns the value of the handler for the current {@link QueryResult} state,
+ * called as `match(result, handlers)` or `result.pipe(match(handlers))`. Only a
+ * query that declares an error needs an `onFailure` handler.
+ *
+ * **Details**
+ *
+ * The handlers receive `skipped`, the decoded value, or the decoded error
+ * respectively.
  *
  * **Example** (Rendering a note or its query error)
  *
@@ -301,13 +303,6 @@ type MatchReturns<E, X, Y, Z> = [E] extends [never] ? X | Y : X | Y | Z;
  * ```
  *
  * @category Folding
- *
- * @param self - The result to inspect, or supply it later in the curried form.
- * @param options - One callback for each possible state, receiving `skipped`,
- *   the decoded value, or the decoded error respectively.
- *
- * @returns The selected callback's return value. Supports both `match(result,
- *   handlers)` and `result.pipe(match(handlers))`.
  *
  * @throws If a runtime `Failure` reaches a handler set without `onFailure`, or
  *   if the selected callback throws.

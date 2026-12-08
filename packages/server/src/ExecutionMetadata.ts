@@ -15,23 +15,19 @@ const make = (
   meta: Pick<QueryMeta, "getFunctionMetadata" | "getDeploymentMetadata">,
 ) => ({
   /**
-   * Reads the current function's name, component path, type, and visibility.
+   * Reads the current function's name, component path, type, and visibility as
+   * native `FunctionMetadata`. A Convex rejection is a defect.
    *
    * @category Getters
-   *
-   * @returns An Effect producing native `FunctionMetadata`. A Convex rejection
-   *   is a defect.
    */
   getFunction: Effect.fn("ExecutionMetadata.getFunction")(() =>
     Effect.promise(() => meta.getFunctionMetadata()),
   ),
   /**
-   * Reads the name, region, and class of the deployment running the function.
+   * Reads the name, region, and class of the deployment running the function as
+   * native `DeploymentMetadata`. A Convex rejection is a defect.
    *
    * @category Getters
-   *
-   * @returns An Effect producing native `DeploymentMetadata`. A Convex
-   *   rejection is a defect.
    */
   getDeployment: Effect.fn("ExecutionMetadata.getDeployment")(() =>
     Effect.promise(() => meta.getDeploymentMetadata()),

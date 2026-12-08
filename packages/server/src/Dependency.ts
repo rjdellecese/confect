@@ -64,8 +64,10 @@ export type EligibleRequirements<Requirements, IneligibleServices> = [
   : never;
 
 /**
- * Registers a layer whose services are provided to every handler and middleware
- * implementation in a group.
+ * Registers `dependencies`, a layer whose services are provided to every
+ * handler and middleware implementation in a group. Provide the result to the
+ * group, or to a single function or middleware layer, before
+ * `GroupImpl.finalize`.
  *
  * **When to use**
  *
@@ -82,10 +84,11 @@ export type EligibleRequirements<Requirements, IneligibleServices> = [
  * invoked and close its scope when that invocation ends, so finalizers run on
  * every call and nothing is kept between invocations.
  *
- * A dependency layer registered later with `Layer.provide` satisfies the
- * requirements of those registered before it, as it would for ordinary layers.
- * Handle construction failures before registering, for example with
- * `Layer.orDie`.
+ * The layer's own requirements become requirements of the group, to be
+ * satisfied by another dependency layer. A dependency layer registered later
+ * with `Layer.provide` satisfies the requirements of those registered before
+ * it, as it would for ordinary layers. Handle construction failures before
+ * registering, for example with `Layer.orDie`.
  *
  * A middleware implementation is provided to each group that uses it, so the
  * same middleware can get a different implementation of a service in different
@@ -148,13 +151,6 @@ export type EligibleRequirements<Requirements, IneligibleServices> = [
  * ```
  *
  * @category Layers
- *
- * @param dependencies - Layer that builds the services. Its own requirements
- *   become requirements of the group, to be satisfied by another dependency
- *   layer.
- *
- * @returns A layer to provide to the group, or to a single function or
- *   middleware layer, before `GroupImpl.finalize`.
  */
 export const layer = <Services, Requirements = never>(
   dependencies: Layer.Layer<Services, never, Requirements>,
@@ -176,7 +172,8 @@ export const layer = <Services, Requirements = never>(
   );
 
 /**
- * Returns the dependency layers registered in a group, in the order Confect
+ * Returns the dependency layers registered in a finalized group, as
+ * default-exported by an `.impl.ts` module, earliest first in the order Confect
  * builds them, without building any of them.
  *
  * **When to use**
@@ -193,11 +190,6 @@ export const layer = <Services, Requirements = never>(
  * after it.
  *
  * @category Accessors
- *
- * @param group - Finalized group implementation, as default-exported by an
- *   `.impl.ts` module.
- *
- * @returns The registered layers, earliest first.
  */
 export const layers = (
   group: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,

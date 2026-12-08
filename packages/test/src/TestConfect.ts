@@ -165,8 +165,9 @@ export type TestConfectWithoutIdentity<
    */
   finishInProgressScheduledFunctions: () => Effect.Effect<void>;
   /**
-   * Advances the test clock and waits for scheduled functions to finish or
-   * fail, including functions they schedule in turn.
+   * Advances the test clock by calling `advanceTimers`, for example `() =>
+   * vi.runAllTimers()`, and waits for scheduled functions to finish or fail,
+   * including functions they schedule in turn.
    *
    * **Gotchas**
    *
@@ -175,9 +176,6 @@ export type TestConfectWithoutIdentity<
    * reaches its iteration limit or the timer callback throws, the Effect dies.
    *
    * @category Scheduling
-   *
-   * @param advanceTimers - Advances the test's fake timers, for example `() =>
-   *   vi.runAllTimers()`.
    */
   finishAllScheduledFunctions: (
     advanceTimers: () => void,
@@ -424,9 +422,18 @@ class TestConfectImpl<
  *
  * **Details**
  *
- * Each build creates a fresh database. Build the layer separately for each test
- * to isolate its state, or share the built layer to use the same data across
- * calls.
+ * `tableNames` is the default export of `_generated/tableNames`; in `run`,
+ * these are the application tables that `DocumentIds.identify` can match.
+ * `convexSchemaDefinition` is the generated Convex deployment schema used by
+ * `convex-test`, and `modules` holds the Convex modules, typically the result
+ * of `import.meta.glob`. Each build creates a fresh database. Build the layer
+ * separately for each test to isolate its state, or share the built layer to
+ * use the same data across calls.
+ *
+ * **Gotchas**
+ *
+ * The layer builds synchronously, and backend construction failures are
+ * defects.
  *
  * **Example** (Building a layer from generated test artifacts)
  *
@@ -442,14 +449,6 @@ class TestConfectImpl<
  * ```
  *
  * @category Layers
- *
- * @param tableNames - Default export of `_generated/tableNames`. In `run`,
- *   these are the application tables that `DocumentIds.identify` can match.
- * @param convexSchemaDefinition - Generated Convex deployment schema used by
- *   `convex-test`.
- * @param modules - Convex modules, typically the result of `import.meta.glob`.
- *
- * @returns A synchronous layer. Backend construction failures are defects.
  */
 export const layer = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
   tableNames: ReadonlyArray<DatabaseSchema.TableNames<DatabaseSchema_>>,

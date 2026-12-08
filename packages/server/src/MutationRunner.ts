@@ -27,17 +27,12 @@ const make = (
   nativeRunMutation: GenericActionCtx<GenericDataModel>["runMutation"],
 ) => {
   /**
-   * Runs a mutation with decoded arguments and no transaction overrides,
-   * including from an action or HTTP handler.
+   * Runs a generated public or internal mutation with decoded arguments and no
+   * transaction overrides, including from an action or HTTP handler. Omit
+   * `args` for an argument-free ref. Declared errors and `SchemaError` are
+   * typed failures; unexpected Convex failures are defects.
    *
    * @category Running
-   *
-   * @param mutation - Generated public or internal mutation ref.
-   * @param args - Decoded arguments; omit for an argument-free ref.
-   *
-   * @returns An Effect producing the decoded result. Declared errors and
-   *   `SchemaError` are typed failures; unexpected Convex failures are
-   *   defects.
    */
   function runMutation<Mutation extends Ref.AnyMutation>(
     mutation: Mutation,
@@ -48,17 +43,11 @@ const make = (
   >;
   /**
    * Runs a nested mutation with resource limits set by the enclosing mutation.
+   * Pass `{}` as `args` for an argument-free ref; Convex's transaction limits
+   * cap the `options` limits. Declared errors and `SchemaError` are typed
+   * failures; unexpected Convex failures are defects.
    *
    * @category Running
-   *
-   * @param mutation - Generated public or internal mutation ref.
-   * @param args - Decoded arguments; pass `{}` for an argument-free ref.
-   * @param options - Limits for this call, capped by Convex's transaction
-   *   limits.
-   *
-   * @returns An Effect producing the decoded result. Declared errors and
-   *   `SchemaError` are typed failures; unexpected Convex failures are
-   *   defects.
    */
   function runMutation<Mutation extends Ref.AnyMutation>(
     mutation: Mutation,
@@ -103,18 +92,11 @@ const make = (
      * **Gotchas**
      *
      * In an action or HTTP handler, omit the options object rather than passing
-     * `{}`.
+     * `{}`. Omit `args` for an argument-free ref, or pass `{}` before the
+     * options. Declared errors and `SchemaError` are typed failures; unexpected
+     * Convex failures are defects.
      *
      * @category Running
-     *
-     * @param mutation - Generated public or internal mutation ref.
-     * @param args - Decoded arguments; omit for an argument-free ref, or pass
-     *   `{}` before options.
-     * @param options - Resource limits for this nested mutation.
-     *
-     * @returns An Effect producing the decoded result. Declared errors and
-     *   `SchemaError` are typed failures; unexpected Convex failures are
-     *   defects.
      */
     runMutation,
   };

@@ -252,6 +252,25 @@ export default {
   },
   overrides: [
     {
+      files: ["packages/*/src/**/*.{ts,tsx}"],
+      rules: {
+        "jsdoc-style/no-restricted-syntax": [
+          "error",
+          {
+            contexts: [
+              {
+                comment:
+                  "JsdocBlock:has(JsdocTag[tag=/^(param|returns|typeParam)$/])",
+                context: "any",
+                message:
+                  "Describe arguments, type parameters, and results in the JSDoc body; the API reference shows the full signature.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: ["packages/cli/bin/*.mjs"],
       env: { node: true },
       rules: { "no-console": "error" },

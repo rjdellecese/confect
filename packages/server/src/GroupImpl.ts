@@ -147,8 +147,10 @@ export const GroupImpl = <FinalizationStatus_ extends FinalizationStatus>({
   );
 
 /**
- * Creates an unfinalized layer for a group that requires the implementations of
- * its declared functions and attached middleware.
+ * Creates an unfinalized layer for `group`, the declaration from the sibling
+ * `.spec.ts` module, that requires the implementations of its declared
+ * functions and attached middleware. Pass it to {@link finalize} after
+ * supplying all implementations.
  *
  * **Details**
  *
@@ -157,11 +159,6 @@ export const GroupImpl = <FinalizationStatus_ extends FinalizationStatus>({
  * group or function must have middleware that provides it.
  *
  * @category Layers
- *
- * @param group - Group declaration from the sibling `.spec.ts` module.
- *
- * @returns An unfinalized layer to pass to {@link finalize} after supplying all
- *   implementations.
  */
 export const make = <Group extends GroupSpec.AnyWithProps>(
   group: Group &
@@ -254,7 +251,9 @@ const resolveFunctions = (
 
 /**
  * Returns the finalized group layer to default-export from the group's
- * `.impl.ts` module.
+ * `.impl.ts` module, given an unfinalized group layer with no remaining
+ * requirements. The finalized group records the registered function names and
+ * middleware keys.
  *
  * **Gotchas**
  *
@@ -265,11 +264,6 @@ const resolveFunctions = (
  * {@link UnknownFunctionError} names every such function.
  *
  * @category Combinators
- *
- * @param group - Unfinalized group layer with no remaining requirements.
- *
- * @returns A layer whose finalized group records the registered function names
- *   and middleware keys.
  *
  * @see {@link make} to start a group implementation.
  */
@@ -337,7 +331,8 @@ export interface Builder<
   readonly make: typeof make;
   /**
    * Returns the finalized group layer to default-export from the group's
-   * `.impl.ts` module.
+   * `.impl.ts` module. The finalized group records the registered function
+   * names and middleware keys.
    *
    * **Details**
    *
@@ -354,12 +349,6 @@ export interface Builder<
    * `Dependency.layer` nor the root dependencies provide. A service that only
    * some of the group's function types get counts as not provided, because the
    * group's dependency layers and middleware run for every function.
-   *
-   * @param group - Unfinalized group layer whose only remaining requirements
-   *   are services the root dependencies provide.
-   *
-   * @returns A layer whose finalized group records the registered function
-   *   names and middleware keys.
    */
   readonly finalize: <Group extends GroupSpec.AnyWithProps>(
     group: Layer.Layer<

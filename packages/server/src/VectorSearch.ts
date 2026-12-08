@@ -30,23 +30,17 @@ export interface VectorSearchService<
   in out DataModel_ extends DataModel.AnyWithProps,
 > {
   /**
-   * Searches a vector index for nearest neighbors and returns their document
-   * IDs and similarity scores.
+   * Searches the vector index `indexName` on `tableName` for nearest neighbors
+   * and returns ranked `{ _id, _score }` matches. The `query` supplies the
+   * search vector, an optional result limit, and an optional filter over the
+   * index's encoded field values.
    *
    * **Gotchas**
    *
    * The search does not return decoded documents. Fetch the documents in a
-   * query if you need their fields.
+   * query if you need their fields. A Convex rejection is a defect.
    *
    * @category Searching
-   *
-   * @param tableName - Table containing the vector index.
-   * @param indexName - Vector index defined on that table.
-   * @param query - Search vector, optional result limit, and optional filter
-   *   over the index's encoded field values.
-   *
-   * @returns An Effect producing ranked `{ _id, _score }` matches. A Convex
-   *   rejection is a defect.
    */
   <
     TableName extends DataModel.TableNames<DataModel_>,

@@ -54,17 +54,18 @@ class CronWindowProto {
 }
 
 /**
- * Creates a window that recurs every hour at a minute chosen by Convex.
+ * Creates a window that recurs every hour at a minute chosen by Convex, to pass
+ * to `CronJob.make`.
  *
  * @category Constructors
- *
- * @returns An hourly window to pass to `CronJob.make`.
  */
 export const hourly = (): CronWindow =>
   Object.assign(new CronWindowProto(), { _tag: "Hourly" as const });
 
 /**
- * Creates a window that recurs during the specified UTC hour each day.
+ * Creates a window that recurs during the specified UTC hour each day, at a
+ * minute chosen by Convex. `hourUtc` is an integer from 0 through 23; Convex
+ * checks it when you add the job to a collection.
  *
  * **Example** (Running a daily job between 17:00 and 18:00 UTC)
  *
@@ -75,11 +76,6 @@ export const hourly = (): CronWindow =>
  * ```
  *
  * @category Constructors
- *
- * @param options - UTC hour as an integer from 0 through 23. Convex checks it
- *   when you add the job to a collection.
- *
- * @returns A daily window whose minute is chosen by Convex.
  */
 export const daily = (options: { readonly hourUtc: number }): CronWindow =>
   Object.assign(new CronWindowProto(), {
@@ -88,7 +84,10 @@ export const daily = (options: { readonly hourUtc: number }): CronWindow =>
   });
 
 /**
- * Creates a window that recurs during a UTC hour on the selected weekday.
+ * Creates a window that recurs during a UTC hour on the selected weekday, at a
+ * minute chosen by Convex. `dayOfWeek` is a lowercase weekday such as
+ * `"monday"`, and `hourUtc` is an integer from 0 through 23; Convex checks
+ * these fields when you add the job to a collection.
  *
  * **Example** (Scheduling a job for Monday mornings in UTC)
  *
@@ -99,12 +98,6 @@ export const daily = (options: { readonly hourUtc: number }): CronWindow =>
  * ```
  *
  * @category Constructors
- *
- * @param options - Lowercase weekday such as `"monday"` and UTC hour as an
- *   integer from 0 through 23. Convex checks these fields when you add the job
- *   to a collection.
- *
- * @returns A weekly window whose minute is chosen by Convex.
  */
 export const weekly = (options: {
   readonly dayOfWeek: DayOfWeek;
@@ -118,7 +111,9 @@ export const weekly = (options: {
 
 /**
  * Creates a window that recurs during a UTC hour on the selected day of the
- * month.
+ * month, at a minute chosen by Convex. `day` is an integer from 1 through 31
+ * and `hourUtc` an integer from 0 through 23; Convex checks these fields when
+ * you add the job to a collection.
  *
  * **Gotchas**
  *
@@ -134,12 +129,6 @@ export const weekly = (options: {
  * ```
  *
  * @category Constructors
- *
- * @param options - Day of the month as an integer from 1 through 31 and UTC
- *   hour as an integer from 0 through 23. Convex checks these fields when you
- *   add the job to a collection.
- *
- * @returns A monthly window whose minute is chosen by Convex.
  */
 export const monthly = (options: {
   readonly day: number;

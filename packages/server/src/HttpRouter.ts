@@ -116,17 +116,14 @@ export type Routes<
  *
  * **Details**
  *
- * Use absolute route paths or `HttpApi.prefix` to mount an API under a prefix.
- * Native Convex routes added to the returned router take precedence when they
- * match an exact path or a longer prefix.
+ * Default-export the result from `confect/http.ts`. `routes` registers routes
+ * and supplies group handlers; use `make<typeof schema>(routes)` with a
+ * type-only schema import when a handler or middleware requires schema-typed
+ * vector search. Use absolute route paths or `HttpApi.prefix` to mount an API
+ * under a prefix. Native Convex routes added to the returned router take
+ * precedence when they match an exact path or a longer prefix.
  *
  * @category Constructors
- *
- * @param routes - Layer that registers routes and supplies group handlers. Use
- *   `make<typeof schema>(routes)` with a type-only schema import when a handler
- *   or middleware requires schema-typed vector search.
- *
- * @returns A native Convex router for the default export of `confect/http.ts`.
  *
  * @see {@link Routes} for the layer requirements.
  */

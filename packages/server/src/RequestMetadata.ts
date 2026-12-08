@@ -14,8 +14,8 @@ export type { RequestMetadata as Metadata } from "convex/server";
 
 const make = (meta: Pick<MutationMeta, "getRequestMetadata">) => ({
   /**
-   * Reads the metadata of the originating request, including its request ID,
-   * even in a nested mutation or action.
+   * Reads the native metadata of the originating request, including its request
+   * ID, even in a nested mutation or action. A Convex rejection is a defect.
    *
    * **Gotchas**
    *
@@ -23,9 +23,6 @@ const make = (meta: Pick<MutationMeta, "getRequestMetadata">) => ({
    * fields you need instead of logging or returning the entire object.
    *
    * @category Getters
-   *
-   * @returns An Effect producing native request metadata. A Convex rejection is
-   *   a defect.
    */
   get: Effect.fn("RequestMetadata.get")(() =>
     Effect.promise(() => meta.getRequestMetadata()),

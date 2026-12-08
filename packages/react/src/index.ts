@@ -139,24 +139,21 @@ const isSubscriptionError = (value: unknown): value is Error => {
 };
 
 /**
- * Subscribes to a public query through the surrounding Convex React provider.
- * The result distinguishes a pending or skipped query from a decoded value or a
- * declared failure.
+ * Subscribes to a public query, usually from generated `refs`, through the
+ * surrounding Convex React provider. The result distinguishes a pending or
+ * skipped query from a decoded value or a declared failure.
  *
  * **Details**
  *
- * The result keeps its identity across renders while the ref, underlying value
- * or error, and skipped state stay unchanged.
+ * Pass decoded arguments, which may be omitted only for an argument-free query,
+ * or `"skip"` to disable the subscription. The hook returns `Loading` until a
+ * value is available, `Success` with the decoded value, or `Failure` with a
+ * decoded declared error. A skipped query returns `Loading` with `skipped:
+ * true` and makes no network request. The result keeps its identity across
+ * renders while the ref, underlying value or error, and skipped state stay
+ * unchanged.
  *
  * @category Hooks
- *
- * @param ref - The public query ref, usually from generated `refs`.
- * @param rest - Decoded arguments, or `"skip"` to disable the subscription.
- *   Arguments may be omitted only for an argument-free query.
- *
- * @returns `Loading` until a value is available, `Success` with the decoded
- *   value, or `Failure` with a decoded declared error. A skipped query returns
- *   `Loading` with `skipped: true`, not a network request.
  *
  * @throws During render for argument/result codec failures, undeclared query
  *   failures, or missing Convex provider context. Handle these with an error
@@ -311,25 +308,20 @@ const supportsErrorsAsValues = ((): boolean => {
  *
  * **Details**
  *
- * The hook manages `paginationOpts` and decodes each item with the ref. Only
+ * The hook manages `paginationOpts`, so `args` holds only the decoded user
+ * arguments; pass `"skip"` instead to disable subscriptions and return a
+ * skipped `LoadingFirstPage`. `options.initialNumItems` sets the initial page
+ * size. Items are decoded with the ref and kept in query order. Only
  * `CanLoadMore` exposes `loadMore`. A declared failure retains the items loaded
  * before the error.
  *
  * **Gotchas**
  *
  * This hook requires Convex 1.36.0 or newer, including when the query is
- * skipped.
+ * skipped. Confect refs must originate from `FunctionSpec.publicPaginatedQuery`
+ * to carry the user-args and item schemas.
  *
  * @category Hooks
- *
- * @param ref - A public paginated query ref; Confect refs must originate from
- *   `FunctionSpec.publicPaginatedQuery` to carry the user-args and item
- *   schemas.
- * @param args - Decoded user arguments without `paginationOpts`, or `"skip"` to
- *   disable subscriptions and return a skipped `LoadingFirstPage`.
- * @param options - The initial page size (`initialNumItems`).
- *
- * @returns The reactive pagination state and decoded items in query order.
  *
  * @throws During render for codec failures, undeclared query failures, invalid
  *   pagination options/refs, a missing Convex provider, or Convex older than
@@ -470,12 +462,18 @@ const NO_ITEMS: ReadonlyArray<unknown> = [];
  *
  * **Details**
  *
- * The hook pins a loaded page by passing its `continueCursor` back as the end
- * of its range. It can split a page when the server supplies a split cursor and
- * the page exceeds the target size or the server requests a split.
+ * `args` holds the decoded user arguments without `paginationOpts`, or `"skip"`
+ * to disable page subscriptions; `options` sets the initial page size and
+ * optional per-page read budgets. Each loaded page has its own subscription,
+ * released by the underlying hook when no longer used. The hook pins a loaded
+ * page by passing its `continueCursor` back as the end of its range. It can
+ * split a page when the server supplies a split cursor and the page exceeds the
+ * target size or the server requests a split. Declared query errors produce
+ * `Failure` with items retained from preceding pages.
  *
  * **Gotchas**
  *
+ * Confect refs must originate from `FunctionSpec.publicPaginatedQuery`.
  * Changing the query, encoded arguments, skipped state, initial page size, or
  * read budgets restarts at the first page. An `InvalidCursor` response also
  * restarts pagination instead of returning `Failure`. A server
@@ -483,17 +481,6 @@ const NO_ITEMS: ReadonlyArray<unknown> = [];
  * budget or reduce the reads.
  *
  * @category Hooks
- *
- * @param ref - A public paginated ref honoring `endCursor`; Confect refs must
- *   originate from `FunctionSpec.publicPaginatedQuery`.
- * @param args - Decoded user arguments without `paginationOpts`, or `"skip"` to
- *   disable page subscriptions.
- * @param options - The initial page size and optional per-page read budgets.
- *
- * @returns Reactive decoded items and pagination state. Declared query errors
- *   produce `Failure` with items retained from preceding pages. Each loaded
- *   page has its own subscription, released by the underlying hook when no
- *   longer used.
  *
  * @throws During render for codec failures, undeclared query failures, invalid
  *   refs, or a missing Convex provider.
@@ -733,22 +720,17 @@ export const useStreamPaginatedQuery = <
 /**
  * Callback that applies temporary changes to an
  * {@link OptimisticLocalStore.OptimisticLocalStore} using the mutation's
- * decoded arguments.
+ * decoded arguments, not their wire representation. Convex rolls back the
+ * changes once the mutation completes.
  *
  * **Gotchas**
  *
  * The callback must be synchronous. Convex may replay it when new query data
  * arrives, so avoid external side effects and do not retain the store for later
- * use.
+ * use. Write replacements through `localStore` rather than mutating values
+ * obtained from it.
  *
  * @category Optimistic updates
- *
- * @param localStore - The temporary client cache view; read decoded values and
- *   write replacements rather than mutating values obtained from the store.
- * @param args - The mutation's decoded arguments, not its wire representation.
- *
- * @returns Nothing. Convex rolls back temporary changes once the mutation
- *   completes.
  */
 export type OptimisticUpdate<Mutation extends Ref.AnyPublicMutation> = (
   localStore: OptimisticLocalStore.OptimisticLocalStore,
@@ -772,17 +754,17 @@ export interface ReactMutation<Mutation extends Ref.AnyPublicMutation> {
    */
   (...args: Ref.OptionalArgs<Mutation>): InvokeReturn<Mutation>;
   /**
-   * Returns a new mutation handle with a synchronous optimistic callback. Call
-   * the new handle to apply the update; the original handle stays unchanged.
+   * Returns a new mutation handle with the same invocation and failure contract
+   * plus a synchronous `optimisticUpdate` callback. Call the new handle to
+   * apply the update; the original handle stays unchanged.
+   *
+   * **Details**
+   *
+   * The callback receives a decoded cache view and decoded mutation arguments
+   * and may run more than once as Convex replays pending mutations. Temporary
+   * cache changes are rolled back when the mutation and query sync complete.
    *
    * @category Optimistic updates
-   *
-   * @param optimisticUpdate - Receives a decoded cache view and decoded
-   *   mutation arguments. May run more than once as Convex replays pending
-   *   mutations.
-   *
-   * @returns A handle with the same invocation and failure contract. Temporary
-   *   cache changes are rolled back when the mutation and query sync complete.
    *
    * @throws If an optimistic update is already configured on this handle.
    */
@@ -822,10 +804,14 @@ const makeReactMutation = <Mutation extends Ref.AnyPublicMutation>(
 };
 
 /**
- * Returns a memoized {@link ReactMutation} for invoking a public mutation with
- * decoded arguments and optionally applying an optimistic update.
+ * Returns a memoized {@link ReactMutation} for invoking a public mutation
+ * through the surrounding Convex provider with decoded arguments and optionally
+ * applying an optimistic update.
  *
  * **Details**
+ *
+ * Omit the arguments only for an argument-free mutation. The handle stays
+ * stable while the ref and underlying Convex handle are unchanged.
  *
  * Calling the handle resolves to a decoded value if the ref has no declared
  * error. If the function or its middleware declares an error, the promise
@@ -837,13 +823,6 @@ const makeReactMutation = <Mutation extends Ref.AnyPublicMutation>(
  * `Result` values.
  *
  * @category Hooks
- *
- * @param ref - The public mutation ref to invoke through the surrounding Convex
- *   provider. The returned handle accepts decoded arguments; omit them only for
- *   an argument-free mutation.
- *
- * @returns A callable handle, stable while the ref and underlying Convex handle
- *   are unchanged.
  *
  * @throws During render if the Convex provider is missing.
  *
@@ -872,9 +851,11 @@ export const useMutation = <Mutation extends Ref.AnyPublicMutation>(
  *
  * **Details**
  *
- * Calling the function resolves to a decoded value if the ref has no declared
- * error. If the action or its middleware declares an error, the promise
- * resolves to a `Result` containing the decoded value or declared failure.
+ * Omit the arguments only for an argument-free action. The returned function
+ * follows {@link InvokeReturn}: calling it resolves to a decoded value if the
+ * ref has no declared error. If the action or its middleware declares an error,
+ * the promise resolves to a `Result` containing the decoded value or declared
+ * failure.
  *
  * **Gotchas**
  *
@@ -882,12 +863,6 @@ export const useMutation = <Mutation extends Ref.AnyPublicMutation>(
  * attach optimistic updates.
  *
  * @category Hooks
- *
- * @param ref - The public action ref to invoke through the surrounding Convex
- *   provider. The returned function accepts decoded arguments; omit them only
- *   for an argument-free action.
- *
- * @returns An invocation function that follows {@link InvokeReturn}.
  *
  * @throws During render if the Convex provider is missing.
  *

@@ -151,7 +151,9 @@ const make = (
      */
     url: client.url,
     /**
-     * Sets the JWT for subsequent requests when the returned Effect runs.
+     * Sets `token` as the JWT for subsequent requests when the returned Effect
+     * runs. The Effect only updates the client locally and has no typed
+     * failure.
      *
      * **Gotchas**
      *
@@ -159,10 +161,6 @@ const make = (
      * instances for independent sessions.
      *
      * @category Authentication
-     *
-     * @param token - The authentication token to send to Convex.
-     *
-     * @returns An Effect with no typed failure that updates the client locally.
      */
     setAuth,
     /**
@@ -178,21 +176,29 @@ const make = (
      */
     clearAuth,
     /**
-     * Runs a public query once, encoding its arguments and decoding its result.
+     * Runs a public query `ref`, usually from generated `refs`, once, encoding
+     * its decoded arguments and decoding its result. Omit the arguments only
+     * for an argument-free ref.
+     *
+     * **Details**
+     *
+     * The Effect fails with the ref's typed error, `HttpClientError` for other
+     * request failures, or `Schema.SchemaError` for argument or result codec
+     * failures.
      *
      * @category Running
-     *
-     * @param ref - The public query ref, usually from generated `refs`.
-     * @param rest - Decoded arguments; omit them only for an argument-free ref.
-     *
-     * @returns An Effect of the decoded result. Failures are the ref's typed
-     *   error, `HttpClientError` for other request failures, or
-     *   `Schema.SchemaError` for argument/result codec failures.
      */
     query,
     /**
      * Runs a public mutation with decoded arguments and queues it behind
      * earlier mutations on the same HTTP client by default.
+     *
+     * **Details**
+     *
+     * The decoded arguments may be followed by optional Convex
+     * `HttpMutationOptions`. The Effect fails with the ref's typed error,
+     * `HttpClientError` for other request failures, or `Schema.SchemaError` for
+     * argument or result codec failures.
      *
      * **Gotchas**
      *
@@ -201,27 +207,19 @@ const make = (
      * the options.
      *
      * @category Running
-     *
-     * @param ref - The public mutation ref.
-     * @param rest - Decoded arguments followed by optional Convex
-     *   `HttpMutationOptions`.
-     *
-     * @returns An Effect of the decoded result, failing with the ref's typed
-     *   error, `HttpClientError` for other request failures, or
-     *   `Schema.SchemaError` for argument/result codec failures.
      */
     mutation,
     /**
-     * Runs a public action, encoding its arguments and decoding its result.
+     * Runs a public action, encoding its decoded arguments and decoding its
+     * result. Omit the arguments only for an argument-free ref.
+     *
+     * **Details**
+     *
+     * The Effect fails with the ref's typed error, `HttpClientError` for other
+     * request failures, or `Schema.SchemaError` for argument or result codec
+     * failures.
      *
      * @category Running
-     *
-     * @param ref - The public action ref.
-     * @param rest - Decoded arguments; omit them only for an argument-free ref.
-     *
-     * @returns An Effect of the decoded result, failing with the ref's typed
-     *   error, `HttpClientError` for other request failures, or
-     *   `Schema.SchemaError` for argument/result codec failures.
      */
     action,
   };
@@ -248,13 +246,15 @@ export const HttpClient =
 export type HttpClient = typeof HttpClient.Identifier;
 
 /**
- * Creates a layer that provides an HTTP client with its own authentication
- * state and mutation queue.
+ * Creates a layer that provides an HTTP client for the Convex deployment at
+ * `address`, such as `https://example.convex.cloud`, with its own
+ * authentication state and mutation queue.
  *
  * **Details**
  *
- * Building the layer constructs the client; declaring the layer makes no
- * request and opens no WebSocket connection.
+ * Building the layer constructs the client, forwarding `options` to Convex's
+ * `ConvexHttpClient` constructor; declaring the layer makes no request and
+ * opens no WebSocket connection. The layer registers no connection finalizer.
  *
  * **Gotchas**
  *
@@ -275,13 +275,6 @@ export type HttpClient = typeof HttpClient.Identifier;
  * ```
  *
  * @category Layers
- *
- * @param address - The Convex deployment URL, such as
- *   `https://example.convex.cloud`.
- * @param options - Options forwarded to Convex's `ConvexHttpClient`
- *   constructor.
- *
- * @returns A layer providing {@link HttpClient} without a connection finalizer.
  */
 export const layer = (
   address: string,

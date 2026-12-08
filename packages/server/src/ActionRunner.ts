@@ -11,17 +11,17 @@ const run = Effect.fn("ActionRunner.runAction")(
 
 const make = (runAction: GenericActionCtx<GenericDataModel>["runAction"]) => ({
   /**
-   * Runs a generated action with decoded arguments from another action or an
-   * HTTP handler. Action calls have no transaction-options argument.
+   * Runs a generated public or internal action ref with decoded `args` from
+   * another action or an HTTP handler and produces the decoded result. Omit
+   * `args` for an argument-free ref; action calls have no transaction-options
+   * argument.
+   *
+   * **Details**
+   *
+   * Declared errors and `SchemaError` are typed failures; unexpected Convex
+   * failures are defects.
    *
    * @category Running
-   *
-   * @param action - Generated public or internal action ref.
-   * @param args - Decoded arguments; omit for an argument-free ref.
-   *
-   * @returns An Effect producing the decoded result. Declared errors and
-   *   `SchemaError` are typed failures; unexpected Convex failures are
-   *   defects.
    */
   runAction: <Action extends Ref.AnyAction>(
     action: Action,

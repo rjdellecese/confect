@@ -186,22 +186,19 @@ const layerFromImpls = <
  */
 export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
   /**
-   * Creates a middleware layer that uses the same wrapper for every function
-   * type declared in the spec.
+   * Creates a layer implementing `middlewareSpec` with the same wrapper for
+   * every function type declared in the spec. Provide the layer to each group
+   * that uses the middleware.
    *
    * **Details**
    *
-   * A shared wrapper can use services common to all of those function types,
-   * plus requirements declared by the spec and provided by earlier middleware.
+   * `impl` wraps the downstream Effect and receives invocation metadata and, if
+   * declared, the attachment options. It may provide the spec's service and
+   * fail with its declared error. A shared wrapper can use services common to
+   * all of those function types, plus requirements declared by the spec and
+   * provided by earlier middleware.
    *
    * @category Layers
-   *
-   * @param middlewareSpec - Middleware declaration to implement.
-   * @param impl - Function that wraps the downstream Effect. It receives
-   *   invocation metadata and, if declared, the attachment options. It may
-   *   provide the spec's service and fail with its declared error.
-   *
-   * @returns A layer to provide to each group that uses the middleware.
    *
    * @see `MiddlewareImpl.makeByFunctionType` for wrappers that need services specific to one function type.
    */
@@ -231,8 +228,10 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
   >;
 
   /**
-   * Creates a middleware layer from a separate wrapper for each function type
-   * declared in the spec.
+   * Creates a layer implementing `middlewareSpec` from a separate wrapper for
+   * each function type declared in the spec. Each wrapper in `impls` receives
+   * the downstream Effect, invocation metadata, and any declared attachment
+   * options. Provide the layer to each group that uses the middleware.
    *
    * **When to use**
    *
@@ -240,13 +239,6 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
    * as a database reader in a query and a query runner in an action.
    *
    * @category Layers
-   *
-   * @param middlewareSpec - Middleware declaration to implement.
-   * @param impls - One wrapper per declared function type, each receiving the
-   *   downstream Effect, invocation metadata, and any declared attachment
-   *   options.
-   *
-   * @returns A layer to provide to each group that uses the middleware.
    */
   readonly makeByFunctionType: <
     MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,
@@ -316,19 +308,17 @@ export interface Builders<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> {
   >;
 
   /**
-   * Creates a middleware layer that runs an Effect at invocation time and
-   * provides its result as a service to the downstream handler.
+   * Creates a layer implementing `middlewareSpec` that runs `effect` at
+   * invocation time and provides its result under `tag`, the spec's declared
+   * service, to the downstream handler. Provide the layer to each group that
+   * uses the middleware.
+   *
+   * **Details**
+   *
+   * `effect` can use the dependencies available to a shared wrapper, and its
+   * failures must fit the middleware's declared error.
    *
    * @category Layers
-   *
-   * @param middlewareSpec - Middleware declaration to implement.
-   * @param tag - Service tag for the spec's declared service.
-   * @param effect - Effect that computes the service using dependencies
-   *   available to a shared wrapper. Its failures must fit the middleware's
-   *   declared error.
-   *
-   * @returns An implementation layer to provide to each group that uses the
-   *   middleware.
    *
    * @see `MiddlewareImpl.make` when computing the service requires attachment options or invocation metadata.
    */

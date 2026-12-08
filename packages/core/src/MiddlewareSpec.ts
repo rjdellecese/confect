@@ -89,16 +89,13 @@ export interface SuccessValue {
  */
 export interface MiddlewareImpl<Provides_, E, R, Options_ = never> {
   /**
-   * Wraps the remaining middleware and handler for one invocation.
+   * Wraps the remaining middleware and handler for one invocation. `handler` is
+   * the function handler, already wrapped by any middleware that runs after
+   * this one, with an opaque result; `context` holds the decoded invocation and
+   * this attachment's options. Return a replacement effect that preserves the
+   * downstream success and failures.
    *
    * @category Models
-   *
-   * @param handler - The function handler, already wrapped by any middleware
-   *   that runs after this one, with an opaque result.
-   * @param context - The decoded invocation and this attachment's options.
-   *
-   * @returns The replacement effect, preserving downstream success and
-   *   failures.
    */
   (
     handler: Effect.Effect<SuccessValue, E | unhandled, Provides_>,
@@ -376,6 +373,19 @@ export type FunctionTypes<MiddlewareSpec_ extends AnyMiddlewareSpec> =
  *
  * **Details**
  *
+ * `key` identifies exactly one declaration and implementation, so it must be
+ * unique. The second argument holds client-safe, lazy schema factories and
+ * function coverage:
+ *
+ * - `error` is an optional failure codec that requires no services and encodes to
+ *   a Convex value; its decoded errors join covered functions' errors.
+ * - Its nested `options` field is an optional attachment-options schema. Values
+ *   are validated on its type side without decoding, and repeated attachments
+ *   are compared with its equivalence. Keep values and schemas free of
+ *   secrets.
+ * - `functionTypes` holds literal flags for query, mutation, and action; all
+ *   flags are required and at least one must be true.
+ *
  * Supply the server implementation separately through `MiddlewareImpl.make`,
  * `makeByFunctionType`, or `provides` from the application's
  * `_generated/server` module. The optional `Config.provides` and
@@ -409,19 +419,6 @@ export type FunctionTypes<MiddlewareSpec_ extends AnyMiddlewareSpec> =
  * ```
  *
  * @category Constructors
- *
- * @param key - A unique key identifying one declaration and implementation.
- * @param options - Client-safe schema factories and function coverage.
- * @param options.error - Optional lazy failure codec, requiring no services and
- *   encoding to a Convex value; its decoded errors join covered functions'
- *   errors.
- * @param options.options - Optional lazy attachment-options schema. Values are
- *   validated on its type side without decoding, and repeated attachments are
- *   compared with its equivalence. Keep values and schemas free of secrets.
- * @param options.functionTypes - Literal flags for query, mutation, and action;
- *   all flags are required and at least one must be true.
- *
- * @returns A class to extend for the declaration; schema factories stay lazy.
  *
  * @throws If no function kind is enabled.
  */

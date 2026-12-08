@@ -16,9 +16,9 @@ const TypeId = "~@confect/react/PaginatedQueryResult";
 type TypeId = typeof TypeId;
 
 /**
- * The state of a paginated query, including its decoded items in query order.
- * Every variant carries `results`, so a later page failure can display the
- * items already loaded alongside its decoded error.
+ * The state of a paginated query, including its decoded `Item` values in query
+ * order. Every variant carries `results`, so a later page failure can display
+ * the items already loaded alongside its decoded error of type `E`.
  *
  * **Details**
  *
@@ -32,9 +32,6 @@ type TypeId = typeof TypeId;
  * declares an error; otherwise the result type excludes `Failure`.
  *
  * @category Models
- *
- * @typeParam Item - The type of a decoded page item.
- * @typeParam E - The type of the decoded typed error in the `Failure` variant.
  */
 export type PaginatedQueryResult<Item, E = never> = [E] extends [never]
   ? | LoadingFirstPage<Item, E>
@@ -204,8 +201,9 @@ export interface CanLoadMore<
    */
   readonly isLoading: false;
   /**
-   * Requests the next page and returns immediately. Observe subsequent hook
-   * results for the new items or a failure.
+   * Requests a next page targeting `numItems` additional items and returns
+   * immediately. Observe subsequent hook results for the new items or a
+   * failure.
    *
    * **Gotchas**
    *
@@ -213,8 +211,6 @@ export interface CanLoadMore<
    * from a previous render.
    *
    * @category Subscriptions
-   *
-   * @param numItems - The target number of additional items to request.
    */
   readonly loadMore: (numItems: number) => void;
 }
@@ -514,18 +510,16 @@ type MatchReturns<E, V, W, X, Y, Z> = [E] extends [never]
 
 /**
  * Returns the value of the handler for the current {@link PaginatedQueryResult}
- * state. Only a query that declares an error needs an `onFailure` handler.
+ * state, called as `match(result, handlers)` or `result.pipe(match(handlers))`.
+ * Only a query that declares an error needs an `onFailure` handler.
+ *
+ * **Details**
+ *
+ * `onCanLoadMore` receives the decoded items and `loadMore`; `onFailure`
+ * receives the error and retained items. Other loaded-state handlers receive
+ * items, and `onLoadingFirstPage` receives the `skipped` flag.
  *
  * @category Folding
- *
- * @param self - The result to inspect, or supply it later in the curried form.
- * @param options - Handlers for every possible state. `onCanLoadMore` receives
- *   the decoded items and `loadMore`; `onFailure` receives the error and
- *   retained items. Other loaded-state handlers receive items; initial loading
- *   receives the `skipped` flag.
- *
- * @returns The selected handler's return value. Supports both `match(result,
- *   handlers)` and `result.pipe(match(handlers))`.
  *
  * @throws If a runtime `Failure` reaches a handler set without `onFailure`, or
  *   if the selected callback throws.

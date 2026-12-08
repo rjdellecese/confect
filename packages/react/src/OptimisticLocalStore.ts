@@ -39,15 +39,11 @@ import type { PaginatedQueryArgs, PaginatedQueryItem } from "@confect/core/Ref";
 export interface OptimisticLocalStore {
   /**
    * Reads the cached result for one query and argument set, using the ref to
-   * encode the cache key and decode the value.
+   * encode the cache key and decode the value. Omit `args` only for an
+   * argument-free ref. Returns `None` when no value is cached, including for a
+   * query that is still loading.
    *
    * @category Getters
-   *
-   * @param queryRef - The public query ref to read.
-   * @param args - Decoded arguments; omit them only for an argument-free ref.
-   *
-   * @returns `Some` of the decoded result, or `None` when no value is cached
-   *   (including a query that is still loading).
    *
    * @throws When argument encoding or cached-result decoding fails.
    *
@@ -60,12 +56,10 @@ export interface OptimisticLocalStore {
 
   /**
    * Reads every cached argument set for the query, including entries that are
-   * still loading.
+   * still loading, as entries with decoded `args` and an optional decoded
+   * `value`. An empty array means no matching queries are in the local store.
    *
    * @category Getters
-   *
-   * @returns Entries with decoded `args` and an optional decoded `value`. An
-   *   empty array means no matching queries are in the local store.
    *
    * @throws When cached argument or result decoding fails.
    */
@@ -75,18 +69,16 @@ export interface OptimisticLocalStore {
 
   /**
    * Replaces the cached value for one argument set until Convex reconciles the
-   * optimistic mutation. It does not write to the backend.
+   * optimistic mutation, which also manages rollback. It does not write to the
+   * backend.
+   *
+   * **Details**
+   *
+   * `args` identifies the entry; pass `{}` for an argument-free query. Pass
+   * `Some` of a decoded replacement as `value`, or `None` to remove the cached
+   * value and expose a loading state until Convex supplies a result.
    *
    * @category Optimistic updates
-   *
-   * @param queryRef - The public query ref to update.
-   * @param args - Decoded arguments identifying the entry, including `{}` for
-   *   an argument-free query.
-   * @param value - `Some` of a replacement decoded result, or `None` to remove
-   *   the cached value and expose a loading state until Convex supplies a
-   *   result.
-   *
-   * @returns Nothing; Convex manages rollback with the optimistic mutation.
    *
    * @throws When argument or result encoding fails.
    */
@@ -303,19 +295,22 @@ const writePages = <Query extends Ref.AnyPublicPaginatedQuery>(
 
 /**
  * Replaces each decoded item in the loaded pages of a query that match the full
- * set of user arguments.
+ * set of user arguments, writing replacement pages to the mutation callback's
+ * `localStore` without a backend write.
+ *
+ * **Details**
+ *
+ * `args` holds all decoded user arguments, excluding `paginationOpts`; matching
+ * compares encoded values, not decoded object identities. `updateValue`
+ * synchronously returns a replacement for each loaded item. Missing or loading
+ * entries are ignored.
+ *
+ * **Gotchas**
+ *
+ * Return the current item from `updateValue` to leave it unchanged; do not
+ * mutate it.
  *
  * @category Optimistic updates
- *
- * @param localStore - The mutation callback's optimistic store.
- * @param query - The public paginated query ref.
- * @param args - All decoded user arguments, excluding `paginationOpts`.
- *   Matching compares encoded values, not decoded object identities.
- * @param updateValue - Synchronously returns a replacement for each loaded
- *   item. Return the current item to leave it unchanged; do not mutate it.
- *
- * @returns Nothing; writes replacement pages to the local store. Missing or
- *   loading entries are ignored and no backend write is performed.
  *
  * @throws When a codec, argument serialization, store operation, or callback
  *   fails.
@@ -347,21 +342,16 @@ export const optimisticallyUpdateValueInPaginatedQuery = <
   );
 
 /**
- * Prepends a decoded item to the first matching initial page if that page is
- * loaded.
+ * Prepends a decoded item to the first matching initial page, the one with
+ * `paginationOpts.cursor === null`, if that page is loaded.
  *
  * **Gotchas**
  *
- * An unloaded first match prevents insertion, even if another matching initial
+ * It updates at most one page, even when several pagination instances match. An
+ * unloaded first match prevents insertion, even if another matching initial
  * page is already loaded.
  *
  * @category Optimistic updates
- *
- * @param options - The query, optional argument filter, callback store, and
- *   decoded item. An initial page has `paginationOpts.cursor === null`.
- *
- * @returns Nothing. Updates at most one page, even when several pagination
- *   instances match.
  *
  * @throws When argument matching, a codec, or a store operation fails.
  *
@@ -403,16 +393,11 @@ export const insertAtTop = <Query extends Ref.AnyPublicPaginatedQuery>({
  *
  * **Gotchas**
  *
+ * It updates at most one page, even when several pagination instances match.
  * The last page in the cache is not necessarily the end of the query. If no
  * loaded page has `isDone: true`, the store stays unchanged.
  *
  * @category Optimistic updates
- *
- * @param options - The query, optional argument filter, callback store, and
- *   decoded item. A completed page has `isDone === true`.
- *
- * @returns Nothing. Updates at most one page, even when several pagination
- *   instances match.
  *
  * @throws When argument matching, a codec, or a store operation fails.
  *
@@ -516,7 +501,8 @@ const insertInPages = <Query extends Ref.AnyPublicPaginatedQuery>(
 
 /**
  * Inserts a decoded item in sort order into each matching pagination instance,
- * changing at most one page per instance.
+ * changing at most one loaded page per instance. Instances are grouped by
+ * encoded user arguments and `paginationOpts.id`.
  *
  * **When to use**
  *
@@ -530,12 +516,6 @@ const insertInPages = <Query extends Ref.AnyPublicPaginatedQuery>(
  * or completed last page, respectively.
  *
  * @category Optimistic updates
- *
- * @param options - The query, optional argument filter, callback store, decoded
- *   item, sort direction, and key callback. Pagination instances are grouped by
- *   encoded user arguments and `paginationOpts.id`.
- *
- * @returns Nothing; updates at most one loaded page per matching instance.
  *
  * @throws When argument matching, a codec, store operation, or sort callback
  *   fails.

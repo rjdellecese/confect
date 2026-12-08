@@ -9,29 +9,21 @@ import * as Layer from "effect/Layer";
 
 const make = (scheduler: ConvexScheduler) => ({
   /**
-   * Cancels a scheduled invocation by its scheduled-function ID. Cancellation
-   * does not undo work that has already run.
+   * Cancels a scheduled invocation by the scheduled-function `id` that
+   * `runAfter` or `runAt` returned. Cancellation does not undo work that has
+   * already run. A Convex rejection is a defect.
    *
    * @category Scheduling
-   *
-   * @param id - ID in `_scheduled_functions` returned by `runAfter` or `runAt`.
-   *
-   * @returns An Effect that completes without a value. A Convex rejection is a
-   *   defect.
    */
   cancel: (id: GenericId<"_scheduled_functions">) =>
     Effect.promise(() => scheduler.cancel(id)),
   /**
-   * Schedules a mutation or action to run after the given delay.
+   * Schedules a generated mutation or action ref to run with decoded `args`
+   * after `delay`, converted to milliseconds, and produces the
+   * scheduled-function ID. Omit `args` for an argument-free ref. A Convex
+   * rejection is a defect.
    *
    * @category Scheduling
-   *
-   * @param delay - Effect duration, converted to milliseconds.
-   * @param ref - Generated mutation or action ref.
-   * @param args - Decoded arguments; omit for an argument-free ref.
-   *
-   * @returns An Effect producing the scheduled-function ID. A Convex rejection
-   *   is a defect.
    *
    * @throws If the arguments cannot be encoded, before the Effect is returned.
    */
@@ -49,16 +41,12 @@ const make = (scheduler: ConvexScheduler) => ({
     );
   },
   /**
-   * Schedules a mutation or action to run at the given instant.
+   * Schedules a generated mutation or action ref to run with decoded `args` at
+   * `dateTime`, converted to epoch milliseconds, and produces the
+   * scheduled-function ID. Omit `args` for an argument-free ref. A Convex
+   * rejection is a defect.
    *
    * @category Scheduling
-   *
-   * @param dateTime - Effect date and time, converted to epoch milliseconds.
-   * @param ref - Generated mutation or action ref.
-   * @param args - Decoded arguments; omit for an argument-free ref.
-   *
-   * @returns An Effect producing the scheduled-function ID. A Convex rejection
-   *   is a defect.
    *
    * @throws If the arguments cannot be encoded, before the Effect is returned.
    */

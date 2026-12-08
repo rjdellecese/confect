@@ -227,17 +227,13 @@ export interface UnnamedTable<
   readonly "~TableValidator": TableValidator_;
 
   /**
-   * Adds an ordered index for looking up documents by the specified field
-   * paths.
+   * Adds an ordered index named `name` over `fields`, returning a new
+   * definition and leaving the original unchanged. The table reader's `index`,
+   * `get`, and `stream` look documents up by that name. List field paths,
+   * including nested paths when needed, in index order; Convex supplies the
+   * creation-time tiebreaker.
    *
    * @category Indexes
-   *
-   * @param name - Index name used by the table reader's `index`, `get`, or
-   *   `stream`.
-   * @param fields - Nonempty field-path tuple in index order, including nested
-   *   paths when needed. Convex supplies the creation-time tiebreaker.
-   *
-   * @returns A new definition with the index added; the original is unchanged.
    */
   index<
     IndexName extends string,
@@ -261,15 +257,11 @@ export interface UnnamedTable<
   >;
 
   /**
-   * Adds a full-text index for the table reader's `search` method.
+   * Adds a full-text index for the table reader's `search` method. In
+   * `indexConfig`, `searchField` selects the text field and `filterFields`
+   * lists fields available for equality filtering in a search callback.
    *
    * @category Indexes
-   *
-   * @param name - Search index name.
-   * @param indexConfig - `searchField` selects the text field; `filterFields`
-   *   lists fields available for equality filtering in a search callback.
-   *
-   * @returns A new definition with the search index added.
    */
   searchIndex<
     IndexName extends string,
@@ -297,15 +289,11 @@ export interface UnnamedTable<
 
   /**
    * Adds an index for finding similar vectors with the generated `VectorSearch`
-   * service.
+   * service. In `indexConfig`, `vectorField` selects the embedding,
+   * `dimensions` sets its length, and `filterFields` lists fields available to
+   * search filters.
    *
    * @category Indexes
-   *
-   * @param name - Vector index name.
-   * @param indexConfig - `vectorField` selects the embedding, `dimensions` sets
-   *   its length, and `filterFields` lists fields available to search filters.
-   *
-   * @returns A new definition with the vector index added.
    */
   vectorIndex<
     IndexName extends string,
@@ -572,7 +560,18 @@ const makeUnnamed = <
 
 /**
  * Creates an unnamed table definition from a lazy codec for its user fields.
- * Chain index declarations before default-exporting it from your table module.
+ * Chain index declarations before default-exporting it from
+ * `confect/tables/<name>.ts`; codegen binds the filename as its table name.
+ *
+ * **Details**
+ *
+ * `lazyFields` runs only when a bound table's `Fields` or `Doc` is first
+ * accessed, not during definition, index chaining, or generated name binding.
+ *
+ * **Gotchas**
+ *
+ * Decoding and encoding the field codec must require no Effect services, and
+ * its encoded fields must be representable in Convex.
  *
  * **Example** (Defining a table indexed by text)
  *
@@ -586,15 +585,6 @@ const makeUnnamed = <
  * ```
  *
  * @category Constructors
- *
- * @param lazyFields - Callback constructing the field codec. It runs only when
- *   a bound table's `Fields` or `Doc` is first accessed, not during definition,
- *   index chaining, or generated name binding. Decoding and encoding must
- *   require no Effect services, and the encoded fields must be representable in
- *   Convex.
- *
- * @returns An unnamed definition to default-export from
- *   `confect/tables/<name>.ts`. Codegen binds the filename as its table name.
  */
 export const make = <const TableSchema_ extends Schema.Codec<any, any>>(
   lazyFields: () => TableSchema_,

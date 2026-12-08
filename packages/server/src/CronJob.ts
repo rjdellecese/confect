@@ -67,25 +67,20 @@ class CronJobProto {
 }
 
 /**
- * Creates a description of a recurring mutation or action without registering
- * it or evaluating its argument schema.
+ * Creates a description of a recurring mutation or action, ready to add to a
+ * cron collection, without registering it or evaluating its argument schema.
+ * The `identifier` must be unique within the collection, and `schedule` is a
+ * UTC cron expression, a positive interval in whole seconds, or a recurring UTC
+ * hour window.
  *
  * **Details**
  *
- * `CronJobs.add` encodes Confect function arguments and checks the schedule
- * when you add the description to a collection.
+ * Pass a generated mutation or action `ref`; use an internal reference for jobs
+ * that need no public endpoint. Omit the decoded `args` only for a reference
+ * with no argument keys. `CronJobs.add` encodes Confect function arguments and
+ * checks the schedule when you add the description to a collection.
  *
  * @category Constructors
- *
- * @param identifier - Unique name within the cron collection.
- * @param schedule - UTC cron expression, positive interval in whole seconds, or
- *   recurring UTC hour window.
- * @param ref - Generated reference to a mutation or action; use an internal
- *   reference for jobs that need no public endpoint.
- * @param args - Decoded arguments. Omit this argument only for a reference with
- *   no argument keys.
- *
- * @returns A job description ready to add to a cron collection.
  */
 export const make = <R extends Ref.AnyMutation | Ref.AnyAction>(
   identifier: string,

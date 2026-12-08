@@ -9,15 +9,11 @@ import { BlobNotFoundError } from "./BlobNotFoundError";
 
 const make = (storageActionWriter: ConvexStorageActionWriter) => ({
   /**
-   * Reads a stored blob's contents in a mutation, action, or HTTP handler.
+   * Reads a stored blob's contents in a mutation, action, or HTTP handler,
+   * failing with {@link BlobNotFoundError} if none exists. A Convex rejection is
+   * a defect.
    *
    * @category Reading
-   *
-   * @param storageId - ID of the blob to read.
-   *
-   * @returns An Effect producing a `Blob`, or failing with
-   *   {@link BlobNotFoundError} if none exists. A Convex rejection is a
-   *   defect.
    */
   get: (storageId: GenericId<"_storage">) =>
     Effect.promise(() => storageActionWriter.get(storageId)).pipe(
@@ -33,16 +29,11 @@ const make = (storageActionWriter: ConvexStorageActionWriter) => ({
       ),
     ),
   /**
-   * Stores a blob in a mutation, action, or HTTP handler and returns its
-   * storage ID.
+   * Stores a blob's contents and media type in a mutation, action, or HTTP
+   * handler and returns its storage ID. Pass an optional `sha256` checksum for
+   * Convex to verify. A Convex rejection is a defect.
    *
    * @category Writing
-   *
-   * @param blob - Contents and media type to store.
-   * @param options - Optional `sha256` checksum for Convex to verify.
-   *
-   * @returns An Effect producing an ID in `_storage`. A Convex rejection is a
-   *   defect.
    */
   store: (blob: Blob, options?: { sha256?: string }) =>
     Effect.promise(() => storageActionWriter.store(blob, options)),

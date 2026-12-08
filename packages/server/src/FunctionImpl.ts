@@ -73,11 +73,14 @@ export interface Builder<
     RootDependencies.ByFunctionType,
 > {
   /**
-   * Creates an implementation layer for one named function in a group spec.
+   * Creates an implementation layer for the function `name` in `group`, the
+   * declaration from the sibling `.spec.ts` module. Provide the layer to
+   * `GroupImpl.make(group)` before finalization.
    *
    * **Details**
    *
-   * A Confect handler accepts decoded arguments and returns an Effect with the
+   * For a plain Convex function, `handler` is the native registered function. A
+   * Confect handler accepts decoded arguments and returns an Effect with the
    * spec's declared result and error types. It can use the services available
    * in its runtime and those provided by middleware attached to the group or
    * function, and those of the application's root dependencies for its function
@@ -87,13 +90,6 @@ export interface Builder<
    * root dependencies every function shares.
    *
    * @category Layers
-   *
-   * @param group - Group declaration from the sibling `.spec.ts` module.
-   * @param name - Name of the function to implement within the group.
-   * @param handler - Effect handler for a Confect function, or the native
-   *   registered function for a plain Convex function.
-   *
-   * @returns A layer to provide to `GroupImpl.make(group)` before finalization.
    */
   readonly make: <
     Group extends GroupSpec.AnyWithProps,
