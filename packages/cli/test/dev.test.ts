@@ -19,6 +19,7 @@ vi.mock("esbuild", (importOriginal) =>
   importOriginal<typeof esbuild>().then((original) => ({
     ...original,
     context: vi.fn<typeof original.context>(original.context),
+    build: vi.fn<typeof original.build>(original.build),
   })),
 );
 
@@ -27,6 +28,7 @@ const captureOutput = Effect.gen(function* () {
   const ready = yield* Queue.unbounded<void>();
   const errors = yield* Queue.unbounded<string>();
   let readyCount = 0;
+  const buildErrors: Array<string> = [];
   return {
     console: {
       ...console,
@@ -46,6 +48,9 @@ const captureOutput = Effect.gen(function* () {
       error: (...args: ReadonlyArray<unknown>) => {
         for (const arg of args) {
           if (typeof arg === "string") {
+            if (pipe(arg, String.includes("Build errors"))) {
+              buildErrors.push(arg);
+            }
             Queue.offerUnsafe(errors, arg);
           }
         }
@@ -53,6 +58,7 @@ const captureOutput = Effect.gen(function* () {
     },
     ready: Queue.take(ready),
     readyCount: () => readyCount,
+    buildErrors: () => buildErrors,
     waitForError: (message: string) =>
       Queue.take(errors).pipe(
         Effect.repeat({ until: String.includes(message) }),
@@ -132,6 +138,45 @@ layer(Project.layer, { excludeTestServices: true })(
           yield* Project.rename(replacement, helper);
           yield* output.ready;
           expect(output.readyCount()).toBe(2);
+        }).pipe(Effect.scoped, Effect.timeout("20 seconds")),
+      { timeout: 25_000 },
+    );
+
+    it.effect(
+      "reports a save's build error once when generation fails on it too",
+      () =>
+        Effect.gen(function* () {
+          const project = yield* Project.make;
+          const output = yield* captureOutput;
+          const failedBuilds = yield* Queue.unbounded<void>();
+          const build = vi.mocked(esbuild.build);
+          const original = build.getMockImplementation();
+          assert(original);
+          build.mockImplementation((options) =>
+            original(options).catch((error: unknown) => {
+              Queue.offerUnsafe(failedBuilds, undefined);
+              throw error;
+            }),
+          );
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => build.mockImplementation(original)),
+          );
+          yield* project
+            .provide(InProcessDev.run)
+            .pipe(
+              Effect.provideService(Console.Console, output.console),
+              Effect.forkScoped,
+            );
+          yield* output.ready;
+          yield* project.write(
+            "confect/notes.spec.ts",
+            `${Project.spec}\nexport const broken = ;\n`,
+          );
+          yield* Queue.take(failedBuilds);
+          yield* project.write("confect/notes.spec.ts", Project.spec);
+          yield* output.ready;
+          expect(output.buildErrors()).toHaveLength(1);
+          expect(output.buildErrors()[0]).toContain('Unexpected ";"');
         }).pipe(Effect.scoped, Effect.timeout("20 seconds")),
       { timeout: 25_000 },
     );

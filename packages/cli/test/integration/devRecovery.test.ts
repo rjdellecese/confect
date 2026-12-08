@@ -86,6 +86,29 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
     );
 
     it.effect(
+      "reports the build error that a generation's output leaves behind",
+      () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const project = yield* Project.make;
+          yield* project.write("confect/tables/things.ts", Project.table);
+          yield* project.write(
+            "confect/notes.impl.ts",
+            `import thingsTable from "./_generated/tables/things";\nexport const things = thingsTable;\n${Project.impl}`,
+          );
+          const watching = yield* InProcessDev.start(project);
+          yield* watching.waitFor(success);
+          yield* Project.remove(
+            path.join(project.root, "confect", "tables", "things.ts"),
+          );
+          yield* watching.waitFor(
+            'Could not resolve "./_generated/tables/things"',
+          );
+        }).pipe(Effect.scoped),
+      { timeout: 30_000 },
+    );
+
+    it.effect(
       "reports root dependencies that stop compiling and recovers without changing generated files",
       () =>
         Effect.gen(function* () {

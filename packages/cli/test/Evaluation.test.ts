@@ -350,8 +350,12 @@ if (globalThis.__confectEvaluationCount !== 1) throw new Error("Evaluation leake
           original: Evaluation.EvaluationError,
           copy: copy.EvaluationError,
           typeId: "~@confect/cli/Evaluation/EvaluationError",
-          fields: { diagnostic: "boom" },
-          wire: { _tag: "EvaluationError", diagnostic: "boom" },
+          fields: { diagnostic: "boom", bundleFailed: false },
+          wire: {
+            _tag: "EvaluationError",
+            diagnostic: "boom",
+            bundleFailed: false,
+          },
         });
       }),
   );
@@ -398,7 +402,12 @@ if (globalThis.__confectEvaluationCount !== 1) throw new Error("Evaluation leake
   it("renders an evaluation failure as its worker's diagnostic alone", () => {
     expect(
       Evaluation.renderCause(
-        Cause.fail(Evaluation.EvaluationError.make({ diagnostic: "boom" })),
+        Cause.fail(
+          Evaluation.EvaluationError.make({
+            diagnostic: "boom",
+            bundleFailed: false,
+          }),
+        ),
       ),
     ).toBe("boom");
   });
