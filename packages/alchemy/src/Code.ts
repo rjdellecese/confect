@@ -23,7 +23,7 @@ import type { PlatformError } from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
-import * as Rec from "effect/Record";
+import * as Record from "effect/Record";
 import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
@@ -890,10 +890,8 @@ const runCommand = Effect.fn("Convex.Code.runCommand")(function* (
       commandReporting.redactor.stream,
       Stream.splitLines,
     );
-  const relayOutput = Stream.merge(
-    decodeLines(childProcess.stdout),
-    decodeLines(childProcess.stderr),
-  ).pipe(
+  const relayOutput = decodeLines(childProcess.stdout).pipe(
+    Stream.merge(decodeLines(childProcess.stderr)),
     Stream.runForEach((outputLine) =>
       commandReporting.session
         .note(outputLine, { kind: "output" })
@@ -1092,7 +1090,7 @@ const computeInputHash = Effect.fn("Convex.Code.computeInputHash")(function* (
   const credentialDigest = yield* sha256(credentialValue);
   const environmentDigests = yield* Effect.forEach(
     Array.sort(
-      Rec.toEntries(
+      Record.toEntries(
         memoOptions === true
           ? (codeProps.env ?? {})
           : { ...memoOptions.environment, ...codeProps.env },
@@ -1264,9 +1262,9 @@ const provider = Effect.gen(function* () {
         .makeTempDirectoryScoped()
         .pipe(Effect.mapError(() => CommandFailure.make({ phase: "deploy" })));
       const envFile = path.join(temporaryDirectory, "deployment.env");
-      const inheritedEnvironment = Rec.fromEntries(
+      const inheritedEnvironment = Record.fromEntries(
         Array.flatMap(
-          Rec.toEntries(processEnv),
+          Record.toEntries(processEnv),
           ([variableName, variableValue]) => {
             const normalizedName = String.toUpperCase(variableName);
             return variableValue !== undefined &&
@@ -1320,17 +1318,19 @@ const provider = Effect.gen(function* () {
             (failure): failure is CommandFailure =>
               CommandFailure.is(failure) && failure.exitStatus !== undefined,
             (commandFailure) =>
-              Effect.flatMap(Ref.get(uncheckable), (couldNotCheck) =>
-                couldNotCheck && (newCodeProps.typeCheck ?? "try") === "try"
-                  ? session.note(
-                      "The functions could not be type-checked, so they are pushed unchecked.",
-                    )
-                  : Effect.fail(
-                      TypeCheckFailedError.make({
-                        cwd: workingDirectory,
-                        ...Struct.pick(commandFailure, ["output"]),
-                      }),
-                    ),
+              Ref.get(uncheckable).pipe(
+                Effect.flatMap((couldNotCheck) =>
+                  couldNotCheck && (newCodeProps.typeCheck ?? "try") === "try"
+                    ? session.note(
+                        "The functions could not be type-checked, so they are pushed unchecked.",
+                      )
+                    : Effect.fail(
+                        TypeCheckFailedError.make({
+                          cwd: workingDirectory,
+                          ...Struct.pick(commandFailure, ["output"]),
+                        }),
+                      ),
+                ),
               ),
           ),
         );
@@ -1374,7 +1374,7 @@ const provider = Effect.gen(function* () {
               ),
             );
       const declaredEnv = newCodeProps.env ?? {};
-      if (!Rec.isEmptyRecord(declaredEnv)) {
+      if (!Record.isEmptyRecord(declaredEnv)) {
         yield* deploymentClient.updateEnvironmentVariables(declaredEnv);
       }
       yield* runCommand(
@@ -1392,14 +1392,14 @@ const provider = Effect.gen(function* () {
         pushesToAnotherDeployment(newCodeProps, oldCodeProps)
           ? {}
           : (oldCodeProps.env ?? {});
-      const removedEnv = Rec.map(
-        Rec.filter(
+      const removedEnv = Record.map(
+        Record.filter(
           previousEnv,
-          (_, variableName) => !Rec.has(declaredEnv, variableName),
+          (_, variableName) => !Record.has(declaredEnv, variableName),
         ),
         () => null,
       );
-      if (!Rec.isEmptyRecord(removedEnv)) {
+      if (!Record.isEmptyRecord(removedEnv)) {
         yield* deploymentClient.updateEnvironmentVariables(removedEnv);
       }
       const pushedUrls = {
@@ -1417,7 +1417,7 @@ const provider = Effect.gen(function* () {
     }, Effect.scoped),
     delete: Effect.fn(function* ({ olds: oldCodeProps }) {
       const setEnv = oldCodeProps.env ?? {};
-      if (Rec.isEmptyRecord(setEnv)) {
+      if (Record.isEmptyRecord(setEnv)) {
         return;
       }
       const authorizedTarget = yield* Effect.fromResult(
@@ -1426,7 +1426,7 @@ const provider = Effect.gen(function* () {
       yield* makeDeploymentClient(authorizedTarget).pipe(
         Effect.flatMap((deploymentClient) =>
           deploymentClient.updateEnvironmentVariables(
-            Rec.map(setEnv, () => null),
+            Record.map(setEnv, () => null),
           ),
         ),
         Effect.catchIf(isNotFoundResponse, () => Effect.void),

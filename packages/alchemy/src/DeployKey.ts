@@ -540,13 +540,14 @@ export const DeployKeyProvider = () =>
             const trackedKey = yield* observeTrackedKey(
               savedDeployKeyAttributes,
             );
-            return Option.getOrUndefined(
-              Option.map(trackedKey, (observedKey) =>
+            return trackedKey.pipe(
+              Option.map((observedKey) =>
                 keyAttributesFromMetadata(
                   observedKey,
                   savedDeployKeyAttributes,
                 ),
               ),
+              Option.getOrUndefined,
             );
           }
           if (!isDeploymentName(oldDeployKeyProps.deployment.name)) {
@@ -698,9 +699,13 @@ export const DeployKeyProvider = () =>
             return;
           }
           const savedDeployKey = readSavedDeployKey(savedDeployKeyAttributes);
-          const sameNameKeys = Array.filter(
-            Option.getOrElse(deploymentKeys, () => []),
-            (deploymentKey) => deploymentKey.name === trackedKey.value.name,
+          const sameNameKeys = deploymentKeys.pipe(
+            Option.map(
+              Array.filter(
+                (deploymentKey) => deploymentKey.name === trackedKey.value.name,
+              ),
+            ),
+            Option.getOrElse(() => []),
           );
           if (Result.isFailure(savedDeployKey) && sameNameKeys.length !== 1) {
             return yield* savedDeployKey.failure;

@@ -367,15 +367,15 @@ it.effect(
               })
             : Response.json(project),
         (layer) =>
-          Layer.effect(
-            HttpClient.HttpClient,
+          Effect.service(HttpClient.HttpClient).pipe(
             Effect.map(
-              Effect.service(HttpClient.HttpClient),
               HttpClient.mapRequest(
                 HttpClientRequest.setHeader("x-build", "build"),
               ),
             ),
-          ).pipe(Layer.provide(layer)),
+            Layer.effect(HttpClient.HttpClient),
+            Layer.provide(layer),
+          ),
       );
       yield* platform.resolveManagementClient.pipe(
         Effect.flatMap((client) =>
