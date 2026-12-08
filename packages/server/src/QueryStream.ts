@@ -404,6 +404,8 @@ export {
  *
  * @experimental
  *
+ * @primaryExport
+ *
  * @see {@link ReadBudgetExceededError}
  */
 export { InvalidReadLimitError } from "./QueryStreamReadBudget";

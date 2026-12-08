@@ -18,10 +18,7 @@ import * as Result from "effect/Result";
 import * as Record from "effect/Record";
 import type * as Order from "effect/Order";
 import { pipe } from "effect/Function";
-import type {
-  PaginatedArgs as PaginatedQueryArgs,
-  PaginatedItem as PaginatedQueryItem,
-} from "@confect/core/Ref";
+import type { PaginatedQueryArgs, PaginatedQueryItem } from "@confect/core/Ref";
 
 /**
  * A mutation callback's temporary view of the Convex cache. Its methods accept

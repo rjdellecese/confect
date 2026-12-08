@@ -962,13 +962,7 @@ describe("pagination type re-exports", () => {
     }),
   );
 
-  test("root aliases preserve the shared decoded types and optional modifiers", () => {
-    expectTypeOf<PaginatedQueryArgs<typeof query>>().toEqualTypeOf<
-      Ref.PaginatedArgs<typeof query>
-    >();
-    expectTypeOf<PaginatedQueryItem<typeof query>>().toEqualTypeOf<
-      Ref.PaginatedItem<typeof query>
-    >();
+  test("root re-exports preserve the decoded types and optional modifiers", () => {
     expectTypeOf<PaginatedQueryArgs<typeof query>>().toEqualTypeOf<{
       readonly count: number;
       readonly label?: string;
