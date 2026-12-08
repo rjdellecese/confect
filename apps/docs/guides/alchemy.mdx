@@ -1,143 +1,389 @@
 ---
 icon: "cloud-upload"
 title: "Deploy with Alchemy"
-description: "Deploy a Confect backend from an Alchemy stack: create the Convex project and deployment, run Confect codegen, and push your functions."
+description: "Provision Convex cloud resources and deploy a Confect backend to Convex cloud or a self-hosted backend as part of an Alchemy stack."
 ---
 
-[Alchemy](https://alchemy.run) declares infrastructure in TypeScript with Effect. Its Convex integration, [`@alchemy.run/convex`](https://alchemy.run/convex/), creates Convex projects and deployments and pushes functions with the Convex CLI. A Confect backend needs one more step: `confect codegen` has to run before the push. This guide adds that step with Alchemy's `Command.Exec`.
+`@confect/alchemy` integrates Convex cloud deployments and self-hosted Convex backends with [Alchemy](https://alchemy.run). Use `Convex` resources for plain Convex applications, or `Confect.Backend` to run Confect codegen before pushing your backend. Your existing tables, specs, impls, and client code do not change.
 
-Alchemy 2 is in beta and requires Effect 4.2.
+This integration supports Alchemy `2.0.0-beta.88` and Effect 4.2.x, which Alchemy, `@confect/cli`, and `@confect/server` also require. It does not start a local Convex backend or infer infrastructure from your function implementations. Under `alchemy dev`, resources keep the cloud deployment or self-hosted backend you declare.
+
+<Warning>
+  `@confect/alchemy` and Alchemy's own `@alchemy.run/convex` register the same
+  resource type names, such as `Convex.Project`, so a stack cannot use both.
+  Declare a stack's Convex resources with one of the two packages.
+</Warning>
 
 ## Install
 
-Add Alchemy to the package that holds your `confect/` and `convex/` directories:
+Install the integration and Alchemy in the workspace that contains your stack:
 
-<CodeGroup>
-
-```bash pnpm
-pnpm add -D alchemy @alchemy.run/convex @effect/platform-node
+```sh
+pnpm add -D @confect/alchemy alchemy@2.0.0-beta.88 effect@~4.2.0 @effect/platform-node@~4.2.0
 ```
 
-```bash npm
-npm install -D alchemy @alchemy.run/convex @effect/platform-node
-```
+The Node.js CLI loads `@effect/platform-node` from the stack workspace. Use Node.js 24 or later. The backend workspace must also have `convex` and, for `Confect.Backend`, `@confect/cli` installed. Deployment uses these installed binaries; it does not download a CLI.
 
-```bash yarn
-yarn add -D alchemy @alchemy.run/convex @effect/platform-node
-```
+Behind an HTTP proxy, set `NODE_USE_ENV_PROXY=1` along with `HTTPS_PROXY`. Alchemy's CLI sends the providers' Convex API requests through Node.js's built-in `fetch`, which ignores proxy variables unless that flag is set. The push commands receive `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, and `NODE_EXTRA_CA_CERTS` from your environment.
 
-```bash bun
-bun add -D alchemy @alchemy.run/convex @effect/platform-node
-```
+## Deploy to an existing backend
 
-</CodeGroup>
+Set `CONVEX_DEPLOY_KEY` in your shell or CI secret store to a deployment-specific key. Do not use a project-level preview key: the deployment must already exist.
 
-## Connect your Convex team
+Create `alchemy.run.ts`:
 
-Create a team access token in your Convex team's settings and store it in an Alchemy profile:
-
-```bash
-pnpm exec alchemy profile edit --add Convex
-```
-
-In CI, set `CONVEX_ACCESS_TOKEN` instead. See Alchemy's [Convex setup](https://alchemy.run/convex/setup/).
-
-## Declare the stack
-
-Create `alchemy.run.ts` next to your `confect/` directory:
-
-```ts alchemy.run.ts
-import * as Convex from "@alchemy.run/convex";
+```ts
+import * as Confect from "@confect/alchemy/Confect";
+import * as Convex from "@confect/alchemy/Convex";
 import * as Alchemy from "alchemy";
-import * as Command from "alchemy/Command";
-import * as Output from "alchemy/Output";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 
 export default Alchemy.Stack(
   "Notes",
   {
-    providers: Layer.mergeAll(Convex.providers(), Command.providers()),
+    providers: Convex.providers(),
     state: Alchemy.localState(),
   },
   Effect.gen(function* () {
-    const project = yield* Convex.Project("Project");
-    const deployment = yield* Convex.Deployment("Deployment", {
-      project,
-      type: "prod",
+    const backend = yield* Confect.Backend("Backend", {
+      deployment: {
+        name: "happy-animal-123",
+        url: "https://happy-animal-123.convex.cloud",
+      },
+      deployKey: yield* Config.Redacted("CONVEX_DEPLOY_KEY"),
+      cwd: "apps/backend",
     });
 
-    const codegen = yield* Command.Exec("Codegen", {
-      command: "pnpm exec confect codegen",
-      memo: false,
-    });
-
-    yield* Convex.Functions("Functions", {
-      deployment,
-      rootDir: Output.map(codegen.hash, () => "."),
-    });
-
-    return { convexUrl: deployment.url, convexSiteUrl: deployment.siteUrl };
+    return { convexUrl: backend.convexCloudUrl };
   }),
 );
 ```
 
-`Command.Exec` runs `confect codegen`, and `Convex.Functions` pushes with your project's `convex` CLI. Deriving `rootDir` from the codegen's output makes the push wait for it. With `memo: false`, every deploy generates and pushes. Replace `pnpm exec` with your package manager's equivalent.
+Replace the name, URL, and working directory with your deployment's values. Regional Convex cloud URLs are supported. This stack does not take ownership of the existing project or deployment, and it does not require a management token.
 
-## Deploy
+<Note>
+  Keep `deployment.url` on the deployment's Convex cloud address,
+  `https://<name>.convex.cloud` or its regional form, even when the deployment
+  serves a [custom domain](https://docs.convex.dev/production/custom-domains).
+  The providers send deploy keys only to Convex cloud origins, so a custom
+  domain fails with `InvalidTarget`. Convex keeps serving admin requests, such
+  as the CLI's, on the cloud address. To give clients the custom domain, use
+  `backend.convexCloudUrl`, described in [Connect a
+  frontend](#connect-a-frontend).
+</Note>
 
-```bash
-pnpm exec alchemy deploy
+Run the stack from the directory containing `alchemy.run.ts`:
+
+```sh
+pnpm alchemy deploy
 ```
 
-The first deploy creates the project and a production deployment, generates your code, and pushes it. The stack's outputs are the URLs your clients use: `convexUrl` for the Convex client and `convexSiteUrl` for HTTP actions.
+`Confect.Backend` runs `confect codegen`, then `convex deploy`, in `cwd`. A relative `cwd` resolves against the directory where the deploy started. A codegen failure prevents the push. The deploy key selects the target explicitly, independently of the backend directory's environment files. Each line that the commands write appears in the deploy's progress, with the deploy key redacted.
 
-## Set environment variables
+<Warning>
+  You can load deploy keys and environment values from a CI secret store or an
+  [Alchemy secret provider](https://alchemy.run/environments/secret-providers/).
+  When you pass them to a resource, Alchemy can persist their values in state.
+  `Redacted` hides values in logs; it does not encrypt local state.
 
-Pass `env` to `Convex.Functions`. Alchemy sets the values before the push:
+Keep `.alchemy/` out of Git and never return credentials as stack outputs.
+For shared deployments, use an access-controlled, encrypted
+[state backend](https://alchemy.run/state-store/) and protect its backups.
 
-```ts
-Effect.gen(function* () {
-  yield* Convex.Functions("Functions", {
-    deployment,
-    rootDir: Output.map(codegen.hash, () => "."),
-    env: { SERVICE_TOKEN: yield* Config.Redacted("SERVICE_TOKEN") },
-  });
-});
-```
-
-`Config` comes from `effect/Config`. See Alchemy's [environment variables](https://alchemy.run/convex/functions/environment-variables/).
-
-## Skip unchanged deploys
-
-If you commit Confect's generated files, remove `memo: false`:
-
-```ts
-Effect.gen(function* () {
-  const codegen = yield* Command.Exec("Codegen", {
-    command: "pnpm exec confect codegen",
-  });
-});
-```
-
-Codegen and the push then run only when a file that Git doesn't ignore changes in the directory, or a variable does. Keep `memo: false` when the generated files are in `.gitignore`: a fresh checkout doesn't have them, and Alchemy would skip codegen because no tracked file changed.
+</Warning>
 
 ## Deploy to a self-hosted backend
 
-Pass `backend` instead of `deployment`. No project, deployment, or access token is needed:
+To deploy to a [self-hosted Convex backend](https://docs.convex.dev/self-hosting), pass `selfHostedUrl` and `adminKey` instead of `deployment` and `deployKey`. They take the values that the Convex CLI reads from `CONVEX_SELF_HOSTED_URL` and `CONVEX_SELF_HOSTED_ADMIN_KEY`. Replace the stack body with:
 
 ```ts
 Effect.gen(function* () {
-  yield* Convex.Functions("Functions", {
-    backend: {
-      url: yield* Config.String("CONVEX_SELF_HOSTED_URL"),
-      adminKey: yield* Config.Redacted("CONVEX_SELF_HOSTED_ADMIN_KEY"),
-    },
-    rootDir: Output.map(codegen.hash, () => "."),
+  const backend = yield* Confect.Backend("Backend", {
+    selfHostedUrl: yield* Config.String("CONVEX_SELF_HOSTED_URL"),
+    adminKey: yield* Config.Redacted("CONVEX_SELF_HOSTED_ADMIN_KEY"),
+    cwd: "apps/backend",
+  });
+
+  return { convexUrl: backend.convexCloudUrl };
+});
+```
+
+`Convex.EnvironmentVariable` and `Convex.Code` accept the same two props. A resource takes either the cloud pair or the self-hosted pair; mixing them fails to typecheck.
+
+The URL can be any `http` or `https` URL without credentials, a query, or a fragment, the same URLs that `@confect/platform`'s deployment client accepts. Trailing slashes are dropped. The push goes to that URL, independently of the backend directory's environment files. A self-hosted backend has no deployment name, so `backend.name` is `undefined`. The project, deployment, and deploy key resources manage Convex cloud only. An admin key controls the whole backend. Alchemy can persist it in state like a deploy key, so the same precautions apply.
+
+## Set up Convex credentials
+
+Pushing code and writing environment variables use only the deploy key or admin key that you pass to the resource. Managing projects, deployments, and deploy keys also needs a Convex access token: a team access token, or a token from a service account, which Convex recommends for long-lived automation; see [Platform APIs](https://docs.convex.dev/platform-apis).
+
+`Convex.providers()` registers a `Convex` auth provider with Alchemy, the way Alchemy's own providers register theirs.
+
+- On your machine, store the token in an Alchemy profile:
+
+  ```sh
+  pnpm alchemy profile edit --add Convex
+  ```
+
+- In CI, set `CONVEX_ACCESS_TOKEN` from your secret store. CI reads the token only from the environment.
+
+The providers resolve the token the first time a project, deployment, or deploy-key operation runs: from `CONVEX_ACCESS_TOKEN` when the environment, `.env`, or `--env-file` sets it, otherwise from the selected profile. Without a token, that operation fails and Alchemy reports which resource needed Convex credentials. A token that is empty or contains whitespace fails before it is sent.
+
+A `Convex.Project` belongs to the token's team: the first project operation of a deploy asks Convex which team that is. To create the project in another team that the token can manage, pass that team's ID as `teamId`. A project access token belongs to a single project, so a `Convex.Project` without `teamId` fails with `TeamIdRequired`; with such a token, pass the project's ID to `Convex.Deployment` instead of declaring the project.
+
+## Provision a project, deployment, and deploy key
+
+With an access token set up, declare the infrastructure in the same stack. Replace the stack body with:
+
+```ts
+Effect.gen(function* () {
+  const project = yield* Convex.Project("Project", {
+    name: "notes-production",
+  });
+
+  const deployment = yield* Convex.Deployment("Deployment", {
+    projectId: project.projectId,
+    type: "prod",
+    reference: "notes-production",
+  });
+
+  const key = yield* Convex.DeployKey("DeployKey", {
+    deployment,
+    allowedActions: Confect.backendDeployKeyActions,
+  });
+
+  const backend = yield* Confect.Backend("Backend", {
+    deployment: { name: deployment.name, url: deployment.url },
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+    env: { SERVICE_TOKEN: yield* Config.Redacted("SERVICE_TOKEN") },
+  });
+
+  return { convexUrl: backend.convexCloudUrl };
+});
+```
+
+The backend writes `SERVICE_TOKEN` before it pushes the code; see [Set environment variables](#set-environment-variables). `Confect.backendDeployKeyActions` limits the deploy key to what the backend uses: `deployment:deploy` for the push and `deployment:env:write` for `env`. Without `allowedActions`, Convex grants the key every action the access token may perform on the deployment.
+
+Each kind of ID, slug, and deployment reference has its own branded type, so a project's ID can't be passed where a team ID is expected. Resource outputs such as `project.projectId`, `project.slug`, and `deployment.reference` are already branded, while a `reference` you choose for `Convex.Deployment` stays a plain string. To pass an explicit `teamId`, brand it with `Convex.TeamId`, such as `Convex.TeamId.TeamId.make(42)`.
+
+Pass resources such as `deployment`, and outputs such as `key.deployKey`, directly to other resources. Every resource that acts on a deployment takes it as `deployment`: a `Convex.Deployment`, or an object with the deployment's `name` and `url`. If a field comes from an ordinary Effect, `yield*` it in the stack first; Alchemy does not run a bare Effect nested inside a props object. For a lookup that must run at plan time and cannot fail, use `Output.fromEffect` from `alchemy/Output`.
+
+One stack should own each project and deployment. For a project shared by several stages, pass its project ID to each stage's deployment rather than declaring the same project in every stage. Deployment references must be unique within the project.
+
+## Connect a frontend
+
+Pass `backend.convexCloudUrl` to your frontend resource's build environment as its Convex URL, such as `VITE_CONVEX_URL`, and `backend.convexSiteUrl` as the URL for HTTP actions. Using these outputs also makes the frontend wait for the push. Never pass the deploy key to the frontend.
+
+Before each push, the backend reads both URLs from Convex. They follow the deployment's `CONVEX_CLOUD_URL` and `CONVEX_SITE_URL` overrides, which is how Convex serves a [custom domain](https://docs.convex.dev/production/custom-domains). Without an override, they are the deployment's default `.convex.cloud` and `.convex.site` URLs. For a self-hosted backend, they are the URLs the backend reports for itself. `backend.url` always stays the Convex cloud address from `deployment.url`, or the self-hosted backend's URL from `selfHostedUrl`. `Convex.Code` has the same three outputs.
+
+## Set environment variables
+
+`Confect.Backend`'s `env` option sets environment variables before the push. Each value may be a string, a `Redacted` value, a `Config`, or another resource's output. The backend runs `confect codegen` and the [type check](#type-check-before-the-push) first, so a failure in either leaves the deployment's variables as they were. It then writes every declared value in one request, whether or not the name exists, and pushes the code. A failed write stops the push.
+
+The backend's `Convex.Code` resource writes the variables itself; `Convex.Code` takes the same `env` option for a plain Convex application. It never reads the previous values, so the deploy key needs `deployment:env:write`, but not `deployment:env:view` or `--adopt`. Passing a `Redacted` value does **not** make the variable write-only in Convex. Every push writes every declared value again, which replaces a value changed outside the stack. A push that fails after the write leaves the new values on the deployment.
+
+Removing a name from `env` unsets that variable, only after the next push succeeds. Other names are unaffected. Removing the backend unsets every name in `env`. Pointing the backend at another deployment, or switching between a cloud deployment and a self-hosted backend, counts as removing it from the previous one: the stack pushes to the new deployment and sets `env` there, then unsets every name on the previous one, and unsets nothing on the new one. To leave the values in Convex then, apply `RemovalPolicy.retain()` to the backend:
+
+```ts
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
+
+Effect.gen(function* () {
+  return yield* Confect.Backend("Backend", {
+    deployment,
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+    env: { PUBLIC_ORIGIN: "https://example.com" },
+  }).pipe(RemovalPolicy.retain());
+});
+```
+
+An empty `env` map and an omitted `env` option both declare no variables.
+
+A name that contains `__` or `/` fails with `ReservedEnvironmentVariableName` before anything is sent to Convex. The names must also be known when you declare the backend, so `env` takes a plain object: only its values may be an `Output`.
+
+For one of those names, or for a variable that should outlive a backend, declare a `Convex.EnvironmentVariable` directly. It writes only when its value changes, so a value changed outside the stack stays until the declared value changes. It needs only `deployment:env:write`, and unsets the variable when removed unless you apply `RemovalPolicy.retain()`. Changing its `name` or `deployment`, or switching between a cloud deployment and a self-hosted backend, replaces it: the stack writes the new variable, then the previous one follows the same removal policy. Changing only `selfHostedUrl` writes the value to the new URL without replacing the variable, because two URLs can reach the same backend:
+
+```ts
+Effect.gen(function* () {
+  return yield* Convex.EnvironmentVariable("ServiceToken", {
+    deployment,
+    deployKey: key.deployKey,
+    name: "SERVICE_TOKEN",
+    value: yield* Config.Redacted("SERVICE_TOKEN"),
   });
 });
 ```
 
-## Next steps
+To make a backend's push wait for that write, pass the variable's `url` output as the backend's `deployment.url`, or as its `selfHostedUrl` for a self-hosted backend. Don't let another resource or stack manage the same name: Convex does not offer a conditional environment write.
 
-Everything else is Alchemy's own: [deployments](https://alchemy.run/convex/deployments/deployments/) and their deletion protection, [deploy keys](https://alchemy.run/convex/deployments/deploy-keys/), [custom domains](https://alchemy.run/convex/deployments/custom-domains/), and [state stores](https://alchemy.run/state-store/) for a team or CI.
+## Use plain Convex
+
+`Convex.Code` runs the Convex deploy command without Confect codegen:
+
+```ts
+Effect.gen(function* () {
+  const code = yield* Convex.Code("Backend", {
+    deployment,
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+  });
+
+  return { convexUrl: code.convexCloudUrl };
+});
+```
+
+To run a command before the push, pass `prepare` to `Convex.Code`. Give a reusable command the type `Convex.PrepareCommand` (also exported from `@confect/alchemy/Code`):
+
+```ts
+import type * as Convex from "@confect/alchemy/Convex";
+
+const prepare = {
+  command: "node",
+  args: ["scripts/generate.mjs"],
+} satisfies Convex.PrepareCommand;
+```
+
+Move a name from a backend's `env` to a `Convex.EnvironmentVariable` in two deploys: remove it from `env` first, then declare the variable. In one deploy, the push unsets the name after the variable wrote it, and the variable doesn't write again until its value changes.
+
+To write a `Convex.EnvironmentVariable` before a `Convex.Code` push, pass the variable's `url` output as the code's `deployment.url` or `selfHostedUrl`. Declaring resources in source order alone does not establish a dependency. The `env` option of `Convex.Code` and `Confect.Backend` needs no such wiring.
+
+## Type-check before the push
+
+The functions are type-checked as a step of their own, after `prepare` or `confect codegen` and before the push sets a variable or uploads a function. `convex deploy` then pushes without checking again. Pass `typeCheck` to `Convex.Code` or `Confect.Backend` to choose the check:
+
+- `"enable"` runs `convex typecheck` and stops the push when the functions fail or can't be checked, for example because `convex/tsconfig.json` or the compiler is missing.
+- `"try"`, the default, stops the push when they fail, and pushes unchecked functions when they can't be checked.
+- `"disable"` pushes without checking.
+- `{ command }` runs your command in `cwd` through the system shell and stops the push unless it exits with status 0. Use it to check with a compiler Convex doesn't run.
+
+```ts
+Effect.gen(function* () {
+  return yield* Confect.Backend("Backend", {
+    deployment,
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+    typeCheck: "enable",
+  });
+});
+```
+
+A push stopped by the check fails with `TypeCheckFailedError`, which carries the end of the check's output. Nothing has reached the deployment by then, so its functions and variables stay as they were.
+
+## Limit how long a command runs
+
+Pass `timeout` to `Convex.Code` or `Confect.Backend` to bound each command they run: the `prepare` command or `confect codegen`, a `typeCheck` command, then `convex deploy`. It takes a number of milliseconds, a string such as `"20 minutes"`, or an Effect `Duration`:
+
+```ts
+Effect.gen(function* () {
+  return yield* Confect.Backend("Backend", {
+    deployment,
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+    timeout: "20 minutes",
+  });
+});
+```
+
+When a command runs longer, the resource stops the command's whole process group, or its process tree on Windows, and fails with `CommandTimeout`. On Linux and macOS, it sends `SIGTERM`, then `SIGKILL` one second later if any process remains. The error names the phase and the timeout, and includes the command's last output. Interrupting the deploy stops the running command's process group the same way. A `timeout` that is not a positive, finite duration fails with `InvalidTimeout` before any command runs.
+
+There is no default timeout. `convex deploy` waits while Convex validates the schema and backfills new indexes, which takes longer as the deployment's data grows, so choose a limit that fits your largest deployment.
+
+## Skip unchanged pushes
+
+By default, `Convex.Code` and `Confect.Backend` push on every deploy. Pass `memo` to skip the `prepare` command or codegen, and the push, when a hash of their inputs matches the last push's:
+
+```ts
+Effect.gen(function* () {
+  return yield* Confect.Backend("Backend", {
+    deployment,
+    deployKey: key.deployKey,
+    cwd: "apps/backend",
+    memo: {
+      include: [
+        "confect/**",
+        "convex/**",
+        "convex.json",
+        "package.json",
+        "tsconfig.json",
+        "../shared/src/**",
+      ],
+      lockfile: true,
+    },
+  });
+});
+```
+
+The memo is off by default because a change that the hash misses leaves the old code deployed without any error. Alchemy compares the hashes when it plans the deploy. The hash covers:
+
+- The memo's files.
+- `cwd`, the deployment's name and URL or the self-hosted URL, and a digest of the deploy key or admin key.
+- The `prepare` command, or `confect codegen`, and the `convex deploy` arguments.
+- A digest of each value in `memo.environment`.
+
+`memo: true` hashes every file under `cwd` that the `.gitignore` files from `cwd` up to the repository root keep, plus the nearest `bun.lock`, `bun.lockb`, `package-lock.json`, `pnpm-lock.yaml`, or `yarn.lock`. For a Confect backend, that includes the `confect` and `convex` directories, `convex.json`, and `package.json`. To narrow it, pass `include` and `exclude` glob patterns relative to `cwd`, which work like the `memo` option of Alchemy's `Command.Exec`. Setting either one stops hashing the lockfile unless you also set `lockfile: true`. The resource hashes the files after `prepare` or `confect codegen` and before the push. Files that codegen regenerates identically therefore don't cause another push, and a file edited while a push runs is pushed by the next deploy.
+
+Declare every input that codegen or the push reads:
+
+- For a file outside `cwd`, such as a workspace package that the backend imports, add a pattern that starts with `../`.
+- For an environment variable that `auth.config.ts` reads during the push and the push's `env` does not set, add its value to `memo.environment` under its name. The memo stores only digests, but Alchemy keeps the values in state with the other props.
+
+The resource still pushes when:
+
+- A hashed input changes.
+- A prop comes from an output that the same deploy changes, because Alchemy can't hash it when it plans. The hash covers the `env` values, so changing one pushes again.
+- You run `alchemy deploy --force`.
+
+The memo can't detect code that someone pushed to the deployment outside the stack. Run `alchemy deploy --force` to push your code again.
+
+## Understand updates and deletion
+
+Without `memo`, code is pushed on every Alchemy deployment, including when resource props have not changed. This catches source-only edits, workspace dependency changes, and out-of-band code pushes without relying on a file hash. To skip unchanged pushes, see [Skip unchanged pushes](#skip-unchanged-pushes). Convex still performs its normal validation and deployment checks. Removing `Code` or `Backend` does not erase deployed functions or data.
+
+A deploy compares each project, deployment, deploy key, and variable with the stack's state and calls Convex only for those whose declaration changed. It does not look for changes made outside the stack.
+
+Projects and deployments **retain their cloud objects by default** when removed or destroyed. Alchemy drops the state entry, so declaring a retained project or deployment again, in any stack, requires explicit adoption. To authorize deletion, use Alchemy's `RemovalPolicy.destroy()` on the resource. Deleting a project also deletes its deployments and data, even if an individual deployment was retained. Back up data before opting into deletion.
+
+Some changes replace a resource instead of updating it:
+
+- Changing a project's `teamId` replaces the project, because Convex can't move a project to another team. The stack creates the project in the new team; the previous project and its deployments follow the removal policy. A deployment in the replaced project doesn't move in the same deploy: that deploy fails with `DeploymentIdentityChanged`, and the next deploy replaces the deployment in the new project.
+- Changing a deployment's `projectId`, `type`, or `region` replaces the deployment with a new, empty one. When the replacement keeps an explicit `reference` in the same project, the stack deletes the previous deployment first, because a reference is unique within a project; under the default removal policy the previous deployment stays and Convex refuses the new one.
+- Changing a deploy key's `deployment`, `name`, or `allowedActions` replaces the key, because Convex can't edit an issued key. The stack issues the new key and then revokes the previous one, or revokes first when the key keeps its explicit `name` on the same deployment.
+
+A deployment's `projectId`, `type`, or `region` may not be known when the stack plans, such as the ID of a project that the same deploy replaces, or of a project whose last update failed. The stack then plans an update rather than a replacement, and checks the value once the deploy knows it. An unchanged deployment stays as it is. A deployment whose value changed fails with `DeploymentIdentityChanged`, and the next deploy, which knows the value when it plans, replaces it. A project's `teamId` works the same way: a team that differs once it is known fails with `ProjectTeamChanged`, and the next deploy replaces the project.
+
+When Convex refuses to create a project in its new team, for example because the access token can't reach that team, the previous project stays, and its resource waits to be replaced. Declaring the previous team again then fails with `OwnedBySomeoneElse`, because the stack never treats the project it is replacing as the replacement. Under the default removal policy, deploy once with `--adopt` to take the project back. Under `RemovalPolicy.destroy()`, adoption alone would delete the project: Alchemy deletes the generation being replaced once the deploy succeeds, and that generation is the adopted project. Declare `RemovalPolicy.retain()` on the project for the deploy that adopts it, then restore `RemovalPolicy.destroy()`.
+
+The stack manages a project or deployment only by the ID or name it saved when it created or adopted it. A project found by its name, or a deployment found by its reference, requires explicit Alchemy adoption, such as `adopt(true)` or `--adopt`; without it, the deploy fails with Alchemy's `OwnedBySomeoneElse`. A name is not evidence of ownership, so this applies to a project that another stack, stage, or resource created, and also to one that this resource created when Convex's response to the create was lost. If you remove such a project's resource instead of adopting the project, the stack can't tell it from someone else's project, so it leaves the project in Convex; delete it in the Convex dashboard. A name that matches more than one project fails with `AmbiguousProject`, whose `projectIds` lists every match. A deployment with the requested reference that appears after planning, or that has another type or region, fails with a `BadRequest` whose `code` is Convex's `DeploymentReferenceAlreadyExists`.
+
+If the deployed `convex.config.ts` declares a variable as required, Convex rejects unsetting it. Drop the requirement in a code push that runs before the unset. Because Alchemy removes resources after the rest of the deploy succeeds, the push can be in the same deploy that removes the variable.
+
+Deploy-key secrets are only available when created, so each key lives in Alchemy state. If Convex's response to a key request is lost, the next deploy finds the issued key by its name and stops with Alchemy's `OwnedBySomeoneElse`, because the stack never received its secret. Revoke that key in the Convex dashboard and deploy again, or deploy with adoption, such as `adopt(true)` on the key: adopting a key rotates it, so the deploy revokes the key it found and issues a new one under the same name. A key with an explicit `name` stops the same way when the deployment already has a key with that name that someone else created. Adopting would revoke their key, so give each declared key a name that no other key on the deployment uses. If deployment stops with `DeployKeyRecoveryRequired`, use its `reason` and matching `keyIds` to decide what to do. For `"missing saved secret"`, restore protected state, or revoke the key so the next deploy issues a new one; removing the key's resource also revokes it, by its name. For `"unverifiable issuance metadata"` or `"issued permissions differ"`, the resource has already revoked the new key; check the deployment's key names or the requested actions before you deploy again. Deploy keys are revoked when their resource is destroyed.
+
+## Repair changes made outside the stack
+
+Run `alchemy drift` when a project, deployment, or deploy key was renamed, deleted, or revoked outside the stack. Drift reads each one from Convex and repairs what changed:
+
+- A renamed project gets its declared name back, and a deployment whose reference changed gets its declared reference back.
+- A deleted project or deployment is created again in the same team or project, with the same name or reference. A recreated deployment is new and empty, with a new name and URL; recreating it does not restore any data.
+- A deploy key that was revoked is issued again for its deployment.
+
+Drift repairs each resource from the declaration that the last deploy saved, so it can't follow a recreated resource to the resources that depend on it. After drift recreates a deployment, it fails with `DriftResourceError` for each `Convex.DeployKey` of that deployment, because the key's saved declaration names the deleted deployment. Likewise, when a project was deleted with its deployments, drift recreates the project but fails for the deployments. In both cases, run `alchemy deploy` next. The deploy creates the deployments in the new project, replaces each deploy key so that it belongs to the new deployment, writes each `Convex.EnvironmentVariable` and `Confect.Backend` `env` value to the new deployment, and pushes `Convex.Code` and `Confect.Backend` there. Unsetting the previous variables on the deleted deployment can fail with a transient `ServiceUnavailable`; deploy again if it does.
+
+Convex answers 404 both for a deleted resource and for one that the access token can't see, such as another team's. So drift treats a project or deployment as deleted only after Convex confirms the deletion: the project lookup reports that the project no longer exists, or the project's deployment list no longer includes the deployment. Otherwise drift stops with a `NotFound` error and creates nothing. Check the access token and team before you run it again. A deployment that was moved to another project fails with `DeploymentIdentityChanged`; move it back, or change the declaration to replace it.
+
+`alchemy drift` skips `Convex.Code`, `Convex.EnvironmentVariable`, and a `Confect.Backend`: the providers cannot verify the deployed code or a write-only value. Run `alchemy deploy` to reapply them.
+
+## Handle Convex API errors
+
+When Convex rejects a request, or the request fails before a response arrives, the resource fails with the error that `@confect/platform`'s clients return, such as `Unauthorized`, `NotFound`, or `ServiceUnavailable`. Each error carries the operation name and HTTP status, and Convex's `code` and `message` when the response includes them. `@confect/platform` exports each error's class and its `is` guard from `PlatformError`. To handle one inside an Effect, catch it by its tag with `Effect.catchTag`. See [Handle a failed operation](/clients/platform#handle-a-failed-operation) for every error and when it occurs.
+
+A resource whose deployment name, URL, or deploy key, or whose self-hosted URL or admin key, is malformed fails with `InvalidTarget` before it sends anything to Convex. Its `field` names the rejected part and its `reason` names the check that failed, such as `"not a Convex cloud origin"` or `"not issued for this deployment"`.
+
+## Troubleshoot a failed push
+
+Each line that the `prepare` command, `confect codegen`, or `convex deploy` writes to standard output or standard error appears in the deploy's progress as the command runs. The deploy key or admin key is redacted from it, both whole and as the secret after its `|` separator, in raw, base64, and JSON-escaped form. A failed command fails with `CommandFailure`, which reports the phase, the exit status, and up to the last 50 lines and 8,000 characters of the command's output, redacted the same way. A command that runs too long fails with `CommandTimeout`; see [Limit how long a command runs](#limit-how-long-a-command-runs).
+
+Redaction can't recognize a key that a command transforms in some other way. Keep deploy keys and admin keys out of command arguments and terminal recordings.
+
+The integration does not bypass Convex's schema checks or large-index safeguards. Code and environment updates are separate operations, not a transaction: an environment update may have succeeded even if the subsequent code push fails.

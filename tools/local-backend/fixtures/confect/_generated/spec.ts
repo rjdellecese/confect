@@ -5,6 +5,7 @@ import groups_cacheControlSpec from "../groups/cacheControl.spec";
 import groups_cacheStubbedSpec from "../groups/cacheStubbed.spec";
 import groups_contextReuseSpec from "../groups/contextReuse.spec";
 import groups_documentIdsSpec from "../groups/documentIds.spec";
+import groups_environmentSpec from "../groups/environment.spec";
 import groups_httpVectorsSpec from "../groups/httpVectors.spec";
 import groups_metadataSpec from "../groups/metadata.spec";
 import groups_rootDependenciesSpec from "../groups/rootDependencies.spec";
@@ -23,7 +24,7 @@ import rootDependenciesNodeSpec from "../rootDependenciesNode.spec";
  */
 const spec: Spec.Spec<{
   readonly clients: GroupSpec_.NamedAt<typeof clientsSpec, "clients">;
-  readonly groups: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "groups", never, GroupSpec_.NamedAt<typeof groups_authenticationSpec, "authentication"> | GroupSpec_.NamedAt<typeof groups_cacheControlSpec, "cacheControl"> | GroupSpec_.NamedAt<typeof groups_cacheStubbedSpec, "cacheStubbed"> | GroupSpec_.NamedAt<typeof groups_contextReuseSpec, "contextReuse"> | GroupSpec_.NamedAt<typeof groups_documentIdsSpec, "documentIds"> | GroupSpec_.NamedAt<typeof groups_httpVectorsSpec, "httpVectors"> | GroupSpec_.NamedAt<typeof groups_metadataSpec, "metadata"> | GroupSpec_.NamedAt<typeof groups_rootDependenciesSpec, "rootDependencies"> | GroupSpec_.NamedAt<typeof groups_schedulingSpec, "scheduling"> | GroupSpec_.NamedAt<typeof groups_storageSpec, "storage"> | GroupSpec_.NamedAt<typeof groups_transactionsSpec, "transactions">>, "groups">;
+  readonly groups: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "groups", never, GroupSpec_.NamedAt<typeof groups_authenticationSpec, "authentication"> | GroupSpec_.NamedAt<typeof groups_cacheControlSpec, "cacheControl"> | GroupSpec_.NamedAt<typeof groups_cacheStubbedSpec, "cacheStubbed"> | GroupSpec_.NamedAt<typeof groups_contextReuseSpec, "contextReuse"> | GroupSpec_.NamedAt<typeof groups_documentIdsSpec, "documentIds"> | GroupSpec_.NamedAt<typeof groups_environmentSpec, "environment"> | GroupSpec_.NamedAt<typeof groups_httpVectorsSpec, "httpVectors"> | GroupSpec_.NamedAt<typeof groups_metadataSpec, "metadata"> | GroupSpec_.NamedAt<typeof groups_rootDependenciesSpec, "rootDependencies"> | GroupSpec_.NamedAt<typeof groups_schedulingSpec, "scheduling"> | GroupSpec_.NamedAt<typeof groups_storageSpec, "storage"> | GroupSpec_.NamedAt<typeof groups_transactionsSpec, "transactions">>, "groups">;
   readonly metadataNode: GroupSpec_.NamedAt<typeof metadataNodeSpec, "metadataNode">;
   readonly rootDependenciesNode: GroupSpec_.NamedAt<typeof rootDependenciesNodeSpec, "rootDependenciesNode">;
 }> = Spec.fromGroups({
@@ -34,6 +35,7 @@ const spec: Spec.Spec<{
     ["cacheStubbed"]: groups_cacheStubbedSpec,
     ["contextReuse"]: groups_contextReuseSpec,
     ["documentIds"]: groups_documentIdsSpec,
+    ["environment"]: groups_environmentSpec,
     ["httpVectors"]: groups_httpVectorsSpec,
     ["metadata"]: groups_metadataSpec,
     ["rootDependencies"]: groups_rootDependenciesSpec,
