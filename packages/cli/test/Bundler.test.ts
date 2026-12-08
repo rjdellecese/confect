@@ -5,7 +5,6 @@ import { pipe } from "effect/Function";
 import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as Array from "effect/Array";
-import { pathToFileURL } from "node:url";
 import * as FileSystem from "effect/FileSystem";
 import * as Console from "effect/Console";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -208,29 +207,6 @@ layer(BundlerLayer)("bundle", (it) => {
       const bundled = yield* bundleFixture(entry);
       expect(bundled.module.default).toBe(2);
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "rewrites import.meta.url inside the bundle to the original source path",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const tempDir = yield* fs
-          .makeTempDirectoryScoped()
-          .pipe(Effect.flatMap((directory) => fs.realPath(directory)));
-
-        const entry = path.join(tempDir, "entry.ts");
-        yield* fs.writeFileString(entry, `export default import.meta.url;\n`);
-
-        const bundled = yield* bundleFixture(entry);
-        // esbuild canonicalizes `import.meta.url` to the entry's real path, so
-        // resolve symlinks before comparing—otherwise this fails when the
-        // temp dir lives under a symlinked root (e.g. macOS `/tmp` ->
-        // `/private/tmp`).
-        const realEntry = yield* fs.realPath(entry);
-        expect(bundled.module.default).toBe(pathToFileURL(realEntry).href);
-      }).pipe(Effect.scoped),
   );
 });
 
@@ -931,7 +907,7 @@ layer(BundlerLayer)("withBatch", (it) => {
     "preserves aliases, workspace symlinks, CJS and original source locations",
     () =>
       Effect.gen(function* () {
-        const { file, fs, path } = yield* fixture({
+        const { file, fs } = yield* fixture({
           "tsconfig.json": tsconfigContents,
           "package.json": '{ "type": "module" }',
           "pkg/package.json":
@@ -939,7 +915,7 @@ layer(BundlerLayer)("withBatch", (it) => {
           "pkg/index.js": 'export { value } from "./inner";',
           "pkg/inner.js": 'export const value = "workspace";',
           "shared.ts":
-            'import { value } from "@fixture/lib"; import cjs from "./value.cjs"; export const data = [value, cjs, import.meta.url, __filename, __dirname];',
+            'import { value } from "@fixture/lib"; import cjs from "./value.cjs"; export const data = [value, cjs];',
           "value.cjs": 'module.exports = require("./local.cjs");',
           "local.cjs": 'module.exports = "commonjs";',
           "first.ts": 'export { data } from "~/shared";',
@@ -963,13 +939,7 @@ layer(BundlerLayer)("withBatch", (it) => {
         expect(first.module.data).toEqual(original.module.data);
         expect(first.module.data).toBe(second.module.data);
         const source = yield* fs.realPath(file("shared.ts"));
-        expect(first.module.data).toEqual([
-          "workspace",
-          "commonjs",
-          pathToFileURL(source).href,
-          source,
-          path.dirname(source),
-        ]);
+        expect(first.module.data).toEqual(["workspace", "commonjs"]);
         expect(
           Bundler.importersOfPackage(first, "@fixture/lib", () => true),
         ).toEqual([source]);
@@ -1498,28 +1468,22 @@ layer(BundlerLayer)("withBatch", (it) => {
   );
 
   it.effect(
-    "preserves source-relative dynamic require and lazy dynamic imports",
+    "preserves lazy dynamic imports from a shared module reached by nested entries",
     () =>
       Effect.gen(function* () {
         const { file } = yield* fixture({
           "shared.ts":
-            'import { createRequire } from "node:module"; const require = createRequire(import.meta.url); export const load = (name) => require(name); export const probe = { get value() { return load("./value.cjs"); }, get lazy() { return import("./lazy"); } };',
-          "value.cjs": 'module.exports = "dynamic";',
+            'export const probe = { get lazy() { return import("./lazy"); } };',
           "lazy.ts": 'export default "lazy";',
-          "first.ts": 'export { load, probe } from "./shared";',
-          "nested/second.ts": 'export { load, probe } from "../shared";',
+          "first.ts": 'export { probe } from "./shared";',
+          "nested/second.ts": 'export { probe } from "../shared";',
         });
-        const original = yield* bundleFixture(file("first.ts"));
         yield* Bundler.withBatch(
           [file("first.ts"), file("nested/second.ts")],
           Effect.gen(function* () {
             const first = yield* bundleFixture(file("first.ts"));
             const second = yield* bundleFixture(file("nested/second.ts"));
-            assert(Predicate.hasProperty(first.module.probe, "value"));
-            assert(Predicate.hasProperty(original.module.probe, "value"));
-            expect(original.module.probe.value).toBe("dynamic");
-            expect(first.module.probe.value).toBe(original.module.probe.value);
-            expect(first.module.load).toBe(second.module.load);
+            expect(first.module.probe).toBe(second.module.probe);
             const lazy = yield* importFixture(first.module.probe, "lazy");
             expect(lazy).toMatchObject({ default: "lazy" });
           }),

@@ -12,12 +12,12 @@ import * as InProcessDev from "./InProcessDev";
 
 const success = "Generated files are up-to-date";
 
-const validationGate = `
+const validationGate = (root: string) => `
 import { existsSync, watch, unlinkSync } from "node:fs";
-const block = new URL("../block", import.meta.url);
+const block = "${root}/block";
 if (existsSync(block)) {
   await new Promise<void>((resolve) => {
-    const watcher = watch(new URL("../", import.meta.url), (_event, file) => {
+    const watcher = watch("${root}", (_event, file) => {
       if (file === "release") { watcher.close(); resolve(); }
     });
     console.log("VALIDATION_BLOCKED");
@@ -168,7 +168,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           const project = yield* Project.make;
           yield* project.write(
             "confect/notes.impl.ts",
-            Project.impl + validationGate,
+            Project.impl + validationGate(project.root),
           );
           const watching = yield* project.start("dev");
           yield* watching.waitFor(success);
@@ -188,7 +188,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
           yield* project.write(
             "confect/notes.impl.ts",
             pipe(Project.impl, String.replace('"list"', '"latest"')) +
-              validationGate,
+              validationGate(project.root),
           );
           yield* project.write("release", "");
           yield* watching.waitFor(success);
@@ -210,7 +210,7 @@ layer(Project.layer, { excludeTestServices: true, concurrent: true })(
       () =>
         Effect.gen(function* () {
           const project = yield* Project.make;
-          const gatedImpl = Project.impl + validationGate;
+          const gatedImpl = Project.impl + validationGate(project.root);
           const otherImpl = `${Project.implFor("other")}\nconsole.log("SECOND:1");\n`;
           yield* project.write("confect/notes.impl.ts", gatedImpl);
           yield* project.write("confect/other.spec.ts", Project.spec);

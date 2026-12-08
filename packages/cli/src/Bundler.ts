@@ -16,7 +16,6 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as Record from "effect/Record";
-import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as String from "effect/String";
 import * as esbuild from "esbuild";
@@ -176,59 +175,6 @@ export const bundleWorkspacePlugin = (
           ),
       });
     });
-  },
-});
-
-const FILE_SCOPE = {
-  __filename: "__confect_filename",
-  __dirname: "__confect_dirname",
-  "import.meta.url": "__confect_import_meta_url",
-} as const;
-
-const USES_FILE_SCOPE = /__filename|__dirname|import\.meta\.url/;
-
-const FileScopeJson = Schema.fromJsonString(
-  Schema.Tuple([Schema.String, Schema.String, Schema.String]),
-);
-
-const filePrelude = (path: Path.Path, file: string) =>
-  Effect.map(
-    Schema.encodeEffect(FileScopeJson)([
-      file,
-      path.dirname(file),
-      pathToFileURL(file).href,
-    ]),
-    (values) =>
-      `const [${FILE_SCOPE.__filename}, ${FILE_SCOPE.__dirname}, ${FILE_SCOPE["import.meta.url"]}] = ${values};`,
-  );
-
-/**
- * With the build's `define` of {@link FILE_SCOPE}, keeps `__filename`,
- * `__dirname` and `import.meta.url` pointing at a module's source file rather
- * than the temporary chunk it is bundled into, by prepending their values to
- * line 1. Only modules that mention one of them get this prelude, so build
- * errors in every other module keep their columns.
- */
-const fileScopePlugin = (
-  path: Path.Path,
-  fs: FileSystem.FileSystem,
-): esbuild.Plugin => ({
-  name: "confect:file-scope",
-  setup(build) {
-    build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, (args) =>
-      Effect.runPromise(
-        Effect.gen(function* () {
-          const contents = yield* fs.readFileString(args.path);
-          const prelude = USES_FILE_SCOPE.test(contents)
-            ? yield* filePrelude(path, args.path)
-            : "";
-          return {
-            contents: `${prelude}${contents}`,
-            loader: "default" as const,
-          };
-        }),
-      ),
-    );
   },
 });
 
@@ -514,7 +460,6 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
         metafile: true,
         write: false,
         logLevel: "silent",
-        define: FILE_SCOPE,
         ...TypeScriptConfig.buildOptions(config),
         plugins: [
           ...plugins,
@@ -525,7 +470,6 @@ const compileBatch = Effect.fn("Bundler.compileBatch")(function* (
             conditions,
             externalImports,
           ),
-          fileScopePlugin(path, fs),
         ],
       }),
     catch: (cause) => BundlerError.make({ cause }),

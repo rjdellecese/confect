@@ -55,7 +55,7 @@ export const start = Effect.fnUntraced(function* (
   );
   yield* project.write(
     "probe.ts",
-    `import { channel } from "node:diagnostics_channel"; export const mark = (message: string) => channel(import.meta.url).publish(message);`,
+    `import { channel } from "node:diagnostics_channel"; export const mark = (message: string) => channel("${probe.href}").publish(message);`,
   );
   const watcher = yield* project.provide(run).pipe(
     Effect.provideService(Console.Console, {
