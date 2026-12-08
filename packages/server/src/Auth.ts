@@ -69,9 +69,15 @@ export class Auth extends Context.Service<
    *
    * **Details**
    *
-   * Provide `userIdentity`. The service derives the deprecated
+   * Provide `userIdentity`, and the service derives the deprecated
    * `getUserIdentity` from it. A service written before the rename, which
-   * provides only `getUserIdentity`, is still accepted.
+   * provides only `getUserIdentity`, is still accepted, and `userIdentity` is
+   * derived from it. A service that provides both keeps both.
+   *
+   * **Gotchas**
+   *
+   * A service built without `of`, such as a `Layer.mock(Auth)` double, does not
+   * derive either name. Give it `userIdentity`, which callers read.
    *
    * **Example** (Providing a signed-in caller)
    *
@@ -112,12 +118,15 @@ export class Auth extends Context.Service<
             NoUserIdentityFoundError
           >;
         },
-  ): ReturnType<typeof fromUserIdentity> {
-    return fromUserIdentity(
-      "userIdentity" in service
-        ? service.userIdentity
-        : service.getUserIdentity,
-    );
+  ): Auth["Service"] {
+    return {
+      ...fromUserIdentity(
+        "userIdentity" in service
+          ? service.userIdentity
+          : service.getUserIdentity,
+      ),
+      ...service,
+    };
   }
 }
 

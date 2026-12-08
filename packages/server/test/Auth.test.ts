@@ -72,6 +72,16 @@ describe("Auth", () => {
       const auth = Auth.Auth.of({ getUserIdentity: userIdentity });
 
       expect(auth.userIdentity).toBe(userIdentity);
+      expect(auth.getUserIdentity).toBe(userIdentity);
+    });
+
+    it("keeps both names when a service provides both", () => {
+      const userIdentity = Effect.succeed(identity);
+      const getUserIdentity = Effect.succeed({ ...identity, subject: "other" });
+      const auth = Auth.Auth.of({ userIdentity, getUserIdentity });
+
+      expect(auth.userIdentity).toBe(userIdentity);
+      expect(auth.getUserIdentity).toBe(getUserIdentity);
     });
 
     it("types the service with both names and requires one of them", () => {
