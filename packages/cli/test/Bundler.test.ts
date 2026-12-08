@@ -927,6 +927,34 @@ layer(BundlerLayer)("withBatch", (it) => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect.each([
+    {
+      name: "module.ts",
+      source: "export const here = import.meta.url; const x = ;",
+      column: 47,
+    },
+    {
+      name: "value.cjs",
+      source: "module.exports = __dirname; const x = ;",
+      column: 38,
+    },
+  ])(
+    "reports a first-line build error in $name at its own column",
+    ({ name, source, column }) =>
+      Effect.gen(function* () {
+        const { file } = yield* fixture({ [name]: source });
+        const error = yield* Effect.flip(
+          Bundler.withBatch([file(name)], bundleFixture(file(name))),
+        );
+        expect(error).toMatchObject({
+          _tag: "BundlerError",
+          cause: {
+            errors: [{ location: { line: 1, column, lineText: source } }],
+          },
+        });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "preserves aliases, workspace symlinks, CJS and original source locations",
     () =>

@@ -191,7 +191,7 @@ const FileScopeJson = Schema.fromJsonString(
   Schema.Tuple([Schema.String, Schema.String, Schema.String]),
 );
 
-const filePrelude = (path: Path.Path, file: string) =>
+const fileScopeImport = (path: Path.Path, file: string) =>
   Effect.map(
     Schema.encodeEffect(FileScopeJson)([
       file,
@@ -199,15 +199,18 @@ const filePrelude = (path: Path.Path, file: string) =>
       pathToFileURL(file).href,
     ]),
     (values) =>
-      `const [${FILE_SCOPE.__filename}, ${FILE_SCOPE.__dirname}, ${FILE_SCOPE["import.meta.url"]}] = ${values};`,
+      `\nimport { filename as ${FILE_SCOPE.__filename}, dirname as ${FILE_SCOPE.__dirname}, url as ${FILE_SCOPE["import.meta.url"]} } from "data:text/javascript,${encodeURIComponent(`export const [filename, dirname, url] = ${values};`)}";\n`,
   );
 
 /**
  * With the build's `define` of {@link FILE_SCOPE}, keeps `__filename`,
  * `__dirname` and `import.meta.url` pointing at a module's source file rather
- * than the temporary chunk it is bundled into, by prepending their values to
- * line 1. Only modules that mention one of them get this prelude, so build
- * errors in every other module keep their columns.
+ * than the temporary chunk it is bundled into. A module that mentions one of
+ * them gets their values from an `import` appended after its last line: imports
+ * are hoisted, so the values exist from the first line, and nothing precedes
+ * the module's own text, so build errors keep their positions. The import does
+ * not change a CommonJS module's exports, which esbuild still wraps as
+ * CommonJS.
  */
 const fileScopePlugin = (
   path: Path.Path,
@@ -219,11 +222,11 @@ const fileScopePlugin = (
       Effect.runPromise(
         Effect.gen(function* () {
           const contents = yield* fs.readFileString(args.path);
-          const prelude = USES_FILE_SCOPE.test(contents)
-            ? yield* filePrelude(path, args.path)
+          const scope = USES_FILE_SCOPE.test(contents)
+            ? yield* fileScopeImport(path, args.path)
             : "";
           return {
-            contents: `${prelude}${contents}`,
+            contents: `${contents}${scope}`,
             loader: "default" as const,
           };
         }),
@@ -304,7 +307,11 @@ const batchResolutionPlugin = (
             pathToFileURL(path.resolve(args.resolveDir, args.path)).href,
           );
         }
-        if (String.startsWith(".")(args.path) || path.isAbsolute(args.path)) {
+        if (
+          String.startsWith(".")(args.path) ||
+          String.startsWith("data:")(args.path) ||
+          path.isAbsolute(args.path)
+        ) {
           return undefined;
         }
 
