@@ -1,5 +1,79 @@
 # @confect/cli
 
+## 11.1.0
+
+### Minor Changes
+
+- a6b9d93: Add dependencies, which provide your own Effect services to handlers and middleware implementations. Previously a handler could use one of your services only by providing it inside the handler's own Effect. Now a handler or middleware implementation can leave the service as a requirement, and `Dependency.layer` provides it once for the group:
+
+  ```ts
+  const send = FunctionImpl.make(invitations, "send", ({ address }) =>
+    Effect.gen(function* () {
+      const emailClient = yield* EmailClient;
+      yield* emailClient.send(address, "You're invited");
+    }),
+  );
+
+  export default GroupImpl.make(invitations).pipe(
+    Layer.provide(send),
+    Layer.provide(Dependency.layer(EmailClientLive)),
+    GroupImpl.finalize,
+  );
+  ```
+
+  To provide services to every group, default-export a layer from `confect/dependencies.ts`:
+
+  ```ts
+  // confect/dependencies.ts
+  import * as Layer from "effect/Layer";
+
+  import { EmailClientLive } from "./EmailClient";
+  import { TracerLive } from "./Tracer";
+
+  export default Layer.mergeAll(EmailClientLive, TracerLive);
+  ```
+
+  To provide services to one function type, default-export a layer from `confect/dependencies.query.ts`, `confect/dependencies.mutation.ts`, `confect/dependencies.action.ts`, or `confect/dependencies.nodeAction.ts`. Only Node action groups import the Node action file, so it can import Node.js built-ins.
+
+  Handlers can use the services of these files, and so can a group's `Dependency.layer` layers and middleware when every function in the group gets them. A group that registers its own layer for the same service uses its own. Run `confect codegen` after upgrading and after adding or removing one of these files; `confect dev` picks them up on its own.
+
+  Confect builds these layers for each invocation of a query, mutation, action, or Node action and closes their scope when the invocation ends. `GroupImpl.finalize` is a type error until `Dependency.layer` or one of these files provides every such service.
+
+- f022e3d: Require Effect 4.2. Every `@confect/*` package now peers on `effect` `~4.2.0`, and `@confect/server` on `@effect/platform-node` `~4.2.0`. Upgrade `effect` and `@effect/platform-node` to 4.2 alongside this release.
+
+  `@confect/foldkit` is no longer published; 11.0.0 is its last release. Foldkit requires Effect 4.1, so apps that use it stay on Confect 11.0.
+
+### Patch Changes
+
+- 4fe8d7e: `confect dev` no longer regenerates every file after a save that fails to build. It checks only the files the broken save affects, both while the error persists and once it is fixed. It also no longer prints "Generated files are up-to-date" while build errors are still being reported.
+- 04a1ce5: Fix `confect codegen` and `confect dev` when run on Windows from a path that uses 8.3 short names, such as `C:\Users\RUNNER~1\...` under `%TEMP%`. Previously `codegen` reported build errors at paths outside the project and `dev` ignored saved changes; file paths the CLI prints now show the project's full path.
+- edcd683: Stop `confect dev` and `confect codegen` from pausing the first time they print build warnings or errors.
+- 1883181: When an impl does not use its sibling spec at runtime, `confect codegen` and `confect dev` no longer tell you it "does not import its sibling spec" when it does. They now say it does not use the spec at runtime, and that the build drops an import that no value refers to, such as one used only as a type or shadowed by a declaration of the same name, so a local `const notesSpec = …` that hides `import notesSpec from "./notes.spec"` is no longer reported as a missing import.
+- 9ea0582: Fix `confect dev` occasionally logging "Dependency watcher could not rebuild" and regenerating every module after an edit that lands just as a previous rebuild finishes.
+- a17b45c: Fix `confect dev` missing a save that lands while it is rebuilding. Previously it could, rarely, print "Generated files are up-to-date" while the generated files still reflected the older source, or print nothing while a build was failing, until the next save.
+- 5ac160e: Report the right column for a build error on the first line of a file in `confect codegen` and `confect dev`, without the generated text that used to precede the code. A JavaScript file (`.js`, `.cjs`, `.jsx`) that uses `__filename`, `__dirname` or `import.meta.url` still has that text on its first line. `confect` no longer writes temporary `*.bundled_*.mjs` files next to `convex/convex.config.ts`, and `@confect/cli` no longer depends on `bundle-require`.
+- 5870180: The generated `confect/_generated/server.ts` changed. Run `confect codegen` after upgrading if you commit generated files.
+- 8b6f881: Report a failed `confect codegen` once. Previously, after printing a build, validation, or evaluation error, the command also logged the same failure as an internal error with a stack trace; it now prints only the formatted error. A file system failure in `confect codegen` or `confect dev`, such as a generated file that cannot be written, now prints as one line naming the operation and path instead of a stack trace, and other unexpected failures print without the runtime's timestamped log header. Exit codes are unchanged.
+- 3991e7b: Print build errors once for every save in `confect dev` that leaves the build broken. Previously the first save that broke the build printed the error twice: once right away and again about a second later. A later save that kept the same error printed it only after that second. Now every such save prints the errors once, as soon as they are found. Build warnings print as before.
+- a707b39: Fix `confect codegen` and `confect dev` building every file again, one at a time, after a build error or an import of a package that is not installed. A build error is now reported from the first build, wherever the broken file sits and ahead of a different problem in an earlier file, and a project that tolerates a missing optional package with `import("optional-package").catch(...)` no longer rebuilds file by file on every generation.
+
+  What they print changes in four ways:
+
+  - A build error's header is now `✘ Build errors`; each error still names its file, line, and column below it. When an error carries no location, the header names the file being built: `✘ Build errors while building notes.impl.ts`.
+  - A static `import` of a package that cannot be resolved is a build error at the importing line, where it was a warning followed by `Failed to load bundled module`.
+  - An `import()` or `require()` of a package that cannot be resolved is left for Node to resolve when it runs, with a warning at the importing line: `Could not resolve "optional-package"; leaving it for Node to resolve.`
+  - A build warning in a file that several modules import is printed once instead of once per importer.
+
+- 58d16a6: Fix `confect dev` and `confect codegen` failing with `TypeError: Cannot read properties of undefined (reading 'functionProvenance')` when an impl still implements functions its spec has renamed or removed, such as between saving the spec and saving the impl. They now name the impl, the group, and every function the spec does not declare, and list the functions it does declare:
+
+  ```text
+  ✘ Impl notes.impl.ts implements functions that group `notes` does not declare: list, remove; it declares: listAll. Rename or remove their `FunctionImpl.make` calls to match the spec.
+  ```
+
+- 5dce73c: Fix `confect dev` and `confect codegen` failing on Windows when a generated file they need to remove is briefly open in another program. They now retry for about a second, and if the file is still in use they report "Could not remove `<path>` because another program is still using it" instead of a raw file system error.
+- 71c6d2f: Fix `confect codegen` and `confect dev` building every file on its own, and running out of memory in large workspace-linked projects, when `NODE_OPTIONS` sets `--conditions` or `--no-addons`, or when a folder under `confect/` has its own `tsconfig.json`. These projects now build like any other: files under the same `tsconfig.json` are built together, each under its own `tsconfig.json`, and packages resolve with the conditions from `NODE_OPTIONS`. Generated files are unchanged.
+- bb118cc: Fix `confect dev` stopping with an "operation not permitted" error on Windows when a directory under `confect/` is deleted while it runs.
+
 ## 11.0.0
 
 ### Major Changes

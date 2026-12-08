@@ -1,5 +1,17 @@
 # @confect/react
 
+## 11.1.0
+
+### Minor Changes
+
+- f022e3d: Require Effect 4.2. Every `@confect/*` package now peers on `effect` `~4.2.0`, and `@confect/server` on `@effect/platform-node` `~4.2.0`. Upgrade `effect` and `@effect/platform-node` to 4.2 alongside this release.
+
+  `@confect/foldkit` is no longer published; 11.0.0 is its last release. Foldkit requires Effect 4.1, so apps that use it stay on Confect 11.0.
+
+### Patch Changes
+
+- 41289e8: The paginated hooks and optimistic-update helpers now show `PaginatedQueryArgs` and `PaginatedQueryItem` in their signatures, and both types link to their documentation.
+
 ## 11.0.0
 
 ### Major Changes
