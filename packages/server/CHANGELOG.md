@@ -1,5 +1,61 @@
 # @confect/server
 
+## 11.1.0
+
+### Minor Changes
+
+- a6b9d93: Add dependencies, which provide your own Effect services to handlers and middleware implementations. Previously a handler could use one of your services only by providing it inside the handler's own Effect. Now a handler or middleware implementation can leave the service as a requirement, and `Dependency.layer` provides it once for the group:
+
+  ```ts
+  const send = FunctionImpl.make(invitations, "send", ({ address }) =>
+    Effect.gen(function* () {
+      const emailClient = yield* EmailClient;
+      yield* emailClient.send(address, "You're invited");
+    }),
+  );
+
+  export default GroupImpl.make(invitations).pipe(
+    Layer.provide(send),
+    Layer.provide(Dependency.layer(EmailClientLive)),
+    GroupImpl.finalize,
+  );
+  ```
+
+  To provide services to every group, default-export a layer from `confect/dependencies.ts`:
+
+  ```ts
+  // confect/dependencies.ts
+  import * as Layer from "effect/Layer";
+
+  import { EmailClientLive } from "./EmailClient";
+  import { TracerLive } from "./Tracer";
+
+  export default Layer.mergeAll(EmailClientLive, TracerLive);
+  ```
+
+  To provide services to one function type, default-export a layer from `confect/dependencies.query.ts`, `confect/dependencies.mutation.ts`, `confect/dependencies.action.ts`, or `confect/dependencies.nodeAction.ts`. Only Node action groups import the Node action file, so it can import Node.js built-ins.
+
+  Handlers can use the services of these files, and so can a group's `Dependency.layer` layers and middleware when every function in the group gets them. A group that registers its own layer for the same service uses its own. Run `confect codegen` after upgrading and after adding or removing one of these files; `confect dev` picks them up on its own.
+
+  Confect builds these layers for each invocation of a query, mutation, action, or Node action and closes their scope when the invocation ends. `GroupImpl.finalize` is a type error until `Dependency.layer` or one of these files provides every such service.
+
+- f022e3d: Require Effect 4.2. Every `@confect/*` package now peers on `effect` `~4.2.0`, and `@confect/server` on `@effect/platform-node` `~4.2.0`. Upgrade `effect` and `@effect/platform-node` to 4.2 alongside this release.
+
+  `@confect/foldkit` is no longer published; 11.0.0 is its last release. Foldkit requires Effect 4.1, so apps that use it stay on Confect 11.0.
+
+### Patch Changes
+
+- 5870180: The generated `confect/_generated/server.ts` changed. Run `confect codegen` after upgrading if you commit generated files.
+- 58d16a6: Fix `confect dev` and `confect codegen` failing with `TypeError: Cannot read properties of undefined (reading 'functionProvenance')` when an impl still implements functions its spec has renamed or removed, such as between saving the spec and saving the impl. They now name the impl, the group, and every function the spec does not declare, and list the functions it does declare:
+
+  ```text
+  ✘ Impl notes.impl.ts implements functions that group `notes` does not declare: list, remove; it declares: listAll. Rename or remove their `FunctionImpl.make` calls to match the spec.
+  ```
+
+- d9744a0: Fix `insert` and `replace` on a `DatabaseWriter` table failing with an unrelated "Schema validation failed" defect when the document cannot be encoded. Both now fail with the `DocumentEncodeError` their signatures declare, so `Effect.catchTag("DocumentEncodeError", …)` handles it and `parseError` carries the schema diagnostic.
+
+  `DocumentEncodeError.id` is now optional. It holds the document ID passed to `patch` or `replace` and is absent when an `insert` fails, because the document has no ID yet. Code that reads `id` as a `string` needs to handle `undefined`.
+
 ## 11.0.0
 
 ### Major Changes
