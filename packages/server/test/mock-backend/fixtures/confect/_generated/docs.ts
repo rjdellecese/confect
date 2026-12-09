@@ -16,6 +16,13 @@ export type EventsDoc = Document.Document<typeof schemaDefinition, "events">;
  */
 export type NotesDoc = Document.Document<typeof schemaDefinition, "notes">;
 /**
+ * Decoded document from `parcels`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type ParcelsDoc = Document.Document<typeof schemaDefinition, "parcels">;
+/**
  * Decoded document from `tags`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -39,6 +46,7 @@ export type UsersDoc = Document.Document<typeof schemaDefinition, "users">;
 export interface Docs {
   events: EventsDoc;
   notes: NotesDoc;
+  parcels: ParcelsDoc;
   tags: TagsDoc;
   users: UsersDoc;
 }

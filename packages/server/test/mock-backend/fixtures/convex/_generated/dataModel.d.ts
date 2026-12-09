@@ -79,6 +79,23 @@ export type DataModel = {
       };
     };
   };
+  parcels: {
+    document: {
+      dimensions: string | { length?: number };
+      label: string;
+      _id: Id<"parcels">;
+      _creationTime: number;
+    };
+    fieldPaths:
+      "_creationTime" | "_id" | "dimensions" | "dimensions.length" | "label";
+    indexes: {
+      by_id: ["_id"];
+      by_creation_time: ["_creationTime"];
+      by_length: ["dimensions.length", "_creationTime"];
+    };
+    searchIndexes: {};
+    vectorIndexes: {};
+  };
   tags: {
     document: any;
     fieldPaths: "";

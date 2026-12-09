@@ -1,6 +1,7 @@
 import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
 
 import httpVectorsTable from "./tables/httpVectors";
+import queryStreamNotesTable from "./tables/queryStreamNotes";
 import transactionNotesTable from "./tables/transactionNotes";
 
 /**
@@ -16,9 +17,11 @@ import transactionNotesTable from "./tables/transactionNotes";
  */
 const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   readonly httpVectors: typeof httpVectorsTable;
+  readonly queryStreamNotes: typeof queryStreamNotesTable;
   readonly transactionNotes: typeof transactionNotesTable;
 }> = DatabaseSchema_.make({
   httpVectors: httpVectorsTable,
+  queryStreamNotes: queryStreamNotesTable,
   transactionNotes: transactionNotesTable,
 });
 

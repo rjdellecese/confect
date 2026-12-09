@@ -211,6 +211,45 @@ export declare const api: {
         }
       >;
     };
+    queryStream: {
+      paginateByConstructor: FunctionReference<
+        "query",
+        "public",
+        {
+          caseId: string;
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<{
+            _creationTime: number;
+            _id: Id<"queryStreamNotes">;
+            caseId: string;
+            constructor?: number;
+            label: string;
+          }>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        }
+      >;
+      seed: FunctionReference<
+        "mutation",
+        "public",
+        {
+          caseId: string;
+          notes: Array<{ constructor?: number; label: string }>;
+        },
+        null
+      >;
+    };
     rootDependencies: {
       ask: FunctionReference<"query", "public", { name: string }, string>;
       greet: FunctionReference<"query", "public", { name: string }, string>;

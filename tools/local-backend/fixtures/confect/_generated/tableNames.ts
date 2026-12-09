@@ -4,4 +4,4 @@
  *
  * @category constants
  */
-export default ["httpVectors", "transactionNotes"] as const;
+export default ["httpVectors", "queryStreamNotes", "transactionNotes"] as const;
