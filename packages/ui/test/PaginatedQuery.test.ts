@@ -1,0 +1,537 @@
+import { FunctionSpec, Ref } from "@confect/core";
+import * as PaginationError from "@confect/core/PaginationError";
+import * as PaginationOptions from "@confect/core/PaginationOptions";
+import * as PaginationResult from "@confect/core/PaginationResult";
+import * as WebSocketClient from "@confect/js/WebSocketClient";
+import { expect, expectTypeOf, layer, test } from "@effect/vitest";
+import * as Array from "effect/Array";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Number from "effect/Number";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+import type * as Query from "effect/ui/Query";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Locator from "effect/ui/testing/Locator";
+import * as Play from "effect/ui/testing/Play";
+import * as TestHost from "effect/ui/testing/TestHost";
+import * as TestQuery from "effect/ui/testing/TestQuery";
+import * as PaginatedQuery from "@confect/ui/PaginatedQuery";
+import { flush } from "./TestClient";
+
+const listRef = Ref.make(
+  "notes",
+  FunctionSpec.publicPaginatedQuery({
+    name: "list",
+    args: () => ({ folder: Schema.String }),
+    item: () => Schema.FiniteFromString,
+  }),
+);
+
+export class NotesPage extends PaginatedQuery.Service<NotesPage>()(
+  "notes/page",
+  listRef,
+  { numItems: 2 },
+) {}
+
+export class BudgetedNotesPage extends PaginatedQuery.Service<BudgetedNotesPage>()(
+  "notes/budgetedPage",
+  listRef,
+  { numItems: 2, maximumRowsRead: 3 },
+) {}
+
+const END = "end";
+
+interface Request {
+  readonly folder: string;
+  readonly cursor: string | null;
+  readonly endCursor?: string | null;
+  readonly numItems: number;
+  readonly maximumRowsRead?: number;
+}
+
+/**
+ * A stand-in for one Convex paginated query over numbers. A cursor is the last
+ * number before a page, and a page with an end cursor covers the numbers up to
+ * it, as Convex's pinned pages do.
+ */
+class Server extends Context.Service<
+  Server,
+  {
+    readonly items: SubscriptionRef.SubscriptionRef<ReadonlyArray<number>>;
+    readonly rejectCursors: SubscriptionRef.SubscriptionRef<boolean>;
+    readonly opened: Effect.Effect<ReadonlyArray<Request>>;
+    readonly open: Effect.Effect<number>;
+  }
+>()("@confect/ui/test/PaginatedQuery.test/Server") {}
+
+const middle = (items: ReadonlyArray<number>) =>
+  String(items[Math.floor(items.length / 2) - 1]);
+
+const respond = (all: ReadonlyArray<number>, request: Request) => {
+  const after = Array.filter(
+    all,
+    (n) => request.cursor === null || n > globalThis.Number(request.cursor),
+  );
+  if (request.endCursor === undefined || request.endCursor === null) {
+    const page = Array.take(after, request.numItems);
+    const isDone = page.length === after.length;
+    return {
+      page: Array.map(page, String),
+      isDone,
+      continueCursor: isDone ? END : String(page.at(-1)),
+    };
+  }
+  const end = request.endCursor;
+  const page =
+    end === END
+      ? after
+      : Array.filter(after, (n) => n <= globalThis.Number(end));
+  if (
+    request.maximumRowsRead !== undefined &&
+    page.length > request.maximumRowsRead
+  ) {
+    const read = Array.take(page, request.maximumRowsRead);
+    return {
+      page: Array.map(read, String),
+      isDone: false,
+      continueCursor: String(read.at(-1)),
+      splitCursor: middle(read),
+      pageStatus: "SplitRequired" as const,
+    };
+  }
+  return {
+    page: Array.map(page, String),
+    isDone: end === END,
+    continueCursor: end,
+    splitCursor: page.length < 2 ? null : middle(page),
+  };
+};
+
+const unused = () => Effect.die("unused in these tests");
+
+const serverLayer = Layer.effectContext(
+  Effect.gen(function* () {
+    const items = yield* SubscriptionRef.make<ReadonlyArray<number>>([
+      1, 2, 3, 4, 5,
+    ]);
+    const rejectCursors = yield* SubscriptionRef.make(false);
+    const opened: Array<Request> = [];
+    let open = 0;
+
+    const subscribe = (request: Request) =>
+      Stream.unwrap(
+        Effect.gen(function* () {
+          if (
+            request.cursor !== null &&
+            (yield* SubscriptionRef.get(rejectCursors))
+          ) {
+            return yield* WebSocketClient.WebSocketClientError.make({
+              cause: new Error(
+                "[CONVEX Q(notes:list)] InvalidCursor: the cursor is from another query",
+              ),
+            });
+          }
+          yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              opened.push(request);
+              open += 1;
+            }),
+            () =>
+              Effect.sync(() => {
+                open -= 1;
+              }),
+          );
+          return items.pipe(
+            SubscriptionRef.get,
+            Stream.fromEffect,
+            Stream.concat(SubscriptionRef.changes(items)),
+            Stream.map((all) => respond(all, request)),
+            Stream.mapEffect((encoded) => Ref.decodeReturns(listRef, encoded)),
+          );
+        }),
+      );
+
+    const webSocketClient: WebSocketClient.WebSocketClient = {
+      url: "https://test.convex.cloud",
+      setAuth: () => Effect.void,
+      query: unused,
+      mutation: unused,
+      action: unused,
+      reactiveQuery: (_ref, ...rest) => {
+        const { folder, paginationOpts } = rest[0] as {
+          readonly folder: string;
+          readonly paginationOpts: typeof PaginationOptions.PaginationOptions.Type;
+        };
+        return subscribe({ folder, ...paginationOpts }) as never;
+      },
+      reactiveQueryResult: () => Stream.die("unused in these tests"),
+    };
+
+    return Context.make(Server, {
+      items,
+      rejectCursors,
+      opened: Effect.sync(() => [...opened]),
+      open: Effect.sync(() => open),
+    }).pipe(Context.add(WebSocketClient.WebSocketClient, webSocketClient));
+  }),
+);
+
+const queries = Layer.merge(NotesPage.layer, BudgetedNotesPage.layer).pipe(
+  Layer.provideMerge(serverLayer),
+);
+
+const insert = (...added: ReadonlyArray<number>) =>
+  Effect.flatMap(Server, ({ items }) =>
+    SubscriptionRef.update(items, (all) =>
+      Array.sort([...all, ...added], Number.Order),
+    ),
+  );
+
+const remove = (...removed: ReadonlyArray<number>) =>
+  Effect.flatMap(Server, ({ items }) =>
+    SubscriptionRef.update(items, (all) =>
+      Array.filter(all, (n) => !Array.contains(removed, n)),
+    ),
+  );
+
+const firstPage = {
+  folder: "inbox",
+  paginationOpts: PaginatedQuery.first.current,
+};
+
+const read = Effect.andThen(flush, NotesPage.get(firstPage));
+
+type Failure =
+  | PaginationError.InvalidCursor
+  | WebSocketClient.WebSocketClientError
+  | Schema.SchemaError;
+
+test("Service takes its item and error types from the ref", () => {
+  expectTypeOf<PaginatedQuery.Item<typeof listRef>>().toEqualTypeOf<number>();
+  expectTypeOf<PaginatedQuery.Error<typeof listRef>>().toEqualTypeOf<Failure>();
+  expectTypeOf<ReturnType<typeof NotesPage.get>>().toEqualTypeOf<
+    Effect.Effect<PaginatedQuery.Page<number>, Failure, NotesPage | Query.Cache>
+  >();
+  expectTypeOf<typeof NotesPage.layer>().toEqualTypeOf<
+    Layer.Layer<NotesPage, never, WebSocketClient.WebSocketClient>
+  >();
+});
+
+test("Service accepts only public Confect paginated query refs", () => {
+  expectTypeOf(PaginatedQuery.Service<unknown>())
+    .parameter(1)
+    .toEqualTypeOf<Ref.AnyConfectPublicPaginatedQuery>();
+});
+
+test("Service rejects a query that was not declared as paginated", () => {
+  const standard = Ref.make(
+    "notes",
+    FunctionSpec.publicQuery({
+      name: "listByHand",
+      args: () => ({ paginationOpts: PaginationOptions.PaginationOptions }),
+      returns: () => PaginationResult.PaginationResult(Schema.String),
+    }),
+  );
+
+  expect(() =>
+    PaginatedQuery.Service<unknown>()("notes/byHand", standard, {
+      numItems: 2,
+    }),
+  ).toThrow("FunctionSpec.publicPaginatedQuery");
+});
+
+const pageOf = (isDone: boolean): PaginatedQuery.Page<number> => ({
+  items: [1, 2],
+  isDone,
+  continueCursor: "2",
+});
+
+test("next moves only from a settled page that is not the last", () => {
+  expect(
+    PaginatedQuery.next(PaginatedQuery.first, AsyncResult.initial(true)),
+  ).toEqual(Option.none());
+  expect(
+    PaginatedQuery.next(
+      PaginatedQuery.first,
+      AsyncResult.success(pageOf(false), { waiting: true }),
+    ),
+  ).toEqual(Option.none());
+  expect(
+    PaginatedQuery.next(
+      PaginatedQuery.first,
+      AsyncResult.success(pageOf(true)),
+    ),
+  ).toEqual(Option.none());
+  expect(
+    PaginatedQuery.next(
+      PaginatedQuery.first,
+      AsyncResult.success(pageOf(false)),
+    ),
+  ).toEqual(
+    Option.some({
+      current: { cursor: "2", endCursor: null },
+      previous: [{ cursor: null, endCursor: "2" }],
+    }),
+  );
+});
+
+test("prev returns to the pinned page before, and pageNumber counts pages", () => {
+  const second: PaginatedQuery.Pager = {
+    current: { cursor: "2", endCursor: null },
+    previous: [{ cursor: null, endCursor: "2" }],
+  };
+
+  expect(PaginatedQuery.prev(PaginatedQuery.first)).toEqual(Option.none());
+  expect(PaginatedQuery.prev(second)).toEqual(
+    Option.some({
+      current: { cursor: null, endCursor: "2" },
+      previous: [],
+    }),
+  );
+  expect(PaginatedQuery.pageNumber(PaginatedQuery.first)).toBe(1);
+  expect(PaginatedQuery.pageNumber(second)).toBe(2);
+});
+
+layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
+  "Service",
+  (it) => {
+    it.effect("pins a new page to the range its first result covers", () =>
+      Effect.gen(function* () {
+        const server = yield* Server;
+
+        const page = yield* read;
+        yield* flush;
+        const opened = yield* server.opened;
+        const open = yield* server.open;
+
+        expect(page).toEqual({
+          items: [1, 2],
+          isDone: false,
+          continueCursor: "2",
+        });
+        expect(opened).toEqual([
+          { folder: "inbox", numItems: 2, cursor: null },
+          { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
+        ]);
+        expect(open).toBe(1);
+      }),
+    );
+
+    it.effect("keeps a page's range as items inside it change", () =>
+      Effect.gen(function* () {
+        yield* read;
+
+        yield* insert(1.5);
+        const grown = yield* read;
+        yield* remove(1, 2);
+        const emptied = yield* read;
+
+        expect(grown.items).toEqual([1, 1.5, 2]);
+        expect(emptied).toEqual({
+          items: [1.5],
+          isDone: false,
+          continueCursor: "2",
+        });
+      }),
+    );
+
+    it.effect("narrows a page that grows past twice numItems", () =>
+      Effect.gen(function* () {
+        const server = yield* Server;
+        yield* read;
+
+        yield* insert(1.1, 1.2, 1.3);
+        const narrowed = yield* read;
+        const opened = yield* server.opened;
+        const open = yield* server.open;
+
+        expect(narrowed).toEqual({
+          items: [1, 1.1],
+          isDone: false,
+          continueCursor: "1.1",
+        });
+        expect(opened.at(-1)).toEqual({
+          folder: "inbox",
+          numItems: 2,
+          cursor: null,
+          endCursor: "1.1",
+        });
+        expect(open).toBe(1);
+      }),
+    );
+
+    it.effect("withholds a page Convex could not finish reading", () =>
+      Effect.gen(function* () {
+        const server = yield* Server;
+        const readBudgeted = Effect.andThen(
+          flush,
+          BudgetedNotesPage.get(firstPage),
+        );
+        yield* readBudgeted;
+
+        yield* insert(1.1, 1.2);
+        const narrowed = yield* readBudgeted;
+        const opened = yield* server.opened;
+
+        expect(narrowed.items).toEqual([1]);
+        expect(opened).toEqual([
+          { folder: "inbox", numItems: 2, cursor: null, maximumRowsRead: 3 },
+          {
+            folder: "inbox",
+            numItems: 2,
+            cursor: null,
+            endCursor: "2",
+            maximumRowsRead: 3,
+          },
+          {
+            folder: "inbox",
+            numItems: 2,
+            cursor: null,
+            endCursor: "1",
+            maximumRowsRead: 3,
+          },
+        ]);
+      }),
+    );
+
+    it.effect("fails with InvalidCursor when Convex rejects the cursor", () =>
+      Effect.gen(function* () {
+        const server = yield* Server;
+        yield* SubscriptionRef.set(server.rejectCursors, true);
+
+        const error = yield* NotesPage.get({
+          folder: "inbox",
+          paginationOpts: { cursor: "2", endCursor: null },
+        }).pipe(Effect.flip);
+
+        expect(PaginationError.InvalidCursor.is(error)).toBe(true);
+      }),
+    );
+  },
+);
+
+const Message = UiSchema.TaggedEnum({
+  ClickedNext: {},
+  ClickedPrev: {},
+  ClickedFirst: {},
+});
+
+const Notes = Component.define({
+  name: "Notes",
+  model: PaginatedQuery.Pager,
+  message: Message,
+  queries: {
+    notes: {
+      query: NotesPage,
+      args: ({ model }) => ({ folder: "inbox", paginationOpts: model.current }),
+      onChange: (result) =>
+        result.pipe(
+          AsyncResult.error,
+          Option.exists((error) => PaginationError.InvalidCursor.is(error)),
+        )
+          ? Message.ClickedFirst()
+          : undefined,
+    },
+  },
+}).make({
+  init: () => PaginatedQuery.first,
+  update: ($, message) =>
+    Message.match(message, {
+      ClickedNext: () =>
+        Option.getOrElse(
+          PaginatedQuery.next($.model, $.queries.notes),
+          () => $.model,
+        ),
+      ClickedPrev: () =>
+        Option.getOrElse(PaginatedQuery.prev($.model), () => $.model),
+      ClickedFirst: () => PaginatedQuery.first,
+    }),
+  view: (h, pager) =>
+    h.el("div").children(
+      h.el("button").on("click", Message.ClickedPrev()).children("Prev"),
+      h.el("button").on("click", Message.ClickedNext()).children("Next"),
+      h.el("p").children(
+        AsyncResult.match(h.queries.notes, {
+          onInitial: () => "loading",
+          onFailure: () => "failed",
+          onSuccess: ({ value, waiting }) =>
+            Array.join(
+              [
+                Array.join(Array.map(value.items, String), ","),
+                `p${PaginatedQuery.pageNumber(pager)}`,
+                ...(waiting ? ["waiting"] : []),
+                ...(Option.isSome(PaginatedQuery.next(pager, h.queries.notes))
+                  ? ["more"]
+                  : []),
+              ],
+              " ",
+            ),
+        }),
+      ),
+    ),
+});
+
+layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
+  buildPerTest: true,
+})("Pager in a component", (it) => {
+  it.effect("moves between live pages and returns to the ranges it left", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1,2 p1 more");
+
+      yield* play.click("Next");
+      yield* text.toHaveText("3,4 p2 more");
+
+      yield* insert(2.5);
+      yield* text.toHaveText("2.5,3,4 p2 more");
+
+      yield* play.click("Prev");
+      yield* text.toHaveText("1,2 p1 more");
+
+      yield* insert(1.5);
+      yield* text.toHaveText("1,1.5,2 p1 more");
+
+      yield* play.click("Next");
+      yield* text.toHaveText("2.5,3,4 p2 more");
+
+      yield* play.click("Next");
+      yield* text.toHaveText("5 p3");
+
+      yield* play.click("Next");
+      yield* text.toHaveText("5 p3");
+
+      const opened = yield* server.opened;
+      expect(opened).toEqual([
+        { folder: "inbox", numItems: 2, cursor: null },
+        { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
+        { folder: "inbox", numItems: 2, cursor: "2" },
+        { folder: "inbox", numItems: 2, cursor: "2", endCursor: "4" },
+        { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
+        { folder: "inbox", numItems: 2, cursor: "4" },
+        { folder: "inbox", numItems: 2, cursor: "4", endCursor: "end" },
+      ]);
+    }),
+  );
+
+  it.effect("goes back to the first page when a cursor is rejected", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1,2 p1 more");
+
+      yield* SubscriptionRef.set(server.rejectCursors, true);
+      yield* play.click("Next");
+
+      yield* text.toHaveText("1,2 p1 more");
+    }),
+  );
+});

@@ -25,4 +25,4 @@ class DeleteNote extends Command.Mutation<DeleteNote>()(
 ) {}
 ```
 
-Each class's `layer` calls Convex through `WebSocketClient` from `@confect/js`. The package peers on `effect` `~4.2.0` because `effect/ui` is unstable. Paginated queries have no binding yet.
+Each class's `layer` calls Convex through `WebSocketClient` from `@confect/js`. The package peers on `effect` `~4.2.0` because `effect/ui` is unstable.

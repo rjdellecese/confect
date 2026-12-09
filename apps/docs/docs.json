@@ -206,6 +206,7 @@
                 "pages": [
                   "api/reference/ui/index",
                   "api/reference/ui/Command",
+                  "api/reference/ui/PaginatedQuery",
                   "api/reference/ui/Query"
                 ]
               }

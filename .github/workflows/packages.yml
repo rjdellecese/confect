@@ -110,6 +110,7 @@ jobs:
             convex-local-backend-${{ runner.os }}-
       - run: pnpm test:server:local-backend
       - run: pnpm test:js:local-backend
+      - run: pnpm test:ui:local-backend
 
   codegen-fixtures:
     name: Codegen (fixtures)

@@ -102,9 +102,9 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
    deferred upgrades (e.g. a peer-ecosystem major) were spotted; the next
    scheduled run will surface them again.
 2. Verify with the full repo checks (`pnpm check`, `pnpm test`, `pnpm build`)
-   plus `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, and
-   `pnpm test:js:local-backend`. Run the two local-backend suites sequentially
-   because they share ports. Anything the local environment genuinely
+   plus `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`,
+   `pnpm test:js:local-backend`, and `pnpm test:ui:local-backend`. Run the
+   local-backend suites sequentially because they share ports. Anything the local environment genuinely
    can't run, leave to the PR's CI—and get it green. Drop upgrades that fail
    here before moving on.
 3. Add a changeset iff the applied upgrade changes something consumers can

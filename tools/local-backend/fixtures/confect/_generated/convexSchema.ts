@@ -2,6 +2,7 @@ import { defineSchema as defineSchema_ } from "convex/server";
 import { Table as Table_ } from "@confect/server";
 
 import httpVectorsTable from "./tables/httpVectors";
+import pagedItemsTable from "./tables/pagedItems";
 import transactionNotesTable from "./tables/transactionNotes";
 
 /**
@@ -17,5 +18,6 @@ import transactionNotesTable from "./tables/transactionNotes";
  */
 export default defineSchema_({
   httpVectors: Table_.tableDefinition(httpVectorsTable),
+  pagedItems: Table_.tableDefinition(pagedItemsTable),
   transactionNotes: Table_.tableDefinition(transactionNotesTable),
 });

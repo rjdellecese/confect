@@ -1,7 +1,7 @@
 # Local Convex backend test support
 
 `confect-local-backend` is a private workspace package shared by the JavaScript
-client and server integration suites. It owns backend startup and shutdown,
+client, Effect UI, and server integration suites. It owns backend startup and shutdown,
 readiness checks, fixture codegen, and Vitest configuration. The tests stay in
 `packages/<package>/test/local-backend/`.
 
@@ -13,6 +13,7 @@ From the repository root:
 ```sh
 pnpm build
 pnpm test:js:local-backend
+pnpm test:ui:local-backend
 pnpm test:server:local-backend
 ```
 
