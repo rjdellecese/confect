@@ -129,8 +129,9 @@ export class TransactionMetadata extends Context.Service<
    * deprecated `getMetrics` and `getSnapshotTs` from them. A service written
    * before the rename, which provides `getMetrics` and `getSnapshotTs`, is
    * still accepted, and the new members are derived from those. A service that
-   * provides both names keeps both. Without `commitTimestamp`, the service
-   * reads the placeholder of the mutation it runs in.
+   * provides both names keeps both, and a name set to `undefined` counts as
+   * missing. Without `commitTimestamp`, the service reads the placeholder of
+   * the mutation it runs in.
    *
    * **Gotchas**
    *
@@ -177,25 +178,31 @@ export class TransactionMetadata extends Context.Service<
           }
       ) & { readonly commitTimestamp?: CommitTimestamp },
   ): TransactionMetadata["Service"] {
+    const names: {
+      readonly metrics?: Effect.Effect<TransactionMetrics> | undefined;
+      readonly getMetrics?:
+        | (() => Effect.Effect<TransactionMetrics>)
+        | undefined;
+      readonly snapshotTimestamp?: Effect.Effect<bigint> | undefined;
+      readonly getSnapshotTs?: (() => Effect.Effect<bigint>) | undefined;
+    } = service;
     const derived = fromMembers({
       metrics:
-        "metrics" in service
-          ? service.metrics
-          : Effect.suspend(() => service.getMetrics()),
+        names.metrics ??
+        ("getMetrics" in service
+          ? Effect.suspend(() => service.getMetrics())
+          : service.metrics),
       snapshotTimestamp:
-        "snapshotTimestamp" in service
-          ? service.snapshotTimestamp
-          : Effect.suspend(() => service.getSnapshotTs()),
+        names.snapshotTimestamp ??
+        ("getSnapshotTs" in service
+          ? Effect.suspend(() => service.getSnapshotTs())
+          : service.snapshotTimestamp),
       commitTimestamp: service.commitTimestamp ?? mutationCommitTimestamp,
     });
     return {
       ...derived,
-      getMetrics:
-        "getMetrics" in service ? service.getMetrics : derived.getMetrics,
-      getSnapshotTs:
-        "getSnapshotTs" in service
-          ? service.getSnapshotTs
-          : derived.getSnapshotTs,
+      getMetrics: names.getMetrics ?? derived.getMetrics,
+      getSnapshotTs: names.getSnapshotTs ?? derived.getSnapshotTs,
     };
   }
 }

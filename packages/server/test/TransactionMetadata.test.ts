@@ -332,6 +332,42 @@ describe("TransactionMetadata", () => {
       },
     );
 
+    it.effect("ignores a name set to undefined", () => {
+      const metrics = Effect.succeed(metricsValue);
+      const getMetrics = () => Effect.succeed(metricsValue);
+      const snapshotTimestamp = Effect.succeed(10n);
+      const getSnapshotTs = vi.fn<() => Effect.Effect<bigint>>(() =>
+        Effect.succeed(11n),
+      );
+      const withoutAliases = TransactionMetadata.TransactionMetadata.of({
+        metrics,
+        getMetrics: undefined,
+        snapshotTimestamp,
+        getSnapshotTs: undefined,
+      });
+      const withoutMembers = TransactionMetadata.TransactionMetadata.of({
+        metrics: undefined,
+        getMetrics,
+        snapshotTimestamp: undefined,
+        getSnapshotTs,
+      });
+
+      expect(withoutAliases.metrics).toBe(metrics);
+      expect(withoutAliases.snapshotTimestamp).toBe(snapshotTimestamp);
+      expect(withoutMembers.getMetrics).toBe(getMetrics);
+      expect(withoutMembers.getSnapshotTs).toBe(getSnapshotTs);
+      return Effect.gen(function* () {
+        const aliasMetrics = yield* withoutAliases.getMetrics();
+        const aliasSnapshot = yield* withoutAliases.getSnapshotTs();
+        const derivedMetrics = yield* withoutMembers.metrics;
+        const derivedSnapshot = yield* withoutMembers.snapshotTimestamp;
+        expect(aliasMetrics).toBe(metricsValue);
+        expect(aliasSnapshot).toBe(10n);
+        expect(derivedMetrics).toBe(metricsValue);
+        expect(derivedSnapshot).toBe(11n);
+      });
+    });
+
     it("mixes new and deprecated names across members", () => {
       const metrics = Effect.succeed(metricsValue);
       const getSnapshotTs = vi.fn<() => Effect.Effect<bigint>>(() =>
@@ -357,6 +393,18 @@ describe("TransactionMetadata", () => {
         TransactionMetadata.TransactionMetadata.of({ snapshotTimestamp });
         // @ts-expect-error `TransactionMetadata.of` needs `snapshotTimestamp` or `getSnapshotTs`.
         TransactionMetadata.TransactionMetadata.of({ metrics });
+        const neither = {
+          metrics: undefined,
+          getMetrics: undefined,
+          snapshotTimestamp,
+        };
+        // @ts-expect-error `TransactionMetadata.of` needs one metrics name set to an Effect.
+        TransactionMetadata.TransactionMetadata.of(neither);
+        const partial: Partial<
+          TransactionMetadata.TransactionMetadata["Service"]
+        > = {};
+        // @ts-expect-error A partial service may lack both names.
+        TransactionMetadata.TransactionMetadata.of(partial);
       };
       expectTypeOf(check).toBeFunction();
     });
