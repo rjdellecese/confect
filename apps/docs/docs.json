@@ -100,7 +100,7 @@
           },
           {
             "group": "Guides",
-            "pages": ["guides/testing"]
+            "pages": ["guides/testing", "guides/convex-values"]
           }
         ]
       },
@@ -118,6 +118,7 @@
                 "group": "@confect/core",
                 "pages": [
                   "api/reference/core/index",
+                  "api/reference/core/ConvexValue",
                   "api/reference/core/FunctionSpec",
                   "api/reference/core/GroupSpec",
                   "api/reference/core/MiddlewareSpec",
@@ -365,6 +366,10 @@
       "destination": "/guides/testing"
     },
     {
+      "source": "/v9/guides/convex-values",
+      "destination": "/guides/convex-values"
+    },
+    {
       "source": "/v10/getting-started/introduction",
       "destination": "/getting-started/introduction"
     },
@@ -499,6 +504,10 @@
     {
       "source": "/v10/guides/testing",
       "destination": "/guides/testing"
+    },
+    {
+      "source": "/v10/guides/convex-values",
+      "destination": "/guides/convex-values"
     }
   ]
 }

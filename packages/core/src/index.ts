@@ -1,4 +1,11 @@
 /**
+ * Converts Convex values to and from their JSON wire format, orders them as a
+ * Convex index does, and measures the bytes that Convex counts for them.
+ *
+ * @category Values
+ */
+export * as ConvexValue from "./ConvexValue";
+/**
  * @internal
  */
 export * as FunctionProvenance from "./FunctionProvenance";
