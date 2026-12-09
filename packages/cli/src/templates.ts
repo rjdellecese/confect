@@ -947,7 +947,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
   // Auth
   yield* cbw.writeLine(`/**
  * Service tag for reading the caller's identity in queries, mutations, actions,
- * and HTTP handlers. The service's \`getUserIdentity\` Effect fails with
+ * and HTTP handlers. The service's \`userIdentity\` Effect fails with
  * \`NoUserIdentityFoundError\` when the caller is unauthenticated.
  *
  * @category tags

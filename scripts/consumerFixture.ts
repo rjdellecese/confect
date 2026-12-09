@@ -128,7 +128,7 @@ import notesSpec from "./notes.spec";
 
 export const count = Effect.fn("notes.count")(function* (args: { readonly count: number }) {
   const auth = yield* Auth;
-  const identity = yield* auth.getUserIdentity.pipe(Effect.orDie);
+  const identity = yield* auth.userIdentity.pipe(Effect.orDie);
   return args.count + identity.subject.length;
 });
 
@@ -195,7 +195,7 @@ let released = 0;
 const authLayer = Layer.effect(Auth, Effect.acquireRelease(
   Effect.sync(() => {
     acquired += 1;
-    return Auth.of({ getUserIdentity: Effect.succeed({
+    return Auth.of({ userIdentity: Effect.succeed({
       subject: "x", issuer: "consumer", tokenIdentifier: "consumer|x",
     }) });
   }),
