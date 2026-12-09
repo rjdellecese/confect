@@ -206,6 +206,86 @@ const InnerStreamOrderMismatchErrorTypeId =
   "~@confect/server/QueryStream/InnerStreamOrderMismatchError";
 
 /**
+ * Error thrown by the table reader's `keyed` method when the supplied field
+ * paths are not the leading fields of the named index, in index order.
+ *
+ * @category Errors
+ *
+ * @experimental
+ *
+ * @see {@link Keyed}
+ */
+export class InvalidKeyFieldPathsError extends Schema.TaggedError<
+  InvalidKeyFieldPathsError,
+  { readonly brand: unique symbol }
+>()("InvalidKeyFieldPathsError", {
+  /**
+   * The standard index the key was declared against.
+   *
+   * @category Getters
+   */
+  indexName: Schema.String,
+  /**
+   * The index's field paths in index order, including `_creationTime`.
+   *
+   * @category Getters
+   */
+  indexFieldPaths: Schema.Array(Schema.String),
+  /**
+   * The rejected key field paths.
+   *
+   * @category Getters
+   */
+  fieldPaths: Schema.Array(Schema.String),
+}) {
+  /**
+   * Returns a message comparing the key field paths with the index's fields.
+   *
+   * @category Getters
+   */
+  override get message(): string {
+    return `Key field paths ([${Array.join(this.fieldPaths, ", ")}]) must be the leading fields of index "${this.indexName}" ([${Array.join(this.indexFieldPaths, ", ")}])`;
+  }
+}
+
+/**
+ * Error thrown when a key supplied to a {@link Keyed} stream does not hold
+ * exactly one value for each of its open fields.
+ *
+ * @category Errors
+ *
+ * @experimental
+ *
+ * @see {@link Keyed}
+ */
+export class InvalidKeyWidthError extends Schema.TaggedError<
+  InvalidKeyWidthError,
+  { readonly brand: unique symbol }
+>()("InvalidKeyWidthError", {
+  /**
+   * The number of open fields a key must supply.
+   *
+   * @category Getters
+   */
+  expected: Schema.Finite,
+  /**
+   * The number of values in the rejected key.
+   *
+   * @category Getters
+   */
+  actual: Schema.Finite,
+}) {
+  /**
+   * Returns a message comparing the key's width with the open fields.
+   *
+   * @category Getters
+   */
+  override get message(): string {
+    return `A key for this keyed stream must hold ${this.expected} value(s) (got ${this.actual})`;
+  }
+}
+
+/**
  * Defect from running `flatMap` when an inner stream traverses its index in a
  * different direction from the outer stream. The payload identifies both
  * directions.
@@ -677,6 +757,24 @@ Object.defineProperties(queryStreamPrototype, {
 export type Any = QueryStream<any, any, any, any, any>;
 
 /**
+ * Runtime identifier carried by keyed query streams.
+ *
+ * @experimental
+ *
+ * @internal
+ */
+export const KeyedTypeId = "~@confect/server/QueryStream/Keyed";
+
+/**
+ * Type of the runtime identifier carried by keyed query streams.
+ *
+ * @experimental
+ *
+ * @internal
+ */
+export type KeyedTypeId = typeof KeyedTypeId;
+
+/**
  * Checks whether a value is a query stream without reading any documents. An
  * ordinary Effect `Stream`, including the result of a plain stream transform,
  * does not pass the check.
@@ -687,6 +785,91 @@ export type Any = QueryStream<any, any, any, any, any>;
  */
 export const isQueryStream = (u: unknown): u is Any =>
   Predicate.hasProperty(u, TypeId);
+
+// -----------------------------------------------------------------------------
+// Keyed
+// -----------------------------------------------------------------------------
+
+/**
+ * A standard index with its leading fields left open: one query stream for each
+ * key, where a key supplies the open fields' values. Every one of those streams
+ * has the same key layout, so the layout is known before any key is. Start with
+ * the table reader's `keyed` method; TypeScript infers the key tuple, the
+ * document type, and the remaining ordering labels.
+ *
+ * **When to use**
+ *
+ * Use to join each document of a query stream to the documents sharing a key
+ * with {@link intersect}, or to read the documents at any of several keys as
+ * one ordered stream with {@link mergeAt}.
+ *
+ * **Details**
+ *
+ * - `Key` is the tuple of stored values for the open fields, in index order.
+ * - `Doc` is the decoded document each stream emits.
+ * - `KeyLabels` names the ordering that remains once the open fields are pinned;
+ *   `keyLayout` also retains implicit document-ID positions.
+ * - `E` and `R` are the typed failures and services of each stream.
+ *
+ * A keyed stream has no direction of its own. Each operation reads it in the
+ * direction it needs.
+ *
+ * @category Models
+ *
+ * @experimental
+ */
+export class Keyed<
+  in Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+  out Doc,
+  KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels =
+    QueryStreamKeyLabels.QueryStreamKeyLabels,
+  out E = never,
+  out R = never,
+> {
+  /**
+   * @internal
+   */
+  readonly [KeyedTypeId]: KeyedTypeId = KeyedTypeId;
+
+  /**
+   * @internal
+   */
+  constructor(
+    /**
+     * Visible labels and implicit-ID positions shared by the stream at every
+     * key.
+     *
+     * @category Getters
+     */
+    readonly keyLayout: QueryStreamKeyLayout.QueryStreamKeyLayout<KeyLabels>,
+    /**
+     * @internal
+     */
+    keyWidth: number,
+    /**
+     * @internal
+     */
+    readonly streamAt: <
+      OrderDirection extends
+        QueryStreamOrderDirection.QueryStreamOrderDirection,
+    >(
+      key: Key,
+      orderDirection: OrderDirection,
+    ) => QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+  ) {
+    // A key of the wrong width would pin a different number of fields than
+    // the layout the join or merge was built around.
+    this.streamAt = (key, orderDirection) => {
+      if (key.length !== keyWidth) {
+        throw InvalidKeyWidthError.make({
+          expected: keyWidth,
+          actual: key.length,
+        });
+      }
+      return streamAt(key, orderDirection);
+    };
+  }
+}
 
 /**
  * Creates an empty query stream with the supplied key layout and direction.
@@ -1238,6 +1421,90 @@ const mergeUnchecked = <
 };
 
 /**
+ * Reads the documents at any of the supplied keys of a keyed stream as one
+ * query stream, ordered by the fields the keys leave open. An empty list of
+ * keys produces an empty stream with the same key layout, so the result can
+ * always be merged, joined, or paginated.
+ *
+ * **When to use**
+ *
+ * Use to query a dynamic list of index ranges as one feed, for example notes
+ * written by any of the roles a caller selects.
+ *
+ * **Details**
+ *
+ * Repeated keys are read once. The default direction is ascending.
+ *
+ * @category Merging
+ *
+ * @param self - Keyed stream from the table reader's `keyed` method.
+ * @param keys - Key tuples, each supplying the open fields in index order.
+ * @param orderDirection - Optional direction, defaulting to `"asc"`.
+ *
+ * @returns A lazy ordered stream with the keyed stream's labels, errors, and
+ *   service requirements.
+ *
+ * @experimental
+ *
+ * @see {@link merge} to combine streams that are already built.
+ */
+export function mergeAt<
+  const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+  Doc,
+  KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  E,
+  R,
+>(
+  self: Keyed<Key, Doc, KeyLabels, E, R>,
+  keys: Iterable<Key>,
+): QueryStream<Doc, KeyLabels, "asc", E, R>;
+/**
+ * Reads the documents at any of the supplied keys of a keyed stream as one
+ * query stream in the requested direction.
+ *
+ * @category Merging
+ *
+ * @experimental
+ */
+export function mergeAt<
+  const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+  Doc,
+  KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  E,
+  R,
+  OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+>(
+  self: Keyed<Key, Doc, KeyLabels, E, R>,
+  keys: Iterable<Key>,
+  orderDirection: OrderDirection,
+): QueryStream<Doc, KeyLabels, OrderDirection, E, R>;
+export function mergeAt<
+  Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+  Doc,
+  KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  E,
+  R,
+>(
+  self: Keyed<Key, Doc, KeyLabels, E, R>,
+  keys: Iterable<Key>,
+  orderDirection: QueryStreamOrderDirection.QueryStreamOrderDirection = "asc",
+) {
+  return Array.match(
+    Array.dedupeWith(
+      Array.fromIterable(keys),
+      (key, other) => QueryStreamKeyValues.Order("asc")(key, other) === 0,
+    ),
+    {
+      onEmpty: () => empty<Doc>()(self.keyLayout, orderDirection),
+      onNonEmpty: (distinctKeys) =>
+        mergeUnchecked(
+          Array.map(distinctKeys, (key) => self.streamAt(key, orderDirection)),
+        ),
+    },
+  );
+}
+
+/**
  * Derive a stream by transforming each present document into `Some` (keep,
  * possibly changed) or `None` (drop). Key values are preserved and dropped
  * elements stay in cursor accounting as read-but-filtered, so the result
@@ -1644,6 +1911,125 @@ export const flatMap = dual<
     { lower: Option.none(), upper: Option.none() },
   ),
 );
+
+/**
+ * Joins each outer document to the documents of a keyed stream that share its
+ * key, emitting one `[outer, inner]` pair per match. Pairs are ordered by the
+ * outer key and then the inner key. An outer document without a match emits
+ * nothing.
+ *
+ * **When to use**
+ *
+ * Use to follow a reference from one table to another through an index, for
+ * example each note with every one of its comments.
+ *
+ * **Details**
+ *
+ * The keyed stream supplies the inner key layout and is read in the outer
+ * stream's direction, so the join needs no layout template. Joined keys
+ * concatenate the outer and inner keys, including their ID tiebreakers. Both
+ * outer and inner index reads count toward pagination budgets.
+ *
+ * **Gotchas**
+ *
+ * Pagination, narrowing, and reversal can rerun `key`, so keep it deterministic
+ * and read-only.
+ *
+ * @category Sequencing
+ *
+ * @param self - Outer query stream in the data-first form.
+ * @param key - Deterministic callback returning the key tuple to look up for an
+ *   outer document.
+ * @param keyed - Keyed stream from the table reader's `keyed` method.
+ *
+ * @returns A query stream (or pipeable function) of pairs with concatenated
+ *   outer/inner keys and the union of both sides' errors and requirements.
+ *
+ * @experimental
+ *
+ * @see {@link flatMap} for inner streams that are not a single keyed index.
+ */
+export const intersect = dual<
+  <
+    Doc,
+    const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+    Doc2,
+    InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E2,
+    R2,
+  >(
+    key: (doc: Doc) => Key,
+    keyed: Keyed<Key, Doc2, InnerKeyLabels, E2, R2>,
+  ) => <
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E,
+    R,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+  >(
+    self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+  ) => QueryStream<
+    readonly [Doc, Doc2],
+    QueryStreamKeyLabels.Concat<KeyLabels, InnerKeyLabels>,
+    OrderDirection,
+    E | E2,
+    R | R2
+  >,
+  <
+    Doc,
+    KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E,
+    R,
+    OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+    const Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+    Doc2,
+    InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+    E2,
+    R2,
+  >(
+    self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+    key: (doc: Doc) => Key,
+    keyed: Keyed<Key, Doc2, InnerKeyLabels, E2, R2>,
+  ) => QueryStream<
+    readonly [Doc, Doc2],
+    QueryStreamKeyLabels.Concat<KeyLabels, InnerKeyLabels>,
+    OrderDirection,
+    E | E2,
+    R | R2
+  >
+>(3, (self, key, keyed) => makeIntersect(self, key, keyed));
+
+const makeIntersect = <
+  Doc,
+  KeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  E,
+  R,
+  OrderDirection extends QueryStreamOrderDirection.QueryStreamOrderDirection,
+  Key extends QueryStreamKeyValues.QueryStreamKeyValues,
+  Doc2,
+  InnerKeyLabels extends QueryStreamKeyLabels.QueryStreamKeyLabels,
+  E2,
+  R2,
+>(
+  self: QueryStream<Doc, KeyLabels, OrderDirection, E, R>,
+  key: (doc: Doc) => Key,
+  keyed: Keyed<Key, Doc2, InnerKeyLabels, E2, R2>,
+): QueryStream<
+  readonly [Doc, Doc2],
+  QueryStreamKeyLabels.Concat<KeyLabels, InnerKeyLabels>,
+  OrderDirection,
+  E | E2,
+  R | R2
+> =>
+  makeFlatMap(
+    self,
+    (doc) =>
+      transform(keyed.streamAt(key(doc), self.orderDirection), (inner) =>
+        Option.some(Tuple.make(doc, inner)),
+      ),
+    keyed.keyLayout,
+    Option.none(),
+    { lower: Option.none(), upper: Option.none() },
+  );
 
 /**
  * Inner bounds that apply only to the outer row whose key values are
