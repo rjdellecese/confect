@@ -4,7 +4,8 @@ import type { Value } from "convex/values";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Order_ from "effect/Order";
-import type * as Record from "effect/Record";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
@@ -99,6 +100,11 @@ export const Order = (
   orderDirection === "asc" ? AscendingOrder : DescendingOrder;
 
 /**
+ * Read each key path from an encoded document as Convex indexes it. A path
+ * segment reads only an own field of a plain object, so a missing field, a
+ * property inherited from a prototype, and any field of an array, bytes, or
+ * primitive value are `undefined`.
+ *
  * @experimental
  *
  * @internal
@@ -108,12 +114,9 @@ export const extract = (
   keyPaths: ReadonlyArray<ReadonlyArray<string>>,
 ): QueryStreamKeyValues =>
   Array.map(keyPaths, (path) =>
-    Array.reduce(
-      path,
-      encoded as unknown,
-      (value, segment) =>
-        (value as Record.ReadonlyRecord<string, unknown> | undefined)?.[
-          segment
-        ],
+    Array.reduce(path, encoded as unknown, (value, segment) =>
+      Predicate.isObject(value) && Record.has(value, segment)
+        ? value[segment]
+        : undefined,
     ),
   ) as QueryStreamKeyValues;

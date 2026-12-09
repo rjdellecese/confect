@@ -4,4 +4,4 @@
  *
  * @category constants
  */
-export default ["events", "notes", "tags", "users"] as const;
+export default ["events", "notes", "parcels", "tags", "users"] as const;

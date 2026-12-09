@@ -9,6 +9,13 @@ import type schemaDefinition from "./schema";
  */
 export type HttpVectorsDoc = Document.Document<typeof schemaDefinition, "httpVectors">;
 /**
+ * Decoded document from `queryStreamNotes`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type QueryStreamNotesDoc = Document.Document<typeof schemaDefinition, "queryStreamNotes">;
+/**
  * Decoded document from `transactionNotes`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -24,5 +31,6 @@ export type TransactionNotesDoc = Document.Document<typeof schemaDefinition, "tr
  */
 export interface Docs {
   httpVectors: HttpVectorsDoc;
+  queryStreamNotes: QueryStreamNotesDoc;
   transactionNotes: TransactionNotesDoc;
 }

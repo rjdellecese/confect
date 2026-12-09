@@ -2,6 +2,7 @@ import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
 
 import eventsTable from "./tables/events";
 import notesTable from "./tables/notes";
+import parcelsTable from "./tables/parcels";
 import tagsTable from "./tables/tags";
 import usersTable from "./tables/users";
 
@@ -19,11 +20,13 @@ import usersTable from "./tables/users";
 const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   readonly events: typeof eventsTable;
   readonly notes: typeof notesTable;
+  readonly parcels: typeof parcelsTable;
   readonly tags: typeof tagsTable;
   readonly users: typeof usersTable;
 }> = DatabaseSchema_.make({
   events: eventsTable,
   notes: notesTable,
+  parcels: parcelsTable,
   tags: tagsTable,
   users: usersTable,
 });

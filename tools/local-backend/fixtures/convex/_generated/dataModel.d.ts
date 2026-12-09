@@ -48,6 +48,23 @@ export type DataModel = {
       };
     };
   };
+  queryStreamNotes: {
+    document: {
+      caseId: string;
+      constructor?: number;
+      label: string;
+      _id: Id<"queryStreamNotes">;
+      _creationTime: number;
+    };
+    fieldPaths: "_creationTime" | "_id" | "caseId" | "constructor" | "label";
+    indexes: {
+      by_id: ["_id"];
+      by_creation_time: ["_creationTime"];
+      by_caseId_and_constructor: ["caseId", "constructor", "_creationTime"];
+    };
+    searchIndexes: {};
+    vectorIndexes: {};
+  };
   transactionNotes: {
     document: {
       caseId: string;

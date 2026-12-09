@@ -31,6 +31,7 @@ exports[`declaration emit > schema.ts emits a declaration without TS7056 > gener
 "import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
 import eventsTable from "./tables/events";
 import notesTable from "./tables/notes";
+import parcelsTable from "./tables/parcels";
 import tagsTable from "./tables/tags";
 import usersTable from "./tables/users";
 /**
@@ -47,6 +48,7 @@ import usersTable from "./tables/users";
 declare const databaseSchema: DatabaseSchema_.DatabaseSchema<{
     readonly events: typeof eventsTable;
     readonly notes: typeof notesTable;
+    readonly parcels: typeof parcelsTable;
     readonly tags: typeof tagsTable;
     readonly users: typeof usersTable;
 }>;
