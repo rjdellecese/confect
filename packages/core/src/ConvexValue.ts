@@ -6,6 +6,7 @@ import {
   jsonToConvex,
 } from "convex/values";
 import type { JSONValue, Value } from "convex/values";
+import * as ByteSize from "effect/ByteSize";
 import type * as Order_ from "effect/Order";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
@@ -357,8 +358,8 @@ export const Order: Order_.Order<ConvexValue | undefined> = (self, that) => {
 };
 
 /**
- * Returns the number of bytes that Convex counts for a value toward its size
- * limits and bandwidth usage.
+ * Returns the bytes that Convex counts for a value toward its size limits and
+ * bandwidth usage, as a `ByteSize` from `effect/ByteSize`.
  *
  * **When to use**
  *
@@ -383,15 +384,15 @@ export const Order: Order_.Order<ConvexValue | undefined> = (self, that) => {
  */
 export const size = (
   value: ConvexValue | undefined,
-): Result.Result<number, SizeError> =>
+): Result.Result<ByteSize.ByteSize, SizeError> =>
   Result.try({
     try: () => getConvexSize(value as Value | undefined),
     catch: (cause) => SizeError.make({ cause }),
-  });
+  }).pipe(Result.map(ByteSize.bytes));
 
 /**
- * Returns the number of bytes that Convex counts for a document, including its
- * `_id` and `_creationTime` fields.
+ * Returns the bytes that Convex counts for a document, including its `_id` and
+ * `_creationTime` fields, as a `ByteSize` from `effect/ByteSize`.
  *
  * **When to use**
  *
@@ -412,14 +413,27 @@ export const size = (
  * - Fails with {@link DocumentSizeError} for a document that holds a value that
  *   is not built from Convex's types, such as a `Date`.
  *
+ * **Example** (Checking a document against Convex's size limit)
+ *
+ * ```ts
+ * import { ConvexValue } from "@confect/core";
+ * import * as ByteSize from "effect/ByteSize";
+ * import * as Result from "effect/Result";
+ *
+ * // Result.succeed(true): Convex accepts a document of up to 1 MiB.
+ * const fits = ConvexValue.documentSize({ text: "Hello" }).pipe(
+ *   Result.map(ByteSize.isLessThanOrEqualTo(ByteSize.mebibytes(1))),
+ * );
+ * ```
+ *
  * @category Measuring
  *
  * @see {@link size} to measure a value that is not a document
  */
 export const documentSize = (document: {
   readonly [key: string]: ConvexValue | undefined;
-}): Result.Result<number, DocumentSizeError> =>
+}): Result.Result<ByteSize.ByteSize, DocumentSizeError> =>
   Result.try({
     try: () => getDocumentSize(document as Record<string, Value>),
     catch: (cause) => DocumentSizeError.make({ cause }),
-  });
+  }).pipe(Result.map(ByteSize.bytes));

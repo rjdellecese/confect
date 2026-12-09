@@ -21,8 +21,8 @@ Each operation delegates to the utility of the same purpose in [`convex/values`]
 | `convexToJson`    | `ConvexValue.toJson`                        | Returns a `Result` rather than throwing.                                                                     |
 | `jsonToConvex`    | `ConvexValue.fromJson`                      | Returns a `Result` rather than throwing.                                                                     |
 | `compareValues`   | `ConvexValue.Order`                         | Is an Effect `Order`: it returns exactly `-1`, `0`, or `1` and works with the combinators in `effect/Order`. |
-| `getConvexSize`   | `ConvexValue.size`                          | Returns a `Result` rather than throwing.                                                                     |
-| `getDocumentSize` | `ConvexValue.documentSize`                  | Returns a `Result` rather than throwing.                                                                     |
+| `getConvexSize`   | `ConvexValue.size`                          | Returns a `Result` of a `ByteSize` from `effect/ByteSize` rather than throwing or returning a number.        |
+| `getDocumentSize` | `ConvexValue.documentSize`                  | Returns a `Result` of a `ByteSize` from `effect/ByteSize` rather than throwing or returning a number.        |
 | `Base64`          | `Base64` and `Base64Url`, `effect/encoding` | Confect adds no wrapper. See [Encode bytes as Base64](#encode-bytes-as-base64).                              |
 
 Each fallible operation fails with an error of its own: `toJson` with `ConvexValue.ToJsonError`, `fromJson` with `ConvexValue.FromJsonError`, `size` with `ConvexValue.SizeError`, and `documentSize` with `ConvexValue.DocumentSizeError`. Each error's `cause` field holds the error that Convex threw.
@@ -112,14 +112,24 @@ Sort documents by a key, as above, rather than sorting the keys themselves: Java
 
 ## Measure a document before you write it
 
-`ConvexValue.documentSize` returns the bytes that Convex counts toward its [size limits](https://docs.convex.dev/database/types#limits). A document you have not inserted yet has no `_id` or `_creationTime`, so `documentSize` adds their size for you:
+`ConvexValue.documentSize` returns the bytes that Convex counts toward its [size limits](https://docs.convex.dev/database/types#limits), as a `ByteSize` from `effect/ByteSize`. A document you have not inserted yet has no `_id` or `_creationTime`, so `documentSize` adds their size for you. Compare the result with Convex's limit using the `ByteSize` unit constructors rather than a bare number:
 
 ```ts
 import { ConvexValue } from "@confect/core";
+import * as ByteSize from "effect/ByteSize";
+import * as Result from "effect/Result";
 
 // 13 bytes of fields, plus 38 for `_id` and 23 for `_creationTime`.
 const bytes = ConvexValue.documentSize({ x: 1 });
+
+// Convex accepts a document of up to 1 MiB.
+const fits = Result.map(
+  bytes,
+  ByteSize.isLessThanOrEqualTo(ByteSize.mebibytes(1)),
+);
 ```
+
+`ByteSize.sum` adds two sizes, `ByteSize.Order` sorts them, and `ByteSize.format` writes one for display, such as `"74 B"`.
 
 The size of a missing `_id` is an estimate, because the length of an ID depends on its table. Use `ConvexValue.size` to measure a value that is not a document, such as one field or a function argument.
 

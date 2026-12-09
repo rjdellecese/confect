@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { compareValues } from "convex/values";
 import type { JSONValue, Value } from "convex/values";
 import * as Array from "effect/Array";
+import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import type * as Order from "effect/Order";
 import * as Result from "effect/Result";
@@ -236,10 +237,10 @@ describe("ConvexValue", () => {
 
     it("type each operation's failure as its own error alone", () => {
       expectTypeOf(ConvexValue.size).returns.toEqualTypeOf<
-        Result.Result<number, ConvexValue.SizeError>
+        Result.Result<ByteSize.ByteSize, ConvexValue.SizeError>
       >();
       expectTypeOf(ConvexValue.documentSize).returns.toEqualTypeOf<
-        Result.Result<number, ConvexValue.DocumentSizeError>
+        Result.Result<ByteSize.ByteSize, ConvexValue.DocumentSizeError>
       >();
       expectTypeOf<Assignability<Errors>>().toEqualTypeOf<
         [
@@ -358,11 +359,15 @@ describe("ConvexValue", () => {
       ["an object", { x: 1 }, 13],
       ["an object with an undefined property", { x: 1, y: undefined }, 13],
     ])("measures %s", (_, value, expected) => {
-      expect(Result.getOrThrow(ConvexValue.size(value))).toBe(expected);
+      expect(Result.getOrThrow(ConvexValue.size(value))).toBe(
+        ByteSize.bytes(expected),
+      );
     });
 
     it("does not validate what it measures", () => {
-      expect(Result.getOrThrow(ConvexValue.size(2n ** 63n))).toBe(9);
+      expect(Result.getOrThrow(ConvexValue.size(2n ** 63n))).toBe(
+        ByteSize.bytes(9),
+      );
     });
 
     it("fails for a value that is not built from Convex's types", () => {
@@ -380,28 +385,37 @@ describe("ConvexValue", () => {
 
     it("adds estimates for both missing system fields", () => {
       expect(Result.getOrThrow(ConvexValue.documentSize(fields))).toBe(
-        13 + 38 + 23,
+        ByteSize.bytes(13 + 38 + 23),
       );
     });
 
     it("adds only the system field that is missing", () => {
       expect(
         Result.getOrThrow(ConvexValue.documentSize({ ...fields, _id })),
-      ).toBe(Result.getOrThrow(ConvexValue.size({ ...fields, _id })) + 23);
+      ).toBe(
+        ConvexValue.size({ ...fields, _id }).pipe(
+          Result.getOrThrow,
+          ByteSize.sum(ByteSize.bytes(23)),
+        ),
+      );
       expect(
         Result.getOrThrow(
           ConvexValue.documentSize({ ...fields, _creationTime: 0 }),
         ),
       ).toBe(
-        Result.getOrThrow(ConvexValue.size({ ...fields, _creationTime: 0 })) +
-          38,
+        ConvexValue.size({ ...fields, _creationTime: 0 }).pipe(
+          Result.getOrThrow,
+          ByteSize.sum(ByteSize.bytes(38)),
+        ),
       );
     });
 
     it("measures system fields that are present as they are", () => {
       const document = { ...fields, _id, _creationTime: 0 };
 
-      expect(Result.getOrThrow(ConvexValue.documentSize(document))).toBe(74);
+      expect(Result.getOrThrow(ConvexValue.documentSize(document))).toBe(
+        ByteSize.bytes(74),
+      );
       expect(
         Result.getOrThrow(
           ConvexValue.documentSize({
@@ -409,7 +423,7 @@ describe("ConvexValue", () => {
             _id: String.repeat("a", 31),
           }),
         ),
-      ).toBe(73);
+      ).toBe(ByteSize.bytes(73));
       expect(ConvexValue.documentSize(document)).toStrictEqual(
         ConvexValue.size(document),
       );
