@@ -5,7 +5,7 @@ import type {
   GenericDataModel,
   TableNamesInDataModel,
 } from "convex/server";
-import type { GenericId } from "convex/values";
+import type { CommitTsPlaceholder, GenericId } from "convex/values";
 import type { Brand } from "effect";
 
 /**
@@ -121,7 +121,11 @@ export interface TypeDefect<Message extends string, T = never> {
  */
 export type IsRecursive<T> = true extends DetectCycle<T> ? true : false;
 
-type NonRecursiveLeaf = Brand.Brand<any> | GenericId<string> | ArrayBuffer;
+type NonRecursiveLeaf =
+  | Brand.Brand<any>
+  | GenericId<string>
+  | ArrayBuffer
+  | CommitTsPlaceholder;
 
 type IsSame<A, B> =
   (<G>() => G extends A ? 1 : 2) extends <G>() => G extends B ? 1 : 2

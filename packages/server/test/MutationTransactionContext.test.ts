@@ -11,7 +11,7 @@ import type {
   AdvancedRunQueryOptions,
   TransactionLimits,
 } from "convex/server";
-import { ConvexError } from "convex/values";
+import { CommitTsPlaceholder, ConvexError } from "convex/values";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { vi } from "vitest";
@@ -51,7 +51,8 @@ describe("MutationTransactionContext", () => {
     () => {
       const runQuery = vi.fn<NativeCall>().mockResolvedValue("2");
       const runMutation = vi.fn<NativeCall>().mockResolvedValue("3");
-      const ctx = { runQuery, runMutation };
+      const commitTs = new CommitTsPlaceholder();
+      const ctx = { runQuery, runMutation, db: { vars: { commitTs } } };
       const layer = MutationTransactionContext.layer(ctx);
       expect(runQuery).not.toHaveBeenCalled();
       expect(runMutation).not.toHaveBeenCalled();
@@ -128,6 +129,41 @@ describe("MutationTransactionContext", () => {
     },
   );
 
+  it.effect(
+    "reads the invocation's commit timestamp placeholder lazily on every execution",
+    () => {
+      const commitTs = new CommitTsPlaceholder();
+      const read = vi.fn<() => CommitTsPlaceholder>(() => commitTs);
+      const vars = {
+        get commitTs() {
+          return read();
+        },
+      };
+      const layer = MutationTransactionContext.layer({
+        runQuery: () => expect.unreachable("Unexpected runQuery call"),
+        runMutation: () => expect.unreachable("Unexpected runMutation call"),
+        db: { vars },
+      });
+      expect(read).not.toHaveBeenCalled();
+      return Effect.gen(function* () {
+        const services = yield* Layer.build(layer);
+        const controls = Context.get(
+          services,
+          MutationTransactionContext.MutationTransactionContext,
+        );
+        expectTypeOf(controls.commitTimestamp).toEqualTypeOf<
+          Effect.Effect<CommitTsPlaceholder>
+        >();
+        expect(read).not.toHaveBeenCalled();
+        const first = yield* controls.commitTimestamp;
+        expect(first).toBe(commitTs);
+        const second = yield* controls.commitTimestamp;
+        expect(second).toBe(commitTs);
+        expect(read).toHaveBeenCalledTimes(2);
+      });
+    },
+  );
+
   it.effect.each(["query", "mutation"] as const)(
     "preserves declared errors, codec failures, and defects for %s",
     (kind) => {
@@ -142,6 +178,7 @@ describe("MutationTransactionContext", () => {
           MutationTransactionContext.layer({
             runQuery: native,
             runMutation: native,
+            db: { vars: { commitTs: new CommitTsPlaceholder() } },
           }),
         );
         const controls = Context.get(

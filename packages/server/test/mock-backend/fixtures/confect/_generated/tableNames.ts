@@ -4,4 +4,4 @@
  *
  * @category constants
  */
-export default ["events", "notes", "parcels", "tags", "users"] as const;
+export default ["commitLog", "events", "notes", "parcels", "tags", "users"] as const;

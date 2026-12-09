@@ -1,6 +1,7 @@
 import * as Ref from "@confect/core/Ref";
 import type {
   AdvancedRunQueryOptions,
+  GenericDatabaseWriter,
   GenericDataModel,
   GenericMutationCtx,
 } from "convex/server";
@@ -36,9 +37,14 @@ export type { Options as MutationOptions } from "./QueryTransactionContext";
  */
 export type QueryOptions = AdvancedRunQueryOptions;
 
-const make = (
-  ctx: Pick<GenericMutationCtx<GenericDataModel>, "runQuery" | "runMutation">,
-) => ({
+type NativeMutationCtx = Pick<
+  GenericMutationCtx<GenericDataModel>,
+  "runQuery" | "runMutation"
+> & {
+  readonly db: Pick<GenericDatabaseWriter<GenericDataModel>, "vars">;
+};
+
+const make = (ctx: NativeMutationCtx) => ({
   runQuery: Effect.fn("MutationTransactionContext.runQuery")(
     <Query extends Ref.AnyQuery>(
       query: Query,
@@ -59,13 +65,17 @@ const make = (
         ctx.runMutation(ref, encodedArgs, options),
       ),
   ),
+  commitTimestamp: Effect.sync(() => ctx.db.vars.commitTs).pipe(
+    Effect.withSpan("MutationTransactionContext.commitTimestamp"),
+  ),
 });
 
 /**
- * Backs transaction options on the generated runners. In a mutation, pass
- * `useStaleSnapshot` to the yielded `QueryRunner`'s `runQuery`, or
- * `transactionLimits` to the yielded `MutationRunner`'s `runMutation`, using
- * the tags from `confect/_generated/services` instead.
+ * Backs mutation-only capabilities of services that queries also receive. In a
+ * mutation, pass `useStaleSnapshot` to the yielded `QueryRunner`'s `runQuery`,
+ * pass `transactionLimits` to the yielded `MutationRunner`'s `runMutation`, or
+ * yield `commitTimestamp` from the yielded `TransactionMetadata`, using the
+ * tags from `confect/_generated/services` instead.
  *
  * @internal
  */
@@ -77,6 +87,5 @@ export class MutationTransactionContext extends Context.Service<
 /**
  * @internal
  */
-export const layer = (
-  ctx: Pick<GenericMutationCtx<GenericDataModel>, "runQuery" | "runMutation">,
-) => Layer.succeed(MutationTransactionContext, make(ctx));
+export const layer = (ctx: NativeMutationCtx) =>
+  Layer.succeed(MutationTransactionContext, make(ctx));

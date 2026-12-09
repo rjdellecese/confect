@@ -35,7 +35,7 @@ const readBlob = Effect.fn("storage.readBlob")(function* (
 
 const readFileMetrics = Effect.gen(function* () {
   const transaction = yield* TransactionMetadata;
-  const metrics = yield* transaction.getMetrics();
+  const metrics = yield* transaction.metrics;
   return {
     filesRead: metrics.filesRead.used,
     fileReadBytes: metrics.fileReadBytes.used,

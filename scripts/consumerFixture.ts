@@ -166,7 +166,7 @@ export const copyBlob: (id: Id<"_storage">) => Effect.Effect<Id<"_storage">, nev
   });
 
 export const snapshotTimestamp: Effect.Effect<bigint, never, Handler.QueryServices<typeof databaseSchema>> =
-  Effect.flatMap(TransactionMetadata, (transaction) => transaction.getSnapshotTs());
+  Effect.flatMap(TransactionMetadata, (transaction) => transaction.snapshotTimestamp);
 
 export const signedToken: Effect.Effect<string, never, Handler.MutationServices<typeof databaseSchema>> =
   Effect.flatMap(MutationAuth, (auth) => auth.signJwt({ claims: { aud: "consumer" }, expiresInSeconds: 60 }));

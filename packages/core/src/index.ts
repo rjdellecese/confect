@@ -1,4 +1,10 @@
 /**
+ * The schema for values that hold a mutation's commit timestamp.
+ *
+ * @category Schemas
+ */
+export * as CommitTimestamp from "./CommitTimestamp";
+/**
  * Converts Convex values to and from their JSON wire format, orders them as a
  * Convex index does, and measures the bytes that Convex counts for them.
  *

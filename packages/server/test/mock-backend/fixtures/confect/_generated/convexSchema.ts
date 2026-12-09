@@ -1,6 +1,7 @@
 import { defineSchema as defineSchema_ } from "convex/server";
 import { Table as Table_ } from "@confect/server";
 
+import commitLogTable from "./tables/commitLog";
 import eventsTable from "./tables/events";
 import notesTable from "./tables/notes";
 import parcelsTable from "./tables/parcels";
@@ -19,6 +20,7 @@ import usersTable from "./tables/users";
  * @category schemas
  */
 export default defineSchema_({
+  commitLog: Table_.tableDefinition(commitLogTable),
   events: Table_.tableDefinition(eventsTable),
   notes: Table_.tableDefinition(notesTable),
   parcels: Table_.tableDefinition(parcelsTable),

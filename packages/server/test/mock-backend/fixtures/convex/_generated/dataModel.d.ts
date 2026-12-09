@@ -27,6 +27,22 @@ import type { GenericId } from "convex/values";
  */
 
 export type DataModel = {
+  commitLog: {
+    document: {
+      committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+      label: string;
+      _id: Id<"commitLog">;
+      _creationTime: number;
+    };
+    fieldPaths: "_creationTime" | "_id" | "committedAt" | "label";
+    indexes: {
+      by_id: ["_id"];
+      by_creation_time: ["_creationTime"];
+      by_committedAt: ["committedAt", "_creationTime"];
+    };
+    searchIndexes: {};
+    vectorIndexes: {};
+  };
   events: {
     document:
       | { a: string; kind: "a"; _id: Id<"events">; _creationTime: number }

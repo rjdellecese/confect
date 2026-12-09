@@ -392,7 +392,7 @@ export * as Table from "./Table";
 export * as TableInfo from "./TableInfo";
 /**
  * Current transaction metrics and the snapshot timestamp for queries and
- * mutations.
+ * mutations, and the commit timestamp placeholder for mutations.
  *
  * @category Metadata
  */

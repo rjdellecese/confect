@@ -443,7 +443,7 @@ describe("mock transaction clocks", () => {
         const metadata = yield* TransactionMetadata;
         return {
           time: yield* Clock.currentTimeMillis,
-          snapshot: yield* metadata.getSnapshotTs(),
+          snapshot: yield* metadata.snapshotTimestamp,
         };
       }),
   });
@@ -493,7 +493,7 @@ describe("mock transaction clocks", () => {
               const mutations = yield* MutationRunner;
               const metadata = yield* TransactionMetadata;
               const time = yield* Clock.currentTimeMillis;
-              const snapshot = yield* metadata.getSnapshotTs();
+              const snapshot = yield* metadata.snapshotTimestamp;
               expect(time).toBe(now + 1);
               expect(BigInt(time) * 1_000_000n).toBeGreaterThanOrEqual(
                 snapshot,
@@ -1585,18 +1585,18 @@ describe("mutation Blob transactions", () => {
               assert(result._tag === "Failure");
               expect(Cause.pretty(result.cause)).toMatch(error);
             }
-            const beforeDelete = yield* transaction.getMetrics();
+            const beforeDelete = yield* transaction.metrics;
             expect(beforeDelete.filesWritten.used).toBe(1);
             expect(beforeDelete.fileWriteBytes.used).toBe(3);
             expect(beforeDelete.filesRead.used).toBe(0);
             expect(beforeDelete.fileReadBytes.used).toBe(0);
             yield* storage.delete(id);
             expect((yield* Effect.flip(storage.get(id))).id).toBe(id);
-            const afterDelete = yield* transaction.getMetrics();
+            const afterDelete = yield* transaction.metrics;
             expect(afterDelete.filesWritten.used).toBe(0);
             expect(afterDelete.fileWriteBytes.used).toBe(0);
             yield* storage.store(new Blob([new Uint8Array(4)]));
-            const after = yield* transaction.getMetrics();
+            const after = yield* transaction.metrics;
             expect(after.filesWritten.used).toBe(1);
             expect(after.fileWriteBytes.used).toBe(4);
           }),
@@ -1657,7 +1657,7 @@ describe("mutation Blob transactions", () => {
               assert(result._tag === "Failure");
               expect(Cause.pretty(result.cause)).toMatch(error);
             }
-            const metrics = yield* transaction.getMetrics();
+            const metrics = yield* transaction.metrics;
             expect(metrics.filesRead.used).toBe(1);
             expect(metrics.fileReadBytes.used).toBe(4);
             expect(metrics.filesWritten.used).toBe(0);
@@ -1762,11 +1762,10 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             Effect.gen(function* () {
               const transaction = yield* TransactionMetadata;
               const writer = yield* DatabaseWriter;
-              const snapshot = transaction.getSnapshotTs();
-              const timestamp = yield* snapshot;
+              const timestamp = yield* transaction.snapshotTimestamp;
               expect(typeof timestamp).toBe("bigint");
               yield* writer.table(notesTable).insert({ text: "snapshot" });
-              const repeated = yield* snapshot;
+              const repeated = yield* transaction.snapshotTimestamp;
               expect(repeated).toBe(timestamp);
               return timestamp;
             }),
@@ -1775,7 +1774,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
           const after = yield* c.run(
             Effect.gen(function* () {
               const transaction = yield* TransactionMetadata;
-              return yield* transaction.getSnapshotTs();
+              return yield* transaction.snapshotTimestamp;
             }),
             Schema.BigInt,
           );
@@ -1791,14 +1790,13 @@ it.layer(TestConfect.layer, { buildPerTest: true })(
             const transaction = yield* TransactionMetadata;
             const writer = yield* DatabaseWriter;
             const reader = yield* DatabaseReader;
-            const getMetrics = transaction.getMetrics();
-            const before = yield* getMetrics;
+            const before = yield* transaction.metrics;
 
             const id = yield* writer
               .table(notesTable)
               .insert({ text: "metrics" });
             yield* reader.table(notesTable).get(id);
-            const after = yield* getMetrics;
+            const after = yield* transaction.metrics;
 
             expect(after.documentsWritten.used).toBeGreaterThan(
               before.documentsWritten.used,

@@ -118,6 +118,7 @@
                 "group": "@confect/core",
                 "pages": [
                   "api/reference/core/index",
+                  "api/reference/core/CommitTimestamp",
                   "api/reference/core/ConvexValue",
                   "api/reference/core/FunctionSpec",
                   "api/reference/core/GroupSpec",

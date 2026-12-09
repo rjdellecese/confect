@@ -85,7 +85,7 @@ bench("ValueToValidator<any[]>", () =>
 
 bench("small object", () =>
   ({}) as unknown as ValueToValidator<{ foo: string }>).types([
-  746,
+  747,
   "instantiations",
 ]);
 
@@ -95,7 +95,7 @@ bench("medium object", () =>
     bar: number;
     baz: boolean;
     items: Array<string>;
-  }>).types([1201, "instantiations"]);
+  }>).types([1202, "instantiations"]);
 
 bench("large object", () =>
   ({}) as unknown as ValueToValidator<{
@@ -109,44 +109,44 @@ bench("large object", () =>
     h: { nested: number };
     i?: string | undefined;
     j: "admin" | "user";
-  }>).types([2900, "instantiations"]);
+  }>).types([2916, "instantiations"]);
 
 // --- Optional fields ---
 
 bench("ValueToValidator<{ foo?: string | undefined }>", () =>
   ({}) as unknown as ValueToValidator<{ foo?: string | undefined }>).types([
-  782,
+  783,
   "instantiations",
 ]);
 
 bench("ValueToValidator<{ foo?: { bar?: number | undefined } | undefined }>", () =>
   ({}) as unknown as ValueToValidator<{
     foo?: { bar?: number | undefined } | undefined;
-  }>).types([1089, "instantiations"]);
+  }>).types([1091, "instantiations"]);
 
 // --- Unions ---
 
 bench("ValueToValidator<string | number>", () =>
   ({}) as unknown as ValueToValidator<string | number>).types([
-  928,
+  942,
   "instantiations",
 ]);
 
 bench('ValueToValidator<"admin" | "user">', () =>
   ({}) as unknown as ValueToValidator<"admin" | "user">).types([
-  935,
+  949,
   "instantiations",
 ]);
 
 bench("ValueToValidator<string | number | boolean[]>", () =>
   ({}) as unknown as ValueToValidator<string | number | Array<boolean>>).types([
-  1399,
+  1415,
   "instantiations",
 ]);
 
 bench("ValueToValidator<{ foo: string } | { bar: number }>", () =>
   ({}) as unknown as ValueToValidator<{ foo: string } | { bar: number }>).types(
-  [1914, "instantiations"],
+  [1938, "instantiations"],
 );
 
 bench("ValueToValidator (64-member literal field)", () => {
@@ -157,7 +157,7 @@ bench("ValueToValidator (64-member literal field)", () => {
     Converted["type"],
     Converted["fieldPaths"],
   ];
-}).types([60_766, "instantiations"]);
+}).types([60_905, "instantiations"]);
 
 bench("ValueToValidator (256-member optional literal field)", () => {
   type Hex =
@@ -183,7 +183,7 @@ bench("ValueToValidator (256-member optional literal field)", () => {
     Converted["type"],
     Converted["fieldPaths"],
   ];
-}).types([780_612, "instantiations"]);
+}).types([781_135, "instantiations"]);
 
 // --- Recursive types ---
 
@@ -214,7 +214,7 @@ type SmallTableSchema = typeof SmallTableSchema;
 
 bench("TableSchemaToTableValidator (small struct)", () =>
   ({}) as unknown as TableSchemaToTableValidator<SmallTableSchema>).types([
-  10_113,
+  10_114,
   "instantiations",
 ]);
 
@@ -235,7 +235,7 @@ type MediumTableSchema = typeof MediumTableSchema;
 
 bench("TableSchemaToTableValidator (medium struct with optional)", () =>
   ({}) as unknown as TableSchemaToTableValidator<MediumTableSchema>).types([
-  11_373,
+  11_375,
   "instantiations",
 ]);
 
@@ -260,14 +260,14 @@ type LargeTableSchema = typeof LargeTableSchema;
 
 bench("TableSchemaToTableValidator (large struct)", () =>
   ({}) as unknown as TableSchemaToTableValidator<LargeTableSchema>).types([
-  13_451,
+  13_474,
   "instantiations",
 ]);
 
 bench("ValueToValidator<Record<string, any>>", () =>
   // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- Measure the validator for an open record of any, not a narrowed dictionary.
   ({}) as unknown as ValueToValidator<Record<string, any>>).types([
-  622,
+  623,
   "instantiations",
 ]);
 
@@ -275,7 +275,7 @@ bench("ValueToValidator (optional record)", () =>
   ({}) as unknown as ValueToValidator<{
     // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- Measure the validator for an open record of any, not a narrowed dictionary.
     metadata?: Record<string, any>;
-  }>).types([1229, "instantiations"]);
+  }>).types([1231, "instantiations"]);
 
 bench("ValueToValidator (readonly nested output)", () => {
   type Vd = ValueToValidator<{
@@ -286,7 +286,7 @@ bench("ValueToValidator (readonly nested output)", () => {
     readonly rows: ReadonlyArray<{ readonly count: number }>;
   }>;
   return {} as [Vd["type"], Vd["fieldPaths"]];
-}).types([2269, "instantiations"]);
+}).types([2273, "instantiations"]);
 
 bench("ValueToValidator (shared subtree output)", () => {
   type Child = {
@@ -299,4 +299,4 @@ bench("ValueToValidator (shared subtree output)", () => {
     readonly nested: { readonly child: Child };
   }>;
   return {} as [Vd["type"], Vd["fieldPaths"]];
-}).types([2142, "instantiations"]);
+}).types([2147, "instantiations"]);

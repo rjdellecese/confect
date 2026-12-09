@@ -85,7 +85,7 @@ export type RequestMetadata = typeof RequestMetadata.Identifier;
 
 /**
  * Service tag for reading transaction metrics and the snapshot timestamp in
- * queries and mutations.
+ * queries and mutations, and the commit timestamp placeholder in mutations.
  *
  * @category tags
  */
@@ -292,15 +292,18 @@ export const QueryTransactionContext = QueryTransactionContext_.QueryTransaction
 export type QueryTransactionContext = typeof QueryTransactionContext.Identifier;
 
 /**
- * Capability used by generated runners in mutations. Instead of yielding this
- * tag, use runQuery with useStaleSnapshot or runMutation with transactionLimits
- * on the yielded QueryRunner or MutationRunner.
+ * Capability behind the mutation-only members of services that queries also
+ * receive. Instead of yielding this tag, use runQuery with useStaleSnapshot,
+ * runMutation with transactionLimits, or commitTimestamp on the yielded
+ * QueryRunner, MutationRunner, or TransactionMetadata.
  * @internal
  */
 export const MutationTransactionContext = MutationTransactionContext_.MutationTransactionContext;
 /**
- * Internal requirement of runner options in mutations. Use runQuery or runMutation
- * on the yielded QueryRunner or MutationRunner rather than importing this type.
+ * Internal requirement of mutation-only runner options and commitTimestamp.
+ * An Effect with this requirement runs only in mutations and mutation-only
+ * middleware. Use the yielded QueryRunner, MutationRunner, or
+ * TransactionMetadata rather than importing this type.
  * @internal
  */
 export type MutationTransactionContext = typeof MutationTransactionContext.Identifier;

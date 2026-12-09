@@ -1,4 +1,5 @@
 import * as RuntimeMarker from "./RuntimeMarker";
+import * as CommitTimestamp from "@confect/core/CommitTimestamp";
 import { GenericId } from "@confect/core/GenericId";
 import * as Table from "@confect/server/Table";
 import * as SystemFields from "@confect/core/SystemFields";
@@ -8,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
 import * as SchemaCompiler from "effect/schema/SchemaCompiler";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
+import { CommitTsPlaceholder } from "convex/values";
 import * as Document from "@confect/server/Document";
 import type * as TableInfo from "@confect/server/TableInfo";
 import type eventsTable from "./mock-backend/fixtures/confect/_generated/tables/events";
@@ -126,6 +128,85 @@ describe("Document.decode", () => {
       expect(error.tableName).toBe("notes");
       expect(error.id).toBe(convexNote._id);
     }),
+  );
+});
+
+describe("pending commit timestamps", () => {
+  const commitLog = Table.make(() =>
+    Schema.Struct({
+      label: Schema.String,
+      committedAt: CommitTimestamp.CommitTimestamp,
+      history: Schema.Array(CommitTimestamp.CommitTimestamp),
+    }),
+  )("commitLog");
+  type CommitLog = TableInfo.TableInfo<typeof commitLog>;
+
+  it("types stored and decoded commit timestamps as the native union", () => {
+    expectTypeOf<CommitLog["document"]["committedAt"]>().toEqualTypeOf<
+      bigint | CommitTsPlaceholder
+    >();
+    expectTypeOf<CommitLog["convexDocument"]["committedAt"]>().toEqualTypeOf<
+      bigint | CommitTsPlaceholder
+    >();
+    expectTypeOf<CommitLog["document"]["history"]>().toEqualTypeOf<
+      ReadonlyArray<bigint | CommitTsPlaceholder>
+    >();
+  });
+
+  it.effect(
+    "passes the placeholder through both codec directions without changing the input",
+    () =>
+      Effect.gen(function* () {
+        const pending = new CommitTsPlaceholder();
+        const fields = {
+          label: "pending",
+          committedAt: pending,
+          history: [1n, pending],
+        };
+        const stored = {
+          ...fields,
+          _id: GenericId("commitLog").make("abc123"),
+          _creationTime: 1_234_567_890,
+        };
+
+        const encoded = yield* Document.encode(fields, commitLog);
+        const decoded = yield* Document.decode(stored, commitLog);
+
+        expect(encoded.committedAt).toBe(pending);
+        expect(encoded.history).toEqual([1n, pending]);
+        expect(encoded.history[1]).toBe(pending);
+        expect(decoded.committedAt).toBe(pending);
+        expect(decoded.history[1]).toBe(pending);
+        expect(fields).toEqual({
+          label: "pending",
+          committedAt: pending,
+          history: [1n, pending],
+        });
+        const reencoded = yield* Document.encode(
+          { label: decoded.label, committedAt: 2n, history: decoded.history },
+          commitLog,
+        );
+        expect(reencoded).toEqual({
+          label: "pending",
+          committedAt: 2n,
+          history: [1n, pending],
+        });
+      }),
+  );
+
+  it.effect(
+    "rejects values that are neither a bigint nor the placeholder",
+    () =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(
+          Document.encode<Table.AnyWithProps>(
+            { label: "invalid", committedAt: 1, history: [] },
+            commitLog,
+          ).pipe(Effect.asVoid),
+        );
+
+        expect(Document.DocumentEncodeError.is(error)).toBe(true);
+      }),
   );
 });
 

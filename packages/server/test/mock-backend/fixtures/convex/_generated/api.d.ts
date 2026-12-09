@@ -146,6 +146,30 @@ export declare const api: {
     cjsImporter: {
       now: FunctionReference<"query", "public", {}, string>;
     };
+    commitTimestamps: {
+      list: FunctionReference<
+        "query",
+        "public",
+        {},
+        Array<{
+          _creationTime: number;
+          _id: Id<"commitLog">;
+          committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+          label: string;
+        }>
+      >;
+      record: FunctionReference<
+        "mutation",
+        "public",
+        { label: string },
+        {
+          committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+          id: Id<"commitLog">;
+          nested: bigint | import("convex/values").CommitTsPlaceholder;
+          pendingWhileRunning: boolean;
+        }
+      >;
+    };
     middleware: {
       firstNoteForViewer: FunctionReference<"query", "public", {}, string>;
       shoutName: FunctionReference<"query", "public", {}, string>;
@@ -311,6 +335,17 @@ export declare const api: {
  */
 export declare const internal: {
   groups: {
+    commitTimestamps: {
+      stamp: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          at: bigint | import("convex/values").CommitTsPlaceholder;
+          label: string;
+        },
+        bigint | import("convex/values").CommitTsPlaceholder
+      >;
+    };
     middlewareHelpers: {
       firstUsername: FunctionReference<"query", "internal", {}, string | null>;
     };
