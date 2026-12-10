@@ -3,5 +3,8 @@
     "staticApi": false,
     "staticDataModel": false
   },
+  "aiFiles": {
+    "enabled": false
+  },
   "$schema": "https://raw.githubusercontent.com/get-convex/convex-backend/refs/heads/main/npm-packages/convex/schemas/convex.schema.json"
 }
