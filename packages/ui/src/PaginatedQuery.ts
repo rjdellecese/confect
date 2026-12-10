@@ -376,7 +376,7 @@ const pages = <Item_, E>(
 };
 
 const invalidCursorOr = <E>(error: E): E | PaginationError.InvalidCursor =>
-  Schema.is(WebSocketClient.WebSocketClientError)(error)
+  WebSocketClient.WebSocketClientError.is(error)
     ? Option.getOrElse(
         PaginationError.fromConvexQueryError(error.cause),
         () => error,

@@ -234,7 +234,7 @@ import * as Component from "effect/ui/Component";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 
-import { layer, NotesPage } from "./notes";
+import { NotesPage } from "./notes";
 
 const Message = UiSchema.TaggedEnum({
   ClickedNext: {},
@@ -279,7 +279,7 @@ export const Notes = Html.component({
         h.button.on("click", Message.ClickedNext()).children("Next"),
       ),
   })
-  .pipe(Component.provide(layer));
+  .pipe(Component.provide(NotesPage.layer));
 ```
 
 `next` takes the query's result for the current page and returns `None` while that page is loading or when it's the last one. `prev` returns `None` on the first page. Use the same checks to disable the buttons.
