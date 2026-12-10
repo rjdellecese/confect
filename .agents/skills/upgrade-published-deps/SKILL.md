@@ -67,27 +67,44 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
 - Preserve existing dependency range styles. Keep caret ranges for stable
   APIs; do not replace them with exact pins merely because they belong to
   the Effect ecosystem. Effect APIs marked unstable may break in minor
-  releases. The CLI, the server, and the Effect UI bindings use these APIs, so
-  keep their `effect` peers and `@effect/platform-node` requirements within the
-  verified minor using tilde ranges. Update their Syncpack rule when migrating to a new minor.
+  releases. The CLI and the server use these APIs, so keep their `effect`
+  peers and `@effect/platform-node` requirements within the verified minor
+  using tilde ranges. Update their Syncpack rule when migrating to a new minor.
+  Effect UI (`effect/ui`) is marked experimental and may break in a patch
+  release, so `@confect/ui` peers only on the Effect patches it was verified
+  against, as an inclusive range such as `>=4.2.0 <=4.2.1` with its own
+  Syncpack group.
   Keep existing exact runtime pins, such as the server's AI dependencies, and keep
   `devDependencies` exactly pinned. Do not normalize these different roles
   into one version policy during a routine upgrade.
+- When Effect publishes a patch above `@confect/ui`'s ceiling, verify it
+  before widening the range. Raise the ceiling in `packages/ui/package.json`
+  and the `@confect/ui` Syncpack group, move the workspace's `effect` pins to
+  the new patch, and run `pnpm test`, `pnpm test:ui:local-backend`, and
+  `pnpm check:consumers --profile ui --lane fresh` with both managers; the
+  fresh lane then installs the new patch. When they pass, ship the wider range
+  with a `patch` changeset for `@confect/ui`, and update the installation
+  command and supported-range note in `apps/docs/clients/ui.mdx`. When
+  `@confect/ui` needs code changes that no longer work on the old floor,
+  raise the floor as well, set the `ui` profile's baseline in
+  `scripts/consumerCompatibility.ts` to it, and use a `minor` changeset. Do not
+  widen the range without these checks.
 - Read the **published metadata for each selected dependency version**,
   including its `peerDependencies` (for example,
   `pnpm view @effect/platform-node@4.0.1 peerDependencies --json`). Account for
   relevant transitive peer requirements too. A dependency upgrade can raise
   the effective minimum Effect version even when Confect needs no code edits.
-- Leave a published peer range alone unless Confect's code or required
-  dependencies demand a higher minimum. When they do, make that minimum
-  explicit in the affected package's peer range. For Effect patches, first
+- Leave published peer ranges alone unless Confect's code or required
+  dependencies demand a higher minimum. The published packages share one
+  floor per peer, recorded by a `pinVersion` group in `.syncpackrc.json`, so
+  when any package needs a higher minimum, raise that group and every
+  published package's peer range together. For Effect patches, first
   establish the correctness or security need under the rules above; choosing
   an optional upgrade must not manufacture that need. For example, if a fix
   Confect needs requires a CLI dependency with an `effect: ^4.1.3` peer, raise
-  the CLI's Effect floor to `~4.1.3` and explain why older patches cannot meet
-  that requirement. Do not raise unrelated packages' floors just to match
-  development pins, and do not require every Effect package to have the same
-  version number. Document a raised peer floor in a **minor changeset**, per
+  the shared Effect floor to `~4.1.3` and explain why older patches cannot meet
+  that requirement. Do not raise the floor just to match development pins,
+  and do not require every Effect package to have the same version number. Document a raised peer floor in a **minor changeset**, per
   the create-changeset skill, with the version consumers must install.
 - Check peer compatibility without treating workspace overrides as evidence:
   our lockfile and overrides do not constrain consumers' installations.

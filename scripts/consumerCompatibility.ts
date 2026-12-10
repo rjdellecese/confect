@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
+import uiManifest from "../packages/ui/package.json" with { type: "json" };
 
 export const Manifest = Schema.Struct({
   name: Schema.String,
@@ -30,7 +31,7 @@ export const profiles = {
   },
   ui: {
     packages: ["core", "server", "cli", "js", "ui"],
-    hosts: {},
+    hosts: { effect: uiManifest.peerDependencies.effect },
     baseline: {},
   },
 } as const;

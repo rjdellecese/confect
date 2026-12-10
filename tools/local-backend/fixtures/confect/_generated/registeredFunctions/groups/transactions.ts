@@ -25,4 +25,7 @@ export default {
 ["limitedWrite"]: RegisteredConvexFunction.register({ ...definitions["limitedWrite"], handler: forward(definitions["limitedWrite"].handler) }),
 ["rollback"]: RegisteredConvexFunction.register({ ...definitions["rollback"], handler: forward(definitions["rollback"].handler) }),
 ["staleRead"]: RegisteredConvexFunction.register({ ...definitions["staleRead"], handler: forward(definitions["staleRead"].handler) }),
+["stamp"]: RegisteredConvexFunction.register({ ...definitions["stamp"], handler: forward(definitions["stamp"].handler) }),
+["recordCommit"]: RegisteredConvexFunction.register({ ...definitions["recordCommit"], handler: forward(definitions["recordCommit"].handler) }),
+["commits"]: RegisteredConvexFunction.register({ ...definitions["commits"], handler: forward(definitions["commits"].handler) }),
 } as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/transactions.spec")["default"]>;

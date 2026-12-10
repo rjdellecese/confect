@@ -2,6 +2,13 @@ import type { Document } from "@confect/server";
 import type schemaDefinition from "./schema";
 
 /**
+ * Decoded document from `commitLog`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type CommitLogDoc = Document.Document<typeof schemaDefinition, "commitLog">;
+/**
  * Decoded document from `events`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -15,6 +22,13 @@ export type EventsDoc = Document.Document<typeof schemaDefinition, "events">;
  * @category models
  */
 export type NotesDoc = Document.Document<typeof schemaDefinition, "notes">;
+/**
+ * Decoded document from `parcels`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type ParcelsDoc = Document.Document<typeof schemaDefinition, "parcels">;
 /**
  * Decoded document from `tags`, including the system fields `_id` and
  * `_creationTime`.
@@ -37,8 +51,10 @@ export type UsersDoc = Document.Document<typeof schemaDefinition, "users">;
  * @category models
  */
 export interface Docs {
+  commitLog: CommitLogDoc;
   events: EventsDoc;
   notes: NotesDoc;
+  parcels: ParcelsDoc;
   tags: TagsDoc;
   users: UsersDoc;
 }

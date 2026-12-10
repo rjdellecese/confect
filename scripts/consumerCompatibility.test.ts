@@ -12,6 +12,7 @@ import {
   provenanceProblems,
 } from "./consumerCompatibility";
 import type { Candidate, InstalledPackage } from "./consumerCompatibility";
+import uiManifest from "../packages/ui/package.json" with { type: "json" };
 
 const effect = (version: string): InstalledPackage => ({
   path: "/app/effect",
@@ -85,9 +86,13 @@ test("both advertised profiles include the whole backend and CLI graph", () => {
   expect(consumerDependencies("ui", "baseline")).toMatchObject({
     effect: "4.2.0",
   });
-  expect(consumerDependencies("ui", "fresh")).toMatchObject({
-    effect: "~4.2.0",
-  });
+});
+
+test("the ui profile's fresh lane resolves Effect within the patches @confect/ui accepts", () => {
+  expect(consumerDependencies("ui", "fresh").effect).toBe(
+    uiManifest.peerDependencies.effect,
+  );
+  expect(consumerDependencies("react", "fresh").effect).toBe("~4.2.0");
 });
 
 test.each(["react", "ui"] as const)(

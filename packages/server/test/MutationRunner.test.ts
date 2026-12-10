@@ -9,7 +9,7 @@ import type {
   DefaultFunctionArgs,
   TransactionLimits,
 } from "convex/server";
-import { ConvexError } from "convex/values";
+import { CommitTsPlaceholder, ConvexError } from "convex/values";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -144,6 +144,7 @@ describe("MutationRunner", () => {
       const ctx = {
         runQuery: () => expect.unreachable("Unexpected runQuery call"),
         runMutation,
+        db: { vars: { commitTs: new CommitTsPlaceholder() } },
       };
       return Effect.gen(function* () {
         const runner = yield* MutationRunner.MutationRunner;
@@ -228,6 +229,7 @@ describe("MutationRunner", () => {
           MutationTransactionContext.layer({
             runQuery: () => expect.unreachable("Unexpected runQuery call"),
             runMutation,
+            db: { vars: { commitTs: new CommitTsPlaceholder() } },
           }),
         ]),
       );

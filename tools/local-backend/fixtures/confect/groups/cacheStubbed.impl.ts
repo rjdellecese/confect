@@ -25,8 +25,9 @@ const confectWithSnapshot = FunctionImpl.make(
   cacheStubbedSpec,
   "confectWithSnapshot",
   () =>
-    Effect.flatMap(TransactionMetadata, (transaction) =>
-      transaction.getSnapshotTs(),
+    Effect.flatMap(
+      TransactionMetadata,
+      (transaction) => transaction.snapshotTimestamp,
     ),
 );
 

@@ -27,6 +27,23 @@ import type { GenericId } from "convex/values";
  */
 
 export type DataModel = {
+  commitLog: {
+    document: {
+      caseId: string;
+      committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+      label: string;
+      _id: Id<"commitLog">;
+      _creationTime: number;
+    };
+    fieldPaths: "_creationTime" | "_id" | "caseId" | "committedAt" | "label";
+    indexes: {
+      by_id: ["_id"];
+      by_creation_time: ["_creationTime"];
+      by_caseId_and_committedAt: ["caseId", "committedAt", "_creationTime"];
+    };
+    searchIndexes: {};
+    vectorIndexes: {};
+  };
   httpVectors: {
     document: {
       caseId: string;
@@ -60,6 +77,23 @@ export type DataModel = {
       by_id: ["_id"];
       by_creation_time: ["_creationTime"];
       by_caseId_rank: ["caseId", "rank", "_creationTime"];
+    };
+    searchIndexes: {};
+    vectorIndexes: {};
+  };
+  queryStreamNotes: {
+    document: {
+      caseId: string;
+      constructor?: number;
+      label: string;
+      _id: Id<"queryStreamNotes">;
+      _creationTime: number;
+    };
+    fieldPaths: "_creationTime" | "_id" | "caseId" | "constructor" | "label";
+    indexes: {
+      by_id: ["_id"];
+      by_creation_time: ["_creationTime"];
+      by_caseId_and_constructor: ["caseId", "constructor", "_creationTime"];
     };
     searchIndexes: {};
     vectorIndexes: {};

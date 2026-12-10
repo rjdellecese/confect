@@ -128,7 +128,7 @@ import notesSpec from "./notes.spec";
 
 export const count = Effect.fn("notes.count")(function* (args: { readonly count: number }) {
   const auth = yield* Auth;
-  const identity = yield* auth.getUserIdentity.pipe(Effect.orDie);
+  const identity = yield* auth.userIdentity.pipe(Effect.orDie);
   return args.count + identity.subject.length;
 });
 
@@ -166,7 +166,7 @@ export const copyBlob: (id: Id<"_storage">) => Effect.Effect<Id<"_storage">, nev
   });
 
 export const snapshotTimestamp: Effect.Effect<bigint, never, Handler.QueryServices<typeof databaseSchema>> =
-  Effect.flatMap(TransactionMetadata, (transaction) => transaction.getSnapshotTs());
+  Effect.flatMap(TransactionMetadata, (transaction) => transaction.snapshotTimestamp);
 
 export const signedToken: Effect.Effect<string, never, Handler.MutationServices<typeof databaseSchema>> =
   Effect.flatMap(MutationAuth, (auth) => auth.signJwt({ claims: { aud: "consumer" }, expiresInSeconds: 60 }));
@@ -195,7 +195,7 @@ let released = 0;
 const authLayer = Layer.effect(Auth, Effect.acquireRelease(
   Effect.sync(() => {
     acquired += 1;
-    return Auth.of({ getUserIdentity: Effect.succeed({
+    return Auth.of({ userIdentity: Effect.succeed({
       subject: "x", issuer: "consumer", tokenIdentifier: "consumer|x",
     }) });
   }),

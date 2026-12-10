@@ -253,6 +253,45 @@ export declare const api: {
         null
       >;
     };
+    queryStream: {
+      paginateByConstructor: FunctionReference<
+        "query",
+        "public",
+        {
+          caseId: string;
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<{
+            _creationTime: number;
+            _id: Id<"queryStreamNotes">;
+            caseId: string;
+            constructor?: number;
+            label: string;
+          }>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        }
+      >;
+      seed: FunctionReference<
+        "mutation",
+        "public",
+        {
+          caseId: string;
+          notes: Array<{ constructor?: number; label: string }>;
+        },
+        null
+      >;
+    };
     rootDependencies: {
       ask: FunctionReference<"query", "public", { name: string }, string>;
       greet: FunctionReference<"query", "public", { name: string }, string>;
@@ -358,6 +397,15 @@ export declare const api: {
       >;
     };
     transactions: {
+      commits: FunctionReference<
+        "query",
+        "public",
+        { caseId: string },
+        Array<{
+          committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+          label: string;
+        }>
+      >;
       limitedRead: FunctionReference<
         "query",
         "public",
@@ -375,6 +423,16 @@ export declare const api: {
         "public",
         { caseId: string; limit: number },
         null
+      >;
+      recordCommit: FunctionReference<
+        "mutation",
+        "public",
+        { caseId: string; label: string },
+        {
+          committedAt: bigint | import("convex/values").CommitTsPlaceholder;
+          nested: bigint | import("convex/values").CommitTsPlaceholder;
+          pendingWhileRunning: boolean;
+        }
       >;
       rollback: FunctionReference<
         "mutation",
@@ -475,6 +533,16 @@ export declare const internal: {
         "internal",
         { caseId: string },
         Array<string>
+      >;
+      stamp: FunctionReference<
+        "mutation",
+        "internal",
+        {
+          at: bigint | import("convex/values").CommitTsPlaceholder;
+          caseId: string;
+          label: string;
+        },
+        bigint | import("convex/values").CommitTsPlaceholder
       >;
       write: FunctionReference<
         "mutation",

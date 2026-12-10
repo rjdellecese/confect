@@ -128,7 +128,7 @@ layer(TestLayer, { timeout: "120 seconds" })("declaration emit", (it) => {
         "declare const MiddlewareImpl:",
       );
       expect(declarations["tableNames.ts"]).toContain(
-        'readonly ["events", "notes", "tags", "users"]',
+        'readonly ["commitLog", "events", "notes", "parcels", "tags", "users"]',
       );
     }),
   );

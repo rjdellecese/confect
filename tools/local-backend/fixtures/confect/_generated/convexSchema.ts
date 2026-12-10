@@ -1,8 +1,10 @@
 import { defineSchema as defineSchema_ } from "convex/server";
 import { Table as Table_ } from "@confect/server";
 
+import commitLogTable from "./tables/commitLog";
 import httpVectorsTable from "./tables/httpVectors";
 import pagedItemsTable from "./tables/pagedItems";
+import queryStreamNotesTable from "./tables/queryStreamNotes";
 import transactionNotesTable from "./tables/transactionNotes";
 
 /**
@@ -17,7 +19,9 @@ import transactionNotesTable from "./tables/transactionNotes";
  * @category schemas
  */
 export default defineSchema_({
+  commitLog: Table_.tableDefinition(commitLogTable),
   httpVectors: Table_.tableDefinition(httpVectorsTable),
   pagedItems: Table_.tableDefinition(pagedItemsTable),
+  queryStreamNotes: Table_.tableDefinition(queryStreamNotesTable),
   transactionNotes: Table_.tableDefinition(transactionNotesTable),
 });

@@ -29,8 +29,10 @@ export default refs;
 
 exports[`declaration emit > schema.ts emits a declaration without TS7056 > generated declaration 1`] = `
 "import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
+import commitLogTable from "./tables/commitLog";
 import eventsTable from "./tables/events";
 import notesTable from "./tables/notes";
+import parcelsTable from "./tables/parcels";
 import tagsTable from "./tables/tags";
 import usersTable from "./tables/users";
 /**
@@ -45,8 +47,10 @@ import usersTable from "./tables/users";
  * @category schemas
  */
 declare const databaseSchema: DatabaseSchema_.DatabaseSchema<{
+    readonly commitLog: typeof commitLogTable;
     readonly events: typeof eventsTable;
     readonly notes: typeof notesTable;
+    readonly parcels: typeof parcelsTable;
     readonly tags: typeof tagsTable;
     readonly users: typeof usersTable;
 }>;
@@ -60,7 +64,7 @@ import type schemaDefinition from "./schema";
 import type { Docs } from "./docs";
 /**
  * Service tag for reading the caller's identity in queries, mutations, actions,
- * and HTTP handlers. The service's \`getUserIdentity\` Effect fails with
+ * and HTTP handlers. The service's \`userIdentity\` Effect fails with
  * \`NoUserIdentityFoundError\` when the caller is unauthenticated.
  *
  * @category tags
@@ -113,7 +117,7 @@ export declare const RequestMetadata: typeof RequestMetadata_.RequestMetadata;
 export type RequestMetadata = typeof RequestMetadata.Identifier;
 /**
  * Service tag for reading transaction metrics and the snapshot timestamp in
- * queries and mutations.
+ * queries and mutations, and the commit timestamp placeholder in mutations.
  *
  * @category tags
  */
@@ -309,15 +313,18 @@ export declare const QueryTransactionContext: typeof QueryTransactionContext_.Qu
  */
 export type QueryTransactionContext = typeof QueryTransactionContext.Identifier;
 /**
- * Capability used by generated runners in mutations. Instead of yielding this
- * tag, use runQuery with useStaleSnapshot or runMutation with transactionLimits
- * on the yielded QueryRunner or MutationRunner.
+ * Capability behind the mutation-only members of services that queries also
+ * receive. Instead of yielding this tag, use runQuery with useStaleSnapshot,
+ * runMutation with transactionLimits, or commitTimestamp on the yielded
+ * QueryRunner, MutationRunner, or TransactionMetadata.
  * @internal
  */
 export declare const MutationTransactionContext: typeof MutationTransactionContext_.MutationTransactionContext;
 /**
- * Internal requirement of runner options in mutations. Use runQuery or runMutation
- * on the yielded QueryRunner or MutationRunner rather than importing this type.
+ * Internal requirement of mutation-only runner options and commitTimestamp.
+ * An Effect with this requirement runs only in mutations and mutation-only
+ * middleware. Use the yielded QueryRunner, MutationRunner, or
+ * TransactionMetadata rather than importing this type.
  * @internal
  */
 export type MutationTransactionContext = typeof MutationTransactionContext.Identifier;
@@ -465,6 +472,7 @@ exports[`declaration emit > spec.ts emits a declaration without TS7056 > generat
 import databaseReaderSpec from "../databaseReader.spec";
 import groups_aliasImporterSpec from "../groups/aliasImporter.spec";
 import groups_cjsImporterSpec from "../groups/cjsImporter.spec";
+import groups_commitTimestampsSpec from "../groups/commitTimestamps.spec";
 import groups_middlewareHelpersSpec from "../groups/middlewareHelpers.spec";
 import groups_middlewareOptionsSpec from "../groups/middlewareOptions.spec";
 import groups_middlewareOrderSpec from "../groups/middlewareOrder.spec";
@@ -485,7 +493,7 @@ import typedErrorsNodeSpec from "../typedErrorsNode.spec";
  */
 declare const spec: Spec.Spec<{
     readonly databaseReader: GroupSpec_.NamedAt<typeof databaseReaderSpec, "databaseReader">;
-    readonly groups: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "groups", never, GroupSpec_.NamedAt<typeof groups_aliasImporterSpec, "aliasImporter"> | GroupSpec_.NamedAt<typeof groups_cjsImporterSpec, "cjsImporter"> | GroupSpec_.NamedAt<typeof groups_middlewareSpec, "middleware"> | GroupSpec_.NamedAt<typeof groups_middlewareHelpersSpec, "middlewareHelpers"> | GroupSpec_.NamedAt<typeof groups_middlewareOptionsSpec, "middlewareOptions"> | GroupSpec_.NamedAt<typeof groups_middlewareOrderSpec, "middlewareOrder"> | GroupSpec_.NamedAt<typeof groups_notesSpec, "notes"> | GroupSpec_.NamedAt<GroupSpec_.AddGroups<typeof groups_randomSpec, GroupSpec_.NamedAt<typeof groups_random_statsSpec, "stats">>, "random"> | GroupSpec_.NamedAt<typeof groups_runnersSpec, "runners"> | GroupSpec_.NamedAt<typeof groups_schedulingSpec, "scheduling"> | GroupSpec_.NamedAt<typeof groups_typedErrorsSpec, "typedErrors">>, "groups">;
+    readonly groups: GroupSpec_.NamedAt<GroupSpec_.GroupSpec<"Convex", "groups", never, GroupSpec_.NamedAt<typeof groups_aliasImporterSpec, "aliasImporter"> | GroupSpec_.NamedAt<typeof groups_cjsImporterSpec, "cjsImporter"> | GroupSpec_.NamedAt<typeof groups_commitTimestampsSpec, "commitTimestamps"> | GroupSpec_.NamedAt<typeof groups_middlewareSpec, "middleware"> | GroupSpec_.NamedAt<typeof groups_middlewareHelpersSpec, "middlewareHelpers"> | GroupSpec_.NamedAt<typeof groups_middlewareOptionsSpec, "middlewareOptions"> | GroupSpec_.NamedAt<typeof groups_middlewareOrderSpec, "middlewareOrder"> | GroupSpec_.NamedAt<typeof groups_notesSpec, "notes"> | GroupSpec_.NamedAt<GroupSpec_.AddGroups<typeof groups_randomSpec, GroupSpec_.NamedAt<typeof groups_random_statsSpec, "stats">>, "random"> | GroupSpec_.NamedAt<typeof groups_runnersSpec, "runners"> | GroupSpec_.NamedAt<typeof groups_schedulingSpec, "scheduling"> | GroupSpec_.NamedAt<typeof groups_typedErrorsSpec, "typedErrors">>, "groups">;
     readonly typedErrorsNode: GroupSpec_.NamedAt<typeof typedErrorsNodeSpec, "typedErrorsNode">;
 }>;
 export default spec;

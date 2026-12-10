@@ -1,5 +1,6 @@
 import { Ref } from "@confect/core";
 import { expect, layer } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import refs from "confect-local-backend/refs";
 import * as LocalBackend from "confect-local-backend/LocalBackend";
@@ -148,6 +149,48 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
               expect(values).toEqual(["seed-0", "uncommitted"]);
             }
           }
+        }),
+    );
+
+    it.effect(
+      "keeps the commit timestamp placeholder pending inside the mutation and resolves it at commit",
+      () =>
+        Effect.gen(function* () {
+          const { client } = yield* LocalBackend.LocalBackend;
+          const caseId = "commit-ts";
+          const record = (label: string) =>
+            Effect.promise(() =>
+              client.mutation(
+                Ref.getFunctionReference(functions.recordCommit),
+                { caseId, label },
+              ),
+            );
+
+          const first = yield* record("first");
+          const second = yield* record("second");
+          const commits = yield* Effect.promise(() =>
+            client.query(Ref.getFunctionReference(functions.commits), {
+              caseId,
+            }),
+          );
+
+          expect(first.pendingWhileRunning).toBe(true);
+          expect(first.committedAt).toBeTypeOf("bigint");
+          expect(first.nested).toBe(first.committedAt);
+          expect(second.pendingWhileRunning).toBe(true);
+          expect(second.committedAt).toBeTypeOf("bigint");
+          expect(second.committedAt > first.committedAt).toBe(true);
+          expect(
+            Array.filter(
+              commits,
+              ({ committedAt }) => committedAt >= first.committedAt,
+            ),
+          ).toEqual([
+            { label: "first (patched)", committedAt: first.committedAt },
+            { label: "first (nested)", committedAt: first.committedAt },
+            { label: "second (patched)", committedAt: second.committedAt },
+            { label: "second (nested)", committedAt: second.committedAt },
+          ]);
         }),
     );
   },

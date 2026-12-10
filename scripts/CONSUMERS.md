@@ -55,7 +55,9 @@ installable client and backend snippets.
   Unrelated transitive dependencies still resolve normally; this is not a frozen
   lockfile or a proof of every allowed version.
 - **Fresh** uses the declared host ranges and normal fresh resolution, with no
-  node-shared selection. It records the versions the installer actually chose;
+  node-shared selection. In the Effect UI profile, Effect's range is
+  `@confect/ui`'s Effect peer, the patch releases it was verified against,
+  rather than the suite's `~4.2.0`. It records the versions the installer actually chose;
   it is not a resolver that maximizes every transitive version. pnpm's release-age
   delay is disabled for this isolated compatibility probe so new upstream
   releases are visible.
