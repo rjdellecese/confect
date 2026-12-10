@@ -11,13 +11,17 @@ Functions are referenced via `refs` (from `confect/_generated/refs`) instead of 
 ## Installation
 
 ```bash
-pnpm add @confect/ui @confect/js @confect/core effect@~4.2.0
+pnpm add @confect/ui @confect/js @confect/core effect@4.2.1
 ```
 
 <Note>
-  Every `effect/ui` module is marked unstable, so its API can change in an
-  Effect minor release. `@confect/ui` therefore accepts Effect 4.2.x only. The
-  same range satisfies Confect's server and CLI.
+  Every `effect/ui` module is marked experimental, so its API can change in any
+  Effect release, patch releases included. Each `@confect/ui` release therefore
+  accepts only the Effect patch releases it was tested against, currently 4.2.0
+  through 4.2.1, and the command above installs the newest of them. When Effect
+  publishes a newer patch, keep `effect` where it is until a Confect release
+  supports it: npm refuses to install a version outside the range, and pnpm
+  warns.
 </Note>
 
 ## Define queries and Commands
