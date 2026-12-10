@@ -38,12 +38,12 @@ const queryMetadata = FunctionImpl.make(metadataSpec, "queryMetadata", () =>
   Effect.gen(function* () {
     const execution = yield* readExecution;
     const transaction = yield* TransactionMetadata;
-    const metrics = yield* transaction.getMetrics();
+    const metrics = yield* transaction.metrics;
     return {
       ...execution,
       remainingReads: metrics.documentsRead.remaining,
-      snapshotTs: yield* transaction.getSnapshotTs(),
-      repeatedSnapshotTs: yield* transaction.getSnapshotTs(),
+      snapshotTs: yield* transaction.snapshotTimestamp,
+      repeatedSnapshotTs: yield* transaction.snapshotTimestamp,
     };
   }),
 );
@@ -58,7 +58,7 @@ const mutationMetadata = FunctionImpl.make(
       const transaction = yield* TransactionMetadata;
       const queries = yield* QueryRunner;
       const mutations = yield* MutationRunner;
-      const snapshotTs = yield* transaction.getSnapshotTs();
+      const snapshotTs = yield* transaction.snapshotTimestamp;
       const nestedQuery = yield* queries.runQuery(
         refs.public.groups.metadata.queryMetadata,
       );
@@ -70,13 +70,13 @@ const mutationMetadata = FunctionImpl.make(
       const nestedMutation = yield* mutations.runMutation(
         refs.internal.groups.metadata.snapshotMutation,
       );
-      const metrics = yield* transaction.getMetrics();
+      const metrics = yield* transaction.metrics;
       return {
         ...execution,
         ...request,
         remainingWrites: metrics.documentsWritten.remaining,
         snapshotTs,
-        repeatedSnapshotTs: yield* transaction.getSnapshotTs(),
+        repeatedSnapshotTs: yield* transaction.snapshotTimestamp,
         nestedQueryTs: nestedQuery.snapshotTs,
         staleQueryTs: staleQuery.snapshotTs,
         nestedMutationTs: nestedMutation.before,
@@ -92,11 +92,11 @@ const snapshotMutation = FunctionImpl.make(
     Effect.gen(function* () {
       const transaction = yield* TransactionMetadata;
       const writer = yield* DatabaseWriter;
-      const before = yield* transaction.getSnapshotTs();
+      const before = yield* transaction.snapshotTimestamp;
       yield* writer
         .table(transactionNotesTable)
         .insert({ caseId: "snapshot-metadata", value: "pending" });
-      return { before, after: yield* transaction.getSnapshotTs() };
+      return { before, after: yield* transaction.snapshotTimestamp };
     }).pipe(Effect.orDie),
 );
 

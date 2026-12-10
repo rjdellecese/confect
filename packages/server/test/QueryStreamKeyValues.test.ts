@@ -137,4 +137,53 @@ describe("QueryStreamKeyValues", () => {
     ).toEqual([2, undefined, "n1"]);
     expect(QueryStreamKeyValues.extract({}, [])).toEqual([]);
   });
+
+  it("reads only own fields, as Convex does for a field named like an inherited property", () => {
+    expect(
+      QueryStreamKeyValues.extract({ nested: {} }, [
+        ["constructor"],
+        ["toString"],
+        ["__proto__"],
+        ["nested", "constructor"],
+        ["nested", "hasOwnProperty"],
+      ]),
+    ).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(
+      QueryStreamKeyValues.extract(
+        { constructor: 1, nested: { toString: "own" } },
+        [["constructor"], ["nested", "toString"]],
+      ),
+    ).toEqual([1, "own"]);
+  });
+
+  it("reads no field of a string, bytes, or array parent, as Convex indexes them", () => {
+    expect(
+      QueryStreamKeyValues.extract(
+        {
+          text: "abc",
+          data: new Uint8Array([7, 8]).buffer,
+          list: [7],
+          flag: true,
+          count: 1n,
+        },
+        [
+          ["text", "length"],
+          ["text", "0"],
+          ["data", "byteLength"],
+          ["list", "0"],
+          ["list", "length"],
+          ["flag", "valueOf"],
+          ["count", "constructor"],
+        ],
+      ),
+    ).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
 });

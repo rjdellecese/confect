@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import notesTable from "./fixtures/confect/_generated/tables/notes";
+import parcelsTable from "./fixtures/confect/_generated/tables/parcels";
 import {
   DatabaseReader,
   DatabaseWriter,
@@ -1021,6 +1022,40 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
         }),
       );
     }),
+  );
+
+  test.effect(
+    "paginates an index on a field of a string parent as a missing field",
+    () =>
+      Effect.gen(function* () {
+        const c = yield* TestConfect.TestConfect;
+
+        yield* c.run(
+          Effect.gen(function* () {
+            const writer = yield* DatabaseWriter;
+            yield* Effect.forEach(
+              [
+                { label: "string", dimensions: "abc" },
+                { label: "long", dimensions: { length: 5 } },
+                { label: "missing", dimensions: {} },
+                { label: "short", dimensions: { length: 1 } },
+              ],
+              (parcel) => writer.table(parcelsTable).insert(parcel),
+              { concurrency: 1 },
+            );
+
+            const reader = yield* DatabaseReader;
+            const stream = reader.table(parcelsTable).stream("by_length");
+
+            const pages = yield* paginateAll(stream, 1);
+            expect(
+              Array.map(pages, (page) =>
+                Array.map(page, (parcel) => parcel.label),
+              ),
+            ).toEqual([["string"], ["missing"], ["short"], ["long"]]);
+          }),
+        );
+      }),
   );
 
   test.effect("paginates descending streams with pushed-down cursors", () =>
