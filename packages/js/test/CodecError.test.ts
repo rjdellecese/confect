@@ -51,7 +51,7 @@ it.effect.each(classes)(
         cause,
       });
       expect(error.message).toBe(
-        `${summary}:\n\n  Expected string\n    at ["title"]`,
+        `${summary}:\n\nExpected string\n  at ["title"]`,
       );
     }),
 );

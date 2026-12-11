@@ -2,7 +2,6 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 import * as SchemaIssue from "effect/SchemaIssue";
-import * as String from "effect/String";
 
 const ArgsEncodingErrorTypeId = "~@confect/js/CodecError/ArgsEncodingError";
 
@@ -21,7 +20,7 @@ const SchemaErrorCause = Schema.instanceOf(Schema.SchemaError, {
 });
 
 const withCause = (summary: string, cause: Schema.SchemaError): string =>
-  `${summary}:\n\n${String.replaceAll(cause.message, /^/gm, "  ")}`;
+  `${summary}:\n\n${cause.message}`;
 
 /**
  * A function's arguments that its args schema could not encode. The client
@@ -77,7 +76,7 @@ export class ArgsEncodingError extends Schema.TaggedError<ArgsEncodingError>()(
   }
 
   /**
-   * Names the function, then repeats the schema failure below it, indented.
+   * Names the function, then repeats the schema failure after a blank line.
    *
    * @category Getters
    */
@@ -144,7 +143,7 @@ export class ReturnsDecodingError extends Schema.TaggedError<ReturnsDecodingErro
   }
 
   /**
-   * Names the function, then repeats the schema failure below it, indented.
+   * Names the function, then repeats the schema failure after a blank line.
    *
    * @category Getters
    */
