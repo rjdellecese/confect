@@ -1,4 +1,5 @@
 import * as CoreRef from "@confect/core/Ref";
+import * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -42,17 +43,25 @@ export class TestClient extends Context.Service<TestClient, Service>()(
 type Failure<Ref_ extends CoreRef.Any> =
   | CoreRef.Error<Ref_>
   | WebSocketClient.WebSocketClientError
-  | Schema.SchemaError;
+  | CodecError.ArgsEncodingError
+  | CodecError.ReturnsDecodingError;
 
 const decode = <Ref_ extends CoreRef.Any>(
   ref: Ref_,
   outcome: Outcome,
 ): Effect.Effect<CoreRef.Returns<Ref_>, Failure<Ref_>> =>
   Result.match(outcome, {
-    onSuccess: (encoded) => CoreRef.decodeReturns(ref, encoded),
+    onSuccess: (encoded) =>
+      CoreRef.decodeReturns(ref, encoded).pipe(
+        Effect.mapError((cause) =>
+          CodecError.ReturnsDecodingError.make({
+            functionName: CoreRef.getConvexFunctionName(ref),
+            cause,
+          }),
+        ),
+      ),
     onFailure: (rejection) =>
-      Schema.is(WebSocketClient.WebSocketClientError)(rejection) ||
-      Schema.isSchemaError(rejection)
+      Schema.is(WebSocketClient.WebSocketClientError)(rejection)
         ? Effect.fail(rejection)
         : Option.match(CoreRef.decodeErrorOption(ref, rejection), {
             onNone: () => Effect.die(rejection),

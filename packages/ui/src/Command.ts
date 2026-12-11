@@ -7,6 +7,7 @@
  * optimistic patch of a query defined with `Query.Service`.
  */
 import type * as Ref from "@confect/core/Ref";
+import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -17,15 +18,17 @@ import * as refSchemas from "./internal/refSchemas";
 
 /**
  * Failures a Command service can end with: an error declared by the ref or its
- * middleware, a `WebSocketClientError` for any other failure of the request, or
- * a `Schema.SchemaError` from encoding arguments or decoding the result.
+ * middleware, a `WebSocketClientError` for any other failure of the request,
+ * `CodecError.ArgsEncodingError` when the arguments do not encode, or
+ * `CodecError.ReturnsDecodingError` when the result does not decode.
  *
  * @category Errors
  */
 export type Error<Ref_ extends Ref.AnyConfect> =
   | Ref.Error<Ref_>
   | WebSocketClient.WebSocketClientError
-  | Schema.SchemaError;
+  | CodecError.ArgsEncodingError
+  | CodecError.ReturnsDecodingError;
 
 type ArgsSchema<Ref_ extends Ref.AnyConfect> = Schema.Struct<
   Ref.ArgsFields<Ref_>

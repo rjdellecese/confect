@@ -1,4 +1,5 @@
 import { FunctionSpec, Ref } from "@confect/core";
+import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import { expect, expectTypeOf, layer, test } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -83,7 +84,8 @@ export class SummarizeNotes extends Command.Action<SummarizeNotes>()(
 type Failure =
   | NotFound
   | WebSocketClient.WebSocketClientError
-  | Schema.SchemaError;
+  | CodecError.ArgsEncodingError
+  | CodecError.ReturnsDecodingError;
 
 const Message = UiSchema.TaggedEnum({
   ClickedRename: {},
