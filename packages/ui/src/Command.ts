@@ -33,19 +33,18 @@ type ArgsSchema<Ref_ extends Ref.AnyConfect> = Schema.Struct<
 
 type Args<Ref_ extends Ref.AnyConfect> = Command.ArgsOf<ArgsSchema<Ref_>>;
 
-type ServiceOf<
+/**
+ * The class type {@link Mutation} and {@link Action} return for a ref: a
+ * {@link Service} typed by the ref's arguments, result, and {@link Error}.
+ *
+ * @category Utility Types
+ */
+export type FromRef<
   Self,
   Key extends string,
   Ref_ extends Ref.AnyConfect,
-  G extends string,
-> = Service<
-  Self,
-  Key,
-  Args<Ref_>,
-  Ref.Returns<Ref_>,
-  Ref.Error<Ref_> | WebSocketClient.WebSocketClientError | Schema.SchemaError,
-  G
->;
+  G extends string = never,
+> = Service<Self, Key, Args<Ref_>, Ref.Returns<Ref_>, Error<Ref_>, G>;
 
 /**
  * Argument fields of a ref that a Command's `group` may name: those whose
@@ -165,7 +164,7 @@ const make =
     key: Key,
     ref: Ref_,
     options?: Options<Ref_, G>,
-  ): ServiceOf<Self, Key, Ref_, G> => {
+  ): FromRef<Self, Key, Ref_, G> => {
     const success: Schema.Codec<Ref.Returns<Ref_>, unknown> = ref.returns;
     const Base = Command.Service<Self>()<
       Key,
@@ -268,7 +267,7 @@ export const Mutation: <Self>() => <
   key: Key,
   ref: Mutation_,
   options?: Options<Mutation_, G>,
-) => ServiceOf<Self, Key, Mutation_, G> = make<Ref.AnyConfectPublicMutation>(
+) => FromRef<Self, Key, Mutation_, G> = make<Ref.AnyConfectPublicMutation>(
   (client) => (ref, args) => client.mutation(ref, args),
 );
 
@@ -306,6 +305,6 @@ export const Action: <Self>() => <
   key: Key,
   ref: Action_,
   options?: Options<Action_, G>,
-) => ServiceOf<Self, Key, Action_, G> = make<Ref.AnyConfectPublicAction>(
+) => FromRef<Self, Key, Action_, G> = make<Ref.AnyConfectPublicAction>(
   (client) => (ref, args) => client.action(ref, args),
 );
