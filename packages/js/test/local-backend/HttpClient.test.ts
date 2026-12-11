@@ -1,5 +1,6 @@
 import * as Array from "effect/Array";
 import { FunctionSpec, Ref } from "@confect/core";
+import * as CodecError from "@confect/js/CodecError";
 import * as HttpClient from "@confect/js/HttpClient";
 import { assert, expect, expectTypeOf, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -237,7 +238,12 @@ layer(LocalBackend.layer, {
         const encoding = yield* Effect.flip(
           client.query(invalidArgs, { value: "" }),
         );
-        expect(encoding).toBeInstanceOf(Schema.SchemaError);
+        assert(CodecError.ArgsEncodingError.is(encoding));
+        expect(encoding.functionName).toBe("clients:echoQuery");
+        expect(encoding.cause).toBeInstanceOf(Schema.SchemaError);
+        expect(encoding.message).toMatch(
+          /^Could not encode the arguments of clients:echoQuery:\n\n\S/,
+        );
         const invalidReturns = Ref.make(
           "clients",
           FunctionSpec.publicQuery({
@@ -249,7 +255,12 @@ layer(LocalBackend.layer, {
         const decoding = yield* Effect.flip(
           client.query(invalidReturns, { value: "not a number" }),
         );
-        expect(decoding).toBeInstanceOf(Schema.SchemaError);
+        assert(CodecError.ReturnsDecodingError.is(decoding));
+        expect(decoding.functionName).toBe("clients:echoQuery");
+        expect(decoding.cause).toBeInstanceOf(Schema.SchemaError);
+        expect(decoding.message).toMatch(
+          /^Could not decode the result of clients:echoQuery:\n\n\S/,
+        );
       }),
     );
 

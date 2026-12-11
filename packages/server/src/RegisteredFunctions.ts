@@ -34,7 +34,7 @@ type RegisteredFunctionsHelper<Groups extends GroupSpec.AnyWithProps> = {
 /**
  * The `RegisteredFunction` record for a group's own declared functions.
  */
-type RegisteredFunctionsOf<Group extends GroupSpec.AnyWithProps> = {
+type FromOwnFunctions<Group extends GroupSpec.AnyWithProps> = {
   [
     FunctionName in FunctionSpec.Name<GroupSpec.Functions<Group>>
   ]: FunctionSpec.WithName<
@@ -56,9 +56,9 @@ type RegisteredFunctionsOf<Group extends GroupSpec.AnyWithProps> = {
 export type FromGroupSpec<Group extends GroupSpec.AnyWithProps> =
   GroupSpec.Groups<Group> extends infer SubGroups extends GroupSpec.AnyWithProps
     ? Types.Simplify<
-        RegisteredFunctionsHelper<SubGroups> & RegisteredFunctionsOf<Group>
+        RegisteredFunctionsHelper<SubGroups> & FromOwnFunctions<Group>
       >
-    : RegisteredFunctionsOf<Group>;
+    : FromOwnFunctions<Group>;
 
 /**
  * Retained for deployment modules emitted by earlier versions of Confect

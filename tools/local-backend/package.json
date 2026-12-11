@@ -5,7 +5,7 @@
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
     "@types/node": "26.6.11",
-    "convex": "1.51.1",
+    "convex": "1.51.2",
     "cross-env": "10.1.0",
     "effect": "4.2.0",
     "tsrs": "7.1.0-beta.tsrs9",

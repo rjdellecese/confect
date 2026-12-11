@@ -28,7 +28,8 @@
       "types": "./dist/*.d.ts",
       "default": "./dist/*.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./internal/*": null
   },
   "files": [
     "CHANGELOG.md",
