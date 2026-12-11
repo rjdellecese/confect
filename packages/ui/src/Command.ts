@@ -43,8 +43,8 @@ export type FromRef<
   Self,
   Key extends string,
   Ref_ extends Ref.AnyConfect,
-  G extends string = never,
-> = Service<Self, Key, Args<Ref_>, Ref.Returns<Ref_>, Error<Ref_>, G>;
+  GroupField_ extends string = never,
+> = Service<Self, Key, Args<Ref_>, Ref.Returns<Ref_>, Error<Ref_>, GroupField_>;
 
 /**
  * Argument fields of a ref that a Command's `group` may name: those whose
@@ -65,7 +65,7 @@ export type GroupField<Ref_ extends Ref.AnyConfect> = Command.GroupField<
  */
 export interface Options<
   Ref_ extends Ref.AnyConfect,
-  G extends string = never,
+  GroupField_ extends string = never,
 > {
   /**
    * How a new run relates to runs of the same group that are still going.
@@ -81,7 +81,7 @@ export interface Options<
    *
    * @category Configuration
    */
-  readonly group?: ReadonlyArray<G> | undefined;
+  readonly group?: ReadonlyArray<GroupField_> | undefined;
   /**
    * Queries to invalidate when the run succeeds. A query defined with
    * `Query.Service` follows the server on its own, so this is for entries that
@@ -128,7 +128,7 @@ export interface Service<
   Args_,
   Success,
   Failure,
-  G extends string = never,
+  GroupField_ extends string = never,
 > extends Command.Service<
   Self,
   Key,
@@ -136,7 +136,7 @@ export interface Service<
   Schema.Codec<Success, unknown>,
   false,
   Schema.Codec<Failure, unknown>,
-  G
+  GroupField_
 > {
   /**
    * Layer that runs the ref through the application's `WebSocketClient`.
@@ -147,10 +147,10 @@ export interface Service<
 }
 
 const make =
-  <Kind extends Ref.AnyConfect>(
+  <AnyRef extends Ref.AnyConfect>(
     call: (
       client: WebSocketClient.WebSocketClient,
-    ) => <Ref_ extends Kind>(
+    ) => <Ref_ extends AnyRef>(
       ref: Ref_,
       args: Ref.Args<Ref_>,
     ) => Effect.Effect<Ref.Returns<Ref_>, Error<Ref_>>,
@@ -158,20 +158,20 @@ const make =
   <Self>() =>
   <
     const Key extends string,
-    Ref_ extends Kind,
-    const G extends GroupField<Ref_> = never,
+    Ref_ extends AnyRef,
+    const GroupField_ extends GroupField<Ref_> = never,
   >(
     key: Key,
     ref: Ref_,
-    options?: Options<Ref_, G>,
-  ): FromRef<Self, Key, Ref_, G> => {
+    options?: Options<Ref_, GroupField_>,
+  ): FromRef<Self, Key, Ref_, GroupField_> => {
     const success: Schema.Codec<Ref.Returns<Ref_>, unknown> = ref.returns;
     const Base = Command.Service<Self>()<
       Key,
       ArgsSchema<Ref_>,
       Schema.Codec<Ref.Returns<Ref_>, unknown>,
       Schema.Codec<Error<Ref_>, unknown>,
-      G
+      GroupField_
     >(key, {
       ...options,
       args: ref.args as ArgsSchema<Ref_>,
@@ -262,14 +262,15 @@ const make =
 export const Mutation: <Self>() => <
   const Key extends string,
   Mutation_ extends Ref.AnyConfectPublicMutation,
-  const G extends GroupField<Mutation_> = never,
+  const GroupField_ extends GroupField<Mutation_> = never,
 >(
   key: Key,
   ref: Mutation_,
-  options?: Options<Mutation_, G>,
-) => FromRef<Self, Key, Mutation_, G> = make<Ref.AnyConfectPublicMutation>(
-  (client) => (ref, args) => client.mutation(ref, args),
-);
+  options?: Options<Mutation_, GroupField_>,
+) => FromRef<Self, Key, Mutation_, GroupField_> =
+  make<Ref.AnyConfectPublicMutation>(
+    (client) => (ref, args) => client.mutation(ref, args),
+  );
 
 /**
  * Defines an Effect UI Command service that runs a public Confect action. The
@@ -300,11 +301,12 @@ export const Mutation: <Self>() => <
 export const Action: <Self>() => <
   const Key extends string,
   Action_ extends Ref.AnyConfectPublicAction,
-  const G extends GroupField<Action_> = never,
+  const GroupField_ extends GroupField<Action_> = never,
 >(
   key: Key,
   ref: Action_,
-  options?: Options<Action_, G>,
-) => FromRef<Self, Key, Action_, G> = make<Ref.AnyConfectPublicAction>(
-  (client) => (ref, args) => client.action(ref, args),
-);
+  options?: Options<Action_, GroupField_>,
+) => FromRef<Self, Key, Action_, GroupField_> =
+  make<Ref.AnyConfectPublicAction>(
+    (client) => (ref, args) => client.action(ref, args),
+  );
