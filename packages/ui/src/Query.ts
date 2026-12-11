@@ -7,6 +7,7 @@
  * asked for it for the query's idle time.
  */
 import type * as Ref from "@confect/core/Ref";
+import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -19,15 +20,16 @@ import * as refSchemas from "./internal/refSchemas";
 /**
  * Failures a query service stores for an entry: an error declared by the ref or
  * its middleware, a `WebSocketClientError` for any other failure of the
- * subscription, or a `Schema.SchemaError` from encoding arguments or decoding a
- * result.
+ * subscription, `CodecError.ArgsEncodingError` when the arguments do not
+ * encode, or `CodecError.ReturnsDecodingError` when a result does not decode.
  *
  * @category Errors
  */
 export type Error<Query_ extends Ref.AnyConfectPublicQuery> =
   | Ref.Error<Query_>
   | WebSocketClient.WebSocketClientError
-  | Schema.SchemaError;
+  | CodecError.ArgsEncodingError
+  | CodecError.ReturnsDecodingError;
 
 /**
  * Options of the Effect UI stream query that {@link Service} defines. They are
@@ -188,7 +190,8 @@ export const Service =
     Ref.Returns<Query_>,
     | Ref.Error<Query_>
     | WebSocketClient.WebSocketClientError
-    | Schema.SchemaError
+    | CodecError.ArgsEncodingError
+    | CodecError.ReturnsDecodingError
   > => {
     const args: Schema.Codec<Ref.Args<Query_>, unknown> = ref.args;
     const success: Schema.Codec<Ref.Returns<Query_>, unknown> = ref.returns;

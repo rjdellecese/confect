@@ -12,3 +12,10 @@ export * as WebSocketClient from "./WebSocketClient";
  * @category Re-exports
  */
 export * as HttpClient from "./HttpClient";
+/**
+ * Errors for function arguments that do not encode and results that do not
+ * decode, shared by both clients.
+ *
+ * @category Re-exports
+ */
+export * as CodecError from "./CodecError";

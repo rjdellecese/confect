@@ -116,7 +116,7 @@ QueryResult.match(lookup, {
 
 ### `@confect/js`
 
-Both `HttpClient` and `WebSocketClient` add the decoded error to the returned `Effect`'s error channel, alongside the client's transport error and `Schema.SchemaError` from `effect/Schema` (for argument encoding or return-value decoding failures).
+Both `HttpClient` and `WebSocketClient` add the decoded error to the returned `Effect`'s error channel, alongside the client's transport error and the two [codec errors](#codec-errors).
 
 The imports from `@confect/js` are module namespaces, not client instances. Acquire the service inside `Effect.gen`, then call its methods with your generated refs:
 
@@ -158,6 +158,30 @@ const watchNote = (noteId: Id<"notes">) =>
 ```
 
 Provide `WebSocketClient.layer(deploymentUrl)` to the Effect that consumes this stream. To handle query failures without ending the subscription, call the acquired client's `reactiveQueryResult` instead. It emits successes and failures as `Result` values while leaving the Convex subscription open, so later updates can recover. Argument-encoding failure happens before subscription: it emits one failed `Result` and ends without opening a listener. See [WebSocket](/clients/js/websocket) for consumption and recovery examples.
+
+#### Codec errors
+
+The clients also fail when a value doesn't match the function's schemas. Both errors come from the `CodecError` module, name the function in `functionName`, and keep the `Schema.SchemaError` in `cause`:
+
+- `ArgsEncodingError`: the arguments didn't encode with the function's args schema. The client fails before sending the request, so the function didn't run. Look at the call site.
+- `ReturnsDecodingError`: the result didn't decode with the function's returns schema. The function ran, so a mutation or action may already have taken effect. This usually means the deployed backend and the client disagree about the function's schema, for example when a cached frontend bundle calls a newer deployment.
+
+```ts
+import { WebSocketClient } from "@confect/js";
+import * as Effect from "effect/Effect";
+
+import refs from "../confect/_generated/refs";
+
+const notes = Effect.gen(function* () {
+  const client = yield* WebSocketClient.WebSocketClient;
+
+  return yield* client.query(refs.public.notes.list);
+}).pipe(
+  Effect.catchTag("ReturnsDecodingError", (error) =>
+    Effect.logWarning(error.message).pipe(Effect.as([])),
+  ),
+);
+```
 
 ### `@confect/test`
 

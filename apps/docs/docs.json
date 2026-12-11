@@ -136,6 +136,7 @@
                 "group": "@confect/js",
                 "pages": [
                   "api/reference/js/index",
+                  "api/reference/js/CodecError",
                   "api/reference/js/HttpClient",
                   "api/reference/js/WebSocketClient"
                 ]

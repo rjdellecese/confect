@@ -22,7 +22,7 @@
     "@effect/vitest": "4.2.0",
     "@types/node": "26.6.11",
     "@vitest/coverage-v8": "5.1.2",
-    "convex": "1.51.1",
+    "convex": "1.51.2",
     "effect": "4.2.0",
     "tsdown": "0.23.8",
     "tsrs": "7.1.0-beta.tsrs9",

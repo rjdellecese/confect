@@ -1,6 +1,7 @@
 import * as RuntimeMarker from "./RuntimeMarker";
 import { FunctionSpec, Ref } from "@confect/core";
 import { expect, expectTypeOf, it } from "@effect/vitest";
+import type * as CodecError from "@confect/js/CodecError";
 import * as HttpClient from "@confect/js/HttpClient";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -48,7 +49,10 @@ const checkFunctionCalls = (client: HttpClient.HttpClient) => {
   expectTypeOf(client.query(clients.getOrFail, { id: "abc" })).toEqualTypeOf<
     Effect.Effect<
       { readonly text: string },
-      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+      | NotFound
+      | HttpClient.HttpClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     >
   >();
   expectTypeOf(
@@ -56,7 +60,10 @@ const checkFunctionCalls = (client: HttpClient.HttpClient) => {
   ).toEqualTypeOf<
     Effect.Effect<
       null,
-      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+      | NotFound
+      | HttpClient.HttpClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     >
   >();
   expectTypeOf(
@@ -64,13 +71,19 @@ const checkFunctionCalls = (client: HttpClient.HttpClient) => {
   ).toEqualTypeOf<
     Effect.Effect<
       null,
-      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+      | NotFound
+      | HttpClient.HttpClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     >
   >();
   expectTypeOf(client.action(clients.runOrFail, { id: "abc" })).toEqualTypeOf<
     Effect.Effect<
       null,
-      NotFound | HttpClient.HttpClientError | Schema.SchemaError
+      | NotFound
+      | HttpClient.HttpClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     >
   >();
 };

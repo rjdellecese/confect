@@ -11,6 +11,7 @@
 import * as PaginationError from "@confect/core/PaginationError";
 import type * as PaginationOptions_ from "@confect/core/PaginationOptions";
 import type * as Ref from "@confect/core/Ref";
+import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Array from "effect/Array";
 import type * as Duration from "effect/Duration";
@@ -211,8 +212,9 @@ export type Args<Query_ extends Ref.AnyConfectPublicPaginatedQuery> = Omit<
 /**
  * Failures a page query stores for an entry: an error declared by the ref or
  * its middleware, an `InvalidCursor` when Convex rejects the page's cursor, a
- * `WebSocketClientError` for any other failure of the subscription, or a
- * `Schema.SchemaError` from encoding arguments or decoding a result.
+ * `WebSocketClientError` for any other failure of the subscription,
+ * `CodecError.ArgsEncodingError` when the arguments do not encode, or
+ * `CodecError.ReturnsDecodingError` when a result does not decode.
  *
  * @category Errors
  */
@@ -220,7 +222,8 @@ export type Error<Query_ extends Ref.AnyConfectPublicPaginatedQuery> =
   | Ref.Error<Query_>
   | PaginationError.InvalidCursor
   | WebSocketClient.WebSocketClientError
-  | Schema.SchemaError;
+  | CodecError.ArgsEncodingError
+  | CodecError.ReturnsDecodingError;
 
 /**
  * Options of a page query: the page size and read budgets sent to Convex, and
@@ -517,7 +520,8 @@ export const Service =
     | Ref.Error<Query_>
     | PaginationError.InvalidCursor
     | WebSocketClient.WebSocketClientError
-    | Schema.SchemaError
+    | CodecError.ArgsEncodingError
+    | CodecError.ReturnsDecodingError
   > => {
     if (ref.kind._tag !== "Paginated") {
       throw missingPaginatedKind(name);

@@ -2,6 +2,7 @@ import { FunctionSpec, Ref } from "@confect/core";
 import * as PaginationError from "@confect/core/PaginationError";
 import * as PaginationOptions from "@confect/core/PaginationOptions";
 import * as PaginationResult from "@confect/core/PaginationResult";
+import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import { expect, expectTypeOf, layer, test } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -210,7 +211,8 @@ const read = Effect.andThen(flush, NotesPage.get(firstPage));
 type Failure =
   | PaginationError.InvalidCursor
   | WebSocketClient.WebSocketClientError
-  | Schema.SchemaError;
+  | CodecError.ArgsEncodingError
+  | CodecError.ReturnsDecodingError;
 
 test("Service takes its item and error types from the ref", () => {
   expectTypeOf<PaginatedQuery.Item<typeof listRef>>().toEqualTypeOf<number>();

@@ -299,9 +299,10 @@ A query entry or a Command can fail with:
 
 - an error your function or its middleware declares, decoded through its `error` schema
 - a `WebSocketClientError` from `@confect/js`, for any other failure of the request
-- a `Schema.SchemaError`, when args don't encode or a result doesn't decode
+- a `CodecError.ArgsEncodingError` from `@confect/js`, when args don't encode
+- a `CodecError.ReturnsDecodingError` from `@confect/js`, when a result doesn't decode
 
-All three have a `_tag`, so you can match on it in `onFailure`. A page query can also fail with `InvalidCursor`, as described in [Paginated queries](#paginated-queries). `Query.Error`, `PaginatedQuery.Error`, and `Command.Error` give you the union for a ref:
+Each has a `_tag`, so you can match on it in `onFailure`. See [Codec errors](/server/error-handling#codec-errors) for what each codec error carries. A page query can also fail with `InvalidCursor`, as described in [Paginated queries](#paginated-queries). `Query.Error`, `PaginatedQuery.Error`, and `Command.Error` give you the union for a ref:
 
 ```ts
 import type { Query } from "@confect/ui";

@@ -1,6 +1,7 @@
 import { FunctionSpec, Ref } from "@confect/core";
+import * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
-import { expect, expectTypeOf, layer, test } from "@effect/vitest";
+import { assert, expect, expectTypeOf, layer, test } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -87,7 +88,8 @@ const queries = Layer.mergeAll(
 type Failure =
   | NotFound
   | WebSocketClient.WebSocketClientError
-  | Schema.SchemaError;
+  | CodecError.ArgsEncodingError
+  | CodecError.ReturnsDecodingError;
 
 test("Service takes its argument, result, and error types from the ref", () => {
   expectTypeOf<Parameters<typeof ListNotes.get>>().toEqualTypeOf<
@@ -201,15 +203,18 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
       }),
     );
 
-    it.effect("fails with a SchemaError when a result does not decode", () =>
-      Effect.gen(function* () {
-        const client = yield* TestClient.TestClient;
-        yield* client.push(Result.succeed([1]));
+    it.effect(
+      "fails with a ReturnsDecodingError when a result does not decode",
+      () =>
+        Effect.gen(function* () {
+          const client = yield* TestClient.TestClient;
+          yield* client.push(Result.succeed([1]));
 
-        const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
+          const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
 
-        expect(Schema.isSchemaError(error)).toBe(true);
-      }),
+          assert(CodecError.ReturnsDecodingError.is(error));
+          expect(error.functionName).toBe("notes:list");
+        }),
     );
 
     it.effect("closes the subscription after idleTimeToLive", () =>
@@ -233,26 +238,29 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
       Effect.gen(function* () {
         const codec = Schema.toCodecJson(ListNotes.error);
         const notFound = NotFound.make({ folder: "inbox" });
-        const schemaError = yield* Effect.flip(
-          Schema.decodeUnknownEffect(Schema.String)(1),
-        );
+        const decoding = CodecError.ReturnsDecodingError.make({
+          functionName: "notes:list",
+          cause: yield* Effect.flip(
+            Schema.decodeUnknownEffect(Schema.String)(1),
+          ),
+        });
 
         const encodedNotFound = yield* Schema.encodeEffect(codec)(notFound);
         const decodedNotFound =
           yield* Schema.decodeEffect(codec)(encodedNotFound);
-        const encodedSchemaError =
-          yield* Schema.encodeEffect(codec)(schemaError);
-        const decodedSchemaError =
-          yield* Schema.decodeEffect(codec)(encodedSchemaError);
+        const encodedDecoding = yield* Schema.encodeEffect(codec)(decoding);
+        const decodedDecoding =
+          yield* Schema.decodeEffect(codec)(encodedDecoding);
 
         expect(encodedNotFound).toEqual({ _tag: "NotFound", folder: "inbox" });
         expect(decodedNotFound).toEqual(notFound);
-        expect(encodedSchemaError).toEqual({
-          _tag: "SchemaError",
-          message: schemaError.message,
+        expect(encodedDecoding).toEqual({
+          _tag: "ReturnsDecodingError",
+          functionName: "notes:list",
+          cause: { message: decoding.cause.message },
         });
-        expect(Schema.isSchemaError(decodedSchemaError)).toBe(true);
-        expect(decodedSchemaError.message).toBe(schemaError.message);
+        assert(CodecError.ReturnsDecodingError.is(decodedDecoding));
+        expect(decodedDecoding.message).toBe(decoding.message);
       }),
     );
   },

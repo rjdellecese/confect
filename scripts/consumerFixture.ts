@@ -242,7 +242,7 @@ const counted = await Effect.runPromise(CountNotes.get({ count: 41 }).pipe(
       url: "https://consumer.invalid",
       reactiveQuery: (ref, ...args) => {
         assert.deepEqual(args, [{ count: 41 }]);
-        return Stream.fromEffect(Ref.decodeReturns(ref, "42"));
+        return Stream.fromEffect(Effect.orDie(Ref.decodeReturns(ref, "42")));
       },
     }))),
   )),
