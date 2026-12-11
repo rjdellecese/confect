@@ -203,7 +203,7 @@ const remove = (...removed: ReadonlyArray<number>) =>
 
 const firstPage = {
   folder: "inbox",
-  paginationOpts: PaginatedQuery.first.current,
+  paginationOpts: PaginatedQuery.range(PaginatedQuery.first),
 };
 
 const read = Effect.andThen(flush, NotesPage.get(firstPage));
@@ -248,11 +248,22 @@ test("Service rejects a query that was not declared as paginated", () => {
   ).toThrow("FunctionSpec.publicPaginatedQuery");
 });
 
-const pageOf = (isDone: boolean): PaginatedQuery.Page<number> => ({
+const cursor = (value: string) => PaginatedQuery.Cursor.make(value);
+
+const middlePage: PaginatedQuery.Page<number> = {
   items: [1, 2],
-  isDone,
-  continueCursor: "2",
-});
+  continueCursor: Option.some(cursor("2")),
+};
+
+const lastPage: PaginatedQuery.Page<number> = {
+  items: [1, 2],
+  continueCursor: Option.none(),
+};
+
+const second: PaginatedQuery.Pager = {
+  cursors: [cursor("2")],
+  endCursor: Option.none(),
+};
 
 test("next moves only from a settled page that is not the last", () => {
   expect(
@@ -261,43 +272,44 @@ test("next moves only from a settled page that is not the last", () => {
   expect(
     PaginatedQuery.next(
       PaginatedQuery.first,
-      AsyncResult.success(pageOf(false), { waiting: true }),
+      AsyncResult.success(middlePage, { waiting: true }),
     ),
   ).toEqual(Option.none());
   expect(
-    PaginatedQuery.next(
-      PaginatedQuery.first,
-      AsyncResult.success(pageOf(true)),
-    ),
+    PaginatedQuery.next(PaginatedQuery.first, AsyncResult.success(lastPage)),
   ).toEqual(Option.none());
   expect(
-    PaginatedQuery.next(
-      PaginatedQuery.first,
-      AsyncResult.success(pageOf(false)),
-    ),
-  ).toEqual(
-    Option.some({
-      current: { cursor: "2", endCursor: null },
-      previous: [{ cursor: null, endCursor: "2" }],
-    }),
-  );
+    PaginatedQuery.next(PaginatedQuery.first, AsyncResult.success(middlePage)),
+  ).toEqual(Option.some(second));
 });
 
 test("prev returns to the pinned page before, and pageNumber counts pages", () => {
-  const second: PaginatedQuery.Pager = {
-    current: { cursor: "2", endCursor: null },
-    previous: [{ cursor: null, endCursor: "2" }],
-  };
-
   expect(PaginatedQuery.prev(PaginatedQuery.first)).toEqual(Option.none());
   expect(PaginatedQuery.prev(second)).toEqual(
-    Option.some({
-      current: { cursor: null, endCursor: "2" },
-      previous: [],
-    }),
+    Option.some({ cursors: [], endCursor: Option.some(cursor("2")) }),
   );
   expect(PaginatedQuery.pageNumber(PaginatedQuery.first)).toBe(1);
   expect(PaginatedQuery.pageNumber(second)).toBe(2);
+});
+
+test("range reads the current page's range from a pager", () => {
+  expect(PaginatedQuery.range(PaginatedQuery.first)).toEqual({
+    cursor: Option.none(),
+    endCursor: Option.none(),
+  });
+  expect(PaginatedQuery.range(second)).toEqual({
+    cursor: Option.some(cursor("2")),
+    endCursor: Option.none(),
+  });
+  expect(
+    PaginatedQuery.range({
+      cursors: [cursor("2"), cursor("4")],
+      endCursor: Option.some(cursor("6")),
+    }),
+  ).toEqual({
+    cursor: Option.some(cursor("4")),
+    endCursor: Option.some(cursor("6")),
+  });
 });
 
 layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
@@ -314,11 +326,10 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
 
         expect(page).toEqual({
           items: [1, 2],
-          isDone: false,
-          continueCursor: "2",
+          continueCursor: Option.some(cursor("2")),
         });
         expect(opened).toEqual([
-          { folder: "inbox", numItems: 2, cursor: null },
+          { folder: "inbox", numItems: 2, cursor: null, endCursor: null },
           { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
         ]);
         expect(open).toBe(1);
@@ -337,8 +348,7 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         expect(grown.items).toEqual([1, 1.5, 2]);
         expect(emptied).toEqual({
           items: [1.5],
-          isDone: false,
-          continueCursor: "2",
+          continueCursor: Option.some(cursor("2")),
         });
       }),
     );
@@ -355,8 +365,7 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
 
         expect(narrowed).toEqual({
           items: [1, 1.1],
-          isDone: false,
-          continueCursor: "1.1",
+          continueCursor: Option.some(cursor("1.1")),
         });
         expect(opened.at(-1)).toEqual({
           folder: "inbox",
@@ -383,7 +392,13 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
 
         expect(narrowed.items).toEqual([1]);
         expect(opened).toEqual([
-          { folder: "inbox", numItems: 2, cursor: null, maximumRowsRead: 3 },
+          {
+            folder: "inbox",
+            numItems: 2,
+            cursor: null,
+            endCursor: null,
+            maximumRowsRead: 3,
+          },
           {
             folder: "inbox",
             numItems: 2,
@@ -409,7 +424,10 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
 
         const error = yield* NotesPage.get({
           folder: "inbox",
-          paginationOpts: { cursor: "2", endCursor: null },
+          paginationOpts: {
+            cursor: Option.some(cursor("2")),
+            endCursor: Option.none(),
+          },
         }).pipe(Effect.flip);
 
         expect(PaginationError.InvalidCursor.is(error)).toBe(true);
@@ -431,7 +449,10 @@ const Notes = Component.define({
   queries: {
     notes: {
       query: NotesPage,
-      args: ({ model }) => ({ folder: "inbox", paginationOpts: model.current }),
+      args: ({ model }) => ({
+        folder: "inbox",
+        paginationOpts: PaginatedQuery.range(model),
+      }),
       onChange: (result) =>
         result.pipe(
           AsyncResult.error,
@@ -481,7 +502,23 @@ const Notes = Component.define({
 
 layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
   buildPerTest: true,
-})("Pager in a component", (it) => {
+})("Pager", (it) => {
+  it.effect("encodes cursors as strings and an open end as null", () =>
+    Effect.gen(function* () {
+      const encoded = yield* Schema.encodeEffect(PaginatedQuery.Pager)(second);
+      const decoded = yield* Schema.decodeEffect(PaginatedQuery.Pager)({
+        cursors: [],
+        endCursor: "2",
+      });
+
+      expect(encoded).toEqual({ cursors: ["2"], endCursor: null });
+      expect(decoded).toEqual({
+        cursors: [],
+        endCursor: Option.some(cursor("2")),
+      });
+    }),
+  );
+
   it.effect("moves between live pages and returns to the ranges it left", () =>
     Effect.gen(function* () {
       const server = yield* Server;
@@ -512,12 +549,12 @@ layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
 
       const opened = yield* server.opened;
       expect(opened).toEqual([
-        { folder: "inbox", numItems: 2, cursor: null },
+        { folder: "inbox", numItems: 2, cursor: null, endCursor: null },
         { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
-        { folder: "inbox", numItems: 2, cursor: "2" },
+        { folder: "inbox", numItems: 2, cursor: "2", endCursor: null },
         { folder: "inbox", numItems: 2, cursor: "2", endCursor: "4" },
         { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
-        { folder: "inbox", numItems: 2, cursor: "4" },
+        { folder: "inbox", numItems: 2, cursor: "4", endCursor: null },
         { folder: "inbox", numItems: 2, cursor: "4", endCursor: "end" },
       ]);
     }),

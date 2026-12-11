@@ -900,7 +900,14 @@ const missingPaginatedProvenanceError = (ref: Any) =>
       "  })",
   );
 
-const paginatedKind = (ref: AnyConfect): FunctionProvenance.Paginated =>
+/**
+ * The paginated declaration of a ref built with
+ * `FunctionSpec.publicPaginatedQuery` or `FunctionSpec.internalPaginatedQuery`,
+ * which holds its user-args and item schemas. Throws for any other ref.
+ *
+ * @internal
+ */
+export const paginatedKind = (ref: AnyConfect): FunctionProvenance.Paginated =>
   Match.value(ref.kind).pipe(
     Match.tag("Paginated", (kind) => kind),
     Match.tag("Standard", () => {

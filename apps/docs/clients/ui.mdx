@@ -224,7 +224,7 @@ export class NotesPage extends PaginatedQuery.Service<NotesPage>()(
 ) {}
 ```
 
-The page a component shows is a `Pager`, which the component keeps in its Model. Pass its `current` range to the query as `paginationOpts`, and move it in `update` with `PaginatedQuery.next`, `PaginatedQuery.prev`, and `PaginatedQuery.first`:
+The page a component shows is a `Pager`, which the component keeps in its Model. It records the cursor where each page after the first starts, so each boundary is stored once. Pass `PaginatedQuery.range(pager)` to the query as `paginationOpts`, and move the pager in `update` with `PaginatedQuery.next`, `PaginatedQuery.prev`, and `PaginatedQuery.first`:
 
 ```ts src/Notes.ts
 import { PaginatedQuery } from "@confect/ui";
@@ -248,7 +248,7 @@ export const Notes = Html.component({
   queries: {
     notes: {
       query: NotesPage,
-      args: ({ model }) => ({ paginationOpts: model.current }),
+      args: ({ model }) => ({ paginationOpts: PaginatedQuery.range(model) }),
     },
   },
 })
@@ -282,7 +282,7 @@ export const Notes = Html.component({
   .pipe(Component.provide(NotesPage.layer));
 ```
 
-`next` takes the query's result for the current page and returns `None` while that page is loading or when it's the last one. `prev` returns `None` on the first page. Use the same checks to disable the buttons.
+`next` takes the query's result for the current page and returns `None` while that page is loading or when it's the last one, whose `continueCursor` is `None`. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `PaginatedQuery.Cursor` values, branded strings that only come from Convex.
 
 Each page stays live. A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex reports that it read too much, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it. Pass `maximumRowsRead` or `maximumBytesRead` in the options to bound how much Convex reads for one page.
 

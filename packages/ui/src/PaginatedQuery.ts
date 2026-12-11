@@ -5,12 +5,13 @@
  * A page query shows one page of a paginated query at a time. The page to show
  * is a {@link Pager}, a small value kept in the component's Model; `update`
  * moves it with {@link next}, {@link prev}, and {@link first}, and the page
- * query's args read it. Each page stays live: Convex pushes changes to the
- * items it holds.
+ * query's args read its {@link range}. Each page stays live: Convex pushes
+ * changes to the items it holds.
  */
 import * as PaginationError from "@confect/core/PaginationError";
 import type * as PaginationOptions_ from "@confect/core/PaginationOptions";
-import type * as Ref from "@confect/core/Ref";
+import type * as PaginationResult_ from "@confect/core/PaginationResult";
+import * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Array from "effect/Array";
@@ -27,61 +28,77 @@ import type { Service as QueryService } from "./Query";
 import * as refSchemas from "./internal/refSchemas";
 
 /**
- * The range of a paginated query that one page covers. `cursor` is where the
- * page starts, `null` for the beginning of the query. `endCursor` is where it
- * ends once pinned, or `null` while the page still takes its size from
- * `numItems`.
+ * A position in a paginated query's results, as Convex reports it. A cursor is
+ * opaque and belongs to the query that produced it.
+ *
+ * @category Models
+ */
+export type Cursor = typeof Cursor.Type;
+
+/**
+ * Schema for a {@link Cursor}, a branded string.
+ *
+ * @category Schemas
+ */
+export const Cursor = Schema.String.pipe(
+  Schema.brand("~@confect/ui/PaginatedQuery/Cursor"),
+);
+
+/**
+ * The range of a paginated query that one page covers.
  *
  * @category Models
  */
 export interface Range {
   /**
-   * Cursor before the page's first item, or `null` for the beginning of the
+   * Cursor before the page's first item, or `None` for the beginning of the
    * query.
    *
    * @category Models
    */
-  readonly cursor: string | null;
+  readonly cursor: Option.Option<Cursor>;
   /**
-   * Cursor after the page's last item for a pinned page, or `null` for a page
+   * Cursor after the page's last item for a pinned page, or `None` for a page
    * that takes `numItems` items.
    *
    * @category Models
    */
-  readonly endCursor: string | null;
+  readonly endCursor: Option.Option<Cursor>;
 }
 
 /**
- * Schema for a {@link Range}.
+ * Schema for a {@link Range}. A `None` cursor encodes as `null`.
  *
  * @category Schemas
  */
 export const Range = Schema.Struct({
-  cursor: Schema.NullOr(Schema.String),
-  endCursor: Schema.NullOr(Schema.String),
+  cursor: Schema.OptionFromNullOr(Cursor),
+  endCursor: Schema.OptionFromNullOr(Cursor),
 });
 
 /**
- * The page a component shows, and the pages before it. Keep it in the Model,
- * pass `current` to the page query as `paginationOpts`, and move it with
+ * The page a component shows and how it got there. Keep it in the Model, pass
+ * its {@link range} to the page query as `paginationOpts`, and move it with
  * {@link next}, {@link prev}, and {@link first}.
  *
  * @category Models
  */
 export interface Pager {
   /**
-   * The page to show.
+   * Where each page after the first starts, in page order. The current page
+   * starts at the last one, or at the beginning of the query when there are
+   * none, and each earlier page ends where the one after it starts.
    *
    * @category Models
    */
-  readonly current: Range;
+  readonly cursors: ReadonlyArray<Cursor>;
   /**
-   * The pages before the current one, first page first, each pinned to the
-   * range it covered when the component moved past it.
+   * Where the current page ends once {@link prev} has pinned it to the range it
+   * covered, or `None` while it takes `numItems` items.
    *
    * @category Models
    */
-  readonly previous: ReadonlyArray<Range>;
+  readonly endCursor: Option.Option<Cursor>;
 }
 
 /**
@@ -91,8 +108,8 @@ export interface Pager {
  * @category Schemas
  */
 export const Pager = Schema.Struct({
-  current: Range,
-  previous: Schema.Array(Range),
+  cursors: Schema.Array(Cursor),
+  endCursor: Schema.OptionFromNullOr(Cursor),
 });
 
 /**
@@ -101,24 +118,32 @@ export const Pager = Schema.Struct({
  *
  * @category Constructors
  */
-export const first: Pager = {
-  current: { cursor: null, endCursor: null },
-  previous: [],
-};
+export const first: Pager = { cursors: [], endCursor: Option.none() };
+
+/**
+ * Returns the {@link Range} of a {@link Pager}'s current page, for the page
+ * query's `paginationOpts`.
+ *
+ * @category Getters
+ */
+export const range = (pager: Pager): Range => ({
+  cursor: Array.last(pager.cursors),
+  endCursor: pager.endCursor,
+});
 
 /**
  * Moves a {@link Pager} to the page after the current one, once the page query
- * has shown the current page. The page it leaves is pinned to the range it
- * covered, so {@link prev} returns to the same items rather than counting
+ * has shown the current page. The page it leaves ends where the new page
+ * starts, so {@link prev} returns to the same items rather than counting
  * `numItems` again.
  *
  * **Details**
  *
- * `result` is the page query's result for `pager.current`, as `$.queries` opens
- * it. `next` returns `None` unless `result` is a `Success` that is not
- * `waiting` and whose page is not the last one, so it never moves past the end
- * or from a page that is still loading. A view can use the same check to
- * disable a Next button.
+ * `result` is the page query's result for the pager's {@link range}, as
+ * `$.queries` opens it. `next` returns `None` unless `result` is a `Success`
+ * that is not `waiting` and whose page has a `continueCursor`, so it never
+ * moves past the last page or from a page that is still loading. A view can use
+ * the same check to disable a Next button.
  *
  * @category Combinators
  *
@@ -128,32 +153,25 @@ export const next = <Item_, E>(
   pager: Pager,
   result: AsyncResult.AsyncResult<Page<Item_>, E>,
 ): Option.Option<Pager> =>
-  AsyncResult.isSuccess(result) && !result.waiting && !result.value.isDone
-    ? Option.some({
-        current: { cursor: result.value.continueCursor, endCursor: null },
-        previous: [
-          ...pager.previous,
-          {
-            cursor: pager.current.cursor,
-            endCursor: result.value.continueCursor,
-          },
-        ],
-      })
+  AsyncResult.isSuccess(result) && !result.waiting
+    ? Option.map(result.value.continueCursor, (cursor) => ({
+        cursors: Array.append(pager.cursors, cursor),
+        endCursor: Option.none(),
+      }))
     : Option.none();
 
 /**
- * Moves a {@link Pager} back to the page before the current one, pinned to the
- * range it covered when the component left it. Returns `None` on the first
- * page.
+ * Moves a {@link Pager} back to the page before the current one, pinned to end
+ * where the current page starts. Returns `None` on the first page.
  *
  * @category Combinators
  *
  * @see {@link next} moves to the page after
  */
 export const prev = (pager: Pager): Option.Option<Pager> =>
-  Option.map(Array.last(pager.previous), (current) => ({
-    current,
-    previous: pager.previous.slice(0, -1),
+  Option.map(Array.last(pager.cursors), (cursor) => ({
+    cursors: Array.dropRight(pager.cursors, 1),
+    endCursor: Option.some(cursor),
   }));
 
 /**
@@ -161,7 +179,7 @@ export const prev = (pager: Pager): Option.Option<Pager> =>
  *
  * @category Getters
  */
-export const pageNumber = (pager: Pager): number => pager.previous.length + 1;
+export const pageNumber = (pager: Pager): number => pager.cursors.length + 1;
 
 /**
  * One page of a paginated query, as a page query holds it.
@@ -176,18 +194,12 @@ export interface Page<Item_> {
    */
   readonly items: ReadonlyArray<Item_>;
   /**
-   * Whether this is the last page of the query.
-   *
-   * @category Models
-   */
-  readonly isDone: boolean;
-  /**
    * Cursor after the page's last item, where {@link next} starts the following
-   * page.
+   * page, or `None` on the last page of the query.
    *
    * @category Models
    */
-  readonly continueCursor: string;
+  readonly continueCursor: Option.Option<Cursor>;
 }
 
 /**
@@ -302,64 +314,85 @@ export type Service<
 
 type PaginationOptions = typeof PaginationOptions_.PaginationOptions.Type;
 
-interface PaginationResult<Item_> {
-  readonly page: ReadonlyArray<Item_>;
-  readonly isDone: boolean;
-  readonly continueCursor: string;
-  readonly splitCursor?: string | null;
-  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
-}
+type PaginationResult<Item_> = PaginationResult_.PaginationResult<
+  Schema.Codec<Item_>
+>["Type"];
+
+type ReadBudget = Pick<
+  PaginationOptions,
+  "maximumRowsRead" | "maximumBytesRead"
+>;
+
+const readBudget = (
+  maximumRowsRead: number | undefined,
+  maximumBytesRead: number | undefined,
+): ReadBudget => {
+  const budget: Mutable<ReadBudget> = {};
+  if (maximumRowsRead !== undefined) {
+    budget.maximumRowsRead = maximumRowsRead;
+  }
+  if (maximumBytesRead !== undefined) {
+    budget.maximumBytesRead = maximumBytesRead;
+  }
+  return budget;
+};
 
 const splitAt = <Item_>(
   result: PaginationResult<Item_>,
   numItems: number,
-): string | undefined =>
+): Option.Option<Cursor> =>
   typeof result.splitCursor === "string" &&
   (result.pageStatus === "SplitRecommended" ||
     result.pageStatus === "SplitRequired" ||
     result.page.length > 2 * numItems)
-    ? result.splitCursor
-    : undefined;
+    ? Option.some(Cursor.make(result.splitCursor))
+    : Option.none();
 
 const shows = <Item_>(
   result: PaginationResult<Item_>,
   numItems: number,
 ): boolean =>
   result.pageStatus !== "SplitRequired" ||
-  splitAt(result, numItems) === undefined;
+  Option.isNone(splitAt(result, numItems));
 
 const toPage = <Item_>(result: PaginationResult<Item_>): Page<Item_> => ({
   items: result.page,
-  isDone: result.isDone,
-  continueCursor: result.continueCursor,
+  continueCursor: result.isDone
+    ? Option.none()
+    : Option.some(Cursor.make(result.continueCursor)),
 });
 
 const pages = <Item_, E>(
   subscribe: (
-    endCursor: string | null,
+    endCursor: Option.Option<Cursor>,
   ) => Stream.Stream<PaginationResult<Item_>, E>,
-  range: Range,
+  pageRange: Range,
   numItems: number,
 ): Stream.Stream<Page<Item_>, E> => {
-  const pinned = (endCursor: string): Stream.Stream<Page<Item_>, E> =>
+  const pinned = (endCursor: Cursor): Stream.Stream<Page<Item_>, E> =>
     Stream.suspend(() => {
-      let narrowTo: string | undefined;
-      return subscribe(endCursor).pipe(
+      let narrowTo = Option.none<Cursor>();
+      return subscribe(Option.some(endCursor)).pipe(
         Stream.takeUntil((result) => {
           narrowTo = splitAt(result, numItems);
-          return narrowTo !== undefined;
+          return Option.isSome(narrowTo);
         }),
         Stream.filter((result) => shows(result, numItems)),
         Stream.map(toPage),
         Stream.concat(
           Stream.suspend(() =>
-            narrowTo === undefined ? Stream.empty : pinned(narrowTo),
+            Option.match(narrowTo, {
+              onNone: () => Stream.empty,
+              onSome: pinned,
+            }),
           ),
         ),
       );
     });
-  return range.endCursor === null
-    ? subscribe(null).pipe(
+  return Option.match(pageRange.endCursor, {
+    onSome: pinned,
+    onNone: () =>
+      subscribe(Option.none()).pipe(
         Stream.runHead,
         Effect.map(
           Option.match({
@@ -369,29 +402,26 @@ const pages = <Item_, E>(
                 shows(head, numItems)
                   ? Stream.make(toPage(head))
                   : Stream.empty,
-                pinned(splitAt(head, numItems) ?? head.continueCursor),
+                pinned(
+                  splitAt(head, numItems).pipe(
+                    Option.getOrElse(() => Cursor.make(head.continueCursor)),
+                  ),
+                ),
               ),
           }),
         ),
         Stream.unwrap,
-      )
-    : pinned(range.endCursor);
+      ),
+  });
 };
 
-const invalidCursorOr = <E>(error: E): E | PaginationError.InvalidCursor =>
+const refineInvalidCursor = <E>(error: E): E | PaginationError.InvalidCursor =>
   WebSocketClient.WebSocketClientError.is(error)
     ? Option.getOrElse(
         PaginationError.fromConvexQueryError(error.cause),
         () => error,
       )
     : error;
-
-const missingPaginatedKind = (name: string) =>
-  new globalThis.Error(
-    `PaginatedQuery.Service "${name}" needs a ref built with ` +
-      "`FunctionSpec.publicPaginatedQuery`, which stores the user-args and " +
-      "item schemas a page query is made of.",
-  );
 
 /**
  * Defines an Effect UI page query for a public Confect paginated query ref.
@@ -457,7 +487,9 @@ const missingPaginatedKind = (name: string) =>
  *   queries: {
  *     notes: {
  *       query: NotesPage,
- *       args: ({ model }) => ({ paginationOpts: model.current }),
+ *       args: ({ model }) => ({
+ *         paginationOpts: PaginatedQuery.range(model),
+ *       }),
  *       // A cursor Convex no longer accepts sends the pager back to page 1.
  *       onChange: (result) =>
  *         Option.exists(
@@ -523,40 +555,28 @@ export const Service =
     | CodecError.ArgsEncodingError
     | CodecError.ReturnsDecodingError
   > => {
-    if (ref.kind._tag !== "Paginated") {
-      throw missingPaginatedKind(name);
-    }
+    const kind = Ref.paginatedKind(ref);
     const { numItems, maximumRowsRead, maximumBytesRead, ...queryOptions } =
       options;
+    const budget = readBudget(maximumRowsRead, maximumBytesRead);
     const paginationOpts = (
-      cursor: string | null,
-      endCursor: string | null,
-    ): PaginationOptions => {
-      const opts: Mutable<PaginationOptions> = {
-        numItems,
-        cursor,
-      };
-      if (endCursor !== null) {
-        opts.endCursor = endCursor;
-      }
-      if (maximumRowsRead !== undefined) {
-        opts.maximumRowsRead = maximumRowsRead;
-      }
-      if (maximumBytesRead !== undefined) {
-        opts.maximumBytesRead = maximumBytesRead;
-      }
-      return opts;
-    };
+      cursor: Option.Option<Cursor>,
+      endCursor: Option.Option<Cursor>,
+    ): PaginationOptions => ({
+      numItems,
+      cursor: Option.getOrNull(cursor),
+      endCursor: Option.getOrNull(endCursor),
+      ...budget,
+    });
     // oxlint-disable-next-line quality/no-chained-type-assertions -- The struct is built from the ref's own user-args codecs; TypeScript cannot relate its type to `Args` of a generic ref.
     const args = Schema.Struct({
-      ...ref.kind.userArgs.fields,
+      ...kind.userArgs.fields,
       paginationOpts: Range,
     }) as unknown as Schema.Codec<Args<Query_>, unknown>;
     // oxlint-disable-next-line quality/no-chained-type-assertions -- The struct is built from the ref's own item codec; TypeScript cannot relate its type to `Page` of a generic ref's item.
     const success = Schema.Struct({
-      items: ref.kind.page,
-      isDone: Schema.Boolean,
-      continueCursor: Schema.String,
+      items: kind.page,
+      continueCursor: Schema.OptionFromNullOr(Cursor),
     }) as unknown as Schema.Codec<Page<Item<Query_>>, unknown>;
     const error = Schema.Union([
       refSchemas.failure(ref),
@@ -573,19 +593,22 @@ export const Service =
         Effect.map(
           WebSocketClient.WebSocketClient,
           (client) =>
-            ({ paginationOpts: range, ...userArgs }: Args<Query_>) =>
+            ({ paginationOpts: pageRange, ...userArgs }: Args<Query_>) =>
               pages(
                 (endCursor) =>
                   (
                     client.reactiveQuery(ref, {
                       ...userArgs,
-                      paginationOpts: paginationOpts(range.cursor, endCursor),
+                      paginationOpts: paginationOpts(
+                        pageRange.cursor,
+                        endCursor,
+                      ),
                     } as Ref.Args<Query_>) as Stream.Stream<
                       PaginationResult<Item<Query_>>,
                       refSchemas.Failure<Query_>
                     >
-                  ).pipe(Stream.mapError(invalidCursorOr)),
-                range,
+                  ).pipe(Stream.mapError(refineInvalidCursor)),
+                pageRange,
                 numItems,
               ),
         ),

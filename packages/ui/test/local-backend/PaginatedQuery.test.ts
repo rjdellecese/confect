@@ -69,28 +69,30 @@ const settled = <R>(
   holds: (items: ReadonlyArray<number>) => boolean,
 ) => {
   let last: unknown;
-  return query.changes({ caseId, paginationOpts: pager.current }).pipe(
-    Stream.tap((result) =>
-      Effect.sync(() => {
-        last = result;
+  return query
+    .changes({ caseId, paginationOpts: PaginatedQuery.range(pager) })
+    .pipe(
+      Stream.tap((result) =>
+        Effect.sync(() => {
+          last = result;
+        }),
+      ),
+      Stream.filter(
+        (result): result is Result =>
+          AsyncResult.isSuccess(result) &&
+          !result.waiting &&
+          holds(result.value.items),
+      ),
+      Stream.runHead,
+      Effect.map(Option.getOrThrow),
+      Effect.timeoutOrElse({
+        duration: "20 seconds",
+        orElse: () =>
+          Effect.sync(() =>
+            assert.fail(`No matching page; last saw ${Formatter.format(last)}`),
+          ),
       }),
-    ),
-    Stream.filter(
-      (result): result is Result =>
-        AsyncResult.isSuccess(result) &&
-        !result.waiting &&
-        holds(result.value.items),
-    ),
-    Stream.runHead,
-    Effect.map(Option.getOrThrow),
-    Effect.timeoutOrElse({
-      duration: "20 seconds",
-      orElse: () =>
-        Effect.sync(() =>
-          assert.fail(`No matching page; last saw ${Formatter.format(last)}`),
-        ),
-    }),
-  );
+    );
 };
 
 const sameItems = Array.makeEquivalence(Number.Equivalence);
@@ -160,8 +162,8 @@ layer(LocalBackend.layer, {
         expect(Array.flatten(rest)).toEqual([45, 50, 60, 70]);
 
         const back = Option.getOrThrow(PaginatedQuery.prev(second));
-        expect(back.current).toEqual({
-          cursor: null,
+        expect(PaginatedQuery.range(back)).toEqual({
+          cursor: Option.none(),
           endCursor: firstPage.value.continueCursor,
         });
         yield* shows(Items, caseId, back, [10, 15, 20]);
@@ -235,7 +237,7 @@ layer(LocalBackend.layer, {
           caseId: "cursor-target",
           paginationOpts: {
             cursor: source.value.continueCursor,
-            endCursor: null,
+            endCursor: Option.none(),
           },
         }).pipe(Effect.flip);
 
