@@ -194,6 +194,8 @@ You don't need to refresh a query after a mutation. Convex pushes the new result
 
 List patches in a Command's `optimistic` option to show a change before the server confirms it. Effect UI shows the patch from the moment the Command is issued. A failed run drops it, and after a successful run the query's next result replaces it.
 
+A patch changes only the entries of the query service it was built from. Unlike a [Convex optimistic update](https://docs.convex.dev/client/react/optimistic-updates), it doesn't reach the rest of the client: another query service over the same ref, or a `WebSocketClient` subscription, sees only the server's results.
+
 ```ts src/notes.ts
 export class DeleteNote extends Command.Mutation<DeleteNote>()(
   "notes/delete",
