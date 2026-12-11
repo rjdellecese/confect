@@ -9,6 +9,8 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
+import type * as CodecError from "./CodecError";
+import * as Codec from "./internal/codec";
 
 const WebSocketClientErrorTypeId =
   "~@confect/js/WebSocketClient/WebSocketClientError";
@@ -21,8 +23,9 @@ const WebSocketClientErrorTypeId =
  * **Details**
  *
  * `reactiveQueryResult` emits this error inside a failed `Result`; one-shot
- * requests and `reactiveQuery` fail in their error channels. Argument encoding
- * and result decoding use `Schema.SchemaError` instead.
+ * requests and `reactiveQuery` fail in their error channels. Arguments that do
+ * not encode and results that do not decode use `CodecError.ArgsEncodingError`
+ * and `CodecError.ReturnsDecodingError` instead.
  *
  * @category Errors
  */
@@ -116,11 +119,14 @@ const make = (
       ...rest: Ref.OptionalArgs<Query>
     ): Effect.Effect<
       Ref.Returns<Query>,
-      Ref.Error<Query> | WebSocketClientError | Schema.SchemaError
+      | Ref.Error<Query>
+      | WebSocketClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     > => {
       const args = Ref.argsOrEmpty<Query>(rest);
       return runQuery(
-        Ref.runWithCodec(
+        Codec.run(
           ref,
           args,
           (functionReference, encodedArgs) =>
@@ -135,11 +141,14 @@ const make = (
       ...rest: Ref.OptionalArgs<Mutation>
     ): Effect.Effect<
       Ref.Returns<Mutation>,
-      Ref.Error<Mutation> | WebSocketClientError | Schema.SchemaError
+      | Ref.Error<Mutation>
+      | WebSocketClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     > => {
       const args = Ref.argsOrEmpty<Mutation>(rest);
       return runMutation(
-        Ref.runWithCodec(
+        Codec.run(
           ref,
           args,
           (functionReference, encodedArgs) =>
@@ -154,11 +163,14 @@ const make = (
       ...rest: Ref.OptionalArgs<Action>
     ): Effect.Effect<
       Ref.Returns<Action>,
-      Ref.Error<Action> | WebSocketClientError | Schema.SchemaError
+      | Ref.Error<Action>
+      | WebSocketClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     > => {
       const args = Ref.argsOrEmpty<Action>(rest);
       return runAction(
-        Ref.runWithCodec(
+        Codec.run(
           ref,
           args,
           (functionReference, encodedArgs) =>
@@ -171,7 +183,8 @@ const make = (
     type ReactiveQueryError<Query extends Ref.AnyPublicQuery> =
       | Ref.Error<Query>
       | WebSocketClientError
-      | Schema.SchemaError;
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError;
 
     const reactiveQueryResult = <Query extends Ref.AnyPublicQuery>(
       ref: Query,
@@ -187,7 +200,7 @@ const make = (
       const functionReference = Ref.getFunctionReference(ref);
       const onError = Ref.decodeErrorOrElse(ref, mapUnknownError);
 
-      return Ref.encodeArgs(ref, args).pipe(
+      return Codec.encodeArgs(ref, args).pipe(
         Effect.match({
           onFailure: (error) =>
             pipe(error, Result.fail, Stream.succeed<QueryResult>),
@@ -216,7 +229,7 @@ const make = (
           Result.match(result, {
             onFailure: (error) => Effect.succeed(Result.fail(error)),
             onSuccess: (encodedReturns) =>
-              Ref.decodeReturns(ref, encodedReturns).pipe(Effect.result),
+              Codec.decodeReturns(ref, encodedReturns).pipe(Effect.result),
           }),
         ),
       );
@@ -273,8 +286,9 @@ const make = (
        * **Details**
        *
        * The Effect fails with the ref's typed error, `WebSocketClientError` for
-       * other request failures, or `Schema.SchemaError` for argument or result
-       * codec failures.
+       * other request failures, `CodecError.ArgsEncodingError` when the
+       * arguments do not encode, or `CodecError.ReturnsDecodingError` when the
+       * result does not decode.
        *
        * @category Running
        */
@@ -286,8 +300,9 @@ const make = (
        * **Details**
        *
        * The Effect fails with the ref's typed error, `WebSocketClientError` for
-       * other request failures, or `Schema.SchemaError` for argument or result
-       * codec failures.
+       * other request failures, `CodecError.ArgsEncodingError` when the
+       * arguments do not encode, or `CodecError.ReturnsDecodingError` when the
+       * result does not decode.
        *
        * @category Running
        */
@@ -299,8 +314,9 @@ const make = (
        * **Details**
        *
        * The Effect fails with the ref's typed error, `WebSocketClientError` for
-       * other request failures, or `Schema.SchemaError` for argument or result
-       * codec failures.
+       * other request failures, `CodecError.ArgsEncodingError` when the
+       * arguments do not encode, or `CodecError.ReturnsDecodingError` when the
+       * result does not decode.
        *
        * @category Running
        */
@@ -312,11 +328,12 @@ const make = (
        *
        * **Details**
        *
-       * The stream fails with the ref's typed error, `WebSocketClientError`, or
-       * an argument or result `Schema.SchemaError`; use `reactiveQueryResult`
-       * to keep listening after a query failure. Each consumption opens its own
-       * listener and releases it when the stream ends or is interrupted.
-       * Consume the stream while the client layer is in scope.
+       * The stream fails with the ref's typed error, `WebSocketClientError`,
+       * `CodecError.ArgsEncodingError`, or `CodecError.ReturnsDecodingError`;
+       * use `reactiveQueryResult` to keep listening after a query failure. Each
+       * consumption opens its own listener and releases it when the stream ends
+       * or is interrupted. Consume the stream while the client layer is in
+       * scope.
        *
        * @category Subscriptions
        */
@@ -329,10 +346,11 @@ const make = (
        * **Details**
        *
        * The stream has no typed error channel; each `Result` holds a decoded
-       * value, the ref's typed error, `WebSocketClientError`, or
-       * `Schema.SchemaError`. Each consumption owns a listener that stays open
-       * after failed updates and is removed when the stream ends or is
-       * interrupted. Keep the client layer in scope while consuming it.
+       * value, the ref's typed error, `WebSocketClientError`,
+       * `CodecError.ArgsEncodingError`, or `CodecError.ReturnsDecodingError`.
+       * Each consumption owns a listener that stays open after failed updates
+       * and is removed when the stream ends or is interrupted. Keep the client
+       * layer in scope while consuming it.
        *
        * **Gotchas**
        *
