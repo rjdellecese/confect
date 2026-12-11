@@ -25,7 +25,13 @@ export type PaginationResult<Doc extends Schema.Codec<any, any>> = ReturnType<
  *
  * @category Models
  */
-export type Type<Item> = PaginationResult<Schema.Codec<Item>>["Type"];
+export interface Type<Item> {
+  readonly page: Array<Item>;
+  readonly isDone: boolean;
+  readonly continueCursor: Cursor.Cursor;
+  readonly splitCursor?: Cursor.Cursor | null;
+  readonly pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+}
 
 /**
  * @internal
