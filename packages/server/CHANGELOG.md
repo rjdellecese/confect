@@ -1,5 +1,94 @@
 # @confect/server
 
+## 12.0.0
+
+### Minor Changes
+
+- 36fc394: Add commit timestamps, which let a mutation stamp a document with the time it commits. Unlike `_creationTime`, the value follows commit order, so an index on it can back a queue that consumers read in commit order or an `updatedAt` field that a sync job pages through.
+
+  Declare the field with the new `CommitTimestamp.CommitTimestamp` schema from `@confect/core`, and write the value from the new `TransactionMetadata.commitTimestamp`:
+
+  ```ts
+  import { CommitTimestamp, Table } from "@confect/core";
+  import * as Schema from "effect/Schema";
+
+  export default Table.make(() =>
+    Schema.Struct({
+      payload: Schema.String,
+      updatedAt: CommitTimestamp.CommitTimestamp,
+    }),
+  ).index("by_updatedAt", ["updatedAt"]);
+  ```
+
+  ```ts
+  const enqueue = (payload: string) =>
+    Effect.gen(function* () {
+      const writer = yield* DatabaseWriter;
+      const transaction = yield* TransactionMetadata;
+
+      return yield* writer.table(workTable).insert({
+        payload,
+        updatedAt: yield* transaction.commitTimestamp,
+      });
+    });
+  ```
+
+  `CommitTimestamp.CommitTimestamp` also works in function arguments and return values. Its type is `bigint | CommitTsPlaceholder`: a `bigint` once committed, and Convex's placeholder while the mutation that wrote it is still running, including when that mutation reads the document back or passes the value to a nested query or mutation. Only mutation handlers and middleware restricted to mutations can yield `commitTimestamp`; elsewhere it does not typecheck.
+
+  Commit timestamps need `convex` 1.43.0 or later, which the `convex` 1.48.0 floor shared by every `@confect/*` package covers.
+
+- e4d3297: Rename the `Auth` service's `getUserIdentity` Effect to `userIdentity`. `getUserIdentity` remains as a deprecated alias for the same Effect.
+
+  ```ts
+  Effect.gen(function* () {
+    const auth = yield* Auth;
+    const identity = yield* auth.userIdentity;
+  });
+  ```
+
+  `Auth.of` accepts a service that provides either name and fills in the missing one. A service built without `Auth.of` must now provide `userIdentity` itself: `Layer.succeed(Auth, { getUserIdentity })` no longer typechecks, and a `Layer.mock(Auth)` double that sets only `getUserIdentity` dies with an `UnimplementedError` when a caller reads `userIdentity`. The two names hold separate values when both are given, so a service that overrides only `getUserIdentity` of another, as in `{ ...auth, getUserIdentity }`, must set `userIdentity` as well.
+
+- 61ad61c: `TransactionMetadata` now exposes its readings as Effects you yield directly: `metrics` and `snapshotTimestamp`, alongside the new `commitTimestamp`. `getMetrics()` and `getSnapshotTs()` still work but are deprecated.
+
+  **Before:**
+
+  ```ts
+  const readings = Effect.gen(function* () {
+    const transaction = yield* TransactionMetadata;
+    const metrics = yield* transaction.getMetrics();
+    const snapshot = yield* transaction.getSnapshotTs();
+    return { metrics, snapshot };
+  });
+  ```
+
+  **After:**
+
+  ```ts
+  const readings = Effect.gen(function* () {
+    const transaction = yield* TransactionMetadata;
+    const metrics = yield* transaction.metrics;
+    const snapshot = yield* transaction.snapshotTimestamp;
+    return { metrics, snapshot };
+  });
+  ```
+
+  If you provide `TransactionMetadata` yourself, such as in a test layer, build it with `TransactionMetadata.of`. Pass `metrics` and `snapshotTimestamp`, and `of` derives the deprecated getters and a `commitTimestamp` that reads the running mutation's placeholder. A service written with `getMetrics` and `getSnapshotTs` still works through `of`, which derives the new members from them:
+
+  ```ts
+  const transaction = TransactionMetadata.of({
+    metrics: Effect.succeed(metrics),
+    snapshotTimestamp: Effect.succeed(1_800_000_000_000_000_000n),
+  });
+  ```
+
+  Without `of`, nothing is derived: a plain record passed to `Layer.succeed` must list every member, the deprecated getters included, and a `Layer.mock(TransactionMetadata)` double needs every name its callers read.
+
+### Patch Changes
+
+- 8134cb2: Fix `QueryStream` pagination over an index on a field that a document lacks when the field is named like an inherited JavaScript property, such as `constructor`, or lies under an array, bytes, or string value. Previously such a page could fail or a later page could skip documents; these fields now count as missing, matching Convex.
+- Updated dependencies
+  - @confect/core@12.0.0
+
 ## 11.1.0
 
 ### Minor Changes
