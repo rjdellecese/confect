@@ -28,7 +28,7 @@ pnpm add @confect/ui @confect/js @confect/core effect@4.2.1
 
 Define one class for each function your app calls. Each class takes a name and a ref. The name identifies the query or Command in the cache and the message log, so it must be unique among the app's queries or Commands.
 
-```ts src/notes.ts
+```ts src/services.ts
 import { Command, Query } from "@confect/ui";
 import * as Layer from "effect/Layer";
 
@@ -93,7 +93,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 
-import { layer, ListNotes } from "./notes";
+import { layer, ListNotes } from "./services";
 
 export const Notes = Html.component({
   name: "Notes",
@@ -144,7 +144,7 @@ import * as Component from "effect/ui/Component";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 
-import { InsertNote, layer, ListNotes } from "./notes";
+import { InsertNote, layer, ListNotes } from "./services";
 
 const Message = UiSchema.TaggedEnum({
   ClickedAdd: {},
@@ -194,7 +194,7 @@ You don't need to refresh a query after a mutation. Convex pushes the new result
 
 List patches in a Command's `optimistic` option to show a change before the server confirms it. Effect UI shows the patch from the moment the Command is issued. A failed run drops it, and after a successful run the query's next result replaces it.
 
-```ts src/notes.ts
+```ts src/services.ts
 export class DeleteNote extends Command.Mutation<DeleteNote>()(
   "notes/delete",
   refs.public.notes.delete_,
@@ -214,7 +214,7 @@ The options also accept Effect UI's `mode`, `group`, `invalidates`, and `writes`
 
 `PaginatedQuery.Service` shows a [paginated query](/server/functions#paginated-queries) one page at a time, with next and previous navigation. It takes a ref built with `FunctionSpec.publicPaginatedQuery` and the page size:
 
-```ts src/notes.ts
+```ts src/services.ts
 import { PaginatedQuery } from "@confect/ui";
 
 export class NotesPage extends PaginatedQuery.Service<NotesPage>()(
@@ -234,7 +234,7 @@ import * as Component from "effect/ui/Component";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 
-import { NotesPage } from "./notes";
+import { NotesPage } from "./services";
 
 const Message = UiSchema.TaggedEnum({
   ClickedNext: {},
