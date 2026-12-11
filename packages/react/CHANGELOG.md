@@ -1,5 +1,16 @@
 # @confect/react
 
+## 12.0.0
+
+### Minor Changes
+
+- e5b32ec: Every published `@confect/*` package now requires `convex` 1.48.0 or newer. The minimum `convex` peer of `@confect/core`, `@confect/js`, and `@confect/test` rises from 1.32.0, and that of `@confect/react` from 1.36.0; `@confect/server` already required 1.48.0. Install `convex@^1.48.0` or newer alongside them.
+
+### Patch Changes
+
+- Updated dependencies
+  - @confect/core@12.0.0
+
 ## 11.1.0
 
 ### Minor Changes
