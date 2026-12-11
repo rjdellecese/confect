@@ -682,6 +682,40 @@ importers:
         specifier: 0.3.1
         version: 0.3.1
 
+  packages/ui:
+    dependencies:
+      '@confect/core':
+        specifier: workspace:^
+        version: link:../core
+      '@confect/js':
+        specifier: workspace:^
+        version: link:../js
+    devDependencies:
+      '@effect/vitest':
+        specifier: 4.2.0
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.2)
+      '@types/node':
+        specifier: 26.6.11
+        version: 26.6.11
+      confect-test-types:
+        specifier: workspace:*
+        version: link:../../tools/test-types
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      tsdown:
+        specifier: 0.23.8
+        version: 0.23.8(tsrs@7.1.0-beta.tsrs9)(tsx@4.23.15)(typescript@5.9.3)(unrun@0.3.1)
+      tsrs:
+        specifier: 7.1.0-beta.tsrs9
+        version: 7.1.0-beta.tsrs9
+      unrun:
+        specifier: 0.3.1
+        version: 0.3.1
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15)(yaml@2.9.1))
+
   tools/bench-harness:
     devDependencies:
       '@ark/attest':
@@ -714,6 +748,9 @@ importers:
       '@confect/test':
         specifier: workspace:*
         version: link:../../packages/test
+      '@confect/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@effect/docgen':
         specifier: 4.2.0
         version: 4.2.0(redis@6.2.1)(tsx@4.23.15)(typescript@5.9.3)

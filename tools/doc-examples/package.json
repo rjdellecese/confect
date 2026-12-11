@@ -7,6 +7,7 @@
     "@confect/react": "workspace:*",
     "@confect/server": "workspace:*",
     "@confect/test": "workspace:*",
+    "@confect/ui": "workspace:*",
     "@effect/docgen": "4.2.0",
     "effect": "4.2.0"
   },

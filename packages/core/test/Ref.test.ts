@@ -23,6 +23,19 @@ import * as PaginationResult from "@confect/core/PaginationResult";
 import * as Ref from "@confect/core/Ref";
 import type * as RuntimeAndFunctionType from "@confect/core/RuntimeAndFunctionType";
 
+export const exportedRef = Ref.make(
+  "notes",
+  FunctionSpec.publicMutation({
+    name: "rename",
+    args: () => ({ id: Schema.String }),
+    returns: () => Schema.Null,
+  }),
+);
+
+test("an exported ref's type can be named in emitted declarations", () => {
+  expectTypeOf(exportedRef).toExtend<Ref.AnyConfectPublicMutation>();
+});
+
 describe("make", () => {
   it("preserves the spec's runtime, function type, and visibility", () => {
     const send = Ref.make(

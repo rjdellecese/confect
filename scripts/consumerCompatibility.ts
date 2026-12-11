@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as String from "effect/String";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
+import uiManifest from "../packages/ui/package.json" with { type: "json" };
 
 export const Manifest = Schema.Struct({
   name: Schema.String,
@@ -27,6 +28,11 @@ export const profiles = {
     packages: ["core", "server", "cli", "react"],
     hosts: { react: "^19.0.0" },
     baseline: { react: "19.3.0" },
+  },
+  ui: {
+    packages: ["core", "server", "cli", "js", "ui"],
+    hosts: { effect: uiManifest.peerDependencies.effect },
+    baseline: {},
   },
 } as const;
 export type Profile = keyof typeof profiles;

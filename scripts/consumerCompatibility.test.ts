@@ -12,6 +12,7 @@ import {
   provenanceProblems,
 } from "./consumerCompatibility";
 import type { Candidate, InstalledPackage } from "./consumerCompatibility";
+import uiManifest from "../packages/ui/package.json" with { type: "json" };
 
 const effect = (version: string): InstalledPackage => ({
   path: "/app/effect",
@@ -79,14 +80,28 @@ test("requires local candidate provenance, not merely matching registry versions
   ).not.toEqual([]);
 });
 
-test("the advertised profile includes the whole backend and CLI graph", () => {
+test("both advertised profiles include the whole backend and CLI graph", () => {
   expect(profiles.react.packages).toEqual(["core", "server", "cli", "react"]);
+  expect(profiles.ui.packages).toEqual(["core", "server", "cli", "js", "ui"]);
+  expect(consumerDependencies("ui", "baseline")).toMatchObject({
+    effect: "4.2.0",
+  });
 });
 
-test("react consumers require mutation-capable Convex storage", () => {
-  expect(consumerDependencies("react", "baseline").convex).toBe("1.48.0");
-  expect(consumerDependencies("react", "fresh").convex).toBe("^1.48.0");
+test("the ui profile's fresh lane resolves Effect within the patches @confect/ui accepts", () => {
+  expect(consumerDependencies("ui", "fresh").effect).toBe(
+    uiManifest.peerDependencies.effect,
+  );
+  expect(consumerDependencies("react", "fresh").effect).toBe("~4.2.0");
 });
+
+test.each(["react", "ui"] as const)(
+  "%s consumers require mutation-capable Convex storage",
+  (profile) => {
+    expect(consumerDependencies(profile, "baseline").convex).toBe("1.48.0");
+    expect(consumerDependencies(profile, "fresh").convex).toBe("^1.48.0");
+  },
+);
 
 test("the coherent baseline selects both moving Node companions; fresh resolution does not", () => {
   expect(consumerDependencies("react", "baseline")).toMatchObject({

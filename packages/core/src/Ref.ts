@@ -151,11 +151,19 @@ export type ConfectRef<
 >;
 
 /**
+ * The type every Confect function ref resolves to, behind {@link ConfectRef}.
  * Supplying the already derived argument type avoids repeatedly expanding
  * `Schema.Struct` for every leaf in a generated ref tree. The declared codecs
  * stay intact; middleware errors widen only the invocation's error type.
+ *
+ * **Details**
+ *
+ * It is exported so that a project that emits declarations can name the type of
+ * an exported ref, or of an exported value or class whose type includes one.
+ *
+ * @internal
  */
-interface ConfectRefWithTypes<
+export interface ConfectRefWithTypes<
   RuntimeAndFunctionType__ extends
     RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
@@ -805,26 +813,34 @@ export const decodeErrorOrElse =
     return mapUnknownError(error);
   };
 
-const errorSchemaOf = <R extends Any>(
-  ref: R,
-): Option.Option<Schema.Codec<Error<R>, any>> =>
-  Match.value<Any>(ref).pipe(
-    Match.tag("Confect", (confectRef) => {
-      const schemas: Array<Schema.Codec<unknown>> = [
-        ...("error" in confectRef && confectRef.error !== undefined
-          ? [confectRef.error]
-          : []),
-        ...MiddlewareSpec.errorSchemas(confectRef.middlewareSpecs),
-      ];
-      if (schemas.length === 0) {
-        return Option.none();
-      }
-      const union = schemas.length === 1 ? schemas[0] : Schema.Union(schemas);
-      return Option.some(union as Schema.Codec<Error<R>, any>);
-    }),
-    Match.tag("Convex", () => Option.none()),
+/**
+ * The schemas of the errors a ref declares: its own `error` schema, then those
+ * of its middleware. A Convex ref declares none.
+ *
+ * @internal
+ */
+export const errorSchemas = (ref: Any): ReadonlyArray<Schema.Codec<any, any>> =>
+  Match.value(ref).pipe(
+    Match.tag("Confect", (confectRef) => [
+      ...("error" in confectRef && confectRef.error !== undefined
+        ? [confectRef.error]
+        : []),
+      ...MiddlewareSpec.errorSchemas(confectRef.middlewareSpecs),
+    ]),
+    Match.tag("Convex", () => []),
     Match.exhaustive,
   );
+
+const errorSchema = <Ref_ extends Any>(
+  ref: Ref_,
+): Option.Option<Schema.Codec<Error<Ref_>, any>> => {
+  const schemas = errorSchemas(ref);
+  if (schemas.length === 0) {
+    return Option.none();
+  }
+  const union = schemas.length === 1 ? schemas[0] : Schema.Union(schemas);
+  return Option.some(union as Schema.Codec<Error<Ref_>, any>);
+};
 
 /**
  * Decode `encodedError` against the ref's error schema—the function's declared
@@ -841,7 +857,7 @@ export const decodeError = <Ref_ extends Any>(
   ref: Ref_,
   encodedError: unknown,
 ): Effect.Effect<Option.Option<Error<Ref_>>, Schema.SchemaError> =>
-  Option.match(errorSchemaOf(ref), {
+  Option.match(errorSchema(ref), {
     onNone: () => Effect.succeed(Option.none<Error<Ref_>>()),
     onSome: (schema) =>
       Effect.asSome(Schema.decodeUnknownEffect(schema)(encodedError)),
@@ -867,7 +883,7 @@ export const decodeErrorOption = <Ref_ extends Any>(
   ref: Ref_,
   encodedError: unknown,
 ): Option.Option<Error<Ref_>> =>
-  Option.flatMap(errorSchemaOf(ref), (schema) =>
+  Option.flatMap(errorSchema(ref), (schema) =>
     Schema.decodeUnknownOption(schema)(encodedError),
   );
 

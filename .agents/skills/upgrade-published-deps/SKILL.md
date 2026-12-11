@@ -67,12 +67,28 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
 - Preserve existing dependency range styles. Keep caret ranges for stable
   APIs; do not replace them with exact pins merely because they belong to
   the Effect ecosystem. Effect APIs marked unstable may break in minor
-  releases. The CLI and server use these APIs, so keep their `effect` peers
-  and `@effect/platform-node` requirements within the verified minor using
-  tilde ranges. Update their Syncpack rule when migrating to a new minor.
+  releases. The CLI and the server use these APIs, so keep their `effect`
+  peers and `@effect/platform-node` requirements within the verified minor
+  using tilde ranges. Update their Syncpack rule when migrating to a new minor.
+  Effect UI (`effect/ui`) is marked experimental and may break in a patch
+  release, so `@confect/ui` peers only on the Effect patches it was verified
+  against, as an inclusive range such as `>=4.2.0 <=4.2.1` with its own
+  Syncpack group.
   Keep existing exact runtime pins, such as the server's AI dependencies, and keep
   `devDependencies` exactly pinned. Do not normalize these different roles
   into one version policy during a routine upgrade.
+- When Effect publishes a patch above `@confect/ui`'s ceiling, verify it
+  before widening the range. Raise the ceiling in `packages/ui/package.json`
+  and the `@confect/ui` Syncpack group, move the workspace's `effect` pins to
+  the new patch, and run `pnpm test` and
+  `pnpm check:consumers --profile ui --lane fresh` with both managers; the
+  fresh lane then installs the new patch. When they pass, ship the wider range
+  with a `patch` changeset for `@confect/ui`, and update the installation
+  command and supported-range note in `apps/docs/clients/ui.mdx`. When
+  `@confect/ui` needs code changes that no longer work on the old floor,
+  raise the floor as well, set the `ui` profile's baseline in
+  `scripts/consumerCompatibility.ts` to it, and use a `minor` changeset. Do not
+  widen the range without these checks.
 - Read the **published metadata for each selected dependency version**,
   including its `peerDependencies` (for example,
   `pnpm view @effect/platform-node@4.0.1 peerDependencies --json`). Account for

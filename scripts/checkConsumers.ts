@@ -477,7 +477,7 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       [manager]: String.trim(managerVersion),
     };
     for (const [file, contents] of Record.toEntries<string, string>(
-      consumerFiles(),
+      consumerFiles(profile),
     )) {
       const target = path.join(directory, file);
       yield* fs.makeDirectory(path.dirname(target), { recursive: true });
@@ -564,14 +564,14 @@ if (import.meta.main) {
   Effect.gen(function* () {
     const { profile, lane, manager } = values;
     if (
-      profile !== "react" ||
+      (profile !== "react" && profile !== "ui") ||
       (lane !== "baseline" && lane !== "fresh") ||
       (manager !== "npm" && manager !== "pnpm")
     ) {
       return yield* ConsumerGateFailure.make({
         phase: "arguments",
         details:
-          "Usage: --profile react --lane baseline|fresh --manager npm|pnpm [--artifacts DIR] [--report FILE]",
+          "Usage: --profile react|ui --lane baseline|fresh --manager npm|pnpm [--artifacts DIR] [--report FILE]",
       });
     }
     const result = yield* checkConsumer(
