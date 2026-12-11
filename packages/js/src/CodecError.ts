@@ -9,20 +9,14 @@ const ArgsEncodingErrorTypeId = "~@confect/js/CodecError/ArgsEncodingError";
 const ReturnsDecodingErrorTypeId =
   "~@confect/js/CodecError/ReturnsDecodingError";
 
-const SchemaErrorJson = Schema.TaggedStruct("SchemaError", {
-  message: Schema.String,
-});
-
 const SchemaErrorCause = Schema.instanceOf(Schema.SchemaError, {
   toCodecJson: () =>
-    Schema.link<Schema.SchemaError>()(SchemaErrorJson, {
+    Schema.link<Schema.SchemaError>()(Schema.String, {
       decode: SchemaGetter.transform(
-        ({ message }) =>
+        (message) =>
           new Schema.SchemaError(new SchemaIssue.InvalidValue({ message })),
       ),
-      encode: SchemaGetter.transform((error) =>
-        SchemaErrorJson.make({ message: error.message }),
-      ),
+      encode: SchemaGetter.transform((error) => error.message),
     }),
 });
 
