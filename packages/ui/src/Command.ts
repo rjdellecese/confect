@@ -100,6 +100,13 @@ export interface Options<
    * failed run drops them, and after a successful run the query's next result
    * replaces them.
    *
+   * **Details**
+   *
+   * A patch changes only the entries of the query service it was built from.
+   * Unlike a Convex optimistic update, it doesn't reach the rest of the client:
+   * another query service over the same ref, or a `WebSocketClient`
+   * subscription, sees only the server's results.
+   *
    * @category Configuration
    */
   readonly optimistic?:

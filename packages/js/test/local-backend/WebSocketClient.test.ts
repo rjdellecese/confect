@@ -294,6 +294,40 @@ layer(LocalBackend.layer, {
         }),
     );
 
+    it.effect(
+      "resolves a mutation before subscribers see the result that includes it",
+      () =>
+        Effect.gen(function* () {
+          const client = yield* WebSocketClient.WebSocketClient;
+          const caseId = "websocket-mutation-order";
+          yield* client.mutation(write, { caseId, value: "1" });
+          let resolved = false;
+          const updates = yield* Queue.unbounded<{
+            readonly value: number;
+            readonly resolved: boolean;
+          }>();
+          const subscription = yield* client
+            .reactiveQuery(read, { caseId })
+            .pipe(
+              Stream.take(2),
+              Stream.runForEach((value) =>
+                Queue.offer(updates, { value, resolved }),
+              ),
+              Effect.forkChild,
+            );
+          const before = yield* Queue.take(updates);
+          expect(before).toEqual({ value: 1, resolved: false });
+
+          yield* client.mutation(write, { caseId, value: "2" });
+          resolved = true;
+
+          const written = yield* Queue.take(updates);
+          expect(written).toEqual({ value: 2, resolved: true });
+          yield* Fiber.join(subscription);
+          yield* client.mutation(write, { caseId, value: null });
+        }),
+    );
+
     it.effect("fails reactiveQuery on a declared backend error", () =>
       Effect.gen(function* () {
         const client = yield* WebSocketClient.WebSocketClient;
