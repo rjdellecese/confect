@@ -69,7 +69,7 @@ it.effect.each(classes)(
       expect(encoded).toStrictEqual({
         _tag: name,
         functionName: "notes:list",
-        cause: cause.message,
+        cause: { message: cause.message },
       });
       const decoded = yield* Schema.decodeEffect(json)(encoded);
       assert(ErrorClass.is(decoded));
