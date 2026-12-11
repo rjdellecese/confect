@@ -81,7 +81,8 @@
         "@confect/js",
         "@confect/react",
         "@confect/server",
-        "@confect/test"
+        "@confect/test",
+        "@confect/ui"
       ],
       "dependencies": ["convex"],
       "dependencyTypes": ["prod", "peer"],
