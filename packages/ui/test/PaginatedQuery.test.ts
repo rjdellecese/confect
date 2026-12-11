@@ -1,4 +1,5 @@
 import { FunctionSpec, Ref } from "@confect/core";
+import * as Cursor from "@confect/core/Cursor";
 import * as PaginationError from "@confect/core/PaginationError";
 import * as PaginationOptions from "@confect/core/PaginationOptions";
 import * as PaginationResult from "@confect/core/PaginationResult";
@@ -248,7 +249,7 @@ test("Service rejects a query that was not declared as paginated", () => {
   ).toThrow("FunctionSpec.publicPaginatedQuery");
 });
 
-const cursor = (value: string) => PaginatedQuery.Cursor.make(value);
+const cursor = (value: string) => Cursor.Cursor.make(value);
 
 const middlePage: PaginatedQuery.Page<number> = {
   items: [1, 2],

@@ -121,6 +121,7 @@
                   "api/reference/core/index",
                   "api/reference/core/CommitTimestamp",
                   "api/reference/core/ConvexValue",
+                  "api/reference/core/Cursor",
                   "api/reference/core/FunctionSpec",
                   "api/reference/core/GroupSpec",
                   "api/reference/core/MiddlewareSpec",

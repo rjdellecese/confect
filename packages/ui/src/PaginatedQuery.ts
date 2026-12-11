@@ -8,6 +8,7 @@
  * query's args read its {@link range}. Each page stays live: Convex pushes
  * changes to the items it holds.
  */
+import * as Cursor from "@confect/core/Cursor";
 import * as PaginationError from "@confect/core/PaginationError";
 import type * as PaginationOptions_ from "@confect/core/PaginationOptions";
 import type * as PaginationResult_ from "@confect/core/PaginationResult";
@@ -28,23 +29,6 @@ import type { Service as QueryService } from "./Query";
 import * as refSchemas from "./internal/refSchemas";
 
 /**
- * A position in a paginated query's results, as Convex reports it. A cursor is
- * opaque and belongs to the query that produced it.
- *
- * @category Models
- */
-export type Cursor = typeof Cursor.Type;
-
-/**
- * Schema for a {@link Cursor}, a branded string.
- *
- * @category Schemas
- */
-export const Cursor = Schema.String.pipe(
-  Schema.brand("~@confect/ui/PaginatedQuery/Cursor"),
-);
-
-/**
  * The range of a paginated query that one page covers.
  *
  * @category Models
@@ -56,14 +40,14 @@ export interface Range {
    *
    * @category Models
    */
-  readonly cursor: Option.Option<Cursor>;
+  readonly cursor: Option.Option<Cursor.Cursor>;
   /**
    * Cursor after the page's last item for a pinned page, or `None` for a page
    * that takes `numItems` items.
    *
    * @category Models
    */
-  readonly endCursor: Option.Option<Cursor>;
+  readonly endCursor: Option.Option<Cursor.Cursor>;
 }
 
 /**
@@ -72,8 +56,8 @@ export interface Range {
  * @category Schemas
  */
 export const Range = Schema.Struct({
-  cursor: Schema.OptionFromNullOr(Cursor),
-  endCursor: Schema.OptionFromNullOr(Cursor),
+  cursor: Schema.OptionFromNullOr(Cursor.Cursor),
+  endCursor: Schema.OptionFromNullOr(Cursor.Cursor),
 });
 
 /**
@@ -91,14 +75,14 @@ export interface Pager {
    *
    * @category Models
    */
-  readonly cursors: ReadonlyArray<Cursor>;
+  readonly cursors: ReadonlyArray<Cursor.Cursor>;
   /**
    * Where the current page ends once {@link prev} has pinned it to the range it
    * covered, or `None` while it takes `numItems` items.
    *
    * @category Models
    */
-  readonly endCursor: Option.Option<Cursor>;
+  readonly endCursor: Option.Option<Cursor.Cursor>;
 }
 
 /**
@@ -108,8 +92,8 @@ export interface Pager {
  * @category Schemas
  */
 export const Pager = Schema.Struct({
-  cursors: Schema.Array(Cursor),
-  endCursor: Schema.OptionFromNullOr(Cursor),
+  cursors: Schema.Array(Cursor.Cursor),
+  endCursor: Schema.OptionFromNullOr(Cursor.Cursor),
 });
 
 /**
@@ -199,7 +183,7 @@ export interface Page<Item_> {
    *
    * @category Models
    */
-  readonly continueCursor: Option.Option<Cursor>;
+  readonly continueCursor: Option.Option<Cursor.Cursor>;
 }
 
 /**
@@ -340,12 +324,12 @@ const readBudget = (
 const splitAt = <Item_>(
   result: PaginationResult<Item_>,
   numItems: number,
-): Option.Option<Cursor> =>
+): Option.Option<Cursor.Cursor> =>
   typeof result.splitCursor === "string" &&
   (result.pageStatus === "SplitRecommended" ||
     result.pageStatus === "SplitRequired" ||
     result.page.length > 2 * numItems)
-    ? Option.some(Cursor.make(result.splitCursor))
+    ? Option.some(Cursor.Cursor.make(result.splitCursor))
     : Option.none();
 
 const shows = <Item_>(
@@ -359,19 +343,19 @@ const toPage = <Item_>(result: PaginationResult<Item_>): Page<Item_> => ({
   items: result.page,
   continueCursor: result.isDone
     ? Option.none()
-    : Option.some(Cursor.make(result.continueCursor)),
+    : Option.some(Cursor.Cursor.make(result.continueCursor)),
 });
 
 const pages = <Item_, E>(
   subscribe: (
-    endCursor: Option.Option<Cursor>,
+    endCursor: Option.Option<Cursor.Cursor>,
   ) => Stream.Stream<PaginationResult<Item_>, E>,
   pageRange: Range,
   numItems: number,
 ): Stream.Stream<Page<Item_>, E> => {
-  const pinned = (endCursor: Cursor): Stream.Stream<Page<Item_>, E> =>
+  const pinned = (endCursor: Cursor.Cursor): Stream.Stream<Page<Item_>, E> =>
     Stream.suspend(() => {
-      let narrowTo = Option.none<Cursor>();
+      let narrowTo = Option.none<Cursor.Cursor>();
       return subscribe(Option.some(endCursor)).pipe(
         Stream.takeUntil((result) => {
           narrowTo = splitAt(result, numItems);
@@ -404,7 +388,9 @@ const pages = <Item_, E>(
                   : Stream.empty,
                 pinned(
                   splitAt(head, numItems).pipe(
-                    Option.getOrElse(() => Cursor.make(head.continueCursor)),
+                    Option.getOrElse(() =>
+                      Cursor.Cursor.make(head.continueCursor),
+                    ),
                   ),
                 ),
               ),
@@ -560,8 +546,8 @@ export const Service =
       options;
     const budget = readBudget(maximumRowsRead, maximumBytesRead);
     const paginationOpts = (
-      cursor: Option.Option<Cursor>,
-      endCursor: Option.Option<Cursor>,
+      cursor: Option.Option<Cursor.Cursor>,
+      endCursor: Option.Option<Cursor.Cursor>,
     ): PaginationOptions => ({
       numItems,
       cursor: Option.getOrNull(cursor),
@@ -576,7 +562,7 @@ export const Service =
     // oxlint-disable-next-line quality/no-chained-type-assertions -- The struct is built from the ref's own item codec; TypeScript cannot relate its type to `Page` of a generic ref's item.
     const success = Schema.Struct({
       items: kind.page,
-      continueCursor: Schema.OptionFromNullOr(Cursor),
+      continueCursor: Schema.OptionFromNullOr(Cursor.Cursor),
     }) as unknown as Schema.Codec<Page<Item<Query_>>, unknown>;
     const error = Schema.Union([
       refSchemas.failure(ref),
