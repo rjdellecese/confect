@@ -79,12 +79,13 @@ export class ArgsEncodingError extends Schema.TaggedError<ArgsEncodingError>()(
   }
 
   /**
-   * Names the function and repeats the schema failure.
+   * Names the function, then repeats the schema failure from the next line so
+   * that each of its issues starts a line.
    *
    * @category Getters
    */
   override get message(): string {
-    return `Could not encode the arguments of ${this.functionName}: ${this.cause.message}`;
+    return `Could not encode the arguments of ${this.functionName}:\n${this.cause.message}`;
   }
 }
 
@@ -143,11 +144,12 @@ export class ReturnsDecodingError extends Schema.TaggedError<ReturnsDecodingErro
   }
 
   /**
-   * Names the function and repeats the schema failure.
+   * Names the function, then repeats the schema failure from the next line so
+   * that each of its issues starts a line.
    *
    * @category Getters
    */
   override get message(): string {
-    return `Could not decode the result of ${this.functionName}: ${this.cause.message}`;
+    return `Could not decode the result of ${this.functionName}:\n${this.cause.message}`;
   }
 }

@@ -10,12 +10,12 @@ const classes = [
   {
     name: "ArgsEncodingError",
     load: (module: typeof CodecError) => module.ArgsEncodingError,
-    prefix: "Could not encode the arguments of notes:list: ",
+    prefix: "Could not encode the arguments of notes:list:\n",
   },
   {
     name: "ReturnsDecodingError",
     load: (module: typeof CodecError) => module.ReturnsDecodingError,
-    prefix: "Could not decode the result of notes:list: ",
+    prefix: "Could not decode the result of notes:list:\n",
   },
 ] as const;
 
