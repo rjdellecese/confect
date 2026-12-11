@@ -168,7 +168,7 @@ const serverLayer = Layer.effectContext(
       reactiveQuery: (_ref, ...rest) => {
         const { folder, paginationOpts } = rest[0] as {
           readonly folder: string;
-          readonly paginationOpts: typeof PaginationOptions.PaginationOptions.Type;
+          readonly paginationOpts: PaginationOptions.PaginationOptions;
         };
         return subscribe({ folder, ...paginationOpts }) as never;
       },

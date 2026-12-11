@@ -72,7 +72,9 @@ export * as MiddlewareSpec from "./MiddlewareSpec";
  */
 export * as PaginationError from "./PaginationError";
 /**
- * @internal
+ * The options type for reading one page of a paginated query.
+ *
+ * @category Models
  */
 export * as PaginationOptions from "./PaginationOptions";
 /**

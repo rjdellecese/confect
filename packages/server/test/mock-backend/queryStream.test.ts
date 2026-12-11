@@ -1,4 +1,5 @@
 import * as String from "effect/String";
+import * as Cursor from "@confect/core/Cursor";
 import type * as QueryStreamKeyLabels from "@confect/server/QueryStreamKeyLabels";
 import * as QueryStreamKey from "@confect/server/QueryStreamKey";
 import { identity } from "effect/Function";
@@ -74,7 +75,7 @@ const paginateAll = <
   R
 > => {
   const go = (
-    cursor: string | null,
+    cursor: Cursor.Cursor | null,
     pages: ReadonlyArray<ReadonlyArray<Doc>>,
   ): Effect.Effect<
     ReadonlyArray<ReadonlyArray<Doc>>,
@@ -517,7 +518,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
             });
             const result = yield* QueryStream.paginate(source, {
               cursor: null,
-              endCursor: ` \n${first.continueCursor}\n `,
+              endCursor: Cursor.Cursor.make(` \n${first.continueCursor}\n `),
               numItems: 1,
               maximumRowsRead: 1,
             }).pipe(Effect.result);
@@ -595,7 +596,7 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
                 .stream("by_text", (q) => q.gte("text", "c")),
             ]);
             const budgeted = (
-              cursor: string | null,
+              cursor: Cursor.Cursor | null,
               pages: ReadonlyArray<ReadonlyArray<string>>,
             ): Effect.Effect<
               ReadonlyArray<ReadonlyArray<string>>,
@@ -1910,9 +1911,10 @@ it.layer(TestConfect.layer, { buildPerTest: true })("QueryStream", (test) => {
           const stream = reader.table(notesTable).stream("by_text");
 
           const fromCursor = (cursor: string) =>
-            QueryStream.paginate(stream, { numItems: 1, cursor }).pipe(
-              Effect.catchDefect((defect) => Effect.succeed(defect)),
-            );
+            QueryStream.paginate(stream, {
+              numItems: 1,
+              cursor: Cursor.Cursor.make(cursor),
+            }).pipe(Effect.catchDefect((defect) => Effect.succeed(defect)));
 
           // Malformed JSON, and a stale cursor with the wrong key arity
           // (`by_text` keys have three components: text, _creationTime,

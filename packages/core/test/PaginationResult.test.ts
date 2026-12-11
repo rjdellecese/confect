@@ -11,3 +11,11 @@ test("PaginationResult's encoded type extends Convex type", () => {
     ConvexPaginationResult<string>
   >();
 });
+
+test("Type is the decoded type of PaginationResult", () => {
+  const _paginationResult = PaginationResult.PaginationResult(Schema.String);
+
+  expectTypeOf<PaginationResult.Type<string>>().toEqualTypeOf<
+    (typeof _paginationResult)["Type"]
+  >();
+});

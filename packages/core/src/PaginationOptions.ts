@@ -1,4 +1,21 @@
 import * as Schema from "effect/Schema";
+import * as Cursor from "./Cursor";
+
+/**
+ * Options for reading one page: the decoded `paginationOpts` argument that a
+ * paginated query receives and that `paginate` accepts.
+ *
+ * **Details**
+ *
+ * Start with `cursor: null`, then pass each page's `continueCursor` back as the
+ * next `cursor`. A page holds up to `numItems` items unless `endCursor` fixes
+ * its inclusive end. `maximumRowsRead` and `maximumBytesRead` bound its reads,
+ * and Convex's React client sets `id` to tell its paginated subscriptions
+ * apart.
+ *
+ * @category Models
+ */
+export type PaginationOptions = typeof PaginationOptions.Type;
 
 /**
  * Schema for the `paginationOpts` argument that every paginated query receives.
@@ -17,8 +34,8 @@ import * as Schema from "effect/Schema";
  */
 export const PaginationOptions = Schema.Struct({
   numItems: Schema.Finite,
-  cursor: Schema.Union([Schema.String, Schema.Null]),
-  endCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+  cursor: Schema.NullOr(Cursor.Cursor),
+  endCursor: Cursor.Cursor.pipe(Schema.NullOr, Schema.optionalKey),
   id: Schema.optionalKey(Schema.Finite),
   maximumRowsRead: Schema.optionalKey(Schema.Finite),
   maximumBytesRead: Schema.optionalKey(Schema.Finite),

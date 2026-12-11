@@ -299,7 +299,7 @@ type PaginatedQueryWithVisibility<
   RuntimeAndFunctionType_.AnyQuery,
   FunctionVisibility_,
   DefaultFunctionArgs & {
-    paginationOpts: typeof PaginationOptions.PaginationOptions.Type;
+    paginationOpts: typeof PaginationOptions.PaginationOptions.Encoded;
   },
   PaginationResult<unknown>,
   any
