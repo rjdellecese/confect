@@ -1,5 +1,4 @@
-import * as MiddlewareSpec from "@confect/core/MiddlewareSpec";
-import type * as Ref from "@confect/core/Ref";
+import * as Ref from "@confect/core/Ref";
 import * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Schema from "effect/Schema";
@@ -25,8 +24,7 @@ export const failure = <Ref_ extends Ref.AnyConfect>(
   ref: Ref_,
 ): Schema.Codec<Failure<Ref_>, unknown> =>
   Schema.Union([
-    ...("error" in ref && ref.error !== undefined ? [ref.error] : []),
-    ...MiddlewareSpec.errorSchemas(ref.middlewareSpecs),
+    ...Ref.errorSchemas(ref),
     WebSocketClient.WebSocketClientError,
     CodecError.ArgsEncodingError,
     CodecError.ReturnsDecodingError,
