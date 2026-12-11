@@ -2,6 +2,7 @@ import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
 
 import commitLogTable from "./tables/commitLog";
 import httpVectorsTable from "./tables/httpVectors";
+import pagedItemsTable from "./tables/pagedItems";
 import queryStreamNotesTable from "./tables/queryStreamNotes";
 import transactionNotesTable from "./tables/transactionNotes";
 
@@ -19,11 +20,13 @@ import transactionNotesTable from "./tables/transactionNotes";
 const databaseSchema: DatabaseSchema_.DatabaseSchema<{
   readonly commitLog: typeof commitLogTable;
   readonly httpVectors: typeof httpVectorsTable;
+  readonly pagedItems: typeof pagedItemsTable;
   readonly queryStreamNotes: typeof queryStreamNotesTable;
   readonly transactionNotes: typeof transactionNotesTable;
 }> = DatabaseSchema_.make({
   commitLog: commitLogTable,
   httpVectors: httpVectorsTable,
+  pagedItems: pagedItemsTable,
   queryStreamNotes: queryStreamNotesTable,
   transactionNotes: transactionNotesTable,
 });

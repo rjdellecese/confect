@@ -198,7 +198,7 @@ test("renders each titled source example once in its module, as a single TypeScr
           expected.push({ path, title: `**Example** ${title}`, block });
         }
       }
-      expect(expected.length).toBeGreaterThanOrEqual(17);
+      expect(expected.length).toBeGreaterThanOrEqual(18);
       const file = resolve(directory, "source-examples.mdx");
       yield* fs.writeFileString(
         file,

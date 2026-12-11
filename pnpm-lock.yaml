@@ -697,6 +697,9 @@ importers:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
+      confect-local-backend:
+        specifier: workspace:*
+        version: link:../../tools/local-backend
       confect-test-types:
         specifier: workspace:*
         version: link:../../tools/test-types

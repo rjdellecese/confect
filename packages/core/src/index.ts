@@ -5,6 +5,12 @@
  */
 export * as CommitTimestamp from "./CommitTimestamp";
 /**
+ * The branded type for Convex pagination cursors.
+ *
+ * @category Schemas
+ */
+export * as Cursor from "./Cursor";
+/**
  * Converts Convex values to and from their JSON wire format, orders them as a
  * Convex index does, and measures the bytes that Convex counts for them.
  *

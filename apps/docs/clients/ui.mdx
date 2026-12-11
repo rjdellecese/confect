@@ -28,7 +28,7 @@ pnpm add @confect/ui @confect/js @confect/core effect@4.2.1
 
 Define one class for each function your app calls. Each class takes a name and a ref. The name identifies the query or Command in the cache and the message log, so it must be unique among the app's queries or Commands.
 
-```ts src/notes.ts
+```ts src/services.ts
 import { Command, Query } from "@confect/ui";
 import * as Layer from "effect/Layer";
 
@@ -93,7 +93,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 
-import { layer, ListNotes } from "./notes";
+import { layer, ListNotes } from "./services";
 
 export const Notes = Html.component({
   name: "Notes",
@@ -144,7 +144,7 @@ import * as Component from "effect/ui/Component";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 
-import { InsertNote, layer, ListNotes } from "./notes";
+import { InsertNote, layer, ListNotes } from "./services";
 
 const Message = UiSchema.TaggedEnum({
   ClickedAdd: {},
@@ -194,7 +194,7 @@ You don't need to refresh a query after a mutation. Convex pushes the new result
 
 List patches in a Command's `optimistic` option to show a change before the server confirms it. Effect UI shows the patch from the moment the Command is issued. A failed run drops it, and after a successful run the query's next result replaces it.
 
-```ts src/notes.ts
+```ts src/services.ts
 export class DeleteNote extends Command.Mutation<DeleteNote>()(
   "notes/delete",
   refs.public.notes.delete_,
@@ -210,6 +210,89 @@ export class DeleteNote extends Command.Mutation<DeleteNote>()(
 
 The options also accept Effect UI's `mode`, `group`, `invalidates`, and `writes`.
 
+## Paginated queries
+
+`PaginatedQuery.Service` shows a [paginated query](/server/functions#paginated-queries) one page at a time, with next and previous navigation. It takes a ref built with `FunctionSpec.publicPaginatedQuery` and the page size:
+
+```ts src/services.ts
+import { PaginatedQuery } from "@confect/ui";
+
+export class NotesPage extends PaginatedQuery.Service<NotesPage>()(
+  "notes/page",
+  refs.public.notes.listPaginated,
+  { numItems: 20 },
+) {}
+```
+
+The page a component shows is a `Pager`, which the component keeps in its Model. It records the cursor where each page after the first starts, so each boundary is stored once. Pass `PaginatedQuery.range(pager)` to the query as `paginationOpts`, and move the pager in `update` with `PaginatedQuery.next`, `PaginatedQuery.prev`, and `PaginatedQuery.first`:
+
+```ts src/Notes.ts
+import { PaginatedQuery } from "@confect/ui";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+
+import { NotesPage } from "./services";
+
+const Message = UiSchema.TaggedEnum({
+  ClickedNext: {},
+  ClickedPrev: {},
+});
+
+export const Notes = Html.component({
+  name: "Notes",
+  model: PaginatedQuery.Pager,
+  message: Message,
+  queries: {
+    notes: {
+      query: NotesPage,
+      args: ({ model }) => ({ paginationOpts: PaginatedQuery.range(model) }),
+    },
+  },
+})
+  .make({
+    init: () => PaginatedQuery.first,
+    update: ($, message) =>
+      Message.match(message, {
+        ClickedNext: () =>
+          Option.getOrElse(
+            PaginatedQuery.next($.model, $.queries.notes),
+            () => $.model,
+          ),
+        ClickedPrev: () =>
+          Option.getOrElse(PaginatedQuery.prev($.model), () => $.model),
+      }),
+    view: (h, pager) =>
+      h.section(
+        AsyncResult.match(h.queries.notes, {
+          onInitial: () => h.p("Loading…"),
+          onFailure: () => h.p("Could not load notes."),
+          onSuccess: ({ value }) =>
+            h.ul(
+              value.items.map((note) => h.li.key(note._id).children(note.text)),
+            ),
+        }),
+        h.button.on("click", Message.ClickedPrev()).children("Previous"),
+        h.p(`Page ${PaginatedQuery.pageNumber(pager)}`),
+        h.button.on("click", Message.ClickedNext()).children("Next"),
+      ),
+  })
+  .pipe(Component.provide(NotesPage.layer));
+```
+
+`next` takes the query's result for the current page and returns `None` while that page is loading or when it's the last one, whose `continueCursor` is `None`. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
+
+Each page stays live. A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex reports that it read too much, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it. Pass `maximumRowsRead` or `maximumBytesRead` in the options to bound how much Convex reads for one page.
+
+<Note>
+  When the last page holds exactly `numItems` items, Convex can't yet tell that
+  it is the last, so the page after it is empty.
+</Note>
+
+Convex rejects a cursor it can no longer use, for example after the query's index changes, with `InvalidCursor` from `@confect/core/PaginationError`. The page keeps that failure. Send the component back to `PaginatedQuery.first` when it appears, for example from the query's `onChange`.
+
 ## Errors
 
 A query entry or a Command can fail with:
@@ -219,7 +302,7 @@ A query entry or a Command can fail with:
 - a `CodecError.ArgsEncodingError` from `@confect/js`, when args don't encode
 - a `CodecError.ReturnsDecodingError` from `@confect/js`, when a result doesn't decode
 
-Each has a `_tag`, so you can match on it in `onFailure`. See [Codec errors](/server/error-handling#codec-errors) for what each one carries. `Query.Error` and `Command.Error` give you the union for a ref:
+Each has a `_tag`, so you can match on it in `onFailure`. See [Codec errors](/server/error-handling#codec-errors) for what each codec error carries. A page query can also fail with `InvalidCursor`, as described in [Paginated queries](#paginated-queries). `Query.Error`, `PaginatedQuery.Error`, and `Command.Error` give you the union for a ref:
 
 ```ts
 import type { Query } from "@confect/ui";
@@ -242,5 +325,4 @@ const TestListNotes = ListNotes.toLayer(
 
 ## Limitations
 
-- Paginated queries have no binding yet. Use `@confect/js` or `@confect/react` for them.
 - An exported class is typed by the ref's args, result, and errors. In a project that emits declarations, `@confect/js` must be a direct dependency so TypeScript can name `WebSocketClientError`.

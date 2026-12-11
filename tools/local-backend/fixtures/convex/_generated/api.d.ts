@@ -211,6 +211,48 @@ export declare const api: {
         }
       >;
     };
+    pagination: {
+      insert: FunctionReference<
+        "mutation",
+        "public",
+        { caseId: string; ranks: Array<number> },
+        null
+      >;
+      list: FunctionReference<
+        "query",
+        "public",
+        {
+          caseId: string;
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<number>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        }
+      >;
+      remove: FunctionReference<
+        "mutation",
+        "public",
+        { caseId: string; ranks: Array<number> },
+        null
+      >;
+      seed: FunctionReference<
+        "mutation",
+        "public",
+        { caseId: string; ranks: Array<number> },
+        null
+      >;
+    };
     queryStream: {
       paginateByConstructor: FunctionReference<
         "query",
