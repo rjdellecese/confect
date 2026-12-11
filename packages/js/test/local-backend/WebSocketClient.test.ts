@@ -225,7 +225,7 @@ layer(LocalBackend.layer, {
         expect(encoding.functionName).toBe("clients:echoQuery");
         expect(encoding.cause).toBeInstanceOf(Schema.SchemaError);
         expect(encoding.message).toMatch(
-          /^Could not encode the arguments of clients:echoQuery:\n/,
+          /^Could not encode the arguments of clients:echoQuery:\n\n {2}/,
         );
         const invalidReturns = Ref.make(
           "clients",
@@ -242,7 +242,7 @@ layer(LocalBackend.layer, {
         expect(decoding.functionName).toBe("clients:echoQuery");
         expect(decoding.cause).toBeInstanceOf(Schema.SchemaError);
         expect(decoding.message).toMatch(
-          /^Could not decode the result of clients:echoQuery:\n/,
+          /^Could not decode the result of clients:echoQuery:\n\n {2}/,
         );
       }),
     );

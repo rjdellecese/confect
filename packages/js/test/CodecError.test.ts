@@ -4,18 +4,22 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as RuntimeMarker from "./RuntimeMarker";
 
-const schemaError = Effect.flip(Schema.decodeUnknownEffect(Schema.String)(1));
+const schemaError = Effect.flip(
+  Schema.decodeUnknownEffect(Schema.Struct({ title: Schema.String }))({
+    title: 1,
+  }),
+);
 
 const classes = [
   {
     name: "ArgsEncodingError",
     load: (module: typeof CodecError) => module.ArgsEncodingError,
-    prefix: "Could not encode the arguments of notes:list:\n",
+    summary: "Could not encode the arguments of notes:list",
   },
   {
     name: "ReturnsDecodingError",
     load: (module: typeof CodecError) => module.ReturnsDecodingError,
-    prefix: "Could not decode the result of notes:list:\n",
+    summary: "Could not decode the result of notes:list",
   },
 ] as const;
 
@@ -39,14 +43,16 @@ it.effect.each(classes)(
 
 it.effect.each(classes)(
   "names the function in the message of $name",
-  ({ load, prefix }) =>
+  ({ load, summary }) =>
     Effect.gen(function* () {
       const cause = yield* schemaError;
       const error = load(CodecError).make({
         functionName: "notes:list",
         cause,
       });
-      expect(error.message).toBe(`${prefix}${cause.message}`);
+      expect(error.message).toBe(
+        `${summary}:\n\n  Expected string\n    at ["title"]`,
+      );
     }),
 );
 

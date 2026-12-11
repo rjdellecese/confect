@@ -2,6 +2,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as SchemaGetter from "effect/SchemaGetter";
 import * as SchemaIssue from "effect/SchemaIssue";
+import * as String from "effect/String";
 
 const ArgsEncodingErrorTypeId = "~@confect/js/CodecError/ArgsEncodingError";
 
@@ -24,6 +25,9 @@ const SchemaErrorCause = Schema.instanceOf(Schema.SchemaError, {
       ),
     }),
 });
+
+const withCause = (summary: string, cause: Schema.SchemaError): string =>
+  `${summary}:\n\n${String.replaceAll(cause.message, /^/gm, "  ")}`;
 
 /**
  * A function's arguments that its args schema could not encode. The client
@@ -79,13 +83,15 @@ export class ArgsEncodingError extends Schema.TaggedError<ArgsEncodingError>()(
   }
 
   /**
-   * Names the function, then repeats the schema failure from the next line so
-   * that each of its issues starts a line.
+   * Names the function, then repeats the schema failure below it, indented.
    *
    * @category Getters
    */
   override get message(): string {
-    return `Could not encode the arguments of ${this.functionName}:\n${this.cause.message}`;
+    return withCause(
+      `Could not encode the arguments of ${this.functionName}`,
+      this.cause,
+    );
   }
 }
 
@@ -144,12 +150,14 @@ export class ReturnsDecodingError extends Schema.TaggedError<ReturnsDecodingErro
   }
 
   /**
-   * Names the function, then repeats the schema failure from the next line so
-   * that each of its issues starts a line.
+   * Names the function, then repeats the schema failure below it, indented.
    *
    * @category Getters
    */
   override get message(): string {
-    return `Could not decode the result of ${this.functionName}:\n${this.cause.message}`;
+    return withCause(
+      `Could not decode the result of ${this.functionName}`,
+      this.cause,
+    );
   }
 }
