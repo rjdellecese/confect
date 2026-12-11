@@ -23,7 +23,6 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import type * as Reactivity from "effect/reactivity/Reactivity";
-import type { Mutable } from "effect/Types";
 import * as Query from "effect/ui/Query";
 import type { Service as QueryService } from "./Query";
 import * as refSchemas from "./internal/refSchemas";
@@ -310,16 +309,10 @@ type ReadBudget = Pick<
 const readBudget = (
   maximumRowsRead: number | undefined,
   maximumBytesRead: number | undefined,
-): ReadBudget => {
-  const budget: Mutable<ReadBudget> = {};
-  if (maximumRowsRead !== undefined) {
-    budget.maximumRowsRead = maximumRowsRead;
-  }
-  if (maximumBytesRead !== undefined) {
-    budget.maximumBytesRead = maximumBytesRead;
-  }
-  return budget;
-};
+): ReadBudget => ({
+  ...(maximumRowsRead !== undefined && { maximumRowsRead }),
+  ...(maximumBytesRead !== undefined && { maximumBytesRead }),
+});
 
 const splitAt = <Item_>(
   result: PaginationResult<Item_>,
