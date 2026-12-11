@@ -1,5 +1,6 @@
 import * as RuntimeMarker from "./RuntimeMarker";
 import { expectTypeOf, it } from "@effect/vitest";
+import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -51,7 +52,10 @@ const checkFunctionCalls = (client: WebSocketClient.WebSocketClient) => {
   expectTypeOf(client.query(clients.getOrFail, { id: "abc" })).toEqualTypeOf<
     Effect.Effect<
       { readonly text: string },
-      NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
+      | NotFound
+      | WebSocketClient.WebSocketClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     >
   >();
   expectTypeOf(
@@ -59,13 +63,19 @@ const checkFunctionCalls = (client: WebSocketClient.WebSocketClient) => {
   ).toEqualTypeOf<
     Effect.Effect<
       null,
-      NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
+      | NotFound
+      | WebSocketClient.WebSocketClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     >
   >();
   expectTypeOf(client.action(clients.runOrFail, { id: "abc" })).toEqualTypeOf<
     Effect.Effect<
       null,
-      NotFound | WebSocketClient.WebSocketClientError | Schema.SchemaError
+      | NotFound
+      | WebSocketClient.WebSocketClientError
+      | CodecError.ArgsEncodingError
+      | CodecError.ReturnsDecodingError
     >
   >();
 };

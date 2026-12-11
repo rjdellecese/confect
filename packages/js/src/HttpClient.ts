@@ -6,6 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
+import type * as CodecError from "./CodecError";
+import * as Codec from "./internal/codec";
 
 const HttpClientErrorTypeId = "~@confect/js/HttpClient/HttpClientError";
 
@@ -17,7 +19,8 @@ const HttpClientErrorTypeId = "~@confect/js/HttpClient/HttpClientError";
  * **Details**
  *
  * A matching declared error appears directly in the Effect's error channel.
- * Argument encoding and result decoding failures use `Schema.SchemaError`
+ * Arguments that do not encode and results that do not decode use
+ * `CodecError.ArgsEncodingError` and `CodecError.ReturnsDecodingError`
  * instead.
  *
  * @category Errors
@@ -88,11 +91,14 @@ const make = (
     ...rest: Ref.OptionalArgs<Query>
   ): Effect.Effect<
     Ref.Returns<Query>,
-    Ref.Error<Query> | HttpClientError | Schema.SchemaError
+    | Ref.Error<Query>
+    | HttpClientError
+    | CodecError.ArgsEncodingError
+    | CodecError.ReturnsDecodingError
   > => {
     const args = Ref.argsOrEmpty<Query>(rest);
     return runQuery(
-      Ref.runWithCodec(
+      Codec.run(
         ref,
         args,
         (functionReference, encodedArgs) =>
@@ -107,14 +113,17 @@ const make = (
     ...rest: [...Ref.OptionalArgs<Mutation>, options?: HttpMutationOptions]
   ): Effect.Effect<
     Ref.Returns<Mutation>,
-    Ref.Error<Mutation> | HttpClientError | Schema.SchemaError
+    | Ref.Error<Mutation>
+    | HttpClientError
+    | CodecError.ArgsEncodingError
+    | CodecError.ReturnsDecodingError
   > => {
     const args = Ref.argsOrEmpty<Mutation>(rest);
     const mutationOptions: HttpMutationOptions = rest[1] ?? {
       skipQueue: false,
     };
     return runMutation(
-      Ref.runWithCodec(
+      Codec.run(
         ref,
         args,
         (functionReference, encodedArgs) =>
@@ -129,11 +138,14 @@ const make = (
     ...rest: Ref.OptionalArgs<Action>
   ): Effect.Effect<
     Ref.Returns<Action>,
-    Ref.Error<Action> | HttpClientError | Schema.SchemaError
+    | Ref.Error<Action>
+    | HttpClientError
+    | CodecError.ArgsEncodingError
+    | CodecError.ReturnsDecodingError
   > => {
     const args = Ref.argsOrEmpty<Action>(rest);
     return runAction(
-      Ref.runWithCodec(
+      Codec.run(
         ref,
         args,
         (functionReference, encodedArgs) =>
@@ -183,8 +195,9 @@ const make = (
      * **Details**
      *
      * The Effect fails with the ref's typed error, `HttpClientError` for other
-     * request failures, or `Schema.SchemaError` for argument or result codec
-     * failures.
+     * request failures, `CodecError.ArgsEncodingError` when the arguments do
+     * not encode, or `CodecError.ReturnsDecodingError` when the result does not
+     * decode.
      *
      * @category Running
      */
@@ -197,8 +210,9 @@ const make = (
      *
      * The decoded arguments may be followed by optional Convex
      * `HttpMutationOptions`. The Effect fails with the ref's typed error,
-     * `HttpClientError` for other request failures, or `Schema.SchemaError` for
-     * argument or result codec failures.
+     * `HttpClientError` for other request failures,
+     * `CodecError.ArgsEncodingError` when the arguments do not encode, or
+     * `CodecError.ReturnsDecodingError` when the result does not decode.
      *
      * **Gotchas**
      *
@@ -216,8 +230,9 @@ const make = (
      * **Details**
      *
      * The Effect fails with the ref's typed error, `HttpClientError` for other
-     * request failures, or `Schema.SchemaError` for argument or result codec
-     * failures.
+     * request failures, `CodecError.ArgsEncodingError` when the arguments do
+     * not encode, or `CodecError.ReturnsDecodingError` when the result does not
+     * decode.
      *
      * @category Running
      */
