@@ -1,3 +1,4 @@
+import type { Cursor } from "@confect/core";
 import { Ref } from "@confect/core";
 import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -28,7 +29,7 @@ layer(LocalBackend.layer, { timeout: "120 seconds" })(
           );
 
           const paginate = (
-            cursor: string | null,
+            cursor: Cursor.Cursor | null,
             pages: ReadonlyArray<ReadonlyArray<string>>,
           ): Effect.Effect<ReadonlyArray<ReadonlyArray<string>>> =>
             Ref.runWithCodec(

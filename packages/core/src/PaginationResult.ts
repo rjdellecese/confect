@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import * as Cursor from "./Cursor";
 
 /**
  * The result codec type that paginated function declarations derive from their
@@ -8,7 +9,7 @@ import * as Schema from "effect/Schema";
  * **Details**
  *
  * `isDone` marks the last page; otherwise, pass `continueCursor` to resume the
- * query. The optional `splitCursor` (a string or null) and `pageStatus`
+ * query. The optional `splitCursor` (a `Cursor` or null) and `pageStatus`
  * (`"SplitRecommended"`, `"SplitRequired"`, or null) describe how the page may
  * be split.
  *
@@ -19,6 +20,14 @@ export type PaginationResult<Doc extends Schema.Codec<any, any>> = ReturnType<
 >;
 
 /**
+ * A page result whose items are `Item`, as a paginated query's handler returns
+ * it and its clients decode it: the `Type` side of {@link PaginationResult}.
+ *
+ * @category Models
+ */
+export type Type<Item> = PaginationResult<Schema.Codec<Item>>["Type"];
+
+/**
  * @internal
  */
 export const PaginationResult = <Doc extends Schema.Codec<any, any>>(
@@ -27,8 +36,8 @@ export const PaginationResult = <Doc extends Schema.Codec<any, any>>(
   Schema.Struct({
     page: Doc.pipe(Schema.Array, Schema.mutable),
     isDone: Schema.Boolean,
-    continueCursor: Schema.String,
-    splitCursor: Schema.optionalKey(Schema.Union([Schema.String, Schema.Null])),
+    continueCursor: Cursor.Cursor,
+    splitCursor: Cursor.Cursor.pipe(Schema.NullOr, Schema.optionalKey),
     pageStatus: Schema.optionalKey(
       Schema.Union([
         Schema.Literal("SplitRecommended"),
