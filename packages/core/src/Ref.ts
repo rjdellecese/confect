@@ -151,11 +151,19 @@ export type ConfectRef<
 >;
 
 /**
+ * The type every Confect function ref resolves to, behind {@link ConfectRef}.
  * Supplying the already derived argument type avoids repeatedly expanding
  * `Schema.Struct` for every leaf in a generated ref tree. The declared codecs
  * stay intact; middleware errors widen only the invocation's error type.
+ *
+ * **Details**
+ *
+ * It is exported so that a project that emits declarations can name the type of
+ * an exported ref, or of an exported value or class whose type includes one.
+ *
+ * @internal
  */
-interface ConfectRefWithTypes<
+export interface ConfectRefWithTypes<
   RuntimeAndFunctionType__ extends
     RuntimeAndFunctionType_.RuntimeAndFunctionType,
   FunctionVisibility_ extends ConvexFunctionVisibility,
