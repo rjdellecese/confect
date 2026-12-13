@@ -325,7 +325,9 @@ A query entry or a Command can fail with:
 - a `CodecError.ArgsEncodingError` from `@confect/js`, when args don't encode
 - a `CodecError.ReturnsDecodingError` from `@confect/js`, when a result doesn't decode
 
-Each has a `_tag`, so you can match on it in `onFailure`. See [Codec errors](/server/error-handling#codec-errors) for what each codec error carries. A page query can also fail with `InvalidCursor`, as described in [Paginated queries](#paginated-queries). `Query.Error`, `PaginatedQuery.Error`, and `Command.Error` give you the union for a ref:
+Confect's client errors have a `_tag`. Declared errors have the shape of their schema, which can also be a primitive like a string. Narrow those values before reading `_tag` in `onFailure`.
+
+See [Codec errors](/server/error-handling#codec-errors) for what each codec error carries. A page query can also fail with `InvalidCursor`, as described in [Paginated queries](#paginated-queries). `Query.Error`, `PaginatedQuery.Error`, and `Command.Error` give you the union for a ref:
 
 ```ts
 import type { Query } from "@confect/ui";
