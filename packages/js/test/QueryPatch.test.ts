@@ -1,5 +1,5 @@
 import { FunctionSpec, Ref } from "@confect/core";
-import * as OptimisticUpdate from "@confect/js/OptimisticUpdate";
+import * as QueryPatch from "@confect/js/QueryPatch";
 import { expect, test } from "@effect/vitest";
 import type { OptimisticLocalStore } from "convex/browser";
 import * as Result from "effect/Result";
@@ -32,13 +32,13 @@ const store = () => ({
 
 test("composes decoded changes in order without conflating keys or creating entries", () => {
   const local = store();
-  const patch = OptimisticUpdate.patch(
+  const patch = QueryPatch.make(
     query,
     { revision: 1n, limit: 10 },
     (n) => n + 1,
   );
-  const all = OptimisticUpdate.patchAll(query, (n, { limit }) => n * limit);
-  const result = OptimisticUpdate.apply(local, () => [patch, all]);
+  const all = QueryPatch.forAllArgs(query, (n, { limit }) => n * limit);
+  const result = QueryPatch.apply(local, () => [patch, all]);
   expect(Result.isSuccess(result)).toBe(true);
   const ref = Ref.getFunctionReference(query);
   expect(local.setQuery.mock.calls).toEqual([
@@ -49,8 +49,8 @@ test("composes decoded changes in order without conflating keys or creating entr
 
 test("skips the entire prediction when a later entry fails to encode", () => {
   const local = store();
-  const result = OptimisticUpdate.apply(local, () => [
-    OptimisticUpdate.patchAll(query, (n, { revision }) =>
+  const result = QueryPatch.apply(local, () => [
+    QueryPatch.forAllArgs(query, (n, { revision }) =>
       revision === 1n ? n + 1 : Number.NaN,
     ),
   ]);
@@ -60,11 +60,11 @@ test("skips the entire prediction when a later entry fails to encode", () => {
 
 test("contains callback exceptions on both initial application and replay", () => {
   const local = store();
-  const broken = OptimisticUpdate.patchAll(query, () => {
+  const broken = QueryPatch.forAllArgs(query, () => {
     throw new RangeError("Missing item");
   });
-  const fail = OptimisticUpdate.apply(local, () => [broken]);
-  const replay = OptimisticUpdate.apply(local, () => [broken]);
+  const fail = QueryPatch.apply(local, () => [broken]);
+  const replay = QueryPatch.apply(local, () => [broken]);
   expect(Result.isFailure(fail)).toBe(true);
   expect(Result.isFailure(replay)).toBe(true);
   expect(local.setQuery).not.toHaveBeenCalled();

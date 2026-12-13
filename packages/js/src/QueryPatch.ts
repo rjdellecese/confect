@@ -13,22 +13,31 @@ import * as Equal from "effect/Equal";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 
-const PatchTypeId = "~@confect/js/OptimisticUpdate/Patch";
+const TypeId = "~@confect/js/QueryPatch";
 
 /**
- * A change to loaded query results, built with {@link patch} or {@link patchAll}.
- * Return patches in application order from a mutation's `optimisticUpdate`.
+ * A change to loaded query results, built with {@link make} or
+ * {@link forAllArgs}. Return patches in application order from a mutation's
+ * `optimisticUpdate`.
  *
  * @category Models
  */
-export interface Patch {
+export interface QueryPatch {
   /**
    * @internal
    */
-  readonly [PatchTypeId]: {
+  readonly [TypeId]: {
     readonly ref: Ref.AnyPublicQuery;
     readonly apply: (args: DefaultFunctionArgs, value: Value) => Value;
   };
+}
+
+class QueryPatchProto implements QueryPatch {
+  constructor(private readonly operation: QueryPatch[typeof TypeId]) {}
+
+  get [TypeId](): QueryPatch[typeof TypeId] {
+    return this.operation;
+  }
 }
 
 const key = (args: DefaultFunctionArgs) => convexToJson(args as Value);
@@ -44,21 +53,19 @@ const key = (args: DefaultFunctionArgs) => convexToJson(args as Value);
  *
  * @category Constructors
  */
-export const patch = <Query extends Ref.AnyPublicQuery>(
+export const make = <Query extends Ref.AnyPublicQuery>(
   ref: Query,
   args: Ref.Args<Query>,
   update: (value: Ref.Returns<Query>) => Ref.Returns<Query>,
-): Patch => {
+): QueryPatch => {
   const target = key(Ref.encodeArgsSync(ref, args));
-  return {
-    [PatchTypeId]: {
-      ref,
-      apply: (encodedArgs, value) =>
-        Equal.equals(key(encodedArgs), target)
-          ? replace(ref, value, update)
-          : value,
-    },
-  };
+  return new QueryPatchProto({
+    ref,
+    apply: (encodedArgs, value) =>
+      Equal.equals(key(encodedArgs), target)
+        ? replace(ref, value, update)
+        : value,
+  });
 };
 
 /**
@@ -68,21 +75,20 @@ export const patch = <Query extends Ref.AnyPublicQuery>(
  *
  * @category Constructors
  */
-export const patchAll = <Query extends Ref.AnyPublicQuery>(
+export const forAllArgs = <Query extends Ref.AnyPublicQuery>(
   ref: Query,
   update: (
     value: Ref.Returns<Query>,
     args: Ref.Args<Query>,
   ) => Ref.Returns<Query>,
-): Patch => ({
-  [PatchTypeId]: {
+): QueryPatch =>
+  new QueryPatchProto({
     ref,
     apply: (args, value) =>
       replace(ref, value, (decoded) =>
         update(decoded, Ref.decodeArgsSync(ref, args)),
       ),
-  },
-});
+  });
 
 const replace = <Query extends Ref.AnyPublicQuery>(
   ref: Query,
@@ -107,7 +113,7 @@ const replace = <Query extends Ref.AnyPublicQuery>(
  */
 export const apply = (
   store: OptimisticLocalStore,
-  build: () => ReadonlyArray<Patch>,
+  build: () => ReadonlyArray<QueryPatch>,
 ): Result.Result<
   void,
   { readonly _tag: "InvalidOptimisticUpdate"; readonly cause: unknown }
@@ -115,7 +121,7 @@ export const apply = (
   Result.try({
     try: () => {
       const groups = Array.groupBy(build(), (change) =>
-        Ref.getConvexFunctionName(change[PatchTypeId].ref),
+        Ref.getConvexFunctionName(change[TypeId].ref),
       );
       const staged = Array.flatMap(Record.values(groups), (patches) => {
         const query: FunctionReference<
@@ -123,13 +129,13 @@ export const apply = (
           "public",
           DefaultFunctionArgs,
           Value
-        > = Ref.getFunctionReference(patches[0][PatchTypeId].ref);
+        > = Ref.getFunctionReference(patches[0][TypeId].ref);
         return Array.flatMap(store.getAllQueries(query), ({ args, value }) => {
           if (value === undefined) {
             return [];
           }
           const next = Array.reduce(patches, value, (current, change) =>
-            change[PatchTypeId].apply(args, current),
+            change[TypeId].apply(args, current),
           );
           return Object.is(next, value)
             ? []

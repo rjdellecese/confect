@@ -7,7 +7,7 @@
  */
 import type * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
-import type * as OptimisticUpdate from "@confect/js/OptimisticUpdate";
+import type * as QueryPatch from "@confect/js/QueryPatch";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -135,7 +135,7 @@ export interface MutationOptions<
    * @category Configuration
    */
   readonly optimisticUpdate?:
-    | ((args: Args<Ref_>) => ReadonlyArray<OptimisticUpdate.Patch>)
+    | ((args: Args<Ref_>) => ReadonlyArray<QueryPatch.QueryPatch>)
     | undefined;
 }
 
@@ -178,7 +178,7 @@ const make =
       ref: Ref_,
       args: Ref.Args<Ref_>,
       optimisticUpdate:
-        | (() => ReadonlyArray<OptimisticUpdate.Patch>)
+        | (() => ReadonlyArray<QueryPatch.QueryPatch>)
         | undefined,
     ) => Effect.Effect<Ref.Returns<Ref_>, Error<Ref_>>,
   ) =>
@@ -192,7 +192,7 @@ const make =
     ref: Ref_,
     options?: Options<Ref_, GroupField_> & {
       readonly optimisticUpdate?:
-        | ((args: Args<Ref_>) => ReadonlyArray<OptimisticUpdate.Patch>)
+        | ((args: Args<Ref_>) => ReadonlyArray<QueryPatch.QueryPatch>)
         | undefined;
     },
   ): FromRef<Self, Key, Ref_, GroupField_> => {

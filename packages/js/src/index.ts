@@ -10,7 +10,7 @@ export * as WebSocketClient from "./WebSocketClient";
  *
  * @category Re-exports
  */
-export * as OptimisticUpdate from "./OptimisticUpdate";
+export * as QueryPatch from "./QueryPatch";
 /**
  * Client service, layer, and error type for one-shot HTTP calls with explicit
  * token management.

@@ -1,6 +1,6 @@
 import * as CoreRef from "@confect/core/Ref";
 import * as CodecError from "@confect/js/CodecError";
-import * as OptimisticUpdate from "@confect/js/OptimisticUpdate";
+import * as QueryPatch from "@confect/js/QueryPatch";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
@@ -21,7 +21,7 @@ export interface Call {
 }
 
 type Outcome = Result.Result<unknown, unknown>;
-type OptimisticLocalStore = Parameters<typeof OptimisticUpdate.apply>[0];
+type OptimisticLocalStore = Parameters<typeof QueryPatch.apply>[0];
 
 export interface Service {
   readonly calls: Effect.Effect<ReadonlyArray<Call>>;
@@ -156,7 +156,7 @@ export const layer = Layer.effectContext(
           if (predict === undefined) {
             return run;
           }
-          OptimisticUpdate.apply(store, () => predict(args));
+          QueryPatch.apply(store, () => predict(args));
           return run.pipe(
             Effect.ensuring(
               Effect.sync(() => {

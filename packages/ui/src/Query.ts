@@ -8,7 +8,7 @@
  */
 import type * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
-import * as OptimisticUpdate from "@confect/js/OptimisticUpdate";
+import * as QueryPatch from "@confect/js/QueryPatch";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -96,7 +96,7 @@ export interface Service<
   patch(
     args: Args,
     update: (value: Success) => Success,
-  ): Query.Patch<Query.Query<Args, Success, Failure>> & OptimisticUpdate.Patch;
+  ): Query.Patch<Query.Query<Args, Success, Failure>> & QueryPatch.QueryPatch;
   /**
    * Describes an optimistic change to all loaded results for this ref. Return
    * the original value for argument sets that should not change.
@@ -105,7 +105,7 @@ export interface Service<
    */
   patchAll(
     update: (value: Success, args: Args) => Success,
-  ): Query.Patch<Query.Query<Args, Success, Failure>> & OptimisticUpdate.Patch;
+  ): Query.Patch<Query.Query<Args, Success, Failure>> & QueryPatch.QueryPatch;
 }
 
 /**
@@ -208,19 +208,17 @@ export const Service =
       patch: (
         queryArgs: Ref.Args<Query_>,
         update: (value: Ref.Returns<Query_>) => Ref.Returns<Query_>,
-      ) => ({
-        ...patch(queryArgs, update),
-        ...OptimisticUpdate.patch(ref, queryArgs, update),
-      }),
+      ) =>
+        Object.assign(
+          QueryPatch.make(ref, queryArgs, update),
+          patch(queryArgs, update),
+        ),
       patchAll: (
         update: (
           value: Ref.Returns<Query_>,
           queryArgs: Ref.Args<Query_>,
         ) => Ref.Returns<Query_>,
-      ) => ({
-        ...patchAll(update),
-        ...OptimisticUpdate.patchAll(ref, update),
-      }),
+      ) => Object.assign(QueryPatch.forAllArgs(ref, update), patchAll(update)),
       layer: Base.toLayer(
         Effect.map(
           WebSocketClient.WebSocketClient,

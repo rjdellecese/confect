@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import type * as CodecError from "./CodecError";
-import * as OptimisticUpdate from "./OptimisticUpdate";
+import * as QueryPatch from "./QueryPatch";
 import * as Codec from "./internal/codec";
 
 const WebSocketClientErrorTypeId =
@@ -98,7 +98,7 @@ export interface MutationOptions<Mutation extends Ref.AnyPublicMutation> {
    * @category Configuration
    */
   readonly optimisticUpdate?:
-    | ((args: Ref.Args<Mutation>) => ReadonlyArray<OptimisticUpdate.Patch>)
+    | ((args: Ref.Args<Mutation>) => ReadonlyArray<QueryPatch.QueryPatch>)
     | undefined;
 }
 
@@ -185,7 +185,7 @@ const make = (
               ? convexClient.mutation(functionReference, encodedArgs)
               : convexClient.mutation(functionReference, encodedArgs, {
                   optimisticUpdate: (store) => {
-                    const prediction = OptimisticUpdate.apply(store, () =>
+                    const prediction = QueryPatch.apply(store, () =>
                       optimisticUpdate(args),
                     );
                     if (Result.isFailure(prediction)) {

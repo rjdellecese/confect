@@ -14,7 +14,7 @@ import type * as PaginationOptions_ from "@confect/core/PaginationOptions";
 import type * as PaginationResult_ from "@confect/core/PaginationResult";
 import * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
-import * as OptimisticUpdate from "@confect/js/OptimisticUpdate";
+import * as QueryPatch from "@confect/js/QueryPatch";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Array from "effect/Array";
 import * as Deferred from "effect/Deferred";
@@ -245,7 +245,7 @@ export interface FromRef<
       items: ReadonlyArray<Item<Query_>>,
       args: Ref.Args<Query_>,
     ) => ReadonlyArray<Item<Query_>>,
-  ): OptimisticUpdate.Patch;
+  ): QueryPatch.QueryPatch;
 }
 
 /**
@@ -608,7 +608,7 @@ export const Service =
       patchItems: (
         update: Parameters<FromRef<Self, Name, Query_>["patchItems"]>[0],
       ) =>
-        OptimisticUpdate.patchAll(ref, (result, queryArgs) => {
+        QueryPatch.forAllArgs(ref, (result, queryArgs) => {
           const items = update(result.page, queryArgs);
           return items === result.page ? result : { ...result, page: items };
         }),
