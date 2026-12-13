@@ -118,9 +118,12 @@ export interface Service<
  *
  * **Gotchas**
  *
- * - A failure closes the subscription and stays in the entry. A later successful
- *   result on the server does not replace it until the entry is requested
- *   again, for example by a component that mounts, or is invalidated.
+ * - Effect UI encodes args to build a cache key before subscribing. Invalid args
+ *   can throw here instead of producing an `ArgsEncodingError`. Check user
+ *   input with `Schema.encodeResult(ref.args)` first.
+ * - A failure closes the subscription. Joining an already watched entry does not
+ *   retry it. Call `get`, invalidate the entry, or let all watchers leave and
+ *   watch it again.
  * - Defining the class reads the ref's argument, result, and error schemas, which
  *   builds them.
  *
@@ -179,12 +182,11 @@ export const Service =
     ref: Query_,
     options?: Options,
   ): FromRef<Self, Name, Query_> => {
-    const args: Schema.Codec<Ref.Args<Query_>, unknown> = ref.args;
     const success: Schema.Codec<Ref.Returns<Query_>, unknown> = ref.returns;
     const Base = Query.StreamService<Self>()(name, {
       idleTimeToLive: options?.idleTimeToLive,
       persist: options?.persist,
-      args,
+      args: refSchemas.queryArgs<Ref.Args<Query_>>(ref.args),
       success,
       error: refSchemas.failure(ref),
     });

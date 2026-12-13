@@ -9,9 +9,9 @@ import * as Cursor from "./Cursor";
  *
  * Start with `cursor: null`, then pass each page's `continueCursor` back as the
  * next `cursor`. A page holds up to `numItems` items unless `endCursor` fixes
- * its inclusive end. `maximumRowsRead` and `maximumBytesRead` bound its reads,
- * and Convex's React client sets `id` to tell its paginated subscriptions
- * apart.
+ * its inclusive end. `maximumRowsRead` and `maximumBytesRead` set read budgets.
+ * Convex can exceed them to finish a pinned range and recommend splitting it.
+ * Convex's React client sets `id` to tell its paginated subscriptions apart.
  *
  * @category Models
  */

@@ -9,9 +9,11 @@ import { expect, expectTypeOf, layer, test } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Number from "effect/Number";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -47,7 +49,7 @@ export class BudgetedNotesPage extends PaginatedQuery.Service<BudgetedNotesPage>
   { numItems: 2, maximumRowsRead: 3 },
 ) {}
 
-const END = "end";
+const END = "[]";
 
 interface Request {
   readonly folder: string;
@@ -66,7 +68,10 @@ class Server extends Context.Service<
   Server,
   {
     readonly items: SubscriptionRef.SubscriptionRef<ReadonlyArray<number>>;
-    readonly rejectCursors: SubscriptionRef.SubscriptionRef<boolean>;
+    readonly rejectCursors: SubscriptionRef.SubscriptionRef<
+      (request: Request) => boolean
+    >;
+    readonly newSubscriptions: Latch.Latch;
     readonly subscriptionRequests: Effect.Effect<ReadonlyArray<Request>>;
     readonly activeSubscriptionCount: Effect.Effect<number>;
   }
@@ -110,6 +115,15 @@ const respond = (all: ReadonlyArray<number>, request: Request) => {
       pageStatus: "SplitRequired" as const,
     };
   }
+  if (endCursor === END && page.length > request.numItems + 1) {
+    return {
+      page: Array.map(page, String),
+      isDone: false,
+      continueCursor: END,
+      splitCursor: midpointCursor(page),
+      pageStatus: "SplitRecommended" as const,
+    };
+  }
   return {
     page: Array.map(page, String),
     isDone: endCursor === END,
@@ -125,23 +139,16 @@ const serverLayer = Layer.effectContext(
     const items = yield* SubscriptionRef.make<ReadonlyArray<number>>([
       1, 2, 3, 4, 5,
     ]);
-    const rejectCursors = yield* SubscriptionRef.make(false);
+    const rejectCursors = yield* SubscriptionRef.make<
+      (request: Request) => boolean
+    >(() => false);
+    const newSubscriptions = yield* Latch.make(true);
     const subscriptionRequests: Array<Request> = [];
     let activeSubscriptionCount = 0;
 
     const subscribe = (request: Request) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          if (
-            request.cursor !== null &&
-            (yield* SubscriptionRef.get(rejectCursors))
-          ) {
-            return yield* WebSocketClient.WebSocketClientError.make({
-              cause: new Error(
-                "[CONVEX Q(notes:list)] InvalidCursor: the cursor is from another query",
-              ),
-            });
-          }
           yield* Effect.acquireRelease(
             Effect.sync(() => {
               subscriptionRequests.push(request);
@@ -152,12 +159,24 @@ const serverLayer = Layer.effectContext(
                 activeSubscriptionCount -= 1;
               }),
           );
+          yield* newSubscriptions.await;
           return items.pipe(
             SubscriptionRef.get,
             Stream.fromEffect,
             Stream.concat(SubscriptionRef.changes(items)),
-            Stream.map((all) => respond(all, request)),
-            Stream.mapEffect((encoded) => Ref.decodeReturns(listRef, encoded)),
+            Stream.mapEffect((all) =>
+              Effect.gen(function* () {
+                const reject = yield* SubscriptionRef.get(rejectCursors);
+                if (reject(request)) {
+                  return yield* WebSocketClient.WebSocketClientError.make({
+                    cause: new Error(
+                      "[CONVEX Q(notes:list)] InvalidCursor: the cursor is from another query",
+                    ),
+                  });
+                }
+                return yield* Ref.decodeReturns(listRef, respond(all, request));
+              }),
+            ),
           );
         }),
       );
@@ -181,6 +200,7 @@ const serverLayer = Layer.effectContext(
     return Context.make(Server, {
       items,
       rejectCursors,
+      newSubscriptions,
       subscriptionRequests: Effect.sync(() => [...subscriptionRequests]),
       activeSubscriptionCount: Effect.sync(() => activeSubscriptionCount),
     }).pipe(Context.add(WebSocketClient.WebSocketClient, webSocketClient));
@@ -278,6 +298,74 @@ const secondPager: PaginatedQuery.Pager = {
   cursors: [cursor("2")],
   endCursor: Option.none(),
 };
+
+test("Service keeps string and bigint revisions distinct in page keys", () => {
+  const page = PaginatedQuery.Service<unknown>()(
+    "notes/byRevision",
+    Ref.make(
+      "notes",
+      FunctionSpec.publicPaginatedQuery({
+        name: "byRevision",
+        args: () => ({
+          revision: Schema.Union([Schema.String, Schema.BigInt]),
+        }),
+        item: () => Schema.String,
+      }),
+    ),
+    { numItems: 2 },
+  );
+  const codec = Schema.toCodecJson(page.args);
+  const paginationOpts = PaginatedQuery.range(secondPager);
+  const text = { revision: "1", paginationOpts };
+  const integer = { revision: 1n, paginationOpts };
+  const encodedText = Schema.encodeResult(codec)(text).pipe(Result.getOrThrow);
+  const encodedInteger = Schema.encodeResult(codec)(integer).pipe(
+    Result.getOrThrow,
+  );
+
+  expect(encodedText).toEqual({
+    revision: "1",
+    paginationOpts: { cursor: "2", endCursor: null },
+  });
+  expect(encodedInteger).toEqual({
+    revision: { $integer: "AQAAAAAAAAA=" },
+    paginationOpts: { cursor: "2", endCursor: null },
+  });
+  expect(Schema.decodeResult(codec)(encodedText)).toEqual(Result.succeed(text));
+  expect(Schema.decodeResult(codec)(encodedInteger)).toEqual(
+    Result.succeed(integer),
+  );
+});
+
+test("Service round-trips binary arguments in page keys", () => {
+  const page = PaginatedQuery.Service<unknown>()(
+    "notes/byDigest",
+    Ref.make(
+      "notes",
+      FunctionSpec.publicPaginatedQuery({
+        name: "byDigest",
+        args: () => ({ digest: Schema.instanceOf(ArrayBuffer) }),
+        item: () => Schema.String,
+      }),
+    ),
+    { numItems: 2 },
+  );
+  const codec = Schema.toCodecJson(page.args);
+  const args = {
+    digest: new Uint8Array([1, 2]).buffer,
+    paginationOpts: {
+      cursor: Option.none(),
+      endCursor: Option.some(cursor("2")),
+    },
+  };
+  const encoded = Schema.encodeResult(codec)(args).pipe(Result.getOrThrow);
+
+  expect(encoded).toEqual({
+    digest: { $bytes: "AQI=" },
+    paginationOpts: { cursor: null, endCursor: "2" },
+  });
+  expect(Schema.decodeResult(codec)(encoded)).toEqual(Result.succeed(args));
+});
 
 test("next moves only from a settled page that is not the last", () => {
   expect(
@@ -434,7 +522,10 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
     it.effect("fails with InvalidCursor when Convex rejects the cursor", () =>
       Effect.gen(function* () {
         const server = yield* Server;
-        yield* SubscriptionRef.set(server.rejectCursors, true);
+        yield* SubscriptionRef.set(
+          server.rejectCursors,
+          (request) => request.cursor !== null,
+        );
 
         const error = yield* NotesPage.get({
           folder: "inbox",
@@ -444,8 +535,32 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
           },
         }).pipe(Effect.flip);
 
+        const requests = yield* server.subscriptionRequests;
         expect(PaginationError.InvalidCursor.is(error)).toBe(true);
+        expect(requests).toHaveLength(1);
       }),
+    );
+
+    it.effect(
+      "does not discard a rejected end cursor supplied by the pager",
+      () =>
+        Effect.gen(function* () {
+          const server = yield* Server;
+          yield* SubscriptionRef.set(
+            server.rejectCursors,
+            ({ endCursor }) => endCursor === "2",
+          );
+
+          const previous = Option.getOrThrow(PaginatedQuery.prev(secondPager));
+          const error = yield* NotesPage.get({
+            folder: "inbox",
+            paginationOpts: PaginatedQuery.range(previous),
+          }).pipe(Effect.flip);
+
+          const requests = yield* server.subscriptionRequests;
+          expect(PaginationError.InvalidCursor.is(error)).toBe(true);
+          expect(requests).toHaveLength(1);
+        }),
     );
   },
 );
@@ -571,9 +686,60 @@ layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
         { folder: "inbox", numItems: 2, cursor: "2", endCursor: "4" },
         { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
         { folder: "inbox", numItems: 2, cursor: "4", endCursor: null },
-        { folder: "inbox", numItems: 2, cursor: "4", endCursor: "end" },
+        { folder: "inbox", numItems: 2, cursor: "4", endCursor: END },
       ]);
     }),
+  );
+
+  it.effect("never advances with a through-end split's end-only cursor", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      yield* remove(2, 3, 4, 5);
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1 p1");
+
+      yield* server.newSubscriptions.close;
+      yield* insert(2, 3, 4);
+      yield* text.toHaveText("1 p1");
+      yield* play.click("Next");
+      yield* text.toHaveText("1 p1");
+      const requests = yield* server.subscriptionRequests;
+      const active = yield* server.activeSubscriptionCount;
+      expect(Array.map(requests, (request) => request.endCursor)).toEqual([
+        null,
+        END,
+        "2",
+      ]);
+      expect(active).toBe(1);
+
+      yield* server.newSubscriptions.open;
+      yield* text.toHaveText("1,2 p1 more");
+      yield* play.click("Next");
+      yield* text.toHaveText("3,4 p2");
+    }),
+  );
+
+  it.effect(
+    "disables a previously available Next until the narrower page arrives",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* Server;
+        const play = yield* Play.make(Notes, {});
+        const text = play.expect(Locator.tag("p"));
+        yield* text.toHaveText("1,2 p1 more");
+
+        yield* server.newSubscriptions.close;
+        yield* insert(1.1, 1.2, 1.3);
+        yield* text.toHaveText("1,2 p1");
+        yield* play.click("Next");
+        yield* text.toHaveText("1,2 p1");
+
+        yield* server.newSubscriptions.open;
+        yield* text.toHaveText("1,1.1 p1 more");
+        yield* play.click("Next");
+        yield* text.toHaveText("1.2,1.3 p2 more");
+      }),
   );
 
   it.effect("goes back to the first page when a cursor is rejected", () =>
@@ -583,10 +749,67 @@ layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
       const text = play.expect(Locator.tag("p"));
       yield* text.toHaveText("1,2 p1 more");
 
-      yield* SubscriptionRef.set(server.rejectCursors, true);
+      yield* SubscriptionRef.set(
+        server.rejectCursors,
+        (request) => request.cursor !== null,
+      );
       yield* play.click("Next");
 
       yield* text.toHaveText("1,2 p1 more");
+    }),
+  );
+
+  it.effect("reopens the first page when its internal pin expires", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1,2 p1 more");
+
+      yield* SubscriptionRef.set(
+        server.rejectCursors,
+        ({ endCursor }) => endCursor === "2",
+      );
+      yield* remove(2);
+      yield* text.toHaveText("1,3 p1 more");
+      yield* insert(2);
+      yield* text.toHaveText("1,2,3 p1 more");
+
+      const requests = yield* server.subscriptionRequests;
+      const active = yield* server.activeSubscriptionCount;
+      expect(Array.map(requests, (request) => request.endCursor)).toEqual([
+        null,
+        "2",
+        null,
+        "3",
+      ]);
+      expect(active).toBe(1);
+    }),
+  );
+
+  it.effect("reports a second rejected pin instead of retrying forever", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1,2 p1 more");
+
+      yield* SubscriptionRef.set(
+        server.rejectCursors,
+        ({ endCursor }) => endCursor !== null,
+      );
+      yield* remove(2);
+      yield* text.toHaveText("failed");
+
+      const requests = yield* server.subscriptionRequests;
+      const active = yield* server.activeSubscriptionCount;
+      expect(Array.map(requests, (request) => request.endCursor)).toEqual([
+        null,
+        "2",
+        null,
+        "3",
+      ]);
+      expect(active).toBe(0);
     }),
   );
 });
