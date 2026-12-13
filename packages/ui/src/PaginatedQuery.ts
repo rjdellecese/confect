@@ -423,6 +423,9 @@ const refineInvalidCursor = <E>(error: E): E | PaginationError.InvalidCursor =>
  *
  * **Gotchas**
  *
+ * - Effect UI builds the cache key before subscribing. Validate user input with
+ *   `Schema.encodeResult(NotesPage.args)` before requesting a page; unencodable
+ *   args can throw before the client runs.
  * - Convex rejects a cursor it can no longer read with `InvalidCursor`, and the
  *   page keeps that failure. Go back to {@link first} when it appears, as the
  *   example does.

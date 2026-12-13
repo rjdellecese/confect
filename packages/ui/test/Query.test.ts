@@ -110,6 +110,21 @@ test("Service accepts only public Confect query refs", () => {
     .toEqualTypeOf<Ref.AnyConfectPublicQuery>();
 });
 
+test("entry rejects invalid arguments before it can subscribe", () => {
+  const ref = Ref.make(
+    "notes",
+    FunctionSpec.publicQuery({
+      name: "search",
+      args: () => ({ text: Schema.String.check(Schema.isNonEmpty()) }),
+      returns: () => Schema.Array(Schema.String),
+    }),
+  );
+  class Search extends Query.Service<Search>()("notes/search", ref) {}
+  const invalid = { text: "" };
+  expect(Result.isFailure(Schema.encodeResult(ref.args)(invalid))).toBe(true);
+  expect(() => Search.entry(invalid)).toThrow("the args don't encode");
+});
+
 test("Service exposes only retention and persistence options", () => {
   expectTypeOf<keyof Query.Options>().toEqualTypeOf<
     "idleTimeToLive" | "persist"

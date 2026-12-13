@@ -118,6 +118,9 @@ export interface Service<
  *
  * **Gotchas**
  *
+ * - Effect UI encodes args to build a cache key before subscribing. Invalid args
+ *   can throw here instead of producing an `ArgsEncodingError`. Check user
+ *   input with `Schema.encodeResult(ref.args)` first.
  * - A failure closes the subscription and stays in the entry. A later successful
  *   result on the server does not replace it until the entry is requested
  *   again, for example by a component that mounts, or is invalidated.
