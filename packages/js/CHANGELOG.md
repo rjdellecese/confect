@@ -1,5 +1,58 @@
 # @confect/js
 
+## 12.0.0
+
+### Major Changes
+
+- 502aa45: `HttpClient` and `WebSocketClient` now fail with `CodecError.ArgsEncodingError` when a function's arguments don't encode and with `CodecError.ReturnsDecodingError` when its result doesn't decode, instead of `Schema.SchemaError` for both. Each names the function in `functionName` and keeps the `Schema.SchemaError` in `cause`, so a bad call can be told apart from a client and backend that disagree about the function's schema. `reactiveQuery` and `reactiveQueryResult` report the same two errors.
+
+  **Before:**
+
+  ```ts
+  client
+    .query(refs.public.notes.list)
+    .pipe(Effect.catchTag("SchemaError", (error) => handle(error)));
+  ```
+
+  **After:**
+
+  ```ts
+  client.query(refs.public.notes.list).pipe(
+    Effect.catchTags({
+      // The arguments did not encode, so the function never ran.
+      ArgsEncodingError: (error) => handle(error.cause),
+      // The function ran, but its result did not decode.
+      ReturnsDecodingError: (error) => handle(error.cause),
+    }),
+  );
+  ```
+
+### Minor Changes
+
+- e5b32ec: Every published `@confect/*` package now requires `convex` 1.48.0 or newer. The minimum `convex` peer of `@confect/core`, `@confect/js`, and `@confect/test` rises from 1.32.0, and that of `@confect/react` from 1.36.0; `@confect/server` already required 1.48.0. Install `convex@^1.48.0` or newer alongside them.
+- c84c772: Add `optimisticUpdate` to `WebSocketClient.mutation`. Use `QueryPatch.make` for one loaded result or `QueryPatch.forAllArgs` for all loaded results of a query. Both take decoded values. Convex reconciles each pending mutation across subscriptions and one-shot reads on the same client.
+
+  ```ts
+  import { QueryPatch } from "@confect/js";
+
+  const remove = client.mutation(
+    refs.public.notes.delete_,
+    { noteId },
+    {
+      optimisticUpdate: ({ noteId }) => [
+        QueryPatch.make(refs.public.notes.list, {}, (notes) =>
+          notes.filter((note) => note._id !== noteId),
+        ),
+      ],
+    },
+  );
+  ```
+
+### Patch Changes
+
+- Updated dependencies
+  - @confect/core@12.0.0
+
 ## 11.1.0
 
 ### Minor Changes

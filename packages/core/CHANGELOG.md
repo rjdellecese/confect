@@ -1,5 +1,94 @@
 # @confect/core
 
+## 12.0.0
+
+### Major Changes
+
+- ff937b7: Add `Cursor` to `@confect/core`, a branded schema for Convex pagination cursors, and type pagination cursors as `Cursor.Cursor` instead of `string`. Convex's own `Cursor` type is an alias for `string`, so any string passes for one; `Cursor.Cursor` accepts only a value obtained as a cursor, and encodes as the string Convex sent. A paginated query's decoded `paginationOpts` and its result's `continueCursor` and `splitCursor` now carry the brand. `paginate` on a database query and `QueryStream.paginate` return branded cursors and accept only branded `cursor` and `endCursor` values. The new `PaginationOptions.PaginationOptions` type from `@confect/core` describes those options.
+
+  A cursor taken from a previous page or from a paginated query's `paginationOpts` already type-checks. Brand a cursor that arrives as a plain string, such as one stored in a document, with `Cursor.Cursor.make`, or declare the argument that carries it as `Cursor.Cursor`. A paginated query handler that builds its own result must return branded cursors too.
+
+  ```ts
+  import { Cursor } from "@confect/core";
+  import { QueryStream } from "@confect/server";
+  import * as Effect from "effect/Effect";
+
+  Effect.gen(function* () {
+    const page = yield* QueryStream.paginate(query, {
+      cursor: Cursor.Cursor.make(savedCursor),
+      numItems: 20,
+    });
+  });
+  ```
+
+### Minor Changes
+
+- a7c3f60: Add `ConvexValue` to `@confect/core` for working with Convex values outside the database: `ConvexValue.toJson` and `ConvexValue.fromJson` convert to and from Convex's JSON wire format, `ConvexValue.Order` sorts values as a Convex index does, and `ConvexValue.size` and `ConvexValue.documentSize` return the bytes that Convex counts toward its limits as an Effect `ByteSize`, which compares directly with limits such as `ByteSize.mebibytes(1)`.
+
+  The four fallible operations return a `Result` rather than throwing as their `convex/values` counterparts do. Each fails with its own error: `ConvexValue.ToJsonError`, `ConvexValue.FromJsonError`, `ConvexValue.SizeError`, or `ConvexValue.DocumentSizeError`.
+
+  ```ts
+  import { ConvexValue } from "@confect/core";
+  import * as Array from "effect/Array";
+  import * as Order from "effect/Order";
+  import * as Result from "effect/Result";
+
+  // Result.succeed({ count: { $integer: "AQAAAAAAAAA=" } })
+  const json = ConvexValue.toJson({ count: 1n });
+
+  // Result.succeed({ count: 1n })
+  const value = Result.flatMap(json, ConvexValue.fromJson);
+
+  // A Result of 74 bytes, which includes the system fields Convex will add
+  const bytes = ConvexValue.documentSize({ x: 1 });
+
+  const byScore = Order.mapInput(
+    ConvexValue.Order,
+    (player: { readonly score?: number }) => player.score,
+  );
+  const sorted = Array.sort([{ score: 0 }, {}, { score: -0 }], byScore);
+  ```
+
+- 36fc394: Add commit timestamps, which let a mutation stamp a document with the time it commits. Unlike `_creationTime`, the value follows commit order, so an index on it can back a queue that consumers read in commit order or an `updatedAt` field that a sync job pages through.
+
+  Declare the field with the new `CommitTimestamp.CommitTimestamp` schema from `@confect/core`, and write the value from the new `TransactionMetadata.commitTimestamp`:
+
+  ```ts
+  import { CommitTimestamp, Table } from "@confect/core";
+  import * as Schema from "effect/Schema";
+
+  export default Table.make(() =>
+    Schema.Struct({
+      payload: Schema.String,
+      updatedAt: CommitTimestamp.CommitTimestamp,
+    }),
+  ).index("by_updatedAt", ["updatedAt"]);
+  ```
+
+  ```ts
+  const enqueue = (payload: string) =>
+    Effect.gen(function* () {
+      const writer = yield* DatabaseWriter;
+      const transaction = yield* TransactionMetadata;
+
+      return yield* writer.table(workTable).insert({
+        payload,
+        updatedAt: yield* transaction.commitTimestamp,
+      });
+    });
+  ```
+
+  `CommitTimestamp.CommitTimestamp` also works in function arguments and return values. Its type is `bigint | CommitTsPlaceholder`: a `bigint` once committed, and Convex's placeholder while the mutation that wrote it is still running, including when that mutation reads the document back or passes the value to a nested query or mutation. Only mutation handlers and middleware restricted to mutations can yield `commitTimestamp`; elsewhere it does not typecheck.
+
+  Commit timestamps need `convex` 1.43.0 or later, which the `convex` 1.48.0 floor shared by every `@confect/*` package covers.
+
+- e5b32ec: Every published `@confect/*` package now requires `convex` 1.48.0 or newer. The minimum `convex` peer of `@confect/core`, `@confect/js`, and `@confect/test` rises from 1.32.0, and that of `@confect/react` from 1.36.0; `@confect/server` already required 1.48.0. Install `convex@^1.48.0` or newer alongside them.
+
+### Patch Changes
+
+- 94a1dd6: Fix declaration emit for exported values whose type includes a Confect function ref. In a project with `declaration` or `composite` enabled, `export const deleteNote = refs.public.notes.delete_`, or an exported class or value derived from a ref, failed with TS4023 or TS4020 because the ref's type could not be named.
+- 72db2e6: Recognize `InvalidCursor` from paginated streams even when Convex redacts the error message in production.
+
 ## 11.1.0
 
 ### Minor Changes
