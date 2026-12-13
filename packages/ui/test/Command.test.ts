@@ -64,7 +64,7 @@ export class RenameNote extends Command.Mutation<RenameNote>()(
   {
     mode: "queue",
     group: ["folder", "index"],
-    optimistic: ({ folder, index, title }) => [
+    optimisticUpdate: ({ folder, index, title }) => [
       ListNotes.patch({ folder }, (titles) => titles.with(index, title)),
     ],
   },
@@ -209,6 +209,20 @@ test("Action accepts only public Confect action refs", () => {
   expectTypeOf(Command.Action<unknown>())
     .parameter(1)
     .toEqualTypeOf<Ref.AnyConfectPublicAction>();
+});
+
+test("only mutations expose native optimistic updates", () => {
+  type ActionOptions = NonNullable<
+    Parameters<ReturnType<typeof Command.Action<unknown>>>[2]
+  >;
+  type MutationOptions = NonNullable<
+    Parameters<ReturnType<typeof Command.Mutation<unknown>>>[2]
+  >;
+  expectTypeOf<"optimisticUpdate">().toExtend<keyof MutationOptions>();
+  expectTypeOf<"optimisticUpdate">().not.toExtend<keyof ActionOptions>();
+  expectTypeOf<"optimistic">().not.toExtend<
+    keyof MutationOptions | keyof ActionOptions
+  >();
 });
 
 layer(services, { buildPerTest: true })("Mutation", (it) => {

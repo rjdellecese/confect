@@ -3,11 +3,11 @@
  *
  * A service defined here is an `effect/ui` `Command.Service`, so a component
  * issues it from `update` and the runtime feeds the outcome back as a message.
- * Its options declare what the run does to the query cache, such as an
- * optimistic patch of a query defined with `Query.Service`.
+ * A mutation can also predict changes to loaded queries on the shared client.
  */
 import type * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
+import type * as OptimisticUpdate from "@confect/js/OptimisticUpdate";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
@@ -60,9 +60,7 @@ export type GroupField<Ref_ extends Ref.AnyConfect> = Command.GroupField<
 >;
 
 /**
- * Options of the Effect UI Command that {@link Mutation} and {@link Action}
- * define. They are the options of `Command.Service` from `effect/ui`, without
- * the schemas that the ref supplies.
+ * Effect UI Command options shared by {@link Mutation} and {@link Action}.
  *
  * @category Configuration
  */
@@ -91,7 +89,7 @@ export interface Options<
    */
   readonly group?: ReadonlyArray<GroupField_> | undefined;
   /**
-   * Queries to invalidate when the run succeeds. A query defined with
+   * Queries to invalidate when the run settles. A query defined with
    * `Query.Service` follows the server on its own, so this is for entries that
    * hold a failure and for queries from other sources.
    *
@@ -99,23 +97,6 @@ export interface Options<
    */
   readonly invalidates?:
     | ((args: Args<Ref_>) => ReadonlyArray<Query.Target>)
-    | undefined;
-  /**
-   * Patches shown over query entries from the moment the Command is issued. A
-   * failed run drops them, and after a successful run the query's next result
-   * replaces them.
-   *
-   * **Details**
-   *
-   * A patch changes only the entries of the query service it was built from.
-   * Unlike a Convex optimistic update, it doesn't reach the rest of the client:
-   * another query service over the same ref, or a `WebSocketClient`
-   * subscription, sees only the server's results.
-   *
-   * @category Configuration
-   */
-  readonly optimistic?:
-    | ((args: Args<Ref_>) => ReadonlyArray<Query.Patch>)
     | undefined;
   /**
    * Values to write into query entries from the run's decoded result.
@@ -127,6 +108,34 @@ export interface Options<
         success: Ref.Returns<Ref_>,
         args: Args<Ref_>,
       ) => ReadonlyArray<Query.Write>)
+    | undefined;
+}
+
+/**
+ * Options for a {@link Mutation}, including optimistic changes to queries on the
+ * same WebSocket client.
+ *
+ * @category Configuration
+ */
+export interface MutationOptions<
+  Ref_ extends Ref.AnyConfectPublicMutation,
+  GroupField_ extends string = never,
+> extends Options<Ref_, GroupField_> {
+  /**
+   * Builds patches with a query's `patch` or `patchAll`, or a page query's
+   * `patchItems`. Convex applies them when the mutation starts, replays them
+   * over incoming results, and removes them on confirmation or rejection.
+   *
+   * **Gotchas**
+   *
+   * Use pure synchronous callbacks. A thrown exception or codec failure skips
+   * the prediction, not the mutation. Predictions are visible to all readers on
+   * this client, not only to the component that issued the Command.
+   *
+   * @category Configuration
+   */
+  readonly optimisticUpdate?:
+    | ((args: Args<Ref_>) => ReadonlyArray<OptimisticUpdate.Patch>)
     | undefined;
 }
 
@@ -168,6 +177,9 @@ const make =
     ) => <Ref_ extends AnyRef>(
       ref: Ref_,
       args: Ref.Args<Ref_>,
+      optimisticUpdate:
+        | (() => ReadonlyArray<OptimisticUpdate.Patch>)
+        | undefined,
     ) => Effect.Effect<Ref.Returns<Ref_>, Error<Ref_>>,
   ) =>
   <Self>() =>
@@ -178,7 +190,11 @@ const make =
   >(
     key: Key,
     ref: Ref_,
-    options?: Options<Ref_, GroupField_>,
+    options?: Options<Ref_, GroupField_> & {
+      readonly optimisticUpdate?:
+        | ((args: Args<Ref_>) => ReadonlyArray<OptimisticUpdate.Patch>)
+        | undefined;
+    },
   ): FromRef<Self, Key, Ref_, GroupField_> => {
     const success: Schema.Codec<Ref.Returns<Ref_>, unknown> = ref.returns;
     const Base = Command.Service<Self>()<
@@ -188,17 +204,25 @@ const make =
       Schema.Codec<Error<Ref_>, unknown>,
       GroupField_
     >(key, {
-      ...options,
+      mode: options?.mode,
+      group: options?.group,
+      invalidates: options?.invalidates,
+      writes: options?.writes,
       args: ref.args as ArgsSchema<Ref_>,
       success,
       error: refSchemas.failure(ref),
     });
+    const optimisticUpdate = options?.optimisticUpdate;
     return Object.assign(Base, {
       layer: Base.toLayer(
         Effect.map(
           WebSocketClient.WebSocketClient,
           (client) => (args: Args<Ref_>) =>
-            call(client)(ref, args as Ref.Args<Ref_>),
+            call(client)(
+              ref,
+              args as Ref.Args<Ref_>,
+              optimisticUpdate && (() => optimisticUpdate(args)),
+            ),
         ),
       ),
     });
@@ -247,8 +271,7 @@ const make =
  *   "notes/delete",
  *   refs.public.notes_and_random.notes.delete_,
  *   {
- *     // The note leaves the list at once, and returns if the run fails.
- *     optimistic: ({ noteId }) => [
+ *     optimisticUpdate: ({ noteId }) => [
  *       ListNotes.patch({}, (notes) =>
  *         notes.filter((note) => note._id !== noteId),
  *       ),
@@ -281,10 +304,11 @@ export const Mutation: <Self>() => <
 >(
   key: Key,
   ref: Mutation_,
-  options?: Options<Mutation_, GroupField_>,
+  options?: MutationOptions<Mutation_, GroupField_>,
 ) => FromRef<Self, Key, Mutation_, GroupField_> =
   make<Ref.AnyConfectPublicMutation>(
-    (client) => (ref, args) => client.mutation(ref, args),
+    (client) => (ref, args, optimisticUpdate) =>
+      client.mutation(ref, args, { optimisticUpdate }),
   );
 
 /**

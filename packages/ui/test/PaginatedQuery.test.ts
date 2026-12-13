@@ -257,11 +257,7 @@ test("Service accepts only public Confect paginated query refs", () => {
 
 test("Service adds page size and read budgets to the cache options", () => {
   expectTypeOf<keyof PaginatedQuery.Options>().toEqualTypeOf<
-    | "idleTimeToLive"
-    | "persist"
-    | "numItems"
-    | "maximumRowsRead"
-    | "maximumBytesRead"
+    "idleTimeToLive" | "numItems" | "maximumRowsRead" | "maximumBytesRead"
   >();
 });
 

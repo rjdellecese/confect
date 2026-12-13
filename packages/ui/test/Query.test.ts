@@ -142,10 +142,8 @@ test("entry rejects invalid arguments before it can subscribe", () => {
   expect(() => Search.entry(invalid)).toThrow("the args don't encode");
 });
 
-test("Service exposes only retention and persistence options", () => {
-  expectTypeOf<keyof Query.Options>().toEqualTypeOf<
-    "idleTimeToLive" | "persist"
-  >();
+test("Service exposes only retention, not persistence of predictions", () => {
+  expectTypeOf<keyof Query.Options>().toEqualTypeOf<"idleTimeToLive">();
 });
 
 layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(

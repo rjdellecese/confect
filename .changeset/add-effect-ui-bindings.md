@@ -16,7 +16,7 @@ class DeleteNote extends Command.Mutation<DeleteNote>()(
   "notes/delete",
   refs.public.notes.delete_,
   {
-    optimistic: ({ noteId }) => [
+    optimisticUpdate: ({ noteId }) => [
       ListNotes.patch({}, (notes) =>
         notes.filter((note) => note._id !== noteId),
       ),
@@ -25,4 +25,6 @@ class DeleteNote extends Command.Mutation<DeleteNote>()(
 ) {}
 ```
 
-Each class's `layer` calls Convex through `WebSocketClient` from `@confect/js`. Because `effect/ui` is experimental and can change in a patch release, `@confect/ui` accepts only the Effect patch releases it was tested against: `effect` `>=4.2.0 <=4.2.1`.
+Each class's `layer` calls Convex through `WebSocketClient` from `@confect/js`. A mutation's `optimisticUpdate` reaches all readers on that client. Convex removes the prediction on rejection or confirmation, even if the query's result stays the same.
+
+Because `effect/ui` is experimental and can change in a patch release, `@confect/ui` accepts only the Effect patch releases it was tested against: `effect` `>=4.2.0 <=4.2.1`.

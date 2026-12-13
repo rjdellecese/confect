@@ -139,6 +139,7 @@
                   "api/reference/js/index",
                   "api/reference/js/CodecError",
                   "api/reference/js/HttpClient",
+                  "api/reference/js/OptimisticUpdate",
                   "api/reference/js/WebSocketClient"
                 ]
               },

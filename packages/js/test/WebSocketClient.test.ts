@@ -36,10 +36,18 @@ const checkFunctionCalls = (client: WebSocketClient.WebSocketClient) => {
   expectTypeOf(
     client.mutation<typeof clients.cleanup>,
   ).parameters.toEqualTypeOf<
-    [ref: typeof clients.cleanup, args?: Record<never, never>]
+    [
+      ref: typeof clients.cleanup,
+      args?: Record<never, never>,
+      options?: WebSocketClient.MutationOptions<typeof clients.cleanup>,
+    ]
   >();
   expectTypeOf(client.mutation<typeof clients.insert>).parameters.toEqualTypeOf<
-    [ref: typeof clients.insert, args: { readonly text: string }]
+    [
+      ref: typeof clients.insert,
+      args: { readonly text: string },
+      options?: WebSocketClient.MutationOptions<typeof clients.insert>,
+    ]
   >();
   expectTypeOf(client.action<typeof clients.send>).parameters.toEqualTypeOf<
     [ref: typeof clients.send, args: { readonly to: string }]

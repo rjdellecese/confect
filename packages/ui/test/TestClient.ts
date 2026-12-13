@@ -1,6 +1,8 @@
 import * as CoreRef from "@confect/core/Ref";
 import * as CodecError from "@confect/js/CodecError";
+import * as OptimisticUpdate from "@confect/js/OptimisticUpdate";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
+import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -19,6 +21,7 @@ export interface Call {
 }
 
 type Outcome = Result.Result<unknown, unknown>;
+type OptimisticLocalStore = Parameters<typeof OptimisticUpdate.apply>[0];
 
 export interface Service {
   readonly calls: Effect.Effect<ReadonlyArray<Call>>;
@@ -72,9 +75,37 @@ const decode = <Ref_ extends CoreRef.Any>(
 export const layer = Layer.effectContext(
   Effect.sync(() => {
     const calls: Array<Call> = [];
-    const subscriptions = new Set<Queue.Queue<Outcome, Cause.Done>>();
+    const subscriptions = new Map<
+      Queue.Queue<Outcome, Cause.Done>,
+      {
+        readonly query: CoreRef.FunctionReference<CoreRef.AnyPublicQuery>;
+        readonly args: unknown;
+      }
+    >();
     let current = Option.none<Outcome>();
     let nextResult: Effect.Effect<Outcome> = Effect.succeed(Result.succeed({}));
+
+    const publish = (outcome: Outcome) => {
+      for (const queue of subscriptions.keys()) {
+        Queue.offerUnsafe(queue, outcome);
+      }
+    };
+    const store: OptimisticLocalStore = {
+      getQuery: () => undefined,
+      getAllQueries: (query) => {
+        if (Option.isNone(current) || Result.isFailure(current.value)) {
+          return [];
+        }
+        const value = current.value.success;
+        return Array.flatMap(
+          Array.fromIterable(subscriptions.values()),
+          (entry) =>
+            entry.query === query ? [{ args: entry.args, value }] : [],
+        ) as ReturnType<OptimisticLocalStore["getAllQueries"]>;
+      },
+      setQuery: (_query, _args, value: unknown) =>
+        publish(Result.succeed(value)),
+    };
 
     const invoke = <Ref_ extends CoreRef.Any>(
       method: "query" | "mutation" | "action",
@@ -98,7 +129,13 @@ export const layer = Layer.effectContext(
               name: CoreRef.getConvexFunctionName(ref),
               args: rest[0] ?? {},
             });
-            subscriptions.add(queue);
+            subscriptions.set(queue, {
+              query: CoreRef.getFunctionReference(ref),
+              args: CoreRef.encodeArgsSync(
+                ref,
+                CoreRef.argsOrEmpty<Query>(rest),
+              ),
+            });
             if (Option.isSome(current)) {
               Queue.offerUnsafe(queue, current.value);
             }
@@ -111,7 +148,25 @@ export const layer = Layer.effectContext(
       url: "https://test.convex.cloud",
       setAuth: () => Effect.void,
       query: (ref, ...rest) => invoke("query", ref, rest[0] ?? {}),
-      mutation: (ref, ...rest) => invoke("mutation", ref, rest[0] ?? {}),
+      mutation: (ref, ...rest) =>
+        Effect.suspend(() => {
+          const args = rest[0] ?? ({} as CoreRef.Args<typeof ref>);
+          const run = invoke("mutation", ref, args);
+          const predict = rest[1]?.optimisticUpdate;
+          if (predict === undefined) {
+            return run;
+          }
+          OptimisticUpdate.apply(store, () => predict(args));
+          return run.pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (Option.isSome(current)) {
+                  publish(current.value);
+                }
+              }),
+            ),
+          );
+        }),
       action: (ref, ...rest) => invoke("action", ref, rest[0] ?? {}),
       reactiveQuery,
       reactiveQueryResult: (ref, ...rest) =>
@@ -135,9 +190,7 @@ export const layer = Layer.effectContext(
       push: (outcome) =>
         Effect.sync(() => {
           current = Option.some(outcome);
-          for (const queue of subscriptions) {
-            Queue.offerUnsafe(queue, outcome);
-          }
+          publish(outcome);
         }),
       setNextResult: (outcome) =>
         Effect.sync(() => {
