@@ -14,16 +14,18 @@ import type * as PaginationOptions_ from "@confect/core/PaginationOptions";
 import type * as PaginationResult_ from "@confect/core/PaginationResult";
 import * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
+import * as QueryPatch from "@confect/js/QueryPatch";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Array from "effect/Array";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Query from "effect/ui/Query";
-import type { Options as QueryOptions, Service as QueryService } from "./Query";
+import type { Options as QueryOptions } from "./Query";
 import * as refSchemas from "./internal/refSchemas";
 
 /**
@@ -225,11 +227,26 @@ export type Error<Query_ extends Ref.AnyConfectPublicPaginatedQuery> =
  *
  * @category Utility Types
  */
-export type FromRef<
+export interface FromRef<
   Self,
   Name extends string,
   Query_ extends Ref.AnyConfectPublicPaginatedQuery,
-> = Service<Self, Name, Args<Query_>, Item<Query_>, Error<Query_>>;
+> extends Service<Self, Name, Args<Query_>, Item<Query_>, Error<Query_>> {
+  /**
+   * Describes an optimistic change to the items in every loaded range of the
+   * ref, including overlapping pages. The callback receives the ref's decoded
+   * arguments with the actual Convex pagination options. Return the original
+   * items to skip a range. Cursors and split information stay unchanged.
+   *
+   * @category Optimistic updates
+   */
+  patchItems(
+    update: (
+      items: ReadonlyArray<Item<Query_>>,
+      args: Ref.Args<Query_>,
+    ) => ReadonlyArray<Item<Query_>>,
+  ): QueryPatch.QueryPatch;
+}
 
 /**
  * Page size and read budgets sent to Convex, plus Effect UI's query cache
@@ -268,13 +285,26 @@ export interface Options extends QueryOptions {
  *
  * @category Models
  */
-export type Service<
+export interface Service<
   Self,
   Name extends string,
   Args_,
   Item_,
   Failure,
-> = QueryService<Self, Name, Args_, Page<Item_>, Failure>;
+> extends Query.StreamService<
+  Self,
+  Name,
+  Schema.Codec<Args_, unknown>,
+  Schema.Codec<Page<Item_>, unknown>,
+  Schema.Codec<Failure, unknown>
+> {
+  /**
+   * Layer that subscribes to the page through the shared WebSocket client.
+   *
+   * @category Layers
+   */
+  readonly layer: Layer.Layer<Self, never, WebSocketClient.WebSocketClient>;
+}
 
 type PaginationOptions = typeof PaginationOptions_.PaginationOptions.Type;
 
@@ -570,12 +600,18 @@ export const Service =
     ]) as Schema.Codec<Error<Query_>, unknown>;
     const Base = Query.StreamService<Self>()(name, {
       idleTimeToLive: options.idleTimeToLive,
-      persist: options.persist,
       args: refSchemas.queryArgs(args),
       success,
       error,
     });
     return Object.assign(Base, {
+      patchItems: (
+        update: Parameters<FromRef<Self, Name, Query_>["patchItems"]>[0],
+      ) =>
+        QueryPatch.forAllArgs(ref, (result, queryArgs) => {
+          const items = update(result.page, queryArgs);
+          return items === result.page ? result : { ...result, page: items };
+        }),
       layer: Base.toLayer(
         Effect.map(
           WebSocketClient.WebSocketClient,

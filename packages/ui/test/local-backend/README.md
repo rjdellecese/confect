@@ -17,6 +17,10 @@ It checks what a stand-in server cannot: how pages keep their ranges, split, and
 reject cursors with Convex's own cursors. The fixture's `groups/pagination`
 functions page through the `pagedItems` table.
 
+The Command tests hold outgoing mutations on the WebSocket to check predictions
+before the server can reply. They exercise overlapping pages, concurrent
+mutations, rejection, and confirmation without an underlying data change.
+
 The backend uses ports 3210 and 3211. Run this suite separately from the other
 local-backend suites and the example app. The Packages CI workflow runs the
 local-backend suites in sequence.

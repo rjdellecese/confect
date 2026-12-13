@@ -8,6 +8,7 @@
  */
 import type * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
+import * as QueryPatch from "@confect/js/QueryPatch";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -43,8 +44,8 @@ export type FromRef<
 > = Service<Self, Name, Ref.Args<Query_>, Ref.Returns<Query_>, Error<Query_>>;
 
 /**
- * Controls how Effect UI retains and persists results for a {@link Service}.
- * Convex pushes updates while the subscription is open.
+ * Controls how Effect UI retains results for a {@link Service}. Convex pushes
+ * updates while the subscription is open.
  *
  * @category Configuration
  */
@@ -57,13 +58,6 @@ export interface Options {
    * @category Configuration
    */
   readonly idleTimeToLive?: Duration.Input | undefined;
-  /**
-   * Saves the latest result and restores it after a reload when the application
-   * provides Effect UI's query persistence layer.
-   *
-   * @category Configuration
-   */
-  readonly persist?: boolean | undefined;
 }
 
 /**
@@ -93,6 +87,25 @@ export interface Service<
    * @category Layers
    */
   readonly layer: Layer.Layer<Self, never, WebSocketClient.WebSocketClient>;
+  /**
+   * Describes an optimistic change to one loaded result. Return the patch from
+   * a mutation's `optimisticUpdate` to apply it on the shared client.
+   *
+   * @category Optimistic updates
+   */
+  patch(
+    args: Args,
+    update: (value: Success) => Success,
+  ): Query.Patch<Query.Query<Args, Success, Failure>> & QueryPatch.QueryPatch;
+  /**
+   * Describes an optimistic change to all loaded results for this ref. Return
+   * the original value for argument sets that should not change.
+   *
+   * @category Optimistic updates
+   */
+  patchAll(
+    update: (value: Success, args: Args) => Success,
+  ): Query.Patch<Query.Query<Args, Success, Failure>> & QueryPatch.QueryPatch;
 }
 
 /**
@@ -107,10 +120,10 @@ export interface Service<
  *
  * **Details**
  *
- * Each result the server pushes replaces the entry's value, so every watcher
- * sees the whole current result. An argument-free ref takes `{}`. Use the
- * class's `toLayer` instead of `layer` to supply results from another source,
- * such as a fake in a test.
+ * Each result from the shared client replaces the entry's value, including
+ * optimistic changes from pending mutations. An argument-free ref takes `{}`.
+ * Use the class's `toLayer` instead of `layer` to supply results from another
+ * source, such as a fake in a test.
  *
  * `name` names the query in the cache, the message log, and hydrated state, so
  * it must be unique among the application's queries. `Service` returns a class
@@ -185,12 +198,27 @@ export const Service =
     const success: Schema.Codec<Ref.Returns<Query_>, unknown> = ref.returns;
     const Base = Query.StreamService<Self>()(name, {
       idleTimeToLive: options?.idleTimeToLive,
-      persist: options?.persist,
       args: refSchemas.queryArgs<Ref.Args<Query_>>(ref.args),
       success,
       error: refSchemas.failure(ref),
     });
+    const patch = Base.patch.bind(Base);
+    const patchAll = Base.patchAll.bind(Base);
     return Object.assign(Base, {
+      patch: (
+        queryArgs: Ref.Args<Query_>,
+        update: (value: Ref.Returns<Query_>) => Ref.Returns<Query_>,
+      ) =>
+        Object.assign(
+          QueryPatch.make(ref, queryArgs, update),
+          patch(queryArgs, update),
+        ),
+      patchAll: (
+        update: (
+          value: Ref.Returns<Query_>,
+          queryArgs: Ref.Args<Query_>,
+        ) => Ref.Returns<Query_>,
+      ) => Object.assign(QueryPatch.forAllArgs(ref, update), patchAll(update)),
       layer: Base.toLayer(
         Effect.map(
           WebSocketClient.WebSocketClient,

@@ -194,14 +194,14 @@ You don't need to refresh a query after a mutation. Convex pushes the new result
 
 ### Optimistic updates
 
-List patches in a Command's `optimistic` option to show a change before the server confirms it. Effect UI shows the patch from the moment the Command is issued. A failed run drops it, and after a successful run the query's next result replaces it.
+Use `optimisticUpdate` on `Command.Mutation` to predict a change to a loaded query. Build the patch with the query's decoded arguments and results:
 
 ```ts src/services.ts
 export class DeleteNote extends Command.Mutation<DeleteNote>()(
   "notes/delete",
   refs.public.notes.delete_,
   {
-    optimistic: ({ noteId }) => [
+    optimisticUpdate: ({ noteId }) => [
       ListNotes.patch({}, (notes) =>
         notes.filter((note) => note._id !== noteId),
       ),
@@ -210,7 +210,18 @@ export class DeleteNote extends Command.Mutation<DeleteNote>()(
 ) {}
 ```
 
-The options also accept Effect UI's `mode`, `group`, `invalidates`, and `writes`.
+`patch` targets one argument set. Use `patchAll((value, args) => ...)` to update every loaded result for the ref. Return the original value to skip an entry.
+
+Convex applies the patches when the mutation starts, not while the Command waits in a queue. It removes that mutation's prediction on rejection or confirmation, even if the server result hasn't changed. Convex can replay the remaining predictions over new data, so keep the callbacks synchronous and pure. If a callback throws or a codec fails, the client logs a warning and skips the prediction. The mutation still runs.
+
+<Note>
+  Predictions are visible to every reader on the same `WebSocketClient`,
+  including one-shot queries. Interrupting a Command doesn't cancel a mutation
+  that Convex has accepted. Confect doesn't expose Effect UI's `persist` option
+  because the subscription can't distinguish a prediction from confirmed data.
+</Note>
+
+Actions don't support optimistic updates. Use component state for pending feedback. Both kinds of Commands accept Effect UI's `mode`, `group`, `invalidates`, and `writes`. Reserve manual cache writes for other data sources rather than writing a second prediction over a Convex subscription.
 
 ## Paginated queries
 
@@ -287,6 +298,13 @@ export const Notes = Html.component({
 `next` takes the query's result for the current page and returns `None` while the page loads, while it splits, or when it's the last page. During a split you can still see the previous items, but can't advance until the new boundary arrives. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
 
 Each page range has its own entry in Effect UI's query cache. When you move to another page, `idleTimeToLive` applies to the page you left once no component watches it.
+
+For an optimistic mutation, use `NotesPage.patchItems` instead of `patch`. It visits **every loaded range** of the ref, including overlapping ranges with different page sizes. The second argument contains the ref's decoded arguments and the actual `paginationOpts` sent to Convex. Only the items change; Convex still supplies the cursors.
+
+```ts
+const removeNote = (noteId: string) =>
+  NotesPage.patchItems((items) => items.filter((note) => note._id !== noteId));
+```
 
 A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex asks to split it, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it.
 

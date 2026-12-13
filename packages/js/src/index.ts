@@ -6,6 +6,12 @@
  */
 export * as WebSocketClient from "./WebSocketClient";
 /**
+ * Patches to loaded queries for optimistic WebSocket mutations.
+ *
+ * @category Re-exports
+ */
+export * as QueryPatch from "./QueryPatch";
+/**
  * Client service, layer, and error type for one-shot HTTP calls with explicit
  * token management.
  *

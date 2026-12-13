@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import type * as CodecError from "./CodecError";
+import * as QueryPatch from "./QueryPatch";
 import * as Codec from "./internal/codec";
 
 const WebSocketClientErrorTypeId =
@@ -78,6 +79,29 @@ const runAction = Effect.fn("WebSocketClient.action")(
 const mapUnknownError = (cause: unknown) =>
   WebSocketClientError.make({ cause });
 
+/**
+ * Options for a mutation on the shared WebSocket client.
+ *
+ * @category Configuration
+ */
+export interface MutationOptions<Mutation extends Ref.AnyPublicMutation> {
+  /**
+   * Builds patches from the decoded arguments when Convex starts or replays
+   * this mutation. Use pure synchronous callbacks. Every reader on the same
+   * client can see the prediction, including one-shot queries.
+   *
+   * **Gotchas**
+   *
+   * If a callback throws or a codec fails, the client skips that prediction and
+   * logs a warning. The mutation still runs.
+   *
+   * @category Configuration
+   */
+  readonly optimisticUpdate?:
+    | ((args: Ref.Args<Mutation>) => ReadonlyArray<QueryPatch.QueryPatch>)
+    | undefined;
+}
+
 const make = (
   address: string,
   options?: ConstructorParameters<typeof ConvexClient>[1],
@@ -87,6 +111,8 @@ const make = (
       Effect.sync(() => new ConvexClient(address, options)),
       (client) => Effect.promise(() => client.close()),
     );
+    const clientContext = yield* Effect.context<never>();
+    const runClientEffect = Effect.runForkWith(clientContext);
     const setAuth = <R1 = never, R2 = never>(
       fetchToken: (args: {
         /**
@@ -138,7 +164,9 @@ const make = (
 
     const mutation = <Mutation extends Ref.AnyPublicMutation>(
       ref: Mutation,
-      ...rest: Ref.OptionalArgs<Mutation>
+      ...rest: keyof Ref.Args<Mutation> extends never
+        ? [args?: Ref.Args<Mutation>, options?: MutationOptions<Mutation>]
+        : [args: Ref.Args<Mutation>, options?: MutationOptions<Mutation>]
     ): Effect.Effect<
       Ref.Returns<Mutation>,
       | Ref.Error<Mutation>
@@ -146,13 +174,29 @@ const make = (
       | CodecError.ArgsEncodingError
       | CodecError.ReturnsDecodingError
     > => {
-      const args = Ref.argsOrEmpty<Mutation>(rest);
+      const args = rest[0] ?? ({} as Ref.Args<Mutation>);
+      const optimisticUpdate = rest[1]?.optimisticUpdate;
       return runMutation(
         Codec.run(
           ref,
           args,
           (functionReference, encodedArgs) =>
-            convexClient.mutation(functionReference, encodedArgs),
+            optimisticUpdate === undefined
+              ? convexClient.mutation(functionReference, encodedArgs)
+              : convexClient.mutation(functionReference, encodedArgs, {
+                  optimisticUpdate: (store) => {
+                    const prediction = QueryPatch.apply(store, () =>
+                      optimisticUpdate(args),
+                    );
+                    if (Result.isFailure(prediction)) {
+                      runClientEffect(
+                        Effect.logWarning(
+                          `Skipped invalid optimistic update for ${Ref.getConvexFunctionName(ref)}`,
+                        ),
+                      );
+                    }
+                  },
+                }),
           mapUnknownError,
         ),
       );
@@ -285,6 +329,9 @@ const make = (
        *
        * **Details**
        *
+       * Like a subscription, this can see optimistic results from pending
+       * mutations on the same client.
+       *
        * The Effect fails with the ref's typed error, `WebSocketClientError` for
        * other request failures, `CodecError.ArgsEncodingError` when the
        * arguments do not encode, or `CodecError.ReturnsDecodingError` when the
@@ -298,6 +345,11 @@ const make = (
        * result. Omit the arguments only for an argument-free ref.
        *
        * **Details**
+       *
+       * Pass `optimisticUpdate` in the third argument to predict changes to
+       * loaded queries. Use `{}` as the second argument for an argument-free
+       * mutation. Convex reconciles each prediction even when the mutation does
+       * not change the query's result.
        *
        * The Effect fails with the ref's typed error, `WebSocketClientError` for
        * other request failures, `CodecError.ArgsEncodingError` when the

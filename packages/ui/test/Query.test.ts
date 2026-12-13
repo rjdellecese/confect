@@ -11,7 +11,7 @@ import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as TestClock from "effect/testing/TestClock";
 import * as Component from "effect/ui/Component";
-import type * as Query_ from "effect/ui/Query";
+import * as Query_ from "effect/ui/Query";
 import * as Locator from "effect/ui/testing/Locator";
 import * as Play from "effect/ui/testing/Play";
 import * as TestHost from "effect/ui/testing/TestHost";
@@ -127,6 +127,24 @@ test("Service accepts only public Confect query refs", () => {
     .toEqualTypeOf<Ref.AnyConfectPublicQuery>();
 });
 
+test("patch and patchAll preserve the QueryPatch prototype and Effect UI targeting", () => {
+  const inbox = { folder: "inbox" };
+  const patches = [
+    ListNotes.patch(inbox, (notes) => [...notes, "new"]),
+    ListNotes.patchAll((notes, { folder }) => [...notes, folder]),
+  ];
+  for (const patch of patches) {
+    expect(patch.constructor.name).toBe("QueryPatchProto");
+  }
+  expect(Query_.applyPatches(patches, ListNotes, inbox, [])).toEqual([
+    "new",
+    "inbox",
+  ]);
+  expect(
+    Query_.applyPatches(patches, ListNotes, { folder: "archive" }, []),
+  ).toEqual(["archive"]);
+});
+
 test("entry rejects invalid arguments before it can subscribe", () => {
   const ref = Ref.make(
     "notes",
@@ -142,10 +160,8 @@ test("entry rejects invalid arguments before it can subscribe", () => {
   expect(() => Search.entry(invalid)).toThrow("the args don't encode");
 });
 
-test("Service exposes only retention and persistence options", () => {
-  expectTypeOf<keyof Query.Options>().toEqualTypeOf<
-    "idleTimeToLive" | "persist"
-  >();
+test("Service exposes only retention, not persistence of predictions", () => {
+  expectTypeOf<keyof Query.Options>().toEqualTypeOf<"idleTimeToLive">();
 });
 
 layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
