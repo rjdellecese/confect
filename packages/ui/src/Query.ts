@@ -31,6 +31,18 @@ export type Error<Query_ extends Ref.AnyConfectPublicQuery> =
   | CodecError.ReturnsDecodingError;
 
 /**
+ * The class type {@link Service} returns for a query ref, with its arguments,
+ * result, and {@link Error}.
+ *
+ * @category Utility Types
+ */
+export type FromRef<
+  Self,
+  Name extends string,
+  Query_ extends Ref.AnyConfectPublicQuery,
+> = Service<Self, Name, Ref.Args<Query_>, Ref.Returns<Query_>, Error<Query_>>;
+
+/**
  * Controls how Effect UI retains and persists results for a {@link Service}.
  * Convex pushes updates while the subscription is open.
  *
@@ -166,16 +178,7 @@ export const Service =
     name: Name,
     ref: Query_,
     options?: Options,
-  ): Service<
-    Self,
-    Name,
-    Ref.Args<Query_>,
-    Ref.Returns<Query_>,
-    | Ref.Error<Query_>
-    | WebSocketClient.WebSocketClientError
-    | CodecError.ArgsEncodingError
-    | CodecError.ReturnsDecodingError
-  > => {
+  ): FromRef<Self, Name, Query_> => {
     const args: Schema.Codec<Ref.Args<Query_>, unknown> = ref.args;
     const success: Schema.Codec<Ref.Returns<Query_>, unknown> = ref.returns;
     const Base = Query.StreamService<Self>()(name, {
