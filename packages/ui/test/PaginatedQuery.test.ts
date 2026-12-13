@@ -318,6 +318,36 @@ test("Service keeps string and bigint revisions distinct in page keys", () => {
   );
 });
 
+test("Service round-trips binary arguments in page keys", () => {
+  const page = PaginatedQuery.Service<unknown>()(
+    "notes/byDigest",
+    Ref.make(
+      "notes",
+      FunctionSpec.publicPaginatedQuery({
+        name: "byDigest",
+        args: () => ({ digest: Schema.instanceOf(ArrayBuffer) }),
+        item: () => Schema.String,
+      }),
+    ),
+    { numItems: 2 },
+  );
+  const codec = Schema.toCodecJson(page.args);
+  const args = {
+    digest: new Uint8Array([1, 2]).buffer,
+    paginationOpts: {
+      cursor: Option.none(),
+      endCursor: Option.some(cursor("2")),
+    },
+  };
+  const encoded = Schema.encodeResult(codec)(args).pipe(Result.getOrThrow);
+
+  expect(encoded).toEqual({
+    digest: { $bytes: "AQI=" },
+    paginationOpts: { cursor: null, endCursor: "2" },
+  });
+  expect(Schema.decodeResult(codec)(encoded)).toEqual(Result.succeed(args));
+});
+
 test("next moves only from a settled page that is not the last", () => {
   expect(
     PaginatedQuery.next(PaginatedQuery.first, AsyncResult.initial(true)),

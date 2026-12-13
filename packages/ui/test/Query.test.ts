@@ -56,6 +56,21 @@ class CountNotesAfter extends Query.Service<CountNotesAfter>()(
   ),
 ) {}
 
+class FindNote extends Query.Service<FindNote>()(
+  "notes/find",
+  Ref.make(
+    "notes",
+    FunctionSpec.publicQuery({
+      name: "find",
+      args: () => ({
+        digest: Schema.instanceOf(ArrayBuffer),
+        version: Schema.FiniteFromString,
+      }),
+      returns: () => Schema.String,
+    }),
+  ),
+) {}
+
 const Folder = Component.define({
   name: "Folder",
   props: Schema.Struct({ folder: Schema.String }),
@@ -84,6 +99,7 @@ const queries = Layer.mergeAll(
   ListNotes.layer,
   ListNotesBriefly.layer,
   CountNotesAfter.layer,
+  FindNote.layer,
 ).pipe(Layer.provideMerge(TestClient.layer));
 
 type Failure =
@@ -209,6 +225,29 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         });
         expect(decodedText).toEqual(text);
         expect(decodedInteger).toEqual(integer);
+      }),
+    );
+
+    it.effect("keys binary arguments by their bytes", () =>
+      Effect.gen(function* () {
+        const client = yield* TestClient.TestClient;
+        yield* client.push(Result.succeed("note"));
+        const args = { digest: new Uint8Array([1, 2]).buffer, version: 3 };
+        const codec = Schema.toCodecJson(FindNote.args);
+        const encoded = yield* Schema.encodeEffect(codec)(args);
+        const decoded = yield* Schema.decodeEffect(codec)(encoded);
+
+        yield* FindNote.get(args);
+        yield* FindNote.get(decoded);
+        yield* FindNote.get({
+          digest: new Uint8Array([2, 1]).buffer,
+          version: 3,
+        });
+        const open = yield* client.openSubscriptions;
+
+        expect(encoded).toEqual({ digest: { $bytes: "AQI=" }, version: "3" });
+        expect(decoded).toEqual(args);
+        expect(open).toBe(2);
       }),
     );
 
