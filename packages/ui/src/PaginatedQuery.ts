@@ -518,7 +518,7 @@ export const Service =
     | CodecError.ArgsEncodingError
     | CodecError.ReturnsDecodingError
   > => {
-    const paginatedDeclaration = Ref.paginatedKind(ref);
+    const paginatedDeclaration = Ref.getPaginatedKindOrThrow(ref);
     const { numItems, maximumRowsRead, maximumBytesRead } = options;
     const readBudget = makeReadBudget(maximumRowsRead, maximumBytesRead);
     const makePaginationOpts = (

@@ -907,7 +907,9 @@ const missingPaginatedProvenanceError = (ref: Any) =>
  *
  * @internal
  */
-export const paginatedKind = (ref: AnyConfect): FunctionProvenance.Paginated =>
+export const getPaginatedKindOrThrow = (
+  ref: AnyConfect,
+): FunctionProvenance.Paginated =>
   Match.value(ref.kind).pipe(
     Match.tag("Paginated", (kind) => kind),
     Match.tag("Standard", () => {
@@ -934,7 +936,9 @@ export const encodePaginatedQueryArgsSync = <
   Match.typeTags<AnyPublicPaginatedQuery, DefaultFunctionArgs>()({
     Confect: (confectRef) =>
       Result.getOrThrow(
-        Schema.encodeUnknownResult(paginatedKind(confectRef).userArgs)(args),
+        Schema.encodeUnknownResult(
+          getPaginatedKindOrThrow(confectRef).userArgs,
+        )(args),
       ),
     Convex: () => args,
   })(ref);
@@ -953,7 +957,9 @@ export const decodePaginationPageSync = <Ref_ extends AnyPublicPaginatedQuery>(
   Match.typeTags<AnyPublicPaginatedQuery, Returns<Ref_>["page"]>()({
     Confect: (confectRef) =>
       Result.getOrThrow(
-        Schema.decodeUnknownResult(paginatedKind(confectRef).page)(encodedPage),
+        Schema.decodeUnknownResult(getPaginatedKindOrThrow(confectRef).page)(
+          encodedPage,
+        ),
       ),
     Convex: () => encodedPage as Returns<Ref_>["page"],
   })(ref);
