@@ -67,7 +67,9 @@ class Server extends Context.Service<
   Server,
   {
     readonly items: SubscriptionRef.SubscriptionRef<ReadonlyArray<number>>;
-    readonly rejectCursors: SubscriptionRef.SubscriptionRef<boolean>;
+    readonly rejectCursors: SubscriptionRef.SubscriptionRef<
+      (request: Request) => boolean
+    >;
     readonly subscriptionRequests: Effect.Effect<ReadonlyArray<Request>>;
     readonly activeSubscriptionCount: Effect.Effect<number>;
   }
@@ -126,23 +128,15 @@ const serverLayer = Layer.effectContext(
     const items = yield* SubscriptionRef.make<ReadonlyArray<number>>([
       1, 2, 3, 4, 5,
     ]);
-    const rejectCursors = yield* SubscriptionRef.make(false);
+    const rejectCursors = yield* SubscriptionRef.make<
+      (request: Request) => boolean
+    >(() => false);
     const subscriptionRequests: Array<Request> = [];
     let activeSubscriptionCount = 0;
 
     const subscribe = (request: Request) =>
       Stream.unwrap(
         Effect.gen(function* () {
-          if (
-            request.cursor !== null &&
-            (yield* SubscriptionRef.get(rejectCursors))
-          ) {
-            return yield* WebSocketClient.WebSocketClientError.make({
-              cause: new Error(
-                "[CONVEX Q(notes:list)] InvalidCursor: the cursor is from another query",
-              ),
-            });
-          }
           yield* Effect.acquireRelease(
             Effect.sync(() => {
               subscriptionRequests.push(request);
@@ -157,8 +151,19 @@ const serverLayer = Layer.effectContext(
             SubscriptionRef.get,
             Stream.fromEffect,
             Stream.concat(SubscriptionRef.changes(items)),
-            Stream.map((all) => respond(all, request)),
-            Stream.mapEffect((encoded) => Ref.decodeReturns(listRef, encoded)),
+            Stream.mapEffect((all) =>
+              Effect.gen(function* () {
+                const reject = yield* SubscriptionRef.get(rejectCursors);
+                if (reject(request)) {
+                  return yield* WebSocketClient.WebSocketClientError.make({
+                    cause: new Error(
+                      "[CONVEX Q(notes:list)] InvalidCursor: the cursor is from another query",
+                    ),
+                  });
+                }
+                return yield* Ref.decodeReturns(listRef, respond(all, request));
+              }),
+            ),
           );
         }),
       );
@@ -503,7 +508,10 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
     it.effect("fails with InvalidCursor when Convex rejects the cursor", () =>
       Effect.gen(function* () {
         const server = yield* Server;
-        yield* SubscriptionRef.set(server.rejectCursors, true);
+        yield* SubscriptionRef.set(
+          server.rejectCursors,
+          (request) => request.cursor !== null,
+        );
 
         const error = yield* NotesPage.get({
           folder: "inbox",
@@ -513,8 +521,32 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
           },
         }).pipe(Effect.flip);
 
+        const requests = yield* server.subscriptionRequests;
         expect(PaginationError.InvalidCursor.is(error)).toBe(true);
+        expect(requests).toHaveLength(1);
       }),
+    );
+
+    it.effect(
+      "does not discard a rejected end cursor supplied by the pager",
+      () =>
+        Effect.gen(function* () {
+          const server = yield* Server;
+          yield* SubscriptionRef.set(
+            server.rejectCursors,
+            ({ endCursor }) => endCursor === "2",
+          );
+
+          const previous = Option.getOrThrow(PaginatedQuery.prev(secondPager));
+          const error = yield* NotesPage.get({
+            folder: "inbox",
+            paginationOpts: PaginatedQuery.range(previous),
+          }).pipe(Effect.flip);
+
+          const requests = yield* server.subscriptionRequests;
+          expect(PaginationError.InvalidCursor.is(error)).toBe(true);
+          expect(requests).toHaveLength(1);
+        }),
     );
   },
 );
@@ -652,10 +684,67 @@ layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
       const text = play.expect(Locator.tag("p"));
       yield* text.toHaveText("1,2 p1 more");
 
-      yield* SubscriptionRef.set(server.rejectCursors, true);
+      yield* SubscriptionRef.set(
+        server.rejectCursors,
+        (request) => request.cursor !== null,
+      );
       yield* play.click("Next");
 
       yield* text.toHaveText("1,2 p1 more");
+    }),
+  );
+
+  it.effect("reopens the first page when its internal pin expires", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1,2 p1 more");
+
+      yield* SubscriptionRef.set(
+        server.rejectCursors,
+        ({ endCursor }) => endCursor === "2",
+      );
+      yield* remove(2);
+      yield* text.toHaveText("1,3 p1 more");
+      yield* insert(2);
+      yield* text.toHaveText("1,2,3 p1 more");
+
+      const requests = yield* server.subscriptionRequests;
+      const active = yield* server.activeSubscriptionCount;
+      expect(Array.map(requests, (request) => request.endCursor)).toEqual([
+        null,
+        "2",
+        null,
+        "3",
+      ]);
+      expect(active).toBe(1);
+    }),
+  );
+
+  it.effect("reports a second rejected pin instead of retrying forever", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1,2 p1 more");
+
+      yield* SubscriptionRef.set(
+        server.rejectCursors,
+        ({ endCursor }) => endCursor !== null,
+      );
+      yield* remove(2);
+      yield* text.toHaveText("failed");
+
+      const requests = yield* server.subscriptionRequests;
+      const active = yield* server.activeSubscriptionCount;
+      expect(Array.map(requests, (request) => request.endCursor)).toEqual([
+        null,
+        "2",
+        null,
+        "3",
+      ]);
+      expect(active).toBe(0);
     }),
   );
 });

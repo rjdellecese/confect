@@ -362,30 +362,41 @@ const streamPageUpdates = <Item_, E>(
       ),
       Stream.unwrap,
     );
-  return Option.match(pageRange.endCursor, {
-    onSome: subscribeToPinnedPage,
-    onNone: () =>
-      subscribe(Option.none()).pipe(
-        Stream.runHead,
-        Effect.map(
-          Option.match({
-            onNone: () => Stream.empty,
-            onSome: (initialResult) =>
-              Stream.concat(
-                shouldEmitPage(initialResult, numItems)
-                  ? Stream.make(toPage(initialResult))
-                  : Stream.empty,
-                subscribeToPinnedPage(
-                  selectSplitCursor(initialResult, numItems).pipe(
-                    Option.getOrElse(() =>
-                      Cursor.Cursor.make(initialResult.continueCursor),
-                    ),
+  const openPage = (pin: typeof subscribeToPinnedPage) =>
+    subscribe(Option.none()).pipe(
+      Stream.runHead,
+      Effect.map(
+        Option.match({
+          onNone: () => Stream.empty,
+          onSome: (initialResult) =>
+            Stream.concat(
+              shouldEmitPage(initialResult, numItems)
+                ? Stream.make(toPage(initialResult))
+                : Stream.empty,
+              pin(
+                selectSplitCursor(initialResult, numItems).pipe(
+                  Option.getOrElse(() =>
+                    Cursor.Cursor.make(initialResult.continueCursor),
                   ),
                 ),
               ),
-          }),
-        ),
-        Stream.unwrap,
+            ),
+        }),
+      ),
+      Stream.unwrap,
+    );
+  const pinFirstPage = (endCursor: Cursor.Cursor) =>
+    subscribeToPinnedPage(endCursor).pipe(
+      Stream.catchIf(
+        (error) => PaginationError.InvalidCursor.is(error),
+        () => openPage(subscribeToPinnedPage),
+      ),
+    );
+  return Option.match(pageRange.endCursor, {
+    onSome: subscribeToPinnedPage,
+    onNone: () =>
+      openPage(
+        Option.isNone(pageRange.cursor) ? pinFirstPage : subscribeToPinnedPage,
       ),
   });
 };
@@ -426,9 +437,10 @@ const refineInvalidCursor = <E>(error: E): E | PaginationError.InvalidCursor =>
  * - Effect UI builds the cache key before subscribing. Validate user input with
  *   `Schema.encodeResult(NotesPage.args)` before requesting a page; unencodable
  *   args can throw before the client runs.
- * - Convex rejects a cursor it can no longer read with `InvalidCursor`, and the
- *   page keeps that failure. Go back to {@link first} when it appears, as the
- *   example does.
+ * - If Convex rejects the first page's own pin, the query reopens that page once
+ *   without the pin. A second rejection or a rejected cursor from the pager
+ *   fails with `InvalidCursor`. Go back to {@link first} to clear the pager's
+ *   cursors, as the example does.
  * - When the last page holds exactly `numItems` items, Convex cannot yet tell
  *   that it is the last, so {@link next} moves on to an empty page.
  * - Defining the class reads the ref's argument, item, and error schemas, which

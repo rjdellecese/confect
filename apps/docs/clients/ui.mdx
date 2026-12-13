@@ -297,7 +297,7 @@ Pass `maximumRowsRead` or `maximumBytesRead` to set a read budget. These aren't 
   it is the last, so the page after it is empty.
 </Note>
 
-Convex rejects a cursor it can no longer use, for example after the query's index changes, with `InvalidCursor` from `@confect/core/PaginationError`. The page keeps that failure. Send the component back to `PaginatedQuery.first` when it appears, for example from the query's `onChange`.
+Convex can reject a cursor after a query's index changes. If that happens to the end cursor the first page picked for itself, the query reopens the page once without the old cursor. A second rejection or a rejected cursor from the pager surfaces as `InvalidCursor` from `@confect/core/PaginationError`. Reset the pager to `PaginatedQuery.first` to discard its cursors. If you're already there, invalidate the failed entry to retry.
 
 ## Errors
 
