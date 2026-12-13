@@ -9,6 +9,7 @@ import { expect, expectTypeOf, layer, test } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Latch from "effect/Latch";
 import * as Layer from "effect/Layer";
 import * as Number from "effect/Number";
 import * as Option from "effect/Option";
@@ -48,7 +49,7 @@ export class BudgetedNotesPage extends PaginatedQuery.Service<BudgetedNotesPage>
   { numItems: 2, maximumRowsRead: 3 },
 ) {}
 
-const END = "end";
+const END = "[]";
 
 interface Request {
   readonly folder: string;
@@ -70,6 +71,7 @@ class Server extends Context.Service<
     readonly rejectCursors: SubscriptionRef.SubscriptionRef<
       (request: Request) => boolean
     >;
+    readonly newSubscriptions: Latch.Latch;
     readonly subscriptionRequests: Effect.Effect<ReadonlyArray<Request>>;
     readonly activeSubscriptionCount: Effect.Effect<number>;
   }
@@ -113,6 +115,15 @@ const respond = (all: ReadonlyArray<number>, request: Request) => {
       pageStatus: "SplitRequired" as const,
     };
   }
+  if (endCursor === END && page.length > request.numItems + 1) {
+    return {
+      page: Array.map(page, String),
+      isDone: false,
+      continueCursor: END,
+      splitCursor: midpointCursor(page),
+      pageStatus: "SplitRecommended" as const,
+    };
+  }
   return {
     page: Array.map(page, String),
     isDone: endCursor === END,
@@ -131,6 +142,7 @@ const serverLayer = Layer.effectContext(
     const rejectCursors = yield* SubscriptionRef.make<
       (request: Request) => boolean
     >(() => false);
+    const newSubscriptions = yield* Latch.make(true);
     const subscriptionRequests: Array<Request> = [];
     let activeSubscriptionCount = 0;
 
@@ -147,6 +159,7 @@ const serverLayer = Layer.effectContext(
                 activeSubscriptionCount -= 1;
               }),
           );
+          yield* newSubscriptions.await;
           return items.pipe(
             SubscriptionRef.get,
             Stream.fromEffect,
@@ -187,6 +200,7 @@ const serverLayer = Layer.effectContext(
     return Context.make(Server, {
       items,
       rejectCursors,
+      newSubscriptions,
       subscriptionRequests: Effect.sync(() => [...subscriptionRequests]),
       activeSubscriptionCount: Effect.sync(() => activeSubscriptionCount),
     }).pipe(Context.add(WebSocketClient.WebSocketClient, webSocketClient));
@@ -672,9 +686,60 @@ layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
         { folder: "inbox", numItems: 2, cursor: "2", endCursor: "4" },
         { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
         { folder: "inbox", numItems: 2, cursor: "4", endCursor: null },
-        { folder: "inbox", numItems: 2, cursor: "4", endCursor: "end" },
+        { folder: "inbox", numItems: 2, cursor: "4", endCursor: END },
       ]);
     }),
+  );
+
+  it.effect("never advances with a through-end split's end-only cursor", () =>
+    Effect.gen(function* () {
+      const server = yield* Server;
+      yield* remove(2, 3, 4, 5);
+      const play = yield* Play.make(Notes, {});
+      const text = play.expect(Locator.tag("p"));
+      yield* text.toHaveText("1 p1");
+
+      yield* server.newSubscriptions.close;
+      yield* insert(2, 3, 4);
+      yield* text.toHaveText("1 p1");
+      yield* play.click("Next");
+      yield* text.toHaveText("1 p1");
+      const requests = yield* server.subscriptionRequests;
+      const active = yield* server.activeSubscriptionCount;
+      expect(Array.map(requests, (request) => request.endCursor)).toEqual([
+        null,
+        END,
+        "2",
+      ]);
+      expect(active).toBe(1);
+
+      yield* server.newSubscriptions.open;
+      yield* text.toHaveText("1,2 p1 more");
+      yield* play.click("Next");
+      yield* text.toHaveText("3,4 p2");
+    }),
+  );
+
+  it.effect(
+    "disables a previously available Next until the narrower page arrives",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* Server;
+        const play = yield* Play.make(Notes, {});
+        const text = play.expect(Locator.tag("p"));
+        yield* text.toHaveText("1,2 p1 more");
+
+        yield* server.newSubscriptions.close;
+        yield* insert(1.1, 1.2, 1.3);
+        yield* text.toHaveText("1,2 p1");
+        yield* play.click("Next");
+        yield* text.toHaveText("1,2 p1");
+
+        yield* server.newSubscriptions.open;
+        yield* text.toHaveText("1,1.1 p1 more");
+        yield* play.click("Next");
+        yield* text.toHaveText("1.2,1.3 p2 more");
+      }),
   );
 
   it.effect("goes back to the first page when a cursor is rejected", () =>

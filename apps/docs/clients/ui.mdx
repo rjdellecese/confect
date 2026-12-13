@@ -284,7 +284,7 @@ export const Notes = Html.component({
   .pipe(Component.provide(NotesPage.layer));
 ```
 
-`next` takes the query's result for the current page and returns `None` while that page is loading or when it's the last one, whose `continueCursor` is `None`. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
+`next` takes the query's result for the current page and returns `None` while the page loads, while it splits, or when it's the last page. During a split you can still see the previous items, but can't advance until the new boundary arrives. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
 
 Each page range has its own entry in Effect UI's query cache. When you move to another page, `idleTimeToLive` applies to the page you left once no component watches it.
 
