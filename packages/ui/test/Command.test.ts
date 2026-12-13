@@ -196,6 +196,15 @@ test("Mutation groups runs only by argument fields that encode to JSON", () => {
   >();
 });
 
+test("make encodes group fields before the mutation can run", () => {
+  const invalid = { ...rename, index: Number.NaN };
+  expect(Result.isFailure(Schema.encodeResult(renameRef.args)(invalid))).toBe(
+    true,
+  );
+  expect(() => RenameNote.make(invalid)).toThrow("index");
+  expect(Command_.isUnmatched(RenameNoteAndReload.make(invalid))).toBe(true);
+});
+
 test("Action accepts only public Confect action refs", () => {
   expectTypeOf(Command.Action<unknown>())
     .parameter(1)

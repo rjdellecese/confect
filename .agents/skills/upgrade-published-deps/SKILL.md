@@ -80,7 +80,7 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
 - When Effect publishes a patch above `@confect/ui`'s ceiling, verify it
   before widening the range. Raise the ceiling in `packages/ui/package.json`
   and the `@confect/ui` Syncpack group, move the workspace's `effect` pins to
-  the new patch, and run `pnpm test` and
+  the new patch, and run `pnpm test`, `pnpm test:ui:local-backend`, and
   `pnpm check:consumers --profile ui --lane fresh` with both managers; the
   fresh lane then installs the new patch. When they pass, ship the wider range
   with a `patch` changeset for `@confect/ui`, and update the installation
@@ -119,9 +119,9 @@ bumping, confirm the new versions actually resolved (e.g. `pnpm why <dep>`).
    deferred upgrades (e.g. a peer-ecosystem major) were spotted; the next
    scheduled run will surface them again.
 2. Verify with the full repo checks (`pnpm check`, `pnpm test`, `pnpm build`)
-   plus `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, and
-   `pnpm test:js:local-backend`. Run the two local-backend suites sequentially
-   because they share ports. Anything the local environment genuinely
+   plus `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`,
+   `pnpm test:js:local-backend`, and `pnpm test:ui:local-backend`. Run the
+   local-backend suites sequentially because they share ports. Anything the local environment genuinely
    can't run, leave to the PR's CI—and get it green. Drop upgrades that fail
    here before moving on.
 3. Add a changeset iff the applied upgrade changes something consumers can

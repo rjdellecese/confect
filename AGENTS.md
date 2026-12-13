@@ -123,7 +123,7 @@ Tests import the public package specifiers (e.g. `@confect/core/Ref`); `vitest.s
 
 ### Running tests
 
-Run `pnpm test` for the default suite, or target a single package with `vitest run --project @confect/<pkg>` (e.g. `vitest run --project @confect/core`). Run tests with `vitest run`, not `vp test`—the Vite+ test runner mishandles type-only test files. Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, and `pnpm test:js:local-backend`. The two local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. Regenerate their shared fixture project with `pnpm codegen:local-backend`.
+Run `pnpm test` for the default suite, or target a single package with `vitest run --project @confect/<pkg>` (e.g. `vitest run --project @confect/core`). Run tests with `vitest run`, not `vp test`—the Vite+ test runner mishandles type-only test files. Convex integration suites have dedicated scripts: `pnpm test:server:mock-backend`, `pnpm test:server:local-backend`, `pnpm test:js:local-backend`, and `pnpm test:ui:local-backend`. The local-backend suites share `tools/local-backend` and must run sequentially because they use the same ports. Regenerate their shared fixture project with `pnpm codegen:local-backend`.
 
 ## Versioning and Publishing
 

@@ -13,7 +13,6 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
-import type * as Reactivity from "effect/reactivity/Reactivity";
 import * as Query from "effect/ui/Query";
 import * as refSchemas from "./internal/refSchemas";
 
@@ -32,27 +31,32 @@ export type Error<Query_ extends Ref.AnyConfectPublicQuery> =
   | CodecError.ReturnsDecodingError;
 
 /**
- * Options of the Effect UI stream query that {@link Service} defines. They are
- * the options of `Query.StreamService` from `effect/ui`, without the schemas
- * that the ref supplies.
+ * The class type {@link Service} returns for a query ref, with its arguments,
+ * result, and {@link Error}.
+ *
+ * @category Utility Types
+ */
+export type FromRef<
+  Self,
+  Name extends string,
+  Query_ extends Ref.AnyConfectPublicQuery,
+> = Service<Self, Name, Ref.Args<Query_>, Ref.Returns<Query_>, Error<Query_>>;
+
+/**
+ * Controls how Effect UI retains and persists results for a {@link Service}.
+ * Convex pushes updates while the subscription is open.
  *
  * @category Configuration
  */
-export interface Options<Query_ extends Ref.AnyConfectPublicQuery> {
+export interface Options {
   /**
-   * How long the subscription stays open after the entry was last watched or
-   * asked for. Without it the query cache's default applies, which is 5 minutes
-   * unless the application configures the cache otherwise.
+   * How long Effect UI's query cache keeps an entry and its Convex subscription
+   * after the entry was last watched or requested. Defaults to the cache's idle
+   * time, which is 5 minutes unless the application changes it.
    *
    * @category Configuration
    */
   readonly idleTimeToLive?: Duration.Input | undefined;
-  /**
-   * Invalidation tags the query belongs to.
-   *
-   * @category Configuration
-   */
-  readonly tags?: ReadonlyArray<Query.Tag> | undefined;
   /**
    * Saves the latest result and restores it after a reload when the application
    * provides Effect UI's query persistence layer.
@@ -60,15 +64,6 @@ export interface Options<Query_ extends Ref.AnyConfectPublicQuery> {
    * @category Configuration
    */
   readonly persist?: boolean | undefined;
-  /**
-   * Maps arguments to reactivity keys. Publishing a matching key closes the
-   * entry's subscription, and a watched entry opens a new one.
-   *
-   * @category Configuration
-   */
-  readonly reactivityKeys?:
-    | ((args: Ref.Args<Query_>) => Reactivity.KeysInput)
-    | undefined;
 }
 
 /**
@@ -123,9 +118,12 @@ export interface Service<
  *
  * **Gotchas**
  *
- * - A failure closes the subscription and stays in the entry. A later successful
- *   result on the server does not replace it until the entry is requested
- *   again, for example by a component that mounts, or is invalidated.
+ * - Effect UI encodes args to build a cache key before subscribing. Invalid args
+ *   can throw here instead of producing an `ArgsEncodingError`. Check user
+ *   input with `Schema.encodeResult(ref.args)` first.
+ * - A failure closes the subscription. Joining an already watched entry does not
+ *   retry it. Call `get`, invalidate the entry, or let all watchers leave and
+ *   watch it again.
  * - Defining the class reads the ref's argument, result, and error schemas, which
  *   builds them.
  *
@@ -182,21 +180,13 @@ export const Service =
   <const Name extends string, Query_ extends Ref.AnyConfectPublicQuery>(
     name: Name,
     ref: Query_,
-    options?: Options<Query_>,
-  ): Service<
-    Self,
-    Name,
-    Ref.Args<Query_>,
-    Ref.Returns<Query_>,
-    | Ref.Error<Query_>
-    | WebSocketClient.WebSocketClientError
-    | CodecError.ArgsEncodingError
-    | CodecError.ReturnsDecodingError
-  > => {
+    options?: Options,
+  ): FromRef<Self, Name, Query_> => {
     const args: Schema.Codec<Ref.Args<Query_>, unknown> = ref.args;
     const success: Schema.Codec<Ref.Returns<Query_>, unknown> = ref.returns;
     const Base = Query.StreamService<Self>()(name, {
-      ...options,
+      idleTimeToLive: options?.idleTimeToLive,
+      persist: options?.persist,
       args,
       success,
       error: refSchemas.failure(ref),

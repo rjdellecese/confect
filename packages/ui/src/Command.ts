@@ -82,6 +82,11 @@ export interface Options<
    * within a group. Without it, all runs of the Command in one component
    * instance are one group.
    *
+   * **Gotchas**
+   *
+   * `make` throws if a group field cannot be encoded. Validate user input with
+   * `Schema.encodeResult(ref.args)` before constructing the Command.
+   *
    * @category Configuration
    */
   readonly group?: ReadonlyArray<GroupField_> | undefined;

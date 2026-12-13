@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as TestClock from "effect/testing/TestClock";
 import * as Component from "effect/ui/Component";
@@ -110,6 +111,27 @@ test("Service accepts only public Confect query refs", () => {
     .toEqualTypeOf<Ref.AnyConfectPublicQuery>();
 });
 
+test("entry rejects invalid arguments before it can subscribe", () => {
+  const ref = Ref.make(
+    "notes",
+    FunctionSpec.publicQuery({
+      name: "search",
+      args: () => ({ text: Schema.String.check(Schema.isNonEmpty()) }),
+      returns: () => Schema.Array(Schema.String),
+    }),
+  );
+  class Search extends Query.Service<Search>()("notes/search", ref) {}
+  const invalid = { text: "" };
+  expect(Result.isFailure(Schema.encodeResult(ref.args)(invalid))).toBe(true);
+  expect(() => Search.entry(invalid)).toThrow("the args don't encode");
+});
+
+test("Service exposes only retention and persistence options", () => {
+  expectTypeOf<keyof Query.Options>().toEqualTypeOf<
+    "idleTimeToLive" | "persist"
+  >();
+});
+
 layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
   "Service",
   (it) => {
@@ -186,6 +208,31 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
         const error = yield* Effect.flip(ListNotes.get({ folder: "inbox" }));
 
         expect(error).toEqual(NotFound.make({ folder: "inbox" }));
+      }),
+    );
+
+    it.effect("does not retry a failed entry when another watcher joins", () =>
+      Effect.gen(function* () {
+        const client = yield* TestClient.TestClient;
+        const args = { folder: "inbox" };
+        yield* client.push(Result.fail({ _tag: "NotFound", ...args }));
+        const watch = ListNotes.changes(args);
+        const pull = yield* Stream.toPull(
+          watch.pipe(Stream.filter(AsyncResult.isFailure)),
+        );
+        yield* pull;
+        yield* client.push(Result.succeed(["a"]));
+        const joined = yield* Stream.runHead(watch);
+        expect(joined).toMatchObject({
+          _tag: "Some",
+          value: { _tag: "Failure" },
+        });
+        const beforeRetry = yield* client.calls;
+        const notes = yield* ListNotes.get(args);
+        const afterRetry = yield* client.calls;
+        expect(beforeRetry).toHaveLength(1);
+        expect(notes).toEqual(["a"]);
+        expect(afterRetry).toHaveLength(2);
       }),
     );
 

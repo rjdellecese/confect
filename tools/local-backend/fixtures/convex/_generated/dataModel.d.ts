@@ -65,6 +65,22 @@ export type DataModel = {
       };
     };
   };
+  pagedItems: {
+    document: {
+      caseId: string;
+      rank: number;
+      _id: Id<"pagedItems">;
+      _creationTime: number;
+    };
+    fieldPaths: "_creationTime" | "_id" | "caseId" | "rank";
+    indexes: {
+      by_id: ["_id"];
+      by_creation_time: ["_creationTime"];
+      by_caseId_rank: ["caseId", "rank", "_creationTime"];
+    };
+    searchIndexes: {};
+    vectorIndexes: {};
+  };
   queryStreamNotes: {
     document: {
       caseId: string;

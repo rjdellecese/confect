@@ -523,11 +523,22 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
     );
     result.typecheck = yield* command(
       path.join(directory, "node_modules/.bin/effect-tsgo"),
-      ["tsrs", "--noEmit"],
+      ["tsrs"],
       directory,
       env,
       "installed declaration typecheck",
     );
+    if (profile === "ui") {
+      const declarations = yield* fs.readFileString(
+        path.join(directory, "types", "queries.d.ts"),
+      );
+      if (String.includes("@confect/js")(declarations)) {
+        return yield* ConsumerGateFailure.make({
+          phase: "query services expose a direct @confect/js import",
+          details: declarations,
+        });
+      }
+    }
     result.smoke = yield* command(
       path.join(directory, "node_modules/.bin/tsx"),
       ["smoke.ts"],

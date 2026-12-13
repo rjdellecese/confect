@@ -10,7 +10,9 @@ export const consumerFiles = (profile: "react" | "ui") => ({
         exactOptionalPropertyTypes: true,
         noUncheckedIndexedAccess: true,
         skipLibCheck: false,
-        noEmit: true,
+        ...(profile === "ui"
+          ? { declaration: true, emitDeclarationOnly: true, outDir: "types" }
+          : { noEmit: true }),
         types: profile === "react" ? ["node", "react"] : ["node"],
         jsx: profile === "react" ? "react-jsx" : undefined,
       },
@@ -288,9 +290,9 @@ export function Count() {
 `,
       }
     : {
-        "client.ts": `import { Command, Query } from "@confect/ui";
-import type * as WebSocketClient from "@confect/js/WebSocketClient";
-import type * as Layer from "effect/Layer";
+        "queries.ts": `import { FunctionSpec, Ref } from "@confect/core";
+import { PaginatedQuery, Query } from "@confect/ui";
+import * as Schema from "effect/Schema";
 import refs from "./confect/_generated/refs";
 
 export class CountNotes extends Query.Service<CountNotes>()(
@@ -298,6 +300,23 @@ export class CountNotes extends Query.Service<CountNotes>()(
   refs.public.notes.count,
 ) {}
 
+export class NotesPage extends PaginatedQuery.Service<NotesPage>()(
+  "notes/page",
+  Ref.make("notes", FunctionSpec.publicPaginatedQuery({
+    name: "page",
+    args: () => ({}),
+    item: () => Schema.String,
+  })),
+  { numItems: 10 },
+) {}
+`,
+        "client.ts": `import { Command, Query } from "@confect/ui";
+import type * as WebSocketClient from "@confect/js/WebSocketClient";
+import type * as Layer from "effect/Layer";
+import refs from "./confect/_generated/refs";
+import { CountNotes } from "./queries";
+
+export { CountNotes };
 export const layer: Layer.Layer<CountNotes, never, WebSocketClient.WebSocketClient> = CountNotes.layer;
 export type CountError = Query.Error<typeof refs.public.notes.count>;
 export const mutation = Command.Mutation;
