@@ -19,6 +19,21 @@ describe("PaginationError", () => {
     expect(error.cause).toBe(cause);
   });
 
+  it("recognizes a stream cursor rejection after message redaction", () => {
+    const data = { paginationError: "InvalidCursor" };
+    const cause = new ConvexError(data);
+    cause.message = "Server Error";
+    expect(
+      Option.getOrThrow(PaginationError.fromConvexQueryError(cause)).cause,
+    ).toBe(cause);
+    expect(
+      Option.getOrThrow(PaginationError.fromConvexErrorData(data)).cause,
+    ).toBe(data);
+    expect(Option.isNone(PaginationError.fromConvexQueryError({ data }))).toBe(
+      true,
+    );
+  });
+
   it("recognizes Convex's message-only fallback", () => {
     const cause = new Error("InvalidCursor: cursor has expired");
     const error = Option.getOrThrow(

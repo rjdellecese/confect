@@ -16,6 +16,13 @@ export type CommitLogDoc = Document.Document<typeof schemaDefinition, "commitLog
  */
 export type HttpVectorsDoc = Document.Document<typeof schemaDefinition, "httpVectors">;
 /**
+ * Decoded document from `pagedItems`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type PagedItemsDoc = Document.Document<typeof schemaDefinition, "pagedItems">;
+/**
  * Decoded document from `queryStreamNotes`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -39,6 +46,7 @@ export type TransactionNotesDoc = Document.Document<typeof schemaDefinition, "tr
 export interface Docs {
   commitLog: CommitLogDoc;
   httpVectors: HttpVectorsDoc;
+  pagedItems: PagedItemsDoc;
   queryStreamNotes: QueryStreamNotesDoc;
   transactionNotes: TransactionNotesDoc;
 }

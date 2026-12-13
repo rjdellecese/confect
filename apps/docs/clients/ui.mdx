@@ -28,7 +28,7 @@ pnpm add @confect/ui @confect/js @confect/core effect@4.2.1
 
 Define one class for each function your app calls. Each class takes a name and a ref. The name identifies the query or Command in the cache and the message log, so it must be unique among the app's queries or Commands.
 
-```ts src/notes.ts
+```ts src/services.ts
 import { Command, Query } from "@confect/ui";
 import * as Layer from "effect/Layer";
 
@@ -62,7 +62,7 @@ export const layer = Layer.mergeAll(
 );
 ```
 
-Each class is an ordinary Effect UI `Query.StreamService` or `Command.Service`, so everything Effect UI documents for those applies. `@confect/ui` adds the schemas from the ref and a `layer` that calls Convex through [`WebSocketClient`](/clients/js/websocket).
+Each class extends Effect UI's `Query.StreamService` or `Command.Service`. `@confect/ui` supplies the schemas from the ref and a `layer` that calls Convex through [`WebSocketClient`](/clients/js/websocket).
 
 ## Setup
 
@@ -93,7 +93,7 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Component from "effect/ui/Component";
 import * as Html from "effect/ui/html/Html";
 
-import { layer, ListNotes } from "./notes";
+import { layer, ListNotes } from "./services";
 
 export const Notes = Html.component({
   name: "Notes",
@@ -115,7 +115,9 @@ export const Notes = Html.component({
   .pipe(Component.provide(layer));
 ```
 
-Effect UI's query cache opens one Convex subscription for each set of args and shares it between every component that watches it. Each value Convex pushes replaces the entry, so a view always sees the whole current result. The subscription closes once nothing has asked for the entry for the query's `idleTimeToLive`, which is 5 minutes unless you set it:
+Effect UI's query cache shares a Convex subscription across components that use the same query and args. Changing the args selects a different cache entry. Convex pushes changes to each live subscription, so you don't need to invalidate the entry after a write.
+
+`idleTimeToLive` controls how long **Effect UI** keeps an unused entry and its subscription, not how long Convex considers the data fresh. The default is 5 minutes unless you configure the cache or override it for a query:
 
 ```ts
 export class ListNotes extends Query.Service<ListNotes>()(
@@ -126,10 +128,10 @@ export class ListNotes extends Query.Service<ListNotes>()(
 ```
 
 <Warning>
-  A failure closes the subscription and stays in the entry. A later successful
-  result on the server does not replace it. The entry loads again when a
-  component that watches it mounts, or when a Command lists the query in
-  `invalidates`.
+  A failure closes the subscription. Another component joining an already
+  watched entry sees the same failure. To retry, call the query's `get` or
+  invalidate the entry. The first watcher after all watchers leave also triggers
+  a retry.
 </Warning>
 
 ## Mutations and actions
@@ -144,7 +146,7 @@ import * as Component from "effect/ui/Component";
 import * as UiSchema from "effect/ui/UiSchema";
 import * as Html from "effect/ui/html/Html";
 
-import { InsertNote, layer, ListNotes } from "./notes";
+import { InsertNote, layer, ListNotes } from "./services";
 
 const Message = UiSchema.TaggedEnum({
   ClickedAdd: {},
@@ -188,13 +190,13 @@ export const Notes = Html.component({
   .pipe(Component.provide(layer));
 ```
 
-You don't need to refresh a query after a mutation. Convex pushes the new result over the open subscription, and the component re-renders.
+You don't need to refresh a query after a mutation. Convex pushes the new result over the open subscription, and the component automatically re-renders with the new data.
 
 ### Optimistic updates
 
 List patches in a Command's `optimistic` option to show a change before the server confirms it. Effect UI shows the patch from the moment the Command is issued. A failed run drops it, and after a successful run the query's next result replaces it.
 
-```ts src/notes.ts
+```ts src/services.ts
 export class DeleteNote extends Command.Mutation<DeleteNote>()(
   "notes/delete",
   refs.public.notes.delete_,
@@ -210,7 +212,111 @@ export class DeleteNote extends Command.Mutation<DeleteNote>()(
 
 The options also accept Effect UI's `mode`, `group`, `invalidates`, and `writes`.
 
+## Paginated queries
+
+`PaginatedQuery.Service` shows a [paginated query](/server/functions#paginated-queries) one page at a time, with next and previous navigation. It takes a ref built with `FunctionSpec.publicPaginatedQuery` and the page size:
+
+```ts src/services.ts
+import { PaginatedQuery } from "@confect/ui";
+
+export class NotesPage extends PaginatedQuery.Service<NotesPage>()(
+  "notes/page",
+  refs.public.notes.listPaginated,
+  { numItems: 20 },
+) {}
+```
+
+The page a component shows is a `Pager`, which the component keeps in its Model. It records the cursor where each page after the first starts, so each boundary is stored once. Pass `PaginatedQuery.range(pager)` to the query as `paginationOpts`, and move the pager in `update` with `PaginatedQuery.next`, `PaginatedQuery.prev`, and `PaginatedQuery.first`:
+
+```ts src/Notes.ts
+import { PaginatedQuery } from "@confect/ui";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+
+import { NotesPage } from "./services";
+
+const Message = UiSchema.TaggedEnum({
+  ClickedNext: {},
+  ClickedPrev: {},
+});
+
+export const Notes = Html.component({
+  name: "Notes",
+  model: PaginatedQuery.Pager,
+  message: Message,
+  queries: {
+    notes: {
+      query: NotesPage,
+      args: ({ model }) => ({ paginationOpts: PaginatedQuery.range(model) }),
+    },
+  },
+})
+  .make({
+    init: () => PaginatedQuery.first,
+    update: ($, message) =>
+      Message.match(message, {
+        ClickedNext: () =>
+          Option.getOrElse(
+            PaginatedQuery.next($.model, $.queries.notes),
+            () => $.model,
+          ),
+        ClickedPrev: () =>
+          Option.getOrElse(PaginatedQuery.prev($.model), () => $.model),
+      }),
+    view: (h, pager) =>
+      h.section(
+        AsyncResult.match(h.queries.notes, {
+          onInitial: () => h.p("Loading…"),
+          onFailure: () => h.p("Could not load notes."),
+          onSuccess: ({ value }) =>
+            h.ul(
+              value.items.map((note) => h.li.key(note._id).children(note.text)),
+            ),
+        }),
+        h.button.on("click", Message.ClickedPrev()).children("Previous"),
+        h.p(`Page ${PaginatedQuery.pageNumber(pager)}`),
+        h.button.on("click", Message.ClickedNext()).children("Next"),
+      ),
+  })
+  .pipe(Component.provide(NotesPage.layer));
+```
+
+`next` takes the query's result for the current page and returns `None` while the page loads, while it splits, or when it's the last page. During a split you can still see the previous items, but can't advance until the new boundary arrives. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
+
+Each page range has its own entry in Effect UI's query cache. When you move to another page, `idleTimeToLive` applies to the page you left once no component watches it.
+
+A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex asks to split it, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it.
+
+Pass `maximumRowsRead` or `maximumBytesRead` to set a read budget. These aren't hard limits: once a page has a fixed `endCursor`, Convex can read past the budget to finish the range and recommend a split.
+
+<Note>
+  When the last page holds exactly `numItems` items, Convex can't yet tell that
+  it is the last, so the page after it is empty.
+</Note>
+
+Convex can reject a cursor after a query's index changes. If that happens to the end cursor the first page picked for itself, the query reopens the page once without the old cursor. A second rejection or a rejected cursor from the pager surfaces as `InvalidCursor` from `@confect/core/PaginationError`. Reset the pager to `PaginatedQuery.first` to discard its cursors. If you're already there, invalidate the failed entry to retry.
+
 ## Errors
+
+Validate user input **before** using it in a query key or a Command group. Effect UI encodes query arguments to identify the cache entry, and `Command.make` encodes the fields listed in `group`. Invalid values can throw at that point, before a request runs or `onFailure` can handle it.
+
+For example, check that the decoded arguments encode with the ref's schema. Pass the original arguments, not the encoded result, to the Command:
+
+```ts
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+
+const args = { text: input };
+const checked = Schema.encodeResult(refs.public.notes.insert.args)(args);
+if (Result.isSuccess(checked)) {
+  const command = InsertNote.make(args);
+}
+```
+
+For a page, check the service's `args` schema instead, since it takes a `Range` rather than Convex's raw pagination options. An ungrouped Command doesn't build a group key. If encoding fails when the client runs, it returns a typed `CodecError.ArgsEncodingError`.
 
 A query entry or a Command can fail with:
 
@@ -219,7 +325,9 @@ A query entry or a Command can fail with:
 - a `CodecError.ArgsEncodingError` from `@confect/js`, when args don't encode
 - a `CodecError.ReturnsDecodingError` from `@confect/js`, when a result doesn't decode
 
-Each has a `_tag`, so you can match on it in `onFailure`. See [Codec errors](/server/error-handling#codec-errors) for what each one carries. `Query.Error` and `Command.Error` give you the union for a ref:
+Confect's client errors have a `_tag`. Declared errors have the shape of their schema, which can also be a primitive like a string. Narrow those values before reading `_tag` in `onFailure`.
+
+See [Codec errors](/server/error-handling#codec-errors) for what each codec error carries. A page query can also fail with `InvalidCursor`, as described in [Paginated queries](#paginated-queries). `Query.Error`, `PaginatedQuery.Error`, and `Command.Error` give you the union for a ref:
 
 ```ts
 import type { Query } from "@confect/ui";
@@ -239,8 +347,3 @@ const TestListNotes = ListNotes.toLayer(
   Effect.succeed(() => Stream.make([{ _id: "1", text: "First" }])),
 );
 ```
-
-## Limitations
-
-- Paginated queries have no binding yet. Use `@confect/js` or `@confect/react` for them.
-- An exported class is typed by the ref's args, result, and errors. In a project that emits declarations, `@confect/js` must be a direct dependency so TypeScript can name `WebSocketClientError`.

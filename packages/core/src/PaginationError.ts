@@ -50,7 +50,7 @@ export class InvalidCursor extends Schema.TaggedError<InvalidCursor>()(
 }
 
 interface InvalidCursorData {
-  readonly isConvexSystemError: true;
+  readonly isConvexSystemError?: true;
   readonly paginationError: "InvalidCursor";
 }
 
@@ -65,8 +65,7 @@ const isConvexError = (error: unknown): error is ConvexError<Value> =>
 const isInvalidCursorData = (value: unknown): value is InvalidCursorData =>
   typeof value === "object" &&
   value !== null &&
-  "isConvexSystemError" in value &&
-  value.isConvexSystemError === true &&
+  (!("isConvexSystemError" in value) || value.isConvexSystemError === true) &&
   "paginationError" in value &&
   value.paginationError === "InvalidCursor";
 

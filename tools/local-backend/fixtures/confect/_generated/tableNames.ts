@@ -4,4 +4,4 @@
  *
  * @category constants
  */
-export default ["commitLog", "httpVectors", "queryStreamNotes", "transactionNotes"] as const;
+export default ["commitLog", "httpVectors", "pagedItems", "queryStreamNotes", "transactionNotes"] as const;

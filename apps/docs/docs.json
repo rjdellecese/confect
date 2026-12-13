@@ -121,6 +121,7 @@
                   "api/reference/core/index",
                   "api/reference/core/CommitTimestamp",
                   "api/reference/core/ConvexValue",
+                  "api/reference/core/Cursor",
                   "api/reference/core/FunctionSpec",
                   "api/reference/core/GroupSpec",
                   "api/reference/core/MiddlewareSpec",
@@ -209,6 +210,7 @@
                 "pages": [
                   "api/reference/ui/index",
                   "api/reference/ui/Command",
+                  "api/reference/ui/PaginatedQuery",
                   "api/reference/ui/Query"
                 ]
               }
