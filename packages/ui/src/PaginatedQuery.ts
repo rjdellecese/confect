@@ -326,7 +326,7 @@ const splitAt = <Item_>(
     ? Option.some(Cursor.Cursor.make(result.splitCursor))
     : Option.none();
 
-const shows = <Item_>(
+const shouldEmitPage = <Item_>(
   result: PaginationResult<Item_>,
   numItems: number,
 ): boolean =>
@@ -347,26 +347,32 @@ const pages = <Item_, E>(
   pageRange: Range,
   numItems: number,
 ): Stream.Stream<Page<Item_>, E> => {
-  const pinned = (endCursor: Cursor.Cursor): Stream.Stream<Page<Item_>, E> =>
+  const subscribeToPinnedPage = (
+    endCursor: Cursor.Cursor,
+  ): Stream.Stream<Page<Item_>, E> =>
     Deferred.make<Cursor.Cursor>().pipe(
-      Effect.map((narrowed) =>
+      Effect.map((deferredSplitCursor) =>
         subscribe(Option.some(endCursor)).pipe(
           Stream.takeUntilEffect((result) =>
             Option.match(splitAt(result, numItems), {
               onNone: () => Effect.succeed(false),
-              onSome: (narrowTo) => Deferred.succeed(narrowed, narrowTo),
+              onSome: (splitCursor) =>
+                Deferred.succeed(deferredSplitCursor, splitCursor),
             }),
           ),
-          Stream.filter((result) => shows(result, numItems)),
+          Stream.filter((result) => shouldEmitPage(result, numItems)),
           Stream.map(toPage),
           Stream.concat(
-            narrowed.pipe(
+            deferredSplitCursor.pipe(
               Deferred.poll,
               Effect.map(
                 Option.match({
                   onNone: () => Stream.empty,
-                  onSome: (narrowTo) =>
-                    narrowTo.pipe(Effect.map(pinned), Stream.unwrap),
+                  onSome: (readSplitCursor) =>
+                    readSplitCursor.pipe(
+                      Effect.map(subscribeToPinnedPage),
+                      Stream.unwrap,
+                    ),
                 }),
               ),
               Stream.unwrap,
@@ -377,7 +383,7 @@ const pages = <Item_, E>(
       Stream.unwrap,
     );
   return Option.match(pageRange.endCursor, {
-    onSome: pinned,
+    onSome: subscribeToPinnedPage,
     onNone: () =>
       subscribe(Option.none()).pipe(
         Stream.runHead,
@@ -386,10 +392,10 @@ const pages = <Item_, E>(
             onNone: () => Stream.empty,
             onSome: (head) =>
               Stream.concat(
-                shows(head, numItems)
+                shouldEmitPage(head, numItems)
                   ? Stream.make(toPage(head))
                   : Stream.empty,
-                pinned(
+                subscribeToPinnedPage(
                   splitAt(head, numItems).pipe(
                     Option.getOrElse(() =>
                       Cursor.Cursor.make(head.continueCursor),
