@@ -110,6 +110,12 @@ test("Service accepts only public Confect query refs", () => {
     .toEqualTypeOf<Ref.AnyConfectPublicQuery>();
 });
 
+test("Service exposes only retention and persistence options", () => {
+  expectTypeOf<keyof Query.Options>().toEqualTypeOf<
+    "idleTimeToLive" | "persist"
+  >();
+});
+
 layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
   "Service",
   (it) => {

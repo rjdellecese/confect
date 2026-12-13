@@ -62,7 +62,7 @@ export const layer = Layer.mergeAll(
 );
 ```
 
-Each class is an ordinary Effect UI `Query.StreamService` or `Command.Service`, so everything Effect UI documents for those applies. `@confect/ui` adds the schemas from the ref and a `layer` that calls Convex through [`WebSocketClient`](/clients/js/websocket).
+Each class extends Effect UI's `Query.StreamService` or `Command.Service`. `@confect/ui` supplies the schemas from the ref and a `layer` that calls Convex through [`WebSocketClient`](/clients/js/websocket).
 
 ## Setup
 
@@ -115,7 +115,9 @@ export const Notes = Html.component({
   .pipe(Component.provide(layer));
 ```
 
-Effect UI's query cache opens one Convex subscription for each set of args and shares it between every component that watches it. Each value Convex pushes replaces the entry, so a view always sees the whole current result. The subscription closes once nothing has asked for the entry for the query's `idleTimeToLive`, which is 5 minutes unless you set it:
+Effect UI's query cache shares a Convex subscription across components that use the same query and args. Changing the args selects a different cache entry. Convex pushes changes to each live subscription, so you don't need to invalidate the entry after a write.
+
+`idleTimeToLive` controls how long **Effect UI** keeps an unused entry and its subscription, not how long Convex considers the data fresh. The default is 5 minutes unless you configure the cache or override it for a query:
 
 ```ts
 export class ListNotes extends Query.Service<ListNotes>()(
@@ -284,7 +286,9 @@ export const Notes = Html.component({
 
 `next` takes the query's result for the current page and returns `None` while that page is loading or when it's the last one, whose `continueCursor` is `None`. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
 
-Each page stays live. A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex reports that it read too much, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it. Pass `maximumRowsRead` or `maximumBytesRead` in the options to bound how much Convex reads for one page.
+Each page range has its own entry in Effect UI's query cache. When you move to another page, `idleTimeToLive` applies to the page you left once no component watches it.
+
+A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex reports that it read too much, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it. Pass `maximumRowsRead` or `maximumBytesRead` in the options to bound how much Convex reads for one page.
 
 <Note>
   When the last page holds exactly `numItems` items, Convex can't yet tell that
