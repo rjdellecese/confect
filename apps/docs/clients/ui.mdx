@@ -128,10 +128,10 @@ export class ListNotes extends Query.Service<ListNotes>()(
 ```
 
 <Warning>
-  A failure closes the subscription and stays in the entry. A later successful
-  result on the server does not replace it. The entry loads again when a
-  component that watches it mounts, or when a Command lists the query in
-  `invalidates`.
+  A failure closes the subscription. Another component joining an already
+  watched entry sees the same failure. To retry, call the query's `get` or
+  invalidate the entry. The first watcher after all watchers leave also triggers
+  a retry.
 </Warning>
 
 ## Mutations and actions
