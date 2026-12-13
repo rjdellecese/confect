@@ -2,7 +2,7 @@
 "@confect/ui": minor
 ---
 
-Add `@confect/ui`, bindings for Effect UI (`effect/ui`, new in Effect 4.2). `Query.Service` defines a stream query backed by a reactive Confect query, and `Command.Mutation` and `Command.Action` define Command services that run a mutation or an action. Each takes a ref from `confect/_generated/refs`, which supplies the argument, result, and error schemas.
+Add `@confect/ui`, bindings for Effect UI (`effect/ui`, new in Effect 4.2). `Query.Service` defines a stream query backed by a reactive Confect query, `PaginatedQuery.Service` shows a paginated query one live page at a time with next and previous navigation, and `Command.Mutation` and `Command.Action` define Command services that run a mutation or an action. Each takes a ref from `confect/_generated/refs`, which supplies the argument, result, and error schemas.
 
 ```ts
 import { Command, Query } from "@confect/ui";
