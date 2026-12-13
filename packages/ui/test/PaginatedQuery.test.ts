@@ -235,6 +235,16 @@ test("Service accepts only public Confect paginated query refs", () => {
     .toEqualTypeOf<Ref.AnyConfectPublicPaginatedQuery>();
 });
 
+test("Service adds page size and read budgets to the cache options", () => {
+  expectTypeOf<keyof PaginatedQuery.Options>().toEqualTypeOf<
+    | "idleTimeToLive"
+    | "persist"
+    | "numItems"
+    | "maximumRowsRead"
+    | "maximumBytesRead"
+  >();
+});
+
 test("Service rejects a query that was not declared as paginated", () => {
   const standardQueryRef = Ref.make(
     "notes",

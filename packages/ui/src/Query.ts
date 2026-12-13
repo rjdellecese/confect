@@ -13,7 +13,6 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
-import type * as Reactivity from "effect/reactivity/Reactivity";
 import * as Query from "effect/ui/Query";
 import * as refSchemas from "./internal/refSchemas";
 
@@ -32,27 +31,20 @@ export type Error<Query_ extends Ref.AnyConfectPublicQuery> =
   | CodecError.ReturnsDecodingError;
 
 /**
- * Options of the Effect UI stream query that {@link Service} defines. They are
- * the options of `Query.StreamService` from `effect/ui`, without the schemas
- * that the ref supplies.
+ * Controls how Effect UI retains and persists results for a {@link Service}.
+ * Convex pushes updates while the subscription is open.
  *
  * @category Configuration
  */
-export interface Options<Query_ extends Ref.AnyConfectPublicQuery> {
+export interface Options {
   /**
-   * How long the subscription stays open after the entry was last watched or
-   * asked for. Without it the query cache's default applies, which is 5 minutes
-   * unless the application configures the cache otherwise.
+   * How long Effect UI's query cache keeps an entry and its Convex subscription
+   * after the entry was last watched or requested. Defaults to the cache's idle
+   * time, which is 5 minutes unless the application changes it.
    *
    * @category Configuration
    */
   readonly idleTimeToLive?: Duration.Input | undefined;
-  /**
-   * Invalidation tags the query belongs to.
-   *
-   * @category Configuration
-   */
-  readonly tags?: ReadonlyArray<Query.Tag> | undefined;
   /**
    * Saves the latest result and restores it after a reload when the application
    * provides Effect UI's query persistence layer.
@@ -60,15 +52,6 @@ export interface Options<Query_ extends Ref.AnyConfectPublicQuery> {
    * @category Configuration
    */
   readonly persist?: boolean | undefined;
-  /**
-   * Maps arguments to reactivity keys. Publishing a matching key closes the
-   * entry's subscription, and a watched entry opens a new one.
-   *
-   * @category Configuration
-   */
-  readonly reactivityKeys?:
-    | ((args: Ref.Args<Query_>) => Reactivity.KeysInput)
-    | undefined;
 }
 
 /**
@@ -182,7 +165,7 @@ export const Service =
   <const Name extends string, Query_ extends Ref.AnyConfectPublicQuery>(
     name: Name,
     ref: Query_,
-    options?: Options<Query_>,
+    options?: Options,
   ): Service<
     Self,
     Name,
@@ -196,7 +179,8 @@ export const Service =
     const args: Schema.Codec<Ref.Args<Query_>, unknown> = ref.args;
     const success: Schema.Codec<Ref.Returns<Query_>, unknown> = ref.returns;
     const Base = Query.StreamService<Self>()(name, {
-      ...options,
+      idleTimeToLive: options?.idleTimeToLive,
+      persist: options?.persist,
       args,
       success,
       error: refSchemas.failure(ref),

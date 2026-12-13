@@ -16,16 +16,14 @@ import * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Array from "effect/Array";
-import type * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import type * as Reactivity from "effect/reactivity/Reactivity";
 import * as Query from "effect/ui/Query";
-import type { Service as QueryService } from "./Query";
+import type { Options as QueryOptions, Service as QueryService } from "./Query";
 import * as refSchemas from "./internal/refSchemas";
 
 /**
@@ -222,12 +220,12 @@ export type Error<Query_ extends Ref.AnyConfectPublicPaginatedQuery> =
   | CodecError.ReturnsDecodingError;
 
 /**
- * Options of a page query: the page size and read budgets sent to Convex, and
- * the options of the Effect UI stream query that {@link Service} defines.
+ * Page size and read budgets sent to Convex, plus Effect UI's query cache
+ * options. Each page has its own cache entry and idle timer.
  *
  * @category Configuration
  */
-export interface Options<Query_ extends Ref.AnyConfectPublicPaginatedQuery> {
+export interface Options extends QueryOptions {
   /**
    * How many items a page takes when it opens, a positive integer. A page then
    * keeps its range, so it can grow or shrink as items change.
@@ -249,36 +247,6 @@ export interface Options<Query_ extends Ref.AnyConfectPublicPaginatedQuery> {
    * @category Configuration
    */
   readonly maximumBytesRead?: number | undefined;
-  /**
-   * How long a page's subscription stays open after the page was last watched
-   * or asked for. Without it the query cache's default applies, which is 5
-   * minutes unless the application configures the cache otherwise.
-   *
-   * @category Configuration
-   */
-  readonly idleTimeToLive?: Duration.Input | undefined;
-  /**
-   * Invalidation tags the page query belongs to.
-   *
-   * @category Configuration
-   */
-  readonly tags?: ReadonlyArray<Query.Tag> | undefined;
-  /**
-   * Saves the latest page and restores it after a reload when the application
-   * provides Effect UI's query persistence layer.
-   *
-   * @category Configuration
-   */
-  readonly persist?: boolean | undefined;
-  /**
-   * Maps arguments to reactivity keys. Publishing a matching key closes the
-   * page's subscription, and a watched page opens a new one.
-   *
-   * @category Configuration
-   */
-  readonly reactivityKeys?:
-    | ((args: Args<Query_>) => Reactivity.KeysInput)
-    | undefined;
 }
 
 /**
@@ -528,7 +496,7 @@ export const Service =
   >(
     name: Name,
     ref: Query_,
-    options: Options<Query_>,
+    options: Options,
   ): Service<
     Self,
     Name,
@@ -543,8 +511,7 @@ export const Service =
     | CodecError.ReturnsDecodingError
   > => {
     const paginatedDeclaration = Ref.paginatedKind(ref);
-    const { numItems, maximumRowsRead, maximumBytesRead, ...queryOptions } =
-      options;
+    const { numItems, maximumRowsRead, maximumBytesRead } = options;
     const readBudget = makeReadBudget(maximumRowsRead, maximumBytesRead);
     const makePaginationOpts = (
       cursor: Option.Option<Cursor.Cursor>,
@@ -570,7 +537,8 @@ export const Service =
       PaginationError.InvalidCursor,
     ]) as Schema.Codec<Error<Query_>, unknown>;
     const Base = Query.StreamService<Self>()(name, {
-      ...queryOptions,
+      idleTimeToLive: options.idleTimeToLive,
+      persist: options.persist,
       args,
       success,
       error,
