@@ -326,11 +326,3 @@ const TestListNotes = ListNotes.toLayer(
   Effect.succeed(() => Stream.make([{ _id: "1", text: "First" }])),
 );
 ```
-
-## Exporting query services
-
-If you export a `Query.Service` or `PaginatedQuery.Service` class from a package that emits `.d.ts` files, declare `@confect/js` as a direct dependency of **that package**. The [installation command](#installation) already does this for a single app. In a monorepo, declare it in the shared package that exports the class, not just in the app that mounts the component.
-
-For example, `ListNotes` never imports `@confect/js` directly. But TypeScript includes the query's possible failures in the declaration for `ListNotes`, including `WebSocketClientError` from `@confect/js/WebSocketClient` and both [codec errors](#errors) from `@confect/js/CodecError`.
-
-If TypeScript can't resolve those imports, it may report that the inferred type isn't portable when it writes the declarations. Some compiler versions still write the `.d.ts` file, but consumers then get a “Cannot find module” error. A `noEmit` check alone can miss this.

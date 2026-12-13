@@ -220,6 +220,18 @@ export type Error<Query_ extends Ref.AnyConfectPublicPaginatedQuery> =
   | CodecError.ReturnsDecodingError;
 
 /**
+ * The class type {@link Service} returns for a paginated query ref, with its
+ * {@link Args}, {@link Item}, and {@link Error}.
+ *
+ * @category Utility Types
+ */
+export type FromRef<
+  Self,
+  Name extends string,
+  Query_ extends Ref.AnyConfectPublicPaginatedQuery,
+> = Service<Self, Name, Args<Query_>, Item<Query_>, Error<Query_>>;
+
+/**
  * Page size and read budgets sent to Convex, plus Effect UI's query cache
  * options. Each page has its own cache entry and idle timer.
  *
@@ -497,19 +509,7 @@ export const Service =
     name: Name,
     ref: Query_,
     options: Options,
-  ): Service<
-    Self,
-    Name,
-    Omit<Ref.Args<Query_>, "paginationOpts"> & {
-      readonly paginationOpts: Range;
-    },
-    Ref.PaginatedQueryItem<Query_>,
-    | Ref.Error<Query_>
-    | PaginationError.InvalidCursor
-    | WebSocketClient.WebSocketClientError
-    | CodecError.ArgsEncodingError
-    | CodecError.ReturnsDecodingError
-  > => {
+  ): FromRef<Self, Name, Query_> => {
     const paginatedDeclaration = Ref.getPaginatedKindOrThrow(ref);
     const { numItems, maximumRowsRead, maximumBytesRead } = options;
     const readBudget = makeReadBudget(maximumRowsRead, maximumBytesRead);
