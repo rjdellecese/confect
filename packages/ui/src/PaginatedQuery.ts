@@ -246,15 +246,15 @@ export interface Options extends QueryOptions {
    */
   readonly numItems: number;
   /**
-   * Most rows Convex reads for one page, sent as
-   * `paginationOpts.maximumRowsRead`.
+   * Row budget sent as `paginationOpts.maximumRowsRead`. Convex can exceed it
+   * to finish a pinned range and recommend splitting the page.
    *
    * @category Configuration
    */
   readonly maximumRowsRead?: number | undefined;
   /**
-   * Most bytes Convex reads for one page, sent as
-   * `paginationOpts.maximumBytesRead`.
+   * Byte budget sent as `paginationOpts.maximumBytesRead`. Like the row budget,
+   * it is not a hard cap on reads for pinned ranges.
    *
    * @category Configuration
    */

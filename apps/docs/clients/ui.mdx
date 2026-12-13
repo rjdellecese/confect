@@ -288,7 +288,9 @@ export const Notes = Html.component({
 
 Each page range has its own entry in Effect UI's query cache. When you move to another page, `idleTimeToLive` applies to the page you left once no component watches it.
 
-A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex reports that it read too much, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it. Pass `maximumRowsRead` or `maximumBytesRead` in the options to bound how much Convex reads for one page.
+A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex asks to split it, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it.
+
+Pass `maximumRowsRead` or `maximumBytesRead` to set a read budget. These aren't hard limits: once a page has a fixed `endCursor`, Convex can read past the budget to finish the range and recommend a split.
 
 <Note>
   When the last page holds exactly `numItems` items, Convex can't yet tell that
