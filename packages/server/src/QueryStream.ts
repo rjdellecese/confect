@@ -22,10 +22,9 @@
  * journal does not track stream pages; `usePaginatedQuery` is for native
  * pagination. The stream-query API may change.
  */
-import type {
-  PaginationOptions as ConvexPaginationOptions,
-  PaginationResult as ConvexPaginationResult,
-} from "convex/server";
+import * as Cursor from "@confect/core/Cursor";
+import type * as PaginationOptions from "@confect/core/PaginationOptions";
+import type * as PaginationResult_ from "@confect/core/PaginationResult";
 import { ConvexError } from "convex/values";
 import { identity, dual, pipe } from "effect/Function";
 import * as Pipeable from "effect/Pipeable";
@@ -2639,7 +2638,7 @@ export const unique = Effect.fn("QueryStream.unique")(
  *
  * @experimental
  */
-export type PaginateOptions = ConvexPaginationOptions;
+export type PaginateOptions = PaginationOptions.PaginationOptions;
 
 /**
  * One query-stream page in Convex's pagination result shape. Return the whole
@@ -2666,7 +2665,7 @@ export type PaginateOptions = ConvexPaginationOptions;
  *
  * @experimental
  */
-export type PaginationResult<Doc> = ConvexPaginationResult<Doc>;
+export type PaginationResult<Doc> = PaginationResult_.Type<Doc>;
 
 /**
  * Reads a page of emitted values from a composed query stream. Start with
@@ -2802,7 +2801,7 @@ export const paginate: {
         return {
           page: [],
           isDone: false,
-          continueCursor: request.cursor,
+          continueCursor: Cursor.Cursor.make(request.cursor),
         } satisfies PaginationResult<Doc>;
       }
       const start = Option.map(request.after, (key) => ({
@@ -2854,8 +2853,10 @@ export const paginate: {
         const counts = yield* readBudget.getReadCounts;
         return yield* ReadBudgetExceededError.make(counts);
       }
+      const endOfStream = Cursor.Cursor.make(QueryStreamCursor.END_CURSOR);
       const encode = (key: QueryStreamKey.Complete) =>
         Schema.encodeEffect(cursorSchema)(key).pipe(
+          Effect.map((cursor) => Cursor.Cursor.make(cursor)),
           Effect.catchTag("SchemaError", Effect.die),
         );
       const encodeSplit = (
@@ -2867,7 +2868,7 @@ export const paginate: {
         Effect.gen(function* () {
           const continueCursor = yield* Match.value(result.continuation).pipe(
             Match.tagsExhaustive({
-              End: () => Effect.succeed(QueryStreamCursor.END_CURSOR),
+              End: () => Effect.succeed(endOfStream),
               Key: ({ key }) => encode(key),
             }),
           );
@@ -2885,7 +2886,7 @@ export const paginate: {
             Effect.succeed({
               page: Array.fromIterable(page),
               isDone: true,
-              continueCursor: QueryStreamCursor.END_CURSOR,
+              continueCursor: endOfStream,
             } satisfies PaginationResult<Doc>),
           Continue: ({ page, key }) =>
             Effect.map(

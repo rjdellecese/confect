@@ -1,5 +1,6 @@
 import * as Number from "effect/Number";
 import * as RuntimeMarker from "./RuntimeMarker";
+import * as Cursor from "@confect/core/Cursor";
 import * as Array from "effect/Array";
 import type * as QueryStreamKeyLabels from "@confect/server/QueryStreamKeyLabels";
 import * as QueryStreamReadBudget from "@confect/server/QueryStreamReadBudget";
@@ -27,6 +28,7 @@ const encodeCursor =
       Effect.flatMap(
         Schema.encodeEffect(QueryStreamCursor.fromKeyLayout(layout)),
       ),
+      Effect.map((cursor) => Cursor.Cursor.make(cursor)),
     );
 
 describe("QueryStream type parameters", () => {
@@ -517,7 +519,7 @@ describe.each(["asc", "desc"] as const)(
         );
         const result = yield* QueryStream.paginate(source, {
           cursor: null,
-          endCursor: QueryStreamCursor.END_CURSOR,
+          endCursor: Cursor.Cursor.make(QueryStreamCursor.END_CURSOR),
           numItems: 1,
         });
         expect(result).toEqual({
