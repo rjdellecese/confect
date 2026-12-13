@@ -11,7 +11,6 @@ import type { Option } from "effect";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import type { Mutable } from "effect/Types";
 import * as Document from "./Document";
 import type * as TableInfo from "./TableInfo";
 import type * as Table from "./Table";
@@ -152,27 +151,18 @@ export const make = <Table_ extends Table.AnyWithProps>(
       { concurrency: 1 },
     );
 
-    const result: Mutable<PaginationResult.Type<TableInfo_["document"]>> = {
+    const { splitCursor, pageStatus } = paginationResult;
+    return {
       page: parsedPage,
       isDone: paginationResult.isDone,
       continueCursor: Cursor.Cursor.make(paginationResult.continueCursor),
+      /* v8 ignore start */
+      ...(splitCursor !== undefined &&
+        splitCursor !== null &&
+        splitCursor !== "" && { splitCursor: Cursor.Cursor.make(splitCursor) }),
+      ...(pageStatus !== undefined && pageStatus !== null && { pageStatus }),
+      /* v8 ignore stop */
     };
-    /* v8 ignore start */
-    if (
-      paginationResult.splitCursor !== undefined &&
-      paginationResult.splitCursor !== null &&
-      paginationResult.splitCursor !== ""
-    ) {
-      result.splitCursor = Cursor.Cursor.make(paginationResult.splitCursor);
-    }
-    if (
-      paginationResult.pageStatus !== undefined &&
-      paginationResult.pageStatus !== null
-    ) {
-      result.pageStatus = paginationResult.pageStatus;
-    }
-    /* v8 ignore stop */
-    return result;
   });
 
   return {
