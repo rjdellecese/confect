@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Number from "effect/Number";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
@@ -278,6 +279,44 @@ const secondPager: PaginatedQuery.Pager = {
   cursors: [cursor("2")],
   endCursor: Option.none(),
 };
+
+test("Service keeps string and bigint revisions distinct in page keys", () => {
+  const page = PaginatedQuery.Service<unknown>()(
+    "notes/byRevision",
+    Ref.make(
+      "notes",
+      FunctionSpec.publicPaginatedQuery({
+        name: "byRevision",
+        args: () => ({
+          revision: Schema.Union([Schema.String, Schema.BigInt]),
+        }),
+        item: () => Schema.String,
+      }),
+    ),
+    { numItems: 2 },
+  );
+  const codec = Schema.toCodecJson(page.args);
+  const paginationOpts = PaginatedQuery.range(secondPager);
+  const text = { revision: "1", paginationOpts };
+  const integer = { revision: 1n, paginationOpts };
+  const encodedText = Schema.encodeResult(codec)(text).pipe(Result.getOrThrow);
+  const encodedInteger = Schema.encodeResult(codec)(integer).pipe(
+    Result.getOrThrow,
+  );
+
+  expect(encodedText).toEqual({
+    revision: "1",
+    paginationOpts: { cursor: "2", endCursor: null },
+  });
+  expect(encodedInteger).toEqual({
+    revision: { $integer: "AQAAAAAAAAA=" },
+    paginationOpts: { cursor: "2", endCursor: null },
+  });
+  expect(Schema.decodeResult(codec)(encodedText)).toEqual(Result.succeed(text));
+  expect(Schema.decodeResult(codec)(encodedInteger)).toEqual(
+    Result.succeed(integer),
+  );
+});
 
 test("next moves only from a settled page that is not the last", () => {
   expect(

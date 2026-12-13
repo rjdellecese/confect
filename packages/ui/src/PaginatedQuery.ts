@@ -550,7 +550,7 @@ export const Service =
     const Base = Query.StreamService<Self>()(name, {
       idleTimeToLive: options.idleTimeToLive,
       persist: options.persist,
-      args,
+      args: refSchemas.queryArgs(args),
       success,
       error,
     });

@@ -182,12 +182,11 @@ export const Service =
     ref: Query_,
     options?: Options,
   ): FromRef<Self, Name, Query_> => {
-    const args: Schema.Codec<Ref.Args<Query_>, unknown> = ref.args;
     const success: Schema.Codec<Ref.Returns<Query_>, unknown> = ref.returns;
     const Base = Query.StreamService<Self>()(name, {
       idleTimeToLive: options?.idleTimeToLive,
       persist: options?.persist,
-      args,
+      args: refSchemas.queryArgs<Ref.Args<Query_>>(ref.args),
       success,
       error: refSchemas.failure(ref),
     });

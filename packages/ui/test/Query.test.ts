@@ -50,7 +50,7 @@ class CountNotesAfter extends Query.Service<CountNotesAfter>()(
     "notes",
     FunctionSpec.publicQuery({
       name: "countAfter",
-      args: () => ({ revision: Schema.BigInt }),
+      args: () => ({ revision: Schema.Union([Schema.String, Schema.BigInt]) }),
       returns: () => Schema.Finite,
     }),
   ),
@@ -181,6 +181,34 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
             args: { revision: 2n },
           },
         ]);
+      }),
+    );
+
+    it.effect("keeps string and bigint revisions in distinct entries", () =>
+      Effect.gen(function* () {
+        const client = yield* TestClient.TestClient;
+        yield* client.push(Result.succeed(3));
+        const text = { revision: "1" };
+        const integer = { revision: 1n };
+
+        yield* CountNotesAfter.get(text);
+        yield* CountNotesAfter.get(integer);
+        const open = yield* client.openSubscriptions;
+
+        const codec = Schema.toCodecJson(CountNotesAfter.args);
+        const encodedText = yield* Schema.encodeEffect(codec)(text);
+        const encodedInteger = yield* Schema.encodeEffect(codec)(integer);
+        const decodedText = yield* Schema.decodeEffect(codec)(encodedText);
+        const decodedInteger =
+          yield* Schema.decodeEffect(codec)(encodedInteger);
+
+        expect(open).toBe(2);
+        expect(encodedText).toEqual(text);
+        expect(encodedInteger).toEqual({
+          revision: { $integer: "AQAAAAAAAAA=" },
+        });
+        expect(decodedText).toEqual(text);
+        expect(decodedInteger).toEqual(integer);
       }),
     );
 
