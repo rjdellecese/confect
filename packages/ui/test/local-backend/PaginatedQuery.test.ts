@@ -59,29 +59,29 @@ const insert = write("insert");
 const remove = write("remove");
 
 /**
- * Waits until the page query shows a settled page that satisfies `holds`,
- * failing with the last result it saw when none does in time.
+ * Waits until the page query shows a settled page that satisfies
+ * `matchesItems`, failing with the last result it saw when none does in time.
  */
-const settled = <R>(
+const waitForPage = <R>(
   query: PageQuery<R>,
   caseId: string,
   pager: PaginatedQuery.Pager,
-  holds: (items: ReadonlyArray<number>) => boolean,
+  matchesItems: (items: ReadonlyArray<number>) => boolean,
 ) => {
-  let last: unknown;
+  let lastResult: unknown;
   return query
     .changes({ caseId, paginationOpts: PaginatedQuery.range(pager) })
     .pipe(
       Stream.tap((result) =>
         Effect.sync(() => {
-          last = result;
+          lastResult = result;
         }),
       ),
       Stream.filter(
         (result): result is Result =>
           AsyncResult.isSuccess(result) &&
           !result.waiting &&
-          holds(result.value.items),
+          matchesItems(result.value.items),
       ),
       Stream.runHead,
       Effect.map(Option.getOrThrow),
@@ -89,7 +89,9 @@ const settled = <R>(
         duration: "20 seconds",
         orElse: () =>
           Effect.sync(() =>
-            assert.fail(`No matching page; last saw ${Formatter.format(last)}`),
+            assert.fail(
+              `No matching page; last saw ${Formatter.format(lastResult)}`,
+            ),
           ),
       }),
     );
@@ -97,31 +99,36 @@ const settled = <R>(
 
 const sameItems = Array.makeEquivalence(Number.Equivalence);
 
-const shows = <R>(
+const waitForPageItems = <R>(
   query: PageQuery<R>,
   caseId: string,
   pager: PaginatedQuery.Pager,
   items: ReadonlyArray<number>,
-) => settled(query, caseId, pager, (shown) => sameItems(shown, items));
+) => waitForPage(query, caseId, pager, (shown) => sameItems(shown, items));
 
-const nextOf = (pager: PaginatedQuery.Pager, result: Result) =>
+const requireNextPager = (pager: PaginatedQuery.Pager, result: Result) =>
   Option.getOrThrow(PaginatedQuery.next(pager, result));
 
 /**
  * Follows `next` from `pager` to the last page and returns each page's items.
  */
-const walk = <R>(
+const collectPages = <R>(
   query: PageQuery<R>,
   caseId: string,
   pager: PaginatedQuery.Pager,
 ) =>
   Effect.gen(function* () {
     const pages: Array<ReadonlyArray<number>> = [];
-    let current = Option.some(pager);
-    while (Option.isSome(current)) {
-      const result = yield* settled(query, caseId, current.value, () => true);
+    let currentPager = Option.some(pager);
+    while (Option.isSome(currentPager)) {
+      const result = yield* waitForPage(
+        query,
+        caseId,
+        currentPager.value,
+        () => true,
+      );
       pages.push(result.value.items);
-      current = PaginatedQuery.next(current.value, result);
+      currentPager = PaginatedQuery.next(currentPager.value, result);
     }
     return pages;
   });
@@ -145,33 +152,51 @@ layer(LocalBackend.layer, {
       Effect.gen(function* () {
         const caseId = "contiguous";
         yield* seed(caseId, 10, 20, 30, 40, 50, 60, 70);
-        const first = PaginatedQuery.first;
-        const firstPage = yield* shows(Items, caseId, first, [10, 20]);
-        const second = nextOf(first, firstPage);
-        yield* shows(Items, caseId, second, [30, 40]);
+        const firstPager = PaginatedQuery.first;
+        const firstPage = yield* waitForPageItems(
+          Items,
+          caseId,
+          firstPager,
+          [10, 20],
+        );
+        const secondPager = requireNextPager(firstPager, firstPage);
+        yield* waitForPageItems(Items, caseId, secondPager, [30, 40]);
 
         yield* insert(caseId, 15, 25, 35, 45);
 
-        const secondPage = yield* shows(
+        const secondPage = yield* waitForPageItems(
           Items,
           caseId,
-          second,
+          secondPager,
           [25, 30, 35, 40],
         );
-        const rest = yield* walk(Items, caseId, nextOf(second, secondPage));
-        expect(Array.flatten(rest)).toEqual([45, 50, 60, 70]);
+        const remainingPages = yield* collectPages(
+          Items,
+          caseId,
+          requireNextPager(secondPager, secondPage),
+        );
+        expect(Array.flatten(remainingPages)).toEqual([45, 50, 60, 70]);
 
-        const back = Option.getOrThrow(PaginatedQuery.prev(second));
-        expect(PaginatedQuery.range(back)).toEqual({
+        const previousPager = Option.getOrThrow(
+          PaginatedQuery.prev(secondPager),
+        );
+        expect(PaginatedQuery.range(previousPager)).toEqual({
           cursor: Option.none(),
           endCursor: firstPage.value.continueCursor,
         });
-        yield* shows(Items, caseId, back, [10, 15, 20]);
+        yield* waitForPageItems(Items, caseId, previousPager, [10, 15, 20]);
 
         yield* remove(caseId, 20);
 
-        const firstAgain = yield* shows(Items, caseId, back, [10, 15]);
-        expect(nextOf(back, firstAgain)).toEqual(second);
+        const firstPageAfterRemoval = yield* waitForPageItems(
+          Items,
+          caseId,
+          previousPager,
+          [10, 15],
+        );
+        expect(requireNextPager(previousPager, firstPageAfterRemoval)).toEqual(
+          secondPager,
+        );
       }),
     );
 
@@ -180,18 +205,18 @@ layer(LocalBackend.layer, {
         const caseId = "split";
         const all = [10, 11, 12, 13, 14, 15, 16, 20, 30];
         yield* seed(caseId, 10, 20, 30);
-        yield* shows(Items, caseId, PaginatedQuery.first, [10, 20]);
+        yield* waitForPageItems(Items, caseId, PaginatedQuery.first, [10, 20]);
 
         yield* insert(caseId, 11, 12, 13, 14, 15, 16);
 
-        const narrowed = yield* settled(
+        const pageAfterSplit = yield* waitForPage(
           Items,
           caseId,
           PaginatedQuery.first,
           (items) => items.length <= 4 && isPrefixOf(all)(items),
         );
-        const pages = yield* walk(Items, caseId, PaginatedQuery.first);
-        expect(pages[0]).toEqual(narrowed.value.items);
+        const pages = yield* collectPages(Items, caseId, PaginatedQuery.first);
+        expect(pages[0]).toEqual(pageAfterSplit.value.items);
         expect(Array.flatten(pages)).toEqual(all);
       }),
     );
@@ -203,17 +228,22 @@ layer(LocalBackend.layer, {
           const caseId = "budget";
           const all = [10, 11, 12, 20, 30];
           yield* seed(caseId, 10, 20, 30);
-          yield* shows(BudgetedItems, caseId, PaginatedQuery.first, [10, 20]);
+          yield* waitForPageItems(
+            BudgetedItems,
+            caseId,
+            PaginatedQuery.first,
+            [10, 20],
+          );
 
           yield* insert(caseId, 11, 12);
 
-          yield* settled(
+          yield* waitForPage(
             BudgetedItems,
             caseId,
             PaginatedQuery.first,
             (items) => items.length < 4 && isPrefixOf(all)(items),
           );
-          const pages = yield* walk(
+          const pages = yield* collectPages(
             BudgetedItems,
             caseId,
             PaginatedQuery.first,
@@ -226,7 +256,7 @@ layer(LocalBackend.layer, {
       Effect.gen(function* () {
         yield* seed("cursor-source", 1, 2, 3);
         yield* seed("cursor-target", 1, 2, 3);
-        const source = yield* shows(
+        const sourcePage = yield* waitForPageItems(
           Items,
           "cursor-source",
           PaginatedQuery.first,
@@ -236,7 +266,7 @@ layer(LocalBackend.layer, {
         const error = yield* Items.get({
           caseId: "cursor-target",
           paginationOpts: {
-            cursor: source.value.continueCursor,
+            cursor: sourcePage.value.continueCursor,
             endCursor: Option.none(),
           },
         }).pipe(Effect.flip);

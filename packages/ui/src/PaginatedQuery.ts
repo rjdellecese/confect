@@ -301,7 +301,7 @@ type ReadBudget = Pick<
   "maximumRowsRead" | "maximumBytesRead"
 >;
 
-const readBudget = (
+const makeReadBudget = (
   maximumRowsRead: number | undefined,
   maximumBytesRead: number | undefined,
 ): ReadBudget => ({
@@ -309,7 +309,7 @@ const readBudget = (
   ...(maximumBytesRead !== undefined && { maximumBytesRead }),
 });
 
-const splitAt = <Item_>(
+const selectSplitCursor = <Item_>(
   result: PaginationResult.Type<Item_>,
   numItems: number,
 ): Option.Option<Cursor.Cursor> =>
@@ -325,7 +325,7 @@ const shouldEmitPage = <Item_>(
   numItems: number,
 ): boolean =>
   result.pageStatus !== "SplitRequired" ||
-  Option.isNone(splitAt(result, numItems));
+  Option.isNone(selectSplitCursor(result, numItems));
 
 const toPage = <Item_>(result: PaginationResult.Type<Item_>): Page<Item_> => ({
   items: result.page,
@@ -334,7 +334,7 @@ const toPage = <Item_>(result: PaginationResult.Type<Item_>): Page<Item_> => ({
     : Option.some(result.continueCursor),
 });
 
-const pages = <Item_, E>(
+const streamPageUpdates = <Item_, E>(
   subscribe: (
     endCursor: Option.Option<Cursor.Cursor>,
   ) => Stream.Stream<PaginationResult.Type<Item_>, E>,
@@ -348,7 +348,7 @@ const pages = <Item_, E>(
       Effect.map((deferredSplitCursor) =>
         subscribe(Option.some(endCursor)).pipe(
           Stream.takeUntilEffect((result) =>
-            Option.match(splitAt(result, numItems), {
+            Option.match(selectSplitCursor(result, numItems), {
               onNone: () => Effect.succeed(false),
               onSome: (splitCursor) =>
                 Deferred.succeed(deferredSplitCursor, splitCursor),
@@ -384,14 +384,14 @@ const pages = <Item_, E>(
         Effect.map(
           Option.match({
             onNone: () => Stream.empty,
-            onSome: (head) =>
+            onSome: (initialResult) =>
               Stream.concat(
-                shouldEmitPage(head, numItems)
-                  ? Stream.make(toPage(head))
+                shouldEmitPage(initialResult, numItems)
+                  ? Stream.make(toPage(initialResult))
                   : Stream.empty,
                 subscribeToPinnedPage(
-                  splitAt(head, numItems).pipe(
-                    Option.getOrElse(() => head.continueCursor),
+                  selectSplitCursor(initialResult, numItems).pipe(
+                    Option.getOrElse(() => initialResult.continueCursor),
                   ),
                 ),
               ),
@@ -542,27 +542,27 @@ export const Service =
     | CodecError.ArgsEncodingError
     | CodecError.ReturnsDecodingError
   > => {
-    const kind = Ref.paginatedKind(ref);
+    const paginatedDeclaration = Ref.paginatedKind(ref);
     const { numItems, maximumRowsRead, maximumBytesRead, ...queryOptions } =
       options;
-    const budget = readBudget(maximumRowsRead, maximumBytesRead);
-    const paginationOpts = (
+    const readBudget = makeReadBudget(maximumRowsRead, maximumBytesRead);
+    const makePaginationOpts = (
       cursor: Option.Option<Cursor.Cursor>,
       endCursor: Option.Option<Cursor.Cursor>,
     ): PaginationOptions.PaginationOptions => ({
       numItems,
       cursor: Option.getOrNull(cursor),
       endCursor: Option.getOrNull(endCursor),
-      ...budget,
+      ...readBudget,
     });
     // oxlint-disable-next-line quality/no-chained-type-assertions -- The struct is built from the ref's own user-args codecs; TypeScript cannot relate its type to `Args` of a generic ref.
     const args = Schema.Struct({
-      ...kind.userArgs.fields,
+      ...paginatedDeclaration.userArgs.fields,
       paginationOpts: Range,
     }) as unknown as Schema.Codec<Args<Query_>, unknown>;
     // oxlint-disable-next-line quality/no-chained-type-assertions -- The struct is built from the ref's own item codec; TypeScript cannot relate its type to `Page` of a generic ref's item.
     const success = Schema.Struct({
-      items: kind.page,
+      items: paginatedDeclaration.page,
       continueCursor: Schema.OptionFromNullOr(Cursor.Cursor),
     }) as unknown as Schema.Codec<Page<Item<Query_>>, unknown>;
     const error = Schema.Union([
@@ -581,12 +581,12 @@ export const Service =
           WebSocketClient.WebSocketClient,
           (client) =>
             ({ paginationOpts: pageRange, ...userArgs }: Args<Query_>) =>
-              pages(
+              streamPageUpdates(
                 (endCursor) =>
                   (
                     client.reactiveQuery(ref, {
                       ...userArgs,
-                      paginationOpts: paginationOpts(
+                      paginationOpts: makePaginationOpts(
                         pageRange.cursor,
                         endCursor,
                       ),

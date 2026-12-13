@@ -67,51 +67,54 @@ class Server extends Context.Service<
   {
     readonly items: SubscriptionRef.SubscriptionRef<ReadonlyArray<number>>;
     readonly rejectCursors: SubscriptionRef.SubscriptionRef<boolean>;
-    readonly opened: Effect.Effect<ReadonlyArray<Request>>;
-    readonly open: Effect.Effect<number>;
+    readonly subscriptionRequests: Effect.Effect<ReadonlyArray<Request>>;
+    readonly activeSubscriptionCount: Effect.Effect<number>;
   }
 >()("@confect/ui/test/PaginatedQuery.test/Server") {}
 
-const middle = (items: ReadonlyArray<number>) =>
+const midpointCursor = (items: ReadonlyArray<number>) =>
   String(items[Math.floor(items.length / 2) - 1]);
 
 const respond = (all: ReadonlyArray<number>, request: Request) => {
-  const after = Array.filter(
+  const itemsAfterCursor = Array.filter(
     all,
     (n) => request.cursor === null || n > globalThis.Number(request.cursor),
   );
   if (request.endCursor === undefined || request.endCursor === null) {
-    const page = Array.take(after, request.numItems);
-    const isDone = page.length === after.length;
+    const page = Array.take(itemsAfterCursor, request.numItems);
+    const isDone = page.length === itemsAfterCursor.length;
     return {
       page: Array.map(page, String),
       isDone,
       continueCursor: isDone ? END : String(page.at(-1)),
     };
   }
-  const end = request.endCursor;
+  const endCursor = request.endCursor;
   const page =
-    end === END
-      ? after
-      : Array.filter(after, (n) => n <= globalThis.Number(end));
+    endCursor === END
+      ? itemsAfterCursor
+      : Array.filter(
+          itemsAfterCursor,
+          (n) => n <= globalThis.Number(endCursor),
+        );
   if (
     request.maximumRowsRead !== undefined &&
     page.length > request.maximumRowsRead
   ) {
-    const read = Array.take(page, request.maximumRowsRead);
+    const partialPage = Array.take(page, request.maximumRowsRead);
     return {
-      page: Array.map(read, String),
+      page: Array.map(partialPage, String),
       isDone: false,
-      continueCursor: String(read.at(-1)),
-      splitCursor: middle(read),
+      continueCursor: String(partialPage.at(-1)),
+      splitCursor: midpointCursor(partialPage),
       pageStatus: "SplitRequired" as const,
     };
   }
   return {
     page: Array.map(page, String),
-    isDone: end === END,
-    continueCursor: end,
-    splitCursor: page.length < 2 ? null : middle(page),
+    isDone: endCursor === END,
+    continueCursor: endCursor,
+    splitCursor: page.length < 2 ? null : midpointCursor(page),
   };
 };
 
@@ -123,8 +126,8 @@ const serverLayer = Layer.effectContext(
       1, 2, 3, 4, 5,
     ]);
     const rejectCursors = yield* SubscriptionRef.make(false);
-    const opened: Array<Request> = [];
-    let open = 0;
+    const subscriptionRequests: Array<Request> = [];
+    let activeSubscriptionCount = 0;
 
     const subscribe = (request: Request) =>
       Stream.unwrap(
@@ -141,12 +144,12 @@ const serverLayer = Layer.effectContext(
           }
           yield* Effect.acquireRelease(
             Effect.sync(() => {
-              opened.push(request);
-              open += 1;
+              subscriptionRequests.push(request);
+              activeSubscriptionCount += 1;
             }),
             () =>
               Effect.sync(() => {
-                open -= 1;
+                activeSubscriptionCount -= 1;
               }),
           );
           return items.pipe(
@@ -178,8 +181,8 @@ const serverLayer = Layer.effectContext(
     return Context.make(Server, {
       items,
       rejectCursors,
-      opened: Effect.sync(() => [...opened]),
-      open: Effect.sync(() => open),
+      subscriptionRequests: Effect.sync(() => [...subscriptionRequests]),
+      activeSubscriptionCount: Effect.sync(() => activeSubscriptionCount),
     }).pipe(Context.add(WebSocketClient.WebSocketClient, webSocketClient));
   }),
 );
@@ -202,12 +205,12 @@ const remove = (...removed: ReadonlyArray<number>) =>
     ),
   );
 
-const firstPage = {
+const firstPageArgs = {
   folder: "inbox",
   paginationOpts: PaginatedQuery.range(PaginatedQuery.first),
 };
 
-const read = Effect.andThen(flush, NotesPage.get(firstPage));
+const readFirstPage = Effect.andThen(flush, NotesPage.get(firstPageArgs));
 
 type Failure =
   | PaginationError.InvalidCursor
@@ -233,7 +236,7 @@ test("Service accepts only public Confect paginated query refs", () => {
 });
 
 test("Service rejects a query that was not declared as paginated", () => {
-  const standard = Ref.make(
+  const standardQueryRef = Ref.make(
     "notes",
     FunctionSpec.publicQuery({
       name: "listByHand",
@@ -243,7 +246,7 @@ test("Service rejects a query that was not declared as paginated", () => {
   );
 
   expect(() =>
-    PaginatedQuery.Service<unknown>()("notes/byHand", standard, {
+    PaginatedQuery.Service<unknown>()("notes/byHand", standardQueryRef, {
       numItems: 2,
     }),
   ).toThrow("FunctionSpec.publicPaginatedQuery");
@@ -261,7 +264,7 @@ const lastPage: PaginatedQuery.Page<number> = {
   continueCursor: Option.none(),
 };
 
-const second: PaginatedQuery.Pager = {
+const secondPager: PaginatedQuery.Pager = {
   cursors: [cursor("2")],
   endCursor: Option.none(),
 };
@@ -281,16 +284,16 @@ test("next moves only from a settled page that is not the last", () => {
   ).toEqual(Option.none());
   expect(
     PaginatedQuery.next(PaginatedQuery.first, AsyncResult.success(middlePage)),
-  ).toEqual(Option.some(second));
+  ).toEqual(Option.some(secondPager));
 });
 
 test("prev returns to the pinned page before, and pageNumber counts pages", () => {
   expect(PaginatedQuery.prev(PaginatedQuery.first)).toEqual(Option.none());
-  expect(PaginatedQuery.prev(second)).toEqual(
+  expect(PaginatedQuery.prev(secondPager)).toEqual(
     Option.some({ cursors: [], endCursor: Option.some(cursor("2")) }),
   );
   expect(PaginatedQuery.pageNumber(PaginatedQuery.first)).toBe(1);
-  expect(PaginatedQuery.pageNumber(second)).toBe(2);
+  expect(PaginatedQuery.pageNumber(secondPager)).toBe(2);
 });
 
 test("range reads the current page's range from a pager", () => {
@@ -298,7 +301,7 @@ test("range reads the current page's range from a pager", () => {
     cursor: Option.none(),
     endCursor: Option.none(),
   });
-  expect(PaginatedQuery.range(second)).toEqual({
+  expect(PaginatedQuery.range(secondPager)).toEqual({
     cursor: Option.some(cursor("2")),
     endCursor: Option.none(),
   });
@@ -320,34 +323,34 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
       Effect.gen(function* () {
         const server = yield* Server;
 
-        const page = yield* read;
+        const page = yield* readFirstPage;
         yield* flush;
-        const opened = yield* server.opened;
-        const open = yield* server.open;
+        const subscriptionRequests = yield* server.subscriptionRequests;
+        const activeSubscriptionCount = yield* server.activeSubscriptionCount;
 
         expect(page).toEqual({
           items: [1, 2],
           continueCursor: Option.some(cursor("2")),
         });
-        expect(opened).toEqual([
+        expect(subscriptionRequests).toEqual([
           { folder: "inbox", numItems: 2, cursor: null, endCursor: null },
           { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
         ]);
-        expect(open).toBe(1);
+        expect(activeSubscriptionCount).toBe(1);
       }),
     );
 
     it.effect("keeps a page's range as items inside it change", () =>
       Effect.gen(function* () {
-        yield* read;
+        yield* readFirstPage;
 
         yield* insert(1.5);
-        const grown = yield* read;
+        const pageAfterInsert = yield* readFirstPage;
         yield* remove(1, 2);
-        const emptied = yield* read;
+        const pageAfterRemoval = yield* readFirstPage;
 
-        expect(grown.items).toEqual([1, 1.5, 2]);
-        expect(emptied).toEqual({
+        expect(pageAfterInsert.items).toEqual([1, 1.5, 2]);
+        expect(pageAfterRemoval).toEqual({
           items: [1.5],
           continueCursor: Option.some(cursor("2")),
         });
@@ -357,42 +360,42 @@ layer(Layer.merge(queries, TestQuery.layer()), { buildPerTest: true })(
     it.effect("narrows a page that grows past twice numItems", () =>
       Effect.gen(function* () {
         const server = yield* Server;
-        yield* read;
+        yield* readFirstPage;
 
         yield* insert(1.1, 1.2, 1.3);
-        const narrowed = yield* read;
-        const opened = yield* server.opened;
-        const open = yield* server.open;
+        const pageAfterSplit = yield* readFirstPage;
+        const subscriptionRequests = yield* server.subscriptionRequests;
+        const activeSubscriptionCount = yield* server.activeSubscriptionCount;
 
-        expect(narrowed).toEqual({
+        expect(pageAfterSplit).toEqual({
           items: [1, 1.1],
           continueCursor: Option.some(cursor("1.1")),
         });
-        expect(opened.at(-1)).toEqual({
+        expect(subscriptionRequests.at(-1)).toEqual({
           folder: "inbox",
           numItems: 2,
           cursor: null,
           endCursor: "1.1",
         });
-        expect(open).toBe(1);
+        expect(activeSubscriptionCount).toBe(1);
       }),
     );
 
     it.effect("withholds a page Convex could not finish reading", () =>
       Effect.gen(function* () {
         const server = yield* Server;
-        const readBudgeted = Effect.andThen(
+        const readBudgetedPage = Effect.andThen(
           flush,
-          BudgetedNotesPage.get(firstPage),
+          BudgetedNotesPage.get(firstPageArgs),
         );
-        yield* readBudgeted;
+        yield* readBudgetedPage;
 
         yield* insert(1.1, 1.2);
-        const narrowed = yield* readBudgeted;
-        const opened = yield* server.opened;
+        const pageAfterSplit = yield* readBudgetedPage;
+        const subscriptionRequests = yield* server.subscriptionRequests;
 
-        expect(narrowed.items).toEqual([1]);
-        expect(opened).toEqual([
+        expect(pageAfterSplit.items).toEqual([1]);
+        expect(subscriptionRequests).toEqual([
           {
             folder: "inbox",
             numItems: 2,
@@ -506,7 +509,9 @@ layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
 })("Pager", (it) => {
   it.effect("encodes cursors as strings and an open end as null", () =>
     Effect.gen(function* () {
-      const encoded = yield* Schema.encodeEffect(PaginatedQuery.Pager)(second);
+      const encoded = yield* Schema.encodeEffect(PaginatedQuery.Pager)(
+        secondPager,
+      );
       const decoded = yield* Schema.decodeEffect(PaginatedQuery.Pager)({
         cursors: [],
         endCursor: "2",
@@ -548,8 +553,8 @@ layer(queries.pipe(Layer.provideMerge(TestHost.layer())), {
       yield* play.click("Next");
       yield* text.toHaveText("5 p3");
 
-      const opened = yield* server.opened;
-      expect(opened).toEqual([
+      const subscriptionRequests = yield* server.subscriptionRequests;
+      expect(subscriptionRequests).toEqual([
         { folder: "inbox", numItems: 2, cursor: null, endCursor: null },
         { folder: "inbox", numItems: 2, cursor: null, endCursor: "2" },
         { folder: "inbox", numItems: 2, cursor: "2", endCursor: null },

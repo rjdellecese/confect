@@ -1,7 +1,7 @@
 import { FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 
-const ranks = {
+const mutationArgs = {
   caseId: Schema.String,
   ranks: Schema.Array(Schema.Finite),
 };
@@ -17,21 +17,21 @@ export default GroupSpec.make()
   .addFunction(
     FunctionSpec.publicMutation({
       name: "seed",
-      args: () => ranks,
+      args: () => mutationArgs,
       returns: () => Schema.Null,
     }),
   )
   .addFunction(
     FunctionSpec.publicMutation({
       name: "insert",
-      args: () => ranks,
+      args: () => mutationArgs,
       returns: () => Schema.Null,
     }),
   )
   .addFunction(
     FunctionSpec.publicMutation({
       name: "remove",
-      args: () => ranks,
+      args: () => mutationArgs,
       returns: () => Schema.Null,
     }),
   );
