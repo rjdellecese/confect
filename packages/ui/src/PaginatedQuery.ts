@@ -17,6 +17,7 @@ import type * as CodecError from "@confect/js/CodecError";
 import * as WebSocketClient from "@confect/js/WebSocketClient";
 import * as Array from "effect/Array";
 import type * as Duration from "effect/Duration";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -341,25 +342,34 @@ const pages = <Item_, E>(
   numItems: number,
 ): Stream.Stream<Page<Item_>, E> => {
   const pinned = (endCursor: Cursor.Cursor): Stream.Stream<Page<Item_>, E> =>
-    Stream.suspend(() => {
-      let narrowTo = Option.none<Cursor.Cursor>();
-      return subscribe(Option.some(endCursor)).pipe(
-        Stream.takeUntil((result) => {
-          narrowTo = splitAt(result, numItems);
-          return Option.isSome(narrowTo);
-        }),
-        Stream.filter((result) => shows(result, numItems)),
-        Stream.map(toPage),
-        Stream.concat(
-          Stream.suspend(() =>
-            Option.match(narrowTo, {
-              onNone: () => Stream.empty,
-              onSome: pinned,
+    Deferred.make<Cursor.Cursor>().pipe(
+      Effect.map((narrowed) =>
+        subscribe(Option.some(endCursor)).pipe(
+          Stream.takeUntilEffect((result) =>
+            Option.match(splitAt(result, numItems), {
+              onNone: () => Effect.succeed(false),
+              onSome: (narrowTo) => Deferred.succeed(narrowed, narrowTo),
             }),
           ),
+          Stream.filter((result) => shows(result, numItems)),
+          Stream.map(toPage),
+          Stream.concat(
+            narrowed.pipe(
+              Deferred.poll,
+              Effect.map(
+                Option.match({
+                  onNone: () => Stream.empty,
+                  onSome: (narrowTo) =>
+                    narrowTo.pipe(Effect.map(pinned), Stream.unwrap),
+                }),
+              ),
+              Stream.unwrap,
+            ),
+          ),
         ),
-      );
-    });
+      ),
+      Stream.unwrap,
+    );
   return Option.match(pageRange.endCursor, {
     onSome: pinned,
     onNone: () =>
