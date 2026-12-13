@@ -1,4 +1,5 @@
 import * as Option from "effect/Option";
+import type * as Cursor from "@confect/core/Cursor";
 import * as Array from "effect/Array";
 import type * as QueryStreamKeyLabels from "@confect/server/QueryStreamKeyLabels";
 import { identity } from "effect/Function";
@@ -95,7 +96,7 @@ const pageTags = Effect.fnUntraced(function* <
   numItems = 1,
 ) {
   const pages: Array<Array<string | undefined>> = [];
-  let cursor: string | null = null;
+  let cursor: Cursor.Cursor | null = null;
   for (let index = 0; index < 20; index++) {
     const result: QueryStream.PaginationResult<Doc> =
       yield* QueryStream.paginate(stream, { numItems, cursor });

@@ -1,9 +1,10 @@
+import * as Cursor from "@confect/core/Cursor";
+import type * as PaginationOptions from "@confect/core/PaginationOptions";
+import type * as PaginationResult from "@confect/core/PaginationResult";
 import type {
   ExpressionOrValue,
   FilterBuilder,
   OrderedQuery as ConvexOrderedQuery,
-  PaginationOptions,
-  PaginationResult,
 } from "convex/server";
 import { identity, pipe } from "effect/Function";
 import type { Option } from "effect";
@@ -93,11 +94,11 @@ export type OrderedQuery<
    * @category Reading
    */
   readonly paginate: (
-    options: PaginationOptions,
+    options: PaginationOptions.PaginationOptions,
     filter?: (
       q: FilterBuilder<TableInfo.ConvexTableInfo<TableInfo_>>,
     ) => ExpressionOrValue<boolean>,
-  ) => Effect.Effect<PaginationResult<Doc>, Document.DocumentDecodeError>;
+  ) => Effect.Effect<PaginationResult.Type<Doc>, Document.DocumentDecodeError>;
 };
 
 /**
@@ -150,27 +151,18 @@ export const make = <Table_ extends Table.AnyWithProps>(
       { concurrency: 1 },
     );
 
-    const result: PaginationResult<TableInfo_["document"]> = {
+    const { splitCursor, pageStatus } = paginationResult;
+    return {
       page: parsedPage,
       isDone: paginationResult.isDone,
-      continueCursor: paginationResult.continueCursor,
+      continueCursor: Cursor.Cursor.make(paginationResult.continueCursor),
+      /* v8 ignore start */
+      ...(splitCursor !== undefined &&
+        splitCursor !== null &&
+        splitCursor !== "" && { splitCursor: Cursor.Cursor.make(splitCursor) }),
+      ...(pageStatus !== undefined && pageStatus !== null && { pageStatus }),
+      /* v8 ignore stop */
     };
-    /* v8 ignore start */
-    if (
-      paginationResult.splitCursor !== undefined &&
-      paginationResult.splitCursor !== null &&
-      paginationResult.splitCursor !== ""
-    ) {
-      result.splitCursor = paginationResult.splitCursor;
-    }
-    if (
-      paginationResult.pageStatus !== undefined &&
-      paginationResult.pageStatus !== null
-    ) {
-      result.pageStatus = paginationResult.pageStatus;
-    }
-    /* v8 ignore stop */
-    return result;
   });
 
   return {

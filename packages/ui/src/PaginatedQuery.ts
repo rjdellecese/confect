@@ -10,8 +10,8 @@
  */
 import * as Cursor from "@confect/core/Cursor";
 import * as PaginationError from "@confect/core/PaginationError";
-import type * as PaginationOptions_ from "@confect/core/PaginationOptions";
-import type * as PaginationResult_ from "@confect/core/PaginationResult";
+import type * as PaginationOptions from "@confect/core/PaginationOptions";
+import type * as PaginationResult from "@confect/core/PaginationResult";
 import * as Ref from "@confect/core/Ref";
 import type * as CodecError from "@confect/js/CodecError";
 import * as QueryPatch from "@confect/js/QueryPatch";
@@ -306,14 +306,8 @@ export interface Service<
   readonly layer: Layer.Layer<Self, never, WebSocketClient.WebSocketClient>;
 }
 
-type PaginationOptions = typeof PaginationOptions_.PaginationOptions.Type;
-
-type PaginationResult<Item_> = PaginationResult_.PaginationResult<
-  Schema.Codec<Item_>
->["Type"];
-
 type ReadBudget = Pick<
-  PaginationOptions,
+  PaginationOptions.PaginationOptions,
   "maximumRowsRead" | "maximumBytesRead"
 >;
 
@@ -326,31 +320,31 @@ const makeReadBudget = (
 });
 
 const selectSplitCursor = <Item_>(
-  result: PaginationResult<Item_>,
+  result: PaginationResult.Type<Item_>,
   numItems: number,
 ): Option.Option<Cursor.Cursor> =>
   typeof result.splitCursor === "string" &&
   (result.pageStatus === "SplitRecommended" ||
     result.pageStatus === "SplitRequired" ||
     result.page.length > 2 * numItems)
-    ? Option.some(Cursor.Cursor.make(result.splitCursor))
+    ? Option.some(result.splitCursor)
     : Option.none();
 
-const toPage = <Item_>(result: PaginationResult<Item_>): Page<Item_> => ({
+const toPage = <Item_>(result: PaginationResult.Type<Item_>): Page<Item_> => ({
   items: result.page,
   continueCursor: result.isDone
     ? Option.none()
-    : Option.some(Cursor.Cursor.make(result.continueCursor)),
+    : Option.some(result.continueCursor),
 });
 
 const streamPageUpdates = <Item_, E>(
   subscribe: (
     endCursor: Option.Option<Cursor.Cursor>,
-  ) => Stream.Stream<PaginationResult<Item_>, E>,
+  ) => Stream.Stream<PaginationResult.Type<Item_>, E>,
   pageRange: Range,
   numItems: number,
 ): Stream.Stream<Page<Item_>, E> => {
-  const pageUpdate = (result: PaginationResult<Item_>) => ({
+  const pageUpdate = (result: PaginationResult.Type<Item_>) => ({
     result,
     splitCursor: selectSplitCursor(result, numItems),
   });
@@ -399,9 +393,7 @@ const streamPageUpdates = <Item_, E>(
               Stream.make(update),
               pin(
                 update.splitCursor.pipe(
-                  Option.getOrElse(() =>
-                    Cursor.Cursor.make(initialResult.continueCursor),
-                  ),
+                  Option.getOrElse(() => initialResult.continueCursor),
                 ),
               ),
             );
@@ -578,7 +570,7 @@ export const Service =
     const makePaginationOpts = (
       cursor: Option.Option<Cursor.Cursor>,
       endCursor: Option.Option<Cursor.Cursor>,
-    ): PaginationOptions => ({
+    ): PaginationOptions.PaginationOptions => ({
       numItems,
       cursor: Option.getOrNull(cursor),
       endCursor: Option.getOrNull(endCursor),
@@ -627,7 +619,7 @@ export const Service =
                         endCursor,
                       ),
                     } as Ref.Args<Query_>) as Stream.Stream<
-                      PaginationResult<Item<Query_>>,
+                      PaginationResult.Type<Item<Query_>>,
                       refSchemas.Failure<Query_>
                     >
                   ).pipe(Stream.mapError(refineInvalidCursor)),
