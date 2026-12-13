@@ -286,7 +286,7 @@ export const Notes = Html.component({
   .pipe(Component.provide(NotesPage.layer));
 ```
 
-`next` takes the query's result for the current page and returns `None` while that page is loading or when it's the last one, whose `continueCursor` is `None`. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
+`next` takes the query's result for the current page and returns `None` while the page loads, while it splits, or when it's the last page. During a split you can still see the previous items, but can't advance until the new boundary arrives. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
 
 Each page range has its own entry in Effect UI's query cache. When you move to another page, `idleTimeToLive` applies to the page you left once no component watches it.
 
@@ -299,7 +299,7 @@ Pass `maximumRowsRead` or `maximumBytesRead` to set a read budget. These aren't 
   it is the last, so the page after it is empty.
 </Note>
 
-Convex rejects a cursor it can no longer use, for example after the query's index changes, with `InvalidCursor` from `@confect/core/PaginationError`. The page keeps that failure. Send the component back to `PaginatedQuery.first` when it appears, for example from the query's `onChange`.
+Convex can reject a cursor after a query's index changes. If that happens to the end cursor the first page picked for itself, the query reopens the page once without the old cursor. A second rejection or a rejected cursor from the pager surfaces as `InvalidCursor` from `@confect/core/PaginationError`. Reset the pager to `PaginatedQuery.first` to discard its cursors. If you're already there, invalidate the failed entry to retry.
 
 ## Errors
 

@@ -177,7 +177,7 @@ export interface Page<Item_> {
   readonly items: ReadonlyArray<Item_>;
   /**
    * Cursor after the page's last item, where {@link next} starts the following
-   * page, or `None` on the last page of the query.
+   * page, or `None` on the last page and while the current page is splitting.
    *
    * @category Models
    */
@@ -306,13 +306,6 @@ const selectSplitCursor = <Item_>(
     ? Option.some(Cursor.Cursor.make(result.splitCursor))
     : Option.none();
 
-const shouldEmitPage = <Item_>(
-  result: PaginationResult<Item_>,
-  numItems: number,
-): boolean =>
-  result.pageStatus !== "SplitRequired" ||
-  Option.isNone(selectSplitCursor(result, numItems));
-
 const toPage = <Item_>(result: PaginationResult<Item_>): Page<Item_> => ({
   items: result.page,
   continueCursor: result.isDone
@@ -327,21 +320,23 @@ const streamPageUpdates = <Item_, E>(
   pageRange: Range,
   numItems: number,
 ): Stream.Stream<Page<Item_>, E> => {
+  const pageUpdate = (result: PaginationResult<Item_>) => ({
+    result,
+    splitCursor: selectSplitCursor(result, numItems),
+  });
   const subscribeToPinnedPage = (
     endCursor: Cursor.Cursor,
-  ): Stream.Stream<Page<Item_>, E> =>
+  ): Stream.Stream<ReturnType<typeof pageUpdate>, E> =>
     Deferred.make<Cursor.Cursor>().pipe(
       Effect.map((deferredSplitCursor) =>
         subscribe(Option.some(endCursor)).pipe(
-          Stream.takeUntilEffect((result) =>
-            Option.match(selectSplitCursor(result, numItems), {
+          Stream.map(pageUpdate),
+          Stream.takeUntilEffect(({ splitCursor }) =>
+            Option.match(splitCursor, {
               onNone: () => Effect.succeed(false),
-              onSome: (splitCursor) =>
-                Deferred.succeed(deferredSplitCursor, splitCursor),
+              onSome: (cursor) => Deferred.succeed(deferredSplitCursor, cursor),
             }),
           ),
-          Stream.filter((result) => shouldEmitPage(result, numItems)),
-          Stream.map(toPage),
           Stream.concat(
             deferredSplitCursor.pipe(
               Deferred.poll,
@@ -362,32 +357,56 @@ const streamPageUpdates = <Item_, E>(
       ),
       Stream.unwrap,
     );
-  return Option.match(pageRange.endCursor, {
-    onSome: subscribeToPinnedPage,
-    onNone: () =>
-      subscribe(Option.none()).pipe(
-        Stream.runHead,
-        Effect.map(
-          Option.match({
-            onNone: () => Stream.empty,
-            onSome: (initialResult) =>
-              Stream.concat(
-                shouldEmitPage(initialResult, numItems)
-                  ? Stream.make(toPage(initialResult))
-                  : Stream.empty,
-                subscribeToPinnedPage(
-                  selectSplitCursor(initialResult, numItems).pipe(
-                    Option.getOrElse(() =>
-                      Cursor.Cursor.make(initialResult.continueCursor),
-                    ),
+  const openPage = (pin: typeof subscribeToPinnedPage) =>
+    subscribe(Option.none()).pipe(
+      Stream.runHead,
+      Effect.map(
+        Option.match({
+          onNone: () => Stream.empty,
+          onSome: (initialResult) => {
+            const update = pageUpdate(initialResult);
+            return Stream.concat(
+              Stream.make(update),
+              pin(
+                update.splitCursor.pipe(
+                  Option.getOrElse(() =>
+                    Cursor.Cursor.make(initialResult.continueCursor),
                   ),
                 ),
               ),
-          }),
-        ),
-        Stream.unwrap,
+            );
+          },
+        }),
       ),
-  });
+      Stream.unwrap,
+    );
+  const pinFirstPage = (endCursor: Cursor.Cursor) =>
+    subscribeToPinnedPage(endCursor).pipe(
+      Stream.catchIf(
+        (error) => PaginationError.InvalidCursor.is(error),
+        () => openPage(subscribeToPinnedPage),
+      ),
+    );
+  return Option.match(pageRange.endCursor, {
+    onSome: subscribeToPinnedPage,
+    onNone: () =>
+      openPage(
+        Option.isNone(pageRange.cursor) ? pinFirstPage : subscribeToPinnedPage,
+      ),
+  }).pipe(
+    Stream.mapAccum(
+      () => Option.none<Page<Item_>>(),
+      (previous, { result, splitCursor }) => {
+        const page = Option.isSome(splitCursor)
+          ? Option.map(previous, ({ items }) => ({
+              items,
+              continueCursor: Option.none<Cursor.Cursor>(),
+            }))
+          : Option.some(toPage(result));
+        return [page, Option.toArray(page)];
+      },
+    ),
+  );
 };
 
 const refineInvalidCursor = <E>(error: E): E | PaginationError.InvalidCursor =>
@@ -414,8 +433,9 @@ const refineInvalidCursor = <E>(error: E): E | PaginationError.InvalidCursor =>
  * itself to the range they cover, so inserts and deletes inside it change its
  * size rather than moving items between pages. A page that grows past twice
  * `numItems`, or that Convex asks to split, shrinks to its first part, and the
- * rest moves to the page after it. Pages are shared through the query cache
- * like any other query.
+ * rest moves to the page after it. Until the narrower page arrives, the query
+ * keeps the previous items but {@link next} returns `None`. Pages are shared
+ * through the query cache like any other query.
  *
  * `name` names the query in the cache, the message log, and hydrated state, so
  * it must be unique among the application's queries. `Service` returns a class
@@ -426,9 +446,10 @@ const refineInvalidCursor = <E>(error: E): E | PaginationError.InvalidCursor =>
  * - Effect UI builds the cache key before subscribing. Validate user input with
  *   `Schema.encodeResult(NotesPage.args)` before requesting a page; unencodable
  *   args can throw before the client runs.
- * - Convex rejects a cursor it can no longer read with `InvalidCursor`, and the
- *   page keeps that failure. Go back to {@link first} when it appears, as the
- *   example does.
+ * - If Convex rejects the first page's own pin, the query reopens that page once
+ *   without the pin. A second rejection or a rejected cursor from the pager
+ *   fails with `InvalidCursor`. Go back to {@link first} to clear the pager's
+ *   cursors, as the example does.
  * - When the last page holds exactly `numItems` items, Convex cannot yet tell
  *   that it is the last, so {@link next} moves on to an empty page.
  * - Defining the class reads the ref's argument, item, and error schemas, which
@@ -550,7 +571,7 @@ export const Service =
     const Base = Query.StreamService<Self>()(name, {
       idleTimeToLive: options.idleTimeToLive,
       persist: options.persist,
-      args,
+      args: refSchemas.queryArgs(args),
       success,
       error,
     });
