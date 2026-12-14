@@ -18,19 +18,19 @@ mutations.
   type
 </Badge>
 
-Defined in: [packages/server/src/DatabaseWriter.ts:42](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L42)
+```ts
+interface DatabaseWriterTableAccessor<
+  DataModel_ extends DataModel.AnyWithProps,
+  TableName extends DataModel.TableNames<DataModel_>,
+  Doc = DocumentWithName<DataModel_, TableName>,
+>
+```
+
+Defined in: [packages/server/src/DatabaseWriter.ts:42](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L42)
 
 Write operations for the application table selected by
 `writer.table(handle)`. They accept decoded user fields and use the table's
 codec to produce the stored values. Native database failures are defects.
-
-**Type Parameters**
-
-| Type Parameter                                                                                               | Default type                                    |
-| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| <span id="api-type-parameter-datamodel_"></span> `DataModel_` _extends_ `DataModel.AnyWithProps`             | -                                               |
-| <span id="api-type-parameter-tablename"></span> `TableName` _extends_ `DataModel.TableNames`\<`DataModel_`\> | -                                               |
-| <span id="api-type-parameter-doc"></span> `Doc`                                                              | `DocumentWithName`\<`DataModel_`, `TableName`\> |
 
 **Writing**
 
@@ -55,20 +55,16 @@ See [DatabaseWriterTableAccessor.replace](#api-replace).
 </Badge>
 
 ```ts
-type DatabaseWriter<DatabaseSchema_> = DatabaseWriterService<DatabaseSchema_>;
+type DatabaseWriter<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+> = DatabaseWriterService<DatabaseSchema_>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:295](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L295)
+Defined in: [packages/server/src/DatabaseWriter.ts:280](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L280)
 
 Service requirement for effects that write to this database schema. Yield the
 `DatabaseWriter` tag from `confect/_generated/services` and call
 `writer.table(handle)` to write the application's named document types.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-databaseschema_-1"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
 
 ---
 
@@ -80,7 +76,14 @@ Service requirement for effects that write to this database schema. Yield the
   type
 </Badge>
 
-Defined in: [packages/server/src/DatabaseWriter.ts:152](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L152)
+```ts
+interface DatabaseWriterService<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  Docs = unknown,
+>
+```
+
+Defined in: [packages/server/src/DatabaseWriter.ts:142](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L142)
 
 Service for writing decoded documents in a mutation. Yield the generated
 `DatabaseWriter` tag and select a bound application table to use its field
@@ -105,13 +108,6 @@ Codegen support: this interface names the generated service shape; do not
 import it directly. Yield `DatabaseWriter` from
 `confect/_generated/services` and call `writer.table(handle)`.
 
-**Type Parameters**
-
-| Type Parameter                                                                                                  | Default type |
-| --------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` | -            |
-| <span id="api-type-parameter-docs"></span> `Docs`                                                               | `unknown`    |
-
 **Writing**
 
 See [DatabaseWriterService.table](#api-table).
@@ -131,22 +127,20 @@ See [DatabaseWriterService.table](#api-table).
 ```ts
 type PatchValue<Doc> = {
   [
-    K in keyof Doc as K extends "_id" | "_creationTime" ? never : K
-  ]?: undefined extends Doc[K] ? Doc[K] | undefined : Doc[K];
+    K in keyof Doc as K extends "_id" | "_creationTime"
+      ? never
+      : K
+  ]?: undefined extends Doc[K]
+    ? Doc[K] | undefined
+    : Doc[K];
 };
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:29](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L29)
+Defined in: [packages/server/src/DatabaseWriter.ts:29](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L29)
 
 Partial update to a document's decoded user fields. Omit a field to leave it
 unchanged, or set an optional field to `undefined` to remove it. `_id` and
 `_creationTime` cannot be patched.
-
-**Type Parameters**
-
-| Type Parameter                                    |
-| ------------------------------------------------- |
-| <span id="api-type-parameter-doc-1"></span> `Doc` |
 
 ---
 
@@ -161,32 +155,32 @@ unchanged, or set an optional field to `undefined` to remove it. `_id` and
 </Badge>
 
 ```ts
-readonly table: <Table_>(table) => Table_ extends unknown ? DatabaseWriterTableAccessor<FromTables<Table_>, Name<Table_>, Name<Table_> extends keyof Docs ? Docs[Name] : DocumentWithName<FromTables<Table_>, Name<Table_>>> : never;
+readonly table: <Table_>(
+  table: Table_ & {
+    tableName: Exclude<
+      Name<Table_>,
+      SystemTableNames
+    >;
+  },
+) => Table_ extends unknown
+  ? DatabaseWriterTableAccessor<
+      FromTables<Table_>,
+      Name<Table_>,
+      Name<Table_> extends keyof Docs
+        ? Docs[Name]
+        : DocumentWithName<
+            FromTables<Table_>,
+            Name<Table_>
+          >
+    >
+  : never;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:170](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L170)
+Defined in: [packages/server/src/DatabaseWriter.ts:155](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L155)
 
 Selects an application table for writes without reading or changing any
-documents.
-
-**Type Parameters**
-
-| Type Parameter                    |
-| --------------------------------- |
-| `Table_` _extends_ `AnyWithProps` |
-
-**Parameters**
-
-| Parameter | Type                                                                               | Description                                                                                   |
-| --------- | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `table`   | `Table_` & \{ `tableName`: `Exclude`\<`Name`\<`Table_`\>, `SystemTableNames`\>; \} | The table's bound handle from `_generated/tables/<name>`. System table handles are read-only. |
-
-**Returns**
-
-`Table_` _extends_ `unknown` ? [`DatabaseWriterTableAccessor`](/api/reference/server/DatabaseWriter#api-databasewritertableaccessor)\<`FromTables`\<`Table_`\>, `Name`\<`Table_`\>, `Name`\<`Table_`\> _extends_ keyof `Docs` ? `Docs`\[`Name`\] : `DocumentWithName`\<`FromTables`\<`Table_`\>, `Name`\<`Table_`\>\>\> : `never`
-
-Write operations typed to the selected table's decoded fields and
-IDs.
+documents. Pass the table's bound handle from `_generated/tables/<name>`;
+system table handles are read-only.
 
 **See**
 
@@ -203,25 +197,13 @@ IDs.
 </Badge>
 
 ```ts
-readonly delete: (id) => Effect<void>;
+readonly delete: (id: Id<TableName>) => Effect<void>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:124](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L124)
+Defined in: [packages/server/src/DatabaseWriter.ts:114](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L114)
 
-Deletes the document with the supplied ID from the selected table.
-
-**Parameters**
-
-| Parameter | Type                | Description              |
-| --------- | ------------------- | ------------------------ |
-| `id`      | `Id`\<`TableName`\> | Table-typed document ID. |
-
-**Returns**
-
-`Effect`\<`void`\>
-
-An effect completing with void. There is no typed failure channel;
-native database failures are defects.
+Deletes the document with the supplied ID from the selected table. There is
+no typed failure channel; native database failures are defects.
 
 ---
 
@@ -234,26 +216,21 @@ native database failures are defects.
 </Badge>
 
 ```ts
-readonly insert: (document) => Effect<Id<TableName>, DocumentEncodeError>;
+readonly insert: (
+  document: WithoutSystemFields<Doc>,
+) => Effect<Id<TableName>, DocumentEncodeError>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:58](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L58)
+Defined in: [packages/server/src/DatabaseWriter.ts:59](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L59)
 
-Encodes the user fields and inserts a document into the selected table.
+Encodes the user fields and inserts a document into the selected table,
+yielding the new table-typed ID.
 
-**Parameters**
+**Gotchas**
 
-| Parameter  | Type                                                                                     | Description                                           |
-| ---------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `document` | [`WithoutSystemFields`](/api/reference/server/Document#api-withoutsystemfields)\<`Doc`\> | Decoded user fields without `_id` or `_creationTime`. |
-
-**Returns**
-
-`Effect`\<`Id`\<`TableName`\>, [`DocumentEncodeError`](/api/reference/server/Document#api-documentencodeerror)\>
-
-An effect yielding the new table-typed ID. If the fields cannot be
-encoded, it fails with a `DocumentEncodeError` that has no `id` and
-nothing is inserted. Native database failures remain defects.
+If the fields cannot be encoded, the effect fails with a
+`DocumentEncodeError` that has no `id` and nothing is inserted. Native
+database failures remain defects.
 
 ---
 
@@ -266,13 +243,18 @@ nothing is inserted. Native database failures remain defects.
 </Badge>
 
 ```ts
-readonly patch: (id, patchedValues) => Effect<void,
+readonly patch: (
+  id: Id<TableName>,
+  patchedValues: PatchValue<Doc>,
+) => Effect<
+  void,
   | DocumentDecodeError
   | DocumentEncodeError
-| GetByIdFailure>;
+  | GetByIdFailure
+>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:82](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L82)
+Defined in: [packages/server/src/DatabaseWriter.ts:81](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L81)
 
 Reads the document, applies the patch to its decoded fields, and writes the
 encoded result in the same mutation.
@@ -282,24 +264,11 @@ encoded result in the same mutation.
 The merge is shallow: supplying a nested object replaces it. Omitted fields
 remain unchanged; `undefined` removes an optional field.
 
-**Parameters**
+**Gotchas**
 
-| Parameter       | Type                                                                         | Description                                         |
-| --------------- | ---------------------------------------------------------------------------- | --------------------------------------------------- |
-| `id`            | `Id`\<`TableName`\>                                                          | ID of the existing document.                        |
-| `patchedValues` | [`PatchValue`](/api/reference/server/DatabaseWriter#api-patchvalue)\<`Doc`\> | Changed decoded user fields, without system fields. |
-
-**Returns**
-
-`Effect`\<`void`,
-\| [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)
-\| [`DocumentEncodeError`](/api/reference/server/Document#api-documentencodeerror)
-\| [`GetByIdFailure`](/api/reference/server/QueryInitializer#api-getbyidfailure)\>
-
-An effect completing with void. Missing documents fail with
-`GetByIdFailure`; reading or encoding can fail with `DocumentDecodeError`
-or `DocumentEncodeError`, each carrying `id`. Native database failures
-remain defects.
+A missing document fails with `GetByIdFailure`; reading or encoding can
+fail with `DocumentDecodeError` or `DocumentEncodeError`, each carrying
+`id`. Native database failures remain defects.
 
 **See**
 
@@ -316,32 +285,22 @@ remain defects.
 </Badge>
 
 ```ts
-readonly replace: (id, value) => Effect<void, DocumentEncodeError>;
+readonly replace: (
+  id: Id<TableName>,
+  value: WithoutSystemFields<Doc>,
+) => Effect<void, DocumentEncodeError>;
 ```
 
-Defined in: [packages/server/src/DatabaseWriter.ts:110](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseWriter.ts#L110)
+Defined in: [packages/server/src/DatabaseWriter.ts:104](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseWriter.ts#L104)
 
 Replaces every user field with the encoded replacement, preserving `_id`
 and `_creationTime` without decoding the original document.
 
 **Gotchas**
 
-A missing target is a native database defect, not `GetByIdFailure`.
-
-**Parameters**
-
-| Parameter | Type                                                                                     | Description                                                  |
-| --------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `id`      | `Id`\<`TableName`\>                                                                      | ID of the document to replace.                               |
-| `value`   | [`WithoutSystemFields`](/api/reference/server/Document#api-withoutsystemfields)\<`Doc`\> | Complete replacement in decoded form, without system fields. |
-
-**Returns**
-
-`Effect`\<`void`, [`DocumentEncodeError`](/api/reference/server/Document#api-documentencodeerror)\>
-
-An effect completing with `void`. If the replacement cannot be
-encoded, it fails with a `DocumentEncodeError` carrying `id` and the
-stored document is unchanged.
+A missing target is a native database defect, not `GetByIdFailure`. If
+`value` cannot be encoded, the effect fails with a `DocumentEncodeError`
+carrying `id` and the stored document is unchanged.
 
 **See**
 

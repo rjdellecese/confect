@@ -18,10 +18,11 @@ Native Convex action context available through the generated `ActionCtx` tag.
 </Badge>
 
 ```ts
-type ActionCtx<DataModel> = GenericActionCtx<DataModel>;
+type ActionCtx<DataModel extends GenericDataModel> =
+  GenericActionCtx<DataModel>;
 ```
 
-Defined in: [packages/server/src/ActionCtx.ts:23](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/ActionCtx.ts#L23)
+Defined in: [packages/server/src/ActionCtx.ts:23](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/ActionCtx.ts#L23)
 
 Native Convex context obtained by yielding the generated `ActionCtx` tag
 inside an action.
@@ -30,11 +31,5 @@ inside an action.
 
 Use with code that expects a Convex action context. Its methods take encoded
 arguments and return native values or promises rather than Confect Effects.
-
-**Type Parameters**
-
-| Type Parameter                                                                           |
-| ---------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-datamodel"></span> `DataModel` _extends_ `GenericDataModel` |
 
 ---

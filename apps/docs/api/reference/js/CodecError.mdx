@@ -1,0 +1,320 @@
+---
+title: "CodecError"
+description: "API reference for @confect/js/CodecError."
+---
+
+Import path: `@confect/js/CodecError`.
+
+Errors for function arguments that do not encode and results that do not
+decode, shared by both clients.
+
+## Errors
+
+<span id="api-argsencodingerror"></span>
+
+### ArgsEncodingError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/js/src/CodecError.ts:44](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L44)
+
+A function's arguments that its args schema could not encode. The client
+fails with it before sending the request, so the function did not run.
+
+**Details**
+
+The arguments come from the caller, so this points at the call site: a value
+the args schema accepts as a type but cannot encode. `cause` holds the
+`Schema.SchemaError` with the path and the expected value. A JSON encoding of
+the error keeps the cause's message and drops its issue tree.
+
+**See**
+
+[ReturnsDecodingError](/api/reference/js/CodecError#api-returnsdecodingerror) for a result the client could not decode
+
+**Extends**
+
+- \{
+  `_tag`: `"ArgsEncodingError"`;
+  `cause`: `SchemaError`;
+  `functionName`: `string`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new ArgsEncodingError(
+  ...args: [
+    props: {
+      _tag?: "ArgsEncodingError";
+      cause: SchemaError;
+      functionName: string;
+    },
+    options?: MakeOptions,
+  ]
+): ArgsEncodingError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+
+**Inherited from**
+
+``Schema.TaggedError<ArgsEncodingError>()( "ArgsEncodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).constructor``
+
+**Errors**
+
+<span id="api-cause"></span>
+
+**cause**
+
+```ts
+cause: SchemaError = SchemaErrorCause;
+```
+
+Defined in: [packages/js/src/CodecError.ts:58](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L58)
+
+The schema failure, with the path to the rejected value.
+
+**Inherited from**
+
+``Schema.TaggedError<ArgsEncodingError>()( "ArgsEncodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).cause``
+
+<span id="api-functionname"></span>
+
+**functionName**
+
+```ts
+readonly functionName: string = Schema.String;
+```
+
+Defined in: [packages/js/src/CodecError.ts:52](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L52)
+
+The Convex name of the function, such as `notes:list`.
+
+**Inherited from**
+
+``Schema.TaggedError<ArgsEncodingError>()( "ArgsEncodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).functionName``
+
+**Getters**
+
+<span id="api-message"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/js/src/CodecError.ts:87](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L87)
+
+Names the function, then repeats the schema failure after a blank line.
+
+**Overrides**
+
+``Schema.TaggedError<ArgsEncodingError>()( "ArgsEncodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).message``
+
+**Guards**
+
+See [ArgsEncodingError.is](#api-is).
+
+**Type IDs**
+
+<span id="api-confectjscodecerrorargsencodingerror"></span>
+
+**~@confect/js/CodecError/ArgsEncodingError**
+
+```ts
+readonly "~@confect/js/CodecError/ArgsEncodingError": "~@confect/js/CodecError/ArgsEncodingError" =
+  ArgsEncodingErrorTypeId;
+```
+
+Defined in: [packages/js/src/CodecError.ts:66](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L66)
+
+Marks this value as an argument encoding error for runtime guards.
+
+---
+
+<span id="api-returnsdecodingerror"></span>
+
+### ReturnsDecodingError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/js/src/CodecError.ts:111](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L111)
+
+A function's result that its returns schema could not decode. The function
+ran, so a mutation or action may already have taken effect.
+
+**Details**
+
+The result comes from the deployed backend, so this usually means the backend
+and the client disagree about the function's returns schema, for example when
+a cached frontend bundle calls a newer deployment. `cause` holds the
+`Schema.SchemaError` with the path and the expected value. A JSON encoding of
+the error keeps the cause's message and drops its issue tree.
+
+**See**
+
+[ArgsEncodingError](/api/reference/js/CodecError#api-argsencodingerror) for arguments the client could not encode
+
+**Extends**
+
+- \{
+  `_tag`: `"ReturnsDecodingError"`;
+  `cause`: `SchemaError`;
+  `functionName`: `string`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new ReturnsDecodingError(
+  ...args: [
+    props: {
+      _tag?: "ReturnsDecodingError";
+      cause: SchemaError;
+      functionName: string;
+    },
+    options?: MakeOptions,
+  ]
+): ReturnsDecodingError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+
+**Inherited from**
+
+``Schema.TaggedError<ReturnsDecodingError>()( "ReturnsDecodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).constructor``
+
+**Errors**
+
+<span id="api-cause-1"></span>
+
+**cause**
+
+```ts
+cause: SchemaError = SchemaErrorCause;
+```
+
+Defined in: [packages/js/src/CodecError.ts:125](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L125)
+
+The schema failure, with the path to the rejected value.
+
+**Inherited from**
+
+``Schema.TaggedError<ReturnsDecodingError>()( "ReturnsDecodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).cause``
+
+<span id="api-functionname-1"></span>
+
+**functionName**
+
+```ts
+readonly functionName: string = Schema.String;
+```
+
+Defined in: [packages/js/src/CodecError.ts:119](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L119)
+
+The Convex name of the function, such as `notes:list`.
+
+**Inherited from**
+
+``Schema.TaggedError<ReturnsDecodingError>()( "ReturnsDecodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).functionName``
+
+**Getters**
+
+<span id="api-message-1"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/js/src/CodecError.ts:154](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L154)
+
+Names the function, then repeats the schema failure after a blank line.
+
+**Overrides**
+
+``Schema.TaggedError<ReturnsDecodingError>()( "ReturnsDecodingError", { /** * The Convex name of the function, such as `notes:list`. * * @category Errors */ functionName: Schema.String, /** * The schema failure, with the path to the rejected value. * * @category Errors */ cause: SchemaErrorCause, }, ).message``
+
+**Guards**
+
+See [ReturnsDecodingError.is](#api-is-1).
+
+**Type IDs**
+
+<span id="api-confectjscodecerrorreturnsdecodingerror"></span>
+
+**~@confect/js/CodecError/ReturnsDecodingError**
+
+```ts
+readonly "~@confect/js/CodecError/ReturnsDecodingError": "~@confect/js/CodecError/ReturnsDecodingError" =
+  ReturnsDecodingErrorTypeId;
+```
+
+Defined in: [packages/js/src/CodecError.ts:133](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L133)
+
+Marks this value as a result decoding error for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### ArgsEncodingError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u: unknown): u is ArgsEncodingError;
+```
+
+Defined in: [packages/js/src/CodecError.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L78)
+
+Returns `true` when the value is an `ArgsEncodingError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/js` or another
+realm, where `instanceof` does not recognize it.
+
+---
+
+<span id="api-is-1"></span>
+
+### ReturnsDecodingError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u: unknown): u is ReturnsDecodingError;
+```
+
+Defined in: [packages/js/src/CodecError.ts:145](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/CodecError.ts#L145)
+
+Returns `true` when the value is a `ReturnsDecodingError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/js` or another
+realm, where `instanceof` does not recognize it.
+
+---

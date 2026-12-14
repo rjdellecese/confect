@@ -8,6 +8,84 @@ Import path: `@confect/server/Auth`.
 Identity lookups through the generated `Auth` service, including the failure
 for a missing identity.
 
+## Constructors
+
+<span id="api-of"></span>
+
+### Auth.of()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static of(
+  this: void,
+  service:
+    | {
+        userIdentity: UserIdentityEffect;
+      }
+    | {
+        getUserIdentity: UserIdentityEffect;
+      },
+): {
+  getUserIdentity: UserIdentityEffect;
+  userIdentity: UserIdentityEffect;
+};
+```
+
+Defined in: [packages/server/src/Auth.ts:108](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L108)
+
+Creates an `Auth` service that reads the caller's identity with the given
+Effect.
+
+**When to use**
+
+Use to provide `Auth` yourself, such as in a test or a script that runs a
+handler outside Convex.
+
+**Details**
+
+Provide `userIdentity`, and the service derives the deprecated
+`getUserIdentity` from it. A service written before the rename, which
+provides only `getUserIdentity`, is still accepted, and `userIdentity` is
+derived from it. A service that provides both keeps both.
+
+**Gotchas**
+
+- A service built without `of`, such as a `Layer.mock(Auth)` double, does not
+  derive either name, and reading a name it lacks dies with an
+  `UnimplementedError`. Build its value with `of`.
+- The two names hold separate values when both are given, so overriding one
+  name of an existing service, as in `Auth.of({ ...auth, userIdentity })`,
+  leaves the other unchanged. Set both names, or build the service from
+  `userIdentity` alone.
+
+**Example** (Providing a signed-in caller)
+
+```ts
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { Auth } from "confect/_generated/services";
+
+const SignedIn = Layer.succeed(
+  Auth,
+  Auth.of({
+    userIdentity: Effect.succeed({
+      subject: "user-1",
+      issuer: "https://auth.example.com",
+      tokenIdentifier: "https://auth.example.com|user-1",
+    }),
+  }),
+);
+```
+
+**Overrides**
+
+`Context.Service<Auth, ReturnType<typeof fromUserIdentity>>()("@confect/server/Auth").of`
+
+---
+
 ## Errors
 
 <span id="api-nouseridentityfounderror"></span>
@@ -18,9 +96,9 @@ for a missing identity.
   class
 </Badge>
 
-Defined in: [packages/server/src/Auth.ts:61](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Auth.ts#L61)
+Defined in: [packages/server/src/Auth.ts:150](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L150)
 
-Tagged failure of `getUserIdentity` when the caller is unauthenticated. Match
+Tagged failure of `userIdentity` when the caller is unauthenticated. Match
 `NoUserIdentityFoundError` to handle a missing identity; the error carries no
 additional payload.
 
@@ -35,20 +113,17 @@ additional payload.
 **Constructor**
 
 ```ts
-new NoUserIdentityFoundError(...args): NoUserIdentityFoundError;
+new NoUserIdentityFoundError(
+  ...args: [
+    props?: {
+      _tag?: "NoUserIdentityFoundError";
+    },
+    options?: MakeOptions,
+  ]
+): NoUserIdentityFoundError;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
-
-**Parameters**
-
-| Parameter | Type                                                                                  |
-| --------- | ------------------------------------------------------------------------------------- |
-| ...`args` | \[`props?`: \{ `_tag?`: `"NoUserIdentityFoundError"`; \}, `options?`: `MakeOptions`\] |
-
-**Returns**
-
-[`NoUserIdentityFoundError`](/api/reference/server/Auth#api-nouseridentityfounderror)
 
 **Inherited from**
 
@@ -66,14 +141,10 @@ Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts
 get message(): string;
 ```
 
-Defined in: [packages/server/src/Auth.ts:92](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Auth.ts#L92)
+Defined in: [packages/server/src/Auth.ts:181](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L181)
 
 Returns a message describing the missing identity without exposing
 authentication data.
-
-**Returns**
-
-`string`
 
 **Overrides**
 
@@ -90,10 +161,11 @@ See [NoUserIdentityFoundError.is](#api-is).
 **~@confect/server/Auth/NoUserIdentityFoundError**
 
 ```ts
-readonly "~@confect/server/Auth/NoUserIdentityFoundError": "~@confect/server/Auth/NoUserIdentityFoundError" = NoUserIdentityFoundErrorTypeId;
+readonly "~@confect/server/Auth/NoUserIdentityFoundError": "~@confect/server/Auth/NoUserIdentityFoundError" =
+  NoUserIdentityFoundErrorTypeId;
 ```
 
-Defined in: [packages/server/src/Auth.ts:70](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Auth.ts#L70)
+Defined in: [packages/server/src/Auth.ts:159](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L159)
 
 Marks this value as a missing user identity error for runtime guards.
 
@@ -110,10 +182,10 @@ Marks this value as a missing user identity error for runtime guards.
 </Badge>
 
 ```ts
-static is(u): u is NoUserIdentityFoundError;
+static is(u: unknown): u is NoUserIdentityFoundError;
 ```
 
-Defined in: [packages/server/src/Auth.ts:82](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Auth.ts#L82)
+Defined in: [packages/server/src/Auth.ts:171](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L171)
 
 Returns `true` when the value is a `NoUserIdentityFoundError`.
 
@@ -121,16 +193,6 @@ Returns `true` when the value is a `NoUserIdentityFoundError`.
 
 Use when the error may come from another copy of `@confect/server` or
 another realm, where `instanceof` does not recognize it.
-
-**Parameters**
-
-| Parameter | Type      |
-| --------- | --------- |
-| `u`       | `unknown` |
-
-**Returns**
-
-`u is NoUserIdentityFoundError`
 
 ---
 
@@ -144,56 +206,61 @@ another realm, where `instanceof` does not recognize it.
   class
 </Badge>
 
-Defined in: [packages/server/src/Auth.ts:42](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Auth.ts#L42)
+Defined in: [packages/server/src/Auth.ts:57](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Auth.ts#L57)
 
 Tag for the current invocation's authentication service. Yield the
 application's generated `Auth` tag in a query, mutation, action, or HTTP
-handler to access `getUserIdentity`.
+handler to access `userIdentity`.
 
 **Extends**
 
 - `Shape`\<`"@confect/server/Auth"`, \{
-  `getUserIdentity`: `Effect`\<`UserIdentity`, [`NoUserIdentityFoundError`](/api/reference/server/Auth#api-nouseridentityfounderror), `never`\>;
+  `getUserIdentity`: `UserIdentityEffect`;
+  `userIdentity`: `UserIdentityEffect`;
   \}, `this`\>
 
 **Constructors**
 
-<span id="api-constructor"></span>
-
 **Constructor**
 
 ```ts
-new Auth(_): Auth;
+new Auth(_: never): Auth;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
 
-**Parameters**
-
-| Parameter | Type    |
-| --------- | ------- |
-| `_`       | `never` |
-
-**Returns**
-
-[`Auth`](/api/reference/server/Auth#api-auth)
-
 **Inherited from**
 
-`Context.Service<Auth, ReturnType<typeof make>>()( "@confect/server/Auth", ).constructor`
+`Context.Service<Auth, ReturnType<typeof fromUserIdentity>>()("@confect/server/Auth").constructor`
+
+**Constructors**
+
+See [Auth.of](#api-of).
 
 **Service operations**
 
 **Authentication**
 
-**getUserIdentity**
+**~~getUserIdentity~~**
 
 ```ts
-getUserIdentity: Effect<UserIdentity, NoUserIdentityFoundError, never>;
+getUserIdentity: UserIdentityEffect = userIdentity;
 ```
 
-Effect that reads the caller's Convex identity. Yield
-`auth.getUserIdentity` without calling it.
+Effect that reads the caller's Convex identity.
+
+**Deprecated**
+
+Use `userIdentity`, the same Effect.
+
+**userIdentity**
+
+```ts
+userIdentity: UserIdentityEffect;
+```
+
+Effect that reads the caller's Convex identity. Yield `auth.userIdentity`
+without calling it.
 
 **Gotchas**
 

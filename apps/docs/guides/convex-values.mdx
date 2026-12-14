@@ -1,0 +1,152 @@
+---
+icon: "binary"
+title: "Convex Values"
+description: "Convert Convex values to and from JSON, sort them in index order, and measure their size outside the database."
+---
+
+Most of the time Convex handles its own values: it serializes function arguments, sorts index entries, and enforces size limits for you. `ConvexValue`, exported from `@confect/core`, is for the times you need to do one of those things yourself:
+
+- Keep a value that holds a `bigint` or bytes in browser storage, a cache key, or a log, where only JSON fits.
+- Sort or merge documents on the client in the order a Convex index returns them.
+- Check how large a document is before you write it.
+
+`ConvexValue` has no server dependencies, so you can use it in a client as well as in a function.
+
+## What differs from `convex/values`
+
+Each operation delegates to the utility of the same purpose in [`convex/values`](https://docs.convex.dev/api/modules/values), so its results match what Convex itself computes. The differences are in how you call it:
+
+| `convex/values`   | Confect                                     | Difference                                                                                                   |
+| ----------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `convexToJson`    | `ConvexValue.toJson`                        | Returns a `Result` rather than throwing.                                                                     |
+| `jsonToConvex`    | `ConvexValue.fromJson`                      | Returns a `Result` rather than throwing.                                                                     |
+| `compareValues`   | `ConvexValue.Order`                         | Is an Effect `Order`: it returns exactly `-1`, `0`, or `1` and works with the combinators in `effect/Order`. |
+| `getConvexSize`   | `ConvexValue.size`                          | Returns a `Result` of a `ByteSize` from `effect/ByteSize` rather than throwing or returning a number.        |
+| `getDocumentSize` | `ConvexValue.documentSize`                  | Returns a `Result` of a `ByteSize` from `effect/ByteSize` rather than throwing or returning a number.        |
+| `Base64`          | `Base64` and `Base64Url`, `effect/encoding` | Confect adds no wrapper. See [Encode bytes as Base64](#encode-bytes-as-base64).                              |
+
+Each fallible operation fails with an error of its own: `toJson` with `ConvexValue.ToJsonError`, `fromJson` with `ConvexValue.FromJsonError`, `size` with `ConvexValue.SizeError`, and `documentSize` with `ConvexValue.DocumentSizeError`. Each error's `cause` field holds the error that Convex threw.
+
+Every operation accepts readonly arrays and objects as well as mutable ones, and none changes its input.
+
+## Pass encoded values
+
+`ConvexValue` works on the values that Convex stores, which are the encoded side of your schemas. A decoded value can hold an `Option`, a `DateTime`, or a class instance, and none of those is a Convex value. Encode with your schema first:
+
+```ts
+import { ConvexValue } from "@confect/core";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+
+const Note = Schema.Struct({
+  text: Schema.String,
+  tag: Schema.OptionFromOptionalKey(Schema.String),
+});
+
+const bytes = Schema.encodeResult(Note)({
+  text: "Hello",
+  tag: Option.some("draft"),
+}).pipe(Result.flatMap(ConvexValue.documentSize));
+```
+
+## Keep a value intact through JSON
+
+`JSON.stringify` throws on a `bigint`, writes an `ArrayBuffer` as `{}`, and writes `NaN` as `null`. `ConvexValue.toJson` converts a value to the JSON that Convex itself sends over the wire, which marks those values so that `ConvexValue.fromJson` can restore them:
+
+```ts
+import { ConvexValue } from "@confect/core";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+
+const draft = {
+  title: "Notes",
+  revision: 12n,
+  attachment: new Uint8Array([1, 2]).buffer,
+};
+
+const text = ConvexValue.toJson(draft).pipe(
+  Result.map((json) => JSON.stringify(json)),
+);
+
+const restored = text.pipe(
+  Result.flatMap(Schema.decodeResult(Schema.fromJsonString(Schema.Json))),
+  Result.flatMap(ConvexValue.fromJson),
+);
+```
+
+Both functions take and return JSON values, not strings, so you choose how to write the text. This wire format is not the format of a [Convex data export](https://docs.convex.dev/database/types#convex-values), which writes a 64-bit integer as a decimal string.
+
+## Sort the way an index does
+
+Convex orders values by type first, compares strings by their UTF-8 bytes, and places `-0` before `0`. JavaScript's comparison operators and Effect's `Order.Number` and `Order.String` disagree with it in those cases. `ConvexValue.Order` gives you the index order, so documents you sort on the client line up with pages the server returns:
+
+```ts
+import { ConvexValue } from "@confect/core";
+import * as Array from "effect/Array";
+import * as Order from "effect/Order";
+
+interface Player {
+  readonly name: string;
+  readonly team: string;
+  readonly score?: number;
+}
+
+const byScore = Order.mapInput(
+  ConvexValue.Order,
+  (player: Player) => player.score,
+);
+
+const byTeamThenScore = Order.mapInput(
+  Order.Array(ConvexValue.Order),
+  (player: Player) => [player.team, player.score],
+);
+
+const lowestFirst = Array.sort(byScore);
+const highestFirst = Array.sort(Order.flip(byScore));
+```
+
+A player without a score sorts first, as a document without the field does in an index.
+
+Sort documents by a key, as above, rather than sorting the keys themselves: JavaScript's `Array.prototype.sort` moves every `undefined` element to the end without asking the order, and so does Effect's `Array.sort` before `effect` 4.2.1.
+
+## Measure a document before you write it
+
+`ConvexValue.documentSize` returns the bytes that Convex counts toward its [size limits](https://docs.convex.dev/database/types#limits), as a `ByteSize` from `effect/ByteSize`. A document you have not inserted yet has no `_id` or `_creationTime`, so `documentSize` adds their size for you. Compare the result with Convex's limit using the `ByteSize` unit constructors rather than a bare number:
+
+```ts
+import { ConvexValue } from "@confect/core";
+import * as ByteSize from "effect/ByteSize";
+import * as Result from "effect/Result";
+
+// 13 bytes of fields, plus 38 for `_id` and 23 for `_creationTime`.
+const bytes = ConvexValue.documentSize({ x: 1 });
+
+// Convex accepts a document of up to 1 MiB.
+const fits = Result.map(
+  bytes,
+  ByteSize.isLessThanOrEqualTo(ByteSize.mebibytes(1)),
+);
+```
+
+`ByteSize.sum` adds two sizes, `ByteSize.Order` sorts them, and `ByteSize.format` writes one for display, such as `"74 B"`.
+
+The size of a missing `_id` is an estimate, because the length of an ID depends on its table. Use `ConvexValue.size` to measure a value that is not a document, such as one field or a function argument.
+
+Measuring does not validate. Use `ConvexValue.toJson` to learn whether Convex accepts a value.
+
+## Encode bytes as Base64
+
+Use Effect's own modules. `Base64.encode` and `Base64Url.encode` take a `Uint8Array` or a string, and the decoders return a `Result`:
+
+```ts
+import { Base64, Base64Url } from "effect/encoding";
+
+const bytes = new Uint8Array([251, 255, 0]);
+
+const standard = Base64.encode(bytes); // "+/8A"
+const urlSafe = Base64Url.encode(bytes); // "-_8A"
+const decoded = Base64.decode(standard);
+```
+
+See the [`ConvexValue` API reference](/api/reference/core/ConvexValue) for each signature.

@@ -19,39 +19,28 @@ its arguments.
 </Badge>
 
 ```ts
-function make<R>(identifier, schedule, ref, ...args): CronJob;
+function make<R extends AnyMutation | AnyAction>(
+  identifier: string,
+  schedule: Duration | CronWindow | Cron,
+  ref: R,
+  ...args: OptionalArgs<R>
+): CronJob;
 ```
 
-Defined in: [packages/server/src/CronJob.ts:90](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/CronJob.ts#L90)
+Defined in: [packages/server/src/CronJob.ts:85](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronJob.ts#L85)
 
-Creates a description of a recurring mutation or action without registering
-it or evaluating its argument schema.
+Creates a description of a recurring mutation or action, ready to add to a
+cron collection, without registering it or evaluating its argument schema.
+The `identifier` must be unique within the collection, and `schedule` is a
+UTC cron expression, a positive interval in whole seconds, or a recurring UTC
+hour window.
 
 **Details**
 
-`CronJobs.add` encodes Confect function arguments and checks the schedule
-when you add the description to a collection.
-
-**Type Parameters**
-
-| Type Parameter                                                                     |
-| ---------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-r"></span> `R` _extends_ `AnyMutation` \| `AnyAction` |
-
-**Parameters**
-
-| Parameter    | Type                                                                                       | Description                                                                                                   |
-| ------------ | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `identifier` | `string`                                                                                   | Unique name within the cron collection.                                                                       |
-| `schedule`   | \| `Duration` \| [`CronWindow`](/api/reference/server/CronWindow#api-cronwindow) \| `Cron` | UTC cron expression, positive interval in whole seconds, or recurring UTC hour window.                        |
-| `ref`        | `R`                                                                                        | Generated reference to a mutation or action; use an internal reference for jobs that need no public endpoint. |
-| ...`args`    | `OptionalArgs`\<`R`\>                                                                      | Decoded arguments. Omit this argument only for a reference with no argument keys.                             |
-
-**Returns**
-
-[`CronJob`](/api/reference/server/CronJob#api-cronjob)
-
-A job description ready to add to a cron collection.
+Pass a generated mutation or action `ref`; use an internal reference for jobs
+that need no public endpoint. Omit the decoded `args` only for a reference
+with no argument keys. `CronJobs.add` encodes Confect function arguments and
+checks the schedule when you add the description to a collection.
 
 ---
 
@@ -65,7 +54,7 @@ A job description ready to add to a cron collection.
   type
 </Badge>
 
-Defined in: [packages/server/src/CronJob.ts:21](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/CronJob.ts#L21)
+Defined in: [packages/server/src/CronJob.ts:21](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronJob.ts#L21)
 
 Description of a recurring mutation or action, created by [make](/api/reference/server/CronJob#api-make). Add it
 to a `CronJobs` collection to register the schedule and arguments together.
@@ -80,7 +69,7 @@ to a `CronJobs` collection to register the schedule and arguments together.
 readonly args: Record<string, unknown>;
 ```
 
-Defined in: [packages/server/src/CronJob.ts:54](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/CronJob.ts#L54)
+Defined in: [packages/server/src/CronJob.ts:54](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronJob.ts#L54)
 
 Arguments in the function's decoded form. Adding the job to a collection
 encodes them for Convex.
@@ -93,7 +82,7 @@ encodes them for Convex.
 readonly identifier: string;
 ```
 
-Defined in: [packages/server/src/CronJob.ts:32](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/CronJob.ts#L32)
+Defined in: [packages/server/src/CronJob.ts:32](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronJob.ts#L32)
 
 Name that identifies this job within its cron collection.
 
@@ -105,7 +94,7 @@ Name that identifies this job within its cron collection.
 readonly ref: AnyMutation | AnyAction;
 ```
 
-Defined in: [packages/server/src/CronJob.ts:46](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/CronJob.ts#L46)
+Defined in: [packages/server/src/CronJob.ts:46](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronJob.ts#L46)
 
 Reference to the mutation or action to invoke. Use an internal reference
 when the function should not be callable by clients.
@@ -115,13 +104,10 @@ when the function should not be callable by clients.
 **schedule**
 
 ```ts
-readonly schedule:
-  | Duration
-  | CronWindow
-  | Cron;
+readonly schedule: Duration | CronWindow | Cron;
 ```
 
-Defined in: [packages/server/src/CronJob.ts:39](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/CronJob.ts#L39)
+Defined in: [packages/server/src/CronJob.ts:39](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/CronJob.ts#L39)
 
 UTC cron expression, fixed interval, or recurring window in which Convex
 chooses the minute.

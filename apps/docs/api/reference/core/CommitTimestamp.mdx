@@ -1,0 +1,74 @@
+---
+title: "CommitTimestamp"
+description: "API reference for @confect/core/CommitTimestamp."
+---
+
+Import path: `@confect/core/CommitTimestamp`.
+
+The schema for values that hold a mutation's commit timestamp.
+
+## Schemas
+
+<span id="api-committimestamp"></span>
+
+### CommitTimestamp
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const CommitTimestamp: Union<
+  readonly [
+    BigInt,
+    instanceOf<
+      CommitTsPlaceholder,
+      CommitTsPlaceholder
+    >,
+  ]
+>;
+```
+
+Defined in: [packages/core/src/CommitTimestamp.ts:57](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/CommitTimestamp.ts#L57)
+
+Schema for a value that holds the commit timestamp of the mutation that wrote
+it, in nanoseconds.
+
+**When to use**
+
+Use as a table field, function argument, or function return value that orders
+records by when their mutation committed, such as the position of a queue
+entry or an indexed `updatedAt` field.
+
+**Details**
+
+A committed value is a `bigint`. While the mutation that wrote it is still
+running, the value is Convex's `CommitTsPlaceholder`, which Convex replaces
+with the timestamp when the mutation commits. Both the decoded and encoded
+types are `bigint | CommitTsPlaceholder`, and the schema compiles to Convex's
+`v.commitTs()` validator. Get the placeholder to write from
+`TransactionMetadata.commitTimestamp` in `confect/_generated/services`.
+
+**Gotchas**
+
+- A mutation that reads back its own write, or receives the value from a nested
+  call, sees the placeholder. Narrow with `typeof value === "bigint"` before
+  treating the value as a timestamp.
+- The placeholder throws when coerced to a number or passed to
+  `JSON.stringify`.
+
+**Example** (Indexing documents by commit order)
+
+```ts
+import { CommitTimestamp, Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+
+export default Table.make(() =>
+  Schema.Struct({
+    payload: Schema.String,
+    updatedAt: CommitTimestamp.CommitTimestamp,
+  }),
+).index("by_updatedAt", ["updatedAt"]);
+```
+
+---

@@ -22,11 +22,11 @@ runtime.
 function make(): ConfigProvider;
 ```
 
-Defined in: [packages/server/src/ConvexConfigProvider.ts:30](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/ConvexConfigProvider.ts#L30)
+Defined in: [packages/server/src/ConvexConfigProvider.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/ConvexConfigProvider.ts#L27)
 
 Creates an Effect configuration provider that looks up Convex environment
-variables by exact key. Confect already supplies it to function handlers and
-HTTP routes.
+variables in `process.env` by exact key. Confect already supplies it to
+function handlers and HTTP routes.
 
 **Details**
 
@@ -38,12 +38,5 @@ allowing `Config.withDefault` and `Config.option` to recover.
 
 Convex does not expose an enumerable `process.env`. Configuration that needs
 to discover child keys cannot use this provider.
-
-**Returns**
-
-`ConfigProvider`
-
-A provider that resolves exact configuration paths against
-`process.env`.
 
 ---

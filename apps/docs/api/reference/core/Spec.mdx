@@ -17,7 +17,16 @@ The codegen-assembled project function-spec contract.
   type
 </Badge>
 
-Defined in: [packages/core/src/Spec.ts:36](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Spec.ts#L36)
+```ts
+interface Spec<
+  Groups_ extends Record.ReadonlyRecord<
+    string,
+    GroupSpec.AnyWithProps
+  > = Record<never, never>,
+>
+```
+
+Defined in: [packages/core/src/Spec.ts:36](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Spec.ts#L36)
 
 The generated project spec that describes function groups and their
 middleware. Import the codegen-assembled spec rather than constructing it by
@@ -32,12 +41,6 @@ explicitly for a handwritten subset.
 A spec can contain both Convex groups and Node.js action groups. The runtime
 belongs to each group and its functions, not to the project spec.
 
-**Type Parameters**
-
-| Type Parameter                                                                                                                  | Default type                 |
-| ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| <span id="api-type-parameter-groups_"></span> `Groups_` _extends_ `Record.ReadonlyRecord`\<`string`, `GroupSpec.AnyWithProps`\> | `Record`\<`never`, `never`\> |
-
 **Models**
 
 <span id="api-confectcorespec"></span>
@@ -48,7 +51,7 @@ belongs to each group and its functions, not to the project spec.
 readonly "~@confect/core/Spec": Readonly<Groups_>;
 ```
 
-Defined in: [packages/core/src/Spec.ts:46](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Spec.ts#L46)
+Defined in: [packages/core/src/Spec.ts:46](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Spec.ts#L46)
 
 The generated group record, preserving each group's precise declaration
 type.

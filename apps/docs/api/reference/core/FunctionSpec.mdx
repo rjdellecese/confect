@@ -19,14 +19,32 @@ Effect or plain Convex handlers.
 </Badge>
 
 ```ts
-middleware<MiddlewareSpec_>(middlewareSpec, ...options): FunctionSpec<RuntimeAndFunctionType__, FunctionVisibility_, Name_, FunctionProvenance, MiddlewareSpecs_ | MiddlewareSpec_>;
+middleware<MiddlewareSpec_ extends AnyMiddlewareSpec>(
+  middlewareSpec: MiddlewareSpec_ &
+    ValidateFunctionAttach<
+      MiddlewareSpec_,
+      RuntimeAndFunctionType__,
+      FunctionProvenance__,
+      MiddlewareSpecs_
+    >,
+  ...options: Args<NoInfer<MiddlewareSpec_>>
+): FunctionSpec<
+  RuntimeAndFunctionType__,
+  FunctionVisibility_,
+  Name_,
+  FunctionProvenance__,
+  MiddlewareSpecs_ | MiddlewareSpec_
+>;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:152](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L152)
+Defined in: [packages/core/src/FunctionSpec.ts:149](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L149)
 
-Attaches middleware to this function's handler. The group chain runs first,
-then the function's attachments run in order. Attach a provider before
-middleware that needs its services.
+Attaches `middlewareSpec`, which must cover this function's kind, to this
+function's handler, returning a new spec and leaving this one unchanged.
+Pass its `options` value when the policy declares an options schema, and no
+argument otherwise. The group chain runs first, then the function's
+attachments run in order. Attach a provider before middleware that needs
+its services.
 
 **Gotchas**
 
@@ -34,25 +52,6 @@ Supply the decoded options value; attaching middleware does not decode or
 coerce it. To attach the same policy more than once, it must declare
 options, and each attachment's value must be distinct under the schema's
 equivalence. Codegen and server registration check these values.
-
-**Type Parameters**
-
-| Type Parameter                                                                                        |
-| ----------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-middlewarespec_"></span> `MiddlewareSpec_` _extends_ `AnyMiddlewareSpec` |
-
-**Parameters**
-
-| Parameter        | Type                                                                                                                                    | Description                                                                 |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `middlewareSpec` | `MiddlewareSpec_` & `ValidateFunctionAttach`\<`MiddlewareSpec_`, `RuntimeAndFunctionType__`, `FunctionProvenance`, `MiddlewareSpecs_`\> | A Confect middleware covering this function's kind.                         |
-| ...`options`     | `Args`\<`NoInfer`\<`MiddlewareSpec_`\>\>                                                                                                | The required attachment value, or no argument for a policy without options. |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<`RuntimeAndFunctionType__`, `FunctionVisibility_`, `Name_`, `FunctionProvenance`, `MiddlewareSpecs_` \| `MiddlewareSpec_`\>
-
-A new spec with the attachment; this spec is unchanged.
 
 **Throws**
 
@@ -72,7 +71,9 @@ duplicate middleware key without an options schema.
 </Badge>
 
 ```ts
-const convexInternalAction: <F>() => <Name_>(name) => FunctionSpec<
+const convexInternalAction: <F>() => <Name_>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "action";
     runtime: "Convex";
@@ -83,30 +84,14 @@ const convexInternalAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1206](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1206)
+Defined in: [packages/core/src/FunctionSpec.ts:1142](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1142)
 
 Creates a spec factory for a server-only Convex action. Call
 `convexInternalAction<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered action of the matching visibility to `FunctionImpl.make` in the
-implementation module.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                 |
-| -------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-__typef"></span> `F` _extends_ `RegisteredAction`\<`"internal"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered action. Confect uses the handler unchanged, without Effect codec
-conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+implementation module. Confect uses the registered handler unchanged, without
+Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -123,7 +108,9 @@ If the supplied name is invalid or reserved.
 </Badge>
 
 ```ts
-const convexInternalMutation: <F>() => <Name_>(name) => FunctionSpec<
+const convexInternalMutation: <F>() => <Name_>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "mutation";
     runtime: "Convex";
@@ -134,30 +121,14 @@ const convexInternalMutation: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1168](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1168)
+Defined in: [packages/core/src/FunctionSpec.ts:1110](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1110)
 
 Creates a spec factory for a server-only Convex mutation. Call
 `convexInternalMutation<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered mutation of the matching visibility to `FunctionImpl.make` in the
-implementation module.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                     |
-| ------------------------------------------------------------------------------------------------------------------ |
-| <span id="api-type-parameter-__typef-1"></span> `F` _extends_ `RegisteredMutation`\<`"internal"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered mutation. Confect uses the handler unchanged, without Effect
-codec conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"mutation"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+implementation module. Confect uses the registered handler unchanged, without
+Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -174,7 +145,11 @@ If the supplied name is invalid or reserved.
 </Badge>
 
 ```ts
-const convexInternalNodeAction: <F>() => <Name_>(name) => FunctionSpec<
+const convexInternalNodeAction: <F>() => <
+  Name_,
+>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "action";
     runtime: "Node";
@@ -185,31 +160,15 @@ const convexInternalNodeAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1246](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1246)
+Defined in: [packages/core/src/FunctionSpec.ts:1176](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1176)
 
 Creates a spec factory for a server-only Convex Node.js action. Call
 `convexInternalNodeAction<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered Node.js action of the matching visibility to `FunctionImpl.make`
 in the implementation module. Add the spec to a group created with
-`GroupSpec.makeNode()`.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-__typef-2"></span> `F` _extends_ `RegisteredAction`\<`"internal"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered Node.js action. Confect uses the handler unchanged, without
-Effect codec conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Node"`;
-\}, `"internal"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+`GroupSpec.makeNode()`. Confect uses the registered handler unchanged,
+without Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -226,7 +185,9 @@ If the supplied name is invalid or reserved.
 </Badge>
 
 ```ts
-const convexInternalQuery: <F>() => <Name_>(name) => FunctionSpec<
+const convexInternalQuery: <F>() => <Name_>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "query";
     runtime: "Convex";
@@ -237,30 +198,14 @@ const convexInternalQuery: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1130](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1130)
+Defined in: [packages/core/src/FunctionSpec.ts:1078](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1078)
 
 Creates a spec factory for a server-only Convex query. Call
 `convexInternalQuery<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered query of the matching visibility to `FunctionImpl.make` in the
-implementation module.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                  |
-| --------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-__typef-3"></span> `F` _extends_ `RegisteredQuery`\<`"internal"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered query. Confect uses the handler unchanged, without Effect codec
-conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+implementation module. Confect uses the registered handler unchanged, without
+Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -277,7 +222,9 @@ If the supplied name is invalid or reserved.
 </Badge>
 
 ```ts
-const convexPublicAction: <F>() => <Name_>(name) => FunctionSpec<
+const convexPublicAction: <F>() => <Name_>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "action";
     runtime: "Convex";
@@ -288,30 +235,14 @@ const convexPublicAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1187](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1187)
+Defined in: [packages/core/src/FunctionSpec.ts:1126](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1126)
 
 Creates a spec factory for a client-callable Convex action. Call
 `convexPublicAction<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered action of the matching visibility to `FunctionImpl.make` in the
-implementation module.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                 |
-| -------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-__typef-4"></span> `F` _extends_ `RegisteredAction`\<`"public"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered action. Confect uses the handler unchanged, without Effect codec
-conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+implementation module. Confect uses the registered handler unchanged, without
+Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -328,7 +259,9 @@ If the supplied name is invalid or reserved.
 </Badge>
 
 ```ts
-const convexPublicMutation: <F>() => <Name_>(name) => FunctionSpec<
+const convexPublicMutation: <F>() => <Name_>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "mutation";
     runtime: "Convex";
@@ -339,30 +272,14 @@ const convexPublicMutation: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1149](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1149)
+Defined in: [packages/core/src/FunctionSpec.ts:1094](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1094)
 
 Creates a spec factory for a client-callable Convex mutation. Call
 `convexPublicMutation<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered mutation of the matching visibility to `FunctionImpl.make` in the
-implementation module.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                   |
-| ---------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-__typef-5"></span> `F` _extends_ `RegisteredMutation`\<`"public"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered mutation. Confect uses the handler unchanged, without Effect
-codec conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"mutation"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+implementation module. Confect uses the registered handler unchanged, without
+Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -379,7 +296,9 @@ If the supplied name is invalid or reserved.
 </Badge>
 
 ```ts
-const convexPublicNodeAction: <F>() => <Name_>(name) => FunctionSpec<
+const convexPublicNodeAction: <F>() => <Name_>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "action";
     runtime: "Node";
@@ -390,31 +309,15 @@ const convexPublicNodeAction: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1226](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1226)
+Defined in: [packages/core/src/FunctionSpec.ts:1159](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1159)
 
 Creates a spec factory for a client-callable Convex Node.js action. Call
 `convexPublicNodeAction<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered Node.js action of the matching visibility to `FunctionImpl.make`
 in the implementation module. Add the spec to a group created with
-`GroupSpec.makeNode()`.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                 |
-| -------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-__typef-6"></span> `F` _extends_ `RegisteredAction`\<`"public"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered Node.js action. Confect uses the handler unchanged, without
-Effect codec conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Node"`;
-\}, `"public"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+`GroupSpec.makeNode()`. Confect uses the registered handler unchanged,
+without Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -431,7 +334,9 @@ If the supplied name is invalid or reserved.
 </Badge>
 
 ```ts
-const convexPublicQuery: <F>() => <Name_>(name) => FunctionSpec<
+const convexPublicQuery: <F>() => <Name_>(
+  name: Name_,
+) => FunctionSpec<
   {
     functionType: "query";
     runtime: "Convex";
@@ -442,30 +347,14 @@ const convexPublicQuery: <F>() => <Name_>(name) => FunctionSpec<
 >;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1111](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1111)
+Defined in: [packages/core/src/FunctionSpec.ts:1062](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L1062)
 
 Creates a spec factory for a client-callable Convex query. Call
 `convexPublicQuery<typeof registeredFunction>()("name")` to infer its
 arguments and result without importing the handler at runtime. Pass the
 registered query of the matching visibility to `FunctionImpl.make` in the
-implementation module.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                |
-| ------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-__typef-7"></span> `F` _extends_ `RegisteredQuery`\<`"public"`, `never`, `any`\> |
-
-**Returns**
-
-A function that takes the local name and returns a spec for the
-registered query. Confect uses the handler unchanged, without Effect codec
-conversion or Confect middleware.
-
-\<`Name_`\>(`name`) => [`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Convex`\<`ExtractArgs`\<`F`\>, `ExtractReturns`\<`F`\>\>\>
+implementation module. Confect uses the registered handler unchanged, without
+Effect codec conversion or Confect middleware.
 
 **Throws**
 
@@ -483,9 +372,18 @@ If the supplied name is invalid or reserved.
 
 ```ts
 const internalAction: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Convex";
@@ -494,134 +392,48 @@ const internalAction: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Convex";
     },
     "internal",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:956](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L956)
+Defined in: [packages/core/src/FunctionSpec.ts:918](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L918)
 
 Declares a server-only action for work outside a database transaction in the
 Convex runtime.
 
-**Call Signature**
+**Details**
 
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Convex";
-}, "internal", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                      | Default type |
-| ------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typeargsfields_"></span> `ArgsFields_` _extends_ `ArgsFields`                        | -            |
-| <span id="api-type-parameter-__typereturns_"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Convex";
-}, "internal", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-1"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typereturns_-1"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-1"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -639,9 +451,18 @@ If the name is invalid or reserved.
 
 ```ts
 const internalMutation: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "mutation";
       runtime: "Convex";
@@ -650,134 +471,48 @@ const internalMutation: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "mutation";
       runtime: "Convex";
     },
     "internal",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:902](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L902)
+Defined in: [packages/core/src/FunctionSpec.ts:872](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L872)
 
 Declares a mutation that only server-side callers can invoke to write data in
 a Convex transaction.
 
-**Call Signature**
+**Details**
 
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "mutation";
-  runtime: "Convex";
-}, "internal", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-2"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typeargsfields_-1"></span> `ArgsFields_` _extends_ `ArgsFields`                        | -            |
-| <span id="api-type-parameter-__typereturns_-2"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-2"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"mutation"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "mutation";
-  runtime: "Convex";
-}, "internal", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-3"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typereturns_-3"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-3"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"mutation"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -795,9 +530,18 @@ If the name is invalid or reserved.
 
 ```ts
 const internalNodeAction: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Node";
@@ -806,134 +550,48 @@ const internalNodeAction: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Node";
     },
     "internal",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:1011](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L1011)
+Defined in: [packages/core/src/FunctionSpec.ts:965](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L965)
 
 Declares a server-only action for the Node.js runtime. Add it to a group
 created with `GroupSpec.makeNode()`.
 
-**Call Signature**
+**Details**
 
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Node";
-}, "internal", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-4"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typeargsfields_-2"></span> `ArgsFields_` _extends_ `ArgsFields`                        | -            |
-| <span id="api-type-parameter-__typereturns_-4"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-4"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Node"`;
-\}, `"internal"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Node";
-}, "internal", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-5"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typereturns_-5"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-5"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Node"`;
-\}, `"internal"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -951,9 +609,19 @@ If the name is invalid or reserved.
 
 ```ts
 const internalPaginatedQuery: {
-  <Name_, UserArgsFields_, Item_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const UserArgsFields_ extends ArgsFields,
+    Item_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => UserArgsFields_ &
+      ForbidPaginationOpts<UserArgsFields_>;
+    error?: () => Error_;
+    item: () => Item_;
+    name: Name_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
@@ -962,9 +630,17 @@ const internalPaginatedQuery: {
     Name_,
     ConfectPaginated<UserArgsFields_, Item_, Error_>
   >;
-  <Name_, Item_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Item_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    item: () => Item_;
+    name: Name_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
@@ -976,124 +652,23 @@ const internalPaginatedQuery: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:848](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L848)
+Defined in: [packages/core/src/FunctionSpec.ts:826](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L826)
 
 Declares a server-only query that returns a page of items and a cursor.
 Supply the item codec rather than a codec for the entire page.
 
 **Details**
 
-Confect adds `paginationOpts` to the handler's arguments and wraps the item
-codec in a pagination-result codec. Omitting `args` leaves only
-`paginationOpts`. All schema factories are lazy; their codecs must encode to
-Convex values without requiring services for encoding or decoding.
-
-**Call Signature**
-
-```ts
-<Name_, UserArgsFields_, Item_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "internal", Name_, ConfectPaginated<UserArgsFields_, Item_, Error_>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                    | Default type |
-| ----------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-6"></span> `Name_` _extends_ `string`                                    | -            |
-| <span id="api-type-parameter-__typeuserargsfields_"></span> `UserArgsFields_` _extends_ `ArgsFields`              | -            |
-| <span id="api-type-parameter-__typeitem_"></span> `Item_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | -            |
-| <span id="api-type-parameter-__typeerror_-6"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | `never`      |
-
-**Parameters**
-
-| Parameter        | Type                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `options`        | \{ `args`: () => `UserArgsFields_` & `ForbidPaginationOpts`\<`UserArgsFields_`\>; `error?`: () => `Error_`; `item`: () => `Item_`; `name`: `Name_`; \} |
-| `options.args`   | () => `UserArgsFields_` & `ForbidPaginationOpts`\<`UserArgsFields_`\>                                                                                  |
-| `options.error?` | () => `Error_`                                                                                                                                         |
-| `options.item`   | () => `Item_`                                                                                                                                          |
-| `options.name`   | `Name_`                                                                                                                                                |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `ConfectPaginated`\<`UserArgsFields_`, `Item_`, `Error_`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Item_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "internal", Name_, ConfectPaginated<EmptyArgsFields, Item_, Error_>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                    | Default type |
-| ----------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-7"></span> `Name_` _extends_ `string`                                    | -            |
-| <span id="api-type-parameter-__typeitem_-1"></span> `Item_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>   | -            |
-| <span id="api-type-parameter-__typeerror_-7"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | `never`      |
-
-**Parameters**
-
-| Parameter        | Type                                                                                          |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| `options`        | \{ `args?`: `undefined`; `error?`: () => `Error_`; `item`: () => `Item_`; `name`: `Name_`; \} |
-| `options.args?`  | `undefined`                                                                                   |
-| `options.error?` | () => `Error_`                                                                                |
-| `options.item`   | () => `Item_`                                                                                 |
-| `options.name`   | `Name_`                                                                                       |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `ConfectPaginated`\<`EmptyArgsFields`, `Item_`, `Error_`\>\>
-
-**Param**
-
-**options**
-
-The paginated function declaration.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+Confect adds `paginationOpts` to the handler's arguments and wraps the `item`
+codec in a pagination-result codec, so the handler returns a page with
+cursors and completion status. `args` holds optional user-argument fields and
+must not include `paginationOpts`; omitting it leaves only `paginationOpts`.
+`name` must be a non-reserved JavaScript identifier, local to its group, and
+the optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy; their codecs must encode to Convex values without
+requiring services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-Optional lazy user-argument fields; must not include
-`paginationOpts`.
-
-**Param**
-
-**options.item**
-
-A lazy codec for one item in the returned page.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A query spec whose handler returns a page with cursors and
-completion status. Call [.middleware()](/api/reference/core/FunctionSpec#api-middleware) to
-attach middleware before adding the spec to a group.
 
 **Throws**
 
@@ -1112,9 +687,18 @@ redeclare `paginationOpts`.
 
 ```ts
 const internalQuery: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
@@ -1123,134 +707,48 @@ const internalQuery: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
     },
     "internal",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:782](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L782)
+Defined in: [packages/core/src/FunctionSpec.ts:772](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L772)
 
 Declares a read-only query in the Convex runtime that only server-side
 callers can invoke.
 
-**Call Signature**
+**Details**
 
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "internal", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-8"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typeargsfields_-3"></span> `ArgsFields_` _extends_ `ArgsFields`                        | -            |
-| <span id="api-type-parameter-__typereturns_-6"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-8"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "internal", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-9"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typereturns_-7"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-9"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"internal"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -1268,9 +766,18 @@ If the name is invalid or reserved.
 
 ```ts
 const publicAction: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Convex";
@@ -1279,134 +786,48 @@ const publicAction: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Convex";
     },
     "public",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:929](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L929)
+Defined in: [packages/core/src/FunctionSpec.ts:895](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L895)
 
 Declares a client-callable action for work outside a database transaction in
 the Convex runtime.
 
-**Call Signature**
+**Details**
 
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Convex";
-}, "public", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-10"></span> `Name_` _extends_ `string`                                       | -            |
-| <span id="api-type-parameter-__typeargsfields_-4"></span> `ArgsFields_` _extends_ `ArgsFields`                        | -            |
-| <span id="api-type-parameter-__typereturns_-8"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-10"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>    | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Convex";
-}, "public", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                        | Default type |
-| --------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-11"></span> `Name_` _extends_ `string`                                       | -            |
-| <span id="api-type-parameter-__typereturns_-9"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-11"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>    | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -1424,9 +845,18 @@ If the name is invalid or reserved.
 
 ```ts
 const publicMutation: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "mutation";
       runtime: "Convex";
@@ -1435,134 +865,48 @@ const publicMutation: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "mutation";
       runtime: "Convex";
     },
     "public",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:875](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L875)
+Defined in: [packages/core/src/FunctionSpec.ts:849](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L849)
 
 Declares a mutation that clients can call to write data in a Convex
 transaction.
 
-**Call Signature**
+**Details**
 
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "mutation";
-  runtime: "Convex";
-}, "public", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                         | Default type |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-12"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typeargsfields_-5"></span> `ArgsFields_` _extends_ `ArgsFields`                         | -            |
-| <span id="api-type-parameter-__typereturns_-10"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-12"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"mutation"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "mutation";
-  runtime: "Convex";
-}, "public", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                         | Default type |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-13"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typereturns_-11"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-13"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"mutation"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -1580,9 +924,18 @@ If the name is invalid or reserved.
 
 ```ts
 const publicNodeAction: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Node";
@@ -1591,134 +944,48 @@ const publicNodeAction: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "action";
       runtime: "Node";
     },
     "public",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:984](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L984)
+Defined in: [packages/core/src/FunctionSpec.ts:942](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L942)
 
 Declares a client-callable action for the Node.js runtime. Add it to a group
 created with `GroupSpec.makeNode()`.
 
-**Call Signature**
+**Details**
 
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Node";
-}, "public", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                         | Default type |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-14"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typeargsfields_-6"></span> `ArgsFields_` _extends_ `ArgsFields`                         | -            |
-| <span id="api-type-parameter-__typereturns_-12"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-14"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Node"`;
-\}, `"public"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "action";
-  runtime: "Node";
-}, "public", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                         | Default type |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-15"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typereturns_-13"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-15"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"action"`;
-`runtime`: `"Node"`;
-\}, `"public"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -1736,9 +1003,19 @@ If the name is invalid or reserved.
 
 ```ts
 const publicPaginatedQuery: {
-  <Name_, UserArgsFields_, Item_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const UserArgsFields_ extends ArgsFields,
+    Item_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => UserArgsFields_ &
+      ForbidPaginationOpts<UserArgsFields_>;
+    error?: () => Error_;
+    item: () => Item_;
+    name: Name_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
@@ -1747,9 +1024,17 @@ const publicPaginatedQuery: {
     Name_,
     ConfectPaginated<UserArgsFields_, Item_, Error_>
   >;
-  <Name_, Item_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Item_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    item: () => Item_;
+    name: Name_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
@@ -1761,124 +1046,23 @@ const publicPaginatedQuery: {
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:816](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L816)
+Defined in: [packages/core/src/FunctionSpec.ts:800](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L800)
 
 Declares a query that clients can subscribe to one page at a time. Supply a
 codec for a single item rather than for the entire page.
 
 **Details**
 
-Confect adds `paginationOpts` to the handler's arguments and wraps the item
-codec in a pagination-result codec. Omitting `args` leaves only
-`paginationOpts`. All schema factories are lazy; their codecs must encode to
-Convex values without requiring services for encoding or decoding.
-
-**Call Signature**
-
-```ts
-<Name_, UserArgsFields_, Item_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "public", Name_, ConfectPaginated<UserArgsFields_, Item_, Error_>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                     | Default type |
-| ------------------------------------------------------------------------------------------------------------------ | ------------ |
-| <span id="api-type-parameter-__typename_-16"></span> `Name_` _extends_ `string`                                    | -            |
-| <span id="api-type-parameter-__typeuserargsfields_-1"></span> `UserArgsFields_` _extends_ `ArgsFields`             | -            |
-| <span id="api-type-parameter-__typeitem_-2"></span> `Item_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>    | -            |
-| <span id="api-type-parameter-__typeerror_-16"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | `never`      |
-
-**Parameters**
-
-| Parameter        | Type                                                                                                                                                   |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `options`        | \{ `args`: () => `UserArgsFields_` & `ForbidPaginationOpts`\<`UserArgsFields_`\>; `error?`: () => `Error_`; `item`: () => `Item_`; `name`: `Name_`; \} |
-| `options.args`   | () => `UserArgsFields_` & `ForbidPaginationOpts`\<`UserArgsFields_`\>                                                                                  |
-| `options.error?` | () => `Error_`                                                                                                                                         |
-| `options.item`   | () => `Item_`                                                                                                                                          |
-| `options.name`   | `Name_`                                                                                                                                                |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `ConfectPaginated`\<`UserArgsFields_`, `Item_`, `Error_`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Item_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "public", Name_, ConfectPaginated<EmptyArgsFields, Item_, Error_>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                     | Default type |
-| ------------------------------------------------------------------------------------------------------------------ | ------------ |
-| <span id="api-type-parameter-__typename_-17"></span> `Name_` _extends_ `string`                                    | -            |
-| <span id="api-type-parameter-__typeitem_-3"></span> `Item_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>    | -            |
-| <span id="api-type-parameter-__typeerror_-17"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | `never`      |
-
-**Parameters**
-
-| Parameter        | Type                                                                                          |
-| ---------------- | --------------------------------------------------------------------------------------------- |
-| `options`        | \{ `args?`: `undefined`; `error?`: () => `Error_`; `item`: () => `Item_`; `name`: `Name_`; \} |
-| `options.args?`  | `undefined`                                                                                   |
-| `options.error?` | () => `Error_`                                                                                |
-| `options.item`   | () => `Item_`                                                                                 |
-| `options.name`   | `Name_`                                                                                       |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `ConfectPaginated`\<`EmptyArgsFields`, `Item_`, `Error_`\>\>
-
-**Param**
-
-**options**
-
-The paginated function declaration.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
+Confect adds `paginationOpts` to the handler's arguments and wraps the `item`
+codec in a pagination-result codec, so the handler returns a page with
+cursors and completion status. `args` holds optional user-argument fields and
+must not include `paginationOpts`; omitting it leaves only `paginationOpts`.
+`name` must be a non-reserved JavaScript identifier, local to its group, and
+the optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy; their codecs must encode to Convex values without
+requiring services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
 group.
-
-**Param**
-
-**options.args**
-
-Optional lazy user-argument fields; must not include
-`paginationOpts`.
-
-**Param**
-
-**options.item**
-
-A lazy codec for one item in the returned page.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A query spec whose handler returns a page with cursors and
-completion status. Call [.middleware()](/api/reference/core/FunctionSpec#api-middleware) to
-attach middleware before adding the spec to a group.
 
 **Throws**
 
@@ -1901,9 +1085,18 @@ redeclare `paginationOpts`.
 
 ```ts
 const publicQuery: {
-  <Name_, ArgsFields_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    const ArgsFields_ extends ArgsFields,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args: () => ArgsFields_;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
@@ -1912,24 +1105,48 @@ const publicQuery: {
     Name_,
     Confect<ArgsFields_, Returns_, Error_, ConfectKind>
   >;
-  <Name_, Returns_, Error_>(
-    options,
-  ): FunctionSpec<
+  <
+    const Name_ extends string,
+    Returns_ extends Codec<any, any, never, never>,
+    Error_ extends Codec<any, any, never, never> =
+      never,
+  >(options: {
+    args?: undefined;
+    error?: () => Error_;
+    name: Name_;
+    returns: () => Returns_;
+  }): FunctionSpec<
     {
       functionType: "query";
       runtime: "Convex";
     },
     "public",
     Name_,
-    Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>
+    Confect<
+      EmptyArgsFields,
+      Returns_,
+      Error_,
+      ConfectKind
+    >
   >;
 };
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:758](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L758)
+Defined in: [packages/core/src/FunctionSpec.ts:752](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L752)
 
 Declares a read-only query that clients can call or subscribe to in the
 Convex runtime.
+
+**Details**
+
+`name` must be a non-reserved JavaScript identifier, local to its group.
+`args` is a lazy `Schema.Struct` field map, not a schema; omit it for no
+arguments. `returns` is a lazy result codec; use `Schema.Null` for no result.
+The optional `error` is a lazy codec for typed handler failures. All schema
+factories are lazy, and their codecs must encode to Convex values and require
+no services for encoding or decoding. Attach middleware with
+[.middleware()](/api/reference/core/FunctionSpec#api-middleware) before adding the spec to a
+group.
 
 **Example** (Declaring a query with a named argument)
 
@@ -1943,116 +1160,6 @@ const greet = FunctionSpec.publicQuery({
   returns: () => Schema.String,
 });
 ```
-
-**Call Signature**
-
-```ts
-<Name_, ArgsFields_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "public", Name_, Confect<ArgsFields_, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                         | Default type |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-18"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typeargsfields_-7"></span> `ArgsFields_` _extends_ `ArgsFields`                         | -            |
-| <span id="api-type-parameter-__typereturns_-14"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-18"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args`: () => `ArgsFields_`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args`    | () => `ArgsFields_`                                                                                        |
-| `options.error?`  | () => `Error_`                                                                                             |
-| `options.name`    | `Name_`                                                                                                    |
-| `options.returns` | () => `Returns_`                                                                                           |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Confect`\<`ArgsFields_`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Call Signature**
-
-```ts
-<Name_, Returns_, Error_>(options): FunctionSpec<{
-  functionType: "query";
-  runtime: "Convex";
-}, "public", Name_, Confect<EmptyArgsFields, Returns_, Error_, ConfectKind>>;
-```
-
-**Type Parameters**
-
-| Type Parameter                                                                                                         | Default type |
-| ---------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typename_-19"></span> `Name_` _extends_ `string`                                        | -            |
-| <span id="api-type-parameter-__typereturns_-15"></span> `Returns_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\> | -            |
-| <span id="api-type-parameter-__typeerror_-19"></span> `Error_` _extends_ `Codec`\<`any`, `any`, `never`, `never`\>     | `never`      |
-
-**Parameters**
-
-| Parameter         | Type                                                                                                |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| `options`         | \{ `args?`: `undefined`; `error?`: () => `Error_`; `name`: `Name_`; `returns`: () => `Returns_`; \} |
-| `options.args?`   | `undefined`                                                                                         |
-| `options.error?`  | () => `Error_`                                                                                      |
-| `options.name`    | `Name_`                                                                                             |
-| `options.returns` | () => `Returns_`                                                                                    |
-
-**Returns**
-
-[`FunctionSpec`](/api/reference/core/FunctionSpec#api-functionspec)\<\{
-`functionType`: `"query"`;
-`runtime`: `"Convex"`;
-\}, `"public"`, `Name_`, `Confect`\<`EmptyArgsFields`, `Returns_`, `Error_`, `ConfectKind`\>\>
-
-**Param**
-
-**options**
-
-The declaration's schema factories are lazy. Their codecs
-must encode to Convex values and require no services for encoding or
-decoding.
-
-**Param**
-
-**options.name**
-
-A non-reserved JavaScript identifier, local to its
-group.
-
-**Param**
-
-**options.args**
-
-A lazy `Schema.Struct` field map, not a schema; omit
-for no arguments.
-
-**Param**
-
-**options.returns**
-
-A lazy result codec; use `Schema.Null` for no
-result.
-
-**Param**
-
-**options.error**
-
-An optional lazy codec for typed handler failures.
-
-**Returns**
-
-A function spec. Call
-[.middleware()](/api/reference/core/FunctionSpec#api-middleware) to attach middleware before
-adding the spec to a group.
 
 **Throws**
 
@@ -2070,7 +1177,20 @@ If the name is invalid or reserved.
   type
 </Badge>
 
-Defined in: [packages/core/src/FunctionSpec.ts:115](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L115)
+```ts
+interface FunctionSpec<
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
+  Name_ extends string,
+  FunctionProvenance__ extends
+    FunctionProvenance_.FunctionProvenance,
+  MiddlewareSpecs_ extends
+    MiddlewareSpec.AnyMiddlewareSpec = never,
+>
+```
+
+Defined in: [packages/core/src/FunctionSpec.ts:115](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L115)
 
 The client-safe declaration of a function's name, runtime, visibility,
 schemas, and middleware. Create one with a function constructor, then add it
@@ -2088,16 +1208,6 @@ changing the original.
 Plain Convex adapters return the same shape, but their handlers cannot use
 Confect middleware.
 
-**Type Parameters**
-
-| Type Parameter                                                                                                                                       | Default type |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-runtimeandfunctiontype__"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
-| <span id="api-type-parameter-functionvisibility_"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
-| <span id="api-type-parameter-name_"></span> `Name_` _extends_ `string`                                                                               | -            |
-| <span id="api-type-parameter-functionprovenance"></span> `FunctionProvenance` _extends_ `FunctionProvenance_.FunctionProvenance`                     | -            |
-| <span id="api-type-parameter-middlewarespecs_"></span> `MiddlewareSpecs_` _extends_ `MiddlewareSpec.AnyMiddlewareSpec`                               | `never`      |
-
 **Combinators**
 
 See [FunctionSpec.middleware](#api-middleware).
@@ -2112,7 +1222,7 @@ See [FunctionSpec.middleware](#api-middleware).
 readonly middlewareAttachments: readonly MiddlewareAttachment<MiddlewareSpecs_>[];
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:91](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L91)
+Defined in: [packages/core/src/FunctionSpec.ts:91](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L91)
 
 Function-level middleware declarations paired with their attachment
 options.
@@ -2129,7 +1239,7 @@ options.
 readonly middlewareSpecs: readonly MiddlewareSpecs_[];
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:84](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L84)
+Defined in: [packages/core/src/FunctionSpec.ts:84](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L84)
 
 Function-level middleware declarations in attachment order.
 
@@ -2147,7 +1257,7 @@ Function-level middleware declarations in attachment order.
 readonly "~@confect/core/FunctionSpec": "~@confect/core/FunctionSpec";
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L53)
+Defined in: [packages/core/src/FunctionSpec.ts:53](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L53)
 
 Identifies a Confect function declaration.
 
@@ -2160,10 +1270,10 @@ Identifies a Confect function declaration.
 **functionProvenance**
 
 ```ts
-readonly functionProvenance: FunctionProvenance;
+readonly functionProvenance: FunctionProvenance__;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:78](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L78)
+Defined in: [packages/core/src/FunctionSpec.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L78)
 
 Whether the function uses Confect codecs or a plain Convex handler. Confect
 schemas remain lazy until accessed.
@@ -2180,7 +1290,7 @@ schemas remain lazy until accessed.
 readonly functionVisibility: FunctionVisibility_;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:65](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L65)
+Defined in: [packages/core/src/FunctionSpec.ts:65](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L65)
 
 Whether clients may call this function or only server-side callers may.
 
@@ -2196,7 +1306,7 @@ Whether clients may call this function or only server-side callers may.
 readonly name: Name_;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:71](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L71)
+Defined in: [packages/core/src/FunctionSpec.ts:71](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L71)
 
 The function's local name within its group.
 
@@ -2212,7 +1322,7 @@ The function's local name within its group.
 readonly runtimeAndFunctionType: RuntimeAndFunctionType__;
 ```
 
-Defined in: [packages/core/src/FunctionSpec.ts:59](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/FunctionSpec.ts#L59)
+Defined in: [packages/core/src/FunctionSpec.ts:59](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/FunctionSpec.ts#L59)
 
 The execution runtime and function kind: query, mutation, or action.
 

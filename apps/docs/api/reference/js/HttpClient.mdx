@@ -19,29 +19,19 @@ token management.
 </Badge>
 
 ```ts
-setAuth: (token) => Effect<void, never, never>;
+setAuth: (token: string) => Effect<void, never, never>;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:167](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L167)
+Defined in: [packages/js/src/HttpClient.ts:177](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L177)
 
-Sets the JWT for subsequent requests when the returned Effect runs.
+Sets `token` as the JWT for subsequent requests when the returned Effect
+runs. The Effect only updates the client locally and has no typed
+failure.
 
 **Gotchas**
 
 All callers using this client share the token. Provide separate client
 instances for independent sessions.
-
-**Parameters**
-
-| Parameter | Type     | Description                                 |
-| --------- | -------- | ------------------------------------------- |
-| `token`   | `string` | The authentication token to send to Convex. |
-
-**Returns**
-
-`Effect`\<`void`, `never`, `never`\>
-
-An Effect with no typed failure that updates the client locally.
 
 ---
 
@@ -55,7 +45,7 @@ An Effect with no typed failure that updates the client locally.
   class
 </Badge>
 
-Defined in: [packages/js/src/HttpClient.ts:25](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L25)
+Defined in: [packages/js/src/HttpClient.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L28)
 
 An HTTP request failure that could not be decoded as one of the ref's
 declared errors. Handle it with `Effect.catchTag("HttpClientError", ...)` and
@@ -64,7 +54,8 @@ inspect `cause` for the original rejection.
 **Details**
 
 A matching declared error appears directly in the Effect's error channel.
-Argument encoding and result decoding failures use `Schema.SchemaError`
+Arguments that do not encode and results that do not decode use
+`CodecError.ArgsEncodingError` and `CodecError.ReturnsDecodingError`
 instead.
 
 **Extends**
@@ -79,20 +70,18 @@ instead.
 **Constructor**
 
 ```ts
-new HttpClientError(...args): HttpClientError;
+new HttpClientError(
+  ...args: [
+    props: {
+      _tag?: "HttpClientError";
+      cause: unknown;
+    },
+    options?: MakeOptions,
+  ]
+): HttpClientError;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
-
-**Parameters**
-
-| Parameter | Type                                                                                            |
-| --------- | ----------------------------------------------------------------------------------------------- |
-| ...`args` | \[`props`: \{ `_tag?`: `"HttpClientError"`; `cause`: `unknown`; \}, `options?`: `MakeOptions`\] |
-
-**Returns**
-
-[`HttpClientError`](/api/reference/js/HttpClient#api-httpclienterror)
 
 **Inherited from**
 
@@ -108,7 +97,7 @@ Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts
 cause: unknown = Schema.Unknown;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:33](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L33)
+Defined in: [packages/js/src/HttpClient.ts:36](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L36)
 
 The original rejected value, including undeclared Convex errors.
 
@@ -127,10 +116,11 @@ See [HttpClientError.is](#api-is).
 **~@confect/js/HttpClient/HttpClientError**
 
 ```ts
-readonly "~@confect/js/HttpClient/HttpClientError": "~@confect/js/HttpClient/HttpClientError" = HttpClientErrorTypeId;
+readonly "~@confect/js/HttpClient/HttpClientError": "~@confect/js/HttpClient/HttpClientError" =
+  HttpClientErrorTypeId;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:41](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L41)
+Defined in: [packages/js/src/HttpClient.ts:44](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L44)
 
 Marks this value as an HTTP client error for runtime guards.
 
@@ -147,10 +137,10 @@ Marks this value as an HTTP client error for runtime guards.
 </Badge>
 
 ```ts
-static is(u): u is HttpClientError;
+static is(u: unknown): u is HttpClientError;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L53)
+Defined in: [packages/js/src/HttpClient.ts:56](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L56)
 
 Returns `true` when the value is an `HttpClientError`.
 
@@ -158,16 +148,6 @@ Returns `true` when the value is an `HttpClientError`.
 
 Use when the error may come from another copy of `@confect/js` or another
 realm, where `instanceof` does not recognize it.
-
-**Parameters**
-
-| Parameter | Type      |
-| --------- | --------- |
-| `u`       | `unknown` |
-
-**Returns**
-
-`u is HttpClientError`
 
 ---
 
@@ -183,27 +163,61 @@ realm, where `instanceof` does not recognize it.
 
 ```ts
 function layer(
-  address,
-  options?,
+  address: string,
+  options?: {
+    auth?: string;
+    fetch?: {
+      (
+        input: URL | RequestInfo,
+        init?: RequestInit,
+      ): Promise<Response>;
+      (
+        input: string | URL | Request,
+        init?: RequestInit,
+      ): Promise<Response>;
+    };
+    logger?: boolean | Logger;
+    skipConvexDeploymentUrlCheck?: boolean;
+  },
 ): Layer<
   {
     action: <Action>(
-      ref,
-      ...rest
-    ) => Effect<Returns<Action>, SchemaError | HttpClientError | Error<Action>>;
+      ref: Action,
+      ...rest: OptionalArgs<Action>
+    ) => Effect<
+      Returns<Action>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Action>
+    >;
     clearAuth: Effect<void, never, never>;
     mutation: <Mutation>(
-      ref,
-      ...rest
+      ref: Mutation,
+      ...rest: [
+        ...OptionalArgs<Mutation>[],
+        options?: HttpMutationOptions,
+      ]
     ) => Effect<
       Returns<Mutation>,
-      SchemaError | HttpClientError | Error<Mutation>
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Mutation>
     >;
     query: <Query>(
-      ref,
-      ...rest
-    ) => Effect<Returns<Query>, SchemaError | HttpClientError | Error<Query>>;
-    setAuth: (token) => Effect<void, never, never>;
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Effect<
+      Returns<Query>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Query>
+    >;
+    setAuth: (
+      token: string,
+    ) => Effect<void, never, never>;
     url: string;
   },
   never,
@@ -211,15 +225,17 @@ function layer(
 >;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:286](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L286)
+Defined in: [packages/js/src/HttpClient.ts:294](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L294)
 
-Creates a layer that provides an HTTP client with its own authentication
-state and mutation queue.
+Creates a layer that provides an HTTP client for the Convex deployment at
+`address`, such as `https://example.convex.cloud`, with its own
+authentication state and mutation queue.
 
 **Details**
 
-Building the layer constructs the client; declaring the layer makes no
-request and opens no WebSocket connection.
+Building the layer constructs the client, forwarding `options` to Convex's
+`ConvexHttpClient` constructor; declaring the layer makes no request and
+opens no WebSocket connection. The layer registers no connection finalizer.
 
 **Gotchas**
 
@@ -237,39 +253,6 @@ const deploymentUrl = Effect.gen(function* () {
 }).pipe(Effect.provide(HttpClient.layer("https://example.convex.cloud")));
 ```
 
-**Parameters**
-
-| Parameter                               | Type                                                                                                                                                                                                              | Description                                                        |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `address`                               | `string`                                                                                                                                                                                                          | The Convex deployment URL, such as `https://example.convex.cloud`. |
-| `options?`                              | \{ `auth?`: `string`; `fetch?`: \{ (`input`, `init?`): `Promise`\<`Response`\>; (`input`, `init?`): `Promise`\<`Response`\>; \}; `logger?`: `boolean` \| `Logger`; `skipConvexDeploymentUrlCheck?`: `boolean`; \} | Options forwarded to Convex's `ConvexHttpClient` constructor.      |
-| `options.auth?`                         | `string`                                                                                                                                                                                                          | -                                                                  |
-| `options.fetch?`                        | \{ (`input`, `init?`): `Promise`\<`Response`\>; (`input`, `init?`): `Promise`\<`Response`\>; \}                                                                                                                   | -                                                                  |
-| `options.logger?`                       | `boolean` \| `Logger`                                                                                                                                                                                             | -                                                                  |
-| `options.skipConvexDeploymentUrlCheck?` | `boolean`                                                                                                                                                                                                         | -                                                                  |
-
-**Returns**
-
-`Layer`\<\{
-`action`: \<`Action`\>(`ref`, ...`rest`) => `Effect`\<`Returns`\<`Action`\>,
-\| `SchemaError`
-\| [`HttpClientError`](/api/reference/js/HttpClient#api-httpclienterror)
-\| `Error`\<`Action`\>\>;
-`clearAuth`: `Effect`\<`void`, `never`, `never`\>;
-`mutation`: \<`Mutation`\>(`ref`, ...`rest`) => `Effect`\<`Returns`\<`Mutation`\>,
-\| `SchemaError`
-\| [`HttpClientError`](/api/reference/js/HttpClient#api-httpclienterror)
-\| `Error`\<`Mutation`\>\>;
-`query`: \<`Query`\>(`ref`, ...`rest`) => `Effect`\<`Returns`\<`Query`\>,
-\| `SchemaError`
-\| [`HttpClientError`](/api/reference/js/HttpClient#api-httpclienterror)
-\| `Error`\<`Query`\>\>;
-`setAuth`: (`token`) => `Effect`\<`void`, `never`, `never`\>;
-`url`: `string`;
-\}, `never`, `never`\>
-
-A layer providing [HttpClient](/api/reference/js/HttpClient#api-httpclient-1) without a connection finalizer.
-
 ---
 
 ## Running
@@ -283,37 +266,30 @@ A layer providing [HttpClient](/api/reference/js/HttpClient#api-httpclient-1) wi
 </Badge>
 
 ```ts
-action: <Action>(ref, ...rest) =>
-  Effect<Returns<Action>, SchemaError | HttpClientError | Error<Action>>;
+action: <Action>(
+  ref: Action,
+  ...rest: OptionalArgs<Action>
+) =>
+  Effect<
+    Returns<Action>,
+    | ArgsEncodingError
+    | ReturnsDecodingError
+    | HttpClientError
+    | Error<Action>
+  >;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:226](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L226)
+Defined in: [packages/js/src/HttpClient.ts:239](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L239)
 
-Runs a public action, encoding its arguments and decoding its result.
+Runs a public action, encoding its decoded arguments and decoding its
+result. Omit the arguments only for an argument-free ref.
 
-**Type Parameters**
+**Details**
 
-| Type Parameter                       |
-| ------------------------------------ |
-| `Action` _extends_ `AnyPublicAction` |
-
-**Parameters**
-
-| Parameter | Type                       | Description                                                 |
-| --------- | -------------------------- | ----------------------------------------------------------- |
-| `ref`     | `Action`                   | The public action ref.                                      |
-| ...`rest` | `OptionalArgs`\<`Action`\> | Decoded arguments; omit them only for an argument-free ref. |
-
-**Returns**
-
-`Effect`\<`Returns`\<`Action`\>,
-\| `SchemaError`
-\| [`HttpClientError`](/api/reference/js/HttpClient#api-httpclienterror)
-\| `Error`\<`Action`\>\>
-
-An Effect of the decoded result, failing with the ref's typed
-error, `HttpClientError` for other request failures, or
-`Schema.SchemaError` for argument/result codec failures.
+The Effect fails with the ref's typed error, `HttpClientError` for other
+request failures, `CodecError.ArgsEncodingError` when the arguments do
+not encode, or `CodecError.ReturnsDecodingError` when the result does not
+decode.
 
 ---
 
@@ -326,44 +302,40 @@ error, `HttpClientError` for other request failures, or
 </Badge>
 
 ```ts
-mutation: <Mutation>(ref, ...rest) =>
-  Effect<Returns<Mutation>, SchemaError | HttpClientError | Error<Mutation>>;
+mutation: <Mutation>(
+  ref: Mutation,
+  ...rest: [
+    ...OptionalArgs<Mutation>[],
+    options?: HttpMutationOptions,
+  ]
+) =>
+  Effect<
+    Returns<Mutation>,
+    | ArgsEncodingError
+    | ReturnsDecodingError
+    | HttpClientError
+    | Error<Mutation>
+  >;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:213](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L213)
+Defined in: [packages/js/src/HttpClient.ts:225](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L225)
 
 Runs a public mutation with decoded arguments and queues it behind
 earlier mutations on the same HTTP client by default.
+
+**Details**
+
+The decoded arguments may be followed by optional Convex
+`HttpMutationOptions`. The Effect fails with the ref's typed error,
+`HttpClientError` for other request failures,
+`CodecError.ArgsEncodingError` when the arguments do not encode, or
+`CodecError.ReturnsDecodingError` when the result does not decode.
 
 **Gotchas**
 
 To bypass the queue for one call, pass `{ skipQueue: true }` after the
 arguments. For an argument-free mutation, pass `{}` or `undefined` before
 the options.
-
-**Type Parameters**
-
-| Type Parameter                           |
-| ---------------------------------------- |
-| `Mutation` _extends_ `AnyPublicMutation` |
-
-**Parameters**
-
-| Parameter | Type                                                                 | Description                                                          |
-| --------- | -------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `ref`     | `Mutation`                                                           | The public mutation ref.                                             |
-| ...`rest` | \[`...OptionalArgs<Mutation>[]`, `options?`: `HttpMutationOptions`\] | Decoded arguments followed by optional Convex `HttpMutationOptions`. |
-
-**Returns**
-
-`Effect`\<`Returns`\<`Mutation`\>,
-\| `SchemaError`
-\| [`HttpClientError`](/api/reference/js/HttpClient#api-httpclienterror)
-\| `Error`\<`Mutation`\>\>
-
-An Effect of the decoded result, failing with the ref's typed
-error, `HttpClientError` for other request failures, or
-`Schema.SchemaError` for argument/result codec failures.
 
 ---
 
@@ -376,37 +348,31 @@ error, `HttpClientError` for other request failures, or
 </Badge>
 
 ```ts
-query: <Query>(ref, ...rest) =>
-  Effect<Returns<Query>, SchemaError | HttpClientError | Error<Query>>;
+query: <Query>(
+  ref: Query,
+  ...rest: OptionalArgs<Query>
+) =>
+  Effect<
+    Returns<Query>,
+    | ArgsEncodingError
+    | ReturnsDecodingError
+    | HttpClientError
+    | Error<Query>
+  >;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:192](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L192)
+Defined in: [packages/js/src/HttpClient.ts:204](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L204)
 
-Runs a public query once, encoding its arguments and decoding its result.
+Runs a public query `ref`, usually from generated `refs`, once, encoding
+its decoded arguments and decoding its result. Omit the arguments only
+for an argument-free ref.
 
-**Type Parameters**
+**Details**
 
-| Type Parameter                     |
-| ---------------------------------- |
-| `Query` _extends_ `AnyPublicQuery` |
-
-**Parameters**
-
-| Parameter | Type                      | Description                                                 |
-| --------- | ------------------------- | ----------------------------------------------------------- |
-| `ref`     | `Query`                   | The public query ref, usually from generated `refs`.        |
-| ...`rest` | `OptionalArgs`\<`Query`\> | Decoded arguments; omit them only for an argument-free ref. |
-
-**Returns**
-
-`Effect`\<`Returns`\<`Query`\>,
-\| `SchemaError`
-\| [`HttpClientError`](/api/reference/js/HttpClient#api-httpclienterror)
-\| `Error`\<`Query`\>\>
-
-An Effect of the decoded result. Failures are the ref's typed
-error, `HttpClientError` for other request failures, or
-`Schema.SchemaError` for argument/result codec failures.
+The Effect fails with the ref's typed error, `HttpClientError` for other
+request failures, `CodecError.ArgsEncodingError` when the arguments do
+not encode, or `CodecError.ReturnsDecodingError` when the result does not
+decode.
 
 ---
 
@@ -424,7 +390,7 @@ error, `HttpClientError` for other request failures, or
 type HttpClient = typeof HttpClient.Identifier;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:238](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L238)
+Defined in: [packages/js/src/HttpClient.ts:251](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L251)
 
 Service requirement for Effects that use [HttpClient](/api/reference/js/HttpClient#api-httpclient-1); [layer](/api/reference/js/HttpClient#api-layer)
 supplies the client.
@@ -445,48 +411,88 @@ supplies the client.
 const HttpClient: Service<
   {
     action: <Action>(
-      ref,
-      ...rest
-    ) => Effect<Returns<Action>, SchemaError | HttpClientError | Error<Action>>;
+      ref: Action,
+      ...rest: OptionalArgs<Action>
+    ) => Effect<
+      Returns<Action>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Action>
+    >;
     clearAuth: Effect<void, never, never>;
     mutation: <Mutation>(
-      ref,
-      ...rest
+      ref: Mutation,
+      ...rest: [
+        ...OptionalArgs<Mutation>[],
+        options?: HttpMutationOptions,
+      ]
     ) => Effect<
       Returns<Mutation>,
-      SchemaError | HttpClientError | Error<Mutation>
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Mutation>
     >;
     query: <Query>(
-      ref,
-      ...rest
-    ) => Effect<Returns<Query>, SchemaError | HttpClientError | Error<Query>>;
-    setAuth: (token) => Effect<void, never, never>;
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Effect<
+      Returns<Query>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Query>
+    >;
+    setAuth: (
+      token: string,
+    ) => Effect<void, never, never>;
     url: string;
   },
   {
     action: <Action>(
-      ref,
-      ...rest
-    ) => Effect<Returns<Action>, SchemaError | HttpClientError | Error<Action>>;
+      ref: Action,
+      ...rest: OptionalArgs<Action>
+    ) => Effect<
+      Returns<Action>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Action>
+    >;
     clearAuth: Effect<void, never, never>;
     mutation: <Mutation>(
-      ref,
-      ...rest
+      ref: Mutation,
+      ...rest: [
+        ...OptionalArgs<Mutation>[],
+        options?: HttpMutationOptions,
+      ]
     ) => Effect<
       Returns<Mutation>,
-      SchemaError | HttpClientError | Error<Mutation>
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Mutation>
     >;
     query: <Query>(
-      ref,
-      ...rest
-    ) => Effect<Returns<Query>, SchemaError | HttpClientError | Error<Query>>;
-    setAuth: (token) => Effect<void, never, never>;
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Effect<
+      Returns<Query>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | HttpClientError
+      | Error<Query>
+    >;
+    setAuth: (
+      token: string,
+    ) => Effect<void, never, never>;
     url: string;
   }
 >;
 ```
 
-Defined in: [packages/js/src/HttpClient.ts:238](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/js/src/HttpClient.ts#L238)
+Defined in: [packages/js/src/HttpClient.ts:251](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/HttpClient.ts#L251)
 
 Service tag for one-shot queries, mutations, and actions over HTTP. Provide
 [layer](/api/reference/js/HttpClient#api-layer) to use Confect refs with

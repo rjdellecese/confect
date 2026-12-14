@@ -19,12 +19,15 @@ middleware of a group.
 </Badge>
 
 ```ts
-function layers(group): readonly Layer<never, never, never>[];
+function layers(
+  group: Layer<GroupImpl<"Finalized", AnyWithProps>>,
+): readonly Layer<never, never, never>[];
 ```
 
-Defined in: [packages/server/src/Dependency.ts:202](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Dependency.ts#L202)
+Defined in: [packages/server/src/Dependency.ts:194](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L194)
 
-Returns the dependency layers registered in a group, in the order Confect
+Returns the dependency layers registered in a finalized group, as
+default-exported by an `.impl.ts` module, earliest first in the order Confect
 builds them, without building any of them.
 
 **When to use**
@@ -40,18 +43,6 @@ registered and are not in the returned types. A layer may still require
 services that an earlier one in the array builds, so provide each to those
 after it.
 
-**Parameters**
-
-| Parameter | Type                                                                                                     | Description                                                                  |
-| --------- | -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `group`   | `Layer`\<[`GroupImpl`](/api/reference/server/GroupImpl#api-groupimpl)\<`"Finalized"`, `AnyWithProps`\>\> | Finalized group implementation, as default-exported by an `.impl.ts` module. |
-
-**Returns**
-
-readonly `Layer`\<`never`, `never`, `never`\>[]
-
-The registered layers, earliest first.
-
 ---
 
 ## Layers
@@ -65,15 +56,21 @@ The registered layers, earliest first.
 </Badge>
 
 ```ts
-function layer<Services, Requirements>(
-  dependencies,
-): Layer<FromServices<Services>, never, FromServices<Requirements>>;
+function layer<Services, Requirements = never>(
+  dependencies: Layer<Services, never, Requirements>,
+): Layer<
+  FromServices<Services>,
+  never,
+  FromServices<Requirements>
+>;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:159](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Dependency.ts#L159)
+Defined in: [packages/server/src/Dependency.ts:155](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L155)
 
-Registers a layer whose services are provided to every handler and middleware
-implementation in a group.
+Registers `dependencies`, a layer whose services are provided to every
+handler and middleware implementation in a group. Provide the result to the
+group, or to a single function or middleware layer, before
+`GroupImpl.finalize`.
 
 **When to use**
 
@@ -90,10 +87,11 @@ layer instead lets Confect build it when one of the group's functions is
 invoked and close its scope when that invocation ends, so finalizers run on
 every call and nothing is kept between invocations.
 
-A dependency layer registered later with `Layer.provide` satisfies the
-requirements of those registered before it, as it would for ordinary layers.
-Handle construction failures before registering, for example with
-`Layer.orDie`.
+The layer's own requirements become requirements of the group, to be
+satisfied by another dependency layer. A dependency layer registered later
+with `Layer.provide` satisfies the requirements of those registered before
+it, as it would for ordinary layers. Handle construction failures before
+registering, for example with `Layer.orDie`.
 
 A middleware implementation is provided to each group that uses it, so the
 same middleware can get a different implementation of a service in different
@@ -152,26 +150,6 @@ export default GroupImpl.make(invitations).pipe(
 );
 ```
 
-**Type Parameters**
-
-| Type Parameter                                                      | Default type |
-| ------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-services-1"></span> `Services`         | -            |
-| <span id="api-type-parameter-requirements-2"></span> `Requirements` | `never`      |
-
-**Parameters**
-
-| Parameter      | Type                                           | Description                                                                                                                         |
-| -------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `dependencies` | `Layer`\<`Services`, `never`, `Requirements`\> | Layer that builds the services. Its own requirements become requirements of the group, to be satisfied by another dependency layer. |
-
-**Returns**
-
-`Layer`\<[`FromServices`](/api/reference/server/Dependency#api-fromservices)\<`Services`\>, `never`, [`FromServices`](/api/reference/server/Dependency#api-fromservices)\<`Requirements`\>\>
-
-A layer to provide to the group, or to a single function or
-middleware layer, before `GroupImpl.finalize`.
-
 ---
 
 ## Models
@@ -184,7 +162,11 @@ middleware layer, before `GroupImpl.finalize`.
   type
 </Badge>
 
-Defined in: [packages/server/src/Dependency.ts:26](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Dependency.ts#L26)
+```ts
+interface Dependency<in out Service>
+```
+
+Defined in: [packages/server/src/Dependency.ts:26](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L26)
 
 Marks a service that a group's handlers or dependency layers still need.
 
@@ -194,12 +176,6 @@ Marks a service that a group's handlers or dependency layers still need.
 service their code uses beyond those Confect and middleware provide.
 `Dependency.layer` provides the markers for the services its layer builds. No
 value exists for a marker at runtime.
-
-**Type Parameters**
-
-| Type Parameter                                          |
-| ------------------------------------------------------- |
-| <span id="api-type-parameter-service"></span> `Service` |
 
 **Properties**
 
@@ -213,7 +189,7 @@ readonly "~@confect/server/Dependency/Dependency": {
 };
 ```
 
-Defined in: [packages/server/src/Dependency.ts:27](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Dependency.ts#L27)
+Defined in: [packages/server/src/Dependency.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L27)
 
 **\_Service**
 
@@ -232,26 +208,22 @@ readonly _Service: Invariant<Service>;
 </Badge>
 
 ```ts
-type EligibleRequirements<Requirements, IneligibleServices> = [
+type EligibleRequirements<
+  Requirements,
+  IneligibleServices,
+> = [
   Extract<Requirements, IneligibleServices>,
 ] extends [never]
   ? unknown
   : never;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:60](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Dependency.ts#L60)
+Defined in: [packages/server/src/Dependency.ts:60](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L60)
 
 Constrains the `Requirements` inferred for a handler or middleware
 implementation to services a dependency layer can supply. When they include
 one of the `IneligibleServices`, the constraint becomes `never` and the
 implementation is rejected where it uses that service.
-
-**Type Parameters**
-
-| Type Parameter                                                                |
-| ----------------------------------------------------------------------------- |
-| <span id="api-type-parameter-requirements"></span> `Requirements`             |
-| <span id="api-type-parameter-ineligibleservices"></span> `IneligibleServices` |
 
 ---
 
@@ -264,23 +236,17 @@ implementation is rejected where it uses that service.
 </Badge>
 
 ```ts
-type FromRequirements<Requirements, AvailableServices> = FromServices<
-  Exclude<Requirements, AvailableServices>
->;
+type FromRequirements<Requirements, AvailableServices> =
+  FromServices<
+    Exclude<Requirements, AvailableServices>
+  >;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:48](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Dependency.ts#L48)
+Defined in: [packages/server/src/Dependency.ts:48](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L48)
 
 The markers a handler or middleware implementation requires: one for each of
 its `Requirements` that is not among the `AvailableServices` Confect and
 middleware already give it.
-
-**Type Parameters**
-
-| Type Parameter                                                              |
-| --------------------------------------------------------------------------- |
-| <span id="api-type-parameter-requirements-1"></span> `Requirements`         |
-| <span id="api-type-parameter-availableservices"></span> `AvailableServices` |
 
 ---
 
@@ -298,14 +264,8 @@ type FromServices<Services> = Services extends unknown
   : never;
 ```
 
-Defined in: [packages/server/src/Dependency.ts:37](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Dependency.ts#L37)
+Defined in: [packages/server/src/Dependency.ts:37](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Dependency.ts#L37)
 
 The [Dependency](/api/reference/server/Dependency#api-dependency) marker of each service in a union.
-
-**Type Parameters**
-
-| Type Parameter                                            |
-| --------------------------------------------------------- |
-| <span id="api-type-parameter-services"></span> `Services` |
 
 ---

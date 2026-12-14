@@ -18,31 +18,18 @@ Metadata for the request that triggered a mutation, action, or HTTP handler.
 </Badge>
 
 ```ts
-get: (...args) => Effect<Metadata, never, never>;
+get: (...args: []) => Effect<Metadata, never, never>;
 ```
 
-Defined in: [packages/server/src/RequestMetadata.ts:30](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/RequestMetadata.ts#L30)
+Defined in: [packages/server/src/RequestMetadata.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/RequestMetadata.ts#L27)
 
-Reads the metadata of the originating request, including its request ID,
-even in a nested mutation or action.
+Reads the native metadata of the originating request, including its request
+ID, even in a nested mutation or action. A Convex rejection is a defect.
 
 **Gotchas**
 
 The `authToken` field can contain a raw authentication token. Select the
 fields you need instead of logging or returning the entire object.
-
-**Parameters**
-
-| Parameter | Type |
-| --------- | ---- |
-| ...`args` | \[\] |
-
-**Returns**
-
-`Effect`\<[`Metadata`](/api/reference/server/RequestMetadata#api-metadata), `never`, `never`\>
-
-An Effect producing native request metadata. A Convex rejection is
-a defect.
 
 ---
 
@@ -66,7 +53,7 @@ type Metadata = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:106
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:106
 
 Metadata about the HTTP request that triggered the current function execution.
 
@@ -86,7 +73,7 @@ Functions called from within a function (i.e. using `runMutation` or
 authToken: string | null;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:127
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:127
 
 The raw auth token (a JWT) the request was authenticated with, or `null`
 when the request was unauthenticated or authenticated with an admin key.
@@ -102,7 +89,7 @@ attributes from.
 ip: string | null;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:107
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:107
 
 <span id="api-requestid"></span>
 
@@ -112,7 +99,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 requestId: string;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:109
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:109
 
 <span id="api-scheduledfunctionid"></span>
 
@@ -122,7 +109,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 scheduledFunctionId: string | null;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:119
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:119
 
 The ID of the scheduled function document (in `_scheduled_functions`) that
 this execution belongs to, or `null` otherwise.
@@ -140,7 +127,7 @@ propagating the top-level scheduled function's ID down the call tree. It is
 userAgent: string | null;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:108
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:108
 
 ---
 
@@ -154,7 +141,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
   class
 </Badge>
 
-Defined in: [packages/server/src/RequestMetadata.ts:41](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/RequestMetadata.ts#L41)
+Defined in: [packages/server/src/RequestMetadata.ts:38](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/RequestMetadata.ts#L38)
 
 Tag for the service that reads the originating request's metadata. Yield the
 generated `RequestMetadata` tag in a mutation, action, or HTTP handler.
@@ -162,7 +149,7 @@ generated `RequestMetadata` tag in a mutation, action, or HTTP handler.
 **Extends**
 
 - `Shape`\<`"@confect/server/RequestMetadata"`, \{
-  `get`: (...`args`) => `Effect`\<[`Metadata`](/api/reference/server/RequestMetadata#api-metadata), `never`, `never`\>;
+  `get`: (...`args`: \[\]) => `Effect`\<[`Metadata`](/api/reference/server/RequestMetadata#api-metadata), `never`, `never`\>;
   \}, `this`\>
 
 **Constructors**
@@ -172,20 +159,10 @@ generated `RequestMetadata` tag in a mutation, action, or HTTP handler.
 **Constructor**
 
 ```ts
-new RequestMetadata(_): RequestMetadata;
+new RequestMetadata(_: never): RequestMetadata;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
-
-**Parameters**
-
-| Parameter | Type    |
-| --------- | ------- |
-| `_`       | `never` |
-
-**Returns**
-
-[`RequestMetadata`](/api/reference/server/RequestMetadata#api-requestmetadata)
 
 **Inherited from**
 

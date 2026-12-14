@@ -1,0 +1,57 @@
+---
+title: "Cursor"
+description: "API reference for @confect/core/Cursor."
+---
+
+Import path: `@confect/core/Cursor`.
+
+The branded type for Convex pagination cursors.
+
+## Models
+
+<span id="api-cursor"></span>
+
+### Cursor (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Cursor = typeof Cursor.Type;
+```
+
+Defined in: [packages/core/src/Cursor.ts:16](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Cursor.ts#L16)
+
+A position in a paginated query's results, as Convex reports it in a page's
+`continueCursor`. A cursor is opaque and belongs to the query that produced
+it.
+
+---
+
+## Schemas
+
+<span id="api-cursor-1"></span>
+
+### Cursor (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+Cursor: brand<String, "~@confect/core/Cursor/Cursor">;
+```
+
+Defined in: [packages/core/src/Cursor.ts:16](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Cursor.ts#L16)
+
+Schema for a [Cursor](/api/reference/core/Cursor#api-cursor-1): a string branded so that only a value obtained
+as a cursor type-checks as one.
+
+**Details**
+
+Convex's own `Cursor` type is an alias for `string`, so it accepts any
+string. The brand exists only in types; a cursor encodes as the string Convex
+sent.
+
+---

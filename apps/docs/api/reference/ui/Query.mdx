@@ -1,0 +1,380 @@
+---
+title: "Query"
+description: "API reference for @confect/ui/Query."
+---
+
+Import path: `@confect/ui/Query`.
+
+Stream queries backed by reactive Confect queries.
+
+## Configuration
+
+<span id="api-options"></span>
+
+### Options
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/ui/src/Query.ts:52](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L52)
+
+Controls how Effect UI retains results for a [Service](/api/reference/ui/Query#api-service-1). Convex pushes
+updates while the subscription is open.
+
+**Extended by**
+
+- [`Options`](/api/reference/ui/PaginatedQuery#api-options)
+
+**Configuration**
+
+<span id="api-idletimetolive"></span>
+
+**idleTimeToLive?**
+
+```ts
+readonly idleTimeToLive?: Input;
+```
+
+Defined in: [packages/ui/src/Query.ts:60](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L60)
+
+How long Effect UI's query cache keeps an entry and its Convex subscription
+after the entry was last watched or requested. Defaults to the cache's idle
+time, which is 5 minutes unless the application changes it.
+
+---
+
+## Constructors
+
+<span id="api-service-1"></span>
+
+### Service (function)
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+Service: <Self>() =>
+  <Name, Query_>(
+    name: Name,
+    ref: Query_,
+    options?: Options,
+  ) =>
+    FromRef<Self, Name, Query_>;
+```
+
+Defined in: [packages/ui/src/Query.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L70)
+
+Defines an Effect UI stream query for a public Confect query ref. The ref
+supplies the argument, result, and error schemas, and the class's `layer`
+subscribes to the query through `WebSocketClient`.
+
+**When to use**
+
+Use to read a reactive Convex query from Effect UI components, through a
+component's `queries` or the class's own `get`, `changes`, and `patch`.
+
+**Details**
+
+Each result from the shared client replaces the entry's value, including
+optimistic changes from pending mutations. An argument-free ref takes `{}`.
+Use the class's `toLayer` instead of `layer` to supply results from another
+source, such as a fake in a test.
+
+`name` names the query in the cache, the message log, and hydrated state, so
+it must be unique among the application's queries. `Service` returns a class
+to extend, as `class ListNotes extends Query.Service<ListNotes>()(...) {}`.
+
+**Gotchas**
+
+- Effect UI encodes args to build a cache key before subscribing. Invalid args
+  can throw here instead of producing an `ArgsEncodingError`. Check user
+  input with `Schema.encodeResult(ref.args)` first.
+- A failure closes the subscription. Joining an already watched entry does not
+  retry it. Call `get`, invalidate the entry, or let all watchers leave and
+  watch it again.
+- Defining the class reads the ref's argument, result, and error schemas, which
+  builds them.
+
+**Example** (Listing notes in a component)
+
+```ts
+import * as WebSocketClient from "@confect/js/WebSocketClient";
+import * as Query from "@confect/ui/Query";
+import refs from "confect/_generated/refs";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+
+class ListNotes extends Query.Service<ListNotes>()(
+  "notes/list",
+  refs.public.notes_and_random.notes.list,
+) {}
+
+const NoteCount = Component.define({
+  name: "NoteCount",
+  model: Schema.Null,
+  message: Schema.Never,
+  queries: { notes: { query: ListNotes, args: () => ({}) } },
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    h.el("p").children(
+      AsyncResult.match(h.queries.notes, {
+        onInitial: () => "Loading",
+        onFailure: () => "Could not load notes",
+        onSuccess: ({ value }) => `${value.length} notes`,
+      }),
+    ),
+});
+
+// One client serves every query and command of the application.
+export const NoteCountLive = NoteCount.pipe(
+  Component.provide(
+    ListNotes.layer.pipe(
+      Layer.provide(WebSocketClient.layer("https://example.convex.cloud")),
+    ),
+  ),
+);
+```
+
+---
+
+## Errors
+
+<span id="api-error"></span>
+
+### Error
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Error<Query_ extends Ref.AnyConfectPublicQuery> =
+  | Ref.Error<Query_>
+  | WebSocketClientError
+  | ArgsEncodingError
+  | ReturnsDecodingError;
+```
+
+Defined in: [packages/ui/src/Query.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L28)
+
+Failures a query service stores for an entry: an error declared by the ref or
+its middleware, a `WebSocketClientError` for any other failure of the
+subscription, `CodecError.ArgsEncodingError` when the arguments do not
+encode, or `CodecError.ReturnsDecodingError` when a result does not decode.
+
+---
+
+## Models
+
+<span id="api-service"></span>
+
+### Service (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface Service<
+  Self,
+  Name extends string,
+  Args,
+  Success,
+  Failure,
+>
+```
+
+Defined in: [packages/ui/src/Query.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L70)
+
+Effect UI stream query class for a Confect query ref, as returned by the
+[Service](/api/reference/ui/Query#api-service-1) constructor. It has every static member of a
+`Query.StreamService` from `effect/ui`, typed by the ref.
+
+**Extends**
+
+- `StreamService`\<`Self`, `Name`, `Schema.Codec`\<`Args`, `unknown`\>, `Schema.Codec`\<`Success`, `unknown`\>, `Schema.Codec`\<`Failure`, `unknown`\>\>
+
+**Layers**
+
+<span id="api-layer"></span>
+
+**layer**
+
+```ts
+readonly layer: Layer<
+  Self,
+  never,
+  {
+    action: <Action>(
+      ref: Action,
+      ...rest: OptionalArgs<Action>
+    ) => Effect<
+      Returns<Action>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Action>
+    >;
+    mutation: <Mutation>(
+      ref: Mutation,
+      ...rest: keyof Args<Mutation> extends never
+        ? [
+            args?: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+        : [
+            args: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+    ) => Effect<
+      Returns<Mutation>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Mutation>
+    >;
+    query: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Effect<
+      Returns<Query>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Query>
+    >;
+    reactiveQuery: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Returns<Query>,
+      ReactiveQueryError<Query>
+    >;
+    reactiveQueryResult: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Result<
+        Returns<Query>,
+        ReactiveQueryError<Query>
+      >
+    >;
+    setAuth: <R1, R2>(
+      fetchToken: (args: {
+        forceRefreshToken: boolean;
+      }) => Effect<
+        string | null | undefined,
+        never,
+        R1
+      >,
+      onChange?: (
+        isAuthenticated: boolean,
+      ) => Effect<void, never, R2>,
+    ) => Effect<void, never, R1 | R2>;
+    url: string;
+  }
+>;
+```
+
+Defined in: [packages/ui/src/Query.ts:89](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L89)
+
+Layer that subscribes to the ref through the application's
+`WebSocketClient`.
+
+**Optimistic updates**
+
+See [Service.patch](#api-patch).
+
+See [Service.patchAll](#api-patchall).
+
+---
+
+## Optimistic updates
+
+<span id="api-patch"></span>
+
+### Service.patch()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+patch(
+  args: Args,
+  update: (value: Success) => Success,
+): Patch<Query<Args, Success, Failure>> & QueryPatch;
+```
+
+Defined in: [packages/ui/src/Query.ts:96](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L96)
+
+Describes an optimistic change to one loaded result. Return the patch from
+a mutation's `optimisticUpdate` to apply it on the shared client.
+
+**Overrides**
+
+`Query.StreamService.patch`
+
+---
+
+<span id="api-patchall"></span>
+
+### Service.patchAll()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+patchAll(
+  update: (value: Success, args: Args) => Success,
+): Patch<Query<Args, Success, Failure>> & QueryPatch;
+```
+
+Defined in: [packages/ui/src/Query.ts:106](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L106)
+
+Describes an optimistic change to all loaded results for this ref. Return
+the original value for argument sets that should not change.
+
+**Overrides**
+
+`Query.StreamService.patchAll`
+
+---
+
+## Utility Types
+
+<span id="api-fromref"></span>
+
+### FromRef
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type FromRef<
+  Self,
+  Name extends string,
+  Query_ extends Ref.AnyConfectPublicQuery,
+> = Service<
+  Self,
+  Name,
+  Ref.Args<Query_>,
+  Ref.Returns<Query_>,
+  Error<Query_>
+>;
+```
+
+Defined in: [packages/ui/src/Query.ts:40](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L40)
+
+The class type [Service](/api/reference/ui/Query#api-service-1) returns for a query ref, with its arguments,
+result, and [Error](/api/reference/ui/Query#api-error).
+
+---

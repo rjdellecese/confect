@@ -1,0 +1,367 @@
+---
+icon: "component"
+title: "Effect UI"
+description: "Use Confect's Effect UI bindings to call your functions from an Effect UI app."
+---
+
+`@confect/ui` connects Confect to Effect UI, the frontend framework in `effect/ui`. A reactive query becomes an Effect UI stream query that components list in `queries`, and a mutation or action becomes a Command service that a component runs from `update`. Args and return values are encoded and decoded through the [Effect Schemas](/concepts/schema-restrictions) in your [function specs](/concepts/spec-impl-model).
+
+Functions are referenced via `refs` (from `confect/_generated/refs`) instead of Convex's `api` object, the same as with the other Confect clients. The bindings work with Confect functions only. Refs for [plain Convex functions](/server/plain-convex-functions) carry no schemas, so they aren't accepted.
+
+## Installation
+
+```bash
+pnpm add @confect/ui @confect/js @confect/core effect@4.2.1
+```
+
+<Note>
+  Every `effect/ui` module is marked experimental, so its API can change in any
+  Effect release, patch releases included. Each `@confect/ui` release therefore
+  accepts only the Effect patch releases it was tested against, currently 4.2.0
+  through 4.2.1, and the command above installs the newest of them. When Effect
+  publishes a newer patch, keep `effect` where it is until a Confect release
+  supports it: npm refuses to install a version outside the range, and pnpm
+  warns.
+</Note>
+
+## Define queries and Commands
+
+Define one class for each function your app calls. Each class takes a name and a ref. The name identifies the query or Command in the cache and the message log, so it must be unique among the app's queries or Commands.
+
+```ts src/services.ts
+import { Command, Query } from "@confect/ui";
+import * as Layer from "effect/Layer";
+
+import refs from "../confect/_generated/refs";
+
+export class ListNotes extends Query.Service<ListNotes>()(
+  "notes/list",
+  refs.public.notes.list,
+) {}
+
+export class InsertNote extends Command.Mutation<InsertNote>()(
+  "notes/insert",
+  refs.public.notes.insert,
+) {}
+
+export class DeleteNote extends Command.Mutation<DeleteNote>()(
+  "notes/delete",
+  refs.public.notes.delete_,
+) {}
+
+export class GetRandomNumber extends Command.Action<GetRandomNumber>()(
+  "random/getNumber",
+  refs.public.random.getNumber,
+) {}
+
+export const layer = Layer.mergeAll(
+  ListNotes.layer,
+  InsertNote.layer,
+  DeleteNote.layer,
+  GetRandomNumber.layer,
+);
+```
+
+Each class extends Effect UI's `Query.StreamService` or `Command.Service`. `@confect/ui` supplies the schemas from the ref and a `layer` that calls Convex through [`WebSocketClient`](/clients/js/websocket).
+
+## Setup
+
+Provide the classes' layers to the components that use them, and provide one `WebSocketClient` layer where you mount the app. That client holds the app's single WebSocket connection and closes it when the app unmounts.
+
+```ts src/main.ts
+import * as WebSocketClient from "@confect/js/WebSocketClient";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as BrowserHost from "effect/ui/html/BrowserHost";
+
+import { Notes } from "./Notes";
+
+const Main = Layer.suspend(() =>
+  BrowserHost.mount(Notes, {}, document.getElementById("root")!),
+).pipe(Layer.provide(WebSocketClient.layer(import.meta.env.VITE_CONVEX_URL)));
+
+Layer.launch(Main).pipe(Effect.runFork);
+```
+
+## Reactive queries
+
+A component lists the queries it shows in `queries` and reads their results from `h.queries` in its view. The result is an `AsyncResult`, which is `Initial` until Convex sends the first value.
+
+```ts src/Notes.ts
+import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+import * as Html from "effect/ui/html/Html";
+
+import { layer, ListNotes } from "./services";
+
+export const Notes = Html.component({
+  name: "Notes",
+  model: Schema.Null,
+  message: Schema.Never,
+  queries: { notes: { query: ListNotes, args: () => ({}) } },
+})
+  .make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      AsyncResult.match(h.queries.notes, {
+        onInitial: () => h.p("Loading…"),
+        onFailure: () => h.p("Could not load notes."),
+        onSuccess: ({ value }) =>
+          h.ul(value.map((note) => h.li.key(note._id).children(note.text))),
+      }),
+  })
+  .pipe(Component.provide(layer));
+```
+
+Effect UI's query cache shares a Convex subscription across components that use the same query and args. Changing the args selects a different cache entry. Convex pushes changes to each live subscription, so you don't need to invalidate the entry after a write.
+
+`idleTimeToLive` controls how long **Effect UI** keeps an unused entry and its subscription, not how long Convex considers the data fresh. The default is 5 minutes unless you configure the cache or override it for a query:
+
+```ts
+export class ListNotes extends Query.Service<ListNotes>()(
+  "notes/list",
+  refs.public.notes.list,
+  { idleTimeToLive: "30 seconds" },
+) {}
+```
+
+<Warning>
+  A failure closes the subscription. Another component joining an already
+  watched entry sees the same failure. To retry, call the query's `get` or
+  invalidate the entry. The first watcher after all watchers leave also triggers
+  a retry.
+</Warning>
+
+## Mutations and actions
+
+`Command.Mutation` and `Command.Action` define Command services. A run can always fail, so `make` returns a Command that `$.run` rejects until `Command.match` from `effect/ui` maps its result and its failure to your component's messages.
+
+```ts src/Notes.ts
+import * as Schema from "effect/Schema";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Command_ from "effect/ui/Command";
+import * as Component from "effect/ui/Component";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+
+import { InsertNote, layer, ListNotes } from "./services";
+
+const Message = UiSchema.TaggedEnum({
+  ClickedAdd: {},
+  SucceededInsertNote: {},
+  FailedInsertNote: { reason: Schema.String },
+});
+
+export const Notes = Html.component({
+  name: "Notes",
+  model: Schema.String,
+  message: Message,
+  queries: { notes: { query: ListNotes, args: () => ({}) } },
+})
+  .make({
+    init: () => "",
+    update: ($, message) =>
+      Message.match(message, {
+        ClickedAdd: () =>
+          $.run(
+            Command_.match(InsertNote.make({ text: "New note" }), {
+              onSuccess: () => Message.SucceededInsertNote(),
+              onFailure: (error) =>
+                Message.FailedInsertNote({ reason: error._tag }),
+            }),
+          ),
+        SucceededInsertNote: () => "",
+        FailedInsertNote: ({ reason }) => `Could not add the note: ${reason}`,
+      }),
+    view: (h, status) =>
+      h.section(
+        h.button.on("click", Message.ClickedAdd()).children("Add note"),
+        AsyncResult.match(h.queries.notes, {
+          onInitial: () => h.p("Loading…"),
+          onFailure: () => h.p("Could not load notes."),
+          onSuccess: ({ value }) =>
+            h.ul(value.map((note) => h.li.key(note._id).children(note.text))),
+        }),
+        h.output(status),
+      ),
+  })
+  .pipe(Component.provide(layer));
+```
+
+You don't need to refresh a query after a mutation. Convex pushes the new result over the open subscription, and the component automatically re-renders with the new data.
+
+### Optimistic updates
+
+Use `optimisticUpdate` on `Command.Mutation` to predict a change to a loaded query. Build the patch with the query's decoded arguments and results:
+
+```ts src/services.ts
+export class DeleteNote extends Command.Mutation<DeleteNote>()(
+  "notes/delete",
+  refs.public.notes.delete_,
+  {
+    optimisticUpdate: ({ noteId }) => [
+      ListNotes.patch({}, (notes) =>
+        notes.filter((note) => note._id !== noteId),
+      ),
+    ],
+  },
+) {}
+```
+
+`patch` targets one argument set. Use `patchAll((value, args) => ...)` to update every loaded result for the ref. Return the original value to skip an entry.
+
+Convex applies the patches when the mutation starts, not while the Command waits in a queue. It removes that mutation's prediction on rejection or confirmation, even if the server result hasn't changed. Convex can replay the remaining predictions over new data, so keep the callbacks synchronous and pure. If a callback throws or a codec fails, the client logs a warning and skips the prediction. The mutation still runs.
+
+<Note>
+  Predictions are visible to every reader on the same `WebSocketClient`,
+  including one-shot queries. Interrupting a Command doesn't cancel a mutation
+  that Convex has accepted. Confect doesn't expose Effect UI's `persist` option
+  because the subscription can't distinguish a prediction from confirmed data.
+</Note>
+
+Actions don't support optimistic updates. Use component state for pending feedback. Both kinds of Commands accept Effect UI's `mode`, `group`, `invalidates`, and `writes`. Reserve manual cache writes for other data sources rather than writing a second prediction over a Convex subscription.
+
+## Paginated queries
+
+`PaginatedQuery.Service` shows a [paginated query](/server/functions#paginated-queries) one page at a time, with next and previous navigation. It takes a ref built with `FunctionSpec.publicPaginatedQuery` and the page size:
+
+```ts src/services.ts
+import { PaginatedQuery } from "@confect/ui";
+
+export class NotesPage extends PaginatedQuery.Service<NotesPage>()(
+  "notes/page",
+  refs.public.notes.listPaginated,
+  { numItems: 20 },
+) {}
+```
+
+The page a component shows is a `Pager`, which the component keeps in its Model. It records the cursor where each page after the first starts, so each boundary is stored once. Pass `PaginatedQuery.range(pager)` to the query as `paginationOpts`, and move the pager in `update` with `PaginatedQuery.next`, `PaginatedQuery.prev`, and `PaginatedQuery.first`:
+
+```ts src/Notes.ts
+import { PaginatedQuery } from "@confect/ui";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+import * as UiSchema from "effect/ui/UiSchema";
+import * as Html from "effect/ui/html/Html";
+
+import { NotesPage } from "./services";
+
+const Message = UiSchema.TaggedEnum({
+  ClickedNext: {},
+  ClickedPrev: {},
+});
+
+export const Notes = Html.component({
+  name: "Notes",
+  model: PaginatedQuery.Pager,
+  message: Message,
+  queries: {
+    notes: {
+      query: NotesPage,
+      args: ({ model }) => ({ paginationOpts: PaginatedQuery.range(model) }),
+    },
+  },
+})
+  .make({
+    init: () => PaginatedQuery.first,
+    update: ($, message) =>
+      Message.match(message, {
+        ClickedNext: () =>
+          Option.getOrElse(
+            PaginatedQuery.next($.model, $.queries.notes),
+            () => $.model,
+          ),
+        ClickedPrev: () =>
+          Option.getOrElse(PaginatedQuery.prev($.model), () => $.model),
+      }),
+    view: (h, pager) =>
+      h.section(
+        AsyncResult.match(h.queries.notes, {
+          onInitial: () => h.p("Loading…"),
+          onFailure: () => h.p("Could not load notes."),
+          onSuccess: ({ value }) =>
+            h.ul(
+              value.items.map((note) => h.li.key(note._id).children(note.text)),
+            ),
+        }),
+        h.button.on("click", Message.ClickedPrev()).children("Previous"),
+        h.p(`Page ${PaginatedQuery.pageNumber(pager)}`),
+        h.button.on("click", Message.ClickedNext()).children("Next"),
+      ),
+  })
+  .pipe(Component.provide(NotesPage.layer));
+```
+
+`next` takes the query's result for the current page and returns `None` while the page loads, while it splits, or when it's the last page. During a split you can still see the previous items, but can't advance until the new boundary arrives. `prev` returns `None` on the first page. Use the same checks to disable the buttons. Cursors are `Cursor.Cursor` values from `@confect/core/Cursor`, branded strings that only come from Convex.
+
+Each page range has its own entry in Effect UI's query cache. When you move to another page, `idleTimeToLive` applies to the page you left once no component watches it.
+
+For an optimistic mutation, use `NotesPage.patchItems` instead of `patch`. It visits **every loaded range** of the ref, including overlapping ranges with different page sizes. The second argument contains the ref's decoded arguments and the actual `paginationOpts` sent to Convex. Only the items change; Convex still supplies the cursors.
+
+```ts
+const removeNote = (noteId: string) =>
+  NotesPage.patchItems((items) => items.filter((note) => note._id !== noteId));
+```
+
+A page loads `numItems` items and then keeps the range they cover, so inserts and deletes change its size rather than shifting items onto the next page. When a page grows past twice `numItems`, or Convex asks to split it, the page keeps its first part and the rest moves to the next page. `prev` returns to the range the previous page had when you left it.
+
+Pass `maximumRowsRead` or `maximumBytesRead` to set a read budget. These aren't hard limits: once a page has a fixed `endCursor`, Convex can read past the budget to finish the range and recommend a split.
+
+<Note>
+  When the last page holds exactly `numItems` items, Convex can't yet tell that
+  it is the last, so the page after it is empty.
+</Note>
+
+Convex can reject a cursor after a query's index changes. If that happens to the end cursor the first page picked for itself, the query reopens the page once without the old cursor. A second rejection or a rejected cursor from the pager surfaces as `InvalidCursor` from `@confect/core/PaginationError`. Reset the pager to `PaginatedQuery.first` to discard its cursors. If you're already there, invalidate the failed entry to retry.
+
+## Errors
+
+Validate user input **before** using it in a query key or a Command group. Effect UI encodes query arguments to identify the cache entry, and `Command.make` encodes the fields listed in `group`. Invalid values can throw at that point, before a request runs or `onFailure` can handle it.
+
+For example, check that the decoded arguments encode with the ref's schema. Pass the original arguments, not the encoded result, to the Command:
+
+```ts
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+
+const args = { text: input };
+const checked = Schema.encodeResult(refs.public.notes.insert.args)(args);
+if (Result.isSuccess(checked)) {
+  const command = InsertNote.make(args);
+}
+```
+
+For a page, check the service's `args` schema instead, since it takes a `Range` rather than Convex's raw pagination options. An ungrouped Command doesn't build a group key. If encoding fails when the client runs, it returns a typed `CodecError.ArgsEncodingError`.
+
+A query entry or a Command can fail with:
+
+- an error your function or its middleware declares, decoded through its `error` schema
+- a `WebSocketClientError` from `@confect/js`, for any other failure of the request
+- a `CodecError.ArgsEncodingError` from `@confect/js`, when args don't encode
+- a `CodecError.ReturnsDecodingError` from `@confect/js`, when a result doesn't decode
+
+Confect's client errors have a `_tag`. Declared errors have the shape of their schema, which can also be a primitive like a string. Narrow those values before reading `_tag` in `onFailure`.
+
+See [Codec errors](/server/error-handling#codec-errors) for what each codec error carries. A page query can also fail with `InvalidCursor`, as described in [Paginated queries](#paginated-queries). `Query.Error`, `PaginatedQuery.Error`, and `Command.Error` give you the union for a ref:
+
+```ts
+import type { Query } from "@confect/ui";
+
+type ListNotesError = Query.Error<typeof refs.public.notes.list>;
+```
+
+## Testing
+
+Each class also has Effect UI's `toLayer`, which supplies results without Convex. Use it in place of `layer` to test a component against fixed data:
+
+```ts
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+
+const TestListNotes = ListNotes.toLayer(
+  Effect.succeed(() => Stream.make([{ _id: "1", text: "First" }])),
+);
+```

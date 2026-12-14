@@ -95,12 +95,13 @@
                 "icon": "js",
                 "group": "JS",
                 "pages": ["clients/js/http", "clients/js/websocket"]
-              }
+              },
+              "clients/ui"
             ]
           },
           {
             "group": "Guides",
-            "pages": ["guides/testing"]
+            "pages": ["guides/testing", "guides/convex-values"]
           }
         ]
       },
@@ -118,10 +119,14 @@
                 "group": "@confect/core",
                 "pages": [
                   "api/reference/core/index",
+                  "api/reference/core/CommitTimestamp",
+                  "api/reference/core/ConvexValue",
+                  "api/reference/core/Cursor",
                   "api/reference/core/FunctionSpec",
                   "api/reference/core/GroupSpec",
                   "api/reference/core/MiddlewareSpec",
                   "api/reference/core/PaginationError",
+                  "api/reference/core/PaginationOptions",
                   "api/reference/core/PaginationResult",
                   "api/reference/core/Ref",
                   "api/reference/core/Spec",
@@ -133,7 +138,9 @@
                 "group": "@confect/js",
                 "pages": [
                   "api/reference/js/index",
+                  "api/reference/js/CodecError",
                   "api/reference/js/HttpClient",
+                  "api/reference/js/QueryPatch",
                   "api/reference/js/WebSocketClient"
                 ]
               },
@@ -198,6 +205,15 @@
                 "pages": [
                   "api/reference/test/index",
                   "api/reference/test/TestConfect"
+                ]
+              },
+              {
+                "group": "@confect/ui",
+                "pages": [
+                  "api/reference/ui/index",
+                  "api/reference/ui/Command",
+                  "api/reference/ui/PaginatedQuery",
+                  "api/reference/ui/Query"
                 ]
               }
             ]
@@ -361,8 +377,16 @@
       "destination": "/clients/js/websocket"
     },
     {
+      "source": "/v9/clients/ui",
+      "destination": "/clients/ui"
+    },
+    {
       "source": "/v9/guides/testing",
       "destination": "/guides/testing"
+    },
+    {
+      "source": "/v9/guides/convex-values",
+      "destination": "/guides/convex-values"
     },
     {
       "source": "/v10/getting-started/introduction",
@@ -497,8 +521,16 @@
       "destination": "/clients/js/websocket"
     },
     {
+      "source": "/v10/clients/ui",
+      "destination": "/clients/ui"
+    },
+    {
       "source": "/v10/guides/testing",
       "destination": "/guides/testing"
+    },
+    {
+      "source": "/v10/guides/convex-values",
+      "destination": "/guides/convex-values"
     }
   ]
 }

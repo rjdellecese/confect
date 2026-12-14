@@ -18,47 +18,37 @@ ID parsing and table identification against the application's schema.
 </Badge>
 
 ```ts
-readonly identify: (input) => Effect<Option<
-  | {
-  id: Id<"_scheduled_functions">;
-  table: "_scheduled_functions";
-}
-  | {
-  id: Id<"_storage">;
-  table: "_storage";
-}
-| IdentifiedId<AppTableName>>>;
+readonly identify: (input: string) => Effect<
+  Option<
+    | {
+        id: Id<"_scheduled_functions">;
+        table: "_scheduled_functions";
+      }
+    | {
+        id: Id<"_storage">;
+        table: "_storage";
+      }
+    | IdentifiedId<AppTableName>
+  >
+>;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:94](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L94)
+Defined in: [packages/server/src/DocumentIds.ts:97](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L97)
 
-Identifies the first known table for which the input is a current-format
-ID. It checks the application's generated table names, then the system
-tables, without loading codecs or fetching documents.
+Identifies the first known table for which an untrusted `input` is a
+current-format ID, yielding `Some({ table, id })` for the first match or
+`None` when none matches. It checks the application's generated table
+names, then the system tables, without loading codecs or fetching
+documents.
 
-**Parameters**
+**Details**
 
-| Parameter | Type     | Description                                                         |
-| --------- | -------- | ------------------------------------------------------------------- |
-| `input`   | `string` | Untrusted ID string to check against application and system tables. |
+Both fields are readonly and correlated: narrowing `table` also narrows the
+ID's table type.
 
-**Returns**
+**Gotchas**
 
-`Effect`\<`Option`\<
-\| \{
-`id`: `Id`\<`"_scheduled_functions"`\>;
-`table`: `"_scheduled_functions"`;
-\}
-\| \{
-`id`: `Id`\<`"_storage"`\>;
-`table`: `"_storage"`;
-\}
-\| `IdentifiedId`\<`AppTableName`\>\>\>
-
-An effect yielding `Some({ table, id })` for the first matching
-table, or `None` when none matches. Both fields are readonly and
-correlated: narrowing `table` also narrows the ID's table type. This uses
-runtime ID lookups, not document scans, and cannot discover other
+This uses runtime ID lookups, not document scans, and cannot discover other
 components' tables.
 
 **See**
@@ -76,33 +66,24 @@ components' tables.
 </Badge>
 
 ```ts
-readonly parse: <Name>(table, input) => Effect<Option<Id<Name>>>;
+readonly parse: <Name>(
+  table: Name,
+  input: string,
+) => Effect<Option<Id<Name>>>;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:70](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L70)
+Defined in: [packages/server/src/DocumentIds.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L70)
 
-Checks whether the input is already a current-format ID for the named
-table. A string that would normalize to a different ID is not accepted.
+Checks whether `input` is already a current-format ID for the named
+`table`, yielding `Some(id)` if Convex normalizes it for that table to
+exactly the same string, or `None` otherwise. A string that would normalize
+to a different ID is not accepted.
 
-**Type Parameters**
+**Details**
 
-| Type Parameter            |
-| ------------------------- |
-| `Name` _extends_ `string` |
-
-**Parameters**
-
-| Parameter | Type     | Description                                                                                                                           |
-| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `table`   | `Name`   | An application table name, `"_storage"`, or `"_scheduled_functions"`. Unlike `reader.table`, this takes a string, not a table handle. |
-| `input`   | `string` | The string to validate without modification.                                                                                          |
-
-**Returns**
-
-`Effect`\<`Option`\<`Id`\<`Name`\>\>\>
-
-An effect yielding `Some(id)` if Convex normalizes the input for
-this table to exactly the same string, or `None` otherwise.
+`table` is an application table name, `"_storage"`, or
+`"_scheduled_functions"`. Unlike `reader.table`, this takes a string, not a
+table handle.
 
 **See**
 
@@ -121,23 +102,19 @@ this table to exactly the same string, or `None` otherwise.
 </Badge>
 
 ```ts
-type DocumentIds<DatabaseSchema_> = DocumentIdsService<
+type DocumentIds<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+> = DocumentIdsService<
   DatabaseSchema.TableNames<DatabaseSchema_>
 >;
 ```
 
-Defined in: [packages/server/src/DocumentIds.ts:109](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L109)
+Defined in: [packages/server/src/DocumentIds.ts:112](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L112)
 
 Service requirement for validating IDs against the tables of a particular
 database schema. Import the `DocumentIds` type from
 `confect/_generated/services` to describe that requirement for your
 application.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                  |
-| --------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
 
 ---
 
@@ -149,7 +126,13 @@ application.
   type
 </Badge>
 
-Defined in: [packages/server/src/DocumentIds.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DocumentIds.ts#L53)
+```ts
+interface DocumentIdsService<
+  AppTableName extends string,
+>
+```
+
+Defined in: [packages/server/src/DocumentIds.ts:53](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DocumentIds.ts#L53)
 
 Service for checking untrusted ID strings against application and system
 table names without reading documents. Yield the generated `DocumentIds` tag
@@ -179,12 +162,6 @@ export const parseNoteId = (input: string) =>
 Codegen support: this interface names the generated service shape; do not
 import it directly. Yield `DocumentIds` from `confect/_generated/services`
 and call `ids.parse` or `ids.identify`.
-
-**Type Parameters**
-
-| Type Parameter                                                                       |
-| ------------------------------------------------------------------------------------ |
-| <span id="api-type-parameter-apptablename"></span> `AppTableName` _extends_ `string` |
 
 **Decoding**
 

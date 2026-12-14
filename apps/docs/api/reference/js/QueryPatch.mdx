@@ -1,0 +1,82 @@
+---
+title: "QueryPatch"
+description: "API reference for @confect/js/QueryPatch."
+---
+
+Import path: `@confect/js/QueryPatch`.
+
+Patches to loaded queries for optimistic WebSocket mutations.
+
+## Constructors
+
+<span id="api-forallargs"></span>
+
+### forAllArgs()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function forAllArgs<Query extends AnyPublicQuery>(
+  ref: Query,
+  update: (
+    value: Returns<Query>,
+    args: Args<Query>,
+  ) => Returns<Query>,
+): QueryPatch;
+```
+
+Defined in: [packages/js/src/QueryPatch.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/QueryPatch.ts#L78)
+
+Describes a change to every loaded result for a query. The callback gets the
+decoded result and decoded arguments. Return the input unchanged to skip an
+entry.
+
+---
+
+<span id="api-make"></span>
+
+### make()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function make<Query extends AnyPublicQuery>(
+  ref: Query,
+  args: Args<Query>,
+  update: (value: Returns<Query>) => Returns<Query>,
+): QueryPatch;
+```
+
+Defined in: [packages/js/src/QueryPatch.ts:56](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/QueryPatch.ts#L56)
+
+Describes a change to one loaded result. Pass decoded arguments, or `{}` for
+an argument-free query. Return a new value without mutating the input.
+
+**Gotchas**
+
+Throws if the arguments cannot be encoded. Build patches inside
+`optimisticUpdate` so the client can skip an invalid prediction.
+
+---
+
+## Models
+
+<span id="api-querypatch"></span>
+
+### QueryPatch
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/js/src/QueryPatch.ts:25](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/js/src/QueryPatch.ts#L25)
+
+A change to loaded query results, built with [make](/api/reference/js/QueryPatch#api-make) or
+[forAllArgs](/api/reference/js/QueryPatch#api-forallargs). Return patches in application order from a mutation's
+`optimisticUpdate`.
+
+---

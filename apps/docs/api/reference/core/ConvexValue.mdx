@@ -1,0 +1,811 @@
+---
+title: "ConvexValue"
+description: "API reference for @confect/core/ConvexValue."
+---
+
+Import path: `@confect/core/ConvexValue`.
+
+Converts Convex values to and from their JSON wire format, orders them as a
+Convex index does, and measures the bytes that Convex counts for them.
+
+## Converting
+
+<span id="api-fromjson"></span>
+
+### fromJson()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function fromJson(
+  json: Json,
+): Result<Value, FromJsonError>;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:293](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L293)
+
+Converts the JSON that Convex sends over the wire back to the Convex value it
+stands for, restoring 64-bit integers as `bigint`, bytes as `ArrayBuffer`,
+and the numbers that JSON cannot hold.
+
+**When to use**
+
+Use to read back JSON that [toJson](/api/reference/core/ConvexValue#api-tojson) or Convex's own `convexToJson`
+produced.
+
+**Gotchas**
+
+- Takes a JSON value, not a string. Parse the text first.
+- The result is an encoded value. Decode it with your schema to get the decoded
+  type.
+- Fails with [FromJsonError](/api/reference/core/ConvexValue#api-fromjsonerror) for JSON that does not stand for a Convex
+  value, such as a malformed tagged object or an object with a field name
+  that starts with `$`.
+
+**See**
+
+[toJson](/api/reference/core/ConvexValue#api-tojson) for the inverse conversion
+
+---
+
+<span id="api-tojson"></span>
+
+### toJson()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function toJson(
+  value: ConvexValue,
+): Result<JSONValue, ToJsonError>;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:262](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L262)
+
+Converts a Convex value to the JSON that Convex sends over the wire, where
+tagged objects stand for the values that JSON cannot hold: 64-bit integers,
+bytes, and the numbers `NaN`, `-0`, and ±`Infinity`.
+
+**When to use**
+
+Use when a Convex value must pass through something that carries only JSON,
+such as browser storage, a cache key, or a log line, and must come back
+unchanged from [fromJson](/api/reference/core/ConvexValue#api-fromjson).
+
+**Details**
+
+The result is a JSON value, not a string. An object property set to
+`undefined` is left out, as Convex leaves it out of a stored document.
+
+**Gotchas**
+
+- Pass the encoded value, not the decoded one. A decoded value can hold a
+  `Date`, an `Option`, or a class instance, none of which is a Convex value.
+- This is not the JSON of a Convex data export, which writes a 64-bit integer
+  as a decimal string.
+- Fails with [ToJsonError](/api/reference/core/ConvexValue#api-tojsonerror) for a value that Convex cannot store, such as
+  a `bigint` beyond 64 bits or an object with a field name that starts with
+  `$`.
+
+**Example** (Keeping a 64-bit integer and bytes through JSON)
+
+```ts
+import { ConvexValue } from "@confect/core";
+import * as Result from "effect/Result";
+
+const stored = { count: 1n, data: new Uint8Array([1, 2]).buffer };
+
+// { count: { $integer: "AQAAAAAAAAA=" }, data: { $bytes: "AQI=" } }
+const json = ConvexValue.toJson(stored);
+
+// { count: 1n, data: an ArrayBuffer holding 1 and 2 }
+const restored = Result.flatMap(json, ConvexValue.fromJson);
+```
+
+**See**
+
+[fromJson](/api/reference/core/ConvexValue#api-fromjson) for the inverse conversion
+
+---
+
+## Errors
+
+<span id="api-documentsizeerror"></span>
+
+### DocumentSizeError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/core/src/ConvexValue.ts:180](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L180)
+
+The failure of [documentSize](/api/reference/core/ConvexValue#api-documentsize) for a document that holds a value that is
+not built from Convex's types, such as a `Date`. Read `cause` for the error
+that Convex threw.
+
+**Extends**
+
+- \{
+  `_tag`: `"DocumentSizeError"`;
+  `cause`: `unknown`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new DocumentSizeError(
+  ...args: [
+    props: {
+      _tag?: "DocumentSizeError";
+      cause: unknown;
+    },
+    options?: MakeOptions,
+  ]
+): DocumentSizeError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+
+**Inherited from**
+
+`Schema.TaggedError<DocumentSizeError>()( "DocumentSizeError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).constructor`
+
+**Errors**
+
+<span id="api-cause"></span>
+
+**cause**
+
+```ts
+cause: unknown;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:188](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L188)
+
+The error that Convex threw, retained for diagnosis.
+
+**Inherited from**
+
+`Schema.TaggedError<DocumentSizeError>()( "DocumentSizeError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).cause`
+
+**Guards**
+
+See [DocumentSizeError.is](#api-is).
+
+**Other**
+
+<span id="api-message"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:212](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L212)
+
+**Overrides**
+
+`Schema.TaggedError<DocumentSizeError>()( "DocumentSizeError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).message`
+
+**Type IDs**
+
+<span id="api-confectcoreconvexvaluedocumentsizeerror"></span>
+
+**~@confect/core/ConvexValue/DocumentSizeError**
+
+```ts
+readonly "~@confect/core/ConvexValue/DocumentSizeError": "~@confect/core/ConvexValue/DocumentSizeError" =
+  DocumentSizeErrorTypeId;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:196](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L196)
+
+Marks this value as a `DocumentSizeError` for runtime guards.
+
+---
+
+<span id="api-fromjsonerror"></span>
+
+### FromJsonError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/core/src/ConvexValue.ts:92](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L92)
+
+The failure of [fromJson](/api/reference/core/ConvexValue#api-fromjson) for JSON that does not stand for a Convex
+value, such as a malformed tagged object. Read `cause` for the error that
+Convex threw.
+
+**Extends**
+
+- \{
+  `_tag`: `"FromJsonError"`;
+  `cause`: `unknown`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new FromJsonError(
+  ...args: [
+    props: {
+      _tag?: "FromJsonError";
+      cause: unknown;
+    },
+    options?: MakeOptions,
+  ]
+): FromJsonError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+
+**Inherited from**
+
+`Schema.TaggedError<FromJsonError>()( "FromJsonError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).constructor`
+
+**Errors**
+
+<span id="api-cause-1"></span>
+
+**cause**
+
+```ts
+cause: unknown;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:100](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L100)
+
+The error that Convex threw, retained for diagnosis.
+
+**Inherited from**
+
+`Schema.TaggedError<FromJsonError>()( "FromJsonError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).cause`
+
+**Guards**
+
+See [FromJsonError.is](#api-is-1).
+
+**Other**
+
+<span id="api-message-1"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:124](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L124)
+
+**Overrides**
+
+`Schema.TaggedError<FromJsonError>()( "FromJsonError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).message`
+
+**Type IDs**
+
+<span id="api-confectcoreconvexvaluefromjsonerror"></span>
+
+**~@confect/core/ConvexValue/FromJsonError**
+
+```ts
+readonly "~@confect/core/ConvexValue/FromJsonError": "~@confect/core/ConvexValue/FromJsonError" =
+  FromJsonErrorTypeId;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:108](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L108)
+
+Marks this value as a `FromJsonError` for runtime guards.
+
+---
+
+<span id="api-sizeerror"></span>
+
+### SizeError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/core/src/ConvexValue.ts:137](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L137)
+
+The failure of [size](/api/reference/core/ConvexValue#api-size) for a value that is not built from Convex's types,
+such as a `Date`. Read `cause` for the error that Convex threw.
+
+**Extends**
+
+- \{
+  `_tag`: `"SizeError"`;
+  `cause`: `unknown`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new SizeError(
+  ...args: [
+    props: {
+      _tag?: "SizeError";
+      cause: unknown;
+    },
+    options?: MakeOptions,
+  ]
+): SizeError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+
+**Inherited from**
+
+`Schema.TaggedError<SizeError>()("SizeError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }).constructor`
+
+**Errors**
+
+<span id="api-cause-2"></span>
+
+**cause**
+
+```ts
+cause: unknown;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:143](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L143)
+
+The error that Convex threw, retained for diagnosis.
+
+**Inherited from**
+
+`Schema.TaggedError<SizeError>()("SizeError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }).cause`
+
+**Guards**
+
+See [SizeError.is](#api-is-2).
+
+**Other**
+
+<span id="api-message-2"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:166](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L166)
+
+**Overrides**
+
+`Schema.TaggedError<SizeError>()("SizeError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }).message`
+
+**Type IDs**
+
+<span id="api-confectcoreconvexvaluesizeerror"></span>
+
+**~@confect/core/ConvexValue/SizeError**
+
+```ts
+readonly "~@confect/core/ConvexValue/SizeError": "~@confect/core/ConvexValue/SizeError" =
+  SizeErrorTypeId;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:150](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L150)
+
+Marks this value as a `SizeError` for runtime guards.
+
+---
+
+<span id="api-tojsonerror"></span>
+
+### ToJsonError
+
+<Badge color="gray" size="sm">
+  class
+</Badge>
+
+Defined in: [packages/core/src/ConvexValue.ts:46](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L46)
+
+The failure of [toJson](/api/reference/core/ConvexValue#api-tojson) for a value that Convex cannot store, such as a
+`bigint` beyond 64 bits or an object with a field name that starts with `$`.
+Read `cause` for the error that Convex threw.
+
+**Extends**
+
+- \{
+  `_tag`: `"ToJsonError"`;
+  `cause`: `unknown`;
+  \} & `YieldableError`\<`this`\>
+
+**Constructors**
+
+**Constructor**
+
+```ts
+new ToJsonError(
+  ...args: [
+    props: {
+      _tag?: "ToJsonError";
+      cause: unknown;
+    },
+    options?: MakeOptions,
+  ]
+): ToJsonError;
+```
+
+Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
+
+**Inherited from**
+
+`Schema.TaggedError<ToJsonError>()( "ToJsonError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).constructor`
+
+**Errors**
+
+<span id="api-cause-3"></span>
+
+**cause**
+
+```ts
+cause: unknown;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:54](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L54)
+
+The error that Convex threw, retained for diagnosis.
+
+**Inherited from**
+
+`Schema.TaggedError<ToJsonError>()( "ToJsonError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).cause`
+
+**Guards**
+
+See [ToJsonError.is](#api-is-3).
+
+**Other**
+
+<span id="api-message-3"></span>
+
+**message**
+
+**Get Signature**
+
+```ts
+get message(): string;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L78)
+
+**Overrides**
+
+`Schema.TaggedError<ToJsonError>()( "ToJsonError", { /** * The error that Convex threw, retained for diagnosis. * * @category Errors */ cause: Schema.Defect(), }, ).message`
+
+**Type IDs**
+
+<span id="api-confectcoreconvexvaluetojsonerror"></span>
+
+**~@confect/core/ConvexValue/ToJsonError**
+
+```ts
+readonly "~@confect/core/ConvexValue/ToJsonError": "~@confect/core/ConvexValue/ToJsonError" =
+  ToJsonErrorTypeId;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:62](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L62)
+
+Marks this value as a `ToJsonError` for runtime guards.
+
+---
+
+## Guards
+
+<span id="api-is"></span>
+
+### DocumentSizeError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u: unknown): u is DocumentSizeError;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:208](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L208)
+
+Returns `true` when the value is a `DocumentSizeError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/core` or another
+realm, where `instanceof` does not recognize it.
+
+---
+
+<span id="api-is-1"></span>
+
+### FromJsonError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u: unknown): u is FromJsonError;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:120](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L120)
+
+Returns `true` when the value is a `FromJsonError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/core` or another
+realm, where `instanceof` does not recognize it.
+
+---
+
+<span id="api-is-2"></span>
+
+### SizeError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u: unknown): u is SizeError;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:162](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L162)
+
+Returns `true` when the value is a `SizeError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/core` or another
+realm, where `instanceof` does not recognize it.
+
+---
+
+<span id="api-is-3"></span>
+
+### ToJsonError.is()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static is(u: unknown): u is ToJsonError;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:74](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L74)
+
+Returns `true` when the value is a `ToJsonError`.
+
+**When to use**
+
+Use when the error may come from another copy of `@confect/core` or another
+realm, where `instanceof` does not recognize it.
+
+---
+
+## Measuring
+
+<span id="api-documentsize"></span>
+
+### documentSize()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function documentSize(document: {
+  [key: string]: ConvexValue | undefined;
+}): Result<ByteSize, DocumentSizeError>;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:433](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L433)
+
+Returns the bytes that Convex counts for a document, including its `_id` and
+`_creationTime` fields, as a `ByteSize` from `effect/ByteSize`.
+
+**When to use**
+
+Use before a write to check that a document fits Convex's document size
+limit, or to add up the size of documents a function has read.
+
+**Details**
+
+A document that has not been inserted yet lacks its system fields, so their
+size is added: 23 bytes for `_creationTime` and an estimated 38 bytes for
+`_id`. System fields that are present are measured as they are.
+
+**Gotchas**
+
+- Pass the encoded document, not the decoded one.
+- The size of a missing `_id` is an estimate, because the length of an ID
+  depends on its table.
+- Fails with [DocumentSizeError](/api/reference/core/ConvexValue#api-documentsizeerror) for a document that holds a value that
+  is not built from Convex's types, such as a `Date`.
+
+**Example** (Checking a document against Convex's size limit)
+
+```ts
+import { ConvexValue } from "@confect/core";
+import * as ByteSize from "effect/ByteSize";
+import * as Result from "effect/Result";
+
+// Result.succeed(true): Convex accepts a document of up to 1 MiB.
+const fits = ConvexValue.documentSize({ text: "Hello" }).pipe(
+  Result.map(ByteSize.isLessThanOrEqualTo(ByteSize.mebibytes(1))),
+);
+```
+
+**See**
+
+[size](/api/reference/core/ConvexValue#api-size) to measure a value that is not a document
+
+---
+
+<span id="api-size"></span>
+
+### size()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function size(
+  value: ConvexValue | undefined,
+): Result<ByteSize, SizeError>;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:385](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L385)
+
+Returns the bytes that Convex counts for a value toward its size limits and
+bandwidth usage, as a `ByteSize` from `effect/ByteSize`.
+
+**When to use**
+
+Use to measure one value, such as a field or a function argument.
+
+**Details**
+
+`undefined` measures 0 bytes, because Convex does not store it.
+
+**Gotchas**
+
+- Pass the encoded value, not the decoded one: Convex stores and measures the
+  encoded value.
+- Measuring does not validate. A `bigint` beyond 64 bits still measures 9
+  bytes; use [toJson](/api/reference/core/ConvexValue#api-tojson) to learn whether Convex accepts a value.
+- Fails with [SizeError](/api/reference/core/ConvexValue#api-sizeerror) for a value that is not built from Convex's
+  types, such as a `Date`.
+
+**See**
+
+[documentSize](/api/reference/core/ConvexValue#api-documentsize) to include a document's system fields
+
+---
+
+## Models
+
+<span id="api-convexvalue"></span>
+
+### ConvexValue
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type ConvexValue =
+  | Value
+  | ReadonlyArray<ConvexValue>
+  | {
+      [key: string]: ConvexValue | undefined;
+    };
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:29](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L29)
+
+A value that Convex can store or pass to a function, built from either
+mutable or readonly arrays and objects. It accepts every `Value` of the
+installed `convex/values` package, and also the readonly arrays and objects
+that a Confect schema encodes to.
+
+**Gotchas**
+
+As with `Value`, an object typed by an `interface` is not assignable, because
+an interface has no index signature. Type the object with a type alias or a
+schema's `Encoded` type.
+
+---
+
+## Ordering
+
+<span id="api-order"></span>
+
+### Order
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const Order: Order_.Order<
+  ConvexValue | undefined
+>;
+```
+
+Defined in: [packages/core/src/ConvexValue.ts:352](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/ConvexValue.ts#L352)
+
+Order that sorts Convex values the way a Convex index does, with a missing
+value (`undefined`) first.
+
+**When to use**
+
+Use to sort or merge documents outside the database in the order a Convex
+index would return them, for example when placing an optimistic insert among
+loaded results.
+
+**Details**
+
+Values of different types sort by type: `undefined`, `null`, `bigint`,
+`number`, `boolean`, `string`, `ArrayBuffer`, array, then object. Strings
+compare by their UTF-8 bytes.
+
+**Gotchas**
+
+- This is not the order of `Order.Number` or `Order.String` from Effect: `-0`
+  sorts before `0`, and strings that hold characters outside the Basic
+  Multilingual Plane can sort differently than they do by UTF-16 code unit.
+- `NaN` sorts by its sign bit. The `NaN` constant sorts after `Infinity`, but
+  arithmetic such as `0 / 0` can produce a `NaN` with the sign bit set, which
+  sorts before `-Infinity`.
+- An object property set to `undefined` counts as a field: `{ a: undefined }`
+  sorts after `{}`, although Convex stores the two as the same value. Leave
+  such properties out of an object you compare.
+
+**Example** (Sorting documents as an index on `score` would)
+
+```ts
+import { ConvexValue } from "@confect/core";
+import * as Array from "effect/Array";
+import * as Order from "effect/Order";
+
+interface Player {
+  readonly name: string;
+  readonly score?: number;
+}
+
+const byScore = Order.mapInput(
+  ConvexValue.Order,
+  (player: Player) => player.score,
+);
+
+// Players without a score come first, as they do in the index.
+const sortPlayers = Array.sort(byScore);
+```
+
+---

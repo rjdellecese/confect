@@ -18,7 +18,18 @@ schedulers.
   type
 </Badge>
 
-Defined in: [packages/core/src/Ref.ts:32](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L32)
+```ts
+interface Base<
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
+  Args_ extends DefaultFunctionArgs,
+  Returns_,
+  Error_ = never,
+>
+```
+
+Defined in: [packages/core/src/Ref.ts:32](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L32)
 
 The common contract of a generated function ref. Its generic parameters track
 runtime, visibility, decoded args, decoded returns, and typed failures. Only
@@ -27,16 +38,6 @@ runtime, visibility, decoded args, decoded returns, and typed failures. Only
 **Extended by**
 
 - [`ConvexRef`](/api/reference/core/Ref#api-convexref)
-
-**Type Parameters**
-
-| Type Parameter                                                                                                                                       | Default type |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-runtimeandfunctiontype__"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
-| <span id="api-type-parameter-functionvisibility_"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
-| <span id="api-type-parameter-args_"></span> `Args_` _extends_ `DefaultFunctionArgs`                                                                  | -            |
-| <span id="api-type-parameter-returns_"></span> `Returns_`                                                                                            | -            |
-| <span id="api-type-parameter-error_"></span> `Error_`                                                                                                | `never`      |
 
 **Models**
 
@@ -48,7 +49,7 @@ runtime, visibility, decoded args, decoded returns, and typed failures. Only
 readonly "~Args": Args_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:57](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L57)
+Defined in: [packages/core/src/Ref.ts:57](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L57)
 
 Decoded call-argument types; not a runtime property.
 
@@ -60,7 +61,7 @@ Decoded call-argument types; not a runtime property.
 readonly "~Error": Error_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:70](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L70)
+Defined in: [packages/core/src/Ref.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L70)
 
 The union of declared function and covering middleware failures; not a
 runtime property.
@@ -73,7 +74,7 @@ runtime property.
 readonly "~FunctionVisibility": FunctionVisibility_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:51](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L51)
+Defined in: [packages/core/src/Ref.ts:51](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L51)
 
 The function visibility carried only at the type level.
 
@@ -85,7 +86,7 @@ The function visibility carried only at the type level.
 readonly "~Returns": Returns_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:63](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L63)
+Defined in: [packages/core/src/Ref.ts:63](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L63)
 
 Decoded result type; not a runtime property.
 
@@ -97,7 +98,7 @@ Decoded result type; not a runtime property.
 readonly "~RuntimeAndFunctionType": RuntimeAndFunctionType__;
 ```
 
-Defined in: [packages/core/src/Ref.ts:45](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L45)
+Defined in: [packages/core/src/Ref.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L45)
 
 The runtime and function kind carried only at the type level.
 
@@ -109,7 +110,7 @@ The runtime and function kind carried only at the type level.
 readonly convexFunctionName: string;
 ```
 
-Defined in: [packages/core/src/Ref.ts:76](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L76)
+Defined in: [packages/core/src/Ref.ts:76](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L76)
 
 The Convex wire name, such as `notes:list` or `team/notes:list`.
 
@@ -125,12 +126,13 @@ The Convex wire name, such as `notes:list` or `team/notes:list`.
 
 ```ts
 type ConfectRef<
-  RuntimeAndFunctionType__,
-  FunctionVisibility_,
-  ArgsFields_,
-  ReturnsSchema_,
-  ErrorSchema_,
-  MiddlewareError_,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
+  ArgsFields_ extends FunctionProvenance.ArgsFields,
+  ReturnsSchema_ extends Schema.Codec<any, any>,
+  ErrorSchema_ extends Schema.Codec<any, any> = never,
+  MiddlewareError_ = never,
 > = ConfectRefWithTypes<
   RuntimeAndFunctionType__,
   FunctionVisibility_,
@@ -142,7 +144,7 @@ type ConfectRef<
 >;
 ```
 
-Defined in: [packages/core/src/Ref.ts:135](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L135)
+Defined in: [packages/core/src/Ref.ts:135](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L135)
 
 A generated reference to a function declared with Effect codecs. Its argument
 type comes from the field map, its result type from the return codec, and its
@@ -153,17 +155,6 @@ failure type from both the function and its middleware.
 The `args`, `returns`, and optional `error` codecs are lazy. The `error`
 field contains only the function's own failure codec; the middleware
 declarations carry their failure codecs separately.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                                                         | Default type |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
-| <span id="api-type-parameter-runtimeandfunctiontype__-2"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
-| <span id="api-type-parameter-functionvisibility_-2"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
-| <span id="api-type-parameter-argsfields_"></span> `ArgsFields_` _extends_ `FunctionProvenance.ArgsFields`                                              | -            |
-| <span id="api-type-parameter-returnsschema_"></span> `ReturnsSchema_` _extends_ `Schema.Codec`\<`any`, `any`\>                                         | -            |
-| <span id="api-type-parameter-errorschema_"></span> `ErrorSchema_` _extends_ `Schema.Codec`\<`any`, `any`\>                                             | `never`      |
-| <span id="api-type-parameter-middlewareerror_"></span> `MiddlewareError_`                                                                              | `never`      |
 
 **See**
 
@@ -179,7 +170,18 @@ declarations carry their failure codecs separately.
   type
 </Badge>
 
-Defined in: [packages/core/src/Ref.ts:233](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L233)
+```ts
+interface ConvexRef<
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
+  Args_ extends DefaultFunctionArgs,
+  Returns_,
+  Error_ = never,
+>
+```
+
+Defined in: [packages/core/src/Ref.ts:241](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L241)
 
 A generated ref for a plain Convex function. It carries the function name and
 inferred call types, but no Effect argument, return, or error codecs. Confect
@@ -193,16 +195,6 @@ callers pass its args and results through without codec conversion.
 
 - [`Base`](/api/reference/core/Ref#api-base)\<`RuntimeAndFunctionType__`, `FunctionVisibility_`, `Args_`, `Returns_`, `Error_`\>
 
-**Type Parameters**
-
-| Type Parameter                                                                                                                                         | Default type |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
-| <span id="api-type-parameter-runtimeandfunctiontype__-1"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
-| <span id="api-type-parameter-functionvisibility_-1"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
-| <span id="api-type-parameter-args_-1"></span> `Args_` _extends_ `DefaultFunctionArgs`                                                                  | -            |
-| <span id="api-type-parameter-returns_-1"></span> `Returns_`                                                                                            | -            |
-| <span id="api-type-parameter-error_-1"></span> `Error_`                                                                                                | `never`      |
-
 **Models**
 
 <span id="api-_tag"></span>
@@ -213,7 +205,7 @@ callers pass its args and results through without codec conversion.
 readonly _tag: "Convex";
 ```
 
-Defined in: [packages/core/src/Ref.ts:252](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L252)
+Defined in: [packages/core/src/Ref.ts:260](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L260)
 
 Identifies a plain Convex ref with no Effect codec conversion.
 
@@ -225,7 +217,7 @@ Identifies a plain Convex ref with no Effect codec conversion.
 readonly "~Args": Args_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:57](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L57)
+Defined in: [packages/core/src/Ref.ts:57](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L57)
 
 Decoded call-argument types; not a runtime property.
 
@@ -241,7 +233,7 @@ Decoded call-argument types; not a runtime property.
 readonly "~Error": Error_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:70](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L70)
+Defined in: [packages/core/src/Ref.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L70)
 
 The union of declared function and covering middleware failures; not a
 runtime property.
@@ -258,7 +250,7 @@ runtime property.
 readonly "~FunctionVisibility": FunctionVisibility_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:51](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L51)
+Defined in: [packages/core/src/Ref.ts:51](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L51)
 
 The function visibility carried only at the type level.
 
@@ -274,7 +266,7 @@ The function visibility carried only at the type level.
 readonly "~Returns": Returns_;
 ```
 
-Defined in: [packages/core/src/Ref.ts:63](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L63)
+Defined in: [packages/core/src/Ref.ts:63](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L63)
 
 Decoded result type; not a runtime property.
 
@@ -290,7 +282,7 @@ Decoded result type; not a runtime property.
 readonly "~RuntimeAndFunctionType": RuntimeAndFunctionType__;
 ```
 
-Defined in: [packages/core/src/Ref.ts:45](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L45)
+Defined in: [packages/core/src/Ref.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L45)
 
 The runtime and function kind carried only at the type level.
 
@@ -306,7 +298,7 @@ The runtime and function kind carried only at the type level.
 readonly convexFunctionName: string;
 ```
 
-Defined in: [packages/core/src/Ref.ts:76](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L76)
+Defined in: [packages/core/src/Ref.ts:76](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L76)
 
 The Convex wire name, such as `notes:list` or `team/notes:list`.
 
@@ -326,11 +318,12 @@ The Convex wire name, such as `notes:list` or `team/notes:list`.
 
 ```ts
 type Ref<
-  RuntimeAndFunctionType__,
-  FunctionVisibility_,
-  Args_,
+  RuntimeAndFunctionType__ extends
+    RuntimeAndFunctionType_.RuntimeAndFunctionType,
+  FunctionVisibility_ extends ConvexFunctionVisibility,
+  Args_ extends DefaultFunctionArgs,
   Returns_,
-  Error_,
+  Error_ = never,
 > =
   | ConfectRefWithTypes<
       RuntimeAndFunctionType__,
@@ -349,7 +342,7 @@ type Ref<
     >;
 ```
 
-Defined in: [packages/core/src/Ref.ts:96](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L96)
+Defined in: [packages/core/src/Ref.ts:96](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L96)
 
 A generated reference that identifies one Convex function by its wire name.
 Its type parameters describe the arguments callers supply, the result they
@@ -365,16 +358,6 @@ generated `refs` module rather than calling the ref as a function.
 A `Confect` ref carries codecs for its arguments, result, and declared
 failures. A `Convex` ref passes arguments and results through unchanged.
 
-**Type Parameters**
-
-| Type Parameter                                                                                                                                         | Default type |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
-| <span id="api-type-parameter-runtimeandfunctiontype__-3"></span> `RuntimeAndFunctionType__` _extends_ `RuntimeAndFunctionType_.RuntimeAndFunctionType` | -            |
-| <span id="api-type-parameter-functionvisibility_-3"></span> `FunctionVisibility_` _extends_ `ConvexFunctionVisibility`                                 | -            |
-| <span id="api-type-parameter-args_-2"></span> `Args_` _extends_ `DefaultFunctionArgs`                                                                  | -            |
-| <span id="api-type-parameter-returns_-2"></span> `Returns_`                                                                                            | -            |
-| <span id="api-type-parameter-error_-2"></span> `Error_`                                                                                                | `never`      |
-
 ---
 
 ## Utility types
@@ -388,24 +371,23 @@ failures. A `Convex` ref passes arguments and results through unchanged.
 </Badge>
 
 ```ts
-type PaginatedQueryArgs<Query> =
-  OmitKey<Args<Query>, "paginationOpts"> extends infer Args_
+type PaginatedQueryArgs<
+  Query extends AnyPublicPaginatedQuery,
+> =
+  OmitKey<
+    Args<Query>,
+    "paginationOpts"
+  > extends infer Args_
     ? keyof Args_ extends never
       ? Record<string, never>
       : Args_
     : never;
 ```
 
-Defined in: [packages/core/src/Ref.ts:487](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L487)
+Defined in: [packages/core/src/Ref.ts:495](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L495)
 
 The decoded user arguments of a paginated query, excluding `paginationOpts`.
 When no user arguments remain, only an empty object is accepted.
-
-**Type Parameters**
-
-| Type Parameter                                                                          |
-| --------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-query"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
 
 ---
 
@@ -418,17 +400,13 @@ When no user arguments remain, only an empty object is accepted.
 </Badge>
 
 ```ts
-type PaginatedQueryItem<Query> = Returns<Query>["page"][number];
+type PaginatedQueryItem<
+  Query extends AnyPublicPaginatedQuery,
+> = Returns<Query>["page"][number];
 ```
 
-Defined in: [packages/core/src/Ref.ts:499](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/Ref.ts#L499)
+Defined in: [packages/core/src/Ref.ts:507](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/Ref.ts#L507)
 
 The decoded item type of a paginated query's `page` field.
-
-**Type Parameters**
-
-| Type Parameter                                                                            |
-| ----------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-query-1"></span> `Query` _extends_ `AnyPublicPaginatedQuery` |
 
 ---

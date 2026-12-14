@@ -149,7 +149,7 @@ const _scheduled_functions: Table<
 >;
 ```
 
-Defined in: [packages/server/src/Table.ts:133](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Table.ts#L133)
+Defined in: [packages/server/src/Table.ts:133](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Table.ts#L133)
 
 Read-only system table for scheduled calls, including the function name,
 arguments, scheduled time, and execution state. Pass this handle to
@@ -186,7 +186,7 @@ const _storage: Table<
       size: number;
     }>,
     "required",
-    "contentType" | "sha256" | "size"
+    "size" | "contentType" | "sha256"
   >,
   NoIndexes,
   NoIndexes,
@@ -194,7 +194,7 @@ const _storage: Table<
 >;
 ```
 
-Defined in: [packages/server/src/Table.ts:159](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Table.ts#L159)
+Defined in: [packages/server/src/Table.ts:159](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Table.ts#L159)
 
 Read-only system table for stored file metadata. Pass this handle to
 `reader.table` to look up a storage ID's SHA-256 hash, size in bytes, and

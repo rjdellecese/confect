@@ -19,25 +19,16 @@ endpoints, and scheduled work.
 </Badge>
 
 ```ts
-withIdentity: (userIdentity) => TestConfectWithoutIdentity<DatabaseSchema_>;
+withIdentity: (userIdentity: Partial<UserIdentity>) =>
+  TestConfectWithoutIdentity<DatabaseSchema_>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:202](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L202)
+Defined in: [packages/test/src/TestConfect.ts:200](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L200)
 
 Returns a caller with the given identity without changing the original
 caller or creating another database. The test backend fills in a missing
 issuer, subject, or token identifier. To switch users again, call this
 method on the original caller.
-
-**Parameters**
-
-| Parameter      | Type                        |
-| -------------- | --------------------------- |
-| `userIdentity` | `Partial`\<`UserIdentity`\> |
-
-**Returns**
-
-[`TestConfectWithoutIdentity`](/api/reference/test/TestConfect#api-testconfectwithoutidentity)\<`DatabaseSchema_`\>
 
 ---
 
@@ -55,14 +46,10 @@ method on the original caller.
 jwks: () => Effect.Effect<DeploymentJwks>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:56](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L56)
+Defined in: [packages/test/src/TestConfect.ts:56](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L56)
 
 Reads the public keys that verify JWTs signed by this backend's
 `MutationAuth`. A rejected key lookup is a defect.
-
-**Returns**
-
-`Effect.Effect`\<[`DeploymentJwks`](/api/reference/test/TestConfect#api-deploymentjwks)\>
 
 ---
 
@@ -77,23 +64,45 @@ Reads the public keys that verify JWTs signed by this backend's
 </Badge>
 
 ```ts
-function layer<DatabaseSchema_>(
-  tableNames,
-  convexSchemaDefinition,
-  modules,
+function layer<DatabaseSchema_ extends AnyWithProps>(
+  tableNames: readonly TableNames<DatabaseSchema_>[],
+  convexSchemaDefinition: SchemaDefinition<
+    Record<
+      TableNames<DatabaseSchema_>,
+      TableDefinition<
+        Validator<any, any, any>,
+        {},
+        {},
+        {}
+      >
+    >,
+    true
+  >,
+  modules: NonNullable<
+    Parameters<typeof convexTest>[0]["modules"]
+  >,
 ): Layer<TestConfect<DatabaseSchema_>>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:454](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L454)
+Defined in: [packages/test/src/TestConfect.ts:453](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L453)
 
 Creates a layer that supplies the schema-specialized [TestConfect](/api/reference/test/TestConfect#api-testconfect-1)
 service with an in-memory Convex backend.
 
 **Details**
 
-Each build creates a fresh database. Build the layer separately for each test
-to isolate its state, or share the built layer to use the same data across
-calls.
+`tableNames` is the default export of `_generated/tableNames`; in `run`,
+these are the application tables that `DocumentIds.identify` can match.
+`convexSchemaDefinition` is the generated Convex deployment schema used by
+`convex-test`, and `modules` holds the Convex modules, typically the result
+of `import.meta.glob`. Each build creates a fresh database. Build the layer
+separately for each test to isolate its state, or share the built layer to
+use the same data across calls.
+
+**Gotchas**
+
+The layer builds synchronously, and backend construction failures are
+defects.
 
 **Example** (Building a layer from generated test artifacts)
 
@@ -107,26 +116,6 @@ export const makeTestLayer = (
   modules: Record<string, () => Promise<unknown>>,
 ) => TestConfect.layer<typeof schema>(tableNames, convexSchema, modules);
 ```
-
-**Type Parameters**
-
-| Type Parameter                                                                                     |
-| -------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-databaseschema_-2"></span> `DatabaseSchema_` _extends_ `AnyWithProps` |
-
-**Parameters**
-
-| Parameter                | Type                                                                                                                                                      | Description                                                                                                                  |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `tableNames`             | readonly `TableNames`\<`DatabaseSchema_`\>[]                                                                                                              | Default export of `_generated/tableNames`. In `run`, these are the application tables that `DocumentIds.identify` can match. |
-| `convexSchemaDefinition` | `SchemaDefinition`\<`Record`\<`TableNames`\<`DatabaseSchema_`\>, `TableDefinition`\<`Validator`\<`any`, `any`, `any`\>, \{ \}, \{ \}, \{ \}\>\>, `true`\> | Generated Convex deployment schema used by `convex-test`.                                                                    |
-| `modules`                | `NonNullable`\<`Parameters`\<_typeof_ `convexTest`\>\[`0`\]\[`"modules"`\]\>                                                                              | Convex modules, typically the result of `import.meta.glob`.                                                                  |
-
-**Returns**
-
-`Layer`\<[`TestConfect`](/api/reference/test/TestConfect#api-testconfect)\<`DatabaseSchema_`\>\>
-
-A synchronous layer. Backend construction failures are defects.
 
 ---
 
@@ -152,7 +141,7 @@ type DeploymentJwk = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:230
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:230
 
 A public key that verifies tokens signed by `ctx.auth.signJwt`.
 
@@ -166,7 +155,7 @@ A public key that verifies tokens signed by `ctx.auth.signJwt`.
 alg: "ES256";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:236
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:236
 
 <span id="api-crv"></span>
 
@@ -176,7 +165,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/no
 crv: "P-256";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:232
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:232
 
 <span id="api-kid"></span>
 
@@ -186,7 +175,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/no
 kid: string;
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:235
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:235
 
 <span id="api-kty"></span>
 
@@ -196,7 +185,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/no
 kty: "EC";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:231
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:231
 
 <span id="api-use"></span>
 
@@ -206,7 +195,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/no
 use: "sig";
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:237
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:237
 
 <span id="api-x"></span>
 
@@ -216,7 +205,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/no
 x: string;
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:233
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:233
 
 <span id="api-y"></span>
 
@@ -226,7 +215,7 @@ Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/no
 y: string;
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:234
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:234
 
 ---
 
@@ -244,7 +233,7 @@ type DeploymentJwks = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:224
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:224
 
 A JSON Web Key Set, as returned by TestConvexForDataModel.jwks.
 
@@ -258,7 +247,7 @@ A JSON Web Key Set, as returned by TestConvexForDataModel.jwks.
 keys: DeploymentJwk[];
 ```
 
-Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:225
+Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.2_react@19.3.1_/node_modules/convex-test/dist/index.d.ts:225
 
 ---
 
@@ -273,35 +262,21 @@ Defined in: node_modules/.pnpm/convex-test@0.0.76_convex@1.51.1_react@19.3.1_/no
 </Badge>
 
 ```ts
-action: <ActionRef>(actionRef, ...args) =>
+action: <ActionRef>(
+  actionRef: ActionRef,
+  ...args: Ref.OptionalArgs<ActionRef>
+) =>
   Effect.Effect<
     Ref.Returns<ActionRef>,
     Ref.Error<ActionRef> | Schema.SchemaError
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:91](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L91)
+Defined in: [packages/test/src/TestConfect.ts:91](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L91)
 
 Runs a public or internal action with the given arguments and returns its
 decoded result. For a reference with no required arguments, pass the
 reference alone.
-
-**Type Parameters**
-
-| Type Parameter                        |
-| ------------------------------------- |
-| `ActionRef` _extends_ `Ref.AnyAction` |
-
-**Parameters**
-
-| Parameter   | Type                              |
-| ----------- | --------------------------------- |
-| `actionRef` | `ActionRef`                       |
-| ...`args`   | `Ref.OptionalArgs`\<`ActionRef`\> |
-
-**Returns**
-
-`Effect.Effect`\<`Ref.Returns`\<`ActionRef`\>, `Ref.Error`\<`ActionRef`\> \| `Schema.SchemaError`\>
 
 ---
 
@@ -314,25 +289,17 @@ reference alone.
 </Badge>
 
 ```ts
-fetch: (pathQueryFragment, init?) => Effect.Effect<Response>;
+fetch: (
+  pathQueryFragment: string,
+  init?: RequestInit,
+) => Effect.Effect<Response>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:153](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L153)
+Defined in: [packages/test/src/TestConfect.ts:153](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L153)
 
 Calls an HTTP endpoint with the given path, optional query and fragment,
 and standard fetch options. Returns the raw `Response` even for a non-2xx
 status; a rejected request is a defect.
-
-**Parameters**
-
-| Parameter           | Type          |
-| ------------------- | ------------- |
-| `pathQueryFragment` | `string`      |
-| `init?`             | `RequestInit` |
-
-**Returns**
-
-`Effect.Effect`\<`Response`\>
 
 ---
 
@@ -345,35 +312,21 @@ status; a rejected request is a defect.
 </Badge>
 
 ```ts
-mutation: <MutationRef>(mutationRef, ...args) =>
+mutation: <MutationRef>(
+  mutationRef: MutationRef,
+  ...args: Ref.OptionalArgs<MutationRef>
+) =>
   Effect.Effect<
     Ref.Returns<MutationRef>,
     Ref.Error<MutationRef> | Schema.SchemaError
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:77](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L77)
+Defined in: [packages/test/src/TestConfect.ts:77](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L77)
 
 Runs a public or internal mutation against the test database and returns
 its decoded result. Omit the arguments for a reference with no required
 arguments.
-
-**Type Parameters**
-
-| Type Parameter                            |
-| ----------------------------------------- |
-| `MutationRef` _extends_ `Ref.AnyMutation` |
-
-**Parameters**
-
-| Parameter     | Type                                |
-| ------------- | ----------------------------------- |
-| `mutationRef` | `MutationRef`                       |
-| ...`args`     | `Ref.OptionalArgs`\<`MutationRef`\> |
-
-**Returns**
-
-`Effect.Effect`\<`Ref.Returns`\<`MutationRef`\>, `Ref.Error`\<`MutationRef`\> \| `Schema.SchemaError`\>
 
 ---
 
@@ -386,34 +339,20 @@ arguments.
 </Badge>
 
 ```ts
-query: <QueryRef>(queryRef, ...args) =>
+query: <QueryRef>(
+  queryRef: QueryRef,
+  ...args: Ref.OptionalArgs<QueryRef>
+) =>
   Effect.Effect<
     Ref.Returns<QueryRef>,
     Ref.Error<QueryRef> | Schema.SchemaError
   >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:63](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L63)
+Defined in: [packages/test/src/TestConfect.ts:63](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L63)
 
 Runs a public or internal query and returns its decoded result. Omit the
 arguments only when the reference has no required arguments.
-
-**Type Parameters**
-
-| Type Parameter                      |
-| ----------------------------------- |
-| `QueryRef` _extends_ `Ref.AnyQuery` |
-
-**Parameters**
-
-| Parameter  | Type                             |
-| ---------- | -------------------------------- |
-| `queryRef` | `QueryRef`                       |
-| ...`args`  | `Ref.OptionalArgs`\<`QueryRef`\> |
-
-**Returns**
-
-`Effect.Effect`\<`Ref.Returns`\<`QueryRef`\>, `Ref.Error`\<`QueryRef`\> \| `Schema.SchemaError`\>
 
 ---
 
@@ -427,12 +366,25 @@ arguments only when the reference has no required arguments.
 
 ```ts
 run: {
-  <E>(handler): Effect<void>;
-  <A, B, E>(handler, returns): Effect<A, SchemaError>;
+  <E>(
+    handler: Effect<
+      void,
+      E,
+      MutationServices<DatabaseSchema_>
+    >,
+  ): Effect<void>;
+  <A, B extends Value, E>(
+    handler: Effect<
+      A,
+      E,
+      MutationServices<DatabaseSchema_>
+    >,
+    returns: Codec<A, B>,
+  ): Effect<A, SchemaError>;
 };
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:121](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L121)
+Defined in: [packages/test/src/TestConfect.ts:121](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L121)
 
 Runs a setup Effect in a mutation transaction, with the database services
 for this application's schema. Pass a return codec to get a value back.
@@ -454,58 +406,11 @@ Handler failures and return-encoding failures cross a Promise boundary and
 become defects. A failure decoding the returned value remains a typed
 `Schema.SchemaError`.
 
-**Call Signature**
-
-```ts
-<E>(handler): Effect<void>;
-```
-
 Runs a setup Effect for its side effects, discards its result, and
 surfaces handler failures as defects.
 
-**Type Parameters**
-
-| Type Parameter |
-| -------------- |
-| `E`            |
-
-**Parameters**
-
-| Parameter | Type                                                             |
-| --------- | ---------------------------------------------------------------- |
-| `handler` | `Effect`\<`void`, `E`, `MutationServices`\<`DatabaseSchema_`\>\> |
-
-**Returns**
-
-`Effect`\<`void`\>
-
-**Call Signature**
-
-```ts
-<A, B, E>(handler, returns): Effect<A, SchemaError>;
-```
-
 Runs a setup Effect and returns its result after encoding and decoding it
 with `returns`. The codec must encode to a Convex value.
-
-**Type Parameters**
-
-| Type Parameter        |
-| --------------------- |
-| `A`                   |
-| `B` _extends_ `Value` |
-| `E`                   |
-
-**Parameters**
-
-| Parameter | Type                                                          |
-| --------- | ------------------------------------------------------------- |
-| `handler` | `Effect`\<`A`, `E`, `MutationServices`\<`DatabaseSchema_`\>\> |
-| `returns` | `Codec`\<`A`, `B`\>                                           |
-
-**Returns**
-
-`Effect`\<`A`, `SchemaError`\>
 
 ---
 
@@ -520,29 +425,22 @@ with `returns`. The codec must encode to a Convex value.
 </Badge>
 
 ```ts
-finishAllScheduledFunctions: (advanceTimers) => Effect.Effect<void>;
+finishAllScheduledFunctions: (
+  advanceTimers: () => void,
+) => Effect.Effect<void>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:182](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L182)
+Defined in: [packages/test/src/TestConfect.ts:180](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L180)
 
-Advances the test clock and waits for scheduled functions to finish or
-fail, including functions they schedule in turn.
+Advances the test clock by calling `advanceTimers`, for example `() =>
+vi.runAllTimers()`, and waits for scheduled functions to finish or fail,
+including functions they schedule in turn.
 
 **Gotchas**
 
 Keep fake timers active during the call. Advancing them cannot start work
 scheduled under real timers whose due time has not arrived. If the backend
 reaches its iteration limit or the timer callback throws, the Effect dies.
-
-**Parameters**
-
-| Parameter       | Type         | Description                                                             |
-| --------------- | ------------ | ----------------------------------------------------------------------- |
-| `advanceTimers` | () => `void` | Advances the test's fake timers, for example `() => vi.runAllTimers()`. |
-
-**Returns**
-
-`Effect.Effect`\<`void`\>
 
 ---
 
@@ -555,18 +453,15 @@ reaches its iteration limit or the timer callback throws, the Effect dies.
 </Badge>
 
 ```ts
-finishInProgressScheduledFunctions: () => Effect.Effect<void>;
+finishInProgressScheduledFunctions: () =>
+  Effect.Effect<void>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:166](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L166)
+Defined in: [packages/test/src/TestConfect.ts:166](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L166)
 
 Waits for scheduled functions that have already started to finish or fail.
 It does not advance the clock to start future work. A rejection from the
 test backend is a defect.
-
-**Returns**
-
-`Effect.Effect`\<`void`\>
 
 **See**
 
@@ -585,21 +480,19 @@ test backend is a defect.
 </Badge>
 
 ```ts
-type TestConfect<DatabaseSchema_> = {
-  withIdentity: (userIdentity) => TestConfectWithoutIdentity<DatabaseSchema_>;
+type TestConfect<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+> = {
+  withIdentity: (
+    userIdentity: Partial<UserIdentity>,
+  ) => TestConfectWithoutIdentity<DatabaseSchema_>;
 } & TestConfectWithoutIdentity<DatabaseSchema_>;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:193](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L193)
+Defined in: [packages/test/src/TestConfect.ts:191](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L191)
 
 Test caller that can select a user identity and run all the operations in
 [TestConfectWithoutIdentity](/api/reference/test/TestConfect#api-testconfectwithoutidentity) against one in-memory backend.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                  |
-| --------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
 
 **Type Declaration**
 
@@ -616,40 +509,60 @@ See [TestConfect.withIdentity](#api-operationtestconfectwithidentity).
 </Badge>
 
 ```ts
-type TestConfectWithoutIdentity<DatabaseSchema_> = {
+type TestConfectWithoutIdentity<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+> = {
   action: <ActionRef>(
-    actionRef,
-    ...args
+    actionRef: ActionRef,
+    ...args: Ref.OptionalArgs<ActionRef>
   ) => Effect.Effect<
     Ref.Returns<ActionRef>,
     Ref.Error<ActionRef> | Schema.SchemaError
   >;
-  fetch: (pathQueryFragment, init?) => Effect.Effect<Response>;
-  finishAllScheduledFunctions: (advanceTimers) => Effect.Effect<void>;
+  fetch: (
+    pathQueryFragment: string,
+    init?: RequestInit,
+  ) => Effect.Effect<Response>;
+  finishAllScheduledFunctions: (
+    advanceTimers: () => void,
+  ) => Effect.Effect<void>;
   finishInProgressScheduledFunctions: () => Effect.Effect<void>;
   jwks: () => Effect.Effect<DeploymentJwks>;
   mutation: <MutationRef>(
-    mutationRef,
-    ...args
+    mutationRef: MutationRef,
+    ...args: Ref.OptionalArgs<MutationRef>
   ) => Effect.Effect<
     Ref.Returns<MutationRef>,
     Ref.Error<MutationRef> | Schema.SchemaError
   >;
   query: <QueryRef>(
-    queryRef,
-    ...args
+    queryRef: QueryRef,
+    ...args: Ref.OptionalArgs<QueryRef>
   ) => Effect.Effect<
     Ref.Returns<QueryRef>,
     Ref.Error<QueryRef> | Schema.SchemaError
   >;
   run: {
-    <E>(handler): Effect<void>;
-    <A, B, E>(handler, returns): Effect<A, SchemaError>;
+    <E>(
+      handler: Effect<
+        void,
+        E,
+        MutationServices<DatabaseSchema_>
+      >,
+    ): Effect<void>;
+    <A, B, E>(
+      handler: Effect<
+        A,
+        E,
+        MutationServices<DatabaseSchema_>
+      >,
+      returns: Codec<A, B>,
+    ): Effect<A, SchemaError>;
   };
 };
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:47](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L47)
+Defined in: [packages/test/src/TestConfect.ts:47](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L47)
 
 Operations for testing functions, HTTP routes, and scheduled work against an
 in-memory backend. An identity-scoped caller has these same operations but
@@ -661,12 +574,6 @@ Queries, mutations, and actions accept decoded arguments for Confect
 references and pass native Convex values through unchanged. Declared function
 and middleware errors and `Schema.SchemaError` are typed failures. Other
 backend failures are defects.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-databaseschema_-1"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps` |
 
 **Getters**
 
@@ -704,10 +611,13 @@ See [TestConfectWithoutIdentity.finishInProgressScheduledFunctions](#api-finishi
 
 ```ts
 TestConfect: <DatabaseSchema_>() =>
-  Service<TestConfect<DatabaseSchema_>, TestConfect<DatabaseSchema_>>;
+  Service<
+    TestConfect<DatabaseSchema_>,
+    TestConfect<DatabaseSchema_>
+  >;
 ```
 
-Defined in: [packages/test/src/TestConfect.ts:193](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/test/src/TestConfect.ts#L193)
+Defined in: [packages/test/src/TestConfect.ts:191](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/test/src/TestConfect.ts#L191)
 
 Creates a service tag for the generated database schema type. Provide
 [layer](/api/reference/test/TestConfect#api-layer) to run Effects that acquire the tag and call the in-memory
@@ -727,15 +637,5 @@ export const listNotes = Effect.gen(function* () {
   return yield* test.query(refs.public.notes_and_random.notes.list);
 });
 ```
-
-**Type Parameters**
-
-| Type Parameter                                                                                         |
-| ------------------------------------------------------------------------------------------------------ |
-| <span id="api-type-parameter-__typedatabaseschema_"></span> `DatabaseSchema_` _extends_ `AnyWithProps` |
-
-**Returns**
-
-`Service`\<[`TestConfect`](/api/reference/test/TestConfect#api-testconfect)\<`DatabaseSchema_`\>, [`TestConfect`](/api/reference/test/TestConfect#api-testconfect)\<`DatabaseSchema_`\>\>
 
 ---

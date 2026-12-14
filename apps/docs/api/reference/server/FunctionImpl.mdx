@@ -19,20 +19,55 @@ Layers that implement individual group functions. Use the builder from
 </Badge>
 
 ```ts
-readonly make: <Group, Name_, Requirements>(group, name, handler) => Layer<FunctionImpl<Name_>, never, FromServices<Exclude<Requirements,
-  | AvailableServices<DatabaseSchema_, Group, Name_>
-  | FunctionTypeServices<RootDependencies_, Extract<Functions<Group>, {
-  name: Name_;
-}>["runtimeAndFunctionType"]>>>>;
+readonly make: <Group, Name_, Requirements>(
+  group: Group,
+  name: Name_,
+  handler: Handler<
+    DatabaseSchema_,
+    Extract<
+      Functions<Group>,
+      {
+        name: Name_;
+      }
+    >,
+    | Requirements
+    | AvailableServices<DatabaseSchema_, Group, Name_>
+  >,
+) => Layer<
+  FunctionImpl<Name_>,
+  never,
+  FromServices<
+    Exclude<
+      Requirements,
+      | AvailableServices<
+          DatabaseSchema_,
+          Group,
+          Name_
+        >
+      | FunctionTypeServices<
+          RootDependencies_,
+          Extract<
+            Functions<Group>,
+            {
+              name: Name_;
+            }
+          >["runtimeAndFunctionType"]
+        >
+    >
+  >
+>;
 ```
 
-Defined in: [packages/server/src/FunctionImpl.ts:98](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/FunctionImpl.ts#L98)
+Defined in: [packages/server/src/FunctionImpl.ts:94](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/FunctionImpl.ts#L94)
 
-Creates an implementation layer for one named function in a group spec.
+Creates an implementation layer for the function `name` in `group`, the
+declaration from the sibling `.spec.ts` module. Provide the layer to
+`GroupImpl.make(group)` before finalization.
 
 **Details**
 
-A Confect handler accepts decoded arguments and returns an Effect with the
+For a plain Convex function, `handler` is the native registered function. A
+Confect handler accepts decoded arguments and returns an Effect with the
 spec's declared result and error types. It can use the services available
 in its runtime and those provided by middleware attached to the group or
 function, and those of the application's root dependencies for its function
@@ -40,32 +75,6 @@ type, such as the default export of `confect/dependencies.query.ts` for a
 query. Any other service it uses becomes a requirement of the returned
 layer, satisfied by a `Dependency.layer` that builds the service or by the
 root dependencies every function shares.
-
-**Type Parameters**
-
-| Type Parameter                     | Default type |
-| ---------------------------------- | ------------ |
-| `Group` _extends_ `AnyWithProps`   | -            |
-| `Name_` _extends_ `string`         | -            |
-| `Requirements` _extends_ `unknown` | `never`      |
-
-**Parameters**
-
-| Parameter | Type                                                                                                                                                                         | Description                                                                                           |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `group`   | `Group`                                                                                                                                                                      | Group declaration from the sibling `.spec.ts` module.                                                 |
-| `name`    | `Name_`                                                                                                                                                                      | Name of the function to implement within the group.                                                   |
-| `handler` | `Handler`\<`DatabaseSchema_`, `Extract`\<`Functions`\<`Group`\>, \{ `name`: `Name_`; \}\>, \| `Requirements` \| `AvailableServices`\<`DatabaseSchema_`, `Group`, `Name_`\>\> | Effect handler for a Confect function, or the native registered function for a plain Convex function. |
-
-**Returns**
-
-`Layer`\<[`FunctionImpl`](/api/reference/server/FunctionImpl#api-functionimpl)\<`Name_`\>, `never`, [`FromServices`](/api/reference/server/Dependency#api-fromservices)\<`Exclude`\<`Requirements`,
-\| `AvailableServices`\<`DatabaseSchema_`, `Group`, `Name_`\>
-\| `FunctionTypeServices`\<`RootDependencies_`, `Extract`\<`Functions`\<`Group`\>, \{
-`name`: `Name_`;
-\}\>\[`"runtimeAndFunctionType"`\]\>\>\>\>
-
-A layer to provide to `GroupImpl.make(group)` before finalization.
 
 ---
 
@@ -78,7 +87,21 @@ A layer to provide to `GroupImpl.make(group)` before finalization.
 </Badge>
 
 ```ts
-make: <Group, Name_, Requirements>(group, name, handler) =>
+make: <Group, Name_, Requirements>(
+  group: Group,
+  name: Name_,
+  handler: Handler<
+    AnyWithProps,
+    Extract<
+      Functions<Group>,
+      {
+        name: Name_;
+      }
+    >,
+    | Requirements
+    | AvailableServices<AnyWithProps, Group, Name_>
+  >,
+) =>
   Layer<
     FunctionImpl<Name_>,
     never,
@@ -100,36 +123,12 @@ make: <Group, Name_, Requirements>(group, name, handler) =>
   >;
 ```
 
-Defined in: [packages/server/src/FunctionImpl.ts:173](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/FunctionImpl.ts#L173)
+Defined in: [packages/server/src/FunctionImpl.ts:169](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/FunctionImpl.ts#L169)
 
 Creates a function implementation layer without specializing its database
 services to an application schema. Import `FunctionImpl` from
 `_generated/server` to use its schema-typed `FunctionImpl.make` method with
 the same arguments.
-
-**Type Parameters**
-
-| Type Parameter                                                                              | Default type |
-| ------------------------------------------------------------------------------------------- | ------------ |
-| <span id="api-type-parameter-__typegroup"></span> `Group` _extends_ `AnyWithProps`          | -            |
-| <span id="api-type-parameter-__typename_"></span> `Name_` _extends_ `string`                | -            |
-| <span id="api-type-parameter-__typerequirements"></span> `Requirements` _extends_ `unknown` | `never`      |
-
-**Parameters**
-
-| Parameter | Type                                                                                                                                                                |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `group`   | `Group`                                                                                                                                                             |
-| `name`    | `Name_`                                                                                                                                                             |
-| `handler` | `Handler`\<`AnyWithProps`, `Extract`\<`Functions`\<`Group`\>, \{ `name`: `Name_`; \}\>, `Requirements` \| `AvailableServices`\<`AnyWithProps`, `Group`, `Name_`\>\> |
-
-**Returns**
-
-`Layer`\<[`FunctionImpl`](/api/reference/server/FunctionImpl#api-functionimpl)\<`Name_`\>, `never`, [`FromServices`](/api/reference/server/Dependency#api-fromservices)\<`Exclude`\<`Requirements`,
-\| `AvailableServices`\<`AnyWithProps`, `Group`, `Name_`\>
-\| `FunctionTypeServices`\<`ByFunctionType`, `Extract`\<`Functions`\<`Group`\>, \{
-`name`: `Name_`;
-\}\>\[`"runtimeAndFunctionType"`\]\>\>\>\>
 
 ---
 
@@ -143,7 +142,16 @@ the same arguments.
   type
 </Badge>
 
-Defined in: [packages/server/src/FunctionImpl.ts:70](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/FunctionImpl.ts#L70)
+```ts
+interface Builder<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+  RootDependencies_ extends
+    RootDependencies.ByFunctionType =
+    RootDependencies.ByFunctionType,
+>
+```
+
+Defined in: [packages/server/src/FunctionImpl.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/FunctionImpl.ts#L70)
 
 Application-typed function builder exported as `FunctionImpl` by
 `_generated/server`. Its handlers see the database services for the
@@ -155,13 +163,6 @@ Codegen support: this interface names the generated builder shape; do not
 import it directly. Use `FunctionImpl.make` from
 `confect/_generated/server`; to name the builder's type, use `typeof
   FunctionImpl`.
-
-**Type Parameters**
-
-| Type Parameter                                                                                                          | Default type                      |
-| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `DatabaseSchema.AnyWithProps`         | -                                 |
-| <span id="api-type-parameter-rootdependencies_"></span> `RootDependencies_` _extends_ `RootDependencies.ByFunctionType` | `RootDependencies.ByFunctionType` |
 
 **Layers**
 
@@ -179,16 +180,14 @@ See [Builder.make](#api-make).
   type
 </Badge>
 
-Defined in: [packages/server/src/FunctionImpl.ts:21](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/FunctionImpl.ts#L21)
+```ts
+interface FunctionImpl<Name_ extends string>
+```
+
+Defined in: [packages/server/src/FunctionImpl.ts:21](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/FunctionImpl.ts#L21)
 
 Service that marks a named function in a group as implemented. A group's
 layer requires one such service for each function in its spec.
-
-**Type Parameters**
-
-| Type Parameter                                                         |
-| ---------------------------------------------------------------------- |
-| <span id="api-type-parameter-name_"></span> `Name_` _extends_ `string` |
 
 **Models**
 
@@ -200,7 +199,7 @@ layer requires one such service for each function in its spec.
 readonly name: Name_;
 ```
 
-Defined in: [packages/server/src/FunctionImpl.ts:27](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/FunctionImpl.ts#L27)
+Defined in: [packages/server/src/FunctionImpl.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/FunctionImpl.ts#L27)
 
 Name of the implemented function within its group.
 

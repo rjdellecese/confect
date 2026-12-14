@@ -6,77 +6,156 @@ description: "API reference for @confect/server/TransactionMetadata."
 Import path: `@confect/server/TransactionMetadata`.
 
 Current transaction metrics and the snapshot timestamp for queries and
-mutations.
+mutations, and the commit timestamp placeholder for mutations.
+
+## Constructors
+
+<span id="api-of"></span>
+
+### TransactionMetadata.of()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+static of(
+  this: void,
+  service: (
+    | {
+        metrics: Effect<TransactionMetrics>;
+      }
+    | {
+        getMetrics: () => Effect<TransactionMetrics>;
+      }
+  ) &
+    (
+      | {
+          readonly snapshotTimestamp: Effect<
+            bigint,
+            never,
+            never
+          >;
+        }
+      | {
+          readonly getSnapshotTs: () => Effect<
+            bigint,
+            never,
+            never
+          >;
+        }
+    ) & {
+      readonly commitTimestamp?: CommitTimestamp;
+    },
+): {
+  commitTimestamp: CommitTimestamp;
+  getMetrics: (
+    ...args: []
+  ) => Effect<TransactionMetrics, never, never>;
+  getSnapshotTs: (
+    ...args: []
+  ) => Effect<bigint, never, never>;
+  metrics: Effect<TransactionMetrics, never, never>;
+  snapshotTimestamp: Effect<bigint, never, never>;
+};
+```
+
+Defined in: [packages/server/src/TransactionMetadata.ts:160](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/TransactionMetadata.ts#L160)
+
+Creates a `TransactionMetadata` service from the Effects that read its
+values.
+
+**When to use**
+
+Use to provide `TransactionMetadata` yourself, such as in a test or a
+script that runs a handler outside Convex.
+
+**Details**
+
+Provide `metrics` and `snapshotTimestamp`, and the service derives the
+deprecated `getMetrics` and `getSnapshotTs` from them. A service written
+before the rename, which provides `getMetrics` and `getSnapshotTs`, is
+still accepted, and the new members are derived from those. A service that
+provides both names keeps both, and a name set to `undefined` counts as
+missing. Without `commitTimestamp`, the service reads the placeholder of
+the mutation it runs in.
+
+**Gotchas**
+
+A service built without `of`, such as a plain record passed to
+`Layer.succeed` or a `Layer.mock(TransactionMetadata)` double, derives
+nothing. List both names, or at least every name its callers read.
+
+**Example** (Providing a fixed snapshot timestamp)
+
+```ts
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { TransactionMetadata } from "confect/_generated/services";
+
+const FixedSnapshot = Layer.succeed(
+  TransactionMetadata,
+  TransactionMetadata.of({
+    metrics: Effect.die("Metrics are not available in this test"),
+    snapshotTimestamp: Effect.succeed(1_800_000_000_000_000_000n),
+  }),
+);
+```
+
+**Overrides**
+
+`Context.Service<TransactionMetadata, ReturnType<typeof fromMembers>>()("@confect/server/TransactionMetadata").of`
+
+---
 
 ## Getters
 
 <span id="api-operationtransactionmetadatagetmetrics"></span>
 
-### TransactionMetadata.getMetrics
+### TransactionMetadata.~~getMetrics~~
 
 <Badge color="gray" size="sm">
   function
 </Badge>
 
 ```ts
-getMetrics: (...args) => Effect<TransactionMetrics, never, never>;
+getMetrics: (...args: []) =>
+  Effect<TransactionMetrics, never, never>;
 ```
 
-Defined in: [packages/server/src/TransactionMetadata.ts:27](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/TransactionMetadata.ts#L27)
+Defined in: [packages/server/src/TransactionMetadata.ts:91](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/TransactionMetadata.ts#L91)
 
-Reads how much of each transaction limit has been used and how much
-remains. Each execution reads fresh metrics, so successive reads may
-differ.
+Returns `metrics`, the Effect that reads native `TransactionMetrics`.
 
-**Parameters**
+**Deprecated**
 
-| Parameter | Type |
-| --------- | ---- |
-| ...`args` | \[\] |
-
-**Returns**
-
-`Effect`\<[`TransactionMetrics`](/api/reference/server/TransactionMetadata#api-transactionmetrics), `never`, `never`\>
-
-An Effect producing native `TransactionMetrics`. A Convex
-rejection is a defect.
+Yield `metrics` instead; it reads the same value without a
+call.
 
 ---
 
 <span id="api-operationtransactionmetadatagetsnapshotts"></span>
 
-### TransactionMetadata.getSnapshotTs
+### TransactionMetadata.~~getSnapshotTs~~
 
 <Badge color="gray" size="sm">
   function
 </Badge>
 
 ```ts
-getSnapshotTs: (...args) => Effect<bigint, never, never>;
+getSnapshotTs: (...args: []) =>
+  Effect<bigint, never, never>;
 ```
 
-Defined in: [packages/server/src/TransactionMetadata.ts:44](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/TransactionMetadata.ts#L44)
+Defined in: [packages/server/src/TransactionMetadata.ts:101](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/TransactionMetadata.ts#L101)
 
-Reads the database snapshot timestamp of the current transaction in
-nanoseconds.
+Returns `snapshotTimestamp`, the Effect that reads the snapshot timestamp
+as a `bigint`.
 
-**Gotchas**
+**Deprecated**
 
-Reading the timestamp in a query limits result caching. It is a database
-timestamp, not a wall-clock time to compare with `Date.now()`.
-
-**Parameters**
-
-| Parameter | Type |
-| --------- | ---- |
-| ...`args` | \[\] |
-
-**Returns**
-
-`Effect`\<`bigint`, `never`, `never`\>
-
-An Effect producing the timestamp as a `bigint`. A native
-exception is a defect.
+Yield `snapshotTimestamp` instead; it reads the same value
+without a call.
 
 ---
 
@@ -97,7 +176,7 @@ type TransactionMetric = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:8
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:8
 
 Used and remaining amounts for a single transaction limit.
 
@@ -111,7 +190,7 @@ Used and remaining amounts for a single transaction limit.
 remaining: number;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:10
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:10
 
 <span id="api-used"></span>
 
@@ -121,7 +200,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 used: number;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:9
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:9
 
 ---
 
@@ -149,7 +228,7 @@ type TransactionMetrics = {
 };
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:19
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:19
 
 The remaining headroom for a transaction before hitting limits.
 
@@ -165,7 +244,7 @@ See https://docs.convex.dev/production/state/limits
 bytesRead: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:20
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:20
 
 <span id="api-byteswritten"></span>
 
@@ -175,7 +254,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 bytesWritten: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:21
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:21
 
 <span id="api-databasequeries"></span>
 
@@ -185,7 +264,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 databaseQueries: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:22
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:22
 
 <span id="api-documentsread"></span>
 
@@ -195,7 +274,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 documentsRead: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:23
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:23
 
 <span id="api-documentswritten"></span>
 
@@ -205,7 +284,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 documentsWritten: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:24
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:24
 
 <span id="api-filereadbytes"></span>
 
@@ -215,7 +294,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 fileReadBytes: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:30
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:30
 
 <span id="api-filesread"></span>
 
@@ -225,7 +304,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 filesRead: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:29
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:29
 
 <span id="api-fileswritten"></span>
 
@@ -235,7 +314,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 filesWritten: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:27
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:27
 
 <span id="api-filewritebytes"></span>
 
@@ -245,7 +324,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 fileWriteBytes: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:28
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:28
 
 <span id="api-functionsscheduled"></span>
 
@@ -255,7 +334,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 functionsScheduled: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:25
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:25
 
 <span id="api-scheduledfunctionargsbytes"></span>
 
@@ -265,7 +344,7 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
 scheduledFunctionArgsBytes: TransactionMetric;
 ```
 
-Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:26
+Defined in: node_modules/.pnpm/convex@1.51.2_react@19.3.1/node_modules/convex/dist/esm-types/server/meta.d.ts:26
 
 ---
 
@@ -279,51 +358,101 @@ Defined in: node_modules/.pnpm/convex@1.51.1_react@19.3.1/node_modules/convex/di
   class
 </Badge>
 
-Defined in: [packages/server/src/TransactionMetadata.ts:56](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/TransactionMetadata.ts#L56)
+Defined in: [packages/server/src/TransactionMetadata.ts:113](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/TransactionMetadata.ts#L113)
 
-Tag for the service that reports resource usage and snapshot time for the
-current transaction. Yield the generated `TransactionMetadata` tag in a query
-or mutation.
+Tag for the service that reports resource usage, snapshot time, and the
+commit timestamp placeholder for the current transaction. Yield the generated
+`TransactionMetadata` tag in a query or mutation.
 
 **Extends**
 
 - `Shape`\<`"@confect/server/TransactionMetadata"`, \{
-  `getMetrics`: (...`args`) => `Effect`\<[`TransactionMetrics`](/api/reference/server/TransactionMetadata#api-transactionmetrics), `never`, `never`\>;
-  `getSnapshotTs`: (...`args`) => `Effect`\<`bigint`, `never`, `never`\>;
+  `commitTimestamp`: `CommitTimestamp`;
+  `getMetrics`: (...`args`: \[\]) => `Effect`\<[`TransactionMetrics`](/api/reference/server/TransactionMetadata#api-transactionmetrics), `never`, `never`\>;
+  `getSnapshotTs`: (...`args`: \[\]) => `Effect`\<`bigint`, `never`, `never`\>;
+  `metrics`: `Effect`\<[`TransactionMetrics`](/api/reference/server/TransactionMetadata#api-transactionmetrics), `never`, `never`\>;
+  `snapshotTimestamp`: `Effect`\<`bigint`, `never`, `never`\>;
   \}, `this`\>
 
 **Constructors**
 
-<span id="api-constructor"></span>
-
 **Constructor**
 
 ```ts
-new TransactionMetadata(_): TransactionMetadata;
+new TransactionMetadata(_: never): TransactionMetadata;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
 
-**Parameters**
-
-| Parameter | Type    |
-| --------- | ------- |
-| `_`       | `never` |
-
-**Returns**
-
-[`TransactionMetadata`](/api/reference/server/TransactionMetadata#api-transactionmetadata)
-
 **Inherited from**
 
-`Context.Service<TransactionMetadata, ReturnType<typeof make>>()("@confect/server/TransactionMetadata").constructor`
+`Context.Service<TransactionMetadata, ReturnType<typeof fromMembers>>()("@confect/server/TransactionMetadata").constructor`
+
+**Constructors**
+
+See [TransactionMetadata.of](#api-of).
 
 **Service operations**
 
 **Getters**
 
+**commitTimestamp**
+
+```ts
+commitTimestamp: CommitTimestamp;
+```
+
+Reads the placeholder for the current mutation's commit timestamp, as
+Convex's `CommitTsPlaceholder`. Write it to a field declared with
+`CommitTimestamp.CommitTimestamp` from `@confect/core`, and Convex replaces
+it with the timestamp in nanoseconds when the mutation commits.
+
+**When to use**
+
+Use to order records by when their mutation committed, such as queue
+entries that consumers read in commit order or an indexed `updatedAt`
+field.
+
+**Gotchas**
+
+- Only mutations and middleware restricted to mutations can run this Effect.
+  Elsewhere it does not typecheck, because its requirement is not
+  provided.
+- The placeholder is not a timestamp. It throws when coerced to a number or
+  passed to `JSON.stringify`, and a document read back in the same mutation
+  still holds it.
+
+**See**
+
+`snapshotTimestamp` for the timestamp of the snapshot the transaction
+reads from, which is known while the function runs.
+
 See [TransactionMetadata.getMetrics](#api-operationtransactionmetadatagetmetrics).
 
 See [TransactionMetadata.getSnapshotTs](#api-operationtransactionmetadatagetsnapshotts).
+
+**metrics**
+
+```ts
+metrics: Effect<TransactionMetrics, never, never>;
+```
+
+Reads how much of each transaction limit has been used and how much remains
+as native `TransactionMetrics`. Each execution reads fresh metrics, so
+successive reads may differ. A Convex rejection is a defect.
+
+**snapshotTimestamp**
+
+```ts
+snapshotTimestamp: Effect<bigint, never, never>;
+```
+
+Reads the database snapshot timestamp of the current transaction in
+nanoseconds as a `bigint`. A native exception is a defect.
+
+**Gotchas**
+
+Reading the timestamp in a query limits result caching. It is a database
+timestamp, not a wall-clock time to compare with `Date.now()`.
 
 ---

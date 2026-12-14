@@ -19,26 +19,15 @@ generated `Storage` tag in application code.
 </Badge>
 
 ```ts
-get: (storageId) => Effect<Blob, BlobNotFoundError, never>;
+get: (storageId: Id<"_storage">) =>
+  Effect<Blob, BlobNotFoundError, never>;
 ```
 
-Defined in: [packages/server/src/StorageActionWriter.ts:22](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/StorageActionWriter.ts#L22)
+Defined in: [packages/server/src/StorageActionWriter.ts:18](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageActionWriter.ts#L18)
 
-Reads a stored blob's contents in a mutation, action, or HTTP handler.
-
-**Parameters**
-
-| Parameter   | Type                 | Description             |
-| ----------- | -------------------- | ----------------------- |
-| `storageId` | `Id`\<`"_storage"`\> | ID of the blob to read. |
-
-**Returns**
-
-`Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>
-
-An Effect producing a `Blob`, or failing with
-[BlobNotFoundError](/api/reference/server/BlobNotFoundError#api-blobnotfounderror) if none exists. A Convex rejection is a
-defect.
+Reads a stored blob's contents in a mutation, action, or HTTP handler,
+failing with [BlobNotFoundError](/api/reference/server/BlobNotFoundError#api-blobnotfounderror) if none exists. A Convex rejection is
+a defect.
 
 ---
 
@@ -52,7 +41,7 @@ defect.
   class
 </Badge>
 
-Defined in: [packages/server/src/StorageActionWriter.ts:58](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/StorageActionWriter.ts#L58)
+Defined in: [packages/server/src/StorageActionWriter.ts:49](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageActionWriter.ts#L49)
 
 Compatibility tag for reading and storing blob contents. Despite the name,
 Confect supplies the service in mutations as well as actions and HTTP
@@ -61,8 +50,10 @@ handlers. Use the generated `Storage` tag in new code.
 **Extends**
 
 - `Shape`\<`"@confect/server/StorageActionWriter"`, \{
-  `get`: (`storageId`) => `Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>;
-  `store`: (`blob`, `options?`) => `Effect`\<`Id`\<`"_storage"`\>, `never`, `never`\>;
+  `get`: (`storageId`: `Id`\<`"_storage"`\>) => `Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>;
+  `store`: (`blob`: `Blob`, `options?`: \{
+  `sha256?`: `string`;
+  \}) => `Effect`\<`Id`\<`"_storage"`\>, `never`, `never`\>;
   \}, `this`\>
 
 **Constructors**
@@ -72,20 +63,10 @@ handlers. Use the generated `Storage` tag in new code.
 **Constructor**
 
 ```ts
-new StorageActionWriter(_): StorageActionWriter;
+new StorageActionWriter(_: never): StorageActionWriter;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
-
-**Parameters**
-
-| Parameter | Type    |
-| --------- | ------- |
-| `_`       | `never` |
-
-**Returns**
-
-[`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)
 
 **Inherited from**
 
@@ -114,27 +95,18 @@ See [StorageActionWriter.store](#api-operationstorageactionwriterstore).
 </Badge>
 
 ```ts
-store: (blob, options?) => Effect<Id<"_storage">, never, never>;
+store: (
+  blob: Blob,
+  options?: {
+    sha256?: string;
+  },
+) => Effect<Id<"_storage">, never, never>;
 ```
 
-Defined in: [packages/server/src/StorageActionWriter.ts:47](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/StorageActionWriter.ts#L47)
+Defined in: [packages/server/src/StorageActionWriter.ts:38](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/StorageActionWriter.ts#L38)
 
-Stores a blob in a mutation, action, or HTTP handler and returns its
-storage ID.
-
-**Parameters**
-
-| Parameter         | Type                       | Description                                      |
-| ----------------- | -------------------------- | ------------------------------------------------ |
-| `blob`            | `Blob`                     | Contents and media type to store.                |
-| `options?`        | \{ `sha256?`: `string`; \} | Optional `sha256` checksum for Convex to verify. |
-| `options.sha256?` | `string`                   | -                                                |
-
-**Returns**
-
-`Effect`\<`Id`\<`"_storage"`\>, `never`, `never`\>
-
-An Effect producing an ID in `_storage`. A Convex rejection is a
-defect.
+Stores a blob's contents and media type in a mutation, action, or HTTP
+handler and returns its storage ID. Pass an optional `sha256` checksum for
+Convex to verify. A Convex rejection is a defect.
 
 ---

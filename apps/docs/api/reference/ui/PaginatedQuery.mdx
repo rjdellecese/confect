@@ -1,0 +1,890 @@
+---
+title: "PaginatedQuery"
+description: "API reference for @confect/ui/PaginatedQuery."
+---
+
+Import path: `@confect/ui/PaginatedQuery`.
+
+Page queries with next and previous navigation, backed by paginated Confect
+queries.
+
+## Combinators
+
+<span id="api-next"></span>
+
+### next()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function next<Item_, E>(
+  pager: Pager,
+  result: AsyncResult<Page<Item_>, E>,
+): Option<Pager>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:136](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L136)
+
+Moves a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1) to the page after the current one, once the page query
+has shown the current page. The page it leaves ends where the new page
+starts, so [prev](/api/reference/ui/PaginatedQuery#api-prev) returns to the same items rather than counting
+`numItems` again.
+
+**Details**
+
+`result` is the page query's result for the pager's [range](/api/reference/ui/PaginatedQuery#api-range-2), as
+`$.queries` opens it. `next` returns `None` unless `result` is a `Success`
+that is not `waiting` and whose page has a `continueCursor`, so it never
+moves past the last page or from a page that is still loading. A view can use
+the same check to disable a Next button.
+
+**See**
+
+[prev](/api/reference/ui/PaginatedQuery#api-prev) returns to the page before
+
+---
+
+<span id="api-prev"></span>
+
+### prev()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function prev(pager: Pager): Option<Pager>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:155](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L155)
+
+Moves a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1) back to the page before the current one, pinned to end
+where the current page starts. Returns `None` on the first page.
+
+**See**
+
+[next](/api/reference/ui/PaginatedQuery#api-next) moves to the page after
+
+---
+
+## Configuration
+
+<span id="api-options"></span>
+
+### Options
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:257](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L257)
+
+Page size and read budgets sent to Convex, plus Effect UI's query cache
+options. Each page has its own cache entry and idle timer.
+
+**Extends**
+
+- [`Options`](/api/reference/ui/Query#api-options)
+
+**Configuration**
+
+<span id="api-idletimetolive"></span>
+
+**idleTimeToLive?**
+
+```ts
+readonly idleTimeToLive?: Input;
+```
+
+Defined in: [packages/ui/src/Query.ts:60](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Query.ts#L60)
+
+How long Effect UI's query cache keeps an entry and its Convex subscription
+after the entry was last watched or requested. Defaults to the cache's idle
+time, which is 5 minutes unless the application changes it.
+
+**Inherited from**
+
+[`Options`](/api/reference/ui/Query#api-options).[`idleTimeToLive`](/api/reference/ui/Query#api-idletimetolive)
+
+<span id="api-maximumbytesread"></span>
+
+**maximumBytesRead?**
+
+```ts
+readonly maximumBytesRead?: number;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:278](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L278)
+
+Byte budget sent as `paginationOpts.maximumBytesRead`. Like the row budget,
+it is not a hard cap on reads for pinned ranges.
+
+<span id="api-maximumrowsread"></span>
+
+**maximumRowsRead?**
+
+```ts
+readonly maximumRowsRead?: number;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:271](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L271)
+
+Row budget sent as `paginationOpts.maximumRowsRead`. Convex can exceed it
+to finish a pinned range and recommend splitting the page.
+
+<span id="api-numitems"></span>
+
+**numItems**
+
+```ts
+readonly numItems: number;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:264](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L264)
+
+How many items a page takes when it opens, a positive integer. A page then
+keeps its range, so it can grow or shrink as items change.
+
+---
+
+## Constructors
+
+<span id="api-first"></span>
+
+### first
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+const first: Pager;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:105](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L105)
+
+A [Pager](/api/reference/ui/PaginatedQuery#api-pager-1) at the first page with no history. Use it as the initial
+value, and to go back to the first page.
+
+---
+
+<span id="api-service-1"></span>
+
+### Service (function)
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+Service: <Self>() =>
+  <Name, Query_>(
+    name: Name,
+    ref: Query_,
+    options: Options,
+  ) =>
+    FromRef<Self, Name, Query_>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:288](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L288)
+
+Defines an Effect UI page query for a public Confect paginated query ref.
+Each set of args holds one live page, and the class's `layer` subscribes to
+it through `WebSocketClient`.
+
+**When to use**
+
+Use to show a paginated Convex query one page at a time, with next and
+previous navigation kept in a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1).
+
+**Details**
+
+A page that opens without an `endCursor` loads `numItems` items and then pins
+itself to the range they cover, so inserts and deletes inside it change its
+size rather than moving items between pages. A page that grows past twice
+`numItems`, or that Convex asks to split, shrinks to its first part, and the
+rest moves to the page after it. Until the narrower page arrives, the query
+keeps the previous items but [next](/api/reference/ui/PaginatedQuery#api-next) returns `None`. Pages are shared
+through the query cache like any other query.
+
+`name` names the query in the cache, the message log, and hydrated state, so
+it must be unique among the application's queries. `Service` returns a class
+to extend, with the extending class as `Self`.
+
+**Gotchas**
+
+- Effect UI builds the cache key before subscribing. Validate user input with
+  `Schema.encodeResult(NotesPage.args)` before requesting a page; unencodable
+  args can throw before the client runs.
+- If Convex rejects the first page's own pin, the query reopens that page once
+  without the pin. A second rejection or a rejected cursor from the pager
+  fails with `InvalidCursor`. Go back to [first](/api/reference/ui/PaginatedQuery#api-first) to clear the pager's
+  cursors, as the example does.
+- When the last page holds exactly `numItems` items, Convex cannot yet tell
+  that it is the last, so [next](/api/reference/ui/PaginatedQuery#api-next) moves on to an empty page.
+- Defining the class reads the ref's argument, item, and error schemas, which
+  builds them. It throws for a ref that was not built with
+  `FunctionSpec.publicPaginatedQuery`.
+
+**Example** (Paging through notes)
+
+```ts
+import * as PaginationError from "@confect/core/PaginationError";
+import * as PaginatedQuery from "@confect/ui/PaginatedQuery";
+import refs from "confect/_generated/refs";
+import * as Option from "effect/Option";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Component from "effect/ui/Component";
+import * as UiSchema from "effect/ui/UiSchema";
+
+class NotesPage extends PaginatedQuery.Service<NotesPage>()(
+  "notes/page",
+  refs.public.notes_and_random.notes.listPaginated,
+  { numItems: 20 },
+) {}
+
+const Message = UiSchema.TaggedEnum({
+  ClickedNext: {},
+  ClickedPrev: {},
+  ClickedFirst: {},
+});
+
+export const Notes = Component.define({
+  name: "Notes",
+  model: PaginatedQuery.Pager,
+  message: Message,
+  queries: {
+    notes: {
+      query: NotesPage,
+      args: ({ model }) => ({
+        paginationOpts: PaginatedQuery.range(model),
+      }),
+      // A cursor Convex no longer accepts sends the pager back to page 1.
+      onChange: (result) =>
+        Option.exists(
+          AsyncResult.error(result),
+          PaginationError.InvalidCursor.is,
+        )
+          ? Message.ClickedFirst()
+          : undefined,
+    },
+  },
+}).make({
+  init: () => PaginatedQuery.first,
+  update: ($, message) =>
+    Message.match(message, {
+      ClickedNext: () =>
+        Option.getOrElse(
+          PaginatedQuery.next($.model, $.queries.notes),
+          () => $.model,
+        ),
+      ClickedPrev: () =>
+        Option.getOrElse(PaginatedQuery.prev($.model), () => $.model),
+      ClickedFirst: () => PaginatedQuery.first,
+    }),
+  view: (h, pager) =>
+    h.el("div").children(
+      AsyncResult.match(h.queries.notes, {
+        onInitial: () => "Loading",
+        onFailure: () => "Could not load notes",
+        onSuccess: ({ value }) =>
+          value.items.map((note) => note.text).join(", "),
+      }),
+      h.el("button").on("click", Message.ClickedPrev()).children("Previous"),
+      `Page ${PaginatedQuery.pageNumber(pager)}`,
+      h.el("button").on("click", Message.ClickedNext()).children("Next"),
+    ),
+});
+```
+
+---
+
+## Errors
+
+<span id="api-error"></span>
+
+### Error
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Error<
+  Query_ extends Ref.AnyConfectPublicPaginatedQuery,
+> =
+  | Ref.Error<Query_>
+  | InvalidCursor
+  | WebSocketClientError
+  | ArgsEncodingError
+  | ReturnsDecodingError;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:217](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L217)
+
+Failures a page query stores for an entry: an error declared by the ref or
+its middleware, an `InvalidCursor` when Convex rejects the page's cursor, a
+`WebSocketClientError` for any other failure of the subscription,
+`CodecError.ArgsEncodingError` when the arguments do not encode, or
+`CodecError.ReturnsDecodingError` when a result does not decode.
+
+---
+
+## Getters
+
+<span id="api-pagenumber"></span>
+
+### pageNumber()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function pageNumber(pager: Pager): number;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:166](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L166)
+
+Returns the one-based number of the current page.
+
+---
+
+<span id="api-range-2"></span>
+
+### range()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+function range(pager: Pager): Range;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:113](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L113)
+
+Returns the [Range](/api/reference/ui/PaginatedQuery#api-range-1) of a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1)'s current page, for the page
+query's `paginationOpts`.
+
+---
+
+## Models
+
+<span id="api-page"></span>
+
+### Page
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface Page<Item_>
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:173](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L173)
+
+One page of a paginated query, as a page query holds it.
+
+**Models**
+
+<span id="api-continuecursor"></span>
+
+**continueCursor**
+
+```ts
+readonly continueCursor: Option<
+  string & Brand<"~@confect/core/Cursor/Cursor">
+>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:186](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L186)
+
+Cursor after the page's last item, where [next](/api/reference/ui/PaginatedQuery#api-next) starts the following
+page, or `None` on the last page and while the current page is splitting.
+
+<span id="api-items"></span>
+
+**items**
+
+```ts
+readonly items: readonly Item_[];
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:179](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L179)
+
+The items in the page's range, in the query's order.
+
+---
+
+<span id="api-pager"></span>
+
+### Pager (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L70)
+
+The page a component shows and how it got there. Keep it in the Model, pass
+its [range](/api/reference/ui/PaginatedQuery#api-range-2) to the page query as `paginationOpts`, and move it with
+[next](/api/reference/ui/PaginatedQuery#api-next), [prev](/api/reference/ui/PaginatedQuery#api-prev), and [first](/api/reference/ui/PaginatedQuery#api-first).
+
+**Models**
+
+<span id="api-cursors"></span>
+
+**cursors**
+
+```ts
+readonly cursors: readonly (string &
+  Brand<"~@confect/core/Cursor/Cursor">)[];
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L78)
+
+Where each page after the first starts, in page order. The current page
+starts at the last one, or at the beginning of the query when there are
+none, and each earlier page ends where the one after it starts.
+
+<span id="api-endcursor"></span>
+
+**endCursor**
+
+```ts
+readonly endCursor: Option<
+  string & Brand<"~@confect/core/Cursor/Cursor">
+>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:85](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L85)
+
+Where the current page ends once [prev](/api/reference/ui/PaginatedQuery#api-prev) has pinned it to the range it
+covered, or `None` while it takes `numItems` items.
+
+---
+
+<span id="api-range"></span>
+
+### Range (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:36](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L36)
+
+The range of a paginated query that one page covers.
+
+**Models**
+
+<span id="api-cursor"></span>
+
+**cursor**
+
+```ts
+readonly cursor: Option<
+  string & Brand<"~@confect/core/Cursor/Cursor">
+>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:43](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L43)
+
+Cursor before the page's first item, or `None` for the beginning of the
+query.
+
+<span id="api-endcursor-1"></span>
+
+**endCursor**
+
+```ts
+readonly endCursor: Option<
+  string & Brand<"~@confect/core/Cursor/Cursor">
+>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:50](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L50)
+
+Cursor after the page's last item for a pinned page, or `None` for a page
+that takes `numItems` items.
+
+---
+
+<span id="api-service"></span>
+
+### Service (type)
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface Service<
+  Self,
+  Name extends string,
+  Args_,
+  Item_,
+  Failure,
+>
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:288](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L288)
+
+Effect UI stream query class for a Confect paginated query ref, as returned
+by the [Service](/api/reference/ui/PaginatedQuery#api-service-1) constructor. Its args are the ref's [Args](/api/reference/ui/PaginatedQuery#api-args), and
+its value is a [Page](/api/reference/ui/PaginatedQuery#api-page) of the ref's items.
+
+**Extends**
+
+- `StreamService`\<`Self`, `Name`, `Schema.Codec`\<`Args_`, `unknown`\>, `Schema.Codec`\<[`Page`](/api/reference/ui/PaginatedQuery#api-page)\<`Item_`\>, `unknown`\>, `Schema.Codec`\<`Failure`, `unknown`\>\>
+
+**Extended by**
+
+- [`FromRef`](/api/reference/ui/PaginatedQuery#api-fromref)
+
+**Layers**
+
+<span id="api-layer-1"></span>
+
+**layer**
+
+```ts
+readonly layer: Layer<
+  Self,
+  never,
+  {
+    action: <Action>(
+      ref: Action,
+      ...rest: OptionalArgs<Action>
+    ) => Effect<
+      Returns<Action>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Action>
+    >;
+    mutation: <Mutation>(
+      ref: Mutation,
+      ...rest: keyof Args<Mutation> extends never
+        ? [
+            args?: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+        : [
+            args: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+    ) => Effect<
+      Returns<Mutation>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Mutation>
+    >;
+    query: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Effect<
+      Returns<Query>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Query>
+    >;
+    reactiveQuery: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Returns<Query>,
+      ReactiveQueryError<Query>
+    >;
+    reactiveQueryResult: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Result<
+        Returns<Query>,
+        ReactiveQueryError<Query>
+      >
+    >;
+    setAuth: <R1, R2>(
+      fetchToken: (args: {
+        forceRefreshToken: boolean;
+      }) => Effect<
+        string | null | undefined,
+        never,
+        R1
+      >,
+      onChange?: (
+        isAuthenticated: boolean,
+      ) => Effect<void, never, R2>,
+    ) => Effect<void, never, R1 | R2>;
+    url: string;
+  }
+>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:306](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L306)
+
+Layer that subscribes to the page through the shared WebSocket client.
+
+---
+
+## Optimistic updates
+
+<span id="api-patchitems"></span>
+
+### FromRef.patchItems()
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+patchItems(
+  update: (
+    items: readonly Item<Query_>[],
+    args: Args<Query_>,
+  ) => readonly Item<Query_>[],
+): QueryPatch;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:243](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L243)
+
+Describes an optimistic change to the items in every loaded range of the
+ref, including overlapping pages. The callback receives the ref's decoded
+arguments with the actual Convex pagination options. Return the original
+items to skip a range. Cursors and split information stay unchanged.
+
+---
+
+## Schemas
+
+<span id="api-pager-1"></span>
+
+### Pager (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+Pager: Struct<{
+  cursors: $Array<
+    brand<String, "~@confect/core/Cursor/Cursor">
+  >;
+  endCursor: OptionFromNullOr<
+    brand<String, "~@confect/core/Cursor/Cursor">
+  >;
+}>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:70](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L70)
+
+Schema for a [Pager](/api/reference/ui/PaginatedQuery#api-pager-1), for the Model schema of a component that keeps
+one.
+
+---
+
+<span id="api-range-1"></span>
+
+### Range (value)
+
+<Badge color="gray" size="sm">
+  value
+</Badge>
+
+```ts
+Range: Struct<{
+  cursor: OptionFromNullOr<
+    brand<String, "~@confect/core/Cursor/Cursor">
+  >;
+  endCursor: OptionFromNullOr<
+    brand<String, "~@confect/core/Cursor/Cursor">
+  >;
+}>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:36](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L36)
+
+Schema for a [Range](/api/reference/ui/PaginatedQuery#api-range-1). A `None` cursor encodes as `null`.
+
+---
+
+## Utility Types
+
+<span id="api-args"></span>
+
+### Args
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Args<
+  Query_ extends Ref.AnyConfectPublicPaginatedQuery,
+> = Omit<Ref.Args<Query_>, "paginationOpts"> & {
+  paginationOpts: Range;
+};
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:203](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L203)
+
+Arguments of a page query: the paginated query's own arguments and the
+[Range](/api/reference/ui/PaginatedQuery#api-range-1) of the page as `paginationOpts`.
+
+**Type Declaration**
+
+**paginationOpts**
+
+```ts
+readonly paginationOpts: Range;
+```
+
+---
+
+<span id="api-fromref"></span>
+
+### FromRef
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface FromRef<
+  Self,
+  Name extends string,
+  Query_ extends Ref.AnyConfectPublicPaginatedQuery,
+>
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:230](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L230)
+
+The class type [Service](/api/reference/ui/PaginatedQuery#api-service-1) returns for a paginated query ref, with its
+[Args](/api/reference/ui/PaginatedQuery#api-args), [Item](/api/reference/ui/PaginatedQuery#api-item), and [Error](/api/reference/ui/PaginatedQuery#api-error).
+
+**Extends**
+
+- [`Service`](/api/reference/ui/PaginatedQuery#api-service)\<`Self`, `Name`, [`Args`](/api/reference/ui/PaginatedQuery#api-args)\<`Query_`\>, [`Item`](/api/reference/ui/PaginatedQuery#api-item)\<`Query_`\>, [`Error`](/api/reference/ui/PaginatedQuery#api-error)\<`Query_`\>\>
+
+**Layers**
+
+<span id="api-layer"></span>
+
+**layer**
+
+```ts
+readonly layer: Layer<
+  Self,
+  never,
+  {
+    action: <Action>(
+      ref: Action,
+      ...rest: OptionalArgs<Action>
+    ) => Effect<
+      Returns<Action>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Action>
+    >;
+    mutation: <Mutation>(
+      ref: Mutation,
+      ...rest: keyof Args<Mutation> extends never
+        ? [
+            args?: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+        : [
+            args: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+    ) => Effect<
+      Returns<Mutation>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Mutation>
+    >;
+    query: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Effect<
+      Returns<Query>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Query>
+    >;
+    reactiveQuery: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Returns<Query>,
+      ReactiveQueryError<Query>
+    >;
+    reactiveQueryResult: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Result<
+        Returns<Query>,
+        ReactiveQueryError<Query>
+      >
+    >;
+    setAuth: <R1, R2>(
+      fetchToken: (args: {
+        forceRefreshToken: boolean;
+      }) => Effect<
+        string | null | undefined,
+        never,
+        R1
+      >,
+      onChange?: (
+        isAuthenticated: boolean,
+      ) => Effect<void, never, R2>,
+    ) => Effect<void, never, R1 | R2>;
+    url: string;
+  }
+>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:306](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L306)
+
+Layer that subscribes to the page through the shared WebSocket client.
+
+**Inherited from**
+
+[`Service`](/api/reference/ui/PaginatedQuery#api-service).[`layer`](/api/reference/ui/PaginatedQuery#api-layer-1)
+
+**Optimistic updates**
+
+See [FromRef.patchItems](#api-patchitems).
+
+---
+
+<span id="api-item"></span>
+
+### Item
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Item<
+  Query_ extends Ref.AnyConfectPublicPaginatedQuery,
+> = PaginatedQueryItem<Query_>;
+```
+
+Defined in: [packages/ui/src/PaginatedQuery.ts:194](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/PaginatedQuery.ts#L194)
+
+The decoded item type of a paginated query ref.
+
+---

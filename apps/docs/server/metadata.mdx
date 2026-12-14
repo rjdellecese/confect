@@ -1,18 +1,21 @@
 ---
 icon: "info"
 title: "Metadata"
-description: "Read function, deployment, and request metadata, and inspect transaction usage through Effect services."
+description: "Read function, deployment, and request metadata, inspect transaction usage, and stamp documents with commit timestamps through Effect services."
 ---
 
 Confect provides three services for reading Convex metadata. Import them from `confect/_generated/services`; Confect supplies them automatically in supported handlers and middleware.
 
-| Service               | Methods                            | Available in                                   |
+| Service               | Members                            | Available in                                   |
 | --------------------- | ---------------------------------- | ---------------------------------------------- |
 | `ExecutionMetadata`   | `getFunction()`, `getDeployment()` | Queries, mutations, actions, and HTTP handlers |
 | `RequestMetadata`     | `get()`                            | Mutations, actions, and HTTP handlers          |
-| `TransactionMetadata` | `getMetrics()`, `getSnapshotTs()`  | Queries and mutations                          |
+| `TransactionMetadata` | `metrics`, `snapshotTimestamp`     | Queries and mutations                          |
+| `TransactionMetadata` | `commitTimestamp`                  | Mutations                                      |
 
-Actions include [Node actions](/server/node-actions). Each method returns an Effect containing the native Convex metadata value, without transforming its fields. If the underlying Convex call throws or rejects, the Effect fails with a defect rather than a typed error.
+Actions include [Node actions](/server/node-actions). `TransactionMetadata`'s members are Effects you yield directly, and the other services' methods return Effects. Each Effect produces the native Convex metadata value without transforming its fields. If the underlying Convex call throws or rejects, the Effect fails with a defect rather than a typed error.
+
+`TransactionMetadata` still provides `getMetrics()` and `getSnapshotTs()`, which are deprecated and return `metrics` and `snapshotTimestamp`. To provide the service yourself, such as in a test, build it with `TransactionMetadata.of({ metrics, snapshotTimestamp })`, which derives the deprecated getters and reads `commitTimestamp` from the running mutation.
 
 ## Function and deployment metadata
 
@@ -55,7 +58,7 @@ const requestId = Effect.gen(function* () {
 
 ## Transaction metrics
 
-`TransactionMetadata.getMetrics()` returns Convex's `TransactionMetrics`: the `used` and `remaining` amounts for limits such as bytes read, documents written, database queries, and scheduled functions. Read these metrics within a query or mutation to inspect its current usage.
+`TransactionMetadata.metrics` produces Convex's `TransactionMetrics`: the `used` and `remaining` amounts for limits such as bytes read, documents written, database queries, and scheduled functions. Read these metrics within a query or mutation to inspect its current usage.
 
 ```ts
 import * as Effect from "effect/Effect";
@@ -63,17 +66,17 @@ import { TransactionMetadata } from "./_generated/services";
 
 const remainingReads = Effect.gen(function* () {
   const transaction = yield* TransactionMetadata;
-  const metrics = yield* transaction.getMetrics();
+  const metrics = yield* transaction.metrics;
 
   return metrics.documentsRead.remaining;
 });
 ```
 
-Every execution of `getMetrics()` reads fresh values; the service does not cache them. It only reads metrics and does not start a transaction or change its limits. See [Convex's transaction limits](https://docs.convex.dev/production/state/limits) for the limits these metrics describe.
+Every execution of `metrics` reads fresh values; the service does not cache them. It only reads metrics and does not start a transaction or change its limits. See [Convex's transaction limits](https://docs.convex.dev/production/state/limits) for the limits these metrics describe.
 
 ## Snapshot timestamp
 
-`TransactionMetadata.getSnapshotTs()` returns the database snapshot timestamp as a `bigint` in nanoseconds. The timestamp stays fixed within a transaction and its nested mutations and non-stale queries.
+`TransactionMetadata.snapshotTimestamp` produces the database snapshot timestamp as a `bigint` in nanoseconds. The timestamp stays fixed within a transaction and its nested mutations and non-stale queries.
 
 ```ts
 import * as Effect from "effect/Effect";
@@ -81,8 +84,55 @@ import { TransactionMetadata } from "./_generated/services";
 
 const snapshotTimestamp = Effect.gen(function* () {
   const transaction = yield* TransactionMetadata;
-  return yield* transaction.getSnapshotTs();
+  return yield* transaction.snapshotTimestamp;
 });
 ```
 
 Executing this Effect in a query limits result caching like `Date.now()`. The timestamp uses the database clock, not wall-clock time; don't compare it to `_creationTime` or `Date.now()`. See [Convex's snapshot timestamp semantics](https://docs.convex.dev/database/advanced/commit-timestamp#snapshot-timestamp).
+
+## Commit timestamp
+
+Use a commit timestamp when the order in which mutations committed matters, such as a queue that consumers read in commit order or an `updatedAt` field that a sync job pages through. `_creationTime` can't provide that order: it records when a function started, so a mutation that started earlier can commit later and insert a document behind a reader's position.
+
+Declare the field with `CommitTimestamp.CommitTimestamp` from `@confect/core`, and index it like any other field:
+
+```ts confect/tables/work.ts
+import { CommitTimestamp, Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+
+export default Table.make(() =>
+  Schema.Struct({
+    payload: Schema.String,
+    updatedAt: CommitTimestamp.CommitTimestamp,
+  }),
+).index("by_updatedAt", ["updatedAt"]);
+```
+
+In a mutation, `TransactionMetadata.commitTimestamp` produces the value to write:
+
+```ts
+import * as Effect from "effect/Effect";
+import { DatabaseWriter, TransactionMetadata } from "./_generated/services";
+import workTable from "./_generated/tables/work";
+
+const enqueue = (payload: string) =>
+  Effect.gen(function* () {
+    const writer = yield* DatabaseWriter;
+    const transaction = yield* TransactionMetadata;
+
+    return yield* writer.table(workTable).insert({
+      payload,
+      updatedAt: yield* transaction.commitTimestamp,
+    });
+  });
+```
+
+The two timestamps answer different questions. `snapshotTimestamp` produces a `bigint` you can use while the function runs: the point in commit order that the current transaction reads from. `commitTimestamp` produces a placeholder for a time that doesn't exist yet. Convex replaces the placeholder with a `bigint` when the mutation commits, so every document a mutation stamps receives the same value. Both use the same database clock, which lets a reader use its snapshot timestamp as an upper bound when paging through an index of commit timestamps.
+
+Until the mutation commits, the placeholder is all there is:
+
+- **Types stay a union.** A `CommitTimestamp.CommitTimestamp` value is `bigint | CommitTsPlaceholder`, where `CommitTsPlaceholder` comes from `convex/values`. A mutation that reads back its own write, or receives the value from a nested query or mutation, sees the placeholder. Narrow with `typeof value === "bigint"` before using the value as a timestamp.
+- **The placeholder is not a number.** Coercing it to a number or passing it to `JSON.stringify` throws.
+- **Only mutations can read it.** Confect checks this at compile time: only mutation handlers and middleware implementations restricted to mutations can yield `commitTimestamp`. In a query, yielding it fails to typecheck with an unsatisfied `MutationTransactionContext` requirement.
+
+See [Convex's commit timestamp guide](https://docs.convex.dev/database/advanced/commit-timestamp) for where Convex accepts pending values and how to page through a commit-ordered index.

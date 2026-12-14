@@ -1,0 +1,594 @@
+---
+title: "Command"
+description: "API reference for @confect/ui/Command."
+---
+
+Import path: `@confect/ui/Command`.
+
+Command services that run Confect mutations and actions.
+
+## Configuration
+
+<span id="api-mutationoptions"></span>
+
+### MutationOptions
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface MutationOptions<
+  Ref_ extends Ref.AnyConfectPublicMutation,
+  GroupField_ extends string = never,
+>
+```
+
+Defined in: [packages/ui/src/Command.ts:120](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L120)
+
+Options for a [Mutation](/api/reference/ui/Command#api-mutation), including optimistic changes to queries on the
+same WebSocket client.
+
+**Extends**
+
+- [`Options`](/api/reference/ui/Command#api-options)\<`Ref_`, `GroupField_`\>
+
+**Configuration**
+
+<span id="api-group"></span>
+
+**group?**
+
+```ts
+readonly group?: readonly GroupField_[];
+```
+
+Defined in: [packages/ui/src/Command.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L90)
+
+Argument fields whose values split runs into groups, so that `mode` applies
+within a group. Without it, all runs of the Command in one component
+instance are one group.
+
+**Gotchas**
+
+`make` throws if a group field cannot be encoded. Validate user input with
+`Schema.encodeResult(ref.args)` before constructing the Command.
+
+**Inherited from**
+
+[`Options`](/api/reference/ui/Command#api-options).[`group`](/api/reference/ui/Command#api-group-1)
+
+<span id="api-invalidates"></span>
+
+**invalidates?**
+
+```ts
+readonly invalidates?: (
+  args: View<ArgsFields<Ref_>>,
+) => readonly Target[];
+```
+
+Defined in: [packages/ui/src/Command.ts:98](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L98)
+
+Queries to invalidate when the run settles. A query defined with
+`Query.Service` follows the server on its own, so this is for entries that
+hold a failure and for queries from other sources.
+
+**Inherited from**
+
+[`Options`](/api/reference/ui/Command#api-options).[`invalidates`](/api/reference/ui/Command#api-invalidates-1)
+
+<span id="api-mode"></span>
+
+**mode?**
+
+```ts
+readonly mode?: Mode;
+```
+
+Defined in: [packages/ui/src/Command.ts:77](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L77)
+
+How a new run relates to runs of the same group that are still going.
+Defaults to `"concurrent"`.
+
+**Inherited from**
+
+[`Options`](/api/reference/ui/Command#api-options).[`mode`](/api/reference/ui/Command#api-mode-1)
+
+See [MutationOptions.optimisticUpdate](#api-optimisticupdate).
+
+<span id="api-writes"></span>
+
+**writes?**
+
+```ts
+readonly writes?: (
+  success: Returns<Ref_>,
+  args: View<ArgsFields<Ref_>>,
+) => readonly Write<Any>[];
+```
+
+Defined in: [packages/ui/src/Command.ts:106](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L106)
+
+Values to write into query entries from the run's decoded result.
+
+**Inherited from**
+
+[`Options`](/api/reference/ui/Command#api-options).[`writes`](/api/reference/ui/Command#api-writes-1)
+
+---
+
+<span id="api-optimisticupdate"></span>
+
+### MutationOptions.optimisticUpdate?
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly optimisticUpdate?: (
+  args: View<ArgsFields<Ref_>>,
+) => readonly QueryPatch[];
+```
+
+Defined in: [packages/ui/src/Command.ts:137](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L137)
+
+Builds patches with a query's `patch` or `patchAll`, or a page query's
+`patchItems`. Convex applies them when the mutation starts, replays them
+over incoming results, and removes them on confirmation or rejection.
+
+**Gotchas**
+
+Use pure synchronous callbacks. A thrown exception or codec failure skips
+the prediction, not the mutation. Predictions are visible to all readers on
+this client, not only to the component that issued the Command.
+
+---
+
+<span id="api-options"></span>
+
+### Options
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface Options<
+  Ref_ extends Ref.AnyConfect,
+  GroupField_ extends string = never,
+>
+```
+
+Defined in: [packages/ui/src/Command.ts:67](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L67)
+
+Effect UI Command options shared by [Mutation](/api/reference/ui/Command#api-mutation) and [Action](/api/reference/ui/Command#api-action).
+
+**Extended by**
+
+- [`MutationOptions`](/api/reference/ui/Command#api-mutationoptions)
+
+**Configuration**
+
+<span id="api-group-1"></span>
+
+**group?**
+
+```ts
+readonly group?: readonly GroupField_[];
+```
+
+Defined in: [packages/ui/src/Command.ts:90](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L90)
+
+Argument fields whose values split runs into groups, so that `mode` applies
+within a group. Without it, all runs of the Command in one component
+instance are one group.
+
+**Gotchas**
+
+`make` throws if a group field cannot be encoded. Validate user input with
+`Schema.encodeResult(ref.args)` before constructing the Command.
+
+See [Options.invalidates](#api-invalidates-1).
+
+<span id="api-mode-1"></span>
+
+**mode?**
+
+```ts
+readonly mode?: Mode;
+```
+
+Defined in: [packages/ui/src/Command.ts:77](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L77)
+
+How a new run relates to runs of the same group that are still going.
+Defaults to `"concurrent"`.
+
+See [Options.writes](#api-writes-1).
+
+---
+
+<span id="api-invalidates-1"></span>
+
+### Options.invalidates?
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly invalidates?: (
+  args: View<ArgsFields<Ref_>>,
+) => readonly Target[];
+```
+
+Defined in: [packages/ui/src/Command.ts:98](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L98)
+
+Queries to invalidate when the run settles. A query defined with
+`Query.Service` follows the server on its own, so this is for entries that
+hold a failure and for queries from other sources.
+
+---
+
+<span id="api-writes-1"></span>
+
+### Options.writes?
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+readonly writes?: (
+  success: Returns<Ref_>,
+  args: View<ArgsFields<Ref_>>,
+) => readonly Write<Any>[];
+```
+
+Defined in: [packages/ui/src/Command.ts:106](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L106)
+
+Values to write into query entries from the run's decoded result.
+
+---
+
+## Constructors
+
+<span id="api-action"></span>
+
+### Action
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const Action: <Self>() => <
+  Key,
+  Action_,
+  GroupField_,
+>(
+  key: Key,
+  ref: Action_,
+  options?: Options<Action_, GroupField_>,
+) => FromRef<Self, Key, Action_, GroupField_>;
+```
+
+Defined in: [packages/ui/src/Command.ts:340](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L340)
+
+Defines an Effect UI Command service that runs a public Confect action. The
+ref supplies the argument, result, and error schemas, and the class's `layer`
+runs the action through `WebSocketClient`.
+
+**Details**
+
+Every run can fail, so `make` returns a Command that `$.run` rejects until
+`Command.match` from `effect/ui` maps its result and its failure to the
+component's messages. Use the class's `toLayer` instead of `layer` to supply
+outcomes from another source, such as a fake in a test.
+
+`key` names the Command in the message log and its service, so it must be
+unique among the application's Commands. `Action` returns a class to extend,
+as `class GetNumber extends Command.Action<GetNumber>()(...) {}`.
+
+**Gotchas**
+
+- Interrupting a run does not cancel work already running on the server.
+- Defining the class reads the ref's argument, result, and error schemas, which
+  builds them.
+
+**See**
+
+[Mutation](/api/reference/ui/Command#api-mutation) for Confect mutations
+
+---
+
+<span id="api-mutation"></span>
+
+### Mutation
+
+<Badge color="gray" size="sm">
+  function
+</Badge>
+
+```ts
+const Mutation: <Self>() => <
+  Key,
+  Mutation_,
+  GroupField_,
+>(
+  key: Key,
+  ref: Mutation_,
+  options?: MutationOptions<Mutation_, GroupField_>,
+) => FromRef<Self, Key, Mutation_, GroupField_>;
+```
+
+Defined in: [packages/ui/src/Command.ts:300](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L300)
+
+Defines an Effect UI Command service that runs a public Confect mutation. The
+ref supplies the argument, result, and error schemas, and the class's `layer`
+runs the mutation through `WebSocketClient`.
+
+**Details**
+
+Every run can fail, so `make` returns a Command that `$.run` rejects until
+`Command.match` from `effect/ui` maps its result and its failure to the
+component's messages. Use the class's `toLayer` instead of `layer` to supply
+outcomes from another source, such as a fake in a test.
+
+`key` names the Command in the message log and its service, so it must be
+unique among the application's Commands. `Mutation` returns a class to
+extend, with the extending class as `Self`: `class DeleteNote extends
+Command.Mutation<DeleteNote>()(...) {}`.
+
+**Gotchas**
+
+- Interrupting a run does not undo a mutation already sent to the server.
+- Defining the class reads the ref's argument, result, and error schemas, which
+  builds them.
+
+**Example** (Deleting a note with an optimistic patch)
+
+```ts
+import * as Command from "@confect/ui/Command";
+import * as Query from "@confect/ui/Query";
+import type { Id } from "confect/_generated/id";
+import refs from "confect/_generated/refs";
+import * as Schema from "effect/Schema";
+import * as Command_ from "effect/ui/Command";
+import * as UiSchema from "effect/ui/UiSchema";
+
+class ListNotes extends Query.Service<ListNotes>()(
+  "notes/list",
+  refs.public.notes_and_random.notes.list,
+) {}
+
+class DeleteNote extends Command.Mutation<DeleteNote>()(
+  "notes/delete",
+  refs.public.notes_and_random.notes.delete_,
+  {
+    optimisticUpdate: ({ noteId }) => [
+      ListNotes.patch({}, (notes) =>
+        notes.filter((note) => note._id !== noteId),
+      ),
+    ],
+  },
+) {}
+
+const Message = UiSchema.TaggedEnum({
+  SucceededDeleteNote: {},
+  FailedDeleteNote: { reason: Schema.String },
+});
+
+// In `update`: `$.run(deleteNote(noteId))`.
+export const deleteNote = (noteId: Id<"notes">) =>
+  Command_.match(DeleteNote.make({ noteId }), {
+    onSuccess: () => Message.SucceededDeleteNote(),
+    onFailure: (error) => Message.FailedDeleteNote({ reason: error._tag }),
+  });
+```
+
+**See**
+
+[Action](/api/reference/ui/Command#api-action) for Confect actions
+
+---
+
+## Errors
+
+<span id="api-error"></span>
+
+### Error
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type Error<Ref_ extends Ref.AnyConfect> =
+  | Ref.Error<Ref_>
+  | WebSocketClientError
+  | ArgsEncodingError
+  | ReturnsDecodingError;
+```
+
+Defined in: [packages/ui/src/Command.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L27)
+
+Failures a Command service can end with: an error declared by the ref or its
+middleware, a `WebSocketClientError` for any other failure of the request,
+`CodecError.ArgsEncodingError` when the arguments do not encode, or
+`CodecError.ReturnsDecodingError` when the result does not decode.
+
+---
+
+## Models
+
+<span id="api-service"></span>
+
+### Service
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface Service<
+  Self,
+  Key extends string,
+  Args_,
+  Success,
+  Failure,
+  GroupField_ extends string = never,
+>
+```
+
+Defined in: [packages/ui/src/Command.ts:149](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L149)
+
+Effect UI Command service class for a Confect mutation or action ref, as
+returned by the [Mutation](/api/reference/ui/Command#api-mutation) and [Action](/api/reference/ui/Command#api-action) constructors. It has every
+static member of a `Command.Service` from `effect/ui`, typed by the ref.
+
+**Extends**
+
+- `Service`\<`Self`, `Key`, `Args_`, `Schema.Codec`\<`Success`, `unknown`\>, `false`, `Schema.Codec`\<`Failure`, `unknown`\>, `GroupField_`\>
+
+**Layers**
+
+<span id="api-layer"></span>
+
+**layer**
+
+```ts
+readonly layer: Layer<
+  Self,
+  never,
+  {
+    action: <Action>(
+      ref: Action,
+      ...rest: OptionalArgs<Action>
+    ) => Effect<
+      Returns<Action>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Action>
+    >;
+    mutation: <Mutation>(
+      ref: Mutation,
+      ...rest: keyof Args<Mutation> extends never
+        ? [
+            args?: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+        : [
+            args: Args<Mutation>,
+            options?: MutationOptions<Mutation>,
+          ]
+    ) => Effect<
+      Returns<Mutation>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Mutation>
+    >;
+    query: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Effect<
+      Returns<Query>,
+      | ArgsEncodingError
+      | ReturnsDecodingError
+      | WebSocketClientError
+      | Error<Query>
+    >;
+    reactiveQuery: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Returns<Query>,
+      ReactiveQueryError<Query>
+    >;
+    reactiveQueryResult: <Query>(
+      ref: Query,
+      ...rest: OptionalArgs<Query>
+    ) => Stream<
+      Result<
+        Returns<Query>,
+        ReactiveQueryError<Query>
+      >
+    >;
+    setAuth: <R1, R2>(
+      fetchToken: (args: {
+        forceRefreshToken: boolean;
+      }) => Effect<
+        string | null | undefined,
+        never,
+        R1
+      >,
+      onChange?: (
+        isAuthenticated: boolean,
+      ) => Effect<void, never, R2>,
+    ) => Effect<void, never, R1 | R2>;
+    url: string;
+  }
+>;
+```
+
+Defined in: [packages/ui/src/Command.ts:170](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L170)
+
+Layer that runs the ref through the application's `WebSocketClient`.
+
+---
+
+## Utility Types
+
+<span id="api-fromref"></span>
+
+### FromRef
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type FromRef<
+  Self,
+  Key extends string,
+  Ref_ extends Ref.AnyConfect,
+  GroupField_ extends string = never,
+> = Service<
+  Self,
+  Key,
+  Args<Ref_>,
+  Ref.Returns<Ref_>,
+  Error<Ref_>,
+  GroupField_
+>;
+```
+
+Defined in: [packages/ui/src/Command.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L45)
+
+The class type [Mutation](/api/reference/ui/Command#api-mutation) and [Action](/api/reference/ui/Command#api-action) return for a ref: a
+[Service](/api/reference/ui/Command#api-service) typed by the ref's arguments, result, and [Error](/api/reference/ui/Command#api-error).
+
+---
+
+<span id="api-groupfield"></span>
+
+### GroupField
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+type GroupField<Ref_ extends Ref.AnyConfect> =
+  Command.GroupField<ArgsSchema<Ref_>>;
+```
+
+Defined in: [packages/ui/src/Command.ts:58](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/ui/src/Command.ts#L58)
+
+Argument fields of a ref that a Command's `group` may name: those whose
+encoded form is JSON.
+
+---

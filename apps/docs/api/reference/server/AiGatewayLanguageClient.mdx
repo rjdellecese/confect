@@ -64,7 +64,7 @@ const layer: Layer.Layer<
 >;
 ```
 
-Defined in: [packages/server/src/AiGatewayLanguageClient.ts:71](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayLanguageClient.ts#L71)
+Defined in: [packages/server/src/AiGatewayLanguageClient.ts:71](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/AiGatewayLanguageClient.ts#L71)
 
 Layer that provides the OpenAI-compatible client for `AiGatewayLanguageModel`
 using an Effect `HttpClient` in a running Convex action.
@@ -95,10 +95,11 @@ operations report an AI network error.
 </Badge>
 
 ```ts
-type AiGatewayLanguageClient = OpenAiClient.OpenAiClient;
+type AiGatewayLanguageClient =
+  OpenAiClient.OpenAiClient;
 ```
 
-Defined in: [packages/server/src/AiGatewayLanguageClient.ts:28](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayLanguageClient.ts#L28)
+Defined in: [packages/server/src/AiGatewayLanguageClient.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/AiGatewayLanguageClient.ts#L28)
 
 Client requirement of a gateway language model, satisfied by [layer](/api/reference/server/AiGatewayLanguageClient#api-layer).
 
@@ -115,10 +116,11 @@ Client requirement of a gateway language model, satisfied by [layer](/api/refere
 </Badge>
 
 ```ts
-const AiGatewayLanguageClient: typeof OpenAiClient = OpenAiClient.OpenAiClient;
+const AiGatewayLanguageClient: typeof OpenAiClient =
+  OpenAiClient.OpenAiClient;
 ```
 
-Defined in: [packages/server/src/AiGatewayLanguageClient.ts:28](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayLanguageClient.ts#L28)
+Defined in: [packages/server/src/AiGatewayLanguageClient.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/AiGatewayLanguageClient.ts#L28)
 
 Service tag for the OpenAI-compatible client used by gateway language models.
 Provide [layer](/api/reference/server/AiGatewayLanguageClient#api-layer) to authenticate requests with the current Convex

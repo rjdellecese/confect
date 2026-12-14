@@ -313,7 +313,7 @@ export default MiddlewareImpl.provides(
     const auth = yield* Auth;
     const reader = yield* DatabaseReader;
 
-    const identity = yield* auth.getUserIdentity.pipe(
+    const identity = yield* auth.userIdentity.pipe(
       Effect.mapError(() => new NotSignedIn()),
     );
     const user = yield* reader

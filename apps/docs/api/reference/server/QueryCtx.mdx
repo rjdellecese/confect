@@ -18,10 +18,11 @@ Native Convex query context available through the generated `QueryCtx` tag.
 </Badge>
 
 ```ts
-type QueryCtx<DataModel> = GenericQueryCtx<DataModel>;
+type QueryCtx<DataModel extends GenericDataModel> =
+  GenericQueryCtx<DataModel>;
 ```
 
-Defined in: [packages/server/src/QueryCtx.ts:23](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/QueryCtx.ts#L23)
+Defined in: [packages/server/src/QueryCtx.ts:23](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/QueryCtx.ts#L23)
 
 Native Convex context obtained by yielding the generated `QueryCtx` tag
 inside a query.
@@ -30,11 +31,5 @@ inside a query.
 
 Use with code that expects a Convex query context. Database reads expose
 encoded values rather than Confect's decoded documents.
-
-**Type Parameters**
-
-| Type Parameter                                                                           |
-| ---------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-datamodel"></span> `DataModel` _extends_ `GenericDataModel` |
 
 ---

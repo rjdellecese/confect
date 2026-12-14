@@ -18,40 +18,22 @@ Database schema and access to its full registry of application table handles.
 </Badge>
 
 ```ts
-function tables<DatabaseSchema_>(
-  self,
+function tables<DatabaseSchema_ extends AnyWithProps>(
+  self: DatabaseSchema_,
 ): DatabaseSchema_["~@confect/server/DatabaseSchema"];
 ```
 
-Defined in: [packages/server/src/DatabaseSchema.ts:95](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseSchema.ts#L95)
+Defined in: [packages/server/src/DatabaseSchema.ts:91](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseSchema.ts#L91)
 
-Returns the registry's bound application tables by name without evaluating
-their codecs.
+Returns a readonly record of the bound tables in the application registry
+from `_generated/schema`, keyed by name, without evaluating their codecs.
+System tables are not part of the record.
 
 **When to use**
 
 Use when inspecting the handles for all application tables. For a list of
 names alone, default-import `_generated/tableNames` to avoid loading the
 table modules.
-
-**Type Parameters**
-
-| Type Parameter                                                                                   |
-| ------------------------------------------------------------------------------------------------ |
-| <span id="api-type-parameter-databaseschema_"></span> `DatabaseSchema_` _extends_ `AnyWithProps` |
-
-**Parameters**
-
-| Parameter | Type              | Description                                        |
-| --------- | ----------------- | -------------------------------------------------- |
-| `self`    | `DatabaseSchema_` | The application registry from `_generated/schema`. |
-
-**Returns**
-
-`DatabaseSchema_`\[`"~@confect/server/DatabaseSchema"`\]
-
-A readonly record keyed by application table name. The system tables
-are not part of this record.
 
 ---
 
@@ -65,7 +47,15 @@ are not part of this record.
   type
 </Badge>
 
-Defined in: [packages/server/src/DatabaseSchema.ts:45](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseSchema.ts#L45)
+```ts
+interface DatabaseSchema<
+  Tables_ extends Readonly<
+    Record<string, Table.AnyWithProps>
+  > = Record<never, Table.AnyWithProps>,
+>
+```
+
+Defined in: [packages/server/src/DatabaseSchema.ts:45](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseSchema.ts#L45)
 
 Registry of bound application tables, default-exported from
 `_generated/schema`. Assembling it does not evaluate table codecs or
@@ -82,12 +72,6 @@ for a model annotation and import individual handles from
 `_generated/tables/<name>` in handlers. `_generated/convexSchema` supplies
 the separate Convex schema for deployment and test setup.
 
-**Type Parameters**
-
-| Type Parameter                                                                                                             | Default type                              |
-| -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| <span id="api-type-parameter-tables_"></span> `Tables_` _extends_ `Readonly`\<`Record`\<`string`, `Table.AnyWithProps`\>\> | `Record`\<`never`, `Table.AnyWithProps`\> |
-
 **Properties**
 
 <span id="api-confectserverdatabaseschema"></span>
@@ -98,6 +82,6 @@ the separate Convex schema for deployment and test setup.
 readonly "~@confect/server/DatabaseSchema": Readonly<Tables_>;
 ```
 
-Defined in: [packages/server/src/DatabaseSchema.ts:51](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/DatabaseSchema.ts#L51)
+Defined in: [packages/server/src/DatabaseSchema.ts:51](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/DatabaseSchema.ts#L51)
 
 ---

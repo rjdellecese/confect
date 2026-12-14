@@ -7,6 +7,85 @@ Import path: `@confect/core/PaginationResult`.
 
 The composed page-result codec type used by paginated function declarations.
 
+## Models
+
+<span id="api-type"></span>
+
+### Type
+
+<Badge color="gray" size="sm">
+  type
+</Badge>
+
+```ts
+interface Type<Item>
+```
+
+Defined in: [packages/core/src/PaginationResult.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L28)
+
+A page result whose items are `Item`, as a paginated query's handler returns
+it and its clients decode it: the `Type` side of [PaginationResult](/api/reference/core/PaginationResult#api-paginationresult).
+
+**Properties**
+
+<span id="api-continuecursor"></span>
+
+**continueCursor**
+
+```ts
+readonly continueCursor: string &
+  Brand<"~@confect/core/Cursor/Cursor">;
+```
+
+Defined in: [packages/core/src/PaginationResult.ts:31](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L31)
+
+<span id="api-isdone"></span>
+
+**isDone**
+
+```ts
+readonly isDone: boolean;
+```
+
+Defined in: [packages/core/src/PaginationResult.ts:30](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L30)
+
+<span id="api-page"></span>
+
+**page**
+
+```ts
+readonly page: Item[];
+```
+
+Defined in: [packages/core/src/PaginationResult.ts:29](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L29)
+
+<span id="api-pagestatus"></span>
+
+**pageStatus?**
+
+```ts
+readonly pageStatus?:
+  | "SplitRecommended"
+  | "SplitRequired"
+  | null;
+```
+
+Defined in: [packages/core/src/PaginationResult.ts:33](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L33)
+
+<span id="api-splitcursor"></span>
+
+**splitCursor?**
+
+```ts
+readonly splitCursor?:
+  | (string & Brand<"~@confect/core/Cursor/Cursor">)
+  | null;
+```
+
+Defined in: [packages/core/src/PaginationResult.ts:32](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L32)
+
+---
+
 ## Schemas
 
 <span id="api-paginationresult"></span>
@@ -18,10 +97,12 @@ The composed page-result codec type used by paginated function declarations.
 </Badge>
 
 ```ts
-type PaginationResult<Doc> = ReturnType<typeof PaginationResult>;
+type PaginationResult<
+  Doc extends Schema.Codec<any, any>,
+> = ReturnType<typeof PaginationResult>;
 ```
 
-Defined in: [packages/core/src/PaginationResult.ts:17](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/core/src/PaginationResult.ts#L17)
+Defined in: [packages/core/src/PaginationResult.ts:18](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/core/src/PaginationResult.ts#L18)
 
 The result codec type that paginated function declarations derive from their
 `item` codec. Its `page` is a mutable array of decoded items; encoding the
@@ -30,14 +111,8 @@ page uses each item's Convex representation.
 **Details**
 
 `isDone` marks the last page; otherwise, pass `continueCursor` to resume the
-query. The optional `splitCursor` (a string or null) and `pageStatus`
+query. The optional `splitCursor` (a `Cursor` or null) and `pageStatus`
 (`"SplitRecommended"`, `"SplitRequired"`, or null) describe how the page may
 be split.
-
-**Type Parameters**
-
-| Type Parameter                                                                           |
-| ---------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-doc"></span> `Doc` _extends_ `Schema.Codec`\<`any`, `any`\> |
 
 ---

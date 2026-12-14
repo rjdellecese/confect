@@ -19,26 +19,15 @@ declares which function contexts can use it.
 </Badge>
 
 ```ts
-get: (storageId) => Effect<Blob, BlobNotFoundError, StorageActionWriter>;
+get: (storageId: Id<"_storage">) =>
+  Effect<Blob, BlobNotFoundError, StorageActionWriter>;
 ```
 
-Defined in: [packages/server/src/Storage.ts:59](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Storage.ts#L59)
+Defined in: [packages/server/src/Storage.ts:47](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L47)
 
 Reads the contents of a stored blob in a mutation, action, or HTTP
-handler.
-
-**Parameters**
-
-| Parameter   | Type                 | Description             |
-| ----------- | -------------------- | ----------------------- |
-| `storageId` | `Id`\<`"_storage"`\> | ID of the blob to read. |
-
-**Returns**
-
-`Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), [`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)\>
-
-An Effect producing a `Blob`, or failing with
-`BlobNotFoundError` if none exists. A Convex rejection is a defect.
+handler, failing with `BlobNotFoundError` if none exists. A Convex
+rejection is a defect.
 
 ---
 
@@ -51,26 +40,17 @@ An Effect producing a `Blob`, or failing with
 </Badge>
 
 ```ts
-getUrl: (storageId) => (Effect<URL, BlobNotFoundError, never> = reader.getUrl);
+getUrl: (
+  storageId: Id<"_storage">,
+) => Effect<URL, BlobNotFoundError, never> =
+  reader.getUrl;
 ```
 
-Defined in: [packages/server/src/Storage.ts:24](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Storage.ts#L24)
+Defined in: [packages/server/src/Storage.ts:20](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L20)
 
-Reads the download URL for a stored blob in any function context.
-
-**Parameters**
-
-| Parameter   | Type                 | Description                 |
-| ----------- | -------------------- | --------------------------- |
-| `storageId` | `Id`\<`"_storage"`\> | ID in the `_storage` table. |
-
-**Returns**
-
-`Effect`\<`URL`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>
-
-An Effect producing a `URL`, or failing with `BlobNotFoundError`
-if no URL exists. An invalid URL or unexpected Convex failure is a
-defect.
+Reads the download URL for a stored blob in any function context, failing
+with `BlobNotFoundError` if no URL exists. An invalid URL or unexpected
+Convex failure is a defect.
 
 ---
 
@@ -84,7 +64,7 @@ defect.
   class
 </Badge>
 
-Defined in: [packages/server/src/Storage.ts:93](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Storage.ts#L93)
+Defined in: [packages/server/src/Storage.ts:76](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L76)
 
 Tag for working with Convex file storage. Yield the application's generated
 `Storage` tag in any function context; Confect provides the services required
@@ -99,11 +79,13 @@ mutation, action, or HTTP handler.
 **Extends**
 
 - `Shape`\<`"@confect/server/Storage"`, \{
-  `delete`: (`storageId`) => `Effect`\<`void`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), [`StorageWriter`](/api/reference/server/StorageWriter#api-storagewriter)\>;
+  `delete`: (`storageId`: `Id`\<`"_storage"`\>) => `Effect`\<`void`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), [`StorageWriter`](/api/reference/server/StorageWriter#api-storagewriter)\>;
   `generateUploadUrl`: `Effect`\<`URL`, `never`, [`StorageWriter`](/api/reference/server/StorageWriter#api-storagewriter)\>;
-  `get`: (`storageId`) => `Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), [`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)\>;
-  `getUrl`: (`storageId`) => `Effect`\<`URL`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>;
-  `store`: (`blob`, `options?`) => `Effect`\<`Id`\<`"_storage"`\>, `never`, [`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)\>;
+  `get`: (`storageId`: `Id`\<`"_storage"`\>) => `Effect`\<`Blob`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), [`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)\>;
+  `getUrl`: (`storageId`: `Id`\<`"_storage"`\>) => `Effect`\<`URL`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), `never`\>;
+  `store`: (`blob`: `Blob`, `options?`: \{
+  `sha256?`: `string`;
+  \}) => `Effect`\<`Id`\<`"_storage"`\>, `never`, [`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)\>;
   \}, `this`\>
 
 **Constructors**
@@ -113,20 +95,10 @@ mutation, action, or HTTP handler.
 **Constructor**
 
 ```ts
-new Storage(_): Storage;
+new Storage(_: never): Storage;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Context.d.ts:121
-
-**Parameters**
-
-| Parameter | Type    |
-| --------- | ------- |
-| `_`       | `never` |
-
-**Returns**
-
-[`Storage`](/api/reference/server/Storage#api-storage)
 
 **Inherited from**
 
@@ -169,25 +141,15 @@ See [Storage.store](#api-operationstoragestore).
 </Badge>
 
 ```ts
-delete: (storageId) => Effect<void, BlobNotFoundError, StorageWriter>;
+delete: (
+  storageId: Id<"_storage">,
+) => Effect<void, BlobNotFoundError, StorageWriter>;
 ```
 
-Defined in: [packages/server/src/Storage.ts:46](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Storage.ts#L46)
+Defined in: [packages/server/src/Storage.ts:38](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L38)
 
-Deletes a stored blob in a mutation, action, or HTTP handler.
-
-**Parameters**
-
-| Parameter   | Type                 | Description               |
-| ----------- | -------------------- | ------------------------- |
-| `storageId` | `Id`\<`"_storage"`\> | ID of the blob to delete. |
-
-**Returns**
-
-`Effect`\<`void`, [`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror), [`StorageWriter`](/api/reference/server/StorageWriter#api-storagewriter)\>
-
-An Effect that completes without a value. Any Convex rejection
-becomes `BlobNotFoundError`.
+Deletes a stored blob in a mutation, action, or HTTP handler. Any Convex
+rejection becomes `BlobNotFoundError`.
 
 ---
 
@@ -200,27 +162,18 @@ becomes `BlobNotFoundError`.
 </Badge>
 
 ```ts
-store: (blob, options?) => Effect<Id<"_storage">, never, StorageActionWriter>;
+store: (
+  blob: Blob,
+  options?: {
+    sha256?: string;
+  },
+) => Effect<Id<"_storage">, never, StorageActionWriter>;
 ```
 
-Defined in: [packages/server/src/Storage.ts:73](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/Storage.ts#L73)
+Defined in: [packages/server/src/Storage.ts:56](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/Storage.ts#L56)
 
-Stores a blob in a mutation, action, or HTTP handler and returns its
-storage ID.
-
-**Parameters**
-
-| Parameter         | Type                       | Description                                      |
-| ----------------- | -------------------------- | ------------------------------------------------ |
-| `blob`            | `Blob`                     | Contents and media type to store.                |
-| `options?`        | \{ `sha256?`: `string`; \} | Optional `sha256` checksum for Convex to verify. |
-| `options.sha256?` | `string`                   | -                                                |
-
-**Returns**
-
-`Effect`\<`Id`\<`"_storage"`\>, `never`, [`StorageActionWriter`](/api/reference/server/StorageActionWriter#api-storageactionwriter)\>
-
-An Effect producing an ID in `_storage`. A Convex rejection is a
-defect.
+Stores a blob's contents and media type in a mutation, action, or HTTP
+handler and returns its storage ID. Pass an optional `sha256` checksum
+for Convex to verify. A Convex rejection is a defect.
 
 ---

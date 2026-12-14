@@ -19,10 +19,11 @@ tag.
 </Badge>
 
 ```ts
-type MutationCtx<DataModel> = GenericMutationCtx<DataModel>;
+type MutationCtx<DataModel extends GenericDataModel> =
+  GenericMutationCtx<DataModel>;
 ```
 
-Defined in: [packages/server/src/MutationCtx.ts:21](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/MutationCtx.ts#L21)
+Defined in: [packages/server/src/MutationCtx.ts:21](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/MutationCtx.ts#L21)
 
 Native Convex context obtained by yielding the generated `MutationCtx` tag
 inside a mutation.
@@ -32,11 +33,5 @@ inside a mutation.
 Use with code that expects a Convex mutation context. Its database methods
 work with encoded documents and native promises rather than Confect's decoded
 values and Effects.
-
-**Type Parameters**
-
-| Type Parameter                                                                           |
-| ---------------------------------------------------------------------------------------- |
-| <span id="api-type-parameter-datamodel"></span> `DataModel` _extends_ `GenericDataModel` |
 
 ---

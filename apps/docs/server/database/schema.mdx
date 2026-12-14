@@ -109,6 +109,24 @@ type NoteProps = { noteId: Id<"notes"> };
 
 These types are compatible with Convex's generated `Id` types. IDs remain strings at runtime; a TypeScript annotation or cast does not validate an external string or check whether a document exists.
 
+## Commit timestamps
+
+Use `CommitTimestamp.CommitTimestamp` from `@confect/core` for a field that records when the mutation that wrote it committed, in nanoseconds. Unlike `_creationTime`, the value follows commit order, so you can index it to read documents in the order they were written:
+
+```ts confect/tables/work.ts
+import { CommitTimestamp, Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+
+export default Table.make(() =>
+  Schema.Struct({
+    payload: Schema.String,
+    updatedAt: CommitTimestamp.CommitTimestamp,
+  }),
+).index("by_updatedAt", ["updatedAt"]);
+```
+
+The field's type is `bigint | CommitTsPlaceholder`: a `bigint` once committed, and a placeholder while the writing mutation is still running. See [Commit timestamp](/server/metadata#commit-timestamp) for how to write the value and when a read returns the placeholder.
+
 ## Deriving table `Schema`s
 
 ### Fields

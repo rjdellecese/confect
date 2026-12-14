@@ -15,11 +15,11 @@ import { Auth } from "./confect/_generated/services";
 Effect.gen(function* () {
   const auth = yield* Auth;
 
-  const identity = yield* auth.getUserIdentity;
+  const identity = yield* auth.userIdentity;
 });
 ```
 
-`getUserIdentity` succeeds with the user's [`UserIdentity`](https://docs.convex.dev/api/interfaces/server.UserIdentity) or fails with `NoUserIdentityFoundError`.
+`userIdentity` succeeds with the user's [`UserIdentity`](https://docs.convex.dev/api/interfaces/server.UserIdentity) or fails with `NoUserIdentityFoundError`. Its earlier name, `getUserIdentity`, remains as a deprecated alias for the same Effect.
 
 To require an authenticated user across a whole group of functions—and provide the loaded user to every handler—use [middleware](/server/middleware) instead of repeating the lookup in each handler.
 
@@ -33,7 +33,7 @@ Use `Effect.catchTag` to handle the case where no user is logged in.
 Effect.gen(function* () {
   const auth = yield* Auth;
 
-  const identity = yield* auth.getUserIdentity.pipe(
+  const identity = yield* auth.userIdentity.pipe(
     Effect.catchTag("NoUserIdentityFoundError", () => Effect.succeed(null)),
   );
 });

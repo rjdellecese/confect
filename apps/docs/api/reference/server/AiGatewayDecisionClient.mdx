@@ -18,7 +18,7 @@ AI gateway, and the errors it can return when built.
   class
 </Badge>
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:22](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L22)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:22](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L22)
 
 Tagged error indicating that the team's plan or settings disable the Convex
 AI gateway. Check that the team has a paid plan, or contact Convex support if
@@ -35,20 +35,17 @@ access should be enabled.
 **Constructor**
 
 ```ts
-new AiGatewayDisabled(...args): AiGatewayDisabled;
+new AiGatewayDisabled(
+  ...args: [
+    props?: {
+      _tag?: "AiGatewayDisabled";
+    },
+    options?: MakeOptions,
+  ]
+): AiGatewayDisabled;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
-
-**Parameters**
-
-| Parameter | Type                                                                           |
-| --------- | ------------------------------------------------------------------------------ |
-| ...`args` | \[`props?`: \{ `_tag?`: `"AiGatewayDisabled"`; \}, `options?`: `MakeOptions`\] |
-
-**Returns**
-
-[`AiGatewayDisabled`](/api/reference/server/AiGatewayDecisionClient#api-aigatewaydisabled)
 
 **Inherited from**
 
@@ -66,13 +63,9 @@ Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts
 get message(): string;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:52](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L52)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:52](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L52)
 
 Returns guidance for restoring the team's gateway access.
-
-**Returns**
-
-`string`
 
 **Overrides**
 
@@ -89,10 +82,11 @@ See [AiGatewayDisabled.is](#api-is).
 **~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled**
 
 ```ts
-readonly "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled": "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled" = AiGatewayDisabledTypeId;
+readonly "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled": "~@confect/server/internal/AiGatewayServiceToken/AiGatewayDisabled" =
+  AiGatewayDisabledTypeId;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:31](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L31)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:31](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L31)
 
 Marks this value as a disabled AI gateway error for runtime guards.
 
@@ -110,7 +104,7 @@ Marks this value as a disabled AI gateway error for runtime guards.
 type AiGatewayError = typeof AiGatewayError.Type;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:110](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L110)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:110](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L110)
 
 Union of the tagged errors that a gateway client layer can return when
 checking access. Unexpected token-service rejections are defects, not members
@@ -126,7 +120,7 @@ of this union.
   class
 </Badge>
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:68](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L68)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:68](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L68)
 
 Tagged error indicating that the deployment cannot use the Convex AI gateway.
 For local development, log in, link the deployment to a project, and update
@@ -144,20 +138,17 @@ gateway.
 **Constructor**
 
 ```ts
-new AiGatewayUnavailable(...args): AiGatewayUnavailable;
+new AiGatewayUnavailable(
+  ...args: [
+    props?: {
+      _tag?: "AiGatewayUnavailable";
+    },
+    options?: MakeOptions,
+  ]
+): AiGatewayUnavailable;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
-
-**Parameters**
-
-| Parameter | Type                                                                              |
-| --------- | --------------------------------------------------------------------------------- |
-| ...`args` | \[`props?`: \{ `_tag?`: `"AiGatewayUnavailable"`; \}, `options?`: `MakeOptions`\] |
-
-**Returns**
-
-[`AiGatewayUnavailable`](/api/reference/server/AiGatewayDecisionClient#api-aigatewayunavailable)
 
 **Inherited from**
 
@@ -175,14 +166,10 @@ Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts
 get message(): string;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:99](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L99)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:99](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L99)
 
 Returns the local deployment requirements and an alternative for
 unsupported deployments.
-
-**Returns**
-
-`string`
 
 **Overrides**
 
@@ -199,10 +186,11 @@ See [AiGatewayUnavailable.is](#api-is-1).
 **~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable**
 
 ```ts
-readonly "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable": "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable" = AiGatewayUnavailableTypeId;
+readonly "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable": "~@confect/server/internal/AiGatewayServiceToken/AiGatewayUnavailable" =
+  AiGatewayUnavailableTypeId;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:77](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L77)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:77](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L77)
 
 Marks this value as an unavailable AI gateway error for runtime guards.
 
@@ -219,10 +207,10 @@ Marks this value as an unavailable AI gateway error for runtime guards.
 </Badge>
 
 ```ts
-static is(u): u is AiGatewayDisabled;
+static is(u: unknown): u is AiGatewayDisabled;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:43](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L43)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:43](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L43)
 
 Returns `true` when the value is an `AiGatewayDisabled`.
 
@@ -230,16 +218,6 @@ Returns `true` when the value is an `AiGatewayDisabled`.
 
 Use when the error may come from another copy of `@confect/server` or
 another realm, where `instanceof` does not recognize it.
-
-**Parameters**
-
-| Parameter | Type      |
-| --------- | --------- |
-| `u`       | `unknown` |
-
-**Returns**
-
-`u is AiGatewayDisabled`
 
 ---
 
@@ -252,10 +230,10 @@ another realm, where `instanceof` does not recognize it.
 </Badge>
 
 ```ts
-static is(u): u is AiGatewayUnavailable;
+static is(u: unknown): u is AiGatewayUnavailable;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:89](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L89)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:89](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L89)
 
 Returns `true` when the value is an `AiGatewayUnavailable`.
 
@@ -263,16 +241,6 @@ Returns `true` when the value is an `AiGatewayUnavailable`.
 
 Use when the error may come from another copy of `@confect/server` or
 another realm, where `instanceof` does not recognize it.
-
-**Parameters**
-
-| Parameter | Type      |
-| --------- | --------- |
-| `u`       | `unknown` |
-
-**Returns**
-
-`u is AiGatewayUnavailable`
 
 ---
 
@@ -294,7 +262,7 @@ const layer: Layer.Layer<
 >;
 ```
 
-Defined in: [packages/server/src/AiGatewayDecisionClient.ts:71](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionClient.ts#L71)
+Defined in: [packages/server/src/AiGatewayDecisionClient.ts:71](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/AiGatewayDecisionClient.ts#L71)
 
 Layer that provides the OpenRouter client for `AiGatewayDecisionModel` using
 an Effect `HttpClient` in a running Convex action.
@@ -326,11 +294,14 @@ operations report an AI network error.
 
 ```ts
 const AiGatewayError: Union<
-  readonly [typeof AiGatewayDisabled, typeof AiGatewayUnavailable]
+  readonly [
+    typeof AiGatewayDisabled,
+    typeof AiGatewayUnavailable,
+  ]
 >;
 ```
 
-Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:110](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/internal/AiGatewayServiceToken.ts#L110)
+Defined in: [packages/server/src/internal/AiGatewayServiceToken.ts:110](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/internal/AiGatewayServiceToken.ts#L110)
 
 Schema for the two gateway availability errors: [AiGatewayDisabled](/api/reference/server/AiGatewayDecisionClient#api-aigatewaydisabled) and
 [AiGatewayUnavailable](/api/reference/server/AiGatewayDecisionClient#api-aigatewayunavailable).
@@ -348,10 +319,11 @@ Schema for the two gateway availability errors: [AiGatewayDisabled](/api/referen
 </Badge>
 
 ```ts
-type AiGatewayDecisionClient = OpenRouterClient.OpenRouterClient;
+type AiGatewayDecisionClient =
+  OpenRouterClient.OpenRouterClient;
 ```
 
-Defined in: [packages/server/src/AiGatewayDecisionClient.ts:28](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionClient.ts#L28)
+Defined in: [packages/server/src/AiGatewayDecisionClient.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/AiGatewayDecisionClient.ts#L28)
 
 Client requirement of a gateway decision model, satisfied by [layer](/api/reference/server/AiGatewayDecisionClient#api-layer).
 
@@ -372,7 +344,7 @@ const AiGatewayDecisionClient: typeof OpenRouterClient =
   OpenRouterClient.OpenRouterClient;
 ```
 
-Defined in: [packages/server/src/AiGatewayDecisionClient.ts:28](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/AiGatewayDecisionClient.ts#L28)
+Defined in: [packages/server/src/AiGatewayDecisionClient.ts:28](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/AiGatewayDecisionClient.ts#L28)
 
 Service tag for the OpenRouter client used by gateway decision models.
 Provide [layer](/api/reference/server/AiGatewayDecisionClient#api-layer) to authenticate requests with the current Convex

@@ -19,32 +19,43 @@ queries.
 </Badge>
 
 ```ts
-type OrderedQuery<TableInfo_, Doc> = {
-  collect: () => Effect.Effect<ReadonlyArray<Doc>, DocumentDecodeError>;
-  first: () => Effect.Effect<Option.Option<Doc>, DocumentDecodeError>;
+type OrderedQuery<
+  TableInfo_ extends TableInfo.AnyWithProps,
+  Doc = TableInfo_["document"],
+> = {
+  collect: () => Effect.Effect<
+    ReadonlyArray<Doc>,
+    DocumentDecodeError
+  >;
+  first: () => Effect.Effect<
+    Option.Option<Doc>,
+    DocumentDecodeError
+  >;
   paginate: (
-    options,
-    filter?,
-  ) => Effect.Effect<PaginationResult<Doc>, DocumentDecodeError>;
+    options: PaginationOptions,
+    filter?: (
+      q: FilterBuilder<
+        TableInfo.ConvexTableInfo<TableInfo_>
+      >,
+    ) => ExpressionOrValue<boolean>,
+  ) => Effect.Effect<Type<Doc>, DocumentDecodeError>;
   stream: () => Stream.Stream<Doc, DocumentDecodeError>;
-  take: (n) => Effect.Effect<ReadonlyArray<Doc>, DocumentDecodeError>;
+  take: (
+    n: number,
+  ) => Effect.Effect<
+    ReadonlyArray<Doc>,
+    DocumentDecodeError
+  >;
 };
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:26](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L26)
+Defined in: [packages/server/src/OrderedQuery.ts:27](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/OrderedQuery.ts#L27)
 
 Ordered reads from the standard index selected by
 `reader.table(handle).index(...)` or the relevance-ranked results of
 `.search(...)`. Each consumer decodes stored documents with the table codec.
 Decoding can fail with `DocumentDecodeError`; native query failures are
 defects.
-
-**Type Parameters**
-
-| Type Parameter                                                                                   | Default type                 |
-| ------------------------------------------------------------------------------------------------ | ---------------------------- |
-| <span id="api-type-parameter-tableinfo_"></span> `TableInfo_` _extends_ `TableInfo.AnyWithProps` | -                            |
-| <span id="api-type-parameter-doc"></span> `Doc`                                                  | `TableInfo_`\[`"document"`\] |
 
 **Reading**
 
@@ -71,24 +82,21 @@ See [OrderedQuery.take](#api-take).
 </Badge>
 
 ```ts
-readonly collect: () => Effect.Effect<ReadonlyArray<Doc>, DocumentDecodeError>;
+readonly collect: () => Effect.Effect<
+  ReadonlyArray<Doc>,
+  DocumentDecodeError
+>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:69](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L69)
+Defined in: [packages/server/src/OrderedQuery.ts:62](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/OrderedQuery.ts#L62)
 
-Reads and decodes every matching document in query order.
+Reads and decodes every matching document in query order, failing with
+`DocumentDecodeError` when a document cannot be decoded.
 
 **Gotchas**
 
 Collecting a large result can exceed Convex's transaction limits. Bound the
 result with `take` or read one page at a time with `paginate`.
-
-**Returns**
-
-`Effect.Effect`\<`ReadonlyArray`\<`Doc`\>, [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)\>
-
-An effect yielding a readonly array, or failing with
-`DocumentDecodeError`.
 
 ---
 
@@ -101,20 +109,16 @@ An effect yielding a readonly array, or failing with
 </Badge>
 
 ```ts
-readonly first: () => Effect.Effect<Option.Option<Doc>, DocumentDecodeError>;
+readonly first: () => Effect.Effect<
+  Option.Option<Doc>,
+  DocumentDecodeError
+>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:39](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L39)
+Defined in: [packages/server/src/OrderedQuery.ts:37](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/OrderedQuery.ts#L37)
 
 Reads the first match in query order, returning `None` when no document
-matches.
-
-**Returns**
-
-`Effect.Effect`\<`Option.Option`\<`Doc`\>, [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)\>
-
-An effect yielding `Some(document)` or `None` when there is no
-match; decoding the stored document can fail with `DocumentDecodeError`.
+matches. Decoding the stored document can fail with `DocumentDecodeError`.
 
 ---
 
@@ -127,30 +131,31 @@ match; decoding the stored document can fail with `DocumentDecodeError`.
 </Badge>
 
 ```ts
-readonly paginate: (options, filter?) => Effect.Effect<PaginationResult<Doc>, DocumentDecodeError>;
+readonly paginate: (
+  options: PaginationOptions,
+  filter?: (
+    q: FilterBuilder<
+      TableInfo.ConvexTableInfo<TableInfo_>
+    >,
+  ) => ExpressionOrValue<boolean>,
+) => Effect.Effect<Type<Doc>, DocumentDecodeError>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:108](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L108)
+Defined in: [packages/server/src/OrderedQuery.ts:96](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/OrderedQuery.ts#L96)
 
 Reads one native Convex page and decodes its documents. Pass the handler's
-`paginationOpts` through unchanged and return the whole result so the
-client receives Convex's continuation and split information.
+`paginationOpts` through unchanged as `options` and return the whole result
+so the client receives Convex's continuation and split information.
 
-**Parameters**
+**Details**
 
-| Parameter | Type                                      | Description                                                                                                                                                                                       |
-| --------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `options` | `PaginationOptions`                       | Convex pagination options, normally the handler's `paginationOpts` unchanged. `cursor: null` starts a query; `numItems` requests its page size. Optional protocol fields are forwarded to Convex. |
-| `filter?` | (`q`) => `ExpressionOrValue`\<`boolean`\> | Optional native Convex filter builder over stored field values, for example `q => q.eq(q.field("author"), author)`.                                                                               |
-
-**Returns**
-
-`Effect.Effect`\<`PaginationResult`\<`Doc`\>, [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)\>
-
-An effect yielding the decoded `page`, `isDone`, and
-`continueCursor`, with `splitCursor` and `pageStatus` when supplied by
-Convex. Decoding can fail with `DocumentDecodeError`; native failures are
-defects.
+In `options`, `cursor: null` starts a query and `numItems` requests the
+page size; optional protocol fields are forwarded to Convex. The optional
+`filter` is a native Convex filter builder over stored field values, for
+example `q => q.eq(q.field("author"), author)`. The result holds the
+decoded `page`, `isDone`, and `continueCursor`, plus `splitCursor` and
+`pageStatus` when Convex supplies them. Decoding can fail with
+`DocumentDecodeError`; native failures are defects.
 
 ---
 
@@ -163,26 +168,22 @@ defects.
 </Badge>
 
 ```ts
-readonly stream: () => Stream.Stream<Doc, DocumentDecodeError>;
+readonly stream: () => Stream.Stream<
+  Doc,
+  DocumentDecodeError
+>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:88](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L88)
+Defined in: [packages/server/src/OrderedQuery.ts:78](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/OrderedQuery.ts#L78)
 
 Returns a plain Effect `Stream` that decodes matching documents as they are
-consumed.
+consumed, with `DocumentDecodeError` in its error channel.
 
 **When to use**
 
 Use to consume one ordered query with Effect's stream operators. For a
 mergeable, paginable query stream, start from
 `reader.table(handle).stream(index)` instead.
-
-**Returns**
-
-`Stream.Stream`\<`Doc`, [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)\>
-
-A plain stream of decoded documents with `DocumentDecodeError` in
-its error channel.
 
 ---
 
@@ -195,24 +196,18 @@ its error channel.
 </Badge>
 
 ```ts
-readonly take: (n) => Effect.Effect<ReadonlyArray<Doc>, DocumentDecodeError>;
+readonly take: (
+  n: number,
+) => Effect.Effect<
+  ReadonlyArray<Doc>,
+  DocumentDecodeError
+>;
 ```
 
-Defined in: [packages/server/src/OrderedQuery.ts:53](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/OrderedQuery.ts#L53)
+Defined in: [packages/server/src/OrderedQuery.ts:48](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/OrderedQuery.ts#L48)
 
-Reads up to `n` matching documents in query order.
-
-**Parameters**
-
-| Parameter | Type     | Description                                                 |
-| --------- | -------- | ----------------------------------------------------------- |
-| `n`       | `number` | Maximum number of documents to return, validated by Convex. |
-
-**Returns**
-
-`Effect.Effect`\<`ReadonlyArray`\<`Doc`\>, [`DocumentDecodeError`](/api/reference/server/Document#api-documentdecodeerror)\>
-
-An effect yielding up to n decoded documents, possibly an empty
-array. A decoding failure fails the effect with `DocumentDecodeError`.
+Reads up to `n` matching documents in query order, possibly none. Convex
+validates `n`, and a decoding failure fails the effect with
+`DocumentDecodeError`.
 
 ---

@@ -18,7 +18,7 @@ could not remove.
   class
 </Badge>
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:18](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L18)
+Defined in: [packages/server/src/BlobNotFoundError.ts:18](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/BlobNotFoundError.ts#L18)
 
 Tagged failure of a storage operation that could not read a blob or its
 download URL. The `id` identifies the requested storage object.
@@ -40,20 +40,18 @@ catching this tag after a delete does not prove the blob was missing.
 **Constructor**
 
 ```ts
-new BlobNotFoundError(...args): BlobNotFoundError;
+new BlobNotFoundError(
+  ...args: [
+    props: {
+      _tag?: "BlobNotFoundError";
+      id: string;
+    },
+    options?: MakeOptions,
+  ]
+): BlobNotFoundError;
 ```
 
 Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts:11765
-
-**Parameters**
-
-| Parameter | Type                                                                                          |
-| --------- | --------------------------------------------------------------------------------------------- |
-| ...`args` | \[`props`: \{ `_tag?`: `"BlobNotFoundError"`; `id`: `string`; \}, `options?`: `MakeOptions`\] |
-
-**Returns**
-
-[`BlobNotFoundError`](/api/reference/server/BlobNotFoundError#api-blobnotfounderror)
 
 **Inherited from**
 
@@ -69,7 +67,7 @@ Defined in: node_modules/.pnpm/effect@4.2.0/node_modules/effect/dist/Schema.d.ts
 readonly id: string = Schema.String;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:26](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L26)
+Defined in: [packages/server/src/BlobNotFoundError.ts:26](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/BlobNotFoundError.ts#L26)
 
 Storage ID supplied to the operation that failed.
 
@@ -89,13 +87,9 @@ Storage ID supplied to the operation that failed.
 get message(): string;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:55](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L55)
+Defined in: [packages/server/src/BlobNotFoundError.ts:55](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/BlobNotFoundError.ts#L55)
 
 Returns a message containing the requested storage ID.
-
-**Returns**
-
-`string`
 
 **Overrides**
 
@@ -112,10 +106,11 @@ See [BlobNotFoundError.is](#api-is).
 **~@confect/server/BlobNotFoundError/BlobNotFoundError**
 
 ```ts
-readonly "~@confect/server/BlobNotFoundError/BlobNotFoundError": "~@confect/server/BlobNotFoundError/BlobNotFoundError" = BlobNotFoundErrorTypeId;
+readonly "~@confect/server/BlobNotFoundError/BlobNotFoundError": "~@confect/server/BlobNotFoundError/BlobNotFoundError" =
+  BlobNotFoundErrorTypeId;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:34](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L34)
+Defined in: [packages/server/src/BlobNotFoundError.ts:34](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/BlobNotFoundError.ts#L34)
 
 Marks this value as a missing blob error for runtime guards.
 
@@ -132,10 +127,10 @@ Marks this value as a missing blob error for runtime guards.
 </Badge>
 
 ```ts
-static is(u): u is BlobNotFoundError;
+static is(u: unknown): u is BlobNotFoundError;
 ```
 
-Defined in: [packages/server/src/BlobNotFoundError.ts:46](https://github.com/rjdellecese/confect/blob/aec0ae8d65e2c88dd39f24378a2f45c7c8ceeee7/packages/server/src/BlobNotFoundError.ts#L46)
+Defined in: [packages/server/src/BlobNotFoundError.ts:46](https://github.com/rjdellecese/confect/blob/d8ef86dd7d74adb2ce7506912ed293e0db39d9a5/packages/server/src/BlobNotFoundError.ts#L46)
 
 Returns `true` when the value is a `BlobNotFoundError`.
 
@@ -143,15 +138,5 @@ Returns `true` when the value is a `BlobNotFoundError`.
 
 Use when the error may come from another copy of `@confect/server` or
 another realm, where `instanceof` does not recognize it.
-
-**Parameters**
-
-| Parameter | Type      |
-| --------- | --------- |
-| `u`       | `unknown` |
-
-**Returns**
-
-`u is BlobNotFoundError`
 
 ---
