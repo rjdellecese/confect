@@ -9,32 +9,29 @@ import type {
   RouteSpecWithPathPrefix,
 } from "convex/server";
 import * as Array from "effect/Array";
+import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import type * as Path from "effect/Path";
 import type * as Etag from "effect/http/Etag";
 import type * as HttpPlatform from "effect/http/HttpPlatform";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import type * as ActionRunner from "./ActionRunner";
-import type * as Auth from "./Auth";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as DataModel from "./DataModel";
-import type { ExecutionMetadata } from "./ExecutionMetadata";
-import type { RequestMetadata } from "./RequestMetadata";
+import type * as Handler from "./Handler";
 import * as ConvexConfigProvider from "./ConvexConfigProvider";
 import * as ConvexLogger from "./ConvexLogger";
-import type * as MutationRunner from "./MutationRunner";
-import type * as QueryRunner from "./QueryRunner";
 import * as RegisteredFunction from "./RegisteredFunction";
-import type * as Scheduler from "./Scheduler";
-import type { Storage } from "./Storage";
-import type { StorageActionWriter } from "./StorageActionWriter";
-import type { StorageReader } from "./StorageReader";
-import type { StorageWriter } from "./StorageWriter";
 import type * as VectorSearch from "./VectorSearch";
 
 type IfSchemaProvided<
@@ -43,6 +40,21 @@ type IfSchemaProvided<
 > = {
   [Key in keyof DatabaseSchema_]: Service;
 }[DatabaseSchema.TypeId];
+
+const AppRouterTypeId = "~@confect/server/HttpRouter/AppRouter";
+
+/**
+ * The native Convex router returned by {@link make} for an application.
+ * Component entry points reject this router because its handlers receive
+ * application authentication services.
+ *
+ * @category Models
+ *
+ * @see {@link makeComponent} for routes in a component.
+ */
+export type AppRouter = HttpRouter_ & {
+  readonly [AppRouterTypeId]: true;
+};
 
 /**
  * Confect service requirements that an HTTP route handler or its middleware can
@@ -55,17 +67,8 @@ type IfSchemaProvided<
 export type Services<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps = never,
 > =
-  | QueryRunner.QueryRunner
-  | MutationRunner.MutationRunner
+  | Handler.WriteServices<DatabaseSchema_>
   | ActionRunner.ActionRunner
-  | Scheduler.Scheduler
-  | Auth.Auth
-  | ExecutionMetadata
-  | RequestMetadata
-  | Storage
-  | StorageReader
-  | StorageWriter
-  | StorageActionWriter
   | IfSchemaProvided<
       DatabaseSchema_,
       VectorSearch.VectorSearch<DataModel.FromDatabaseSchema<DatabaseSchema_>>
@@ -121,7 +124,8 @@ export type Routes<
  * type-only schema import when a handler or middleware requires schema-typed
  * vector search. Use absolute route paths or `HttpApi.prefix` to mount an API
  * under a prefix. Native Convex routes added to the returned router take
- * precedence when they match an exact path or a longer prefix.
+ * precedence when they match an exact path or a longer prefix. For a component,
+ * use {@link makeComponent} instead.
  *
  * @category Constructors
  *
@@ -129,6 +133,111 @@ export type Routes<
  */
 export const make = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
   routes: Routes<DatabaseSchema_>,
+): AppRouter =>
+  Object.assign(build<DatabaseSchema_>(routes, "app"), {
+    [AppRouterTypeId]: true as const,
+  });
+
+const AppRouterInComponentErrorTypeId =
+  "~@confect/server/HttpRouter/AppRouterInComponentError";
+
+/**
+ * @internal
+ */
+export class AppRouterInComponentError extends Schema.TaggedError<AppRouterInComponentError>()(
+  "AppRouterInComponentError",
+  {},
+) {
+  readonly [AppRouterInComponentErrorTypeId] = AppRouterInComponentErrorTypeId;
+
+  static is(value: unknown): value is AppRouterInComponentError {
+    return Predicate.hasProperty(value, AppRouterInComponentErrorTypeId);
+  }
+
+  override get message(): string {
+    return "A component cannot mount an app router. Use HttpRouter.makeComponent in confect/http.ts.";
+  }
+}
+
+/**
+ * Checks generated component HTTP exports. In `confect/http.ts` export the
+ * router returned by `makeComponent` or a native Convex router.
+ *
+ * @internal
+ */
+export const forComponent = (
+  router: HttpRouter_ & { readonly [AppRouterTypeId]?: never },
+): HttpRouter_ => {
+  if (Predicate.hasProperty(router, AppRouterTypeId)) {
+    throw AppRouterInComponentError.make();
+  }
+  return router;
+};
+
+/**
+ * Creates a Convex HTTP router for the component's `confect/http.ts`. Supply
+ * `typeof schema` from its generated schema as the type argument.
+ *
+ * **Details**
+ *
+ * Define routes relative to the component. Convex sets `CONVEX_SITE_URL` to the
+ * installation's URL, including any parent mounts. The Effect router matches
+ * the remaining path while `request.originalUrl` retains the public URL.
+ * Handlers and middleware run with the component's services, without app
+ * authentication.
+ *
+ * @category Constructors
+ *
+ * @see {@link make} for app routes.
+ */
+export const makeComponent = <
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+>(
+  routes: Handler.IsComponent<DatabaseSchema_> extends true
+    ? Routes<DatabaseSchema_>
+    : never,
+): HttpRouter_ => build<DatabaseSchema_>(routes, "component");
+
+const componentPath = (
+  request: HttpServerRequest.HttpServerRequest,
+  site: URL,
+) => {
+  const prefix = String.replace(site.pathname, /\/+$/, "");
+  if (prefix === "") {
+    return request;
+  }
+  const { url } = request;
+  if (String.startsWith(url, `${prefix}/`)) {
+    return request.modify({
+      url: String.slice(url, prefix.length, url.length),
+    });
+  }
+  if (url === prefix || String.startsWith(url, `${prefix}?`)) {
+    return request.modify({
+      url: `/${String.slice(url, prefix.length, url.length)}`,
+    });
+  }
+  return request;
+};
+
+const relativeToMount = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Config.URL("CONVEX_SITE_URL").pipe(
+    Config.option,
+    Effect.orDie,
+    Effect.flatMap((site) =>
+      Option.isSome(site)
+        ? Effect.updateService(
+            effect,
+            HttpServerRequest.HttpServerRequest,
+            (request) => componentPath(request, site.value),
+          )
+        : effect,
+    ),
+  );
+
+const build = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
+  routes: Routes<DatabaseSchema_>,
+  target: RegisteredFunction.Target,
 ): HttpRouter_ => {
   applyMonkeyPatches();
 
@@ -145,9 +254,12 @@ export const make = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
   // The Confect service requirements of route handlers and middleware surface
   // as request-level `Requires` markers on the layer, which the web handler
   // exposes as a per-request context argument.
-  const { handler } = HttpRouter.toWebHandler(AppLayer, {
-    disableLogger: true,
-  });
+  const { handler } = HttpRouter.toWebHandler(
+    AppLayer,
+    target === "component"
+      ? { disableLogger: true, middleware: relativeToMount }
+      : { disableLogger: true },
+  );
 
   const httpAction = httpActionGeneric((ctx, request): Promise<Response> => {
     // The ctx-backed service layers are all synchronous and finalizer-free,
@@ -159,6 +271,7 @@ export const make = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
           DataModel.FromDatabaseSchema<DatabaseSchema_>
         >
       >,
+      target,
     ).pipe(Layer.build, Effect.scoped, Effect.runSync);
     return handler(
       request,

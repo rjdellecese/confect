@@ -51,7 +51,28 @@ export interface FromSpec<Spec_ extends Spec.AnyWithProps> {
   internal: Refs<Spec_, Ref.AnyInternal>;
 }
 
-type GroupRefs<
+type Backend<Tree> = Tree extends Ref.Any
+  ? Omit<Tree, "~FunctionVisibility"> & {
+      readonly "~FunctionVisibility": "internal";
+    }
+  : { [K in keyof Tree]: Backend<Tree[K]> };
+
+/**
+ * Types component-local calls, including public exports, as backend only.
+ *
+ * @internal
+ */
+export type FromComponent<S extends Spec.AnyWithProps> = {
+  public: Backend<Refs<S, Ref.AnyPublic>>;
+  internal: Refs<S, Ref.AnyInternal>;
+};
+
+/**
+ * Computes the ref subtree for a single component module.
+ *
+ * @internal
+ */
+export type GroupRefs<
   Group extends GroupSpec.AnyWithProps,
   Predicate extends Ref.Any,
 > = Types.Simplify<
@@ -140,9 +161,31 @@ export const make = <Spec_ extends Spec.AnyWithProps>(
   return { public: refs, internal: refs } as FromSpec<Spec_>;
 };
 
+/**
+ * Builds component-local refs for the generated `refs` module.
+ *
+ * @internal
+ */
+export const component = <S extends Spec.AnyWithProps>(
+  spec: S,
+): FromComponent<S> => make(spec) as FromComponent<S>;
+
+interface Children {
+  readonly [name: string]: Children & Ref.FunctionReference<Ref.Any>;
+}
+
+/**
+ * Pairs public declarations with the corresponding installed API leaves.
+ *
+ * @internal
+ */
+export const mounted = (spec: Spec.AnyWithProps, api: unknown): object =>
+  makeHelper(Spec.groups(spec), Option.none(), api as Children);
+
 const makeHelper = (
   groups: Record.ReadonlyRecord<string, GroupSpec.AnyWithProps>,
   convexFunctionNamespace: Option.Option<string> = Option.none(),
+  api?: Children,
 ): Any =>
   pipe(
     groups,
@@ -155,13 +198,26 @@ const makeHelper = (
         },
       );
 
+      const children = api?.[name];
+      const functions =
+        api === undefined
+          ? group.functions
+          : Record.filter(
+              group.functions,
+              (fn) => fn.functionVisibility === "public",
+            );
       return Record.union(
-        makeHelper(group.groups, Option.some(currentConvexFunctionNamespace)),
-        Record.map(group.functions, (function_) =>
+        makeHelper(
+          group.groups,
+          Option.some(currentConvexFunctionNamespace),
+          children,
+        ),
+        Record.map(functions, (function_) =>
           Ref.make(
             currentConvexFunctionNamespace,
             function_,
             group.middlewareAttachments,
+            children?.[function_.name],
           ),
         ),
         (_subGroup, _function) => {
@@ -171,4 +227,7 @@ const makeHelper = (
         },
       );
     }),
+    Record.filter(
+      (group) => api === undefined || !Record.isEmptyReadonlyRecord(group),
+    ),
   );

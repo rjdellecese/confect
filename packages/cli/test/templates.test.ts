@@ -876,6 +876,104 @@ export { reads } from "./reads";
   );
 });
 
+layer(NodeServices.layer)("component bindings", (test) => {
+  test.effect(
+    "emits portable declarations with public-only, installation-specific backend refs",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped({
+          directory: import.meta.dirname,
+          prefix: "component-",
+        });
+        const write = (file: string, contents: string) =>
+          fs.writeFileString(path.join(directory, file), contents);
+        yield* write("package.json", '{"type":"module"}');
+        yield* write(
+          "tsconfig.json",
+          `{
+          "compilerOptions": {
+            "strict": true, "skipLibCheck": true, "module": "ESNext", "moduleResolution": "Bundler",
+            "target": "ESNext", "declaration": true, "outDir": "dist"
+          }
+        }`,
+        );
+        yield* write("tableNames.ts", templates.tableNames(["items"]));
+        yield* write("id.ts", templates.renderId("counter"));
+        yield* write("contract.ts", templates.contract("counter"));
+        yield* write("refs.ts", templates.componentRefs);
+        const spec = yield* templates.assembledSpec({
+          nodes: assemblyNodesFromLeaves([
+            {
+              ...leafAt(["counter", "counter"]),
+              specImportPath: "./counter.spec.js",
+            },
+          ]),
+        });
+        yield* write("spec.ts", spec);
+        yield* write(
+          "counter.spec.ts",
+          `import { GroupSpec, FunctionSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+import { Id } from "./id.js";
+export default GroupSpec.make()
+  .addFunction(FunctionSpec.publicQuery({ name: "get", returns: () => Id("items") }))
+  .addFunction(FunctionSpec.internalQuery({ name: "secret", returns: () => Schema.String }));`,
+        );
+        yield* fs.makeDirectory(path.join(directory, "_generated"));
+        yield* write(
+          "_generated/component.ts",
+          `import type { FunctionReference } from "convex/server";
+export type ComponentApi<Name extends string> = {
+  counter: { counter: { get: FunctionReference<"query", "internal", {}, string, Name> } };
+};`,
+        );
+        const registry = yield* templates.components({
+          components: Array.map(["first", "second"], (name) => ({
+            name,
+            typeImportPath: ".",
+          })),
+        });
+        yield* write("components.ts", registry);
+        yield* write(
+          "consumer.ts",
+          `import { Component, type Ref } from "@confect/core";
+import { components } from "./components.js";
+import contract from "./contract.js";
+const first = Component.bind(components.first, contract).counter.counter;
+const second = Component.bind(components.second, contract).counter.counter;
+const backend: Ref.AnyInternal = first.get;
+// @ts-expect-error
+first.secret;
+// @ts-expect-error
+const client: Ref.AnyPublic = first.get;
+declare const id: Ref.Returns<typeof first.get>;
+// @ts-expect-error
+const wrong: Ref.Returns<typeof second.get> = id;`,
+        );
+        yield* compile(directory);
+        const emitted = yield* fs.readFileString(
+          path.join(directory, "dist/contract.js"),
+        );
+        expect(emitted).toContain('from "./spec.js"');
+        const spawner = yield* ChildProcessSpawner;
+        const load = yield* spawner.spawn(
+          ChildProcess.make(process.execPath, [
+            path.join(directory, "dist/contract.js"),
+          ]),
+        );
+        const output = yield* load.all.pipe(
+          Stream.decodeText(),
+          Stream.mkString,
+        );
+        const exit = yield* load.exitCode;
+        assert.strictEqual(exit, 0, output);
+      }).pipe(Effect.scoped),
+    { timeout: 30_000 },
+  );
+});
+
 layer(NodeServices.layer)("id", (test) => {
   test.effect.each([
     { tableNames: [], moduleResolution: "Bundler" },

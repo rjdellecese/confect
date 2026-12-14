@@ -1,5 +1,5 @@
 import type { GenericDatabaseReader, GenericTableInfo } from "convex/server";
-import type { GenericId } from "convex/values";
+import type { GenericId } from "@confect/core/GenericId";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Iterable from "effect/Iterable";
@@ -15,8 +15,11 @@ import * as Table from "./Table";
  *
  * @category Models
  */
-type IdentifiedId<Name extends string> = Name extends unknown
-  ? { readonly table: Name; readonly id: GenericId<Name> }
+type IdentifiedId<
+  Name extends string,
+  Owner extends string | undefined = undefined,
+> = Name extends unknown
+  ? { readonly table: Name; readonly id: GenericId<Name, Owner> }
   : never;
 
 /**
@@ -50,7 +53,10 @@ type IdentifiedId<Name extends string> = Name extends unknown
  *
  * @category Services
  */
-export interface DocumentIdsService<AppTableName extends string> {
+export interface DocumentIdsService<
+  AppTableName extends string,
+  Owner extends string | undefined = undefined,
+> {
   /**
    * Checks whether `input` is already a current-format ID for the named
    * `table`, yielding `Some(id)` if Convex normalizes it for that table to
@@ -72,7 +78,7 @@ export interface DocumentIdsService<AppTableName extends string> {
   >(
     table: Name,
     input: string,
-  ) => Effect.Effect<Option.Option<GenericId<Name>>>;
+  ) => Effect.Effect<Option.Option<GenericId<Name, Owner>>>;
   /**
    * Identifies the first known table for which an untrusted `input` is a
    * current-format ID, yielding `Some({ table, id })` for the first match or
@@ -97,7 +103,9 @@ export interface DocumentIdsService<AppTableName extends string> {
   readonly identify: (
     input: string,
   ) => Effect.Effect<
-    Option.Option<IdentifiedId<AppTableName | DatabaseSchema.SystemTableNames>>
+    Option.Option<
+      IdentifiedId<AppTableName | DatabaseSchema.SystemTableNames, Owner>
+    >
   >;
 }
 
@@ -110,7 +118,10 @@ export interface DocumentIdsService<AppTableName extends string> {
  * @category Services
  */
 export type DocumentIds<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> =
-  DocumentIdsService<DatabaseSchema.TableNames<DatabaseSchema_>>;
+  DocumentIdsService<
+    DatabaseSchema.TableNames<DatabaseSchema_>,
+    DatabaseSchema.Owner<DatabaseSchema_>
+  >;
 
 /**
  * Annotates the generated `DocumentIds` tag. For an Effect requirement, import
@@ -123,8 +134,8 @@ export type DocumentIdsTag<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
 > = Context.Service<DocumentIds<DatabaseSchema_>, DocumentIds<DatabaseSchema_>>;
 
-const tag = <AppTableName extends string>() =>
-  Context.Service<DocumentIdsService<AppTableName>>(
+const tag = <AppTableName extends string, Owner extends string | undefined>() =>
+  Context.Service<DocumentIdsService<AppTableName, Owner>>(
     "@confect/server/DocumentIds",
   );
 
@@ -138,7 +149,10 @@ const tag = <AppTableName extends string>() =>
 export const DocumentIds = <
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
 >(): DocumentIdsTag<DatabaseSchema_> =>
-  tag<DatabaseSchema.TableNames<DatabaseSchema_>>();
+  tag<
+    DatabaseSchema.TableNames<DatabaseSchema_>,
+    DatabaseSchema.Owner<DatabaseSchema_>
+  >();
 
 type NativeReader<Name extends string> = Pick<
   GenericDatabaseReader<Record<Name, GenericTableInfo>>,
@@ -151,10 +165,13 @@ const isSystemTable = (name: string): name is DatabaseSchema.SystemTableNames =>
 /**
  * @internal
  */
-export const make = <const AppTableName extends string>(
+export const make = <
+  const AppTableName extends string,
+  Owner extends string | undefined = undefined,
+>(
   tableNames: ReadonlyArray<AppTableName>,
   reader: NativeReader<NoInfer<AppTableName>>,
-): DocumentIdsService<AppTableName> => {
+): DocumentIdsService<AppTableName, Owner> => {
   type AllTableNames = AppTableName | DatabaseSchema.SystemTableNames;
   const normalize = (table: AllTableNames, input: string) =>
     isSystemTable(table)
@@ -163,7 +180,7 @@ export const make = <const AppTableName extends string>(
   const isIdForTable = <Name extends AllTableNames>(
     table: Name,
     input: string,
-  ): input is GenericId<Name> => normalize(table, input) === input;
+  ): input is GenericId<Name, Owner> => normalize(table, input) === input;
 
   return {
     parse: Effect.fn("DocumentIds.parse")(
@@ -182,7 +199,7 @@ export const make = <const AppTableName extends string>(
             return Option.some({
               table,
               id: input,
-            } as IdentifiedId<AllTableNames>);
+            } as IdentifiedId<AllTableNames, Owner>);
           }
         }
         return Option.none();
@@ -194,7 +211,15 @@ export const make = <const AppTableName extends string>(
 /**
  * @internal
  */
-export const layer = <const AppTableName extends string>(
+export const layer = <
+  const AppTableName extends string,
+  Owner extends string | undefined = undefined,
+>(
   tableNames: ReadonlyArray<AppTableName>,
   reader: NativeReader<NoInfer<AppTableName>>,
-) => Layer.succeed(tag<AppTableName>(), make(tableNames, reader));
+  _owner?: Owner,
+) =>
+  Layer.succeed(
+    tag<AppTableName, Owner>(),
+    make<AppTableName, Owner>(tableNames, reader),
+  );

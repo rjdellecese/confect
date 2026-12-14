@@ -1,6 +1,7 @@
 import * as Number from "effect/Number";
 import * as Path from "effect/Path";
 import * as NodePath from "@effect/platform-node/NodePath";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -13,10 +14,39 @@ import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 import { PathInUseError } from "@confect/cli/PathInUseError";
 import {
+  isOutputDirectory,
   removePathIfExists,
   toModuleImportPath,
   toPosixPath,
 } from "@confect/cli/utils";
+
+layer(NodeServices.layer)("generated output paths", (it) => {
+  it.effect(
+    "distinguishes normalized directory names from linked ancestors",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs
+          .makeTempDirectoryScoped()
+          .pipe(Effect.flatMap(fs.realPath));
+        const nested = path.join(root, "src", "convex");
+        yield* fs.makeDirectory(nested, { recursive: true });
+        const normalized = yield* isOutputDirectory(nested).pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            realPath: () =>
+              Effect.succeed(path.join(root, "expanded", "convex")),
+          }),
+        );
+        expect(normalized).toBe(true);
+        const link = path.join(root, "linked");
+        yield* fs.symlink(path.join(root, "src"), link);
+        const redirected = yield* isOutputDirectory(path.join(link, "convex"));
+        expect(redirected).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+});
 
 const SPECIFIER_PLATFORMS = [
   { name: "posix", pathLayer: NodePath.layerPosix, sep: "/" },

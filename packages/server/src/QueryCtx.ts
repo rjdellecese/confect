@@ -1,5 +1,8 @@
 import type { GenericDataModel, GenericQueryCtx } from "convex/server";
 import * as Context from "effect/Context";
+import type * as DatabaseSchema from "./DatabaseSchema";
+import type { FromDatabaseSchema, ToConvexDataModel } from "./DataModel";
+import type * as ComponentDatabase from "./internal/ComponentDatabase";
 
 /**
  * Annotates the generated `QueryCtx` tag. For an Effect requirement, import the
@@ -38,3 +41,37 @@ export const QueryCtx = <
  */
 export type QueryCtx<DataModel extends GenericDataModel> =
   GenericQueryCtx<DataModel>;
+
+/**
+ * Identifies the generated component `QueryCtx` without accepting an app
+ * context.
+ *
+ * @internal
+ */
+export interface ComponentQueryCtx<Schema extends DatabaseSchema.AnyWithProps> {
+  readonly "~@confect/server/ComponentQueryCtx": Schema;
+}
+
+/**
+ * Annotates the generated component `QueryCtx` tag.
+ *
+ * @internal
+ */
+export type ComponentQueryCtxTag<Schema extends DatabaseSchema.AnyWithProps> =
+  Context.Service<
+    ComponentQueryCtx<Schema>,
+    Omit<
+      GenericQueryCtx<ToConvexDataModel<FromDatabaseSchema<Schema>>>,
+      "auth" | "db"
+    > & { db: ComponentDatabase.Reader<Schema> }
+  >;
+
+/**
+ * Creates the component's `QueryCtx` tag for `confect/_generated/services`.
+ *
+ * @internal
+ */
+export const ComponentQueryCtx = <
+  Schema extends DatabaseSchema.AnyWithProps,
+>(): ComponentQueryCtxTag<Schema> =>
+  Context.Service("@confect/server/ComponentQueryCtx");

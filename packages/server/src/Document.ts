@@ -1,4 +1,5 @@
-import type { IdField, SystemFields } from "convex/server";
+import type { SystemFields } from "convex/server";
+import type { GenericId } from "@confect/core/GenericId";
 import type { ReadonlyValue } from "@confect/core/SchemaToValidator";
 import { isTable } from "@confect/core/Table";
 import { pipe } from "effect/Function";
@@ -42,7 +43,7 @@ export type WithoutSystemFields<Doc> = Doc extends unknown
 /**
  * @internal
  */
-export type Any = IdField<string> & SystemFields;
+export type Any = { _id: GenericId<string, string | undefined> } & SystemFields;
 /**
  * @internal
  */
@@ -75,7 +76,7 @@ export const decode = Function.dual<
 >(
   2,
   <Doc>(
-    self: IdField<string>,
+    self: { readonly _id: string },
     table: Table.Any & { readonly Doc: Schema.Codec<Doc, unknown> },
   ): Effect.Effect<Doc, DocumentDecodeError> =>
     pipe(

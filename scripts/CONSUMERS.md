@@ -36,10 +36,15 @@ provenance. Every Confect package in the profile is a direct tarball dependency,
 so unpublished Changesets version bumps do not fall back to registry peers.
 Installer peer warnings fail even when the command exits zero.
 
-On a valid graph, the installed CLI generates a representative application. Its
-public imports and generated refs/services are typechecked against installed
-declarations using the pinned Effect-enabled `tsrs`, then its schema/ref/Layer
-smoke runs. No workspace aliases are used.
+The installed CLI generates a small component with `--component-dir`. The gate
+builds its JavaScript and declarations, packs them, removes the author directory,
+and installs the tarball offline. Without a deployment, the fixture derives the
+native `ComponentApi` from its generated Convex function exports.
+
+The CLI then generates the host application. The pinned Effect-enabled `tsrs`
+checks the host against installed declarations. The runtime smoke checks the
+installed component's native and codec-aware calls alongside the application's
+schemas, refs, and layers. No workspace aliases are used.
 
 ## Profiles and claims
 

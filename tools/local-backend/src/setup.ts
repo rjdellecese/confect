@@ -3,7 +3,10 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import { serverLayer } from "./LocalBackend";
 import { setupForFixture } from "./setupForFixture";
 
-const generate = setupForFixture(import.meta.dirname, "../fixtures");
+const generate = setupForFixture(import.meta.dirname, "../fixtures", [
+  "archive/convex",
+  "component/convex",
+]);
 
 export const setup = () =>
   Effect.gen(function* () {

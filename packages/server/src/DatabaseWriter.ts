@@ -58,7 +58,10 @@ export interface DatabaseWriterTableAccessor<
    */
   readonly insert: (
     document: Document.WithoutSystemFields<Doc>,
-  ) => Effect.Effect<GenericId<TableName>, Document.DocumentEncodeError>;
+  ) => Effect.Effect<
+    DataModel.IdWithName<DataModel_, TableName>,
+    Document.DocumentEncodeError
+  >;
   /**
    * Reads the document, applies the patch to its decoded fields, and writes the
    * encoded result in the same mutation.
@@ -79,7 +82,7 @@ export interface DatabaseWriterTableAccessor<
    * @see {@link DatabaseWriterTableAccessor.replace} for a full replacement.
    */
   readonly patch: (
-    id: GenericId<TableName>,
+    id: DataModel.IdWithName<DataModel_, TableName>,
     patchedValues: PatchValue<Doc>,
   ) => Effect.Effect<
     void,
@@ -102,7 +105,7 @@ export interface DatabaseWriterTableAccessor<
    * @see {@link DatabaseWriterTableAccessor.patch} to update only selected fields.
    */
   readonly replace: (
-    id: GenericId<TableName>,
+    id: DataModel.IdWithName<DataModel_, TableName>,
     value: Document.WithoutSystemFields<Doc>,
   ) => Effect.Effect<void, Document.DocumentEncodeError>;
   /**
@@ -111,7 +114,9 @@ export interface DatabaseWriterTableAccessor<
    *
    * @category Writing
    */
-  readonly delete: (id: GenericId<TableName>) => Effect.Effect<void>;
+  readonly delete: (
+    id: DataModel.IdWithName<DataModel_, TableName>,
+  ) => Effect.Effect<void>;
 }
 
 /**

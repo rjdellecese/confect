@@ -16,12 +16,14 @@ import tableNames from "./fixtures/confect/_generated/tableNames";
 
 export const TestConfect = TestConfect_.TestConfect<typeof confectSchema>();
 
+export const modules = import.meta.glob([
+  "./fixtures/convex/**/*.ts",
+  "./fixtures/convex/**/*.js",
+  "!./fixtures/convex/**/*.*.*",
+]);
+
 export const layer = TestConfect_.layer<typeof confectSchema>(
   tableNames,
   convexSchema,
-  import.meta.glob([
-    "./fixtures/convex/**/*.ts",
-    "./fixtures/convex/**/*.js",
-    "!./fixtures/convex/**/*.*.*",
-  ]),
+  modules,
 );

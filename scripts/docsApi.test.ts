@@ -394,7 +394,13 @@ test("renders public functions, overloads, classes, types, and inferred service 
     "### Builders.makeByFunctionType",
   );
   expect(pages.get("api/reference/server/HttpRouter.mdx")).toContain(
-    "function make<DatabaseSchema_ extends AnyWithProps>(\n  routes: Routes<DatabaseSchema_>,\n): HttpRouter;",
+    "function make<DatabaseSchema_ extends AnyWithProps>(\n  routes: Routes<DatabaseSchema_>,\n): AppRouter;",
+  );
+  expect(pages.get("api/reference/server/HttpRouter.mdx")).toContain(
+    "function makeComponent<",
+  );
+  expect(pages.get("api/reference/core/Component.mdx")).toContain(
+    "function bind<",
   );
   expect(pages.get("api/reference/test/TestConfect.mdx")).toMatch(
     /function layer<DatabaseSchema_ extends AnyWithProps>\(\s*tableNames: [\s\S]*?\s*convexSchemaDefinition: [\s\S]*?\s*modules: [\s\S]*?\): Layer<TestConfect<DatabaseSchema_>>;/,

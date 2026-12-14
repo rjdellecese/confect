@@ -3,8 +3,16 @@ import * as ConvexFunctionDefinitions from "@confect/server/ConvexFunctionDefini
 import * as RegisteredConvexFunction from "@confect/server/RegisteredConvexFunction";
 import type * as DataModel from "@confect/server/DataModel";
 import { FunctionSpec, GroupSpec } from "@confect/core";
-import { FunctionImpl, GroupImpl } from "@confect/server";
-import type { DatabaseSchema } from "@confect/server";
+import {
+  Auth,
+  DatabaseSchema,
+  ExecutionMetadata,
+  FunctionImpl,
+  GroupImpl,
+  MutationAuth,
+  MutationCtx,
+  RequestMetadata,
+} from "@confect/server";
 import { assert, expect, expectTypeOf, it } from "@effect/vitest";
 import { queryGeneric } from "convex/server";
 import type {
@@ -14,7 +22,84 @@ import type {
 } from "convex/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { vi } from "vitest";
+
+it.effect(
+  "keeps component registration lazy and scopes mutation services to each call",
+  () =>
+    Effect.gen(function* () {
+      const owner = "definition:counter";
+      const component = DatabaseSchema.make({}, owner);
+      const builder = FunctionImpl.builder<typeof component>();
+      const ctxTag = MutationCtx.ComponentMutationCtx<typeof component>();
+      const args = vi.fn<() => { value: typeof Schema.String }>(() => ({
+        value: Schema.String,
+      }));
+      const returns = vi.fn<() => typeof Schema.String>(() => Schema.String);
+      const group = GroupSpec.make().addFunction(
+        FunctionSpec.publicMutation({ name: "write", args, returns }),
+      );
+      const impl = builder.make(group, "write", ({ value }) =>
+        Effect.gen(function* () {
+          const ctx = yield* ctxTag;
+          const execution = yield* ExecutionMetadata.ExecutionMetadata;
+          const request = yield* RequestMetadata.RequestMetadata;
+          const identity = yield* Effect.serviceOption(Auth.Auth);
+          const signing = yield* Effect.serviceOption(
+            MutationAuth.MutationAuth,
+          );
+          const appCtx = yield* Effect.serviceOption(
+            MutationCtx.MutationCtx<Record<never, never>>(),
+          );
+          expect([identity, signing, appCtx]).toEqual([
+            Option.none(),
+            Option.none(),
+            Option.none(),
+          ]);
+          expect(ctx).not.toHaveProperty("auth");
+          const metadata = yield* request.get();
+          const native = yield* Effect.promise(() =>
+            ctx.meta.getRequestMetadata(),
+          );
+          expect(metadata).toEqual(native);
+          expect(native.authToken).toBeNull();
+          const current = yield* execution.getFunction();
+          return `${current.componentPath}:${metadata.requestId}:${value}`;
+        }),
+      );
+      const layer = GroupImpl.make(group).pipe(
+        Layer.provide(impl),
+        GroupImpl.finalize,
+      );
+      const definitions = ConvexFunctionDefinitions.buildForComponent<
+        typeof group
+      >(owner, [], layer);
+      expect(args).not.toHaveBeenCalled();
+      expect(returns).not.toHaveBeenCalled();
+      for (const name of ["left", "right/child"]) {
+        const request = { requestId: name, authToken: "host-only" };
+        const native = {
+          db: {},
+          storage: {},
+          auth: {},
+          scheduler: {},
+          meta: {
+            getFunctionMetadata: () => Promise.resolve({ componentPath: name }),
+            getRequestMetadata: () => Promise.resolve(request),
+          },
+        } as Parameters<typeof definitions.write.handler>[0];
+        const result = yield* Effect.promise(() =>
+          definitions.write.handler(native, { value: "ok" }),
+        );
+        expect(result).toBe(`${name}:${name}:ok`);
+        expect(request.authToken).toBe("host-only");
+      }
+      expect(args).toHaveBeenCalledOnce();
+      expect(returns).toHaveBeenCalledOnce();
+    }),
+);
 
 it("prepares only its own functions and preserves native registrations", () => {
   const native = queryGeneric(() => "native");

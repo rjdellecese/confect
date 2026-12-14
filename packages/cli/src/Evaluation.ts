@@ -33,6 +33,7 @@ export const RequestContext = Schema.Struct({
   projectRoot: Schema.String,
   confectDirectory: Schema.String,
   convexDirectory: Schema.String,
+  component: Schema.Boolean,
   minimumLogLevel: Schema.Literals(LogLevel.values),
 });
 export type RequestContext = typeof RequestContext.Type;
@@ -146,6 +147,7 @@ const withWorker = Effect.fn("Evaluation.withWorker")(function* <A>(
     projectRoot: yield* ProjectRoot.get,
     confectDirectory: yield* ConfectDirectory.get,
     convexDirectory: yield* ConvexDirectory.get,
+    component: yield* ConvexDirectory.isComponent,
     minimumLogLevel: yield* References.MinimumLogLevel,
   };
   return yield* Effect.scoped(

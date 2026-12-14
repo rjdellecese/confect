@@ -50,20 +50,27 @@ interface TableModuleBinding {
   readonly tableName: string;
 }
 
+const ownerArgument = (component: string | undefined) =>
+  component === undefined ? "" : `, "definition:${component}"`;
+
 /**
  * Emit the opt-in registry of all application tables. Generated services and
  * document aliases use its type; function modules import individual handles.
  */
 export const runtimeSchema = ({
   tableModules,
+  component,
 }: Parameters<typeof runtimeSchemaEffect>[0]) =>
-  runtimeSchemaEffect({ tableModules });
+  runtimeSchemaEffect({ tableModules, component });
 
 const runtimeSchemaEffect = Effect.fnUntraced(function* ({
   tableModules,
+  component,
 }: {
   tableModules: ReadonlyArray<TableModuleBinding>;
+  component?: string | undefined;
 }) {
+  const owner = ownerArgument(component);
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
 
   yield* cbw.writeLine(
@@ -93,7 +100,7 @@ const runtimeSchemaEffect = Effect.fnUntraced(function* ({
  *
  * @category schemas
  */`);
-  if (tableModules.length === 0) {
+  if (tableModules.length === 0 && component === undefined) {
     yield* cbw.writeLine(
       `const databaseSchema: DatabaseSchema_.DatabaseSchema = DatabaseSchema_.make({});`,
     );
@@ -109,7 +116,7 @@ const runtimeSchemaEffect = Effect.fnUntraced(function* ({
         { concurrency: 1, discard: true },
       ),
     );
-    yield* cbw.writeLine(`}> = DatabaseSchema_.make({`);
+    yield* cbw.writeLine(`}${owner}> = DatabaseSchema_.make({`);
     yield* cbw.indent(
       Effect.gen(function* () {
         for (const { tableName } of tableModules) {
@@ -117,7 +124,7 @@ const runtimeSchemaEffect = Effect.fnUntraced(function* ({
         }
       }),
     );
-    yield* cbw.writeLine(`});`);
+    yield* cbw.writeLine(`}${owner});`);
   }
 
   yield* cbw.blankLine();
@@ -216,8 +223,10 @@ export default [${Array.join(
  */
 export const serverBuilders = ({
   rootDependenciesImportPaths,
+  component = false,
 }: {
   rootDependenciesImportPaths: RootDependencies.Paths;
+  component?: boolean;
 }) => {
   const byFunctionType = Array.getSomes(
     Array.map(["query", "mutation", "action", "nodeAction"] as const, (key) =>
@@ -317,7 +326,7 @@ export * as GroupImpl from "@confect/server/GroupImpl";`;
       : "";
   return `import * as FunctionImpl_ from "@confect/server/FunctionImpl";
 ${groupImplImport}import * as MiddlewareImpl_ from "@confect/server/MiddlewareImpl";
-${rootDependenciesImport}${functionTypeImports}${layerImport}import type schema from "./schema";
+${rootDependenciesImport}${functionTypeImports}${layerImport}import type schema from "./schema${component ? ".js" : ""}";
 
 ${groupImpl}
 ${functionImpl}
@@ -343,7 +352,9 @@ export const MiddlewareImpl = MiddlewareImpl_.builder<typeof schema>();
  * When the table directory is empty the `TableNames` union resolves to `never`,
  * which still lets the file typecheck against an empty workspace.
  */
-export const id = `import * as GenericId from "@confect/core/GenericId";
+export const renderId = (
+  component?: string,
+) => `import * as GenericId from "@confect/core/GenericId";
 import type { SystemTableNames } from "convex/server";
 import type tableNames from "./tableNames.js";
 
@@ -361,7 +372,7 @@ export type TableNames = (typeof tableNames)[number];
  *
  * @category models
  */
-export type Id<TableName extends TableNames | SystemTableNames> = GenericId.GenericId<TableName>;
+export type Id<TableName extends TableNames | SystemTableNames> = GenericId.GenericId<TableName${ownerArgument(component)}>;
 
 /**
  * Creates an Effect schema for a table's document IDs without importing the table.
@@ -378,8 +389,10 @@ export type Id<TableName extends TableNames | SystemTableNames> = GenericId.Gene
  */
 export const Id = <const TableName extends TableNames | SystemTableNames>(
   tableName: TableName,
-) => GenericId.GenericId(tableName);
+)${component === undefined ? "" : `: ReturnType<typeof GenericId.GenericId<TableName${ownerArgument(component)}>>`} => GenericId.GenericId(tableName${ownerArgument(component)});
 `;
+
+export const id = renderId();
 
 /**
  * Emit `confect/_generated/tables/<tableName>.ts`—a two-line wrapper that
@@ -390,15 +403,18 @@ export const Id = <const TableName extends TableNames | SystemTableNames>(
 export const tableWrapper = ({
   tableName,
   unnamedImportPath,
+  component,
 }: Parameters<typeof tableWrapperEffect>[0]) =>
-  tableWrapperEffect({ tableName, unnamedImportPath });
+  tableWrapperEffect({ tableName, unnamedImportPath, component });
 
 const tableWrapperEffect = Effect.fnUntraced(function* ({
   tableName,
   unnamedImportPath,
+  component,
 }: {
   tableName: string;
   unnamedImportPath: string;
+  component?: string | undefined;
 }) {
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
 
@@ -416,21 +432,33 @@ const tableWrapperEffect = Effect.fnUntraced(function* ({
  *
  * @category schemas
  */`);
-  yield* cbw.writeLine(`export default ${tableName}Table("${tableName}");`);
+  yield* cbw.writeLine(
+    `export default ${tableName}Table("${tableName}"${ownerArgument(component)});`,
+  );
 
   return yield* cbw.toString();
 });
 
-export const http = ({ httpImportPath }: Parameters<typeof httpEffect>[0]) =>
-  httpEffect({ httpImportPath });
+export const http = ({
+  httpImportPath,
+  component = false,
+}: Parameters<typeof httpEffect>[0]) =>
+  httpEffect({ httpImportPath, component });
 
 const httpEffect = Effect.fnUntraced(function* ({
   httpImportPath,
+  component,
 }: {
   httpImportPath: string;
+  component?: boolean;
 }) {
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
 
+  if (component === true) {
+    yield* cbw.writeLine(
+      `import * as HttpRouter from "@confect/server/HttpRouter";`,
+    );
+  }
   yield* cbw.writeLine(`import http from "${httpImportPath}";`);
   yield* cbw.newLine();
   yield* cbw.writeLine(
@@ -440,7 +468,11 @@ const httpEffect = Effect.fnUntraced(function* ({
  * @category Configuration
  */`,
   );
-  yield* cbw.writeLine(`export default http;`);
+  yield* cbw.writeLine(
+    component === true
+      ? `export default HttpRouter.forComponent(http);`
+      : `export default http;`,
+  );
 
   return yield* cbw.toString();
 });
@@ -507,23 +539,27 @@ const authConfigEffect = Effect.fnUntraced(function* ({
  * before `convex codegen` ever runs, so impl modules can import it
  * safely—`confect codegen` bundles and evaluates each impl's import graph, and
  * `convex/_generated/api` doesn't exist yet at that point.
- *
- * The `as any` cast is confined here: `componentsGeneric()` is typed
- * `AnyChildComponents`, which deliberately doesn't overlap the precise registry
- * type; the `Components` annotation on the const supplies the real type.
  */
 export const components = ({
   components: installedComponents,
+  component,
 }: Parameters<typeof componentsEffect>[0]) =>
-  componentsEffect({ components: installedComponents });
+  componentsEffect({ components: installedComponents, component });
 
 const componentsEffect = Effect.fnUntraced(function* ({
   components: installedComponents,
+  component,
 }: {
   components: ReadonlyArray<{ name: string; typeImportPath: string }>;
+  component?: string | undefined;
 }) {
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
 
+  if (installedComponents.length > 0) {
+    yield* cbw.writeLine(
+      `import type { Installation } from "@confect/core/Component";`,
+    );
+  }
   yield* cbw.writeLine(`import { componentsGeneric } from "convex/server";`);
   yield* cbw.blankLine();
 
@@ -544,7 +580,7 @@ const componentsEffect = Effect.fnUntraced(function* ({
         installedComponents,
         ({ name, typeImportPath }) =>
           cbw.writeLine(
-            `"${name}": import("${typeImportPath}/_generated/component.js").ComponentApi<"${name}">;`,
+            `"${name}": Installation<import("${typeImportPath}/_generated/component.js").ComponentApi<"${name}">, "${component === undefined ? "app" : `definition:${component}`}", "${name}">;`,
           ),
         { concurrency: 1, discard: true },
       ),
@@ -568,11 +604,42 @@ const componentsEffect = Effect.fnUntraced(function* ({
  */`,
   );
   yield* cbw.writeLine(
-    `export const components: Components = componentsGeneric() as any;`,
+    `export const components: Components = componentsGeneric() as unknown as Components;`,
   );
 
   return yield* cbw.toString();
 });
+
+export const contract = (
+  name: string,
+) => `import * as Component from "@confect/core/Component";
+import type { Ref, Refs } from "@confect/core";
+import spec from "./spec.js";
+
+/**
+ * Public function contract for this component. Pass it to \`Component.bind\`
+ * with an installation from the parent's generated components registry.
+ *
+ * @category models
+ */
+const contract: Component.Contract<"${name}", Refs.Refs<typeof spec, Ref.AnyPublic>> = Component.contract("${name}", spec);
+
+export default contract;
+`;
+
+export const componentRefs = `import { Refs } from "@confect/core";
+import spec from "./spec.js";
+
+/**
+ * Backend-only references for calls within this component. Use a runner or
+ * scheduler in a component handler, not a frontend client.
+ *
+ * @category references
+ */
+const refs: Refs.FromComponent<typeof spec> = Refs.component(spec);
+
+export default refs;
+`;
 
 export const refs = ({ specImportPath }: Parameters<typeof refsEffect>[0]) =>
   refsEffect({ specImportPath });
@@ -700,6 +767,7 @@ const docsEffect = Effect.fnUntraced(function* ({
 });
 
 export const registeredFunctionsForGroup = ({
+  component,
   spec,
   tableNamesImportPath,
   specImportPath,
@@ -707,6 +775,7 @@ export const registeredFunctionsForGroup = ({
   rootDependenciesImportPaths,
 }: Parameters<typeof registeredFunctionsForGroupEffect>[0]) =>
   registeredFunctionsForGroupEffect({
+    component,
     spec,
     tableNamesImportPath,
     specImportPath,
@@ -715,12 +784,14 @@ export const registeredFunctionsForGroup = ({
   });
 
 const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
+  component,
   spec,
   tableNamesImportPath,
   specImportPath,
   implImportPath,
   rootDependenciesImportPaths,
 }: {
+  component?: string | undefined;
   spec: GroupSpec.AnyWithProps;
   tableNamesImportPath: string;
   specImportPath: string;
@@ -729,6 +800,9 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
 }) {
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
   const useNode = spec.runtime === "Node";
+  const builder =
+    component === undefined ? "buildForGroup" : "buildForComponent";
+  const owner = component === undefined ? "" : `"definition:${component}", `;
 
   const hasConfectFunctions = (
     group: GroupSpec.AnyWithProps,
@@ -833,11 +907,11 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
  */`;
   if (useNode) {
     yield* cbw.writeLine(
-      `${registrationDoc}\nexport default RegisteredNodeFunction.buildForGroup<${specType}>(groupLayer${rootDependenciesArgument});`,
+      `${registrationDoc}\nexport default RegisteredNodeFunction.${builder}<${specType}>(${owner}groupLayer${rootDependenciesArgument});`,
     );
   } else if (!forwarding) {
     yield* cbw.writeLine(
-      `${registrationDoc}\nexport default RegisteredFunctions.buildForGroup<${specType}>([], groupLayer${rootDependenciesArgument});`,
+      `${registrationDoc}\nexport default RegisteredFunctions.${builder}<${specType}>(${owner}[], groupLayer${rootDependenciesArgument});`,
     );
   } else {
     const JsonString = Schema.fromJsonString(Schema.String);
@@ -883,7 +957,7 @@ const registeredFunctionsForGroupEffect = Effect.fnUntraced(function* ({
     const registered = yield* bindings(spec, "definitions");
     yield* cbw.writeLine(`const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<${specType}>(${usesTableNames ? "tableNames" : "[]"}, groupLayer${rootDependenciesArgument});
+const definitions = ConvexFunctionDefinitions.${builder}<${specType}>(${owner}${usesTableNames ? "tableNames" : "[]"}, groupLayer${rootDependenciesArgument});
 
 ${registrationDoc}
 export default ${registered} as RegisteredFunctions.FromGroupSpec<${specType}>;`);
@@ -894,15 +968,32 @@ export default ${registered} as RegisteredFunctions.FromGroupSpec<${specType}>;`
 
 export const services = ({
   schemaImportPath,
+  component,
 }: Parameters<typeof servicesEffect>[0]) =>
-  servicesEffect({ schemaImportPath });
+  servicesEffect({ schemaImportPath, component });
 
 const servicesEffect = Effect.fnUntraced(function* ({
   schemaImportPath,
+  component,
 }: {
   schemaImportPath: string;
+  component?: string | undefined;
 }) {
   const cbw = new CodeBlockWriter({ indentNumberOfSpaces: 2 });
+  const scoped = (service: string) =>
+    `export const ${service} = ${service}_.${component === undefined ? service : `scoped<"definition:${component}">()`};`;
+  const context = Effect.fnUntraced(function* (name: string) {
+    const tag = component === undefined ? name : `Component${name}`;
+    const model =
+      component === undefined
+        ? "DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>"
+        : "typeof schemaDefinition";
+    yield* cbw.writeLine(`export const ${name}: ${name}_.${tag}Tag<`);
+    yield* cbw.indent(cbw.writeLine(model));
+    yield* cbw.writeLine(`> = ${name}_.${tag}<`);
+    yield* cbw.indent(cbw.writeLine(model));
+    yield* cbw.writeLine(">();");
+  });
 
   // Imports
   yield* cbw.writeLine("import {");
@@ -910,13 +1001,17 @@ const servicesEffect = Effect.fnUntraced(function* ({
     Effect.gen(function* () {
       yield* cbw.writeLine("ActionCtx as ActionCtx_,");
       yield* cbw.writeLine("ActionRunner as ActionRunner_,");
-      yield* cbw.writeLine("Auth as Auth_,");
+      if (component === undefined) {
+        yield* cbw.writeLine("Auth as Auth_,");
+      }
       yield* cbw.writeLine("type DataModel,");
       yield* cbw.writeLine("DatabaseReader as DatabaseReader_,");
       yield* cbw.writeLine("DatabaseWriter as DatabaseWriter_,");
       yield* cbw.writeLine("DocumentIds as DocumentIds_,");
       yield* cbw.writeLine("ExecutionMetadata as ExecutionMetadata_,");
-      yield* cbw.writeLine("MutationAuth as MutationAuth_,");
+      if (component === undefined) {
+        yield* cbw.writeLine("MutationAuth as MutationAuth_,");
+      }
       yield* cbw.writeLine("MutationCtx as MutationCtx_,");
       yield* cbw.writeLine("MutationRunner as MutationRunner_,");
       yield* cbw.writeLine(
@@ -941,44 +1036,48 @@ const servicesEffect = Effect.fnUntraced(function* ({
   yield* cbw.writeLine(
     `import type schemaDefinition from "${schemaImportPath}";`,
   );
-  yield* cbw.writeLine(`import type { Docs } from "./docs";`);
+  yield* cbw.writeLine(
+    `import type { Docs } from "./docs${component === undefined ? "" : ".js"}";`,
+  );
   yield* cbw.blankLine();
 
   // Auth
-  yield* cbw.writeLine(`/**
+  if (component === undefined) {
+    yield* cbw.writeLine(`/**
  * Service tag for reading the caller's identity in queries, mutations, actions,
  * and HTTP handlers. The service's \`userIdentity\` Effect fails with
  * \`NoUserIdentityFoundError\` when the caller is unauthenticated.
  *
  * @category tags
  */`);
-  yield* cbw.writeLine("export const Auth = Auth_.Auth;");
-  yield* cbw.writeLine(`/**
+    yield* cbw.writeLine("export const Auth = Auth_.Auth;");
+    yield* cbw.writeLine(`/**
  * Effect environment requirement for {@link Auth}.
  *
  * @category context
  */`);
-  yield* cbw.writeLine("export type Auth = typeof Auth.Identifier;");
-  yield* cbw.blankLine();
+    yield* cbw.writeLine("export type Auth = typeof Auth.Identifier;");
+    yield* cbw.blankLine();
 
-  yield* cbw.writeLine(`/**
+    yield* cbw.writeLine(`/**
  * Service tag for signing deployment JWTs in mutations. Pass \`SignJwtOptions\` to
  * the service's \`signJwt\` method; signing failures are defects.
  *
  * @category tags
  */`);
-  yield* cbw.writeLine(
-    "export const MutationAuth = MutationAuth_.MutationAuth;",
-  );
-  yield* cbw.writeLine(`/**
+    yield* cbw.writeLine(
+      "export const MutationAuth = MutationAuth_.MutationAuth;",
+    );
+    yield* cbw.writeLine(`/**
  * Effect environment requirement for {@link MutationAuth}.
  *
  * @category context
  */`);
-  yield* cbw.writeLine(
-    "export type MutationAuth = typeof MutationAuth.Identifier;",
-  );
-  yield* cbw.blankLine();
+    yield* cbw.writeLine(
+      "export type MutationAuth = typeof MutationAuth.Identifier;",
+    );
+    yield* cbw.blankLine();
+  }
 
   yield* cbw.writeLine(`/**
  * Service tag for reading function and deployment metadata in queries, mutations,
@@ -1049,7 +1148,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  *
  * @category tags
  */`);
-  yield* cbw.writeLine("export const Scheduler = Scheduler_.Scheduler;");
+  yield* cbw.writeLine(scoped("Scheduler"));
   yield* cbw.writeLine(`/**
  * Effect environment requirement for {@link Scheduler}.
  *
@@ -1071,7 +1170,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  *
  * @category tags
  */`);
-  yield* cbw.writeLine("export const Storage = Storage_.Storage;");
+  yield* cbw.writeLine(scoped("Storage"));
   yield* cbw.writeLine(`/**
  * Effect environment requirement for {@link Storage}.
  *
@@ -1088,9 +1187,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  * @see {@link Storage} for the storage API recommended for new code.
  * @category tags
  */`);
-  yield* cbw.writeLine(
-    "export const StorageReader = StorageReader_.StorageReader;",
-  );
+  yield* cbw.writeLine(scoped("StorageReader"));
   yield* cbw.writeLine(`/**
  * Compatibility environment requirement for {@link StorageReader}; use
  * {@link Storage} in new code.
@@ -1111,9 +1208,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  * @see {@link Storage} for the storage API recommended for new code.
  * @category tags
  */`);
-  yield* cbw.writeLine(
-    "export const StorageWriter = StorageWriter_.StorageWriter;",
-  );
+  yield* cbw.writeLine(scoped("StorageWriter"));
   yield* cbw.writeLine(`/**
  * Compatibility environment requirement for {@link StorageWriter}; use
  * {@link Storage} in new code.
@@ -1134,9 +1229,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  * @see {@link Storage} for the storage API recommended for new code.
  * @category tags
  */`);
-  yield* cbw.writeLine(
-    "export const StorageActionWriter = StorageActionWriter_.StorageActionWriter;",
-  );
+  yield* cbw.writeLine(scoped("StorageActionWriter"));
   yield* cbw.writeLine(`/**
  * Compatibility environment requirement for {@link StorageActionWriter}; use
  * {@link Storage} in new code.
@@ -1397,19 +1490,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  * @public
  * @category tags
  */`);
-  yield* cbw.writeLine("export const QueryCtx: QueryCtx_.QueryCtxTag<");
-  yield* cbw.indent(
-    cbw.writeLine(
-      "DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>",
-    ),
-  );
-  yield* cbw.writeLine("> = QueryCtx_.QueryCtx<");
-  yield* cbw.indent(
-    cbw.writeLine(
-      "DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>",
-    ),
-  );
-  yield* cbw.writeLine(">();");
+  yield* context("QueryCtx");
   yield* cbw.writeLine(`/**
  * Effect environment requirement for {@link QueryCtx}.
  *
@@ -1428,21 +1509,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  * @public
  * @category tags
  */`);
-  yield* cbw.writeLine(
-    "export const MutationCtx: MutationCtx_.MutationCtxTag<",
-  );
-  yield* cbw.indent(
-    cbw.writeLine(
-      "DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>",
-    ),
-  );
-  yield* cbw.writeLine("> = MutationCtx_.MutationCtx<");
-  yield* cbw.indent(
-    cbw.writeLine(
-      "DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>",
-    ),
-  );
-  yield* cbw.writeLine(">();");
+  yield* context("MutationCtx");
   yield* cbw.writeLine(`/**
  * Effect environment requirement for {@link MutationCtx}.
  *
@@ -1463,19 +1530,7 @@ const servicesEffect = Effect.fnUntraced(function* ({
  * @public
  * @category tags
  */`);
-  yield* cbw.writeLine("export const ActionCtx: ActionCtx_.ActionCtxTag<");
-  yield* cbw.indent(
-    cbw.writeLine(
-      "DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>",
-    ),
-  );
-  yield* cbw.writeLine("> = ActionCtx_.ActionCtx<");
-  yield* cbw.indent(
-    cbw.writeLine(
-      "DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<typeof schemaDefinition>>",
-    ),
-  );
-  yield* cbw.writeLine(">();");
+  yield* context("ActionCtx");
   yield* cbw.writeLine(`/**
  * Effect environment requirement for {@link ActionCtx}.
  *

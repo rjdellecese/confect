@@ -71,7 +71,7 @@ export interface QueryInitializer<
      * @category Reading
      */
     (
-      id: GenericId<TableName>,
+      id: DataModel.IdWithName<DataModel_, TableName>,
     ): Effect.Effect<Doc, Document.DocumentDecodeError | GetByIdFailure>;
     /**
      * Reads the unique document matching the supplied index values, given as

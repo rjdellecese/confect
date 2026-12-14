@@ -21,6 +21,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+type Modules = NonNullable<Parameters<typeof convexTest>[0]["modules"]>;
+
 /**
  * Public verification key (`DeploymentJwk`) and key set (`DeploymentJwks`) for
  * JWTs signed by a test backend. The set contains public keys, not signing
@@ -32,8 +34,8 @@ export type { DeploymentJwk, DeploymentJwks } from "convex-test";
 
 /**
  * Operations for testing functions, HTTP routes, and scheduled work against an
- * in-memory backend. An identity-scoped caller has these same operations but
- * cannot switch identities again.
+ * in-memory backend. An identity-scoped caller can invoke registered components
+ * but cannot register components or switch identities again.
  *
  * **Details**
  *
@@ -189,6 +191,31 @@ export type TestConfectWithoutIdentity<
  * @category Services
  */
 export type TestConfect<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> = {
+  /**
+   * Registers a component's Convex deployment schema and module glob on this
+   * test backend. Use its installed name, not its definition name. Register
+   * nested components separately at paths such as `left/counter`.
+   *
+   * **Details**
+   *
+   * Register each installation before calling its references with `query`,
+   * `mutation`, or `action`. Each path has its own database, shared by the
+   * original caller and all callers created with `withIdentity`.
+   *
+   * **Gotchas**
+   *
+   * Registering the same path again replaces its test database. Registration
+   * errors are defects. To test identity isolation, invoke the component
+   * through an app function: `convex-test` treats a direct component call as a
+   * top-level call with the caller's identity.
+   *
+   * @category Configuration
+   */
+  registerComponent: (
+    componentPath: string,
+    schema: SchemaDefinition<GenericSchema, boolean>,
+    modules: Modules,
+  ) => Effect.Effect<void>;
   /**
    * Returns a caller with the given identity without changing the original
    * caller or creating another database. The test backend fills in a missing
@@ -383,6 +410,17 @@ class TestConfectImpl<
       this.testConvex.withIdentity(userIdentity),
     );
 
+  readonly registerComponent = Effect.fn("TestConfect.registerComponent")(
+    (
+      componentPath: string,
+      schema: SchemaDefinition<GenericSchema, boolean>,
+      modules: Modules,
+    ) =>
+      Effect.sync(() => {
+        this.testConvex.registerComponent(componentPath, schema, modules);
+      }),
+  );
+
   readonly jwks = () => this.testConfectImplWithoutIdentity.jwks();
 
   readonly query = <QueryRef extends Ref.AnyQuery>(
@@ -456,7 +494,7 @@ export const layer = <DatabaseSchema_ extends DatabaseSchema.AnyWithProps>(
     Record<DatabaseSchema.TableNames<DatabaseSchema_>, GenericSchema[string]>,
     true
   >,
-  modules: NonNullable<Parameters<typeof convexTest>[0]["modules"]>,
+  modules: Modules,
 ): Layer.Layer<TestConfect<DatabaseSchema_>> =>
   Layer.sync(
     TestConfect<DatabaseSchema_>(),

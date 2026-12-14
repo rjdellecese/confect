@@ -30,6 +30,13 @@ export type PagedItemsDoc = Document.Document<typeof schemaDefinition, "pagedIte
  */
 export type QueryStreamNotesDoc = Document.Document<typeof schemaDefinition, "queryStreamNotes">;
 /**
+ * Decoded document from `receipts`, including the system fields `_id` and
+ * `_creationTime`.
+ *
+ * @category models
+ */
+export type ReceiptsDoc = Document.Document<typeof schemaDefinition, "receipts">;
+/**
  * Decoded document from `transactionNotes`, including the system fields `_id` and
  * `_creationTime`.
  *
@@ -48,5 +55,6 @@ export interface Docs {
   httpVectors: HttpVectorsDoc;
   pagedItems: PagedItemsDoc;
   queryStreamNotes: QueryStreamNotesDoc;
+  receipts: ReceiptsDoc;
   transactionNotes: TransactionNotesDoc;
 }

@@ -45,6 +45,20 @@ import * as VectorSearch from "./VectorSearch";
 /**
  * @internal
  */
+export type Target = "app" | "component";
+
+/**
+ * @internal
+ */
+export interface Codecs<Args, ConvexArgs, Returns, ConvexReturns> {
+  readonly args: Schema.Codec<Args, ConvexArgs>;
+  readonly returns: Schema.Codec<Returns, ConvexReturns>;
+  readonly error?: Schema.Codec<any, any>;
+}
+
+/**
+ * @internal
+ */
 export type Any =
   | RegisteredQuery<FunctionVisibility, DefaultFunctionArgs, any>
   | RegisteredMutation<FunctionVisibility, DefaultFunctionArgs, any>
@@ -292,18 +306,16 @@ export const actionFunctionBase = <
 >({
   name,
   functionVisibility,
-  args,
-  returns,
-  error,
+  owner,
+  schemas,
   handler,
   resolvedMiddlewares = [],
   createLayer,
 }: {
   name: string;
   functionVisibility: FunctionVisibility;
-  args: Schema.Codec<Args, ConvexArgs>;
-  returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<unknown> | undefined;
+  owner: string | undefined;
+  schemas: Codecs<Args, ConvexArgs, Returns, ConvexReturns>;
   handler: (a: Args) => Effect.Effect<Returns, E, R>;
   resolvedMiddlewares?: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>;
   createLayer: (
@@ -312,8 +324,8 @@ export const actionFunctionBase = <
     >,
   ) => Layer.Layer<R>;
 }) => ({
-  args: () => compileArgsSchema(args),
-  returns: () => compileReturnsSchema(returns),
+  args: () => compileArgsSchema(schemas.args, owner),
+  returns: () => compileReturnsSchema(schemas.returns, owner),
   handler: (
     ctx: GenericActionCtx<
       DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
@@ -323,7 +335,7 @@ export const actionFunctionBase = <
     Effect.gen(function* () {
       const decodedArgs = yield* pipe(
         actualArgs,
-        Schema.decodeUnknownEffect(args),
+        Schema.decodeUnknownEffect(schemas.args),
         Effect.catchTag("SchemaError", Effect.die),
       );
       // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Middleware errors are intentionally erased here and validated by runHandlerPromise against the combined error schema below.
@@ -342,10 +354,14 @@ export const actionFunctionBase = <
       );
       return yield* pipe(
         decodedReturns,
-        Schema.encodeEffect(returns),
+        Schema.encodeEffect(schemas.returns),
         Effect.catchTag("SchemaError", Effect.die),
       );
-    }).pipe(runHandlerPromise(combineErrorSchemas(error, resolvedMiddlewares))),
+    }).pipe(
+      runHandlerPromise(
+        combineErrorSchemas(schemas.error, resolvedMiddlewares),
+      ),
+    ),
 });
 
 /**
@@ -357,27 +373,45 @@ export const actionLayer = <
   ctx: GenericActionCtx<
     DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
   >,
-): Layer.Layer<Handler.ActionServices<DatabaseSchema_>> =>
-  Layer.mergeAll(
+  target: Target = "app",
+): Layer.Layer<Handler.ActionServices<DatabaseSchema_>> => {
+  const meta =
+    target === "component" ? RequestMetadata.componentMeta(ctx.meta) : ctx.meta;
+  const context =
+    target === "component"
+      ? Layer.succeed(ActionCtx.ComponentActionCtx<DatabaseSchema_>(), {
+          meta,
+          runQuery: ctx.runQuery.bind(ctx),
+          runMutation: ctx.runMutation.bind(ctx),
+          runAction: ctx.runAction.bind(ctx),
+          vectorSearch: ctx.vectorSearch.bind(ctx),
+          storage: ctx.storage,
+          scheduler: ctx.scheduler,
+        })
+      : Layer.merge(
+          Auth.layer(ctx.auth),
+          Layer.succeed(
+            ActionCtx.ActionCtx<
+              DataModel.ToConvexDataModel<
+                DataModel.FromDatabaseSchema<DatabaseSchema_>
+              >
+            >(),
+            ctx,
+          ),
+        );
+  return Layer.mergeAll(
+    context,
     Scheduler.layer(ctx.scheduler),
-    Auth.layer(ctx.auth),
     ExecutionMetadata.layer(ctx.meta),
-    RequestMetadata.layer(ctx.meta),
+    RequestMetadata.layer(meta),
     Storage.layer(ctx.storage),
     StorageWriter.StorageWriter.layer(ctx.storage),
     StorageActionWriter.StorageActionWriter.layer(ctx.storage),
     QueryRunner.layer(ctx.runQuery.bind(ctx)),
     MutationRunner.layer(ctx.runMutation.bind(ctx)),
     ActionRunner.layer(ctx.runAction.bind(ctx)),
-    Layer.succeed(
-      ActionCtx.ActionCtx<
-        DataModel.ToConvexDataModel<
-          DataModel.FromDatabaseSchema<DatabaseSchema_>
-        >
-      >(),
-      ctx,
-    ),
     VectorSearch.layer<DataModel.FromDatabaseSchema<DatabaseSchema_>>(
       ctx.vectorSearch.bind(ctx),
     ),
-  );
+  ) as Layer.Layer<Handler.ActionServices<DatabaseSchema_>>;
+};

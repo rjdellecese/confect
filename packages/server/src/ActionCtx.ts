@@ -1,5 +1,7 @@
 import type { GenericActionCtx, GenericDataModel } from "convex/server";
 import * as Context from "effect/Context";
+import type * as DatabaseSchema from "./DatabaseSchema";
+import type { FromDatabaseSchema, ToConvexDataModel } from "./DataModel";
 
 /**
  * Annotates the generated `ActionCtx` tag. For an Effect requirement, import
@@ -38,3 +40,39 @@ export const ActionCtx = <
  */
 export type ActionCtx<DataModel extends GenericDataModel> =
   GenericActionCtx<DataModel>;
+
+/**
+ * Identifies the generated component `ActionCtx` without accepting an app
+ * context.
+ *
+ * @internal
+ */
+export interface ComponentActionCtx<
+  Schema extends DatabaseSchema.AnyWithProps,
+> {
+  readonly "~@confect/server/ComponentActionCtx": Schema;
+}
+
+/**
+ * Annotates the generated component `ActionCtx` tag.
+ *
+ * @internal
+ */
+export type ComponentActionCtxTag<Schema extends DatabaseSchema.AnyWithProps> =
+  Context.Service<
+    ComponentActionCtx<Schema>,
+    Omit<
+      GenericActionCtx<ToConvexDataModel<FromDatabaseSchema<Schema>>>,
+      "auth"
+    >
+  >;
+
+/**
+ * Creates the component's `ActionCtx` tag for `confect/_generated/services`.
+ *
+ * @internal
+ */
+export const ComponentActionCtx = <
+  Schema extends DatabaseSchema.AnyWithProps,
+>(): ComponentActionCtxTag<Schema> =>
+  Context.Service("@confect/server/ComponentActionCtx");

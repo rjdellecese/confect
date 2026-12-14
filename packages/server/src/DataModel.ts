@@ -1,3 +1,4 @@
+import type { GenericId } from "@confect/core/GenericId";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as Table from "./Table";
 import type * as TableInfo from "./TableInfo";
@@ -89,6 +90,14 @@ export type TableWithName<
   DataModel_ extends AnyWithProps,
   TableName extends TableNames<DataModel_>,
 > = Table.WithName<Tables<DataModel_>, TableName>;
+
+/**
+ * @internal
+ */
+export type IdWithName<
+  DataModel_ extends AnyWithProps,
+  TableName extends TableNames<DataModel_>,
+> = GenericId<TableName, TableWithName<DataModel_, TableName>["~Owner"]>;
 
 /**
  * @internal

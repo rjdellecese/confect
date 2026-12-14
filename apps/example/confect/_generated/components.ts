@@ -1,3 +1,4 @@
+import type { Installation } from "@confect/core/Component";
 import { componentsGeneric } from "convex/server";
 
 /**
@@ -7,7 +8,7 @@ import { componentsGeneric } from "convex/server";
  * @category models
  */
 export type Components = {
-  "workpool": import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">;
+  "workpool": Installation<import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">, "app", "workpool">;
 };
 
 /**
@@ -22,4 +23,4 @@ export type Components = {
  *
  * @category references
  */
-export const components: Components = componentsGeneric() as any;
+export const components: Components = componentsGeneric() as unknown as Components;

@@ -52,6 +52,17 @@ The shared Convex application lives in `fixtures/`. Its own private workspace
 package declares the CLI and backend dependencies. Keeping those dependencies
 separate from the harness avoids a workspace cycle through `@confect/server`.
 
+The app installs `component/convex` twice, as `left` and `right`. Each ledger
+installs its own `archive/convex` child as `history`. The app also installs
+`audit/`, a plain Convex component. Both test setup and the codegen script run
+Confect codegen for the archive, then the ledger, then the app so each parent
+can import its child's generated contract on a clean checkout.
+
+Keep `staticApi` enabled, but derive the data models from the schemas.
+Convex's static data model template imports `AnyDataModel` even for a closed
+schema. In component directories it emits `.ts`, not `.d.ts`, so that unused
+import fails the workspace's `noUnusedLocals` check.
+
 After changing fixture functions, regenerate the checked-in outputs:
 
 ```sh

@@ -9,23 +9,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
-import type * as Auth from "./Auth";
-import type * as DatabaseReader from "./DatabaseReader";
-import type * as DocumentIds from "./DocumentIds";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type * as Dependency from "./Dependency";
 import type * as Handler from "./Handler";
-import type { ExecutionMetadata } from "./ExecutionMetadata";
-import type { RequestMetadata } from "./RequestMetadata";
-import type { TransactionMetadata } from "./TransactionMetadata";
-import type * as MutationRunner from "./MutationRunner";
-import type * as QueryRunner from "./QueryRunner";
-import type { QueryTransactionContext } from "./QueryTransactionContext";
-import type * as Scheduler from "./Scheduler";
-import type { Storage } from "./Storage";
-import type * as StorageActionWriter from "./StorageActionWriter";
-import type * as StorageReader from "./StorageReader";
-import type * as StorageWriter from "./StorageWriter";
 import * as MiddlewareRegistryItem from "./MiddlewareRegistryItem";
 import { setNestedProperty } from "./internal/utils";
 
@@ -105,42 +91,10 @@ export type CommonServices<
     : [FunctionTypes] extends ["action"]
       ? Handler.ActionServices<DatabaseSchema_>
       : [FunctionTypes] extends ["query" | "mutation"]
-        ? QueryMutationCommonServices<DatabaseSchema_>
+        ? Handler.TransactionServices<DatabaseSchema_>
         : [FunctionTypes] extends ["mutation" | "action"]
-          ? MutationActionCommonServices
-          : AllFunctionTypesCommonServices;
-
-type QueryMutationCommonServices<
-  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
-> =
-  | DatabaseReader.DatabaseReader<DatabaseSchema_>
-  | DocumentIds.DocumentIds<DatabaseSchema_>
-  | Auth.Auth
-  | ExecutionMetadata
-  | TransactionMetadata
-  | QueryTransactionContext
-  | Storage
-  | StorageReader.StorageReader
-  | QueryRunner.QueryRunner;
-
-type MutationActionCommonServices =
-  | Auth.Auth
-  | ExecutionMetadata
-  | RequestMetadata
-  | Scheduler.Scheduler
-  | Storage
-  | StorageReader.StorageReader
-  | StorageWriter.StorageWriter
-  | StorageActionWriter.StorageActionWriter
-  | QueryRunner.QueryRunner
-  | MutationRunner.MutationRunner;
-
-type AllFunctionTypesCommonServices =
-  | Auth.Auth
-  | ExecutionMetadata
-  | Storage
-  | StorageReader.StorageReader
-  | QueryRunner.QueryRunner;
+          ? Handler.WriteServices<DatabaseSchema_>
+          : Handler.SharedServices<DatabaseSchema_>;
 
 const layerFromImpls = <
   MiddlewareSpec_ extends MiddlewareSpec.AnyMiddlewareSpec,

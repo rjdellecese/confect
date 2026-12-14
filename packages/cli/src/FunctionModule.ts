@@ -1,10 +1,11 @@
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
+import * as String from "effect/String";
+import { OutputConflictError } from "./CodegenError";
 import * as GenerationSnapshot from "./GenerationSnapshot";
 import * as GroupPath from "./GroupPath";
 import * as GroupPaths from "./GroupPaths";
@@ -12,7 +13,49 @@ import { CodeBlockWriter } from "./CodeBlockWriter";
 import { logFileAdded, logFileModified, logFileRemoved } from "./log";
 import { ConfectDirectory } from "./ConfectDirectory";
 import { ConvexDirectory } from "./ConvexDirectory";
-import { removePathIfExists, toModuleImportPath } from "./utils";
+import {
+  isOutputDirectory,
+  removePathIfExists,
+  toModuleImportPath,
+  writeFileString,
+} from "./utils";
+
+const generatedGroup = (registry: string) => (contents: string) => {
+  const lines = String.split(contents, /\r?\n/);
+  const start = lines[0] === '"use node";' ? 2 : 0;
+  return (
+    (start === 0 || lines[1] === "") &&
+    lines[start] === `import registeredFunctions from "${registry}";` &&
+    Array.every(
+      lines.slice(start + 1),
+      (line) =>
+        line === "" ||
+        line === "export const experimental_reuseContext = true;" ||
+        /^export const ([\w$]+) = registeredFunctions\.\1;$/.test(line),
+    )
+  );
+};
+
+const checkGroupDirectory = Effect.fnUntraced(function* (
+  directory: string,
+  group: GroupPath.GroupPath,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  let current = directory;
+  for (const part of group.pathSegments.slice(0, -1)) {
+    current = path.join(current, part);
+    if (
+      part === "_generated" ||
+      part === "node_modules" ||
+      ((yield* fs.exists(current)) &&
+        (!(yield* isOutputDirectory(current)) ||
+          (yield* fs.exists(path.join(current, "convex.config.ts")))))
+    ) {
+      return yield* OutputConflictError.make({ path: current });
+    }
+  }
+});
 
 export const render = ({
   functionNames,
@@ -102,6 +145,7 @@ const generateGroupModuleEffect = Effect.fnUntraced(function* ({
   const modulePath = path.join(convexDirectory, relativeModulePath);
 
   const directoryPath = path.dirname(modulePath);
+  yield* checkGroupDirectory(convexDirectory, groupPath);
   if (!(yield* fs.exists(directoryPath))) {
     yield* fs.makeDirectory(directoryPath, { recursive: true });
   }
@@ -113,16 +157,11 @@ const generateGroupModuleEffect = Effect.fnUntraced(function* ({
     experimental_reuseContext,
   });
 
-  if (!(yield* fs.exists(modulePath))) {
-    yield* fs.writeFileString(modulePath, functionsContentsString);
-    return "Added" as const;
-  }
-  const existing = yield* fs.readFileString(modulePath);
-  if (existing !== functionsContentsString) {
-    yield* fs.writeFileString(modulePath, functionsContentsString);
-    return "Modified" as const;
-  }
-  return "Unchanged" as const;
+  return yield* writeFileString(
+    modulePath,
+    functionsContentsString,
+    generatedGroup(registeredFunctionsImportPath),
+  );
 });
 
 /**
@@ -208,22 +247,43 @@ const getGroupPathsFromFs = Effect.gen(function* () {
     "convex.config.ts",
   ]);
 
-  const allConvexPaths = yield* fs.readDirectory(convexDirectory, {
-    recursive: true,
-  });
-  const groupPathArray = yield* pipe(
-    allConvexPaths,
-    Array.filter(
-      (convexPath) =>
-        path.extname(convexPath) === ".ts" &&
-        !RESERVED_CONVEX_TS_FILE_NAMES.has(path.basename(convexPath)) &&
-        path.basename(path.dirname(convexPath)) !== "_generated",
-    ),
-    Effect.forEach(
-      (groupModulePath) => GroupPath.fromGroupModulePath(groupModulePath),
-      { concurrency: 1 },
-    ),
-  );
+  const groupPathArray: Array<GroupPath.GroupPath> = [];
+  const directories = [convexDirectory];
+  for (const directory of directories) {
+    const entries = yield* fs.readDirectoryEntries(directory);
+    if (
+      directory !== convexDirectory &&
+      Array.some(entries, (entry) => entry.name === "convex.config.ts")
+    ) {
+      continue;
+    }
+    for (const { name, type } of entries) {
+      const file = path.join(directory, name);
+      if (
+        type === "Directory" &&
+        name !== "_generated" &&
+        name !== "node_modules"
+      ) {
+        directories.push(file);
+      } else if (
+        type === "File" &&
+        path.extname(name) === ".ts" &&
+        !RESERVED_CONVEX_TS_FILE_NAMES.has(name)
+      ) {
+        const group = yield* GroupPath.fromGroupModulePath(
+          path.relative(convexDirectory, file),
+        );
+        const registry = yield* registeredFunctionsImportPathForGroup(
+          group,
+          file,
+        );
+        const contents = yield* fs.readFileString(file);
+        if (generatedGroup(registry)(contents)) {
+          groupPathArray.push(group);
+        }
+      }
+    }
+  }
   return GroupPaths.GroupPaths.make(HashSet.fromIterable(groupPathArray));
 });
 
@@ -234,6 +294,7 @@ export const removeGroups = Effect.fnUntraced(function* (
   groupPaths: GroupPaths.GroupPaths,
 ) {
   const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
   const convexDirectory = yield* ConvexDirectory.get;
 
   yield* Effect.all(
@@ -241,6 +302,18 @@ export const removeGroups = Effect.fnUntraced(function* (
       Effect.gen(function* () {
         const relativeModulePath = yield* GroupPath.modulePath(groupPath);
         const modulePath = path.join(convexDirectory, relativeModulePath);
+        yield* checkGroupDirectory(convexDirectory, groupPath);
+        if (!(yield* fs.exists(modulePath))) {
+          return;
+        }
+        const registry = yield* registeredFunctionsImportPathForGroup(
+          groupPath,
+          modulePath,
+        );
+        const contents = yield* fs.readFileString(modulePath);
+        if (!generatedGroup(registry)(contents)) {
+          return yield* OutputConflictError.make({ path: modulePath });
+        }
 
         yield* Effect.logDebug(`Removing group '${relativeModulePath}'...`);
 

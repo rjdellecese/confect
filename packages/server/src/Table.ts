@@ -98,9 +98,8 @@ export const tableDefinition = <Table extends Table_.AnyWithProps>(
     return cached;
   }
 
-  let definition: GenericTableDefinition = table.Fields.pipe(
-    compileTableSchema,
-    defineTable,
+  let definition: GenericTableDefinition = defineTable(
+    compileTableSchema(table.Fields, table["~Owner"]),
   );
   const { indexes, searchIndexes, vectorIndexes } =
     Table_.indexDefinitions(table);

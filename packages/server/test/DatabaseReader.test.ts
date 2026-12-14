@@ -27,6 +27,39 @@ const unexpectedQuery = (): never => {
 };
 const noteId = GenericId("notes").make("note");
 
+it("requires IDs and table handles owned by the selected component", () => {
+  const owner = "definition:counter";
+  const local = Table.make(() =>
+    Schema.Struct({ score: Schema.FiniteFromString }),
+  ).index("by_score", ["score"])("notes", owner);
+  const db = DatabaseSchema.make({ notes: local }, owner);
+  const check = (reader: DatabaseReader.DatabaseReaderService<typeof db>) => {
+    const id = GenericId("notes", owner).make("note");
+    const found = reader.table(local).get(id);
+    expectTypeOf<Effect.Success<typeof found>["_id"]>().toEqualTypeOf<
+      typeof id
+    >();
+    expectTypeOf(notes).not.toExtend<Parameters<typeof reader.table>[0]>();
+    // @ts-expect-error An app document ID cannot address this component's table.
+    expectTypeOf(reader.table(local).get(noteId)).toBeObject();
+    const storage = reader.table(Table._storage);
+    const blob = storage.get(GenericId("_storage", owner).make("file"));
+    expectTypeOf<Effect.Success<typeof blob>["_id"]>().toEqualTypeOf<
+      GenericId<"_storage", typeof owner>
+    >();
+    // @ts-expect-error System table lookups are scoped to the reading database too.
+    expectTypeOf(storage.get(GenericId("_storage").make("file"))).toBeObject();
+    const calls = reader
+      .table(Table._scheduled_functions)
+      .index("by_creation_time")
+      .collect();
+    expectTypeOf<Effect.Success<typeof calls>[number]["_id"]>().toEqualTypeOf<
+      GenericId<"_scheduled_functions", typeof owner>
+    >();
+  };
+  expectTypeOf(check).toBeFunction();
+});
+
 it.effect("reads through the selected handle's codec and native receiver", () =>
   Effect.gen(function* () {
     const storageId = GenericId("_storage").make("storage");

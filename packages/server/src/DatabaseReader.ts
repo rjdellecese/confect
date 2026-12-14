@@ -18,6 +18,21 @@ type IncludedTables<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> =
   | DatabaseSchema.Tables<DatabaseSchema_>
   | Table.SystemTables;
 
+type ReadTables<
+  DB extends DatabaseSchema.AnyWithProps,
+  T extends Table.AnyWithProps,
+> = T extends Table.SystemTables
+  ? Table.Table<
+      Table.Name<T>,
+      Table.Fields<T>,
+      Table.TableValidator<T>,
+      Table.Indexes<T>,
+      Table.SearchIndexes<T>,
+      Table.VectorIndexes<T>,
+      DatabaseSchema.Owner<DB>
+    >
+  : T;
+
 type ReadDocument<
   Table_ extends Table.AnyWithProps,
   Docs,
@@ -112,7 +127,10 @@ export interface DatabaseReaderService<
   readonly table: <Table_ extends IncludedTables<DatabaseSchema_>>(
     table: Table_,
   ) => TableReader<
-    Table.WithName<IncludedTables<DatabaseSchema_>, Table.Name<Table_>>,
+    ReadTables<
+      DatabaseSchema_,
+      Table.WithName<IncludedTables<DatabaseSchema_>, Table.Name<Table_>>
+    >,
     Docs
   >;
 }

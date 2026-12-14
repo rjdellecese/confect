@@ -17,6 +17,7 @@ import { expectTypeOf, it } from "@effect/vitest";
 import type * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
+import type * as Option from "effect/Option";
 import type { PlatformError } from "effect/PlatformError";
 import type * as Command from "effect/cli/Command";
 
@@ -47,7 +48,11 @@ it("preserves actual workflow inputs and inferred result, error, and service typ
     [groups: ReadonlyArray<GenerationSnapshot.GroupSummary>]
   >();
   expectTypeOf(writeGroups).returns.toEqualTypeOf<
-    Effect.Effect<Array<void>, PlatformError, GenerationServices | ProjectRoot>
+    Effect.Effect<
+      Array<void>,
+      PlatformError | CodegenError.OutputConflictError,
+      GenerationServices | ProjectRoot
+    >
   >();
   expectTypeOf(generateFunctions).parameters.toEqualTypeOf<
     [snapshot: GenerationSnapshot.GenerationSnapshot]
@@ -56,6 +61,7 @@ it("preserves actual workflow inputs and inferred result, error, and service typ
     Effect.Effect<
       FunctionPaths.FunctionPaths,
       | GroupPath.GroupModulePathIsNotATypeScriptFileError
+      | CodegenError.OutputConflictError
       | PathInUseError
       | PlatformError,
       GenerationServices | ProjectRoot
@@ -75,9 +81,13 @@ it("preserves actual workflow inputs and inferred result, error, and service typ
   expectTypeOf(dev).toEqualTypeOf<
     Command.Command<
       "dev",
+      { readonly componentDir: Option.Option<string> },
       Record<never, never>,
-      Record<never, never>,
-      OperationError | EvaluationError | PathInUseError | PlatformError,
+      | OperationError
+      | EvaluationError
+      | PathInUseError
+      | PlatformError
+      | CodegenError.OutputConflictError,
       GenerationServices | ProjectRoot
     >
   >();

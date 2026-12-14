@@ -1,4 +1,4 @@
-import type { IdField, SystemFields as NonIdSystemFields } from "convex/server";
+import type { SystemFields as NonIdSystemFields } from "convex/server";
 import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -18,9 +18,15 @@ import * as GenericId from "./GenericId";
  *
  * @internal
  */
-export const SystemFields = <TableName extends string>(tableName: TableName) =>
+export const SystemFields = <
+  TableName extends string,
+  Owner extends string | undefined = undefined,
+>(
+  tableName: TableName,
+  owner?: Owner,
+) =>
   Schema.Struct({
-    _id: GenericId.GenericId(tableName),
+    _id: GenericId.GenericId<TableName, Owner>(tableName, owner),
     _creationTime: Schema.Finite,
   });
 
@@ -28,9 +34,10 @@ export const SystemFields = <TableName extends string>(tableName: TableName) =>
  * The field map added to a table schema, derived from {@link SystemFields} so it
  * stays in lockstep with the runtime schema.
  */
-type SystemFieldsFor<TableName extends string> = ReturnType<
-  typeof SystemFields<TableName>
->["fields"];
+type SystemFieldsFor<
+  TableName extends string,
+  Owner extends string | undefined,
+> = ReturnType<typeof SystemFields<TableName, Owner>>["fields"];
 
 /**
  * The system field names, derived from {@link SystemFields} so they stay in
@@ -176,11 +183,13 @@ const makeExtendAst = (
 export const extendWithSystemFields = <
   TableName extends string,
   TableSchema extends Schema.Codec<any, any>,
+  Owner extends string | undefined = undefined,
 >(
   tableName: TableName,
   schema: TableSchema,
-): ExtendWithSystemFields<TableName, TableSchema> => {
-  const system = SystemFields(tableName).fields;
+  owner?: Owner,
+): ExtendWithSystemFields<TableName, TableSchema, Owner> => {
+  const system = SystemFields(tableName, owner).fields;
 
   const extendAst = makeExtendAst(
     pipe(
@@ -223,7 +232,11 @@ export const extendWithSystemFields = <
     return Schema.make(extendAst(s.ast));
   };
 
-  return extend(schema) as ExtendWithSystemFields<TableName, TableSchema>;
+  return extend(schema) as ExtendWithSystemFields<
+    TableName,
+    TableSchema,
+    Owner
+  >;
 };
 
 /**
@@ -231,15 +244,21 @@ export const extendWithSystemFields = <
  * `Schema.fieldsAssign`. Any other (already-extended or opaque) schema falls
  * back to a `Codec` carrying the system-field document shape.
  */
-type ApplySystemFields<TableName extends string, S> =
+type ApplySystemFields<
+  TableName extends string,
+  S,
+  Owner extends string | undefined,
+> =
   S extends Schema.Struct<infer Fields extends Schema.Struct.Fields>
     ? Schema.Struct<
-        Struct.Simplify<Struct.Assign<Fields, SystemFieldsFor<TableName>>>
+        Struct.Simplify<
+          Struct.Assign<Fields, SystemFieldsFor<TableName, Owner>>
+        >
       >
     : S extends Schema.Codec<infer Type, infer Encoded>
       ? Schema.Codec<
-          WithSystemFields<TableName, Type>,
-          WithSystemFields<TableName, Encoded>
+          WithSystemFields<TableName, Type, Owner>,
+          WithSystemFields<TableName, Encoded, Owner>
         >
       : never;
 
@@ -262,6 +281,7 @@ type ApplySystemFields<TableName extends string, S> =
 export type ExtendWithSystemFields<
   TableName extends string,
   TableSchema extends Schema.Top,
+  Owner extends string | undefined = undefined,
 > =
   TableSchema extends Schema.Union<
     infer Members extends ReadonlyArray<Schema.Top>
@@ -269,11 +289,15 @@ export type ExtendWithSystemFields<
     ? Schema.Union<
         Struct.Simplify<
           Readonly<{
-            [K in keyof Members]: ExtendWithSystemFields<TableName, Members[K]>;
+            [K in keyof Members]: ExtendWithSystemFields<
+              TableName,
+              Members[K],
+              Owner
+            >;
           }>
         >
       >
-    : ApplySystemFields<TableName, TableSchema>;
+    : ApplySystemFields<TableName, TableSchema, Owner>;
 
 /**
  * A document value with the table's fields plus Convex's system fields.
@@ -286,6 +310,8 @@ export type ExtendWithSystemFields<
 export type WithSystemFields<
   TableName extends string,
   Document,
+  Owner extends string | undefined = undefined,
 > = Document extends unknown
-  ? IdField<TableName> & NonIdSystemFields & Document
+  ? { _id: GenericId.GenericId<TableName, Owner> } & NonIdSystemFields &
+      Document
   : never;

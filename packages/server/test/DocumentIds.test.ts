@@ -52,6 +52,35 @@ const makeNative = () => {
 
 describe("DocumentIds", () => {
   it.effect(
+    "scopes identified system IDs even without application tables",
+    () =>
+      Effect.gen(function* () {
+        const db = DatabaseSchema.make({}, "definition:counter");
+        const service = DocumentIds.DocumentIds<typeof db>();
+        const services = yield* Layer.build(
+          DocumentIds.layer([], makeNative(), "definition:counter"),
+        );
+        const ids = Context.get(services, service);
+        expectTypeOf<typeof service.Identifier>().not.toExtend<
+          DocumentIds.DocumentIdsService<never>
+        >();
+        const parsed = yield* ids.parse("_storage", "_storage:id");
+        expectTypeOf(parsed).toEqualTypeOf<
+          Option.Option<GenericId<"_storage", "definition:counter">>
+        >();
+        expect(parsed).toEqual(Option.some("_storage:id"));
+        const identified = yield* ids.identify("_scheduled_functions:id");
+        const result = Option.getOrThrow(identified);
+        if (result.table === "_scheduled_functions") {
+          expectTypeOf(result.id).toEqualTypeOf<
+            GenericId<"_scheduled_functions", "definition:counter">
+          >();
+        }
+        expect(result.table).toBe("_scheduled_functions");
+      }),
+  );
+
+  it.effect(
     "keeps schemas and native calls lazy and preserves receivers",
     () => {
       const fields = vi.fn<() => Schema.Struct<{ text: Schema.String }>>(() =>

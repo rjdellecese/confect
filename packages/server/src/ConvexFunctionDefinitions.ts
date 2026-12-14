@@ -79,6 +79,47 @@ export const register = <Group extends GroupSpec.AnyWithProps>(
 ): RegisteredFunctions.FromGroupSpec<Group> =>
   registerDefinitions(definitions) as RegisteredFunctions.FromGroupSpec<Group>;
 
+const build =
+  (owner: string | undefined) =>
+  <Group extends GroupSpec.AnyWithProps>(
+    tableNames: ReadonlyArray<string>,
+    groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
+    rootDependencies?: RootDependencies.RootDependencies,
+  ): FromGroupSpec<Group> => {
+    const {
+      functionRegistryItems,
+      middlewareRegistryItems,
+      dependencyRegistryItems,
+    } = GroupRegistry.make(groupLayer);
+    return mapLeaves<
+      FunctionRegistryItem.AnyWithProps,
+      RegisteredConvexFunction.Definition
+    >(
+      functionRegistryItems,
+      FunctionRegistryItem.isFunctionRegistryItem,
+      (item) =>
+        Match.value(item).pipe(
+          Match.tag("Convex", ({ handler }) =>
+            RegisteredConvexFunction.Definition.Registered({ handler }),
+          ),
+          Match.tag("Confect", (confect) =>
+            RegisteredConvexFunction.prepare(
+              tableNames,
+              confect,
+              ResolvedMiddleware.resolve(
+                confect,
+                middlewareRegistryItems,
+                dependencyRegistryItems,
+                rootDependencies,
+              ),
+              owner,
+            ),
+          ),
+          Match.exhaustive,
+        ),
+    ) as FromGroupSpec<Group>;
+  };
+
 /**
  * Generated deployment modules register each group's handlers. In `.impl.ts`
  * use `FunctionImpl.make` and `GroupImpl.finalize` from
@@ -86,40 +127,14 @@ export const register = <Group extends GroupSpec.AnyWithProps>(
  *
  * @internal
  */
-export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
-  tableNames: ReadonlyArray<string>,
-  groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
-  rootDependencies?: RootDependencies.RootDependencies,
-): FromGroupSpec<Group> => {
-  const {
-    functionRegistryItems,
-    middlewareRegistryItems,
-    dependencyRegistryItems,
-  } = GroupRegistry.make(groupLayer);
-  return mapLeaves<
-    FunctionRegistryItem.AnyWithProps,
-    RegisteredConvexFunction.Definition
-  >(
-    functionRegistryItems,
-    FunctionRegistryItem.isFunctionRegistryItem,
-    (item) =>
-      Match.value(item).pipe(
-        Match.tag("Convex", ({ handler }) =>
-          RegisteredConvexFunction.Definition.Registered({ handler }),
-        ),
-        Match.tag("Confect", (confect) =>
-          RegisteredConvexFunction.prepare(
-            tableNames,
-            confect,
-            ResolvedMiddleware.resolve(
-              confect,
-              middlewareRegistryItems,
-              dependencyRegistryItems,
-              rootDependencies,
-            ),
-          ),
-        ),
-        Match.exhaustive,
-      ),
-  ) as FromGroupSpec<Group>;
-};
+export const buildForGroup = build(undefined);
+
+/**
+ * Prepares a component group's handlers for generated deployment modules.
+ *
+ * @internal
+ */
+export const buildForComponent = <Group extends GroupSpec.AnyWithProps>(
+  owner: string,
+  ...args: Parameters<typeof buildForGroup>
+) => build(owner)<Group>(...args);

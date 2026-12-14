@@ -4,11 +4,34 @@ import * as DatabaseSchema from "@confect/server/DatabaseSchema";
 import type * as DataModel from "@confect/server/DataModel";
 import * as Table from "@confect/server/Table";
 import * as CommitTimestamp from "@confect/core/CommitTimestamp";
+import type { GenericId as LocalId } from "@confect/core/GenericId";
 import { expectTypeOf, it } from "@effect/vitest";
 import type { GenericDatabaseWriter, GenericDataModel } from "convex/server";
 import type { CommitTsPlaceholder, GenericId } from "convex/values";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+
+it("scopes inserted IDs and rejects app IDs for writes", () => {
+  const owner = "definition:counter";
+  const notes = Table.make(() => Schema.Struct({ text: Schema.String }))(
+    "notes",
+    owner,
+  );
+  const schema = DatabaseSchema.make({ notes }, owner);
+  const check = (
+    writer: DatabaseWriter.DatabaseWriterService<typeof schema>,
+  ) => {
+    const table = writer.table(notes);
+    const inserted = table.insert({ text: "a" });
+    type Id = LocalId<"notes", typeof owner>;
+    expectTypeOf<Effect.Success<typeof inserted>>().toEqualTypeOf<Id>();
+    expectTypeOf(table.patch).parameter(0).toEqualTypeOf<Id>();
+    expectTypeOf(table.replace).parameter(0).toEqualTypeOf<Id>();
+    expectTypeOf(table.delete).parameter(0).toEqualTypeOf<Id>();
+    expectTypeOf<GenericId<"notes">>().not.toExtend<Id>();
+  };
+  expectTypeOf(check).toBeFunction();
+});
 
 it("omits system fields from full document patch values", () => {
   type Doc = {

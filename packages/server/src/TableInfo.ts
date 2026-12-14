@@ -33,21 +33,25 @@ export type TableInfo<Table_ extends Table.AnyWithProps> =
     infer TableValidator,
     infer Indexes,
     infer SearchIndexes,
-    infer VectorIndexes
+    infer VectorIndexes,
+    infer Owner
   >
     ? {
         readonly [TypeId]: TypeId;
         readonly document: WithSystemFields<
           TableName,
-          Schema.Schema.Type<TableSchema_>
+          Schema.Schema.Type<TableSchema_>,
+          Owner
         >;
         readonly encodedDocument: WithSystemFields<
           TableName,
-          Schema.Codec.Encoded<TableSchema_>
+          Schema.Codec.Encoded<TableSchema_>,
+          Owner
         >;
         readonly convexDocument: ExtractConvexDocument<
           TableName,
-          TableValidator
+          TableValidator,
+          Owner
         >;
         readonly fieldPaths:
           | keyof IdField<TableName>
@@ -112,9 +116,10 @@ type ExtractFieldPaths<T extends GenericValidator> =
 type ExtractConvexDocument<
   TableName extends string,
   T extends GenericValidator,
+  Owner extends string | undefined,
 > =
-  WithSystemFields<TableName, T["type"]> extends GenericDocument
-    ? WithSystemFields<TableName, T["type"]>
+  WithSystemFields<TableName, T["type"], Owner> extends GenericDocument
+    ? WithSystemFields<TableName, T["type"], Owner>
     : never;
 
 // End of vendored types from convex-js, partially modified.
