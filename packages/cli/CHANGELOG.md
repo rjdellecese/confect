@@ -1,5 +1,13 @@
 # @confect/cli
 
+## 12.0.0
+
+### Patch Changes
+
+- Updated dependencies
+  - @confect/core@12.0.0
+  - @confect/server@12.0.0
+
 ## 11.1.0
 
 ### Minor Changes
