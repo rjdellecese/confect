@@ -21,8 +21,96 @@ export const consumerFiles = (profile: "react" | "ui") => ({
     }),
   )}\n`,
   "convex.json": '{ "functions": "convex/" }\n',
+  "author/package.json": `{
+  "name": "@fixture/counter",
+  "version": "1.0.0",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    "./convex.config.js": "./dist/convex/convex.config.js",
+    "./_generated/component.js": "./dist/component.js",
+    "./contract": "./dist/confect/_generated/contract.js"
+  },
+  "peerDependencies": {
+    "@confect/core": "*",
+    "@confect/server": "*",
+    "convex": "^1.48.0",
+    "effect": "~4.2.0"
+  }
+}
+`,
+  "author/tsconfig.json": `{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false, "emitDeclarationOnly": false, "declaration": true,
+    "rootDir": ".", "outDir": "dist"
+  },
+  "include": ["confect", "convex", "component.ts"]
+}
+`,
+  "author/convex/convex.config.ts": `import { defineComponent } from "convex/server";
+export default defineComponent("counter");
+`,
+  "author/confect/counter.spec.ts": `import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+
+export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({
+  name: "next",
+  args: () => ({ count: Schema.FiniteFromString }),
+  returns: () => Schema.FiniteFromString,
+}));
+`,
+  "author/confect/counter.impl.ts": `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server.js";
+import spec from "./counter.spec.js";
+
+export default GroupImpl.make(spec).pipe(
+  Layer.provide(FunctionImpl.make(spec, "next", ({ count }) => Effect.succeed(count + 1))),
+  GroupImpl.finalize,
+);
+`,
+  "author/component.ts": `import type { ApiFromModules, FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
+
+type Next = ApiFromModules<{ counter: typeof import("./convex/counter.js") }>["counter"]["next"];
+export type ComponentApi<Name extends string> = {
+  counter: { next: FunctionReference<"query", "internal", FunctionArgs<Next>, FunctionReturnType<Next>, Name> };
+};
+`,
   "convex/convex.config.ts": `import { defineApp } from "convex/server";
-export default defineApp();
+import counter from "@fixture/counter/convex.config.js";
+
+const app = defineApp();
+app.use(counter, { name: "left" });
+export default app;
+`,
+  "component.ts": `import assert from "node:assert/strict";
+import * as Component from "@confect/core/Component";
+import * as Ref from "@confect/core/Ref";
+import contract from "@fixture/counter/contract";
+import { getFunctionAddress, type FunctionReference } from "convex/server";
+import * as Effect from "effect/Effect";
+import { components } from "./confect/_generated/components";
+
+const reference = components.left.counter.next;
+const native = Component.native(reference);
+const bound = Component.bind(components.left, contract).counter.next;
+const call = (ref: FunctionReference<"query", "internal">, args: unknown) => {
+  assert.deepEqual(getFunctionAddress(ref), getFunctionAddress(reference));
+  assert.deepEqual(args, { count: "41" });
+  return Promise.resolve("42");
+};
+const encoded: string = await Effect.runPromise(Ref.runWithCodec(native, { count: "41" }, call));
+const decoded: number = await Effect.runPromise(Ref.runWithCodec(bound, { count: 41 }, call));
+assert.equal(encoded, "42");
+assert.equal(decoded, 42);
+
+// @ts-expect-error The native reference accepts only wire values.
+const decodedArgs: Ref.Args<typeof native> = { count: 41 };
+// @ts-expect-error The bound reference accepts only decoded values.
+const encodedArgs: Ref.Args<typeof bound> = { count: "41" };
+// @ts-expect-error Component functions are backend-only.
+const frontend: Ref.AnyPublicQuery = bound;
 `,
   "confect/probes.ts": `export const schemaBuilds = { table: 0, args: 0, returns: 0 };
 `,
@@ -176,7 +264,8 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 // @ts-expect-error The consumer passes decoded numbers, not encoded strings.
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
-  "smoke.ts": `import assert from "node:assert/strict";
+  "smoke.ts": `import "./component";
+import assert from "node:assert/strict";
 import { Ref } from "@confect/core";
 import { CronWindow, FunctionRegistryItem, Registry, type RegistryItems } from "@confect/server";
 import * as Context from "effect/Context";

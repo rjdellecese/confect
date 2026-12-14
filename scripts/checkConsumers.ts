@@ -483,19 +483,60 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       yield* fs.makeDirectory(path.dirname(target), { recursive: true });
       yield* fs.writeFileString(target, contents);
     }
-    const args =
+    const installFlags =
       manager === "npm"
-        ? ["install", "--strict-peer-deps", "--no-audit", "--no-fund"]
-        : ["install", "--strict-peer-dependencies", "--reporter=append-only"];
-    const output = yield* command(executable, args, directory, env, "install");
-    result.installOutput = output;
-    const problems = installProblems(0, output);
-    if (problems.length > 0) {
-      return yield* ConsumerGateFailure.make({
-        phase: "install diagnostics",
-        details: { problems, output },
-      });
-    }
+        ? ["--strict-peer-deps", "--no-audit", "--no-fund"]
+        : ["--strict-peer-dependencies", "--reporter=append-only"];
+    const install = Effect.fnUntraced(function* (
+      args: ReadonlyArray<string>,
+      phase: string,
+    ) {
+      const output = yield* command(executable, args, directory, env, phase);
+      const problems = installProblems(0, output);
+      if (problems.length > 0) {
+        return yield* ConsumerGateFailure.make({
+          phase: "install diagnostics",
+          details: { problems, output },
+        });
+      }
+      yield* verifyProvenance(directory, manager, executable, candidates, env);
+      return output;
+    });
+    result.installOutput = yield* install(
+      ["install", ...installFlags],
+      "install",
+    );
+    const cli = path.join(
+      directory,
+      "node_modules/@confect/cli/bin/confect.mjs",
+    );
+    const checker = path.join(directory, "node_modules/.bin/effect-tsgo");
+    const author = path.join(directory, "author");
+    result.componentCodegen = yield* command(
+      "node",
+      [cli, "codegen", "--component-dir", "author/convex"],
+      directory,
+      env,
+      "component CLI codegen",
+    );
+    yield* command(checker, ["tsrs"], author, env, "component build");
+    result.componentPack = yield* command(
+      executable,
+      ["pack", "--pack-destination", directory],
+      author,
+      env,
+      "component pack",
+    );
+    yield* fs.remove(author, { recursive: true });
+    result.componentInstallOutput = yield* install(
+      [
+        manager === "npm" ? "install" : "add",
+        ...installFlags,
+        "--offline",
+        "file:./fixture-counter-1.0.0.tgz",
+      ],
+      "component install",
+    );
     const graph = yield* inspectGraph(directory);
     result.graph = graph;
     const invalid = graphProblems(
@@ -510,19 +551,15 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
         details: invalid,
       });
     }
-    yield* verifyProvenance(directory, manager, executable, candidates, env);
     result.codegen = yield* command(
       "node",
-      [
-        path.join(directory, "node_modules/@confect/cli/bin/confect.mjs"),
-        "codegen",
-      ],
+      [cli, "codegen"],
       directory,
       env,
       "installed CLI codegen",
     );
     result.typecheck = yield* command(
-      path.join(directory, "node_modules/.bin/effect-tsgo"),
+      checker,
       ["tsrs"],
       directory,
       env,
@@ -607,6 +644,7 @@ if (import.meta.main) {
         ...result,
         graph: undefined,
         installOutput: undefined,
+        componentInstallOutput: undefined,
         candidates: undefined,
       }).pipe(Result.getOrThrow),
     );
