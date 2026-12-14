@@ -49,10 +49,10 @@ const make = (storageActionWriter: ConvexStorageActionWriter) => ({
 export class StorageActionWriter extends Context.Service<
   StorageActionWriter,
   ReturnType<typeof make>
->()("@confect/server/StorageActionWriter") {
-  /**
-   * @internal
-   */
-  static readonly layer = (storageActionWriter: ConvexStorageActionWriter) =>
-    Layer.succeed(this, make(storageActionWriter));
-}
+>()("@confect/server/StorageActionWriter") {}
+
+/**
+ * @internal
+ */
+export const layer = (storageActionWriter: ConvexStorageActionWriter) =>
+  Layer.succeed(StorageActionWriter, make(storageActionWriter));

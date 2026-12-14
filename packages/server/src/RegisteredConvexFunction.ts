@@ -57,8 +57,8 @@ import type * as Handler from "./Handler";
 import type * as ResolvedMiddleware from "./ResolvedMiddleware";
 import * as Scheduler from "./Scheduler";
 import * as Storage from "./Storage";
-import { StorageActionWriter } from "./StorageActionWriter";
-import { StorageWriter } from "./StorageWriter";
+import * as StorageActionWriter from "./StorageActionWriter";
+import * as StorageWriter from "./StorageWriter";
 
 /**
  * @internal

@@ -141,6 +141,7 @@ describe("FunctionImpl.make", () => {
   it("rejects a Confect service the function type does not provide", () => {
     const rejected = BoundFunctionImpl.make(spec, "greet", ({ name }) =>
       // @ts-expect-error A query cannot use the database writer, and no dependency layer can provide it.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       DatabaseWriter.pipe(Effect.service, Effect.as(name)),
     );
     expect(Layer.isLayer(rejected)).toBe(true);
@@ -200,6 +201,7 @@ describe("MiddlewareImpl", () => {
     >();
     BoundMiddlewareImpl.makeByFunctionType(ProvideViewer, {
       // @ts-expect-error A query implementation cannot use the database writer.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       query: (handler) =>
         DatabaseWriter.pipe(Effect.service, Effect.andThen(wrap(handler))),
       mutation: (handler) => wrap(handler),
@@ -211,6 +213,7 @@ describe("MiddlewareImpl", () => {
     const rejected = BoundMiddlewareImpl.make(
       ProvideViewer,
       // @ts-expect-error The middleware must provide Viewer itself.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       (handler) => handler,
     );
     expect(Layer.isLayer(rejected)).toBe(true);
@@ -253,10 +256,13 @@ describe("layer", () => {
     );
     const partial = group.pipe(Layer.provide(Dependency.layer(GreeterLive)));
     // @ts-expect-error No dependency layer provides Greeter.
+    // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
     GroupImpl.finalize(group);
     // @ts-expect-error The service's own layer does not register it as a dependency.
+    // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
     GroupImpl.finalize(unregistered);
     // @ts-expect-error Greeter's layer still requires Punctuation.
+    // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
     GroupImpl.finalize(partial);
     expectTypeOf(
       group.pipe(
@@ -288,6 +294,7 @@ describe("layer", () => {
       >
     >();
     // @ts-expect-error A dependency layer is built outside the handler, where DatabaseReader is not available.
+    // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
     GroupImpl.finalize(group);
   });
 });

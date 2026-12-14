@@ -376,6 +376,7 @@ describe("implementation service bounds", () => {
     expect(Layer.isLayer(implementation)).toBe(true);
     boundMiddleware.make(Everywhere, (handler) =>
       // @ts-expect-error All-function middleware cannot require transaction controls.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.flatMap(
         QueryTransactionContext.QueryTransactionContext,
         () => handler,
@@ -383,6 +384,7 @@ describe("implementation service bounds", () => {
     );
     boundMiddleware.make(Transactions, (handler) =>
       // @ts-expect-error Queries cannot provide mutation-only controls.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.flatMap(
         MutationTransactionContext.MutationTransactionContext,
         () => handler,
@@ -390,6 +392,7 @@ describe("implementation service bounds", () => {
     );
     boundMiddleware.makeByFunctionType(Everywhere, {
       // @ts-expect-error A query implementation cannot require mutation controls.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       query: (handler) =>
         Effect.flatMap(
           MutationTransactionContext.MutationTransactionContext,
@@ -401,6 +404,7 @@ describe("implementation service bounds", () => {
           () => handler,
         ),
       // @ts-expect-error An action implementation cannot require query controls.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       action: (handler) =>
         Effect.flatMap(
           QueryTransactionContext.QueryTransactionContext,
@@ -462,34 +466,42 @@ describe("implementation service bounds", () => {
     );
     boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot generate upload URLs.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(upload, handler),
     );
     boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot delete blobs.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(remove, handler),
     );
     boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot read blob contents.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(get, handler),
     );
     boundMiddleware.make(ObserveStorage, (handler) =>
       // @ts-expect-error All-context middleware cannot store blobs.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(store, handler),
     );
     boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot generate upload URLs.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(upload, handler),
     );
     boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot delete blobs.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(remove, handler),
     );
     boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot read blob contents.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(get, handler),
     );
     boundMiddleware.make(ObserveQueryActionStorage, (handler) =>
       // @ts-expect-error Query+action middleware cannot store blobs.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       Effect.andThen(store, handler),
     );
   });

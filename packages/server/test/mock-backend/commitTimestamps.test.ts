@@ -38,6 +38,7 @@ describe("commit timestamps", () => {
       spec,
       "read",
       // @ts-expect-error Queries cannot provide the mutation-only requirement of commitTimestamp.
+      // oxlint-disable-next-line effecttsgo/missing-effect-context -- The rule repeats the type error that @ts-expect-error asserts.
       readCommitTimestamp,
     );
 

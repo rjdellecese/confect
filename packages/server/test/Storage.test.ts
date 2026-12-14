@@ -1,9 +1,9 @@
 import * as Context from "effect/Context";
 import * as Storage from "@confect/server/Storage";
 import { BlobNotFoundError } from "@confect/server/BlobNotFoundError";
-import { StorageActionWriter } from "@confect/server/StorageActionWriter";
-import { StorageReader } from "@confect/server/StorageReader";
-import { StorageWriter } from "@confect/server/StorageWriter";
+import * as StorageActionWriter from "@confect/server/StorageActionWriter";
+import * as StorageReader from "@confect/server/StorageReader";
+import * as StorageWriter from "@confect/server/StorageWriter";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import type { StorageActionWriter as ConvexStorageActionWriter } from "convex/server";
 import { GenericId } from "@confect/core/GenericId";
@@ -43,7 +43,7 @@ describe("Storage", () => {
       return Effect.gen(function* () {
         const services = yield* Layer.build(Storage.layer(native));
         const storage = Context.get(services, Storage.Storage);
-        const legacy = Context.get(services, StorageReader);
+        const legacy = Context.get(services, StorageReader.StorageReader);
         const read = storage.getUrl(storageId);
 
         expectTypeOf(read).toEqualTypeOf<
@@ -79,10 +79,10 @@ describe("Storage", () => {
       const remove = storage.delete(storageId);
 
       expectTypeOf(upload).toEqualTypeOf<
-        Effect.Effect<URL, never, StorageWriter>
+        Effect.Effect<URL, never, StorageWriter.StorageWriter>
       >();
       expectTypeOf(remove).toEqualTypeOf<
-        Effect.Effect<void, BlobNotFoundError, StorageWriter>
+        Effect.Effect<void, BlobNotFoundError, StorageWriter.StorageWriter>
       >();
       expect(first.generateUploadUrl).not.toHaveBeenCalled();
       expect(first.delete).not.toHaveBeenCalled();
@@ -125,10 +125,18 @@ describe("Storage", () => {
         const storeWithoutOptions = storage.store(blob);
 
         expectTypeOf(get).toEqualTypeOf<
-          Effect.Effect<Blob, BlobNotFoundError, StorageActionWriter>
+          Effect.Effect<
+            Blob,
+            BlobNotFoundError,
+            StorageActionWriter.StorageActionWriter
+          >
         >();
         expectTypeOf(store).toEqualTypeOf<
-          Effect.Effect<GenericId<"_storage">, never, StorageActionWriter>
+          Effect.Effect<
+            GenericId<"_storage">,
+            never,
+            StorageActionWriter.StorageActionWriter
+          >
         >();
         expect(first.get).not.toHaveBeenCalled();
         expect(first.store).not.toHaveBeenCalled();
@@ -180,7 +188,8 @@ describe("Storage", () => {
           Effect.Effect<
             URL | Blob | void,
             BlobNotFoundError,
-            StorageWriter | StorageActionWriter
+            | StorageWriter.StorageWriter
+            | StorageActionWriter.StorageActionWriter
           >
         > = [
           storage.getUrl(storageId),
@@ -218,7 +227,8 @@ describe("Storage", () => {
           Effect.Effect<
             unknown,
             BlobNotFoundError,
-            StorageWriter | StorageActionWriter
+            | StorageWriter.StorageWriter
+            | StorageActionWriter.StorageActionWriter
           >
         > = [
           storage.getUrl(storageId),
