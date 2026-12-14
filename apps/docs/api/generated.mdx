@@ -160,11 +160,25 @@ import { components } from "./_generated/components";
 import type { Components } from "./_generated/components";
 ```
 
-`Components` maps names installed with `app.use(...)` in `convex/convex.config.ts` to their component package's `ComponentApi` types. The `components` value exposes that typed registry. Entries use installed names, not a fixed set of Confect component names; the registry type is empty when none are installed.
+`Components` maps names installed with `app.use(...)` or `component.use(...)` in `convex/convex.config.ts` to their component package's `ComponentApi` types. The `components` value exposes that typed registry. Entries use installed names, not a fixed set of Confect component names; the registry type is empty when none are installed.
 
 Pass entries to component clients or their function references to native Convex APIs. They are Convex references, not Confect codec-bearing refs, and accessing the registry does not invoke a function.
 
 Use this module in implementation import graphs instead of `convex/_generated/api`: Confect emits it before Convex codegen runs. See [Components](/server/components) for installation and usage.
+
+### Component targets
+
+`confect codegen --component-dir packages/counter/convex` and `confect dev --component-dir packages/counter/convex` target the component instead of the app. Import helpers from the sibling `packages/counter/confect/_generated/` directory.
+
+| Module          | Component behavior                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contract.ts`   | Default export for parents to bind with [`Component.bind`](/api/reference/core/Component). Includes only public functions and their covering middleware contracts. No handlers or parent registry are needed. |
+| `refs.ts`       | Both `public` and `internal` are local backend references. Neither tree is a frontend API.                                                                                                                    |
+| `id.ts`         | `Id` tracks the component definition as well as the table, including system tables. Use `Component.id` or `Component.schema` in a parent for installation-specific IDs.                                       |
+| `services.ts`   | Database, context, storage and scheduling services belong to this installation. No `Auth` or `MutationAuth` tags are exported.                                                                                |
+| `components.ts` | Only the immediate children of this definition. Use `Component.native` for a single native function without codecs.                                                                                           |
+
+The app target has no `contract.ts`. Don't confuse this module with Convex's `convex/_generated/component.ts`, which supplies the `ComponentApi` wire types.
 
 ## Generated deployment glue
 

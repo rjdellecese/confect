@@ -64,6 +64,10 @@ description: "Understand the structure of a Confect project."
 
 Contains a typed `components` registry with one entry per Convex [component](https://docs.convex.dev/components) installed via `app.use(...)` in `convex/convex.config.ts`. Use it wherever a component client expects a component reference (e.g. `new Workpool(components.workpool, ...)`). Unlike the `components` export of `convex/_generated/api`, this file is safe to import from your impl files' import graphs. See [Components](/server/components).
 
+#### `contract.ts` (component targets only)
+
+Default-exports the public contract of a [Confect-authored component](/server/components#define-a-confect-native-component). Re-export it from your package for parents to bind to their own `components` entries. `confect codegen --component-dir` and `confect dev --component-dir` write the component's helpers beside its own sources, not into the host app.
+
 #### `convexSchema.ts`
 
 Contains the Convex deploy-time `SchemaDefinition` (a single `defineSchema({...})` call) assembled from every `confect/tables/*.ts` module. `convex/schema.ts` re-exports its default for deployment.

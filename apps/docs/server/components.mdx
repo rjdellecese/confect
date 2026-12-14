@@ -1,10 +1,96 @@
 ---
 icon: "component"
 title: "Components"
-description: "Use Convex components in your Confect app."
+description: "Install a component, use its native or decoded API, or build and test a reusable component with Confect schemas and Effect handlers."
 ---
 
-Convex [components](https://docs.convex.dev/components) are configured in `convex/convex.config.ts`, which is one of the files in the `convex/` directory that Confect does not manage. Configure components using the vanilla Convex API.
+Each [Convex component](https://docs.convex.dev/components) installation has its own database. Configure installations in `convex/convex.config.ts`, which you own. Choose how to call the component based on what its package exports:
+
+- [Use a Confect-native component](#use-a-confect-native-component) if the author ships a contract.
+- [Use a wrapped Convex component](#use-a-wrapped-convex-component) if a separate module supplies codecs.
+- [Keep the native client](#referencing-components) if you already use one.
+
+To supply a contract yourself, [define a component](#define-a-confect-native-component) or [wrap a vanilla component](#wrap-a-vanilla-convex-component).
+
+## Use a Confect-native component
+
+Install the component package in the app. This example uses the `counter` component defined below. In a local checkout you can replace the package imports with `../packages/counter/convex/convex.config` and `../packages/counter/confect/_generated/contract`.
+
+```ts convex/convex.config.ts
+import { defineApp } from "convex/server";
+import counter from "@example/counter/convex.config";
+
+const app = defineApp();
+app.use(counter, { name: "east" });
+app.use(counter, { name: "west" });
+export default app;
+```
+
+Run `pnpm exec confect codegen` in the app. Bind the same contract once per installed name. Use `components.east`, not the component's definition name.
+
+```ts confect/counters.ts
+import { Component } from "@confect/core";
+import contract from "@example/counter/contract";
+import { Effect } from "effect";
+import { components } from "./_generated/components";
+import { MutationRunner } from "./_generated/services";
+
+export const east = Component.bind(components.east, contract);
+export const west = Component.bind(components.west, contract);
+
+export const createEast = Effect.gen(function* () {
+  const runner = yield* MutationRunner;
+  return yield* runner.runMutation(east.counter.create, { initial: 5 });
+});
+```
+
+Call `createEast` from a mutation or action. The runner encodes `5` as `"5"` and decodes the result. Queries, paginated queries and actions use `QueryRunner` and `ActionRunner` in their usual contexts. `Scheduler.runAfter` and `runAt` accept bound mutations and actions. Scheduling encodes the arguments now; it doesn't return the future handler's result or failures.
+
+A parent sees only public exports. **Public means callable by the parent, not by a browser.** Expose an app function that checks the caller's permissions before calling the component. The component doesn't receive the app's `Auth` or `MutationAuth` services. Pass the verified data it needs explicitly.
+
+A plain Convex parent calls the same function with wire values:
+
+```ts convex/useCounter.ts
+import { components } from "./_generated/api";
+import { mutation } from "./_generated/server";
+
+export const create = mutation({
+  args: {},
+  handler: (ctx) =>
+    ctx.runMutation(components.east.counter.create, { initial: "5" }),
+});
+```
+
+### Store an ID from another database
+
+Use `Component.id` for an ID field in the parent. For an exported schema, `Component.schema(components.east, contract, rowSchema)` also handles IDs inside objects, collections and transformed values. It binds the definition's IDs and nested installations, not unrelated databases.
+
+```ts confect/tables/links.ts
+import { Component, Table } from "@confect/core";
+import { Schema } from "effect";
+import { components } from "../_generated/components";
+
+export default Table.make(() =>
+  Schema.Struct({ counter: Component.id(components.east, "counters") }),
+);
+```
+
+An ID returned by `west` can't fill this field. Native component APIs use strings across the boundary. The parent cannot validate another database's IDs with its own `v.id`. Validate them in the component with its generated `Id`, check existence with a read, and check permissions separately. The types neither authenticate strings nor prove ownership.
+
+## Use a wrapped Convex component
+
+Install the **original** component with `app.use` as above. A wrapper supplies a contract, not a second installation. Import the wrapper instead of a generated contract and pass it to `Component.bind`. For example, with the [wrapper below](#wrap-a-vanilla-convex-component):
+
+```ts confect/meter.ts
+import { Component } from "@confect/core";
+import { components } from "./_generated/components";
+import contract from "./meterContract";
+
+export const decoded = Component.bind(components.meter, contract).values.read;
+export const wire = Component.native(components.meter.values.read);
+```
+
+`QueryRunner.runQuery(decoded, { index: 2 })` takes and returns numbers. `QueryRunner.runQuery(wire, { index: "2" })` takes and returns strings. You can use `Component.native` alone without a contract. It preserves the original component's type information and does not decode failures.
 
 ```ts convex/convex.config.ts
 import { defineApp } from "convex/server";
@@ -18,7 +104,7 @@ export default app;
 
 ## Referencing components
 
-Component clients (like `Workpool`) take a component reference. Import the typed `components` registry that Confect generates at `confect/_generated/components.ts`:
+Component clients (like `Workpool`) take a component reference directly. Import the typed `components` registry that Confect generates at `confect/_generated/components.ts`:
 
 ```ts confect/workpool.ts
 import { Workpool } from "@convex-dev/workpool";
@@ -49,4 +135,146 @@ const pool = new Workpool(components.workpool, {
 
 Some components (such as [Workflow](https://www.convex.dev/components/workflow), [Migrations](https://www.convex.dev/components/migrations), and [Workpool](https://www.convex.dev/components/workpool)) expect you to define Convex functions in your project that they can reference. You can integrate these into your Confect spec and impl using [plain Convex functions](/server/plain-convex-functions).
 
-See the [Convex components documentation](https://docs.convex.dev/components) for details on installing and using components.
+## Define a Confect-native component
+
+Start with a working Confect app. Create sibling `convex/` and `confect/` directories under `packages/counter/`. Keep the component's sources outside the app's `convex/` directory. Give each component definition a distinct name; use installation names for multiple copies.
+
+```ts packages/counter/convex/convex.config.ts
+import { defineComponent } from "convex/server";
+
+export default defineComponent("counter");
+```
+
+```ts packages/counter/confect/tables/counters.ts
+import { Table } from "@confect/core";
+import { Schema } from "effect";
+
+export default Table.make(() => Schema.Struct({ value: Schema.Finite }));
+```
+
+```ts packages/counter/confect/counter.spec.ts
+import { FunctionSpec, GroupSpec } from "@confect/core";
+import { Schema } from "effect";
+import { Id } from "./_generated/id.js";
+
+export default GroupSpec.make().addFunction(
+  FunctionSpec.publicMutation({
+    name: "create",
+    args: () => ({ initial: Schema.FiniteFromString }),
+    returns: () => Id("counters"),
+  }),
+);
+```
+
+```ts packages/counter/confect/counter.impl.ts
+import { Effect, Layer } from "effect";
+import { FunctionImpl, GroupImpl } from "./_generated/server.js";
+import { DatabaseWriter } from "./_generated/services.js";
+import counters from "./_generated/tables/counters.js";
+import spec from "./counter.spec.js";
+
+const create = FunctionImpl.make(spec, "create", ({ initial }) =>
+  Effect.gen(function* () {
+    const writer = yield* DatabaseWriter;
+    return yield* writer.table(counters).insert({ value: initial });
+  }).pipe(Effect.orDie),
+);
+
+export default GroupImpl.make(spec).pipe(
+  Layer.provide(create),
+  GroupImpl.finalize,
+);
+```
+
+Import builders, handles, IDs, context and services from **this component's** generated directory. Keep implementations out of specs. Use [middleware](/server/middleware) as in an app; declared handler and middleware errors reach the caller's Effect error channel. Use a `FunctionSpec.internal*` constructor for a component-only function. Module paths are literal: `counter/counter.spec.ts` would give `east.counter.counter.create`.
+
+Keep `"use node"` actions in the root app. They can call component functions, but the Convex CLI rejects Node bundles in non-root components. A mock test can run Node modules that Convex won't deploy.
+
+### Generate and run locally
+
+From the app root, generate children before their parents, [install the component](#use-a-confect-native-component) with the local paths, then run the app. For a new local checkout without a Convex account:
+
+```bash
+pnpm exec confect codegen --component-dir packages/counter/convex
+pnpm exec confect codegen
+CONVEX_AGENT_MODE=anonymous pnpm exec convex dev
+```
+
+Confect generates the deployment entry points and portable `confect/_generated/contract.ts`. Convex generates the native `convex/_generated/component.ts` for each local definition installed by the app. Run both generators before typechecking a clean checkout. Without `--component-dir`, Confect targets the app, including a custom `functions` directory in `convex.json`.
+
+For live edits run `pnpm exec confect dev --component-dir packages/counter/convex` and `pnpm exec confect dev` in separate terminals alongside Convex. Each watcher owns one target. Keep your own files outside `_generated/`, and don't hand-edit generated entry points.
+
+### Install a child or mount HTTP routes
+
+Call `component.use(child, { name: "archive", httpPrefix: "/history/" })` on the value returned by `defineComponent`. Bind the child's contract using the **component's** `components.archive`. Each parent installation has its own child. Only the parent can call it directly.
+
+Use `HttpRouter.makeComponent<typeof schema>(routes)` from `@confect/server/HttpRouter` in `confect/http.ts`, with `import type schema from "./_generated/schema.js"`. If the app mounts `east` with `httpPrefix: "/east/"`, the child's `/health` route is served at `/east/history/health`. Don't include either mount prefix in the route. Omit `httpPrefix` to leave the component's HTTP endpoints unexposed.
+
+Nested mutations run in subtransactions. A failed child mutation rolls back its own writes even if the parent catches the failure. If the parent later fails, its successful child writes also roll back. The whole transaction shares Convex's limit of one pagination call; don't paginate in both parent and child. Actions don't turn separate mutation calls into one transaction.
+
+### Test installations
+
+Follow [test setup](/guides/testing#setup) for the app. Register each installation on the test backend before calling it. Use the component's deployment schema and its own modules, including Convex's `_generated` directory.
+
+```ts test/counter.test.ts
+import { it } from "@effect/vitest";
+import { Effect } from "effect";
+import { east } from "../confect/counters";
+import schema from "../packages/counter/confect/_generated/convexSchema";
+import * as Test from "./TestConfect";
+
+const modules = import.meta.glob([
+  "../packages/counter/convex/**/*.ts",
+  "!../packages/counter/convex/**/*.*.*",
+]);
+
+it.effect("creates a counter", () =>
+  Effect.gen(function* () {
+    const test = yield* Test.TestConfect;
+    yield* test.registerComponent("east", schema, modules);
+    yield* test.mutation(east.counter.create, { initial: 5 });
+  }).pipe(Effect.provide(Test.layer)),
+);
+```
+
+Register the same schema and modules under `"west"` for the second database, and use `"east/archive"` for a nested child with its own schema and modules. Also exercise native ID validation, mounted HTTP routes and transaction limits against a local Convex backend.
+
+### Package the component
+
+Compile both directories to ESM with declarations, preserving their relative paths. Ship the deployment modules, not just the contract. Keep the contract entry point independent of handlers, the app registry and server-only imports. For a build under `dist/`, include these entries in the component's `package.json`:
+
+```json
+{
+  "name": "@example/counter",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    "./convex.config": "./dist/convex/convex.config.js",
+    "./_generated/component.js": "./dist/convex/_generated/component.js",
+    "./contract": "./dist/confect/_generated/contract.js"
+  }
+}
+```
+
+Declare compatible `convex`, `effect`, `@confect/core` and `@confect/server` dependencies or peers. Avoid workspace aliases in emitted imports. Run `pnpm pack` in the package, install the tarball in a separate app, and check both native and bound calls there. A typecheck of the checkout alone won't catch missing files or package exports.
+
+## Wrap a vanilla Convex component
+
+Suppose the installed `meter` component has a public query `values:read` whose `index` and result are decimal strings. Describe just that module using its wire format:
+
+```ts confect/meterContract.ts
+import { Component, FunctionSpec, GroupSpec } from "@confect/core";
+import { Schema } from "effect";
+
+export default Component.wrap("meter", {
+  values: GroupSpec.make().addFunction(
+    FunctionSpec.publicQuery({
+      name: "read",
+      args: () => ({ index: Schema.FiniteFromString }),
+      returns: () => Schema.FiniteFromString,
+    }),
+  ),
+});
+```
+
+Mirror directories as nested keys. Use `publicPaginatedQuery` with an `item` codec for paginated results. Only declare an `error` codec if the component throws a matching `ConvexError` payload. Binding checks paths and function kinds; test the actual wire values against the original component. A wrapper does not replace its handlers, validators or middleware. Export the wrapper as a standalone module for [other parents to bind](#use-a-wrapped-convex-component).
