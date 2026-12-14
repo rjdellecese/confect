@@ -478,6 +478,20 @@ export class InvalidConvexConfigError extends Schema.TaggedError<InvalidConvexCo
   }
 }
 
+const OutputConflictErrorTypeId =
+  "~@confect/cli/CodegenError/OutputConflictError";
+
+export class OutputConflictError extends Schema.TaggedError<OutputConflictError>()(
+  "OutputConflictError",
+  { path: Schema.String },
+) {
+  readonly [OutputConflictErrorTypeId] = OutputConflictErrorTypeId;
+
+  static is(u: unknown): u is OutputConflictError {
+    return Predicate.hasProperty(u, OutputConflictErrorTypeId);
+  }
+}
+
 export const CodegenError = Schema.Union([
   SnapshotError,
   BuildError,
@@ -501,6 +515,7 @@ export const CodegenError = Schema.Union([
   LegacySchemaFileError,
   ConflictingDocNameError,
   InvalidConvexConfigError,
+  OutputConflictError,
 ]);
 export type CodegenError = typeof CodegenError.Type;
 
@@ -713,6 +728,12 @@ const renderParentChildNameCollisionError = (
  * an esbuild diagnostic block.
  */
 export const renderCodegenError = Match.typeTags<CodegenError, string>()({
+  OutputConflictError: ({ path }) =>
+    singleLine(
+      "Refusing to overwrite ",
+      formatPath(path),
+      ": this path is not owned by Confect.",
+    ),
   BundleFailedError: renderBuildError,
   ImportFailedError: renderBuildError,
   PathInUseError: ({ path }) =>

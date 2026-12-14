@@ -1,5 +1,4 @@
 import * as Command from "effect/cli/Command";
-import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
@@ -18,6 +17,7 @@ import * as Ansi from "../Ansi";
 import * as SyncState from "../SyncState";
 import type { OptionalFile } from "../EntryPoint";
 import * as Watcher from "../Watcher";
+import * as Target from "../Target";
 import * as Evaluation from "../Evaluation";
 import { ConvexDirectory } from "../ConvexDirectory";
 import * as FunctionPaths from "../FunctionPaths";
@@ -38,7 +38,6 @@ import {
   generateAuthConfig,
   generateCrons,
   generateHttp,
-  removePathIfExists,
   touchConvexSchema,
 } from "../utils";
 
@@ -162,7 +161,7 @@ const logFunctionPathDiff = Effect.fnUntraced(function* (
 /**
  * @internal
  */
-export const dev = Command.make("dev", {}, () =>
+export const dev = Command.make("dev", Target.flags, () =>
   Effect.gen(function* () {
     yield* logPending("Performing initial sync…");
     const previousFunctionPaths = yield* Evaluation.loadPreviousFunctionPaths;
@@ -315,13 +314,14 @@ const syncLoop = Effect.fnUntraced(function* (
 
       const dirtyOptionalFiles = [
         ...(HashSet.has(optional, "Http")
-          ? [syncOptionalFile(generateHttp, "http.ts")]
+          ? [syncOptionalFile(generateHttp)]
           : []),
         ...(HashSet.has(optional, "Crons")
-          ? [syncOptionalFile(generateCrons, "crons.ts")]
+          ? [syncOptionalFile(generateCrons)]
           : []),
-        ...(HashSet.has(optional, "Auth")
-          ? [syncOptionalFile(generateAuthConfig, "auth.config.ts")]
+        ...(HashSet.has(optional, "Auth") &&
+        !(yield* ConvexDirectory.isComponent)
+          ? [syncOptionalFile(generateAuthConfig)]
           : []),
       ];
 
@@ -343,7 +343,7 @@ const syncLoop = Effect.fnUntraced(function* (
   );
 });
 
-const syncOptionalFile = (generate: typeof generateHttp, convexFile: string) =>
+const syncOptionalFile = (generate: typeof generateHttp) =>
   pipe(
     generate,
     Effect.andThen(
@@ -351,23 +351,12 @@ const syncOptionalFile = (generate: typeof generateHttp, convexFile: string) =>
         onSome: ({ change, convexFilePath }) =>
           Match.value(change).pipe(
             Match.when("Unchanged", () => Effect.void),
-            Match.whenOr("Added", "Modified", (addedOrModified) =>
+            Match.whenOr("Added", "Modified", "Removed", (addedOrModified) =>
               logFileChangeIndented(addedOrModified, convexFilePath),
             ),
             Match.exhaustive,
           ),
-        onNone: () =>
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const path = yield* Path.Path;
-            const convexDirectory = yield* ConvexDirectory.get;
-            const convexFilePath = path.join(convexDirectory, convexFile);
-
-            if (yield* fs.exists(convexFilePath)) {
-              yield* removePathIfExists(convexFilePath);
-              yield* logFileChangeIndented("Removed", convexFilePath);
-            }
-          }),
+        onNone: () => Effect.void,
       }),
     ),
   );

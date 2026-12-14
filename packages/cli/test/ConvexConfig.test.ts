@@ -219,7 +219,8 @@ layer(TestLayer)("generateComponents", (it) => {
         path.join(confectDirectory, "_generated", "components.ts"),
       );
       expect(contents).toBe(
-        `import { componentsGeneric } from "convex/server";
+        `import type { Installation } from "@confect/core/Component";
+import { componentsGeneric } from "convex/server";
 
 /**
  * Map from installed component names to their typed \`ComponentApi\` function
@@ -228,8 +229,8 @@ layer(TestLayer)("generateComponents", (it) => {
  * @category models
  */
 export type Components = {
-  "secondPool": import("@convex-dev/workpool/_generated/component.js").ComponentApi<"secondPool">;
-  "workpool": import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">;
+  "secondPool": Installation<import("@convex-dev/workpool/_generated/component.js").ComponentApi<"secondPool">, "app", "secondPool">;
+  "workpool": Installation<import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">, "app", "workpool">;
 };
 
 /**
@@ -244,7 +245,7 @@ export type Components = {
  *
  * @category references
  */
-export const components: Components = componentsGeneric() as any;
+export const components: Components = componentsGeneric() as unknown as Components;
 `,
       );
     }).pipe(Effect.scoped),
@@ -293,7 +294,7 @@ export type Components = {};
  *
  * @category references
  */
-export const components: Components = componentsGeneric() as any;
+export const components: Components = componentsGeneric() as unknown as Components;
 `,
       );
     }).pipe(Effect.scoped),

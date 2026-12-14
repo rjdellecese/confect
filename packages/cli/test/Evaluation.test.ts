@@ -84,7 +84,10 @@ import spec from "./notes.spec";`;
     (level) =>
       Effect.gen(function* () {
         const project = yield* setup;
-        yield* project.write("convex/stale.ts", "export {};\n");
+        yield* project.write(
+          "convex/stale.ts",
+          'import registeredFunctions from "../confect/_generated/registeredFunctions/stale";\n\nexport const list = registeredFunctions.list;\n',
+        );
         const original = yield* Effect.promise(() =>
           vi.importActual<typeof ChildProcess>("node:child_process"),
         );

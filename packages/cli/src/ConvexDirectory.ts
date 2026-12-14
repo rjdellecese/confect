@@ -11,11 +11,14 @@ import * as ProjectRoot from "./ProjectRoot";
 
 export class ConvexDirectory extends Context.Service<
   ConvexDirectory,
-  { readonly get: Effect.Effect<string> }
+  { readonly get: Effect.Effect<string>; readonly component?: boolean }
 >()("@confect/cli/ConvexDirectory") {
   static readonly get = Effect.flatMap(
     ConvexDirectory,
     (service) => service.get,
+  );
+  static readonly isComponent = Effect.serviceOption(ConvexDirectory).pipe(
+    Effect.map(Option.exists((service) => service.component === true)),
   );
 }
 
@@ -84,7 +87,7 @@ export class InvalidConvexJsonError extends Schema.TaggedError<InvalidConvexJson
   }
 }
 
-const findConvexDirectory = Effect.gen(function* () {
+export const findConvexDirectory = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 

@@ -11,6 +11,7 @@ import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
+import * as String from "effect/String";
 import * as Bundler from "../Bundler";
 import * as BuildError from "../BuildError";
 import * as CodegenError from "../CodegenError";
@@ -45,14 +46,17 @@ import * as RootDependencies from "../RootDependencies";
 import { assemblyNodesFromLeaves } from "../SpecAssemblyNode";
 import * as TableModule from "../TableModule";
 import * as templates from "../templates";
+import * as Target from "../Target";
 import {
   generateAuthConfig,
   generateCrons,
   generateHttp,
+  componentHeader,
   removePathIfExists,
   toModuleImportPath,
   touchConvexSchema,
   writeFileStringAndLog,
+  writeFileString,
 } from "../utils";
 
 const GENERATED_DIRNAME = "_generated";
@@ -80,10 +84,6 @@ const LEGACY_PATHS = Effect.gen(function* () {
   const path = yield* Path.Path;
 
   return [
-    "spec.ts",
-    "nodeSpec.ts",
-    "impl.ts",
-    "nodeImpl.ts",
     path.join(GENERATED_DIRNAME, "registeredFunctions.ts"),
     path.join(GENERATED_DIRNAME, "nodeRegisteredFunctions.ts"),
     path.join(GENERATED_DIRNAME, "impl.ts"),
@@ -97,7 +97,7 @@ const LEGACY_PATHS = Effect.gen(function* () {
 /**
  * @internal
  */
-export const codegen = Command.make("codegen", {}, () =>
+export const codegen = Command.make("codegen", Target.flags, () =>
   Effect.gen(function* () {
     yield* logPending("Performing initial sync…");
     yield* codegenHandler.pipe(
@@ -107,53 +107,53 @@ export const codegen = Command.make("codegen", {}, () =>
   }),
 ).pipe(
   Command.withDescription(
-    "Generate `confect/_generated` files and the contents of the `convex` directory (except `convex.config.ts` and `tsconfig.json`)",
+    "Generate Confect bindings and Convex entry points for the app or a component.",
   ),
 );
 
 const runCodegen = Effect.gen(function* () {
-  yield* generateConfectGeneratedDirectory;
   // Reject a legacy `confect/schema.ts` up front so the user-facing
   // migration message surfaces before bundling user code.
   yield* rejectLegacySchemaFile;
+  const component = yield* generateComponents;
   // List `confect/tables/*.ts` (filename-only—no bundling yet) so the
   // `_generated/id.ts` constructor can be emitted *before* we bundle any
   // user-authored table module. Tables import from `_generated/id.ts` for
   // cross-table id refs, so it must exist on disk first.
   const tableModules = yield* TableModule.discover;
   yield* warnIfNoTables(tableModules);
-  yield* generateTableNamesAndIds(tableModules);
+  yield* generateTableNamesAndIds(tableModules, component);
   // Now that `_generated/id.ts` is on disk, bundle each table module and
   // check its default export is an `UnnamedTable`. Surface diagnostics
   // here (rather than later) so they appear before impl-validation noise.
   yield* TableModule.validate(tableModules);
   yield* validateNoDocNameCollisions(tableModules);
-  yield* generateTableWrappers(tableModules);
+  yield* generateTableWrappers(tableModules, component);
   yield* removeObsoleteTableWrappers(tableModules);
-  yield* generateRuntimeSchema(tableModules);
+  yield* generateRuntimeSchema(tableModules, component);
   const leaves = yield* loadAll;
-  yield* removeLegacyFiles;
+  if (component === undefined) {
+    yield* removeLegacyFiles;
+  }
   const snapshot = yield* Effect.fromResult(
     GenerationSnapshot.fromLoadedLeaves(leaves),
   );
   yield* generateAssembledSpecs(leaves);
   yield* Effect.all(
     [
-      removeGeneratedApi,
+      component === undefined ? removeGeneratedApi : Effect.void,
       generateRefs,
-      removeGeneratedNodeApi,
+      component === undefined ? removeGeneratedNodeApi : Effect.void,
       generateDocs(tableModules),
-      generateServices,
+      generateServices(component),
       generateServerBuilders,
       generateConvexSchema(tableModules),
-      // Must land before impl validation: impls may import the generated
-      // components registry, so it has to exist when their bundles are built.
-      generateComponents,
+      component === undefined ? Effect.void : generateContract(component),
     ],
     { concurrency: "unbounded" },
   );
   yield* validateAllImpls(leaves);
-  yield* generateGroupRegisteredFunctions(leaves);
+  yield* generateGroupRegisteredFunctions(leaves, component);
   yield* removeObsoleteRegisteredFunctions(leaves);
   const [functionPaths] = yield* Effect.all(
     [
@@ -161,7 +161,7 @@ const runCodegen = Effect.gen(function* () {
       generateConvexSchemaReexport,
       logGenerated(generateHttp),
       logGenerated(generateCrons),
-      logGenerated(generateAuthConfig),
+      component === undefined ? logGenerated(generateAuthConfig) : Effect.void,
     ],
     { concurrency: "unbounded" },
   );
@@ -172,7 +172,7 @@ const runCodegen = Effect.gen(function* () {
     [
       "http.ts",
       "crons.ts",
-      "auth.ts",
+      ...(component === undefined ? ["auth.ts"] : []),
       ...Record.values(RootDependencies.FILENAMES),
     ],
     (file) => fs.exists(path.join(confectDirectory, file)),
@@ -235,7 +235,10 @@ export const updateDeclarations = Effect.fn("Cli.updateDeclarations")(
           GenerationSnapshot.update(snapshot, leaves),
         );
         yield* validateAllImpls(leaves);
-        yield* generateGroupRegisteredFunctions(leaves);
+        const component = (yield* ConvexDirectory.isComponent)
+          ? (yield* readDefinition).name
+          : undefined;
+        yield* generateGroupRegisteredFunctions(leaves, component);
         yield* FunctionModule.applyFunctionPlan(
           GenerationSnapshot.diff(snapshot, next),
         );
@@ -288,7 +291,14 @@ const generateAssembledSpecs = Effect.fnUntraced(function* (
   // group's `makeNode()` lives in its imported leaf spec, so the assembled
   // file is runtime-agnostic. Always emit it (even empty) so downstream
   // readers (`loadGeneratedSpec`, `generateRefs`) always find a spec module.
-  const nodes = assemblyNodesFromLeaves(leaves);
+  const nodes = assemblyNodesFromLeaves(
+    (yield* ConvexDirectory.isComponent)
+      ? Array.map(leaves, (leaf) => ({
+          ...leaf,
+          specImportPath: `${leaf.specImportPath}.js`,
+        }))
+      : leaves,
+  );
   const specContents = yield* templates.assembledSpec({ nodes });
   yield* writeFileStringAndLog(
     path.join(confectDirectory, generatedSpecPath),
@@ -298,6 +308,7 @@ const generateAssembledSpecs = Effect.fnUntraced(function* (
 
 const generateGroupRegisteredFunctions = Effect.fnUntraced(function* (
   leaves: ReadonlyArray<LoadedLeafModule>,
+  component: string | undefined,
 ) {
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
@@ -343,6 +354,7 @@ const generateGroupRegisteredFunctions = Effect.fnUntraced(function* (
         yield* RootDependencies.importPathsFrom(registryPath);
 
       const contents = yield* templates.registeredFunctionsForGroup({
+        component,
         spec: leaf.spec,
         tableNamesImportPath,
         specImportPath,
@@ -354,6 +366,28 @@ const generateGroupRegisteredFunctions = Effect.fnUntraced(function* (
     }),
     { concurrency: 1 },
   );
+});
+
+const removeObsoleteBinding = Effect.fnUntraced(function* (filePath: string) {
+  const fs = yield* FileSystem.FileSystem;
+  if (
+    !(yield* fs.exists(filePath)) ||
+    (yield* fs.lstat(filePath)).type !== "File" ||
+    (yield* fs.realPath(filePath)) !== filePath
+  ) {
+    return;
+  }
+  const contents = yield* fs.readFileString(filePath);
+  if (
+    String.startsWith(componentHeader)(contents) ||
+    String.includes(
+      " * Registration tree consumed by the generated Convex entry point.",
+    )(contents) ||
+    String.includes(" * Table handle for `")(contents)
+  ) {
+    yield* removePathIfExists(filePath);
+    yield* logFileRemoved(filePath);
+  }
 });
 
 const removeObsoleteRegisteredFunctions = Effect.fnUntraced(function* (
@@ -388,13 +422,7 @@ const removeObsoleteRegisteredFunctions = Effect.fnUntraced(function* (
       }
       const normalized = path.join("registeredFunctions", relativePath);
       if (!expected.has(normalized)) {
-        return Effect.gen(function* () {
-          const absolutePath = path.join(registryRoot, relativePath);
-          if (yield* fs.exists(absolutePath)) {
-            yield* removePathIfExists(absolutePath);
-            yield* logFileRemoved(absolutePath);
-          }
-        });
+        return removeObsoleteBinding(path.join(registryRoot, relativePath));
       }
       return Effect.void;
     },
@@ -537,6 +565,7 @@ const tableModuleBindings = Effect.fnUntraced(function* (
 
 const generateTableNamesAndIds = Effect.fnUntraced(function* (
   tableModules: ReadonlyArray<TableModule.TableModule>,
+  component: string | undefined,
 ) {
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
@@ -551,11 +580,12 @@ const generateTableNamesAndIds = Effect.fnUntraced(function* (
     path.join(confectDirectory, GENERATED_DIRNAME, "tableNames.ts"),
     templates.tableNames(tableNames),
   );
-  yield* writeFileStringAndLog(idPath, templates.id);
+  yield* writeFileStringAndLog(idPath, templates.renderId(component));
 });
 
 const generateTableWrappers = Effect.fnUntraced(function* (
   tableModules: ReadonlyArray<TableModule.TableModule>,
+  component: string | undefined,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -585,6 +615,7 @@ const generateTableWrappers = Effect.fnUntraced(function* (
       const contents = yield* templates.tableWrapper({
         tableName: tableModule.tableName,
         unnamedImportPath,
+        component,
       });
       yield* writeFileStringAndLog(wrapperPath, contents);
     }),
@@ -621,13 +652,7 @@ const removeObsoleteTableWrappers = Effect.fnUntraced(function* (
         return Effect.void;
       }
       if (!expected.has(entry)) {
-        return Effect.gen(function* () {
-          const absolutePath = path.join(wrappersDir, entry);
-          if (yield* fs.exists(absolutePath)) {
-            yield* removePathIfExists(absolutePath);
-            yield* logFileRemoved(absolutePath);
-          }
-        });
+        return removeObsoleteBinding(path.join(wrappersDir, entry));
       }
       return Effect.void;
     },
@@ -637,6 +662,7 @@ const removeObsoleteTableWrappers = Effect.fnUntraced(function* (
 
 const generateRuntimeSchema = Effect.fnUntraced(function* (
   tableModules: ReadonlyArray<TableModule.TableModule>,
+  component: string | undefined,
 ) {
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
@@ -644,7 +670,10 @@ const generateRuntimeSchema = Effect.fnUntraced(function* (
   const schemaPath = path.join(confectDirectory, generatedSchemaPath);
 
   const bindings = yield* tableModuleBindings(tableModules, schemaPath);
-  const contents = yield* templates.runtimeSchema({ tableModules: bindings });
+  const contents = yield* templates.runtimeSchema({
+    tableModules: bindings,
+    component,
+  });
 
   yield* writeFileStringAndLog(schemaPath, contents);
 });
@@ -686,10 +715,14 @@ const generateConvexSchemaReexport = Effect.gen(function* () {
     convexSchemaImportPath,
   });
 
-  yield* writeFileStringAndLog(convexSchemaPath, schemaContents);
+  if ((yield* writeFileString(convexSchemaPath, schemaContents)) === "Added") {
+    yield* logFileAdded(convexSchemaPath);
+  }
 });
 
-const generateServices = Effect.gen(function* () {
+const generateServices = Effect.fnUntraced(function* (
+  component: string | undefined,
+) {
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
 
@@ -706,6 +739,7 @@ const generateServices = Effect.gen(function* () {
 
   const servicesContentsString = yield* templates.services({
     schemaImportPath,
+    component,
   });
 
   yield* writeFileStringAndLog(servicesPath, servicesContentsString);
@@ -722,6 +756,7 @@ const generateServerBuilders = Effect.gen(function* () {
   yield* writeFileStringAndLog(
     serverPath,
     templates.serverBuilders({
+      component: yield* ConvexDirectory.isComponent,
       rootDependenciesImportPaths:
         yield* RootDependencies.importPathsFrom(serverPath),
     }),
@@ -796,9 +831,39 @@ const generateRefs = Effect.gen(function* () {
     path.relative(refsDir, path.join(confectDirectory, generatedSpecPath)),
   );
 
-  const refsContents = yield* templates.refs({ specImportPath });
+  const refsContents = (yield* ConvexDirectory.isComponent)
+    ? templates.componentRefs
+    : yield* templates.refs({ specImportPath });
 
   yield* writeFileStringAndLog(refsPath, refsContents);
+});
+
+const generateContract = Effect.fnUntraced(function* (component: string) {
+  const path = yield* Path.Path;
+  const confectDirectory = yield* ConfectDirectory.get;
+  yield* writeFileStringAndLog(
+    path.join(confectDirectory, GENERATED_DIRNAME, "contract.ts"),
+    templates.contract(component),
+  );
+});
+
+const readDefinition = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const convexDirectory = yield* ConvexDirectory.get;
+  const projectRoot = yield* ProjectRoot.get;
+  const convexConfigPath = path.join(
+    convexDirectory,
+    ConvexConfig.CONVEX_CONFIG_FILENAME,
+  );
+  const component = yield* ConvexDirectory.isComponent;
+  return component || (yield* fs.exists(convexConfigPath))
+    ? yield* ConvexConfig.discoverDefinition(
+        convexConfigPath,
+        path.relative(projectRoot, convexConfigPath),
+        component,
+      )
+    : { name: undefined, components: [] };
 });
 
 /**
@@ -811,11 +876,9 @@ const generateRefs = Effect.gen(function* () {
  * @internal
  */
 export const generateComponents = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const confectDirectory = yield* ConfectDirectory.get;
-  const convexDirectory = yield* ConvexDirectory.get;
-  const projectRoot = yield* ProjectRoot.get;
+  const definition = yield* readDefinition;
 
   const confectGeneratedDirectory = path.join(
     confectDirectory,
@@ -824,21 +887,10 @@ export const generateComponents = Effect.gen(function* () {
   const generatedComponentsPath = yield* GENERATED_COMPONENTS_PATH;
   const componentsPath = path.join(confectDirectory, generatedComponentsPath);
 
-  const convexConfigPath = path.join(
-    convexDirectory,
-    ConvexConfig.CONVEX_CONFIG_FILENAME,
-  );
-
-  const installedComponents = (yield* fs.exists(convexConfigPath))
-    ? yield* ConvexConfig.discoverInstalledComponents(
-        convexConfigPath,
-        path.relative(projectRoot, convexConfigPath),
-      )
-    : [];
-
   const contents = yield* templates.components({
+    component: definition.name,
     components: Array.map(
-      installedComponents,
+      definition.components,
       ({ name, componentDefinitionPath }) => ({
         name,
         typeImportPath: ConvexConfig.typeImportPath(
@@ -850,7 +902,9 @@ export const generateComponents = Effect.gen(function* () {
     ),
   });
 
+  yield* generateConfectGeneratedDirectory;
   yield* writeFileStringAndLog(componentsPath, contents);
+  return definition.name;
 });
 
 const logGenerated = (effect: typeof generateHttp) =>
@@ -863,6 +917,7 @@ const logGenerated = (effect: typeof generateHttp) =>
             Match.literalsExhaustive({
               Added: () => logFileAdded(convexFilePath),
               Modified: () => logFileModified(convexFilePath),
+              Removed: () => logFileRemoved(convexFilePath),
               Unchanged: () => Effect.void,
             }),
           ),

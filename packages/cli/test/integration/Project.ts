@@ -214,12 +214,17 @@ export const make = Effect.gen(function* () {
   const start = Effect.fnUntraced(function* (
     command: "dev" | "codegen",
     cwd: string = root,
+    args: ReadonlyArray<string> = [],
   ) {
     const spawner = yield* ChildProcessSpawner;
     const handle = yield* spawner.spawn(
       ChildProcess.make(
         process.execPath,
-        [path.resolve(import.meta.dirname, "../../bin/confect.mjs"), command],
+        [
+          path.resolve(import.meta.dirname, "../../bin/confect.mjs"),
+          command,
+          ...args,
+        ],
         { cwd, extendEnv: true, env: { NO_COLOR: "1" } },
       ),
     );

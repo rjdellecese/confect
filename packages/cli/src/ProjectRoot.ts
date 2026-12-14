@@ -20,11 +20,11 @@ export class ProjectRoot extends Context.Service<
 /**
  * @internal
  */
-export const findProjectRoot = Effect.gen(function* () {
+export const findFrom = Effect.fnUntraced(function* (directory: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
 
-  const startDir = yield* fs.realPath(".");
+  const startDir = yield* fs.realPath(directory);
   const root = path.parse(startDir).root;
 
   const directories = Array.unfold(startDir, (dir) =>
@@ -41,6 +41,8 @@ export const findProjectRoot = Effect.gen(function* () {
     ProjectRootNotFoundError.make(),
   );
 });
+
+export const findProjectRoot = findFrom(".");
 
 /**
  * @internal

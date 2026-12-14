@@ -20,4 +20,4 @@ export type Components = {};
  *
  * @category references
  */
-export const components: Components = componentsGeneric() as any;
+export const components: Components = componentsGeneric() as unknown as Components;

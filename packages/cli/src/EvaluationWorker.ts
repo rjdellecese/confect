@@ -35,6 +35,7 @@ const evaluate = <A, E, R>(
     }),
     Effect.provideService(ConvexDirectory, {
       get: Effect.succeed(requestContext.convexDirectory),
+      component: requestContext.component,
     }),
     catchAsEvaluationError,
   );

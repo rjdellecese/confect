@@ -180,17 +180,17 @@ const AppDefinitionAnalysis = Schema.Struct({
 
 const ComponentConfigPluginData = Schema.Struct({ specifier: Schema.String });
 
-interface RootAppDefinition {
-  readonly _isRoot: true;
+interface Definition {
+  readonly _isRoot: boolean;
   // oxlint-disable-next-line quality/no-unknown-returns -- A project's convex.config.ts is loaded from disk; only decoding its export can establish which components the CLI should generate.
   export(): unknown;
 }
 
-const isRootAppDefinition = (app: unknown): app is RootAppDefinition =>
+const isDefinition = (app: unknown): app is Definition =>
   typeof app === "object" &&
   app !== null &&
   "_isRoot" in app &&
-  app._isRoot === true &&
+  typeof app._isRoot === "boolean" &&
   "export" in app &&
   typeof app.export === "function";
 
@@ -214,13 +214,14 @@ const VALID_COMPONENT_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * installed on the app, in mount-name order. `displayPath` is used in error
  * messages (mirroring how impl/spec bundling reports relative paths).
  */
-export const discoverInstalledComponents = Effect.fn(
+export const discoverDefinition = Effect.fn(
   "ConvexConfig.discoverInstalledComponents",
 )(function* (
   convexConfigPath: string,
   displayPath: string,
+  component: boolean,
 ): Effect.fn.Return<
-  ReadonlyArray<InstalledComponent>,
+  { name: string | undefined; components: ReadonlyArray<InstalledComponent> },
   BuildError | InvalidConvexConfigError,
   Path.Path | FileSystem.FileSystem
 > {
@@ -234,20 +235,35 @@ export const discoverInstalledComponents = Effect.fn(
     ? module.default
     : undefined;
 
-  if (!isRootAppDefinition(app)) {
+  if (!isDefinition(app) || app._isRoot === component) {
+    return yield* InvalidConvexConfigError.make({
+      configPath: displayPath,
+      reason: component
+        ? "--component-dir requires a default export created by `defineComponent()`."
+        : "it must default-export the app definition created by `defineApp()`. Use --component-dir to target a component.",
+    });
+  }
+  const definitionName =
+    component && Predicate.hasProperty(app, "_name") ? app._name : undefined;
+  if (
+    component &&
+    (typeof definitionName !== "string" ||
+      !VALID_COMPONENT_NAME.test(definitionName))
+  ) {
     return yield* InvalidConvexConfigError.make({
       configPath: displayPath,
       reason:
-        "it must default-export the app definition created by `defineApp()`.",
+        "`defineComponent()` requires an alphanumeric name with optional underscores.",
     });
   }
+  const kind = component ? "component" : "app";
 
   const decodeAnalysis = yield* Effect.try({
     try: () => Schema.decodeUnknownEffect(AppDefinitionAnalysis)(app.export()),
     catch: (cause) =>
       InvalidConvexConfigError.make({
         configPath: displayPath,
-        reason: `exporting the app definition threw: ${globalThis.String(cause)}.`,
+        reason: `exporting the ${kind} definition threw: ${globalThis.String(cause)}.`,
       }),
   });
 
@@ -255,7 +271,7 @@ export const discoverInstalledComponents = Effect.fn(
     Effect.mapError((cause) =>
       InvalidConvexConfigError.make({
         configPath: displayPath,
-        reason: `the app definition's installed components could not be read: ${cause.message}.`,
+        reason: `the ${kind} definition's installed components could not be read: ${cause.message}.`,
       }),
     ),
   );
@@ -303,8 +319,19 @@ export const discoverInstalledComponents = Effect.fn(
     });
   }
 
-  return components;
+  return {
+    name: typeof definitionName === "string" ? definitionName : undefined,
+    components,
+  };
 });
+
+export const discoverInstalledComponents = (
+  configPath: string,
+  displayPath: string,
+) =>
+  discoverDefinition(configPath, displayPath, false).pipe(
+    Effect.map(({ components }) => components),
+  );
 
 /**
  * The module specifier the generated registry's `ComponentApi` type import
