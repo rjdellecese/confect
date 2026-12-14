@@ -1,13 +1,21 @@
 import { Ref } from "@confect/core";
 import type { Scheduler as ConvexScheduler } from "convex/server";
-import type { GenericId } from "convex/values";
+import type { GenericId } from "@confect/core/GenericId";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type { ScopedService } from "./DatabaseSchema";
 
-const make = (scheduler: ConvexScheduler) => ({
+type ScheduledId<Owner extends string | undefined = undefined> = GenericId<
+  "_scheduled_functions",
+  Owner
+>;
+
+const make = <Owner extends string | undefined = undefined>(
+  scheduler: ConvexScheduler,
+) => ({
   /**
    * Cancels a scheduled invocation by the scheduled-function `id` that
    * `runAfter` or `runAt` returned. Cancellation does not undo work that has
@@ -15,8 +23,8 @@ const make = (scheduler: ConvexScheduler) => ({
    *
    * @category Scheduling
    */
-  cancel: (id: GenericId<"_scheduled_functions">) =>
-    Effect.promise(() => scheduler.cancel(id)),
+  cancel: (id: ScheduledId<Owner>) =>
+    Effect.promise(() => scheduler.cancel(id as ScheduledId)),
   /**
    * Schedules a generated mutation or action ref to run with decoded `args`
    * after `delay`, converted to milliseconds, and produces the
@@ -38,7 +46,7 @@ const make = (scheduler: ConvexScheduler) => ({
 
     return Effect.promise(() =>
       scheduler.runAfter(delayMs, functionReference, encodedArgs),
-    );
+    ) as Effect.Effect<ScheduledId<Owner>>;
   },
   /**
    * Schedules a generated mutation or action ref to run with decoded `args` at
@@ -61,7 +69,7 @@ const make = (scheduler: ConvexScheduler) => ({
 
     return Effect.promise(() =>
       scheduler.runAt(timestamp, functionReference, encodedArgs),
-    );
+    ) as Effect.Effect<ScheduledId<Owner>>;
   },
 });
 
@@ -73,7 +81,9 @@ const make = (scheduler: ConvexScheduler) => ({
  */
 export const Scheduler =
   // oxlint-disable-next-line effecttsgo/service-not-as-class -- Preserve the public structural Identifier and Effect requirement types; class identifiers would change those contracts.
-  Context.Service<ReturnType<typeof make>>("@confect/server/Scheduler");
+  Context.Service<ReturnType<typeof make<undefined>>>(
+    "@confect/server/Scheduler",
+  );
 /**
  * Effect environment requirement for an operation that schedules or cancels a
  * function through the generated `Scheduler` service.
@@ -81,6 +91,18 @@ export const Scheduler =
  * @category Context
  */
 export type Scheduler = typeof Scheduler.Identifier;
+
+/**
+ * Binds scheduled-function IDs for the generated `Scheduler` tag to this
+ * component.
+ *
+ * @internal
+ */
+export const scoped = <Owner extends string>() =>
+  Context.Service<
+    ScopedService<Scheduler, Owner>,
+    ReturnType<typeof make<Owner>>
+  >(Scheduler.key);
 
 /**
  * @internal

@@ -7,6 +7,9 @@ import {
 import type * as DatabaseReaderModule from "@confect/server/DatabaseReader";
 import type * as DatabaseWriterModule from "@confect/server/DatabaseWriter";
 import type * as Handler from "@confect/server/Handler";
+import * as Auth from "@confect/server/Auth";
+import * as DatabaseSchema from "@confect/server/DatabaseSchema";
+import * as MutationCtx from "@confect/server/MutationCtx";
 import * as MutationAuth from "@confect/server/MutationAuth";
 import * as DocumentIds from "@confect/server/DocumentIds";
 import type { ExecutionMetadata } from "@confect/server/ExecutionMetadata";
@@ -70,6 +73,31 @@ describe("implementation options", () => {
   class Observe extends MiddlewareSpec.MiddlewareSpec<Observe>()("Observe", {
     functionTypes: { query: true, mutation: true, action: true },
   }) {}
+
+  it("rejects app-only capabilities in shared and function-specific component middleware", () => {
+    const component = DatabaseSchema.make({}, "definition:counter");
+    const builder = MiddlewareImpl.builder<typeof component>();
+    const Mutation = MutationCtx.ComponentMutationCtx<typeof component>();
+    expectTypeOf<Auth.Auth>().not.toExtend<
+      MiddlewareImpl.CommonServices<
+        typeof component,
+        "query" | "mutation" | "action"
+      >
+    >();
+    builder.makeByFunctionType(Observe, {
+      query: (handler) => handler,
+      mutation: (handler) => Effect.andThen(Mutation, handler),
+      action: (handler) => handler,
+    });
+    // @ts-expect-error Components do not receive app authentication.
+    builder.make(Observe, (handler) => Effect.andThen(Auth.Auth, handler));
+    builder.makeByFunctionType(Observe, {
+      query: (handler) => handler,
+      // @ts-expect-error Component mutations do not receive app JWT signing.
+      mutation: (handler) => Effect.andThen(MutationAuth.MutationAuth, handler),
+      action: (handler) => handler,
+    });
+  });
 
   it("types options for the common implementation strategy", () => {
     boundMiddleware.make(GroupPolicy, (handler, { options, invocation }) => {

@@ -93,6 +93,7 @@ export interface Table<
   Indexes_ extends GenericTableIndexes = NoIndexes,
   SearchIndexes_ extends GenericTableSearchIndexes = NoIndexes,
   VectorIndexes_ extends GenericTableVectorIndexes = NoIndexes,
+  Owner extends string | undefined = undefined,
 > {
   /**
    * @internal
@@ -119,7 +120,11 @@ export interface Table<
    *
    * @category Getters
    */
-  readonly Doc: SystemFields.ExtendWithSystemFields<Name_, TableSchema_>;
+  readonly Doc: SystemFields.ExtendWithSystemFields<Name_, TableSchema_, Owner>;
+  /**
+   * @internal
+   */
+  readonly "~Owner": Owner;
   /**
    * @internal
    */
@@ -155,7 +160,8 @@ export type AnyWithProps = Table<
   GenericValidator,
   GenericTableIndexes,
   GenericTableSearchIndexes,
-  GenericTableVectorIndexes
+  GenericTableVectorIndexes,
+  string | undefined
 >;
 
 // -----------------------------------------------------------------------------
@@ -194,15 +200,17 @@ export interface UnnamedTable<
    *
    * @internal
    */
-  <const Name_ extends string>(
+  <const Name_ extends string, Owner extends string | undefined = undefined>(
     tableName: Name_,
+    owner?: Owner,
   ): Table<
     Name_,
     TableSchema_,
     TableValidator_,
     Indexes_,
     SearchIndexes_,
-    VectorIndexes_
+    VectorIndexes_,
+    Owner
   >;
 
   /**
@@ -429,19 +437,23 @@ const makeBound = <
   Indexes_ extends GenericTableIndexes,
   SearchIndexes_ extends GenericTableSearchIndexes,
   VectorIndexes_ extends GenericTableVectorIndexes,
+  Owner extends string | undefined,
 >(
   tableName: Name_,
   state: UnnamedState<TableSchema_>,
+  owner?: Owner,
 ): Table<
   Name_,
   TableSchema_,
   TableValidator_,
   Indexes_,
   SearchIndexes_,
-  VectorIndexes_
+  VectorIndexes_,
+  Owner
 > => {
   const bound = {
     [TypeId]: TypeId,
+    "~Owner": owner,
     tableName,
     indexes: state.indexes,
     searchIndexes: state.searchIndexes,
@@ -451,7 +463,7 @@ const makeBound = <
   Lazy.defineProperty(bound, "Fields", () => state.lazyFields());
 
   Lazy.defineProperty(bound, "Doc", () =>
-    SystemFields.extendWithSystemFields(tableName, bound.Fields),
+    SystemFields.extendWithSystemFields(tableName, bound.Fields, owner),
   );
 
   // oxlint-disable-next-line quality/no-chained-type-assertions -- The installed codecs are real; Convex's modeled indexes and ~TableValidator witness describe types, not additional runtime data.
@@ -461,7 +473,8 @@ const makeBound = <
     TableValidator_,
     Indexes_,
     SearchIndexes_,
-    VectorIndexes_
+    VectorIndexes_,
+    Owner
   >;
 };
 
@@ -491,15 +504,20 @@ const makeUnnamed = <
   type UnnamedTableFunction<FunctionName extends keyof UnnamedTable_> =
     UnnamedTable_[FunctionName];
 
-  const bind = <const Name_ extends string>(
+  const bind = <
+    const Name_ extends string,
+    Owner extends string | undefined = undefined,
+  >(
     tableName: Name_,
+    owner?: Owner,
   ): Table<
     Name_,
     TableSchema_,
     TableValidator_,
     Indexes_,
     SearchIndexes_,
-    VectorIndexes_
+    VectorIndexes_,
+    Owner
   > =>
     makeBound<
       Name_,
@@ -507,8 +525,9 @@ const makeUnnamed = <
       TableValidator_,
       Indexes_,
       SearchIndexes_,
-      VectorIndexes_
-    >(tableName, state);
+      VectorIndexes_,
+      Owner
+    >(tableName, state, owner);
 
   const index: UnnamedTableFunction<"index"> = (name, fields) =>
     makeUnnamed({

@@ -7,6 +7,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { BlobNotFoundError } from "./BlobNotFoundError";
+import type { ScopedStorage } from "./internal/ScopedStorage";
+import type { ScopedService } from "./DatabaseSchema";
 
 const make = (storageReader: ConvexStorageReader) => ({
   /**
@@ -52,3 +54,14 @@ export class StorageReader extends Context.Service<
   static readonly layer = (storageReader: ConvexStorageReader) =>
     Layer.succeed(this, make(storageReader));
 }
+
+/**
+ * Binds file IDs for the generated `StorageReader` tag to this component.
+ *
+ * @internal
+ */
+export const scoped = <Owner extends string>() =>
+  Context.Service<
+    ScopedService<StorageReader, Owner>,
+    ScopedStorage<typeof StorageReader.Service, Owner>
+  >(StorageReader.key);

@@ -5,7 +5,6 @@ import type {
   VectorIndexNames,
   VectorSearchQuery,
 } from "convex/server";
-import type { GenericId } from "convex/values";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -56,7 +55,9 @@ export interface VectorSearchService<
         IndexName
       >
     >,
-  ): Effect.Effect<Array<{ _id: GenericId<TableName>; _score: number }>>;
+  ): Effect.Effect<
+    Array<{ _id: DataModel.IdWithName<DataModel_, TableName>; _score: number }>
+  >;
 }
 
 /**
@@ -80,7 +81,14 @@ export const make =
     vectorSearch: ConvexVectorSearch<DataModel_>,
   ): VectorSearchService<DataModel_> =>
   (tableName, indexName, query) =>
-    Effect.promise(() => vectorSearch(tableName, indexName, query));
+    Effect.promise(() =>
+      vectorSearch(tableName, indexName, query),
+    ) as Effect.Effect<
+      Array<{
+        _id: DataModel.IdWithName<DataModel_, typeof tableName>;
+        _score: number;
+      }>
+    >;
 
 /**
  * Constructs the schema-specific tag for generated services. Import

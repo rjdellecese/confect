@@ -1,9 +1,15 @@
 import * as Context from "effect/Context";
 import * as Storage from "@confect/server/Storage";
 import { BlobNotFoundError } from "@confect/server/BlobNotFoundError";
-import { StorageActionWriter } from "@confect/server/StorageActionWriter";
+import {
+  StorageActionWriter,
+  scoped as scopedActionWriter,
+} from "@confect/server/StorageActionWriter";
 import { StorageReader } from "@confect/server/StorageReader";
-import { StorageWriter } from "@confect/server/StorageWriter";
+import {
+  StorageWriter,
+  scoped as scopedWriter,
+} from "@confect/server/StorageWriter";
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import type { StorageActionWriter as ConvexStorageActionWriter } from "convex/server";
 import { GenericId } from "@confect/core/GenericId";
@@ -34,6 +40,51 @@ const makeNativeStorage = () =>
   }) satisfies ConvexStorageActionWriter;
 
 describe("Storage", () => {
+  it.effect(
+    "binds file operations to the component without changing native IDs",
+    () => {
+      const native = makeNativeStorage();
+      const tag = Storage.scoped<"definition:counter">();
+      const writer = scopedWriter<"definition:counter">();
+      const actionWriter = scopedActionWriter<"definition:counter">();
+      const services = Layer.mergeAll(
+        Storage.layer(native),
+        StorageWriter.layer(native),
+        StorageActionWriter.layer(native),
+      ).pipe(
+        Layer.build,
+        Effect.map((context) =>
+          Context.make(tag, Context.getUnsafe(context, tag)).pipe(
+            Context.add(writer, Context.getUnsafe(context, writer)),
+            Context.add(actionWriter, Context.getUnsafe(context, actionWriter)),
+          ),
+        ),
+      );
+      return Effect.flatMap(services, (context) =>
+        Effect.gen(function* () {
+          const storage = yield* tag;
+          const blob = new Blob(["contents"]);
+          const id = yield* storage.store(blob);
+          expectTypeOf(id).toEqualTypeOf<
+            GenericId<"_storage", "definition:counter">
+          >();
+          expectTypeOf(storageId).not.toExtend<
+            Parameters<typeof storage.delete>[0]
+          >();
+          expectTypeOf(id).not.toExtend<
+            Parameters<typeof Storage.Storage.Service.get>[0]
+          >();
+          expect((yield* storage.getUrl(id)).href).toBe(blobUrl);
+          expect((yield* storage.get(id)).size).toBe(6);
+          yield* storage.delete(id);
+          expect(native.get).toHaveBeenCalledExactlyOnceWith(storageId);
+          expect(native.delete).toHaveBeenCalledExactlyOnceWith(storageId);
+          expect(native.store).toHaveBeenCalledExactlyOnceWith(blob, undefined);
+        }).pipe(Effect.provideContext(context)),
+      );
+    },
+  );
+
   it.effect(
     "reads URLs with only the reader layer and retains the legacy reader",
     () => {

@@ -1,11 +1,26 @@
 import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 import * as Table from "@confect/core/Table";
+import type { GenericId } from "@confect/core/GenericId";
 import { vi } from "vitest";
 
 const textFields = () => Schema.Struct({ text: Schema.String });
 
 describe("Table", () => {
+  it("binds document system IDs without evaluating the table early", () => {
+    const fields = vi.fn<typeof textFields>(textFields);
+    const definition = Table.make(fields);
+    const local = definition("items", "definition:counter");
+    const app = definition("items");
+    expect(fields).not.toHaveBeenCalled();
+    type Id = GenericId<"items", "definition:counter">;
+    expectTypeOf<typeof local.Doc.Type._id>().toEqualTypeOf<Id>();
+    expectTypeOf<typeof local.Doc.Encoded._id>().toEqualTypeOf<Id>();
+    expectTypeOf<Id>().not.toExtend<typeof app.Doc.Type._id>();
+    expect(local.Doc).toBe(local.Doc);
+    expect(fields).toHaveBeenCalledOnce();
+  });
+
   it("indexes a 45-member literal union without forcing schemas or widening field paths", () => {
     const members = [
       "member_01",

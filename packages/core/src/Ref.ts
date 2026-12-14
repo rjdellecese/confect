@@ -24,8 +24,8 @@ import type * as RuntimeAndFunctionType_ from "./RuntimeAndFunctionType";
 
 /**
  * The common contract of a generated function ref. Its generic parameters track
- * runtime, visibility, decoded args, decoded returns, and typed failures. Only
- * `convexFunctionName` is runtime data here; the `~` fields carry types.
+ * runtime, visibility, decoded args, decoded returns, and typed failures. The
+ * `~` fields carry types.
  *
  * @category Models
  */
@@ -69,7 +69,8 @@ export interface Base<
    */
   readonly "~Error": Error_;
   /**
-   * The Convex wire name, such as `notes:list` or `team/notes:list`.
+   * The local function name, such as `notes:list` or `team/notes:list`.
+   * Installed components use their native references for routing instead.
    *
    * @category Models
    */
@@ -596,6 +597,7 @@ export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
   convexFunctionNamespace: string,
   functionSpec: FunctionSpec_,
   groupMiddlewareAttachments: ReadonlyArray<MiddlewareAttachment.MiddlewareAttachment> = [],
+  componentReference?: FunctionReference<Any>,
 ): FromFunctionSpec<FunctionSpec_> => {
   const convexFunctionName = `${convexFunctionNamespace}:${functionSpec.name}`;
 
@@ -631,6 +633,9 @@ export const make = <FunctionSpec_ extends FunctionSpec.AnyWithProps>(
     }),
     Match.exhaustive,
   );
+  if (componentReference !== undefined) {
+    Object.assign(built, { componentReference });
+  }
   return built as FromFunctionSpec<FunctionSpec_>;
 };
 
@@ -648,6 +653,9 @@ const functionReferenceCache = new Map<string, FunctionReference<Any>>();
 export const getFunctionReference = <Ref_ extends Any>(
   ref: Ref_,
 ): FunctionReference<Ref_> => {
+  if ("componentReference" in ref) {
+    return ref.componentReference as FunctionReference<Ref_>;
+  }
   const convexFunctionName = getConvexFunctionName(ref);
 
   const cached = functionReferenceCache.get(convexFunctionName);

@@ -117,3 +117,23 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
       rootDependencies,
     ),
   );
+
+/**
+ * Registers a generated component group without app identity services.
+ *
+ * @internal
+ */
+export const buildForComponent = <Group extends GroupSpec.AnyWithProps>(
+  owner: string,
+  tableNames: ReadonlyArray<string>,
+  groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
+  rootDependencies?: RootDependencies.RootDependencies,
+): FromGroupSpec<Group> =>
+  ConvexFunctionDefinitions.register<Group>(
+    ConvexFunctionDefinitions.buildForComponent(
+      owner,
+      tableNames,
+      groupLayer,
+      rootDependencies,
+    ),
+  );

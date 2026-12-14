@@ -19,8 +19,9 @@ const make = (meta: Pick<MutationMeta, "getRequestMetadata">) => ({
    *
    * **Gotchas**
    *
-   * The `authToken` field can contain a raw authentication token. Select the
-   * fields you need instead of logging or returning the entire object.
+   * In an app, the `authToken` field can contain a raw authentication token.
+   * Select the fields you need instead of logging or returning the entire
+   * object. In a component this field is always `null`.
    *
    * @category Getters
    */
@@ -45,3 +46,21 @@ export class RequestMetadata extends Context.Service<
  */
 export const layer = (meta: Pick<MutationMeta, "getRequestMetadata">) =>
   Layer.succeed(RequestMetadata, make(meta));
+
+/**
+ * Supplies generated component handlers with request metadata without
+ * forwarding the caller's authentication token.
+ *
+ * @internal
+ */
+export const componentMeta = <
+  Meta extends Pick<MutationMeta, "getRequestMetadata">,
+>(
+  meta: Meta,
+) => ({
+  ...meta,
+  getRequestMetadata: () =>
+    meta
+      .getRequestMetadata()
+      .then((metadata) => ({ ...metadata, authToken: null })),
+});

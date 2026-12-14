@@ -23,7 +23,7 @@ import type {
 import { paginationOptsValidator } from "convex/server";
 import * as PaginationOptions from "@confect/core/PaginationOptions";
 import * as CommitTimestamp from "@confect/core/CommitTimestamp";
-import { GenericId } from "@confect/core/GenericId";
+import { GenericId, foreign, rebindSchema } from "@confect/core/GenericId";
 import type { TypeError } from "@confect/core/Types";
 import { assert, describe, expect, expectTypeOf, it } from "@effect/vitest";
 import { CommitTsPlaceholder, v } from "convex/values";
@@ -64,6 +64,64 @@ describe("UnsupportedPropertySignatureKeyTypeError", () => {
       expect(decoded.propertyKey).toBe(propertyKey);
       expect(error.message).toContain(propertyKey.toString());
     }
+  });
+});
+
+describe("database-owned IDs", () => {
+  it("uses native IDs locally and strings for nested installed IDs without changing siblings", () => {
+    const id = GenericId("items", "definition:counter");
+    const record = Schema.Struct({
+      entries: id.pipe(Schema.NullOr, Schema.Array),
+      keys: Schema.Record(id, id),
+      source: GenericId("items"),
+    }).pipe(Schema.encodeKeys({ entries: "values" }));
+    const mounted = rebindSchema<
+      typeof record,
+      "definition:counter",
+      "app/installation:left"
+    >(record, "definition:counter");
+    const fields = {
+      values: v.array(v.union(v.string(), v.null())),
+      keys: v.record(v.string(), v.string()),
+      source: v.id("items"),
+    };
+    expect(compileArgsSchema(mounted)).toEqual(fields);
+    expect(compileReturnsSchema(mounted)).toEqual(v.object(fields));
+    expect(
+      compileTableSchema(
+        Schema.Struct({ record: mounted, id: GenericId("items") }),
+      ),
+    ).toEqual(v.object({ record: v.object(fields), id: v.id("items") }));
+    expect(compileReturnsSchema(record, "definition:counter")).toEqual(
+      v.object({
+        values: v.array(v.union(v.id("items"), v.null())),
+        keys: v.record(v.id("items"), v.id("items")),
+        source: v.string(),
+      }),
+    );
+  });
+
+  it("stores foreign IDs as strings and preserves local ID checks", () => {
+    const local = GenericId("items", "definition:counter").check(
+      Schema.isMinLength(1),
+    );
+    const mounted = rebindSchema<
+      typeof local,
+      "definition:counter",
+      "app/installation:left"
+    >(local, "definition:counter");
+    const other = foreign("items", "app/installation:right");
+    expect(compileReturnsSchema(local, "definition:counter")).toEqual(
+      v.id("items"),
+    );
+    expect(compileReturnsSchema(mounted)).toEqual(v.string());
+    expect(compileReturnsSchema(other)).toEqual(v.string());
+    expectTypeOf(
+      compileSchema(local, "definition:counter").kind,
+    ).toEqualTypeOf<"id">();
+    expectTypeOf(compileSchema(mounted).kind).toEqualTypeOf<"string">();
+    expectTypeOf(other.Type).not.toExtend<typeof mounted.Type>();
+    expect(Schema.decodeUnknownResult(mounted)("")).toSatisfy(Result.isFailure);
   });
 });
 

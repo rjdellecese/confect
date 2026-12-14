@@ -84,17 +84,17 @@ export const prepare = (
   tableNames: ReadonlyArray<string>,
   item: FunctionRegistryItem.ConfectFunctionRegistryItem,
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware> = [],
+  owner?: string,
 ) =>
   Match.value(item.runtimeAndFunctionType.functionType).pipe(
     Match.literalsExhaustive({
       query: () => {
         const definition = queryFunction({
+          owner,
           tableNames,
           name: item.name,
           functionVisibility: item.functionVisibility,
-          args: item.args,
-          returns: item.returns,
-          error: item.error,
+          schemas: item,
           handler: item.handler,
           resolvedMiddlewares,
         });
@@ -107,12 +107,11 @@ export const prepare = (
       },
       mutation: () => {
         const definition = mutationFunction({
+          owner,
           tableNames,
           name: item.name,
           functionVisibility: item.functionVisibility,
-          args: item.args,
-          returns: item.returns,
-          error: item.error,
+          schemas: item,
           handler: item.handler,
           resolvedMiddlewares,
         });
@@ -125,11 +124,10 @@ export const prepare = (
       },
       action: () => {
         const definition = convexActionFunction({
+          owner,
           name: item.name,
           functionVisibility: item.functionVisibility,
-          args: item.args,
-          returns: item.returns,
-          error: item.error,
+          schemas: item,
           handler: item.handler,
           resolvedMiddlewares,
         });
@@ -225,28 +223,26 @@ const queryFunction = <
   ConvexReturns,
   E,
 >({
+  owner,
   tableNames,
   name,
   functionVisibility,
-  args,
-  returns,
-  error,
+  schemas,
   handler,
   resolvedMiddlewares,
 }: {
+  owner: string | undefined;
   tableNames: ReadonlyArray<DatabaseSchema.TableNames<DatabaseSchema_>>;
   name: string;
   functionVisibility: FunctionVisibility;
-  args: Schema.Codec<Args, ConvexArgs>;
-  returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<unknown> | undefined;
+  schemas: RegisteredFunction.Codecs<Args, ConvexArgs, Returns, ConvexReturns>;
   handler: (
     a: Args,
   ) => Effect.Effect<Returns, E, Handler.QueryServices<DatabaseSchema_>>;
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>;
 }) => ({
-  args: () => compileArgsSchema(args),
-  returns: () => compileReturnsSchema(returns),
+  args: () => compileArgsSchema(schemas.args, owner),
+  returns: () => compileReturnsSchema(schemas.returns, owner),
   handler: (
     ctx: GenericQueryCtx<
       DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
@@ -256,7 +252,7 @@ const queryFunction = <
     Effect.gen(function* () {
       const decodedArgs = yield* pipe(
         actualArgs,
-        Schema.decodeUnknownEffect(args),
+        Schema.decodeUnknownEffect(schemas.args),
         Effect.catchTag("SchemaError", Effect.die),
       );
       // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Middleware errors are intentionally erased here and validated by runHandlerPromise against the combined error schema below.
@@ -271,34 +267,48 @@ const queryFunction = <
         },
       ).pipe(
         Effect.provide([
-          DatabaseReader.layer<DatabaseSchema_>(ctx.db),
-          DocumentIds.layer(tableNames, ctx.db),
-          Auth.layer(ctx.auth),
-          ExecutionMetadata.layer(ctx.meta),
-          TransactionMetadata.layer(ctx.meta),
-          Storage.layer(ctx.storage),
-          QueryRunner.layer(ctx.runQuery),
-          QueryTransactionContext.layer(ctx),
-          Layer.succeed(
-            QueryCtx.QueryCtx<
-              DataModel.ToConvexDataModel<
-                DataModel.FromDatabaseSchema<DatabaseSchema_>
-              >
-            >(),
-            ctx,
-          ),
+          Layer.mergeAll(
+            DatabaseReader.layer<DatabaseSchema_>(ctx.db),
+            DocumentIds.layer(tableNames, ctx.db, owner),
+            owner !== undefined
+              ? Layer.succeed(QueryCtx.ComponentQueryCtx<DatabaseSchema_>(), {
+                  db: ctx.db,
+                  meta: ctx.meta,
+                  storage: ctx.storage,
+                  runQuery: ctx.runQuery,
+                })
+              : Layer.merge(
+                  Auth.layer(ctx.auth),
+                  Layer.succeed(
+                    QueryCtx.QueryCtx<
+                      DataModel.ToConvexDataModel<
+                        DataModel.FromDatabaseSchema<DatabaseSchema_>
+                      >
+                    >(),
+                    ctx,
+                  ),
+                ),
+            ExecutionMetadata.layer(ctx.meta),
+            TransactionMetadata.layer(ctx.meta),
+            Storage.layer(ctx.storage),
+            QueryRunner.layer(ctx.runQuery),
+            QueryTransactionContext.layer(ctx),
+          ) as Layer.Layer<Handler.QueryServices<DatabaseSchema_>>,
           ConvexConfigProvider.layer,
         ]),
       );
       return yield* pipe(
         decodedReturns,
-        Schema.encodeEffect(returns),
+        Schema.encodeEffect(schemas.returns),
         Effect.catchTag("SchemaError", Effect.die),
       );
     }).pipe(
       Effect.provideService(Clock.Clock, queryClock),
       RegisteredFunction.runHandlerPromise(
-        RegisteredFunction.combineErrorSchemas(error, resolvedMiddlewares),
+        RegisteredFunction.combineErrorSchemas(
+          schemas.error,
+          resolvedMiddlewares,
+        ),
         { scheduler: new Scheduler_.MixedScheduler("sync") },
       ),
     ),
@@ -314,15 +324,39 @@ export const mutationLayer = <
   ctx: GenericMutationCtx<
     DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
   >,
-): Layer.Layer<Handler.MutationServices<DatabaseSchema_>> =>
-  Layer.mergeAll(
+  owner?: string,
+): Layer.Layer<Handler.MutationServices<DatabaseSchema_>> => {
+  const meta =
+    owner !== undefined ? RequestMetadata.componentMeta(ctx.meta) : ctx.meta;
+  const context =
+    owner !== undefined
+      ? Layer.succeed(MutationCtx.ComponentMutationCtx<DatabaseSchema_>(), {
+          db: ctx.db,
+          meta,
+          storage: ctx.storage,
+          scheduler: ctx.scheduler,
+          runQuery: ctx.runQuery,
+          runMutation: ctx.runMutation,
+        })
+      : Layer.mergeAll(
+          MutationAuth.layer(ctx.auth),
+          Auth.layer(ctx.auth),
+          Layer.succeed(
+            MutationCtx.MutationCtx<
+              DataModel.ToConvexDataModel<
+                DataModel.FromDatabaseSchema<DatabaseSchema_>
+              >
+            >(),
+            ctx,
+          ),
+        );
+  return Layer.mergeAll(
+    context,
     DatabaseReader.layer<DatabaseSchema_>(ctx.db),
-    DocumentIds.layer(tableNames, ctx.db),
+    DocumentIds.layer(tableNames, ctx.db, owner),
     DatabaseWriter.layer<DatabaseSchema_>(ctx.db),
-    MutationAuth.layer(ctx.auth),
-    Auth.layer(ctx.auth),
     ExecutionMetadata.layer(ctx.meta),
-    RequestMetadata.layer(ctx.meta),
+    RequestMetadata.layer(meta),
     TransactionMetadata.layer(ctx.meta),
     Scheduler.layer(ctx.scheduler),
     Storage.layer(ctx.storage),
@@ -332,16 +366,9 @@ export const mutationLayer = <
     MutationRunner.layer(ctx.runMutation),
     QueryTransactionContext.layer(ctx),
     MutationTransactionContext.layer(ctx),
-    Layer.succeed(
-      MutationCtx.MutationCtx<
-        DataModel.ToConvexDataModel<
-          DataModel.FromDatabaseSchema<DatabaseSchema_>
-        >
-      >(),
-      ctx,
-    ),
     ConvexConfigProvider.layer,
-  );
+  ) as Layer.Layer<Handler.MutationServices<DatabaseSchema_>>;
+};
 
 const mutationFunction = <
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
@@ -351,28 +378,26 @@ const mutationFunction = <
   ConvexReturns,
   E,
 >({
+  owner,
   tableNames,
   name,
   functionVisibility,
-  args,
-  returns,
-  error,
+  schemas,
   handler,
   resolvedMiddlewares,
 }: {
+  owner: string | undefined;
   tableNames: ReadonlyArray<DatabaseSchema.TableNames<DatabaseSchema_>>;
   name: string;
   functionVisibility: FunctionVisibility;
-  args: Schema.Codec<Args, ConvexArgs>;
-  returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<unknown> | undefined;
+  schemas: RegisteredFunction.Codecs<Args, ConvexArgs, Returns, ConvexReturns>;
   handler: (
     a: Args,
   ) => Effect.Effect<Returns, E, Handler.MutationServices<DatabaseSchema_>>;
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware>;
 }) => ({
-  args: () => compileArgsSchema(args),
-  returns: () => compileReturnsSchema(returns),
+  args: () => compileArgsSchema(schemas.args, owner),
+  returns: () => compileReturnsSchema(schemas.returns, owner),
   handler: (
     ctx: GenericMutationCtx<
       DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
@@ -382,7 +407,7 @@ const mutationFunction = <
     Effect.gen(function* () {
       const decodedArgs = yield* pipe(
         actualArgs,
-        Schema.decodeUnknownEffect(args),
+        Schema.decodeUnknownEffect(schemas.args),
         Effect.catchTag("SchemaError", Effect.die),
       );
       // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Middleware errors are intentionally erased here and validated by runHandlerPromise against the combined error schema below.
@@ -397,16 +422,19 @@ const mutationFunction = <
         },
       ).pipe(
         // oxlint-disable-next-line effecttsgo/strict-effect-provide -- This Convex entry point provides invocation-local services before runHandlerPromise executes the handler.
-        Effect.provide(mutationLayer<DatabaseSchema_>(tableNames, ctx)),
+        Effect.provide(mutationLayer<DatabaseSchema_>(tableNames, ctx, owner)),
       );
       return yield* pipe(
         decodedReturns,
-        Schema.encodeEffect(returns),
+        Schema.encodeEffect(schemas.returns),
         Effect.catchTag("SchemaError", Effect.die),
       );
     }).pipe(
       RegisteredFunction.runHandlerPromise(
-        RegisteredFunction.combineErrorSchemas(error, resolvedMiddlewares),
+        RegisteredFunction.combineErrorSchemas(
+          schemas.error,
+          resolvedMiddlewares,
+        ),
         { scheduler: new Scheduler_.MixedScheduler("sync") },
       ),
     ),
@@ -419,19 +447,17 @@ const convexActionFunction = <
   ConvexReturns,
   E,
 >({
+  owner,
   name,
   functionVisibility,
-  args,
-  returns,
-  error,
+  schemas,
   handler,
   resolvedMiddlewares,
 }: {
+  owner: string | undefined;
   name: string;
   functionVisibility: FunctionVisibility;
-  args: Schema.Codec<Args, ConvexArgs>;
-  returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<any, any> | undefined;
+  schemas: RegisteredFunction.Codecs<Args, ConvexArgs, Returns, ConvexReturns>;
   handler: (
     a: Args,
   ) => Effect.Effect<
@@ -444,14 +470,16 @@ const convexActionFunction = <
   RegisteredFunction.actionFunctionBase({
     name,
     functionVisibility,
-    args,
-    returns,
-    error,
+    owner,
+    schemas,
     handler,
     resolvedMiddlewares,
     createLayer: (ctx) =>
       Layer.mergeAll(
-        RegisteredFunction.actionLayer(ctx),
+        RegisteredFunction.actionLayer(
+          ctx,
+          owner === undefined ? "app" : "component",
+        ),
         ConvexConfigProvider.layer,
       ),
   });

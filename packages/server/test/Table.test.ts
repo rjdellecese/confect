@@ -22,6 +22,35 @@ const makeInstrumented = () => {
 };
 
 describe("Table.tableDefinition", () => {
+  it("uses the bound database for local and foreign ID validators", () => {
+    const definition = Table.make(() =>
+      Schema.Struct({
+        item: GenericId.GenericId("items", "definition:counter"),
+        root: GenericId.GenericId("items"),
+        child: GenericId.foreign(
+          "items",
+          "definition:counter/installation:child",
+        ),
+      }),
+    );
+    const app = definition("history");
+    const component = definition("history", "definition:counter");
+    type ComponentFields = Table.TableValidator<typeof component>["fields"];
+    expectTypeOf<ComponentFields["item"]["type"]>().toEqualTypeOf<
+      GenericId.GenericId<"items", "definition:counter">
+    >();
+    expectTypeOf<ComponentFields["root"]["type"]>().toEqualTypeOf<
+      GenericId.GenericId<"items">
+    >();
+    expectTypeOf<ComponentFields["child"]["kind"]>().toEqualTypeOf<"string">();
+    expect(Table.tableDefinition(app)).toStrictEqual(
+      defineTable({ item: v.string(), root: v.id("items"), child: v.string() }),
+    );
+    expect(Table.tableDefinition(component)).toStrictEqual(
+      defineTable({ item: v.id("items"), root: v.string(), child: v.string() }),
+    );
+  });
+
   it("should extend a generic Convex TableDefinition", () => {
     const confectNotesTableDefinition = Table.tableDefinition(
       Table.make(() =>

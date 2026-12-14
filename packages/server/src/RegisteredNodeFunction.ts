@@ -12,7 +12,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { actionGeneric, internalActionGeneric } from "convex/server";
 import type { DefaultFunctionArgs, FunctionVisibility } from "convex/server";
 import type { Effect } from "effect";
-import type { Schema } from "effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import type * as DatabaseSchema from "./DatabaseSchema";
@@ -27,6 +26,40 @@ import type * as RegisteredFunctions from "./RegisteredFunctions";
 import type * as RootDependencies from "./RootDependencies";
 import { mapLeaves } from "./internal/utils";
 
+const build =
+  (owner: string | undefined) =>
+  <Group extends GroupSpec.AnyWithProps>(
+    groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
+    rootDependencies?: RootDependencies.RootDependencies,
+  ): RegisteredFunctions.FromGroupSpec<Group> => {
+    const {
+      functionRegistryItems,
+      middlewareRegistryItems,
+      dependencyRegistryItems,
+    } = GroupRegistry.make(groupLayer);
+    return mapLeaves<FunctionRegistryItem.AnyWithProps, RegisteredFunction.Any>(
+      functionRegistryItems,
+      FunctionRegistryItem.isFunctionRegistryItem,
+      (item) =>
+        Match.value(item).pipe(
+          Match.tag("Convex", ({ handler }) => handler),
+          Match.tag("Confect", (confect) =>
+            make(
+              confect,
+              ResolvedMiddleware.resolve(
+                confect,
+                middlewareRegistryItems,
+                dependencyRegistryItems,
+                rootDependencies,
+              ),
+              owner,
+            ),
+          ),
+          Match.exhaustive,
+        ),
+    ) as RegisteredFunctions.FromGroupSpec<Group>;
+  };
+
 /**
  * Generated modules register a Node group's actions. Define the group with
  * `GroupSpec.makeNode()` and implement its actions with `FunctionImpl.make`
@@ -34,36 +67,17 @@ import { mapLeaves } from "./internal/utils";
  *
  * @internal
  */
-export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
-  groupLayer: Layer.Layer<GroupImpl.GroupImpl<"Finalized">>,
-  rootDependencies?: RootDependencies.RootDependencies,
-): RegisteredFunctions.FromGroupSpec<Group> => {
-  const {
-    functionRegistryItems,
-    middlewareRegistryItems,
-    dependencyRegistryItems,
-  } = GroupRegistry.make(groupLayer);
-  return mapLeaves<FunctionRegistryItem.AnyWithProps, RegisteredFunction.Any>(
-    functionRegistryItems,
-    FunctionRegistryItem.isFunctionRegistryItem,
-    (item) =>
-      Match.value(item).pipe(
-        Match.tag("Convex", ({ handler }) => handler),
-        Match.tag("Confect", (confect) =>
-          make(
-            confect,
-            ResolvedMiddleware.resolve(
-              confect,
-              middlewareRegistryItems,
-              dependencyRegistryItems,
-              rootDependencies,
-            ),
-          ),
-        ),
-        Match.exhaustive,
-      ),
-  ) as RegisteredFunctions.FromGroupSpec<Group>;
-};
+export const buildForGroup = build(undefined);
+
+/**
+ * Registers a generated component group's Node actions without app identity.
+ *
+ * @internal
+ */
+export const buildForComponent = <Group extends GroupSpec.AnyWithProps>(
+  owner: string,
+  ...args: Parameters<typeof buildForGroup>
+) => build(owner)<Group>(...args);
 
 /**
  * @internal
@@ -71,6 +85,7 @@ export const buildForGroup = <Group extends GroupSpec.AnyWithProps>(
 export const make = (
   item: FunctionRegistryItem.ConfectFunctionRegistryItem,
   resolvedMiddlewares: ReadonlyArray<ResolvedMiddleware.ResolvedMiddleware> = [],
+  owner?: string,
 ): RegisteredFunction.Any => {
   const genericFunction = Match.value(item.functionVisibility).pipe(
     Match.literalsExhaustive({
@@ -82,11 +97,10 @@ export const make = (
   return genericFunction(
     RegisteredFunction.toConvexDefinition(
       nodeActionFunction({
+        owner,
         name: item.name,
         functionVisibility: item.functionVisibility,
-        args: item.args,
-        returns: item.returns,
-        error: item.error,
+        schemas: item,
         handler: item.handler,
         resolvedMiddlewares,
       }),
@@ -101,19 +115,17 @@ const nodeActionFunction = <
   ConvexReturns,
   E,
 >({
+  owner,
   name,
   functionVisibility,
-  args,
-  returns,
-  error,
+  schemas,
   handler,
   resolvedMiddlewares,
 }: {
+  owner: string | undefined;
   name: string;
   functionVisibility: FunctionVisibility;
-  args: Schema.Codec<Args, ConvexArgs>;
-  returns: Schema.Codec<Returns, ConvexReturns>;
-  error: Schema.Codec<any, any> | undefined;
+  schemas: RegisteredFunction.Codecs<Args, ConvexArgs, Returns, ConvexReturns>;
   handler: (
     a: Args,
   ) => Effect.Effect<
@@ -127,11 +139,16 @@ const nodeActionFunction = <
   RegisteredFunction.actionFunctionBase({
     name,
     functionVisibility,
-    args,
-    returns,
-    error,
+    owner,
+    schemas,
     handler,
     resolvedMiddlewares,
     createLayer: (ctx) =>
-      Layer.mergeAll(RegisteredFunction.actionLayer(ctx), NodeServices.layer),
+      Layer.mergeAll(
+        RegisteredFunction.actionLayer(
+          ctx,
+          owner === undefined ? "app" : "component",
+        ),
+        NodeServices.layer,
+      ),
   });

@@ -6,6 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { BlobNotFoundError } from "./BlobNotFoundError";
+import type { ScopedStorage } from "./internal/ScopedStorage";
+import type { ScopedService } from "./DatabaseSchema";
 
 const make = (storageActionWriter: ConvexStorageActionWriter) => ({
   /**
@@ -56,3 +58,14 @@ export class StorageActionWriter extends Context.Service<
   static readonly layer = (storageActionWriter: ConvexStorageActionWriter) =>
     Layer.succeed(this, make(storageActionWriter));
 }
+
+/**
+ * Binds file IDs for the generated `StorageActionWriter` tag to this component.
+ *
+ * @internal
+ */
+export const scoped = <Owner extends string>() =>
+  Context.Service<
+    ScopedService<StorageActionWriter, Owner>,
+    ScopedStorage<typeof StorageActionWriter.Service, Owner>
+  >(StorageActionWriter.key);

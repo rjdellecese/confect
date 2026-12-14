@@ -6,6 +6,8 @@ import * as Layer from "effect/Layer";
 import { StorageActionWriter } from "./StorageActionWriter";
 import { StorageReader } from "./StorageReader";
 import { StorageWriter } from "./StorageWriter";
+import type { ScopedStorage } from "./internal/ScopedStorage";
+import type { ScopedService } from "./DatabaseSchema";
 
 const make = Effect.gen(function* () {
   const reader = yield* StorageReader;
@@ -77,6 +79,17 @@ export class Storage extends Context.Service<
   Storage,
   Effect.Success<typeof make>
 >()("@confect/server/Storage") {}
+
+/**
+ * Binds file IDs for the generated `Storage` tag to this component.
+ *
+ * @internal
+ */
+export const scoped = <Owner extends string>() =>
+  Context.Service<
+    ScopedService<Storage, Owner>,
+    ScopedStorage<typeof Storage.Service, Owner>
+  >(Storage.key);
 
 /**
  * @internal

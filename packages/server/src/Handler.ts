@@ -22,10 +22,10 @@ import type * as QueryRunner from "./QueryRunner";
 import type { QueryTransactionContext } from "./QueryTransactionContext";
 import type * as RegisteredFunction from "./RegisteredFunction";
 import type * as Scheduler from "./Scheduler";
-import type { Storage } from "./Storage";
-import type { StorageActionWriter } from "./StorageActionWriter";
-import type { StorageReader } from "./StorageReader";
-import type { StorageWriter } from "./StorageWriter";
+import type * as Storage from "./Storage";
+import type * as StorageActionWriter from "./StorageActionWriter";
+import type * as StorageReader from "./StorageReader";
+import type * as StorageWriter from "./StorageWriter";
 import type * as VectorSearch from "./VectorSearch";
 
 /**
@@ -76,23 +76,78 @@ type ConfectProvenanceHandler<
           : never;
 
 /**
+ * Distinguishes a component schema from an app or an erased schema even when
+ * TypeScript drops `undefined` from optional owner fields.
+ *
+ * @internal
+ */
+export type IsComponent<S extends DatabaseSchema.AnyWithProps> = [S] extends [
+  never,
+]
+  ? false
+  : DatabaseSchema.AnyWithProps extends S
+    ? false
+    : DatabaseSchema.Owner<S> extends string
+      ? true
+      : false;
+
+type Local<S extends DatabaseSchema.AnyWithProps, Service> =
+  IsComponent<S> extends true
+    ? DatabaseSchema.ScopedService<Service, DatabaseSchema.Owner<S> & string>
+    : Service;
+
+/**
+ * @internal
+ */
+export type SharedServices<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+> =
+  | ExecutionMetadata
+  | QueryRunner.QueryRunner
+  | Local<DatabaseSchema_, Storage.Storage | StorageReader.StorageReader>
+  | (IsComponent<DatabaseSchema_> extends true ? never : Auth.Auth);
+
+/**
+ * @internal
+ */
+export type WriteServices<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+> =
+  | SharedServices<DatabaseSchema_>
+  | RequestMetadata
+  | MutationRunner.MutationRunner
+  | Local<
+      DatabaseSchema_,
+      | StorageWriter.StorageWriter
+      | StorageActionWriter.StorageActionWriter
+      | Scheduler.Scheduler
+    >;
+
+/**
+ * @internal
+ */
+export type TransactionServices<
+  DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
+> =
+  | SharedServices<DatabaseSchema_>
+  | DatabaseReader.DatabaseReader<DatabaseSchema_>
+  | DocumentIds.DocumentIds<DatabaseSchema_>
+  | TransactionMetadata
+  | QueryTransactionContext;
+
+type NativeModel<S extends DatabaseSchema.AnyWithProps> =
+  DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<S>>;
+
+/**
  * @internal
  */
 export type QueryServices<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
 > =
-  | DatabaseReader.DatabaseReader<DatabaseSchema_>
-  | DocumentIds.DocumentIds<DatabaseSchema_>
-  | Auth.Auth
-  | ExecutionMetadata
-  | TransactionMetadata
-  | Storage
-  | StorageReader
-  | QueryRunner.QueryRunner
-  | QueryTransactionContext
-  | QueryCtx.QueryCtx<
-      DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
-    >;
+  | TransactionServices<DatabaseSchema_>
+  | (IsComponent<DatabaseSchema_> extends true
+      ? QueryCtx.ComponentQueryCtx<DatabaseSchema_>
+      : QueryCtx.QueryCtx<NativeModel<DatabaseSchema_>>);
 
 /**
  * @internal
@@ -100,26 +155,14 @@ export type QueryServices<
 export type MutationServices<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
 > =
-  | DatabaseReader.DatabaseReader<DatabaseSchema_>
+  | TransactionServices<DatabaseSchema_>
+  | WriteServices<DatabaseSchema_>
   | DatabaseWriter.DatabaseWriter<DatabaseSchema_>
-  | MutationAuth.MutationAuth
-  | DocumentIds.DocumentIds<DatabaseSchema_>
-  | Auth.Auth
-  | ExecutionMetadata
-  | RequestMetadata
-  | TransactionMetadata
-  | Scheduler.Scheduler
-  | Storage
-  | StorageReader
-  | StorageWriter
-  | StorageActionWriter
-  | QueryRunner.QueryRunner
-  | MutationRunner.MutationRunner
-  | QueryTransactionContext
   | MutationTransactionContext
-  | MutationCtx.MutationCtx<
-      DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
-    >;
+  | (IsComponent<DatabaseSchema_> extends true
+      ? MutationCtx.ComponentMutationCtx<DatabaseSchema_>
+      : | MutationAuth.MutationAuth
+        | MutationCtx.MutationCtx<NativeModel<DatabaseSchema_>>);
 
 /**
  * Shared by both action runtimes.
@@ -129,21 +172,12 @@ export type MutationServices<
 export type ActionServices<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
 > =
-  | Scheduler.Scheduler
-  | Auth.Auth
-  | ExecutionMetadata
-  | RequestMetadata
-  | Storage
-  | StorageReader
-  | StorageWriter
-  | StorageActionWriter
-  | QueryRunner.QueryRunner
-  | MutationRunner.MutationRunner
+  | WriteServices<DatabaseSchema_>
   | ActionRunner.ActionRunner
   | VectorSearch.VectorSearch<DataModel.FromDatabaseSchema<DatabaseSchema_>>
-  | ActionCtx.ActionCtx<
-      DataModel.ToConvexDataModel<DataModel.FromDatabaseSchema<DatabaseSchema_>>
-    >;
+  | (IsComponent<DatabaseSchema_> extends true
+      ? ActionCtx.ComponentActionCtx<DatabaseSchema_>
+      : ActionCtx.ActionCtx<NativeModel<DatabaseSchema_>>);
 
 /**
  * Every service Confect provides to a handler of some function type. A service
@@ -167,7 +201,20 @@ export type AnyServices<DatabaseSchema_ extends DatabaseSchema.AnyWithProps> =
 export type UnavailableServices<
   DatabaseSchema_ extends DatabaseSchema.AnyWithProps,
   AvailableServices,
-> = Exclude<AnyServices<DatabaseSchema_>, AvailableServices>;
+> =
+  | Exclude<AnyServices<DatabaseSchema_>, AvailableServices>
+  | (IsComponent<DatabaseSchema_> extends true
+      ? | Auth.Auth
+        | MutationAuth.MutationAuth
+        | Storage.Storage
+        | StorageReader.StorageReader
+        | StorageWriter.StorageWriter
+        | StorageActionWriter.StorageActionWriter
+        | Scheduler.Scheduler
+        | QueryCtx.QueryCtx<NativeModel<DatabaseSchema_>>
+        | MutationCtx.MutationCtx<NativeModel<DatabaseSchema_>>
+        | ActionCtx.ActionCtx<NativeModel<DatabaseSchema_>>
+      : never);
 
 /**
  * The services Confect provides to the handler of `FunctionSpec_` in its

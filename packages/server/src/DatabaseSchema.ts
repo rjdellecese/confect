@@ -47,16 +47,46 @@ export interface DatabaseSchema<
     never,
     Table.AnyWithProps
   >,
+  Owner_ extends string | undefined = undefined,
 > {
   readonly [TypeId]: Readonly<Tables_>;
+  /**
+   * @internal
+   */
+  readonly "~Owner"?: Owner_;
 }
 
 /**
  * @internal
  */
 export interface AnyWithProps extends DatabaseSchema<
-  Readonly<Record<string, Table.AnyWithProps>>
+  Readonly<Record<string, Table.AnyWithProps>>,
+  string | undefined
 > {}
+
+/**
+ * @internal
+ */
+export type Owner<S extends AnyWithProps> =
+  S extends DatabaseSchema<any, infer O> ? O : never;
+
+/**
+ * Keeps generated services for different databases distinct even when they
+ * share the same runtime context key.
+ *
+ * @internal
+ */
+export type ScopedService<
+  Service,
+  Database extends string,
+> = Service extends unknown
+  ? {
+      readonly "~@confect/server/DatabaseSchema/Service": readonly [
+        Database,
+        Service,
+      ];
+    }
+  : never;
 
 /**
  * @internal
@@ -129,6 +159,8 @@ export type TableWithName<
  */
 export const make = <
   const TablesRecord extends Readonly<Record<string, Table.AnyWithProps>>,
+  Owner_ extends string | undefined = undefined,
 >(
   tableRecord: TablesRecord,
-): DatabaseSchema<TablesRecord> => ({ [TypeId]: tableRecord });
+  _owner?: Owner_,
+): DatabaseSchema<TablesRecord, Owner_> => ({ [TypeId]: tableRecord });

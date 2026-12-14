@@ -21,6 +21,7 @@ import type {
 import { v } from "convex/values";
 import { pipe } from "effect/Function";
 import * as Array from "effect/Array";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Number from "effect/Number";
@@ -43,6 +44,11 @@ import type {
   UnionToTuple,
 } from "./Types";
 
+const currentDatabase = Context.Reference<string | undefined>(
+  "@confect/core/SchemaToValidator/currentDatabase",
+  { defaultValue: () => undefined },
+);
+
 // Args
 
 /**
@@ -50,6 +56,7 @@ import type {
  */
 export const compileArgsSchema = <ConfectValue, ConvexValue>(
   argsSchema: Schema.Codec<ConfectValue, ConvexValue>,
+  owner?: string,
 ): PropertyValidators => {
   const ast = Schema.toEncoded(argsSchema).ast;
 
@@ -62,6 +69,7 @@ export const compileArgsSchema = <ConfectValue, ConvexValue>(
         : Effect.fail(IndexSignaturesAreNotSupportedError.make()),
     ),
     Match.orElse(() => Effect.fail(TopLevelMustBeObjectError.make())),
+    Effect.provideService(currentDatabase, owner),
     Effect.runSync,
   );
 };
@@ -73,7 +81,12 @@ export const compileArgsSchema = <ConfectValue, ConvexValue>(
  */
 export const compileReturnsSchema = <ConfectValue, ConvexValue>(
   schema: Schema.Codec<ConfectValue, ConvexValue>,
-): GenericValidator => Effect.runSync(compileAst(Schema.toEncoded(schema).ast));
+  owner?: string,
+): GenericValidator =>
+  compileAst(Schema.toEncoded(schema).ast).pipe(
+    Effect.provideService(currentDatabase, owner),
+    Effect.runSync,
+  );
 
 // Table
 
@@ -96,6 +109,7 @@ export type TableSchemaToTableValidator<
  */
 export const compileTableSchema = <TableSchema extends Schema.Codec<any, any>>(
   schema: TableSchema,
+  owner?: string,
 ): TableSchemaToTableValidator<TableSchema> => {
   const ast = Schema.toEncoded(schema).ast;
 
@@ -109,6 +123,7 @@ export const compileTableSchema = <TableSchema extends Schema.Codec<any, any>>(
     ),
     Match.tag("Union", (unionAst) => compileAst(unionAst)),
     Match.orElse(() => Effect.fail(TopLevelMustBeObjectOrUnionError.make())),
+    Effect.provideService(currentDatabase, owner),
     Effect.runSync,
   );
   return validator as TableSchemaToTableValidator<TableSchema>;
@@ -213,7 +228,11 @@ type StringValueToValidator<
   ? VId<OptionalValue<GenericId.GenericId<TableName>, Optionality>, Optionality>
   : [string] extends [Vl]
     ? VString<OptionalValue<string, Optionality>, Optionality>
-    : VLiteral<OptionalValue<Vl, Optionality>, Optionality>;
+    : Vl extends GenericId.Scoped<string, string>
+      ? Vl extends GenericId.Scoped<string, `${string}/installation:${string}`>
+        ? VString<OptionalValue<Vl, Optionality>, Optionality>
+        : VId<OptionalValue<Vl, Optionality>, Optionality>
+      : VLiteral<OptionalValue<Vl, Optionality>, Optionality>;
 
 type ObjectValueToValidator<Vl, Optionality extends "required" | "optional"> =
   IsRecord<MutableValue<Vl>> extends true
@@ -336,8 +355,12 @@ type OptionalValueToValidator<Vl> = [Vl] extends [
  */
 export const compileSchema = <T, E>(
   schema: Schema.Codec<T, E>,
+  owner?: string,
 ): ValueToValidator<E> =>
-  Effect.runSync(compileAst(schema.ast)) as ValueToValidator<E>;
+  compileAst(schema.ast).pipe(
+    Effect.provideService(currentDatabase, owner),
+    Effect.runSync,
+  ) as ValueToValidator<E>;
 
 /**
  * @internal
@@ -421,11 +444,13 @@ export const compileAst = (
         Match.tag("Null", () => Effect.succeed(v.null())),
         Match.tag("Boolean", () => Effect.succeed(v.boolean())),
         Match.tag("String", (stringAst) =>
-          GenericId.tableName(stringAst).pipe(
-            Option.match({
-              onNone: () => Effect.succeed(v.string()),
-              onSome: (tableName) => Effect.succeed(v.id(tableName)),
-            }),
+          Effect.map(currentDatabase, (owner) =>
+            GenericId.tableName(stringAst, owner).pipe(
+              Option.match({
+                onNone: () => v.string(),
+                onSome: (tableName) => v.id(tableName),
+              }),
+            ),
           ),
         ),
         Match.tag("Number", () => Effect.succeed(v.float64())),

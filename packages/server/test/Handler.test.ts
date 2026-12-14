@@ -11,6 +11,13 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { ExecutionMetadata } from "@confect/server/ExecutionMetadata";
 import type * as Handler from "@confect/server/Handler";
+import * as DatabaseSchema from "@confect/server/DatabaseSchema";
+import * as QueryCtx from "@confect/server/QueryCtx";
+import * as MutationCtx from "@confect/server/MutationCtx";
+import * as ActionCtx from "@confect/server/ActionCtx";
+import * as Auth from "@confect/server/Auth";
+import * as FunctionImpl from "@confect/server/FunctionImpl";
+import * as GroupSpec from "@confect/core/GroupSpec";
 import type * as MutationAuth from "@confect/server/MutationAuth";
 import type * as DocumentIds from "@confect/server/DocumentIds";
 import type * as HttpRouter from "@confect/server/HttpRouter";
@@ -19,6 +26,7 @@ import type { TransactionMetadata } from "@confect/server/TransactionMetadata";
 import type { QueryTransactionContext } from "@confect/server/QueryTransactionContext";
 import type { MutationTransactionContext } from "@confect/server/MutationTransactionContext";
 import * as Storage from "@confect/server/Storage";
+import * as Scheduler from "@confect/server/Scheduler";
 import type { StorageReader } from "@confect/server/StorageReader";
 import type { StorageWriter } from "@confect/server/StorageWriter";
 import type { StorageActionWriter } from "@confect/server/StorageActionWriter";
@@ -41,6 +49,54 @@ type ExtractActionReturns<F> =
   F extends RegisteredAction<any, any, infer R> ? R : never;
 
 describe("Handler", () => {
+  it("keeps app identity, signing and app contexts out of component handlers", () => {
+    const component = DatabaseSchema.make({}, "definition:counter");
+    const Query = QueryCtx.ComponentQueryCtx<typeof component>();
+    const Mutation = MutationCtx.ComponentMutationCtx<typeof component>();
+    const Action = ActionCtx.ComponentActionCtx<typeof component>();
+    type Services = Handler.AnyServices<typeof component>;
+    const storage = Storage.scoped<"definition:counter">();
+    const scheduler = Scheduler.scoped<"definition:counter">();
+    const other = Storage.scoped<"definition:other">();
+    expectTypeOf<typeof storage.Identifier>().toExtend<Services>();
+    expectTypeOf<typeof scheduler.Identifier>().toExtend<Services>();
+    expectTypeOf<typeof other.Identifier>().not.toExtend<Services>();
+    expectTypeOf<Storage.Storage>().not.toExtend<Services>();
+    expectTypeOf<Scheduler.Scheduler>().not.toExtend<Services>();
+    expectTypeOf<Auth.Auth>().not.toExtend<Services>();
+    expectTypeOf<MutationAuth.MutationAuth>().not.toExtend<Services>();
+    expectTypeOf<typeof Query.Service>().not.toHaveProperty("auth");
+    expectTypeOf<typeof Mutation.Service>().not.toHaveProperty("auth");
+    expectTypeOf<typeof Action.Service>().not.toHaveProperty("auth");
+    expectTypeOf<typeof Query.Identifier>().toExtend<
+      Handler.QueryServices<typeof component>
+    >();
+    expectTypeOf<typeof Mutation.Identifier>().toExtend<
+      Handler.MutationServices<typeof component>
+    >();
+    expectTypeOf<typeof Action.Identifier>().toExtend<
+      Handler.ActionServices<typeof component>
+    >();
+    expectTypeOf<typeof Mutation.Identifier>().not.toExtend<
+      Handler.QueryServices<typeof component>
+    >();
+    const group = GroupSpec.make().addFunction(
+      FunctionSpec.publicMutation({
+        name: "write",
+        returns: () => Schema.Null,
+      }),
+    );
+    const builder = FunctionImpl.builder<typeof component>();
+    builder.make(group, "write", () => Effect.as(Mutation, null));
+    // @ts-expect-error An app's Auth service is not a component dependency.
+    builder.make(group, "write", () => Effect.as(Auth.Auth, null));
+    const appContext = MutationCtx.MutationCtx<Record<never, never>>();
+    builder.make(group, "write", () =>
+      // @ts-expect-error The app context would reintroduce identity and JWT signing.
+      Effect.as(appContext, null),
+    );
+  });
+
   it("provides JWT signing only in mutation handlers", () => {
     type Signing = MutationAuth.MutationAuth;
     expectTypeOf<Signing>().toExtend<Handler.MutationServices<typeof schema>>();

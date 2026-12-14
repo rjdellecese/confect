@@ -1,5 +1,7 @@
 import type { GenericDataModel, GenericMutationCtx } from "convex/server";
 import * as Context from "effect/Context";
+import type * as DatabaseSchema from "./DatabaseSchema";
+import type { FromDatabaseSchema, ToConvexDataModel } from "./DataModel";
 
 /**
  * Annotates the generated `MutationCtx` tag. For an Effect requirement, import
@@ -37,3 +39,40 @@ export const MutationCtx = <
  */
 export type MutationCtx<DataModel extends GenericDataModel> =
   GenericMutationCtx<DataModel>;
+
+/**
+ * Identifies the generated component `MutationCtx` without accepting an app
+ * context.
+ *
+ * @internal
+ */
+export interface ComponentMutationCtx<
+  Schema extends DatabaseSchema.AnyWithProps,
+> {
+  readonly "~@confect/server/ComponentMutationCtx": Schema;
+}
+
+/**
+ * Annotates the generated component `MutationCtx` tag.
+ *
+ * @internal
+ */
+export type ComponentMutationCtxTag<
+  Schema extends DatabaseSchema.AnyWithProps,
+> = Context.Service<
+  ComponentMutationCtx<Schema>,
+  Omit<
+    GenericMutationCtx<ToConvexDataModel<FromDatabaseSchema<Schema>>>,
+    "auth"
+  >
+>;
+
+/**
+ * Creates the component's `MutationCtx` tag for `confect/_generated/services`.
+ *
+ * @internal
+ */
+export const ComponentMutationCtx = <
+  Schema extends DatabaseSchema.AnyWithProps,
+>(): ComponentMutationCtxTag<Schema> =>
+  Context.Service("@confect/server/ComponentMutationCtx");

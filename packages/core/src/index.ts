@@ -5,6 +5,12 @@
  */
 export * as CommitTimestamp from "./CommitTimestamp";
 /**
+ * Portable public contracts and backend references for installed components.
+ *
+ * @category Function declarations
+ */
+export * as Component from "./Component";
+/**
  * The branded type for Convex pagination cursors.
  *
  * @category Schemas

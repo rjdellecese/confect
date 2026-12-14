@@ -3,8 +3,100 @@ import { describe, expect, expectTypeOf, it } from "@effect/vitest";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as GenericId from "@confect/core/GenericId";
+import type * as DateTime from "effect/DateTime";
 
 describe("GenericId", () => {
+  it("distinguishes the app, component definitions, installations and child paths", () => {
+    type App = GenericId.GenericId<"items">;
+    type Local = GenericId.GenericId<"items", "definition:counter">;
+    type Left = GenericId.GenericId<"items", "app/installation:left">;
+    type Right = GenericId.GenericId<"items", "app/installation:right">;
+    type Child = GenericId.GenericId<
+      "items",
+      "definition:counter/installation:child"
+    >;
+    type InstalledChild = GenericId.GenericId<
+      "items",
+      "app/installation:left/installation:child"
+    >;
+    type Other = GenericId.GenericId<"items", "definition:unrelated">;
+    type Bind<A> = GenericId.Rebind<
+      A,
+      "definition:counter",
+      "app/installation:left"
+    >;
+    expectTypeOf<Local>().not.toExtend<App>();
+    expectTypeOf<App>().not.toExtend<Local>();
+    expectTypeOf<Left>().not.toExtend<Local | Right | App | InstalledChild>();
+    expectTypeOf<
+      Bind<readonly [Local, Child, App, Right, Other]>
+    >().toEqualTypeOf<readonly [Left, InstalledChild, App, Right, Other]>();
+    expectTypeOf<Bind<ReadonlyMap<Local, ReadonlySet<Child>>>>().toEqualTypeOf<
+      ReadonlyMap<Left, ReadonlySet<InstalledChild>>
+    >();
+    expectTypeOf<Bind<Record<Local, Child>>>().toExtend<
+      Record<Left, InstalledChild>
+    >();
+    expectTypeOf<Record<Left, InstalledChild>>().toExtend<
+      Bind<Record<Local, Child>>
+    >();
+    expectTypeOf<keyof Bind<Record<Local, Child>>>().toEqualTypeOf<Left>();
+    expectTypeOf<
+      Bind<Record<Local, Child>>[Left]
+    >().toEqualTypeOf<InstalledChild>();
+    expectTypeOf<Bind<never>>().toBeNever();
+    expectTypeOf<Bind<any>>().toBeAny();
+    expectTypeOf<Bind<DateTime.Utc>>().toEqualTypeOf<DateTime.Utc>();
+    expectTypeOf<Bind<Option.Option<Local>>>().toExtend<Option.Option<Left>>();
+    class Unavailable extends Schema.TaggedError<Unavailable>()("Unavailable", {
+      reason: Schema.String,
+    }) {}
+    expectTypeOf<Bind<Unavailable>>().toEqualTypeOf<Unavailable>();
+  });
+
+  it("retains decoded and encoded transformations when rebinding an exported codec", () => {
+    const schema = Schema.Struct({
+      id: GenericId.GenericId("items", "definition:counter"),
+      entries: Schema.Array(
+        Schema.Struct({
+          id: GenericId.GenericId("items", "definition:counter"),
+          score: Schema.FiniteFromString,
+        }),
+      ),
+      other: GenericId.GenericId("items", "definition:other"),
+    }).pipe(Schema.encodeKeys({ id: "item_id" }));
+    const mounted = GenericId.rebindSchema<
+      typeof schema,
+      "definition:counter",
+      "app/installation:left"
+    >(schema, "definition:counter");
+    const encoded = {
+      item_id: "id",
+      entries: [{ id: "nested", score: "42" }],
+      other: "separate",
+    };
+    const decoded = Result.getOrThrow(
+      Schema.decodeUnknownResult(mounted)(encoded),
+    );
+    expect(decoded).toEqual({
+      id: "id",
+      entries: [{ id: "nested", score: 42 }],
+      other: "separate",
+    });
+    expect(Result.getOrThrow(Schema.encodeResult(mounted)(decoded))).toEqual(
+      encoded,
+    );
+    type Left = GenericId.GenericId<"items", "app/installation:left">;
+    expectTypeOf(decoded.id).toEqualTypeOf<Left>();
+    expectTypeOf(decoded.entries[0].id).toEqualTypeOf<Left>();
+    expectTypeOf(decoded.other).toEqualTypeOf<typeof schema.Type.other>();
+    expectTypeOf<typeof mounted.Encoded.item_id>().toEqualTypeOf<Left>();
+    expectTypeOf<
+      (typeof mounted.Encoded.entries)[number]["score"]
+    >().toEqualTypeOf<string>();
+    expectTypeOf(decoded.entries[0].score).toEqualTypeOf<number>();
+  });
+
   it("preserves the table-specific decoded and encoded types", () => {
     const id = GenericId.GenericId("users");
 
