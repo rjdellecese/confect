@@ -1,8 +1,7 @@
 {
   "functions": "./convex/",
   "codegen": {
-    "staticApi": true,
-    "staticDataModel": true
+    "staticApi": true
   },
   "aiFiles": {
     "enabled": false

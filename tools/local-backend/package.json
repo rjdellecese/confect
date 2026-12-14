@@ -20,7 +20,7 @@
   "private": true,
   "scripts": {
     "clean": "shx rm -rf node_modules",
-    "codegen": "cd fixtures && pnpm confect codegen && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
+    "codegen": "cd fixtures && pnpm confect codegen --component-dir archive/convex && pnpm confect codegen --component-dir component/convex && pnpm confect codegen && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
     "typecheck": "tsrs --project tsconfig.json",
     "typecheck:inexact": "tsrs --project tsconfig.json --exactOptionalPropertyTypes false"
   },

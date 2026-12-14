@@ -20,6 +20,14 @@ import type { GenericId as Id } from "convex/values";
  * ```
  */
 export declare const api: {
+  auditNode: {
+    double: FunctionReference<
+      "action",
+      "public",
+      { input: number },
+      { decoded: number; raw: string }
+    >;
+  };
   clients: {
     echoAction: FunctionReference<
       "action",
@@ -208,6 +216,70 @@ export declare const api: {
           remainingReads: number;
           repeatedSnapshotTs: bigint;
           snapshotTs: bigint;
+        }
+      >;
+    };
+    mounts: {
+      attempt: FunctionReference<
+        "mutation",
+        "public",
+        { amount: number; caseId: string },
+        { tag: string; value: number }
+      >;
+      blob: FunctionReference<
+        "action",
+        "public",
+        { text: string },
+        { path: string; text: string }
+      >;
+      lookup: FunctionReference<"query", "public", { id: string }, string>;
+      page: FunctionReference<
+        "query",
+        "public",
+        {
+          caseId: string;
+          paginationOpts: {
+            cursor: string | null;
+            endCursor?: string | null;
+            id?: number;
+            maximumBytesRead?: number;
+            maximumRowsRead?: number;
+            numItems: number;
+          };
+          twice: boolean;
+        },
+        {
+          continueCursor: string;
+          isDone: boolean;
+          page: Array<number>;
+          pageStatus?: "SplitRecommended" | "SplitRequired" | null;
+          splitCursor?: string | null;
+        }
+      >;
+      schedule: FunctionReference<
+        "mutation",
+        "public",
+        { caseId: string },
+        null
+      >;
+      seed: FunctionReference<"mutation", "public", { caseId: string }, number>;
+      snapshot: FunctionReference<
+        "query",
+        "public",
+        { caseId: string },
+        {
+          audit: Array<number>;
+          left: {
+            entries: Array<number>;
+            history: Array<number>;
+            path: string;
+          };
+          raw: Array<string>;
+          right: {
+            entries: Array<number>;
+            history: Array<number>;
+            path: string;
+          };
         }
       >;
     };
@@ -554,4 +626,8 @@ export declare const internal: {
   };
 };
 
-export declare const components: {};
+export declare const components: {
+  left: import("../../component/convex/_generated/component.js").ComponentApi<"left">;
+  right: import("../../component/convex/_generated/component.js").ComponentApi<"right">;
+  audit: import("../../audit/_generated/component.js").ComponentApi<"audit">;
+};

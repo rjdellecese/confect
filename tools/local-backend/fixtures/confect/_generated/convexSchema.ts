@@ -5,6 +5,7 @@ import commitLogTable from "./tables/commitLog";
 import httpVectorsTable from "./tables/httpVectors";
 import pagedItemsTable from "./tables/pagedItems";
 import queryStreamNotesTable from "./tables/queryStreamNotes";
+import receiptsTable from "./tables/receipts";
 import transactionNotesTable from "./tables/transactionNotes";
 
 /**
@@ -23,5 +24,6 @@ export default defineSchema_({
   httpVectors: Table_.tableDefinition(httpVectorsTable),
   pagedItems: Table_.tableDefinition(pagedItemsTable),
   queryStreamNotes: Table_.tableDefinition(queryStreamNotesTable),
+  receipts: Table_.tableDefinition(receiptsTable),
   transactionNotes: Table_.tableDefinition(transactionNotesTable),
 });
