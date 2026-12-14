@@ -2,6 +2,7 @@ import type { GenericDataModel, GenericMutationCtx } from "convex/server";
 import * as Context from "effect/Context";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import type { FromDatabaseSchema, ToConvexDataModel } from "./DataModel";
+import type * as ComponentDatabase from "./internal/ComponentDatabase";
 
 /**
  * Annotates the generated `MutationCtx` tag. For an Effect requirement, import
@@ -63,8 +64,8 @@ export type ComponentMutationCtxTag<
   ComponentMutationCtx<Schema>,
   Omit<
     GenericMutationCtx<ToConvexDataModel<FromDatabaseSchema<Schema>>>,
-    "auth"
-  >
+    "auth" | "db"
+  > & { db: ComponentDatabase.Writer<Schema> }
 >;
 
 /**

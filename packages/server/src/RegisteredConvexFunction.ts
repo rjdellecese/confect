@@ -38,6 +38,7 @@ import * as Auth from "./Auth";
 import * as ConvexConfigProvider from "./ConvexConfigProvider";
 import * as DatabaseReader from "./DatabaseReader";
 import * as DocumentIds from "./DocumentIds";
+import type * as ComponentDatabase from "./internal/ComponentDatabase";
 import type * as DatabaseSchema from "./DatabaseSchema";
 import * as DatabaseWriter from "./DatabaseWriter";
 import type * as DataModel from "./DataModel";
@@ -272,7 +273,8 @@ const queryFunction = <
             DocumentIds.layer(tableNames, ctx.db, owner),
             owner !== undefined
               ? Layer.succeed(QueryCtx.ComponentQueryCtx<DatabaseSchema_>(), {
-                  db: ctx.db,
+                  db: ctx.db as typeof ctx.db &
+                    ComponentDatabase.Reader<DatabaseSchema_>,
                   meta: ctx.meta,
                   storage: ctx.storage,
                   runQuery: ctx.runQuery,
@@ -331,7 +333,8 @@ export const mutationLayer = <
   const context =
     owner !== undefined
       ? Layer.succeed(MutationCtx.ComponentMutationCtx<DatabaseSchema_>(), {
-          db: ctx.db,
+          db: ctx.db as typeof ctx.db &
+            ComponentDatabase.Writer<DatabaseSchema_>,
           meta,
           storage: ctx.storage,
           scheduler: ctx.scheduler,
