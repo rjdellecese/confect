@@ -14,6 +14,7 @@ import { logFileAdded, logFileModified, logFileRemoved } from "./log";
 import { ConfectDirectory } from "./ConfectDirectory";
 import { ConvexDirectory } from "./ConvexDirectory";
 import {
+  isOutputDirectory,
   removePathIfExists,
   toModuleImportPath,
   writeFileString,
@@ -48,7 +49,7 @@ const checkGroupDirectory = Effect.fnUntraced(function* (
       part === "_generated" ||
       part === "node_modules" ||
       ((yield* fs.exists(current)) &&
-        ((yield* fs.realPath(current)) !== current ||
+        (!(yield* isOutputDirectory(current)) ||
           (yield* fs.exists(path.join(current, "convex.config.ts")))))
     ) {
       return yield* OutputConflictError.make({ path: current });

@@ -52,6 +52,7 @@ import {
   generateCrons,
   generateHttp,
   componentHeader,
+  isOutputDirectory,
   removePathIfExists,
   toModuleImportPath,
   touchConvexSchema,
@@ -370,10 +371,11 @@ const generateGroupRegisteredFunctions = Effect.fnUntraced(function* (
 
 const removeObsoleteBinding = Effect.fnUntraced(function* (filePath: string) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   if (
     !(yield* fs.exists(filePath)) ||
     (yield* fs.lstat(filePath)).type !== "File" ||
-    (yield* fs.realPath(filePath)) !== filePath
+    !(yield* isOutputDirectory(path.dirname(filePath)))
   ) {
     return;
   }
