@@ -411,7 +411,79 @@ layer(BundlerLayer)("check", (it) => {
   );
 });
 
+layer(BundlerLayer)("bundleWorkspacePlugin", (it) => {
+  it.effect("shares real paths only until the next rebuild", () =>
+    Effect.gen(function* () {
+      const { directory, file, fs, path } = yield* fixture({
+        "entry.ts": 'import "linked"; import "./other";',
+        "other.ts": 'import "linked";',
+        "first/package.json": '{"exports":"./index.js"}',
+        "first/index.js": 'console.log("first");',
+        "second/package.json": '{"exports":"./index.js"}',
+        "second/index.js": 'console.log("second");',
+      });
+      const link = file("node_modules/linked");
+      yield* fs.makeDirectory(file("node_modules"));
+      yield* fs.symlink(file("first"), link);
+      const realPath = vi.fn<typeof fs.realPath>(fs.realPath);
+      const context = yield* Effect.acquireRelease(
+        Effect.promise(() =>
+          esbuild.context({
+            absWorkingDir: directory,
+            entryPoints: ["./entry.ts"],
+            bundle: true,
+            write: false,
+            plugins: [
+              Bundler.bundleWorkspacePlugin(path, { ...fs, realPath }, []),
+            ],
+          }),
+        ),
+        (build) => Effect.promise(() => build.dispose()),
+      );
+      const rebuild = Effect.promise(() => context.rebuild());
+      yield* rebuild;
+      expect(realPath).toHaveBeenCalledTimes(1);
+      yield* rebuild;
+      expect(realPath).toHaveBeenCalledTimes(2);
+      yield* fs.remove(link);
+      yield* fs.symlink(file("second"), link);
+      const result = yield* rebuild;
+      expect(result.outputFiles[0].text).toContain("second");
+      expect(realPath).toHaveBeenCalledTimes(3);
+    }).pipe(Effect.scoped),
+  );
+});
+
 layer(BundlerLayer)("withBatch", (it) => {
+  it.effect(
+    "retries failed real paths and shares successful ones across entries",
+    () =>
+      Effect.gen(function* () {
+        const { file, fs } = yield* fixture({
+          "node_modules/shared/index.js": "export default 1;",
+          "first.ts": 'import "shared"; import "./middle";',
+          "middle.ts": 'import "shared"; import "./last";',
+          "last.ts": 'import "shared";',
+          "second.ts": 'import "shared";',
+        });
+        const shared = file("node_modules/shared/index.js");
+        const lookup = vi
+          .fn<typeof fs.realPath>(fs.realPath)
+          .mockImplementationOnce(() => fs.realPath(file("missing")));
+        yield* Bundler.withBatch(
+          [file("first.ts"), file("second.ts")],
+          Bundler.check(file("first.ts")),
+        ).pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            realPath: (source) =>
+              source === shared ? lookup(source) : fs.realPath(source),
+          }),
+        );
+        expect(lookup).toHaveBeenCalledTimes(2);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("uses native node conditions for inherited package aliases", () =>
     Effect.gen(function* () {
       const { file } = yield* fixture({
