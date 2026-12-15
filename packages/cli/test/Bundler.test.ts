@@ -459,7 +459,7 @@ layer(BundlerLayer)("withBatch", (it) => {
     "retries failed real paths and shares successful ones across entries",
     () =>
       Effect.gen(function* () {
-        const { file, fs } = yield* fixture({
+        const { file, fs, path } = yield* fixture({
           "node_modules/shared/index.js": "export default 1;",
           "first.ts": 'import "shared"; import "./middle";',
           "middle.ts": 'import "shared"; import "./last";',
@@ -477,7 +477,9 @@ layer(BundlerLayer)("withBatch", (it) => {
           Effect.provideService(FileSystem.FileSystem, {
             ...fs,
             realPath: (source) =>
-              source === shared ? lookup(source) : fs.realPath(source),
+              path.relative(shared, source) === ""
+                ? lookup(source)
+                : fs.realPath(source),
           }),
         );
         expect(lookup).toHaveBeenCalledTimes(2);
