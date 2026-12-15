@@ -1,5 +1,11 @@
 # @confect/cli
 
+## 12.0.1
+
+### Patch Changes
+
+- 30963db: Speed up `confect codegen` and `confect dev` when many modules import the same dependencies.
+
 ## 12.0.0
 
 ### Patch Changes
