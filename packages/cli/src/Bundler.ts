@@ -4,10 +4,13 @@ import { parseArgs } from "node:util";
 import { resolveModulePath } from "exsolve";
 import { identity, pipe } from "effect/Function";
 import * as Array from "effect/Array";
+import * as Cache from "effect/Cache";
 import * as Chunk from "effect/Chunk";
 import * as Config from "effect/Config";
 import * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
@@ -102,29 +105,61 @@ const canonicalInputPaths = Effect.fnUntraced(function* (
   return new Map(inputPaths);
 });
 
-const resolveEsm = Option.liftThrowable((specifier: string, importer: string) =>
-  resolveModulePath(specifier, {
-    from: importer,
-    conditions: ["node", "import"],
-  }),
+const resolveEsm = Option.liftThrowable(
+  (
+    specifier: string,
+    from: string,
+    cache: Map<string, unknown> | boolean = true,
+    conditions: Array<string> = ["node", "import"],
+  ) => resolveModulePath(specifier, { from, conditions, cache }),
 );
 
 const resolveCjs = Option.liftThrowable((specifier: string, importer: string) =>
   createRequire(importer).resolve(specifier),
 );
 
-const resolveExternalEsm = Option.liftThrowable(
-  (specifier: string, importer: string, conditions: Array<string>) =>
-    resolveModulePath(specifier, { from: importer, conditions }),
-);
+const withCjsFallback =
+  (esm: (specifier: string, importer: string) => Option.Option<string>) =>
+  (specifier: string, importer: string) =>
+    Option.orElse(esm(specifier, importer), () =>
+      resolveCjs(specifier, importer),
+    );
 
-export const resolveModule = (
-  specifier: string,
-  importer: string,
-): Option.Option<string> =>
-  Option.orElse(resolveEsm(specifier, importer), () =>
-    resolveCjs(specifier, importer),
+export const resolveModule = withCjsFallback(resolveEsm);
+
+const makeBuildResolver = (
+  build: esbuild.PluginBuild,
+  path: Path.Path,
+  fs: FileSystem.FileSystem,
+) => {
+  const modules = new Map<string, unknown>();
+  const paths = Effect.runSync(
+    Cache.makeWith(fs.realPath, {
+      capacity: 512,
+      timeToLive: (exit) =>
+        Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
+    }),
   );
+  build.onStart(() => {
+    modules.clear();
+    paths.pipe(Cache.invalidateAll, Effect.runSync);
+  });
+  const esm = (
+    specifier: string,
+    importer: string,
+    conditions?: Array<string>,
+  ) => resolveEsm(specifier, `${path.dirname(importer)}/`, modules, conditions);
+  return {
+    resolve: withCjsFallback(esm),
+    resolveExternalEsm: esm,
+    realPath: (resolved: string) =>
+      paths.pipe(
+        Cache.get(resolved),
+        Effect.orElseSucceed(() => resolved),
+        Effect.runPromise,
+      ),
+  };
+};
 
 /**
  * Resolves the watcher's bare specifiers: it bundles a dependency whose real
@@ -142,6 +177,7 @@ export const bundleWorkspacePlugin = (
 ): esbuild.Plugin => ({
   name: "confect:bundle-workspace",
   setup(build) {
+    const resolver = makeBuildResolver(build, path, fs);
     build.onResolve({ filter: /^[^./]/ }, (args) => {
       if (args.namespace !== "file" && args.namespace !== "") {
         return undefined;
@@ -156,7 +192,7 @@ export const bundleWorkspacePlugin = (
       const importer =
         args.importer !== "" ? args.importer : path.join(args.resolveDir, "_");
 
-      return Option.match(resolveModule(args.path, importer), {
+      return Option.match(resolver.resolve(args.path, importer), {
         onNone: () => ({
           path: args.path,
           external: true,
@@ -167,13 +203,13 @@ export const bundleWorkspacePlugin = (
           ],
         }),
         onSome: (resolved) =>
-          Effect.runPromise(
-            fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved)),
-          ).then((real) =>
-            pipe(real, String.split(path.sep), Array.contains("node_modules"))
-              ? { path: args.path, external: true }
-              : { path: real },
-          ),
+          resolver
+            .realPath(resolved)
+            .then((real) =>
+              pipe(real, String.split(path.sep), Array.contains("node_modules"))
+                ? { path: args.path, external: true }
+                : { path: real },
+            ),
       });
     });
   },
@@ -292,6 +328,7 @@ const batchResolutionPlugin = (
   return {
     name: "confect:batch-resolution",
     setup(build) {
+      const resolver = makeBuildResolver(build, path, fs);
       build.onResolve({ filter: /.*/ }, (args) => {
         if (args.kind === "entry-point") {
           return undefined;
@@ -316,9 +353,13 @@ const batchResolutionPlugin = (
           return undefined;
         }
 
-        const resolved = resolveModule(args.path, args.importer);
+        const resolved = resolver.resolve(args.path, args.importer);
         if (Option.isNone(resolved)) {
-          const esm = resolveExternalEsm(args.path, args.importer, conditions);
+          const esm = resolver.resolveExternalEsm(
+            args.path,
+            args.importer,
+            conditions,
+          );
           if (Option.isSome(esm)) {
             return external(args, pathToFileURL(esm.value).href);
           }
@@ -332,11 +373,7 @@ const batchResolutionPlugin = (
                 ],
               };
         }
-        return Effect.runPromise(
-          fs
-            .realPath(resolved.value)
-            .pipe(Effect.orElseSucceed(() => resolved.value)),
-        ).then((real) => {
+        return resolver.realPath(resolved.value).then((real) => {
           if (!/[\\/]node_modules[\\/]/.test(real)) {
             return { path: real };
           }
@@ -352,7 +389,7 @@ const batchResolutionPlugin = (
           return external(
             args,
             Option.match(
-              resolveExternalEsm(args.path, args.importer, conditions),
+              resolver.resolveExternalEsm(args.path, args.importer, conditions),
               {
                 onNone: () => args.path,
                 onSome: (resolvedPath) => pathToFileURL(resolvedPath).href,
