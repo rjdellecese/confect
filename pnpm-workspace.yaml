@@ -27,7 +27,6 @@ minimumReleaseAgeExclude:
   - "@effect/platform-node@4.2.0"
   - "@effect/vitest@4.2.0"
   - effect@4.2.0
-  - exsolve@1.2.0
   - "@effect/tsgo-darwin-arm64@0.67.1"
   - "@effect/tsgo-darwin-x64@0.67.1"
   - "@effect/tsgo-linux-arm64@0.67.1"
