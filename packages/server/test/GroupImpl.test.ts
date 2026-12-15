@@ -151,8 +151,10 @@ describe("builder", () => {
         Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
       >();
       // @ts-expect-error The mutation does not get Punctuation, and the dependency layer is built for it too.
+      // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
       RootGroupImpl.finalize(mixedGroup);
       // @ts-expect-error A Node action does not get the root dependencies for queries.
+      // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
       RootGroupImpl.finalize(nodeGroup);
     });
 
@@ -172,6 +174,7 @@ describe("builder", () => {
         Layer.Layer<GroupImpl.GroupImpl<"Finalized">>
       >();
       // @ts-expect-error The root dependencies for Convex-runtime actions do not reach Node actions.
+      // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
       RootGroupImpl.finalize(nodeGroup);
     });
   });
@@ -180,6 +183,7 @@ describe("builder", () => {
     // @ts-expect-error Root dependencies must handle their own construction errors.
     const failing = GroupImpl.builder<Layer.Layer<Greeter, "failed">>();
     // @ts-expect-error Root dependencies must provide everything they require.
+    // oxlint-disable-next-line effecttsgo/missing-layer-context -- The rule repeats the type error that @ts-expect-error asserts.
     const requiring = GroupImpl.builder<typeof GreeterLive>();
     expect(failing.finalize).toBeTypeOf("function");
     expect(requiring.finalize).toBeTypeOf("function");

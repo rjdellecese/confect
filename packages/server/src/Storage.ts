@@ -4,11 +4,11 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { StorageActionWriter } from "./StorageActionWriter";
-import { StorageReader } from "./StorageReader";
+import * as StorageReader from "./StorageReader";
 import { StorageWriter } from "./StorageWriter";
 
 const make = Effect.gen(function* () {
-  const reader = yield* StorageReader;
+  const reader = yield* StorageReader.StorageReader;
   return {
     /**
      * Reads the download URL for a stored blob in any function context, failing

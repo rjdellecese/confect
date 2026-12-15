@@ -5,7 +5,7 @@ import { GenericId } from "@confect/core/GenericId";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { BlobNotFoundError } from "@confect/server/BlobNotFoundError";
-import { StorageReader } from "@confect/server/StorageReader";
+import * as StorageReader from "@confect/server/StorageReader";
 
 const storageId = GenericId("_storage").make("storage-id");
 
@@ -24,7 +24,7 @@ describe("StorageReader", () => {
       const services = yield* Layer.build(
         StorageReader.layer(fakeConvexStorageReader(blobUrl)),
       );
-      const storageReader = Context.get(services, StorageReader);
+      const storageReader = Context.get(services, StorageReader.StorageReader);
 
       const url = yield* storageReader.getUrl(storageId);
 
@@ -40,7 +40,10 @@ describe("StorageReader", () => {
         const services = yield* Layer.build(
           StorageReader.layer(fakeConvexStorageReader(null)),
         );
-        const storageReader = Context.get(services, StorageReader);
+        const storageReader = Context.get(
+          services,
+          StorageReader.StorageReader,
+        );
 
         const error = yield* Effect.flip(storageReader.getUrl(storageId));
 

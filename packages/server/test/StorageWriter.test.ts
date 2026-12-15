@@ -3,7 +3,7 @@ import * as Layer from "effect/Layer";
 import type { StorageWriter as ConvexStorageWriter } from "convex/server";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { StorageWriter } from "@confect/server/StorageWriter";
+import * as StorageWriter from "@confect/server/StorageWriter";
 
 const uploadUrl =
   "https://happy-animal-123.convex.cloud/api/storage/upload?token=abc123";
@@ -23,7 +23,7 @@ describe("StorageWriter", () => {
       const services = yield* Layer.build(
         StorageWriter.layer(fakeConvexStorageWriter),
       );
-      const storageWriter = Context.get(services, StorageWriter);
+      const storageWriter = Context.get(services, StorageWriter.StorageWriter);
 
       const url = yield* storageWriter.generateUploadUrl;
 

@@ -4,11 +4,11 @@
   "version": "0.0.0",
   "devDependencies": {
     "@effect/platform-node": "4.2.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "convex": "1.51.2",
     "cross-env": "10.1.0",
     "effect": "4.2.0",
-    "tsrs": "7.1.0-beta.tsrs9",
+    "tsrs": "7.1.0-rc.3",
     "vitest": "5.1.2"
   },
   "exports": {

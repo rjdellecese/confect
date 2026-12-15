@@ -122,6 +122,7 @@ const checkAuthCallbacks = (client: WebSocketClient.WebSocketClient) => {
   expectTypeOf(
     client.setAuth(
       // @ts-expect-error Token callbacks must handle typed failures.
+      // oxlint-disable-next-line effecttsgo/missing-effect-error -- The rule repeats the type error that @ts-expect-error asserts.
       () => Effect.fail("token failure"),
     ),
   ).toBeObject();
@@ -129,6 +130,7 @@ const checkAuthCallbacks = (client: WebSocketClient.WebSocketClient) => {
     client.setAuth(
       () => Effect.succeed(null),
       // @ts-expect-error Observer callbacks must handle typed failures.
+      // oxlint-disable-next-line effecttsgo/missing-effect-error -- The rule repeats the type error that @ts-expect-error asserts.
       () => Effect.fail("observer failure"),
     ),
   ).toBeObject();
