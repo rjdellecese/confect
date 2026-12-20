@@ -14,10 +14,18 @@ import * as Project from "./Project";
 import * as Component from "./internal/Component";
 import * as Evaluation from "./internal/Evaluation";
 import * as HelperModule from "./internal/HelperModule";
+import type * as ModuleImport from "./internal/ModuleImport";
 import * as ModuleGraph from "./internal/ModuleGraph";
 import type * as Validation from "./internal/Validation";
 
 export { ApplicationDefinitionError } from "./internal/Component";
+export {
+  CommonJsError,
+  ComputedImportError,
+  HelperPathError,
+  PackageBoundaryError,
+  StaticImportError,
+} from "./internal/ModuleImport";
 export {
   MissingDefaultExportError,
   MissingHelperExportError,
@@ -81,6 +89,7 @@ export interface Helpers extends HelpersProto {
 }
 
 type ModuleError =
+  | ModuleImport.Violation
   | ModuleGraph.ModuleReadError
   | ModuleGraph.UnresolvedImportError
   | ModuleGraph.MissingSdkError
@@ -231,8 +240,10 @@ export interface Validated extends ValidatedProto {
  * **Gotchas**
  *
  * Imports application code and builds group layers, not handlers. Optional
- * entries are checked statically, not invoked. Runtime imports of the
- * Convex-owned SDK require that SDK to exist.
+ * entries are checked statically, not invoked. Use ESM in app sources and
+ * import generated helpers statically by relative path. Lazy handler imports
+ * must use literal paths. Runtime imports of the Convex-owned SDK require that
+ * SDK to exist; run `convex codegen` first.
  *
  * @category Running
  */
@@ -260,6 +271,7 @@ export const validate: (
     project,
     [...declarations, ...groupImpls, ...project.optionalEntrySources],
     helperSources,
+    true,
   );
   const evaluation = yield* Evaluation.validate(
     project,

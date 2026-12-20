@@ -258,14 +258,15 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
           importerFilePath: absolutePath("confect/shared.ts"),
           source: project.groups[0].groupSpec,
         });
-        for (const serverEdge of [
+        yield* writeFile(
+          "confect/shared.ts",
           `export const lazy = () => import("@confect/server/Auth");`,
-          `require("@confect/server");`,
-        ]) {
-          yield* writeFile("confect/shared.ts", serverEdge);
-          const lazyImport = yield* Effect.flip(Helpers.validate(helpers));
-          expect(Helpers.ServerImportError.is(lazyImport)).toBe(true);
-        }
+        );
+        const lazyImport = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.StaticImportError.is(lazyImport)).toBe(true);
+        yield* writeFile("confect/shared.ts", `require("@confect/server");`);
+        const requireImport = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.CommonJsError.is(requireImport)).toBe(true);
         yield* writeFile(
           "node_modules/bridge/package.json",
           `{"type":"module","exports":"./index.js"}`,
@@ -277,6 +278,14 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
         yield* writeFile("confect/shared.ts", `import "bridge";`);
         const installedImport = yield* Effect.flip(Helpers.validate(helpers));
         expect(Helpers.ServerImportError.is(installedImport)).toBe(true);
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"paths":{"effect/local":["./confect/local.ts"]}}}`,
+        );
+        yield* writeFile("confect/local.ts", `import "@confect/server";`);
+        yield* writeFile("confect/shared.ts", `export {} from "effect/local";`);
+        const aliasImport = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.ServerImportError.is(aliasImport)).toBe(true);
       }),
   );
 
@@ -332,7 +341,7 @@ export default GroupSpec.make().middleware(Gate,{limit:2}).middleware(Gate,{limi
   );
 
   it.effect(
-    "loads ESM helpers and CommonJS bridges in a CommonJS package",
+    "requires the owning app to migrate mixed CommonJS helpers to ESM",
     () =>
       Effect.gen(function* () {
         const { packageRoot, writeFile } = yield* ProjectFixture.make;
@@ -349,11 +358,9 @@ import jobId from "../bridge.js";
 if (!Id("jobs") || !jobId) throw new Error("missing ID");
 export default Table.make(() => { throw new Error("forced fields"); });`,
         );
-        const checked = yield* Project.discover(packageRoot).pipe(
-          Effect.flatMap(Helpers.fromProject),
-          Effect.flatMap(Helpers.validate),
-        );
-        expect(checked.evaluation.declarations).toHaveLength(1);
+        const failure = yield* Effect.flip(Project.discover(packageRoot));
+        expect(Project.PackageTypeError.is(failure)).toBe(true);
+        expect(failure.message).toContain('"type": "module"');
       }),
   );
 
@@ -371,37 +378,140 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
       yield* writeFile("confect/_generated/obsolete.ts", "export {};");
       const staleImport = yield* Effect.flip(Helpers.validate(helpers));
       expect(staleImport).toMatchObject({
-        _tag: "UnresolvedImportError",
+        _tag: "HelperPathError",
         moduleSpecifier: "#old",
       });
     }),
   );
 
   it.effect(
-    "distinguishes a deferred SDK import from an optional external package",
+    "requires built ESM workspace exports and rejects path bypasses",
     () =>
       Effect.gen(function* () {
-        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"paths":{"@neighbor/*":["./neighbor/*"]}}}`,
+        );
+        yield* writeFile(
+          "neighbor/package.json",
+          `{"name":"neighbor","type":"module","exports":{".":"./index.js","./raw":"./raw.ts","./legacy":"./legacy.cjs"}}`,
+        );
+        yield* writeFile("neighbor/index.js", `export const present = true;`);
+        yield* writeFile("neighbor/raw.ts", `export const present = true;`);
+        yield* writeFile("neighbor/legacy.cjs", `module.exports = {};`);
+        yield* fileSystem.makeDirectory(absolutePath("node_modules"));
+        yield* fileSystem.symlink(
+          absolutePath("neighbor"),
+          absolutePath("node_modules/neighbor"),
+        );
         yield* writeFile(
           "confect/http.ts",
-          `export default () => import("optional-library");`,
+          `import "neighbor"; export default {};`,
         );
         const helpers = yield* Project.discover(packageRoot).pipe(
           Effect.flatMap(Helpers.fromProject),
         );
         yield* Helpers.validate(helpers);
-        for (const loader of ["import", "require"]) {
+        for (const moduleSpecifier of [
+          "../neighbor/index.js",
+          "@neighbor/index",
+          "neighbor/raw",
+          "neighbor/legacy",
+        ]) {
           yield* writeFile(
             "confect/http.ts",
-            `export default () => ${loader}("../convex/_generated/api.js");`,
+            `import "${moduleSpecifier}"; export default {};`,
           );
-          const missingSdk = yield* Effect.flip(Helpers.validate(helpers));
-          expect(missingSdk).toMatchObject({
-            _tag: "MissingSdkError",
-            moduleSpecifier: "../convex/_generated/api.js",
+          const failure = yield* Effect.flip(Helpers.validate(helpers));
+          expect(failure).toMatchObject({
+            _tag: "PackageBoundaryError",
+            moduleSpecifier,
+            importerFilePath: absolutePath("confect/http.ts"),
+          });
+          expect(failure.message).toContain("built ESM");
+        }
+      }),
+  );
+
+  it.effect(
+    "checks lazy modules and rejects dynamic declaration and helper paths",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/http.ts",
+          `export default () => import("./lazy");`,
+        );
+        yield* writeFile(
+          "confect/lazy.ts",
+          `throw new Error("not evaluated");`,
+        );
+        const helpers = yield* Project.discover(packageRoot).pipe(
+          Effect.flatMap(Helpers.fromProject),
+        );
+        const checked = yield* Helpers.validate(helpers);
+        expect(checked.dependencyPaths).toContain(
+          absolutePath("confect/lazy.ts"),
+        );
+        for (const [sourceText, tag] of [
+          [
+            `export const load = () => import("./_generated/refs");`,
+            "StaticImportError",
+          ],
+          [`export {Id} from "./_generated/id";`, "HelperPathError"],
+          [
+            `import {Id as local} from "./_generated/id"; export { local as Id };`,
+            "HelperPathError",
+          ],
+          [
+            `import * as helpers from "./_generated/id"; export default helpers;`,
+            "HelperPathError",
+          ],
+          [
+            `export const load = (file: string) => import(\`./\${file}\`);`,
+            "ComputedImportError",
+          ],
+          [`import value = require("./value");`, "CommonJsError"],
+          [`const lazy = () => require("./x");`, "CommonJsError"],
+          [`module["exports"] = {};`, "CommonJsError"],
+        ]) {
+          yield* writeFile("confect/lazy.ts", sourceText);
+          const failure = yield* Effect.flip(Helpers.validate(helpers));
+          expect(failure).toMatchObject({
+            _tag: tag,
+            importerFilePath: absolutePath("confect/lazy.ts"),
+            line: 1,
           });
         }
       }),
+  );
+
+  it.effect("checks literal handler dependencies without executing them", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
+        "confect/http.ts",
+        `export default () => import("optional-library");`,
+      );
+      const helpers = yield* Project.discover(packageRoot).pipe(
+        Effect.flatMap(Helpers.fromProject),
+      );
+      const missing = yield* Effect.flip(Helpers.validate(helpers));
+      expect(Helpers.UnresolvedImportError.is(missing)).toBe(true);
+      yield* writeFile(
+        "confect/http.ts",
+        `export default () => import("../convex/_generated/api.js");`,
+      );
+      const missingSdk = yield* Effect.flip(Helpers.validate(helpers));
+      expect(missingSdk).toMatchObject({
+        _tag: "MissingSdkError",
+        moduleSpecifier: "../convex/_generated/api.js",
+      });
+      expect(missingSdk.message).toContain("convex codegen");
+    }),
   );
 
   it.effect(

@@ -15,7 +15,7 @@ const cleanProject = Effect.gen(function* () {
   yield* writeFile(
     "backend/functions/convex.config.ts",
     `import { defineApp } from "convex/server";
-import cache from "../../child/convex.config.js";
+import cache from "@child/convex.config.js";
 const app = defineApp();
 app.use(cache);
 app.use(cache, { name: "otherCache" });
@@ -38,13 +38,22 @@ export default defineComponent("grandchild");`,
     "child/_generated/component.d.ts",
     `export type ComponentApi<Name> = { readonly name: Name };`,
   );
+  yield* writeFile("tsconfig.json", `{"extends":"./base.json"}`);
   yield* writeFile(
-    "tsconfig.json",
-    `{"compilerOptions":{"paths":{"@helpers/*":["./backend/confect/_generated/*"]}}}`,
+    "base.json",
+    `{"compilerOptions":{"paths":{"@app/*":["./backend/confect/*"],"@child/*":["./child/*"]}}}`,
+  );
+  yield* writeFile(
+    "backend/confect/tsconfig.json",
+    `{"compilerOptions":{"paths":{"@app/*":["./wrong/*"],"conditioned":["./wrong/ordinary.ts"],"nested-only":["./wrong/ordinary.ts"]}}}`,
+  );
+  yield* writeFile(
+    "backend/confect/wrong/ordinary.ts",
+    `throw new Error("nested alias map");`,
   );
   yield* writeFile(
     "node_modules/conditioned/package.json",
-    `{"exports":{".":{"compiler-test":"./entry.mjs","default":"./missing.js"},"./value":{"import":"./server.mjs","require":"./value.cjs"},"./bridge":{"compiler-test":"./server.mjs","default":"./entry.mjs"}}}`,
+    `{"exports":{".":{"compiler-test":"./entry.mjs","default":"./missing.js"},"./value":"./value.cjs","./bridge":{"compiler-test":"./server.mjs","default":"./entry.mjs"}}}`,
   );
   yield* writeFile(
     "node_modules/conditioned/entry.mjs",
@@ -59,30 +68,20 @@ export default defineComponent("grandchild");`,
     `export * from "@confect/server";`,
   );
   yield* writeFile(
-    "backend/confect/bridge.cjs",
-    `const { Id } = require("./_generated/id");
-module.exports = Id(require("conditioned/value"));`,
-  );
-  yield* writeFile(
-    "backend/confect/named.cjs",
-    `exports.jobId = require("./_generated/id").Id("jobs");`,
-  );
-  yield* writeFile(
-    "backend/confect/typed.cts",
+    "backend/confect/ordinary.ts",
     `import type { PathLike } from "node:fs";
-const tableName: PathLike = "jobs";
-const { Id } = require("./_generated/id");
-if (!Id(tableName)) throw new Error("missing typed bridge ID");`,
+enum Queue { Jobs = "jobs" }
+class Config { constructor(readonly queue: PathLike) {} }
+export const configuration = new Config(Queue.Jobs);`,
   );
   yield* writeFile(
     "backend/confect/tables/nested/jobs.ts",
     `import { Table } from "@confect/core";
 import { name } from "conditioned";
-import jobId from "../../bridge.cjs";
-import "../../typed.cts";
-import { jobId as namedJobId } from "../../named.cjs";
-import { Id } from "@helpers/id";
-if (!Id(name) || !jobId || !namedJobId) throw new Error("missing ID");
+import jobName from "conditioned/value";
+import { configuration } from "@app/ordinary";
+import { Id } from "../../_generated/id";
+if (!Id(name) || jobName !== "jobs" || configuration.queue !== jobName) throw new Error("missing ID or config");
 export default Table.make(() => { throw new Error("forced fields"); });`,
   );
   yield* writeFile(
@@ -111,17 +110,21 @@ export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({
 }));`,
   );
   yield* writeFile(
+    "backend/confect/lazy.ts",
+    `throw new Error("executed deferred module"); export const handler = () => {};`,
+  );
+  yield* writeFile(
     "backend/confect/groups/jobs.impl.ts",
     `import * as Layer from "effect/Layer";
 import { Ref } from "@confect/core";
 import spec from "./jobs.spec";
-import { DatabaseReader } from "@helpers/services";
+import { DatabaseReader } from "../_generated/services";
 import { FunctionImpl, MiddlewareImpl, GroupImpl } from "../_generated/server";
 import refs from "../_generated/refs";
 const list = refs.public.groups.jobs.list;
 if (!DatabaseReader || !MiddlewareImpl || spec.name !== "" || !Ref.hasErrorSchema(list) || Ref.getConvexFunctionName(list) !== "groups/jobs:list") throw new Error("invalid assembled helpers");
 export default GroupImpl.make(spec).pipe(
-  Layer.provide(FunctionImpl.make(spec, "list", () => { throw new Error("executed handler"); })),
+  Layer.provide(FunctionImpl.make(spec, "list", async () => (await import("../lazy")).handler())),
   GroupImpl.finalize,
 );`,
   );
@@ -137,7 +140,7 @@ export default GroupImpl.make(spec).pipe(
       `backend/confect/${role}.ts`,
       `import refs from "./_generated/refs";
 throw new Error("executed ${role}");
-export default refs;`,
+export default { refs };`,
     );
   }
   const project = yield* Project.discover(packageRoot);
@@ -197,6 +200,24 @@ export default refs;`,
   const unsafe = yield* Effect.flip(Helpers.validate(helpers));
   NodeAssert.ok(Helpers.ServerImportError.is(unsafe), unsafe.message);
   NodeAssert.equal(unsafe.moduleSpecifier, "@confect/server");
+  for (const [moduleSource, tag] of [
+    [`import "./local.cjs";`, "CommonJsError"],
+    [`import "./local.cts";`, "CommonJsError"],
+    [`const data = require("./local");`, "CommonJsError"],
+    [`module.exports = {};`, "CommonJsError"],
+    [
+      `export const lazy = (path: string) => import(path);`,
+      "ComputedImportError",
+    ],
+    [`import "@app/_generated/id";`, "HelperPathError"],
+    [`import "nested-only";`, "UnresolvedImportError"],
+    [`await import("./ordinary");`, "StaticImportError"],
+  ]) {
+    yield* writeFile("backend/confect/groups.spec.ts", moduleSource);
+    const rejected = yield* Effect.flip(Helpers.validate(helpers));
+    NodeAssert.equal(rejected._tag, tag, rejected.message);
+    NodeAssert.match(rejected.message, /groups\.spec\.ts/u);
+  }
 });
 
 const workpool = Effect.gen(function* () {

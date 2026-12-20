@@ -182,7 +182,9 @@ export class ImportError extends Schema.TaggedError<ImportError>()(
       this.position === undefined
         ? this.absoluteFilePath
         : `${this.absoluteFilePath}:${this.position.line}:${this.position.column}`;
-    return `${importLocation}: ${this.cause}`;
+    return String.startsWith(this.cause, importLocation)
+      ? this.cause
+      : `${importLocation}: ${this.cause}`;
   }
 }
 
@@ -307,7 +309,10 @@ const WorkerResponse = Schema.Union([
 
 type Request = Array.NonEmptyReadonlyArray<Source.Inspectable>;
 
-const normalizeDependencyPaths = (
+/**
+ * @internal
+ */
+export const normalizeDependencyPaths = (
   dependencyPaths: Array.NonEmptyReadonlyArray<string>,
 ) => Array.sort(Array.dedupe(dependencyPaths), String.Order);
 
@@ -319,8 +324,12 @@ const requestedFilePaths = (request: Request) =>
     ),
   );
 
-const fromDeclarations = (evaluationFields: EvaluationFields): Evaluation =>
-  Object.assign(new EvaluationProto(), evaluationFields);
+/**
+ * @internal
+ */
+export const fromDeclarations = (
+  evaluationFields: EvaluationFields,
+): Evaluation => Object.assign(new EvaluationProto(), evaluationFields);
 
 const matchesRequest = (request: Request) =>
   Schema.makeFilter<typeof WorkerResponse.Type>((workerResponse) => {
@@ -516,7 +525,7 @@ const startWorker = Effect.fn("Evaluation.startWorker")(function* (
       new NodeWorkerThreads.Worker(
         new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
         {
-          workerData: "_tag" in request ? { request, overlay } : request,
+          workerData: { request, overlay },
           env: {},
           execArgv: workerArguments,
         },
@@ -619,58 +628,6 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
     return yield* validationResponse.response;
   }
   return fromDeclarations(validationResponse.response.evaluation);
-});
-
-/**
- * Evaluates selected tables or specs together in a fresh worker. Pass only the
- * inputs whose generated imports are already available. Repeat the effect after
- * an edit to discard failed imports and reload dependencies.
- *
- * Node.js uses a TypeScript loader and Node resolution hooks. Bun uses its own
- * TypeScript loader, package conditions and tsconfig resolution. The runtime
- * that calls `inspect` also evaluates the modules.
- *
- * **Example** (Inspect tables before loading specs)
- *
- * ```ts
- * import { Evaluation, Project } from "@confect/compiler";
- * import * as Effect from "effect/Effect";
- *
- * const tableEvaluation = Effect.gen(function* () {
- *   const project = yield* Project.discover(".");
- *   return yield* Evaluation.inspect(Project.tableSources(project));
- * });
- * ```
- *
- * **Gotchas**
- *
- * Only run this on trusted projects. The worker has an empty environment but is
- * not a security sandbox. It executes imports, not handlers or schema thunks.
- * Dependencies describe imports observed during evaluation, not deferred
- * imports in function bodies. On failure, combine the error's `dependencyPaths`
- * with the last successful report. Bun can omit modules whose evaluation did
- * not complete from its module cache.
- *
- * @category Running
- */
-export const inspect: (
-  inspectableSources: ReadonlyArray<Source.Inspectable>,
-) => Effect.Effect<Evaluation, InspectionError> = Effect.fn(
-  "Evaluation.inspect",
-)(function* (inspectableSources: ReadonlyArray<Source.Inspectable>) {
-  const request = yield* Schema.encodeEffect(Schema.Array(Source.Inspectable))(
-    inspectableSources,
-    { onExcessProperty: "error" },
-  ).pipe(Effect.mapError((cause) => InvalidRequestError.make({ cause })));
-  if (!Array.isReadonlyArrayNonEmpty(request)) {
-    return fromDeclarations({ declarations: [], dependencyPaths: [] });
-  }
-  const workerMessage = yield* exchange(
-    request,
-    {},
-    requestedFilePaths(request),
-  );
-  return yield* fromWorkerMessage(request, workerMessage);
 });
 
 const LocatedImportError = Schema.Struct({

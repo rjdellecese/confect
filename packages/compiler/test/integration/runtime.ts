@@ -15,7 +15,7 @@ const runtimeContract = Effect.gen(function* () {
     "base.json",
     `{"compilerOptions":{"paths":{"@app/*":["./shared/*"]}}}`,
   );
-  yield* writeFile("confect/tsconfig.json", `{"extends":"../base.json"}`);
+  yield* writeFile("tsconfig.json", `{"extends":"./base.json"}`);
   yield* writeFile("confect/jobs.impl.ts");
   yield* writeFile(
     "confect/jobs.spec.ts",
@@ -30,7 +30,7 @@ export default Table.make(() => { throw new Error("eager table") });`,
     "shared/jobs.ts",
     `import {GroupSpec, FunctionSpec} from "@confect/core";
 import { functionName } from "workspace";
-await import("./extra.ts?v=1");
+import "./extra.ts?v=1";
 if ((process.versions.bun === undefined ? "node" : "bun") !== "${runtime}") throw new Error("runtime handoff");
 if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");
 if (process.execArgv.includes("--trace-warnings")) throw new Error("inherited unrelated flag");
@@ -40,29 +40,26 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
   yield* writeFile(
     "linked/package.json",
     `{"name":"workspace","type":"module","exports":{
-    "compiler-test":{"linked-source":{"bun":"./bun.ts","node":{
-      "node-addons":"./unselected.ts","compiler env":"./node.ts"
+    "compiler-test":{"linked-source":{"bun":"./bun.js","node":{
+      "node-addons":"./unselected.js","compiler env":"./node.js"
     }}},
-    "default":"./unselected.ts"
+    "default":"./unselected.js"
   }}`,
   );
   yield* writeFile(
-    `linked/${runtime}.ts`,
+    `linked/${runtime}.js`,
     `import {functionNamePrefix} from "./state.js";
 import {functionNameMiddle} from "./middle.mjs";
-import functionNameSuffix from "./suffix.cjs";
-enum FunctionKind { Job }
+import functionNameSuffix from "./suffix.js";
+const FunctionKind = { Job: 0 };
 export const functionName = functionNamePrefix + functionNameMiddle + functionNameSuffix + FunctionKind.Job;`,
   );
   yield* writeFile(
-    "linked/middle.mts",
-    `export const functionNameMiddle: string = "Job";`,
+    "linked/middle.mjs",
+    `export const functionNameMiddle = "Job";`,
   );
-  yield* writeFile(
-    "linked/suffix.cts",
-    `const functionNameSuffix: string = "Number"; module.exports = functionNameSuffix;`,
-  );
-  yield* writeFile("linked/unselected.ts");
+  yield* writeFile("linked/suffix.js", `export default "Number";`);
+  yield* writeFile("linked/unselected.js");
   yield* fileSystem.makeDirectory(absolutePath("node_modules"));
   yield* fileSystem.symlink(
     absolutePath("linked"),
@@ -80,13 +77,13 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   NodeAssert.ok(
     Array.contains(
       missingDependencyError.dependencyPaths,
-      absolutePath("linked/state.ts"),
+      absolutePath("linked/state.js"),
     ),
     missingDependencyError.message,
   );
   yield* writeFile(
-    "linked/state.ts",
-    `export const functionNamePrefix: string = "send";`,
+    "linked/state.js",
+    `export const functionNamePrefix = "send";`,
   );
   const initialEvaluation = yield* inspectDeclarations;
   NodeAssert.deepEqual(initialEvaluation.declarations, [
@@ -111,13 +108,13 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   const expectedDependencyPaths = Array.map(
     [
       "base.json",
-      "confect/tsconfig.json",
+      "tsconfig.json",
       "shared/jobs.ts",
       "shared/extra.ts",
-      `linked/${runtime}.ts`,
-      "linked/state.ts",
-      "linked/middle.mts",
-      "linked/suffix.cts",
+      `linked/${runtime}.js`,
+      "linked/state.js",
+      "linked/middle.mjs",
+      "linked/suffix.js",
     ],
     absolutePath,
   );
@@ -131,19 +128,19 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   NodeAssert.ok(
     !Array.contains(
       initialEvaluation.dependencyPaths,
-      absolutePath("linked/unselected.ts"),
+      absolutePath("linked/unselected.js"),
     ),
   );
-  yield* writeFile("linked/state.ts", "export const functionNamePrefix = ;");
+  yield* writeFile("linked/state.js", "export const functionNamePrefix = ;");
   const syntaxError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(Evaluation.ImportError.is(syntaxError), syntaxError.message);
   NodeAssert.equal(
     syntaxError.absoluteFilePath,
-    absolutePath("linked/state.ts"),
+    absolutePath("linked/state.js"),
   );
   NodeAssert.deepEqual(syntaxError.position, { line: 1, column: 35 });
   yield* writeFile(
-    "linked/state.ts",
+    "linked/state.js",
     `throw new Error("bad state"); export const functionNamePrefix="broken";`,
   );
   const failedImportError = yield* Effect.flip(inspectDeclarations);
@@ -153,15 +150,15 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   );
   NodeAssert.equal(
     failedImportError.absoluteFilePath,
-    absolutePath("linked/state.ts"),
+    absolutePath("linked/state.js"),
   );
   NodeAssert.deepEqual(failedImportError.inspectableSource, groupSpec);
   NodeAssert.equal(failedImportError.position?.line, 1);
   NodeAssert.ok(failedImportError.position.column > 0);
   NodeAssert.match(failedImportError.message, /bad state/u);
   yield* writeFile(
-    "linked/state.ts",
-    `export const functionNamePrefix: string = "redo";`,
+    "linked/state.js",
+    `export const functionNamePrefix = "redo";`,
   );
   const repairedEvaluation = yield* inspectDeclarations;
   const groupDeclaration = repairedEvaluation.declarations[1];
@@ -184,7 +181,7 @@ NodeWorkerThreads.parentPort.postMessage({
   _tag: "Success",
   evaluation: {
     declarations: [{ role: "table", logicalModulePath: "confect/tables/other.ts" }],
-    dependencyPaths: [NodeWorkerThreads.workerData[0].absoluteFilePath]
+    dependencyPaths: [NodeWorkerThreads.workerData.request[0].absoluteFilePath]
   }
 });
 export default {};`,

@@ -1,15 +1,14 @@
 import * as NodeModule from "node:module";
 import * as NodeUrl from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
-import * as Parser from "@babel/parser";
 import * as Amaro from "amaro";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import * as TypeScriptConfiguration from "get-tsconfig";
 import type * as WorkerEvaluation from "./Evaluation";
 import * as ModulePath from "./ModulePath.ts";
 import * as Overlay from "./Overlay.ts";
@@ -45,37 +44,15 @@ const registerHooks = (
       ) {
         return nextResolve(moduleSpecifier, resolutionContext);
       }
-      const typeScriptConfigurationPath =
-        TypeScriptConfiguration.findTsconfig(importerFilePath);
-      if (typeScriptConfigurationPath !== undefined) {
-        observeDependencies([
-          ModulePath.normalize(typeScriptConfigurationPath),
-        ]);
+      if (
+        !ModulePath.isRelative(moduleSpecifier) ||
+        Array.contains(resolutionContext.conditions, "require")
+      ) {
+        return nextResolve(moduleSpecifier, resolutionContext);
       }
-      const typeScriptConfiguration =
-        typeScriptConfigurationPath === undefined
-          ? undefined
-          : TypeScriptConfiguration.readTsconfig(typeScriptConfigurationPath);
-      observeDependencies(
-        Array.map(typeScriptConfiguration?.sources ?? [], ModulePath.normalize),
-      );
-      const resolutionMode = Array.contains(
-        resolutionContext.conditions,
-        "require",
-      )
-        ? "require"
-        : "import";
       const { candidateFilePaths, urlSuffix } = ModulePath.candidates(
         moduleSpecifier,
         parentUrl,
-        () =>
-          typeScriptConfiguration === undefined
-            ? []
-            : TypeScriptConfiguration.resolvePathAlias(
-                typeScriptConfiguration,
-                moduleSpecifier,
-              ),
-        resolutionMode,
       );
       const resolvedModule = Array.findFirst(
         candidateFilePaths,
@@ -83,9 +60,7 @@ const registerHooks = (
           try {
             return Option.some(
               nextResolve(
-                resolutionMode === "require"
-                  ? moduleFilePath
-                  : NodeUrl.pathToFileURL(moduleFilePath).href + urlSuffix,
+                NodeUrl.pathToFileURL(moduleFilePath).href + urlSuffix,
                 resolutionContext,
               ),
             );
@@ -118,35 +93,24 @@ const registerHooks = (
         const moduleFilePath = NodeUrl.fileURLToPath(moduleUrl);
         const source = Overlay.contents(overlay, moduleFilePath);
         if (source !== undefined) {
-          const javascript = /\.[mc]?ts$/u.test(moduleFilePath)
+          const javascript = /\.m?ts$/u.test(moduleFilePath)
             ? Amaro.transformSync(source, {
                 mode: "transform",
                 filename: moduleFilePath,
               }).code
             : source;
-          const commonJs =
-            /\.c[jt]s$/u.test(moduleFilePath) ||
-            ((loadContext.format === "commonjs" ||
-              loadContext.format === "commonjs-typescript") &&
-              Parser.parse(javascript, { sourceType: "unambiguous" }).program
-                .sourceType === "script");
           return {
             shortCircuit: true,
             source: javascript,
-            format: commonJs ? "commonjs" : "module",
+            format: "module",
           };
         }
         if (!ModulePath.isInstalled(moduleFilePath)) {
           observeDependencies([moduleFilePath]);
-          if (/\.[mc]?ts$/u.test(moduleFilePath)) {
-            const moduleFormat =
-              loadContext.format === "commonjs-typescript" ||
-              String.endsWith(".cts")(moduleFilePath)
-                ? "commonjs-typescript"
-                : "module-typescript";
+          if (/\.m?ts$/u.test(moduleFilePath)) {
             return nextLoad(moduleUrl, {
               ...loadContext,
-              format: moduleFormat,
+              format: "module-typescript",
             });
           }
         }
@@ -157,9 +121,9 @@ const registerHooks = (
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    const { request, overlay } = yield* Overlay.fromWorkerData(
-      NodeWorkerThreads.workerData,
-    );
+    const { request, overlay } = yield* Schema.decodeUnknownEffect(
+      Overlay.WorkerData,
+    )(NodeWorkerThreads.workerData);
     const dependencyObservations =
       yield* Queue.unbounded<WorkerEvaluation.Observation>();
     const workerResponse = yield* Effect.acquireUseRelease(

@@ -1,7 +1,6 @@
 import * as String from "effect/String";
 import * as NodeModule from "node:module";
 import * as NodeUrl from "node:url";
-import * as Parser from "@babel/parser";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -13,9 +12,10 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as TypeScriptConfiguration from "get-tsconfig";
 import * as ModuleResolution from "import-meta-resolve";
-import type * as Project from "../Project";
+import * as Project from "../Project";
 import * as Source from "../Source";
 import * as Evaluation from "./Evaluation";
+import * as ModuleImport from "./ModuleImport";
 import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
 
@@ -30,6 +30,9 @@ export class ModuleReadError extends Schema.TaggedError<ModuleReadError>()(
   {
     absoluteFilePath: Schema.String,
     cause: Schema.String,
+    position: Schema.optionalKey(
+      Schema.Struct({ line: Schema.Int, column: Schema.Int }),
+    ),
   },
 ) {
   readonly [ModuleReadErrorTypeId] = ModuleReadErrorTypeId;
@@ -67,7 +70,7 @@ export class UnresolvedImportError extends Schema.TaggedError<UnresolvedImportEr
     return Predicate.hasProperty(value, UnresolvedImportErrorTypeId);
   }
   override get message() {
-    return `${this.importerFilePath}:${this.line}:${this.column}: Cannot resolve ${this.moduleSpecifier}`;
+    return `${this.importerFilePath}:${this.line}:${this.column}: Cannot resolve ${this.moduleSpecifier}. Check the file, installed package exports and the app's tsconfig.json.`;
   }
 }
 
@@ -90,7 +93,7 @@ export class MissingSdkError extends Schema.TaggedError<MissingSdkError>()(
     return Predicate.hasProperty(value, MissingSdkErrorTypeId);
   }
   override get message() {
-    return `${this.importerFilePath}:${this.line}:${this.column}: ${this.moduleSpecifier} requires the Convex SDK in ${this.sdkDirectory}`;
+    return `${this.importerFilePath}:${this.line}:${this.column}: ${this.moduleSpecifier} requires the Convex SDK in ${this.sdkDirectory}. Run convex codegen in the app package before validating runtime SDK imports.`;
   }
 }
 
@@ -184,113 +187,6 @@ export class MissingDefaultExportError extends Schema.TaggedError<MissingDefault
   }
 }
 
-type Statement = ReturnType<typeof Parser.parse>["program"]["body"][number];
-
-const staticImports = (statement: Statement) => {
-  if (statement.type === "ImportDeclaration") {
-    if (
-      statement.importKind === "type" ||
-      (statement.specifiers.length > 0 &&
-        Array.every(
-          statement.specifiers,
-          (specifier) =>
-            specifier.type === "ImportSpecifier" &&
-            specifier.importKind === "type",
-        ))
-    ) {
-      return [];
-    }
-    return [statement.source];
-  }
-  if (
-    (statement.type === "ExportNamedDeclaration" ||
-      statement.type === "ExportAllDeclaration") &&
-    statement.exportKind !== "type" &&
-    statement.source !== null &&
-    statement.source !== undefined
-  ) {
-    if (
-      statement.type === "ExportNamedDeclaration" &&
-      Array.every(
-        statement.specifiers,
-        (specifier) =>
-          specifier.type === "ExportSpecifier" &&
-          specifier.exportKind === "type",
-      )
-    ) {
-      return [];
-    }
-    return [statement.source];
-  }
-  return [];
-};
-
-const isErasedDeclaration = Schema.is(
-  Schema.Literals(["TSInterfaceDeclaration", "TSDeclareFunction"]),
-);
-const hasDefaultExport = (statement: Statement) =>
-  (statement.type === "ExportDefaultDeclaration" &&
-    !isErasedDeclaration(statement.declaration.type)) ||
-  (statement.type === "ExportNamedDeclaration" &&
-    statement.exportKind !== "type" &&
-    Array.some(
-      statement.specifiers,
-      (specifier) =>
-        specifier.type === "ExportSpecifier" &&
-        specifier.exportKind !== "type" &&
-        specifier.exported.type === "Identifier" &&
-        specifier.exported.name === "default",
-    ));
-
-const importedNames = (statement: Statement): ReadonlyArray<string> => {
-  if (statement.type === "ImportDeclaration") {
-    return Array.flatMap(statement.specifiers, (specifier) => {
-      if (specifier.type === "ImportDefaultSpecifier") {
-        return ["default"];
-      }
-      if (
-        specifier.type !== "ImportSpecifier" ||
-        specifier.importKind === "type"
-      ) {
-        return [];
-      }
-      return [
-        specifier.imported.type === "Identifier"
-          ? specifier.imported.name
-          : specifier.imported.value,
-      ];
-    });
-  }
-  if (statement.type === "ExportNamedDeclaration") {
-    return Array.flatMap(statement.specifiers, (specifier) =>
-      specifier.type === "ExportSpecifier" && specifier.exportKind !== "type"
-        ? [specifier.local.name]
-        : [],
-    );
-  }
-  return [];
-};
-
-const helperExportNames = (statement: Statement): ReadonlyArray<string> => {
-  if (hasDefaultExport(statement)) {
-    return ["default"];
-  }
-  if (
-    statement.type !== "ExportNamedDeclaration" ||
-    statement.exportKind === "type"
-  ) {
-    return [];
-  }
-  if (statement.declaration?.type === "VariableDeclaration") {
-    return Array.flatMap(statement.declaration.declarations, ({ id }) =>
-      id.type === "Identifier" ? [id.name] : [],
-    );
-  }
-  return Array.flatMap(statement.specifiers, (specifier) =>
-    specifier.exported.type === "Identifier" ? [specifier.exported.name] : [],
-  );
-};
-
 const moduleResolution = Option.liftThrowable(ModuleResolution.moduleResolve);
 const requireFilePath = Option.liftThrowable(
   (moduleSpecifier: string, importerUrl: URL) =>
@@ -358,91 +254,6 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   },
 );
 
-type Import = (
-  | { readonly kind: "static"; readonly importedNames: ReadonlyArray<string> }
-  | { readonly kind: "dynamic" | "require" }
-) & {
-  readonly moduleSpecifier: string;
-  readonly line: number;
-  readonly column: number;
-  readonly start: number;
-  readonly end: number;
-};
-
-const ImportCall = Schema.Struct({
-  type: Schema.Literal("CallExpression"),
-  callee: Schema.Union([
-    Schema.Struct({ type: Schema.Literal("Import") }),
-    Schema.Struct({
-      type: Schema.Literal("Identifier"),
-      name: Schema.Literal("require"),
-    }),
-  ]),
-  arguments: Schema.TupleWithRest(
-    Schema.Tuple([
-      Schema.Struct({
-        type: Schema.Literal("StringLiteral"),
-        value: Schema.String,
-        start: Schema.Int,
-        end: Schema.Int,
-        loc: Schema.Struct({
-          start: Schema.Struct({ line: Schema.Int, column: Schema.Int }),
-        }),
-      }),
-    ]),
-    [Schema.Unknown],
-  ),
-});
-
-const importCalls = (node: unknown): ReadonlyArray<Import> => {
-  if (Array.isArray(node)) {
-    return Array.flatMap(node, importCalls);
-  }
-  if (!Predicate.isObject(node) || !("type" in node)) {
-    return [];
-  }
-  if (node.type === "CallExpression" && Schema.is(ImportCall)(node)) {
-    const [literal] = node.arguments;
-    return [
-      {
-        kind: node.callee.type === "Import" ? "dynamic" : "require",
-        moduleSpecifier: literal.value,
-        line: literal.loc.start.line,
-        column: literal.loc.start.column + 1,
-        start: literal.start,
-        end: literal.end,
-      },
-    ];
-  }
-  return Array.flatMap(Record.values(node), importCalls);
-};
-
-const parseModule = (sourceText: string, absoluteFilePath: string) => {
-  const { body } = Parser.parse(sourceText, {
-    sourceType: "unambiguous",
-    sourceFilename: absoluteFilePath,
-    plugins: ["typescript"],
-    attachComment: false,
-  }).program;
-  const imports = Array.flatMap(body, (statement) => [
-    ...Array.map(staticImports(statement), (literal): Import => ({
-      kind: "static",
-      importedNames: importedNames(statement),
-      start: literal.start ?? 0,
-      end: literal.end ?? 0,
-      line: literal.loc?.start.line ?? 1,
-      column: (literal.loc?.start.column ?? 0) + 1,
-      moduleSpecifier: literal.value,
-    })),
-    ...importCalls(statement),
-  ]);
-  return {
-    imports,
-    defaultExport: Array.some(body, hasDefaultExport),
-    helperExportNames: Array.flatMap(body, helperExportNames),
-  };
-};
-
 interface ComponentOrigin {
   readonly componentDefinitionPath: string;
   readonly typeSpecifier: string | undefined;
@@ -450,11 +261,13 @@ interface ComponentOrigin {
 
 interface ResolvedImport {
   readonly absoluteFilePath: string;
-  readonly moduleImport: Import;
+  readonly moduleImport: ModuleImport.ModuleImport;
+  readonly appSource: boolean;
 }
 type Dependency = ResolvedImport &
   (
     | { readonly kind: "source" }
+    | { readonly kind: "alias" | "external" }
     | { readonly kind: "helper" }
     | {
         readonly kind: "component";
@@ -464,19 +277,68 @@ type Dependency = ResolvedImport &
   );
 
 interface Module {
+  readonly source: Source.Source;
   readonly dependencies: ReadonlyArray<Dependency>;
   readonly defaultExport: boolean;
   readonly helperExportNames: ReadonlyArray<string>;
   readonly sourceText: string | undefined;
-  readonly configurationPaths: ReadonlyArray<string>;
 }
 
 type Modules = HashMap.HashMap<string, Module>;
-type GraphError =
-  | ModuleReadError
-  | MissingSdkError
-  | UnresolvedImportError
-  | ServerImportError;
+const GraphError = Schema.Union([
+  ModuleImport.Violation,
+  ModuleReadError,
+  MissingSdkError,
+  MissingHelperExportError,
+  UnresolvedImportError,
+  ServerImportError,
+]);
+
+const SourceErrorTypeId = "~@confect/compiler/ModuleGraph/SourceError";
+
+/**
+ * @internal
+ */
+export class SourceError extends Schema.TaggedError<SourceError>()(
+  "SourceError",
+  {
+    source: Schema.Union([
+      Source.Inspectable,
+      Source.Impl,
+      Source.Entry,
+      Source.ApplicationDefinition,
+    ]),
+    cause: GraphError,
+  },
+) {
+  readonly [SourceErrorTypeId] = SourceErrorTypeId;
+  static is(value: unknown): value is SourceError {
+    return Predicate.hasProperty(value, SourceErrorTypeId);
+  }
+}
+
+const workspaceManifest = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.String,
+    type: Schema.optionalKey(Schema.String),
+    exports: Schema.Union([
+      Schema.String,
+      Schema.Record(Schema.String, Schema.Unknown),
+      Schema.Array(Schema.Unknown),
+    ]),
+  }),
+);
+
+const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
+  absoluteFilePath: string,
+) {
+  const path = yield* Path.Path;
+  return yield* Project.findPackageRoot(path.dirname(absoluteFilePath)).pipe(
+    Effect.mapError((cause) =>
+      ModuleReadError.make({ absoluteFilePath, cause: cause.message }),
+    ),
+  );
+});
 
 const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   project: Project.Project,
@@ -484,15 +346,42 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   helpers: Overlay.Overlay,
   absoluteFilePath: string,
   nodeConditions: ReadonlyArray<string> | undefined,
+  configuration:
+    | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
+    | undefined,
+  appSource: boolean,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const readError = (cause: unknown) =>
-    ModuleReadError.make({ absoluteFilePath, cause: globalThis.String(cause) });
+    ModuleReadError.make({
+      absoluteFilePath,
+      cause: globalThis.String(cause),
+      ...(Schema.is(
+        Schema.Struct({
+          loc: Schema.Struct({ line: Schema.Int, column: Schema.Int }),
+        }),
+      )(cause)
+        ? { position: { line: cause.loc.line, column: cause.loc.column + 1 } }
+        : null),
+    });
   const generatedDirectory =
     path.join(project.confectDirectory, "_generated") + path.sep;
   const sdkDirectory = path.join(project.functionsDirectory, "_generated");
   const helperText = Overlay.contents(helpers, absoluteFilePath);
+  if (
+    appSource &&
+    helperText === undefined &&
+    (yield* packageRoot(absoluteFilePath)) !== project.packageRoot
+  ) {
+    return yield* ModuleImport.PackageBoundaryError.make({
+      importerFilePath: absoluteFilePath,
+      moduleSpecifier: source.logicalModulePath,
+      absoluteFilePath,
+      line: 1,
+      column: 1,
+    });
+  }
   const sourceText =
     helperText ??
     (yield* fileSystem
@@ -501,32 +390,25 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   const {
     imports,
     defaultExport,
-    configuration,
     helperExportNames: exportNames,
   } = yield* Effect.try({
-    try: () => {
-      const configurationPath =
-        TypeScriptConfiguration.findTsconfig(absoluteFilePath);
-      return {
-        ...parseModule(sourceText, absoluteFilePath),
-        configuration:
-          configurationPath === undefined
-            ? undefined
-            : TypeScriptConfiguration.readTsconfig(configurationPath),
-      };
-    },
+    try: () =>
+      ModuleImport.fromSourceText(sourceText, absoluteFilePath, appSource),
     catch: readError,
   });
   const importerUrl = NodeUrl.pathToFileURL(absoluteFilePath);
   const dependencies = yield* Effect.forEach(
     imports,
     Effect.fn("ModuleGraph.resolveImport")(function* (
-      moduleImport: Import,
+      moduleImport: (typeof imports)[number],
     ): Effect.fn.Return<
       Dependency | undefined,
-      GraphError,
+      typeof GraphError.Type,
       FileSystem.FileSystem | Path.Path
     > {
+      if ("_tag" in moduleImport) {
+        return yield* moduleImport;
+      }
       const { moduleSpecifier, line, column } = moduleImport;
       const diagnostic = {
         importerFilePath: absoluteFilePath,
@@ -537,6 +419,28 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       const clientSource = Schema.is(Source.Inspectable)(source)
         ? source
         : undefined;
+      const relative = ModulePath.isRelative(moduleSpecifier);
+      const dynamic = appSource && moduleImport.kind === "dynamic";
+      if (
+        appSource &&
+        /\.c[jt]s(?:[?#]|$)/u.test(moduleSpecifier) &&
+        relative
+      ) {
+        return yield* ModuleImport.CommonJsError.make({
+          importerFilePath: absoluteFilePath,
+          line,
+          column,
+          syntax: moduleSpecifier,
+        });
+      }
+      if (
+        dynamic &&
+        (!moduleImport.deferred ||
+          clientSource !== undefined ||
+          source.role === "config")
+      ) {
+        return yield* ModuleImport.StaticImportError.make(diagnostic);
+      }
       if (
         clientSource !== undefined &&
         /^@confect\/server(?:\/|$)/u.test(moduleSpecifier)
@@ -547,6 +451,19 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         });
       }
       if (NodeModule.isBuiltin(moduleSpecifier)) {
+        if (
+          appSource &&
+          /^(?:node:)?module$/u.test(moduleSpecifier) &&
+          moduleImport.kind === "static" &&
+          Array.contains(moduleImport.importedNames, "createRequire")
+        ) {
+          return yield* ModuleImport.CommonJsError.make({
+            importerFilePath: absoluteFilePath,
+            line,
+            column,
+            syntax: "createRequire",
+          });
+        }
         return undefined;
       }
       const { candidateFilePaths } = yield* Effect.try({
@@ -554,17 +471,38 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           ModulePath.candidates(
             moduleSpecifier,
             importerUrl.href,
-            () =>
-              configuration === undefined
-                ? []
-                : TypeScriptConfiguration.resolvePathAlias(
-                    configuration,
-                    moduleSpecifier,
-                  ),
-            moduleImport.kind === "require" ? "require" : "import",
+            configuration === undefined || !appSource || relative
+              ? []
+              : TypeScriptConfiguration.resolvePathAlias(
+                  configuration,
+                  moduleSpecifier,
+                ),
           ),
         catch: readError,
       });
+      const helperCandidate = Array.findFirst(candidateFilePaths, (filePath) =>
+        String.startsWith(filePath, generatedDirectory),
+      );
+      if (Option.isSome(helperCandidate)) {
+        if (!relative || !appSource) {
+          return yield* ModuleImport.HelperPathError.make({
+            ...diagnostic,
+            helperFilePath: helperCandidate.value,
+          });
+        }
+        if (dynamic) {
+          return yield* ModuleImport.StaticImportError.make(diagnostic);
+        }
+        if (
+          moduleImport.kind === "static" &&
+          moduleImport.form === "reexport"
+        ) {
+          return yield* ModuleImport.HelperPathError.make({
+            ...diagnostic,
+            helperFilePath: helperCandidate.value,
+          });
+        }
+      }
       const candidate = yield* Effect.findFirst(
         candidateFilePaths,
         (candidatePath) =>
@@ -575,8 +513,8 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
                 Effect.orElseSucceed(() => false),
               ),
       );
-      const resolvedFilePath = Option.getOrElse(candidate, () => {
-        if (String.startsWith(moduleSpecifier, ".")) {
+      const resolved = Option.getOrElse(candidate, () => {
+        if (relative) {
           return undefined;
         }
         if (moduleImport.kind === "require") {
@@ -585,20 +523,19 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           );
         }
         return nodeConditions === undefined
-          ? Option.getOrUndefined(bunFilePath(moduleSpecifier, importerUrl))
+          ? Option.getOrUndefined(
+              bunFilePath(
+                moduleSpecifier,
+                appSource
+                  ? NodeUrl.pathToFileURL(
+                      path.join(project.packageRoot, "package.json"),
+                    )
+                  : importerUrl,
+              ),
+            )
           : packageFilePath(moduleSpecifier, importerUrl, nodeConditions);
       });
-      if (
-        resolvedFilePath !== undefined &&
-        String.startsWith(resolvedFilePath, generatedDirectory) &&
-        !Record.has(helpers, resolvedFilePath)
-      ) {
-        return yield* UnresolvedImportError.make({
-          ...diagnostic,
-          candidateFilePaths: [resolvedFilePath],
-        });
-      }
-      if (resolvedFilePath === undefined) {
+      if (resolved === undefined) {
         if (
           Array.some(candidateFilePaths, (candidatePath) =>
             String.startsWith(candidatePath, sdkDirectory + path.sep),
@@ -607,6 +544,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           return yield* MissingSdkError.make({ ...diagnostic, sdkDirectory });
         }
         if (
+          !appSource &&
           moduleImport.kind !== "static" &&
           !Array.some(candidateFilePaths, (candidatePath) =>
             String.startsWith(candidatePath, generatedDirectory),
@@ -617,6 +555,81 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         return yield* UnresolvedImportError.make({
           ...diagnostic,
           candidateFilePaths,
+        });
+      }
+      const resolvedFilePath = Record.has(helpers, resolved)
+        ? resolved
+        : yield* fileSystem.realPath(resolved).pipe(Effect.mapError(readError));
+      const helper = String.startsWith(resolvedFilePath, generatedDirectory);
+      if (
+        helper &&
+        (!relative ||
+          !appSource ||
+          !Record.has(helpers, resolvedFilePath) ||
+          resolved !== resolvedFilePath)
+      ) {
+        return yield* ModuleImport.HelperPathError.make({
+          ...diagnostic,
+          helperFilePath: resolvedFilePath,
+        });
+      }
+      if (
+        dynamic &&
+        (helper ||
+          /\.(?:spec|impl)\.ts$/u.test(resolvedFilePath) ||
+          Array.some(
+            project.tables,
+            ({ tableSource }) =>
+              tableSource.absoluteFilePath === resolvedFilePath,
+          ))
+      ) {
+        return yield* ModuleImport.StaticImportError.make(diagnostic);
+      }
+      const installed = ModulePath.isInstalled(resolvedFilePath);
+      const owner =
+        helper || installed ? undefined : yield* packageRoot(resolvedFilePath);
+      const local = helper || owner === project.packageRoot;
+      if (appSource && !local) {
+        const boundaryError = ModuleImport.PackageBoundaryError.make({
+          ...diagnostic,
+          absoluteFilePath: resolvedFilePath,
+        });
+        if (
+          relative ||
+          Option.isSome(candidate) ||
+          ModulePath.isAbsolute(moduleSpecifier) ||
+          String.startsWith(moduleSpecifier, "file:")
+        ) {
+          return yield* boundaryError;
+        }
+        if (owner !== undefined) {
+          const manifest = yield* fileSystem
+            .readFileString(path.join(owner, "package.json"))
+            .pipe(
+              Effect.flatMap(Schema.decodeEffect(workspaceManifest)),
+              Effect.mapError(() => boundaryError),
+            );
+          if (
+            !(
+              (manifest.type === "module" &&
+                String.endsWith(resolvedFilePath, ".js")) ||
+              String.endsWith(resolvedFilePath, ".mjs")
+            ) ||
+            !(
+              moduleSpecifier === manifest.name ||
+              String.startsWith(moduleSpecifier, `${manifest.name}/`)
+            )
+          ) {
+            return yield* boundaryError;
+          }
+        }
+      }
+      if (local && /\.c[jt]s$/u.test(resolvedFilePath)) {
+        return yield* ModuleImport.CommonJsError.make({
+          importerFilePath: absoluteFilePath,
+          line,
+          column,
+          syntax: moduleSpecifier,
         });
       }
       if (source.role === "config" && componentPattern.test(moduleSpecifier)) {
@@ -630,6 +643,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           kind: "component",
           absoluteFilePath: resolvedFilePath,
           moduleImport,
+          appSource: local,
           wrapperPath,
           typeSpecifier,
         };
@@ -644,20 +658,40 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           source: clientSource,
         });
       }
+      const useResolvedTarget =
+        appSource &&
+        !relative &&
+        (Option.isSome(candidate) ||
+          (nodeConditions === undefined &&
+            Option.getOrUndefined(bunFilePath(moduleSpecifier, importerUrl)) !==
+              resolved));
       if (
-        /^(?:@confect\/(?:core|server)|effect|convex)(?:\/|$)/u.test(
-          moduleSpecifier,
-        ) ||
+        (!local &&
+          /^(?:@confect\/(?:core|server)|effect|convex)(?:\/|$)/u.test(
+            moduleSpecifier,
+          )) ||
         (clientSource === undefined &&
           ModulePath.isInstalled(resolvedFilePath)) ||
         !/\.[mc]?[jt]s$/u.test(resolvedFilePath)
       ) {
-        return undefined;
+        return useResolvedTarget
+          ? {
+              kind: "external",
+              absoluteFilePath: resolvedFilePath,
+              appSource: local,
+              moduleImport,
+            }
+          : undefined;
       }
       return {
         absoluteFilePath: resolvedFilePath,
         moduleImport,
-        kind: Record.has(helpers, resolvedFilePath) ? "helper" : "source",
+        appSource: local,
+        ...(helper
+          ? { kind: "helper" as const }
+          : useResolvedTarget
+            ? { kind: "alias" as const }
+            : { kind: "source" as const }),
       };
     }),
     { concurrency: 1 },
@@ -674,15 +708,18 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ? current
         : String.slice(current, 0, dependency.moduleImport.start) +
           ModulePath.literal(
-            Overlay.specifier(
-              dependency.kind === "component"
-                ? dependency.wrapperPath
-                : dependency.absoluteFilePath,
-            ),
+            dependency.kind === "alias" || dependency.kind === "external"
+              ? NodeUrl.pathToFileURL(dependency.absoluteFilePath).href
+              : Overlay.specifier(
+                  dependency.kind === "component"
+                    ? dependency.wrapperPath
+                    : dependency.absoluteFilePath,
+                ),
           ) +
           String.slice(current, dependency.moduleImport.end),
   );
   return {
+    source,
     defaultExport,
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
@@ -692,21 +729,34 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       source.role === "config"
         ? rewrittenText
         : undefined,
-    configurationPaths: Array.map(
-      configuration?.sources ?? [],
-      ModulePath.normalize,
-    ),
   };
 });
 
 /**
  * @internal
  */
-export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
+export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   project: Project.Project,
   sources: ReadonlyArray<Source.Source>,
   helpers: Overlay.Overlay,
+  assembleRefs: boolean = false,
 ) {
+  const path = yield* Path.Path;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const configurationPath = path.join(project.packageRoot, "tsconfig.json");
+  const readConfigurationError = (cause: unknown) =>
+    ModuleReadError.make({
+      absoluteFilePath: configurationPath,
+      cause: globalThis.String(cause),
+    });
+  const configuration = (yield* fileSystem
+    .exists(configurationPath)
+    .pipe(Effect.mapError(readConfigurationError)))
+    ? yield* Effect.try({
+        try: () => TypeScriptConfiguration.readTsconfig(configurationPath),
+        catch: readConfigurationError,
+      })
+    : undefined;
   const nodeConditions =
     process.versions.bun === undefined && Array.isReadonlyArrayNonEmpty(sources)
       ? (yield* Evaluation.nodeLoader((cause) =>
@@ -720,7 +770,8 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
     modules: Modules,
     source: Source.Source,
     absoluteFilePath: string,
-  ): Effect.Effect<Modules, GraphError, FileSystem.FileSystem | Path.Path> =>
+    appSource: boolean,
+  ): Effect.Effect<Modules, SourceError, FileSystem.FileSystem | Path.Path> =>
     Effect.gen(function* () {
       if (HashMap.has(modules, absoluteFilePath)) {
         return modules;
@@ -731,15 +782,23 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
         helpers,
         absoluteFilePath,
         nodeConditions,
-      );
+        configuration,
+        appSource,
+      ).pipe(Effect.mapError((cause) => SourceError.make({ source, cause })));
       return yield* Effect.reduce(
         module.dependencies,
         () => HashMap.set(modules, absoluteFilePath, module),
         (current, dependency) =>
-          visit(current, source, dependency.absoluteFilePath),
+          dependency.kind === "external"
+            ? Effect.succeed(current)
+            : visit(
+                current,
+                source,
+                dependency.absoluteFilePath,
+                dependency.appSource,
+              ),
       );
     });
-  const path = yield* Path.Path;
   const refsFilePath = path.join(
     project.confectDirectory,
     "_generated",
@@ -748,12 +807,13 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
   const sourceModules = yield* Effect.reduce(
     sources,
     () => HashMap.empty<string, Module>(),
-    (current, source) => visit(current, source, source.absoluteFilePath),
+    (current, source) => visit(current, source, source.absoluteFilePath, true),
   );
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
-  const modules = Option.isSome(firstSpec)
-    ? yield* visit(sourceModules, firstSpec.value, refsFilePath)
-    : sourceModules;
+  const modules =
+    assembleRefs && Option.isSome(firstSpec)
+      ? yield* visit(sourceModules, firstSpec.value, refsFilePath, true)
+      : sourceModules;
   for (const source of sources) {
     const module = HashMap.getUnsafe(modules, source.absoluteFilePath);
     if (
@@ -762,6 +822,7 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
         module.dependencies,
         (dependency) =>
           dependency.moduleImport.kind === "static" &&
+          dependency.moduleImport.form === "value" &&
           dependency.absoluteFilePath === Source.siblingFilePath(source),
       )
     ) {
@@ -788,12 +849,27 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
       );
       if (missing !== undefined) {
         const { moduleSpecifier, line, column } = moduleImport;
-        return yield* MissingHelperExportError.make({
-          importerFilePath,
-          moduleSpecifier,
-          line,
-          column,
-          exportName: missing,
+        return yield* SourceError.make({
+          source: module.source,
+          cause: MissingHelperExportError.make({
+            importerFilePath,
+            moduleSpecifier,
+            line,
+            column,
+            exportName: missing,
+          }),
+        });
+      }
+      if (moduleImport.forwardsBinding) {
+        return yield* SourceError.make({
+          source: module.source,
+          cause: ModuleImport.HelperPathError.make({
+            importerFilePath,
+            moduleSpecifier: moduleImport.moduleSpecifier,
+            line: moduleImport.line,
+            column: moduleImport.column,
+            helperFilePath: absoluteFilePath,
+          }),
         });
       }
     }
@@ -814,10 +890,10 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
       ),
       ...Array.map(
         components,
-        ({ wrapperPath, moduleImport, absoluteFilePath }) =>
+        ({ wrapperPath, absoluteFilePath }) =>
           [
             wrapperPath,
-            `import definition from ${ModulePath.literal(moduleImport.moduleSpecifier)};\nexport default { componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition._isRoot === false ? definition._name : undefined };`,
+            `import definition from ${ModulePath.literal(NodeUrl.pathToFileURL(absoluteFilePath).href)};\nexport default { componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition._isRoot === false ? definition._name : undefined };`,
           ] as const,
       ),
     ]),
@@ -828,11 +904,23 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
         typeSpecifier,
       }),
     ),
-    dependencyPaths: Array.flatMap(entries, ([absoluteFilePath, module]) =>
-      Record.has(helpers, absoluteFilePath) ||
-      ModulePath.isInstalled(absoluteFilePath)
-        ? []
-        : [absoluteFilePath, ...module.configurationPaths],
-    ),
+    dependencyPaths: [
+      configurationPath,
+      ...Array.map(configuration?.sources ?? [], ModulePath.normalize),
+      ...Array.flatMap(entries, ([absoluteFilePath]) =>
+        Record.has(helpers, absoluteFilePath) ||
+        ModulePath.isInstalled(absoluteFilePath)
+          ? []
+          : [absoluteFilePath],
+      ),
+    ],
   };
 });
+
+/**
+ * @internal
+ */
+export const fromSources = (...inputs: Parameters<typeof traverse>) =>
+  traverse(...inputs).pipe(
+    Effect.mapError((error) => (SourceError.is(error) ? error.cause : error)),
+  );

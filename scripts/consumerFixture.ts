@@ -196,10 +196,10 @@ const helpers = await Effect.runPromise(CompilerConsumer.renderHelpers(project).
 const checked = await Effect.runPromise(CompilerConsumer.validateHelpers(helpers).pipe(Effect.provide(NodeServices.layer)));
 NodeAssert.equal(checked.evaluation.declarations.length, 4);
 NodeAssert.ok(helpers.modules.some(({ logicalModulePath }) => logicalModulePath === "confect/_generated/refs.ts"));
-const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project));
+const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project).pipe(Effect.provide(NodeServices.layer)));
 NodeAssert.deepEqual(evaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
 NodeAssert.ok(evaluation.dependencyPaths.some((dependencyFilePath) => dependencyFilePath === NodePath.join(project.confectDirectory, "probes.ts")));
-const tableEvaluation = await Effect.runPromise(Evaluation.inspect(Project.tableSources(project)));
+const tableEvaluation = await Effect.runPromise(Evaluation.inspect(Project.tableSources(project)).pipe(Effect.provide(NodeServices.layer)));
 NodeAssert.deepEqual(tableEvaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/tables/notes.ts", "confect/tables/vectors.ts"]);
 NodeAssert.ok(!("Response" in Evaluation) && !("run" in Evaluation) && !("fromWorkerMessage" in Evaluation));
 console.log("Installed compiler smoke passed on", process.versions.bun ? "Bun" : "Node.js");

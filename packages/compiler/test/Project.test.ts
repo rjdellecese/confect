@@ -6,6 +6,31 @@ import * as Effect from "effect/Effect";
 import * as ProjectFixture from "./ProjectFixture";
 
 layer(NodeServices.layer)("Project.discover", (it) => {
+  it.effect("requires ESM in the app, not its enclosing repository", () =>
+    Effect.gen(function* () {
+      const { packageRoot, absolutePath, writeFile } =
+        yield* ProjectFixture.make;
+      yield* writeFile("package.json", "{}");
+      const failure = yield* Effect.flip(Project.discover(packageRoot));
+      expect(failure).toMatchObject({
+        _tag: "PackageTypeError",
+        manifestFilePath: absolutePath("package.json"),
+      });
+      yield* writeFile("nested/package.json", `{"type":"module"}`);
+      yield* writeFile("nested/convex/manual.ts");
+      yield* writeFile("nested/confect/tables/users.ts");
+      const nested = yield* Project.discover(absolutePath("nested"));
+      expect(nested.tables).toHaveLength(1);
+      yield* writeFile("nested/confect/tasks.impl.cts");
+      const extension = yield* Effect.flip(
+        Project.discover(absolutePath("nested")),
+      );
+      expect(extension).toMatchObject({
+        _tag: "CommonJsSourceError",
+        absoluteFilePath: absolutePath("nested/confect/tasks.impl.cts"),
+      });
+    }),
+  );
   it.effect(
     "finds the nearest package and preserves logical origins without running inputs",
     () =>

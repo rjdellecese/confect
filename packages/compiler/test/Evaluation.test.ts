@@ -1,6 +1,7 @@
 import type { Source } from "@confect/compiler";
 import { Evaluation } from "@confect/compiler";
-import { expect, expectTypeOf, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, expectTypeOf, it, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -323,21 +324,23 @@ it.effect(
     }),
 );
 
-it.effect("validates requests before starting a worker", () =>
-  Effect.gen(function* () {
-    const invalidGroupSpec = {
-      ...groupSpec,
-      absoluteFilePath: "relative/confect/jobs.spec.ts",
-    } as const;
-    const invalidRequestError = yield* Effect.flip(
-      Evaluation.inspect([invalidGroupSpec]),
-    );
-    expect(Evaluation.InvalidRequestError.is(invalidRequestError)).toBe(true);
-    expect(invalidRequestError.dependencyPaths).toEqual([]);
-    const emptyEvaluation = yield* Evaluation.inspect([]);
-    expect(emptyEvaluation).toEqual({
-      declarations: [],
-      dependencyPaths: [],
-    });
-  }),
-);
+layer(NodeServices.layer)("Evaluation.inspect", (test) => {
+  test.effect("validates requests before starting a worker", () =>
+    Effect.gen(function* () {
+      const invalidGroupSpec = {
+        ...groupSpec,
+        absoluteFilePath: "relative/confect/jobs.spec.ts",
+      } as const;
+      const invalidRequestError = yield* Effect.flip(
+        Evaluation.inspect([invalidGroupSpec]),
+      );
+      expect(Evaluation.InvalidRequestError.is(invalidRequestError)).toBe(true);
+      expect(invalidRequestError.dependencyPaths).toEqual([]);
+      const emptyEvaluation = yield* Evaluation.inspect([]);
+      expect(emptyEvaluation).toEqual({
+        declarations: [],
+        dependencyPaths: [],
+      });
+    }),
+  );
+});

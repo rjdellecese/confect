@@ -1,6 +1,5 @@
 import * as Array from "effect/Array";
 import * as NodeUrl from "node:url";
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as RegExp from "effect/RegExp";
@@ -18,17 +17,13 @@ export const Overlay = Schema.Record(Schema.String, Schema.String);
  */
 export type Overlay = typeof Overlay.Type;
 
-const empty: Overlay = {};
-
 /**
  * @internal
  */
-export const fromWorkerData = (workerData: unknown) =>
-  Array.isArray(workerData)
-    ? Effect.succeed({ request: workerData, overlay: empty })
-    : Schema.decodeUnknownEffect(
-        Schema.Struct({ overlay: Overlay, request: Schema.Unknown }),
-      )(workerData);
+export const WorkerData = Schema.Struct({
+  overlay: Overlay,
+  request: Schema.Unknown,
+});
 
 /**
  * Bun skips runtime resolve plugins on extensionless imports. Use a private
