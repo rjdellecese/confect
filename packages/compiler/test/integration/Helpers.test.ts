@@ -331,6 +331,32 @@ export default GroupSpec.make().middleware(Gate,{limit:2}).middleware(Gate,{limi
     30_000,
   );
 
+  it.effect(
+    "loads ESM helpers and CommonJS bridges in a CommonJS package",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile("package.json", `{"type":"commonjs"}`);
+        yield* writeFile(
+          "confect/bridge.js",
+          `module.exports = require("./_generated/id").Id("jobs");`,
+        );
+        yield* writeFile(
+          "confect/tables/jobs.ts",
+          `import { Table } from "@confect/core";
+import { Id } from "../_generated/id";
+import jobId from "../bridge.js";
+if (!Id("jobs") || !jobId) throw new Error("missing ID");
+export default Table.make(() => { throw new Error("forced fields"); });`,
+        );
+        const checked = yield* Project.discover(packageRoot).pipe(
+          Effect.flatMap(Helpers.fromProject),
+          Effect.flatMap(Helpers.validate),
+        );
+        expect(checked.evaluation.declarations).toHaveLength(1);
+      }),
+  );
+
   it.effect("does not resolve package imports to stale generated files", () =>
     Effect.gen(function* () {
       const { packageRoot, writeFile } = yield* ProjectFixture.make;

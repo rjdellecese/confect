@@ -1,6 +1,7 @@
 import * as NodeModule from "node:module";
 import * as NodeUrl from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
+import * as Parser from "@babel/parser";
 import * as Amaro from "amaro";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -117,20 +118,22 @@ const registerHooks = (
         const moduleFilePath = NodeUrl.fileURLToPath(moduleUrl);
         const source = Overlay.contents(overlay, moduleFilePath);
         if (source !== undefined) {
+          const javascript = /\.[mc]?ts$/u.test(moduleFilePath)
+            ? Amaro.transformSync(source, {
+                mode: "transform",
+                filename: moduleFilePath,
+              }).code
+            : source;
+          const commonJs =
+            /\.c[jt]s$/u.test(moduleFilePath) ||
+            ((loadContext.format === "commonjs" ||
+              loadContext.format === "commonjs-typescript") &&
+              Parser.parse(javascript, { sourceType: "unambiguous" }).program
+                .sourceType === "script");
           return {
             shortCircuit: true,
-            source: /\.[mc]?ts$/u.test(moduleFilePath)
-              ? Amaro.transformSync(source, {
-                  mode: "transform",
-                  filename: moduleFilePath,
-                }).code
-              : source,
-            format:
-              loadContext.format === "commonjs" ||
-              loadContext.format === "commonjs-typescript" ||
-              /\.c[jt]s$/u.test(moduleFilePath)
-                ? "commonjs"
-                : "module",
+            source: javascript,
+            format: commonJs ? "commonjs" : "module",
           };
         }
         if (!ModulePath.isInstalled(moduleFilePath)) {

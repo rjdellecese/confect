@@ -64,12 +64,25 @@ export default defineComponent("grandchild");`,
 module.exports = Id(require("conditioned/value"));`,
   );
   yield* writeFile(
+    "backend/confect/named.cjs",
+    `exports.jobId = require("./_generated/id").Id("jobs");`,
+  );
+  yield* writeFile(
+    "backend/confect/typed.cts",
+    `import type { PathLike } from "node:fs";
+const tableName: PathLike = "jobs";
+const { Id } = require("./_generated/id");
+if (!Id(tableName)) throw new Error("missing typed bridge ID");`,
+  );
+  yield* writeFile(
     "backend/confect/tables/nested/jobs.ts",
     `import { Table } from "@confect/core";
 import { name } from "conditioned";
 import jobId from "../../bridge.cjs";
+import "../../typed.cts";
+import { jobId as namedJobId } from "../../named.cjs";
 import { Id } from "@helpers/id";
-if (!Id(name) || !jobId) throw new Error("missing ID");
+if (!Id(name) || !jobId || !namedJobId) throw new Error("missing ID");
 export default Table.make(() => { throw new Error("forced fields"); });`,
   );
   yield* writeFile(
