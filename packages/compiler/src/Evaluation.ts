@@ -7,6 +7,7 @@ import { Worker } from "node:worker_threads";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Source from "./Source";
@@ -268,36 +269,66 @@ export const Response = Schema.Union([
   ImportError,
 ]);
 
-const conditions = (args: ReadonlyArray<string>) =>
-  Array.flatMap(args, (arg, index) => {
-    if (arg === "--conditions" || arg === "-C") {
-      return [`--conditions=${args[index + 1]}`];
-    }
-    return String.startsWith("--conditions=")(arg) ? [arg] : [];
+const nodeArguments = Effect.fn("Evaluation.nodeArguments")(function* (
+  failure: (cause: unknown) => WorkerError,
+) {
+  const conditions = yield* Queue.unbounded<string>();
+  const loader = yield* Effect.try({
+    try: () => {
+      const hooks = process.getBuiltinModule("node:module").registerHooks({
+        resolve(specifier, context, next) {
+          if (specifier === "amaro/transform") {
+            Queue.offerAllUnsafe(conditions, context.conditions);
+          }
+          return next(specifier, context);
+        },
+      });
+      try {
+        return import.meta.resolve("amaro/transform");
+      } finally {
+        hooks.deregister();
+      }
+    },
+    catch: failure,
   });
+  const active = yield* Queue.clear(conditions);
+  const custom = Array.difference(active, [
+    "node",
+    "import",
+    "module-sync",
+    "node-addons",
+  ]);
+  return [
+    ...Array.map(custom, (name) => `--conditions=${name}`),
+    ...(Array.contains(active, "node-addons") ? [] : ["--no-addons"]),
+    ...(Array.contains(active, "module-sync") ? [] : ["--no-require-module"]),
+    "--enable-source-maps",
+    "--import",
+    loader,
+  ];
+});
 
-const startWorker = (
+const startWorker = Effect.fn("Evaluation.startWorker")(function* (
   request: Array.NonEmptyReadonlyArray<Source.Inspectable>,
-) => {
+  failure: (cause: unknown) => WorkerError,
+) {
   const bun = process.versions.bun !== undefined;
   const adapter = bun ? "bunWorker" : "nodeWorker";
   const extension = String.endsWith(".ts")(import.meta.url) ? "ts" : "js";
-  return new Worker(
-    new URL(`./internal/${adapter}.${extension}`, import.meta.url),
-    {
-      workerData: request,
-      env: {},
-      execArgv: bun
-        ? []
-        : [
-            ...conditions(process.execArgv),
-            "--enable-source-maps",
-            "--import",
-            import.meta.resolve("amaro/transform"),
-          ],
-    },
-  );
-};
+  const execArgv = bun ? [] : yield* nodeArguments(failure);
+  return yield* Effect.try({
+    try: () =>
+      new Worker(
+        new URL(`./internal/${adapter}.${extension}`, import.meta.url),
+        {
+          workerData: request,
+          env: {},
+          execArgv,
+        },
+      ),
+    catch: failure,
+  });
+});
 
 /**
  * Evaluates selected tables or specs together in a fresh worker. Pass only the
@@ -349,10 +380,7 @@ export const inspect: (
     const failure = (cause: unknown) =>
       WorkerError.make({ cause, dependencies });
     const result = yield* Effect.acquireUseRelease(
-      Effect.try({
-        try: () => startWorker(request),
-        catch: failure,
-      }),
+      startWorker(request, failure),
       (worker) =>
         Effect.callback<unknown, WorkerError | WorkerExitError>((resume) => {
           worker.once("message", (data: unknown) =>

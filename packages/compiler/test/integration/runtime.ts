@@ -29,13 +29,16 @@ import {name} from "workspace";
 await import("./extra.ts?v=1");
 if ((process.versions.bun === undefined ? "node" : "bun") !== "${runtime}") throw new Error("runtime handoff");
 if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");
+if (process.execArgv.includes("--trace-warnings")) throw new Error("inherited unrelated flag");
 export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(name));`,
   );
   yield* write("shared/extra.ts", `export const version = 1;`);
   yield* write(
     "linked/package.json",
     `{"name":"workspace","type":"module","exports":{
-    "compiler-test":{"linked-source":{"bun":"./bun.ts","node":"./node.ts"}},
+    "compiler-test":{"linked-source":{"bun":"./bun.ts","node":{
+      "node-addons":"./unselected.ts","compiler env":"./node.ts"
+    }}},
     "default":"./unselected.ts"
   }}`,
   );

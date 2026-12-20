@@ -8,9 +8,10 @@ import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as String from "effect/String";
 import { findTsconfig, readTsconfig } from "get-tsconfig";
+import type { Observation } from "./inspect";
 import { installed, nativePath, candidates } from "./resolution.ts";
 
-const register = (observe: (paths: ReadonlyArray<string>) => void) =>
+const register = (observe: (events: ReadonlyArray<Observation>) => void) =>
   registerHooks({
     resolve(specifier, context, next) {
       const parent = context.parentURL;
@@ -33,14 +34,15 @@ const register = (observe: (paths: ReadonlyArray<string>) => void) =>
       const config =
         configPath === undefined ? undefined : readTsconfig(configPath);
       observe(Array.map(config?.sources ?? [], nativePath));
-      const paths = candidates(specifier, parent, config);
+      const mode = Array.contains(context.conditions, "require")
+        ? "require"
+        : "import";
+      const { paths, suffix } = candidates(specifier, parent, config, mode);
       const resolved = Array.findFirst(paths, (file) => {
         try {
           return Option.some(
             next(
-              Array.contains(context.conditions, "require")
-                ? file
-                : pathToFileURL(file).href,
+              mode === "require" ? file : pathToFileURL(file).href + suffix,
               context,
             ),
           );
@@ -60,7 +62,12 @@ const register = (observe: (paths: ReadonlyArray<string>) => void) =>
         return resolved.value;
       }
       observe(Array.map(paths, nativePath));
-      return next(specifier, context);
+      try {
+        return next(specifier, context);
+      } catch (error) {
+        observe([{ cause: error, importer }]);
+        throw error;
+      }
     },
     load(url, context, next) {
       if (String.startsWith("file:")(url)) {
@@ -68,9 +75,11 @@ const register = (observe: (paths: ReadonlyArray<string>) => void) =>
         if (!installed(file)) {
           observe([file]);
           if (/\.[mc]?ts$/u.test(file)) {
-            const format = String.endsWith(".cts")(file)
-              ? "commonjs-typescript"
-              : "module-typescript";
+            const format =
+              context.format === "commonjs-typescript" ||
+              String.endsWith(".cts")(file)
+                ? "commonjs-typescript"
+                : "module-typescript";
             return next(url, { ...context, format });
           }
         }
@@ -81,11 +90,11 @@ const register = (observe: (paths: ReadonlyArray<string>) => void) =>
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    const events = yield* Queue.unbounded<string>();
+    const events = yield* Queue.unbounded<Observation>();
     const response = yield* Effect.acquireUseRelease(
       Effect.sync(() =>
-        register((paths) => {
-          Queue.offerAllUnsafe(events, paths);
+        register((observations) => {
+          Queue.offerAllUnsafe(events, observations);
         }),
       ),
       () =>

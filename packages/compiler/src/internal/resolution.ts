@@ -20,11 +20,24 @@ export const candidates = (
   specifier: string,
   parent: string,
   config: Parameters<typeof resolvePathAlias>[0] | undefined,
+  mode: "import" | "require" = "import",
 ) => {
-  const targets = /^\.\.?\//u.test(specifier)
-    ? [fileURLToPath(new URL(specifier, parent))]
-    : config !== undefined
-      ? resolvePathAlias(config, specifier)
-      : [];
-  return Array.flatMap(targets, alternatives);
+  if (!/^\.\.?\//u.test(specifier)) {
+    const targets =
+      config === undefined ? [] : resolvePathAlias(config, specifier);
+    return { paths: Array.flatMap(targets, alternatives), suffix: "" };
+  }
+  const url = new URL(
+    mode === "require"
+      ? Array.join(
+          Array.map(String.split("/")(specifier), encodeURIComponent),
+          "/",
+        )
+      : specifier,
+    parent,
+  );
+  return {
+    paths: alternatives(fileURLToPath(url)),
+    suffix: /[?#].*$/u.exec(url.href)?.[0] ?? "",
+  };
 };

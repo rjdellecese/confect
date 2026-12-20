@@ -1,9 +1,11 @@
 import { Evaluation, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
+import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { fixture } from "../fixture";
 
@@ -13,15 +15,26 @@ layer(NodeServices.layer)("Evaluation.inspect", (it) => {
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        const child = yield* ChildProcess.make(runtime, [
-          ...(runtime === "bun"
-            ? ["--no-env-file", "--no-install"]
-            : ["--import=tsx"]),
-          "--conditions=compiler-test",
-          "--conditions=linked-source",
-          path.join(import.meta.dirname, "runtime.ts"),
+        const child = yield* ChildProcess.make(
           runtime,
-        ]);
+          [
+            ...(runtime === "bun"
+              ? ["--no-env-file", "--no-install"]
+              : ["--import=tsx", "--no-addons"]),
+            "--conditions=compiler-test",
+            "--conditions=linked-source",
+            path.join(import.meta.dirname, "runtime.ts"),
+            runtime,
+          ],
+          runtime === "node"
+            ? {
+                extendEnv: true,
+                env: {
+                  NODE_OPTIONS: '--conditions="compiler env" --trace-warnings',
+                },
+              }
+            : {},
+        );
         const [output, status] = yield* Effect.all(
           [
             child.all.pipe(Stream.decodeText(), Stream.mkString),
@@ -168,6 +181,11 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
         const inspect = Evaluation.inspect([project.groups[0].spec]);
         const missing = yield* Effect.flip(inspect);
         expect(Evaluation.ImportError.is(missing)).toBe(true);
+        expect(missing).toMatchObject({
+          source: project.groups[0].spec,
+          path: local("linked/entry.ts"),
+        });
+        expect(missing.message).toContain("ERR_MODULE_NOT_FOUND");
         expect(missing.dependencies).toContain(local("linked/value.ts"));
         yield* write(
           "linked/value.ts",
@@ -201,6 +219,58 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
           { functions: [{ name: "send" }] },
         ]);
       }),
+  );
+
+  it.effect(
+    "keeps ESM query and fragment identity separate from watch paths",
+    () =>
+      Effect.gen(function* () {
+        const { root, write, local } = yield* fixture;
+        yield* write("confect/jobs.impl.ts");
+        yield* write(
+          "confect/jobs.spec.ts",
+          `import { GroupSpec, FunctionSpec } from "@confect/core";
+import first from "./name.mjs?name=send#Job";
+import second from "./name.mjs?name=To#Queue";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(first + second));`,
+        );
+        yield* write(
+          "confect/name.mts",
+          `const url = new URL(import.meta.url);
+export default (url.searchParams.get("name") ?? "missing") + url.hash.slice(1);`,
+        );
+        const project = yield* Project.discover(root);
+        const report = yield* Evaluation.inspect([project.groups[0].spec]);
+        expect(report.declarations).toMatchObject([
+          { functions: [{ name: "sendJobToQueue" }] },
+        ]);
+        expect(
+          Array.filter(report.dependencies, String.includes("name.mts")),
+        ).toEqual([local("confect/name.mts")]);
+      }),
+  );
+
+  it.effect("honors a CommonJS package type for a .ts helper", () =>
+    Effect.gen(function* () {
+      const { root, write } = yield* fixture;
+      yield* write("confect/jobs.impl.ts");
+      yield* write(
+        "confect/jobs.spec.ts",
+        `import { GroupSpec, FunctionSpec } from "@confect/core";
+import name from "../shared/name.ts";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(name));`,
+      );
+      yield* write("shared/package.json", '{"type":"commonjs"}');
+      yield* write(
+        "shared/name.ts",
+        `const name: string = "send"; module.exports = name;`,
+      );
+      const project = yield* Project.discover(root);
+      const report = yield* Evaluation.inspect([project.groups[0].spec]);
+      expect(report.declarations).toMatchObject([
+        { functions: [{ name: "send" }] },
+      ]);
+    }),
   );
 
   it.effect(

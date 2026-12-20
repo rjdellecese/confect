@@ -115,21 +115,37 @@ const location = (
   return Option.getOrElse(frame, () => ({ path: fallback }));
 };
 
+export type Observation =
+  | string
+  | { readonly cause: unknown; readonly importer: string };
+
 export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
   request: unknown,
   observations: (
     requested: Array.NonEmptyReadonlyArray<Source.Inspectable["file"]>,
     failure?: Cause.UnknownError,
-  ) => Effect.Effect<ReadonlyArray<string>>,
+  ) => Effect.Effect<ReadonlyArray<Observation>>,
 ) {
   const sources = yield* Schema.decodeUnknownEffect(
     Schema.NonEmptyArray(Source.Inspectable),
   )(request, { onExcessProperty: "error" });
   const files = Array.map(sources, (source) => source.file);
   const dependencies = (failure?: Cause.UnknownError) =>
-    Effect.map(observations(files, failure), (paths) =>
-      Array.sort(Array.dedupe([...files, ...paths] as const), String.Order),
-    );
+    Effect.map(observations(files, failure), (events) => {
+      const paths = Array.filter(events, Predicate.isString);
+      const referrer = Array.findFirst(events, (event) =>
+        typeof event !== "string" && event.cause === failure?.cause
+          ? Option.some(event.importer)
+          : Option.none(),
+      );
+      return {
+        paths: Array.sort(
+          Array.dedupe([...files, ...paths] as const),
+          String.Order,
+        ),
+        referrer: Option.getOrUndefined(referrer),
+      };
+    });
   const load = Effect.fn("Evaluation.load")(function* (
     source: Source.Inspectable,
   ) {
@@ -151,11 +167,11 @@ export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
       ),
       Effect.catch((error_) =>
         Effect.gen(function* () {
-          const paths = yield* dependencies(error_);
+          const { paths, referrer } = yield* dependencies(error_);
           const error = error_.cause;
           return yield* Evaluation.ImportError.make({
             source,
-            ...location(error, source.file, paths),
+            ...location(error, referrer ?? source.file, paths),
             cause: globalThis.String(error),
             dependencies: paths,
           });
@@ -163,7 +179,7 @@ export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
       ),
     );
     if (Option.isNone(item)) {
-      const paths = yield* dependencies();
+      const { paths } = yield* dependencies();
       return yield* Evaluation.InvalidExportError.make({
         source,
         dependencies: paths,
@@ -177,7 +193,7 @@ export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
   if (result._tag === "Failure") {
     return yield* Schema.encodeEffect(Evaluation.Response)(result.failure);
   }
-  const paths = yield* dependencies();
+  const { paths } = yield* dependencies();
   return yield* Schema.encodeEffect(Evaluation.Response)({
     _tag: "Success",
     report: { declarations: result.success, dependencies: paths },

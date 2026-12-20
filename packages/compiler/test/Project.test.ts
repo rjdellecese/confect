@@ -146,6 +146,22 @@ layer(NodeServices.layer)("Project.discover", (it) => {
     }),
   );
 
+  it.effect("rejects a functions root symlinked to the source directory", () =>
+    Effect.gen(function* () {
+      const { root, local, fs, write } = yield* fixture;
+      yield* write("confect/jobs.spec.ts");
+      yield* write("confect/jobs.impl.ts");
+      yield* fs.remove(local("convex"), { recursive: true });
+      yield* fs.symlink(local("confect"), local("convex"));
+      const error = yield* Effect.flip(Project.discover(root));
+      expect(Project.DirectoryConflictError.is(error)).toBe(true);
+      expect(error).toMatchObject({
+        path: local("convex.json"),
+        directory: local("convex"),
+      });
+    }),
+  );
+
   it.effect.each(["spec", "impl"])(
     "retains both watch paths for a missing sibling of a %s",
     (role) =>

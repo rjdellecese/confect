@@ -566,7 +566,12 @@ export const discover: (
     );
     const functions = path.resolve(root, settings.functions ?? "convex");
     const confect = path.join(path.dirname(functions), "confect");
-    if (functions === confect) {
+    const physical = (directory: string) =>
+      fs.realPath(directory).pipe(io(directory, config));
+    if (
+      functions === confect ||
+      (yield* physical(functions)) === (yield* physical(confect))
+    ) {
       return yield* DirectoryConflictError.make({
         path: config,
         directory: functions,

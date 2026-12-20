@@ -38,7 +38,7 @@ const failedPaths = (error: unknown) => {
     return [
       importer,
       ...Array.map(
-        candidates(error.specifier, pathToFileURL(importer).href, config),
+        candidates(error.specifier, pathToFileURL(importer).href, config).paths,
         nativePath,
       ),
     ];
