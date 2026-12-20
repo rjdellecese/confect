@@ -67,6 +67,14 @@ const Response = Schema.Union([
   }),
 ]);
 
+const conditions = () =>
+  Array.flatMap(process.execArgv, (arg, index) => {
+    if (arg === "--conditions" || arg === "-C") {
+      return [`--conditions=${process.execArgv[index + 1]}`];
+    }
+    return String.startsWith("--conditions=")(arg) ? [arg] : [];
+  });
+
 /**
  * Evaluates selected tables or specs together in a fresh worker. Pass only the
  * inputs whose generated imports are already available. Repeat the effect after
@@ -109,6 +117,7 @@ export const inspect: (
               workerData: sources,
               env: {},
               execArgv: [
+                ...conditions(),
                 "--enable-source-maps",
                 "--import",
                 import.meta.resolve("amaro/transform"),

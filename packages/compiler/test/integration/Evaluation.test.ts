@@ -123,6 +123,44 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
   );
 
   it.effect(
+    "selects conditioned workspace sources and follows emitted ESM and CommonJS extensions",
+    () =>
+      Effect.gen(function* () {
+        const { root, write, fs, local } = yield* fixture;
+        yield* write("confect/jobs.impl.ts");
+        yield* write(
+          "confect/jobs.spec.ts",
+          `export { default } from "workspace"`,
+        );
+        yield* write(
+          "linked/package.json",
+          `{"name":"workspace","exports":{"compiler-test":{"linked-source":"./entry.ts"},"default":"./absent.js"}}`,
+        );
+        yield* write(
+          "linked/entry.ts",
+          `import { GroupSpec, FunctionSpec } from "@confect/core";
+import { prefix } from "./prefix.mjs";
+import suffix from "./suffix.cjs";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(prefix + suffix));`,
+        );
+        yield* write("linked/prefix.mts", `export const prefix: string = "do"`);
+        yield* write(
+          "linked/suffix.cts",
+          `const suffix: string = "Work"; module.exports = suffix`,
+        );
+        yield* fs.makeDirectory(local("node_modules"));
+        yield* fs.symlink(local("linked"), local("node_modules/workspace"));
+        const project = yield* Project.discover(root);
+        const result = yield* Evaluation.inspect([project.groups[0].spec]);
+        expect(result.declarations).toMatchObject([
+          { functions: [{ name: "doWork" }] },
+        ]);
+        expect(result.dependencies).toContain(local("linked/prefix.mts"));
+        expect(result.dependencies).toContain(local("linked/suffix.cts"));
+      }),
+  );
+
+  it.effect(
     "preserves self-references, CommonJS conditions, aliases and original import URLs",
     () =>
       Effect.gen(function* () {

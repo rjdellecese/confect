@@ -22,9 +22,7 @@ const candidates = (base: string) => {
   const extensions = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];
   return [
     base,
-    ...(String.endsWith(".js")(base)
-      ? [String.replace(/\.js$/u, ".ts")(base)]
-      : []),
+    ...(/\.[mc]?js$/u.test(base) ? [String.replace(/js$/u, "ts")(base)] : []),
     ...Array.map(extensions, (extension) => base + extension),
     ...Array.map(extensions, (extension) =>
       fileURLToPath(new URL(`index${extension}`, pathToFileURL(`${base}/`))),

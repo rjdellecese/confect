@@ -6,6 +6,7 @@ export default mergeConfig(
   defineProject({
     test: {
       root: import.meta.dirname,
+      execArgv: ["--conditions=compiler-test", "-C", "linked-source"],
     },
   }),
 );
