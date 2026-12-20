@@ -5,6 +5,59 @@ import * as Effect from "effect/Effect";
 import { fixture } from "../fixture";
 
 layer(NodeServices.layer)("Evaluation.inspect", (it) => {
+  it.effect("rejects malformed messages at the worker boundary", () =>
+    Effect.gen(function* () {
+      const { root, write } = yield* fixture;
+      yield* write(
+        "confect/jobs.spec.ts",
+        `import {parentPort} from "node:worker_threads";
+parentPort.postMessage({_tag:"Success",report:{dependencies:[],declarations:[]}});
+export default {};`,
+      );
+      yield* write("confect/jobs.impl.ts");
+      const project = yield* Project.discover(root);
+      const source = project.groups[0].spec;
+      const invalid = yield* Effect.flip(Evaluation.inspect([source]));
+      expect(Evaluation.InvalidResponseError.is(invalid)).toBe(true);
+      expect(invalid.dependencies).toEqual([source.file]);
+    }),
+  );
+  it.effect(
+    "reports the expected table export and separates a premature worker exit",
+    () =>
+      Effect.gen(function* () {
+        const { root, write } = yield* fixture;
+        yield* write("confect/tables/notes.ts", "export default {};");
+        const project = yield* Project.discover(root);
+        const source = project.tables[0].source;
+        const inspect = Evaluation.inspect([source]);
+        const invalid = yield* Effect.flip(inspect);
+        expect(Evaluation.InvalidExportError.is(invalid)).toBe(true);
+        expect(invalid.message).toContain("Table.make (unnamed)");
+        expect(invalid).toMatchObject({ source });
+        yield* write("confect/tables/notes.ts", "process.exit(17);");
+        const exit = yield* Effect.flip(inspect);
+        expect(Evaluation.WorkerExitError.is(exit)).toBe(true);
+        expect(exit).toMatchObject({ status: 17, dependencies: [source.file] });
+      }),
+  );
+
+  it.effect("rejects a Node spec containing a Convex action", () =>
+    Effect.gen(function* () {
+      const { root, write } = yield* fixture;
+      yield* write(
+        "confect/jobs.spec.ts",
+        `import {GroupSpec,FunctionSpec} from "@confect/core";
+export default GroupSpec.makeNode().addFunction(FunctionSpec.convexPublicAction()("jobs"));`,
+      );
+      yield* write("confect/jobs.impl.ts");
+      const project = yield* Project.discover(root);
+      const invalid = yield* Effect.flip(
+        Evaluation.inspect([project.groups[0].spec]),
+      );
+      expect(Evaluation.InvalidExportError.is(invalid)).toBe(true);
+    }),
+  );
   it.effect(
     "loads selected declarations without executing implementations or forcing schemas",
     () =>
@@ -86,7 +139,7 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
         const project = yield* Project.discover(root);
         const inspect = Evaluation.inspect([project.groups[0].spec]);
         const missing = yield* Effect.flip(inspect);
-        expect(missing.code).toBe("Evaluation");
+        expect(Evaluation.ImportError.is(missing)).toBe(true);
         expect(missing.dependencies).toContain(local("linked/value.ts"));
         yield* write(
           "linked/value.ts",
@@ -211,11 +264,12 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(nam
         const project = yield* Project.discover(root);
         const inspect = Evaluation.inspect([project.groups[0].spec]);
         const failure = yield* Effect.flip(inspect);
-        expect(failure.detail).toContain("invalid state");
+        expect(Evaluation.ImportError.is(failure)).toBe(true);
+        expect(failure.message).toContain("invalid state");
         expect(failure).toMatchObject({
+          source: project.groups[0].spec,
           path: local("confect/state.ts"),
-          line: 1,
-          column: 7,
+          position: { line: 1, column: 7 },
         });
         expect(failure.dependencies).toContain(local("confect/state.ts"));
         yield* write(
@@ -223,10 +277,11 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(nam
           `if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");`,
         );
         const invalid = yield* Effect.flip(inspect);
+        expect(Evaluation.InvalidExportError.is(invalid)).toBe(true);
         expect(invalid).toMatchObject({
-          code: "InvalidExport",
-          path: local("confect/notes.spec.ts"),
+          source: { role: "spec", file: local("confect/notes.spec.ts") },
         });
+        expect(invalid.message).toContain("GroupSpec.make");
       }),
   );
 });

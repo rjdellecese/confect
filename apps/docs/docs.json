@@ -120,7 +120,8 @@
                 "pages": [
                   "api/reference/compiler/index",
                   "api/reference/compiler/Evaluation",
-                  "api/reference/compiler/Project"
+                  "api/reference/compiler/Project",
+                  "api/reference/compiler/Source"
                 ]
               },
               {

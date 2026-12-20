@@ -13,35 +13,37 @@ layer(NodeServices.layer)("Project.discover", (it) => {
         const { root, local, write } = yield* fixture;
         yield* write("convex.json", '{"functions":"./src/backend/"}');
         yield* write("src/backend/convex.config.ts");
-        for (const name of [
-          "billing",
-          "billing/items",
-          "other/items",
-          "__proto__",
-        ]) {
-          yield* write(`src/confect/${name}.impl.ts`);
-          yield* write(`src/confect/${name}.spec.ts`);
-        }
-        for (const entry of [
-          "tables/nested/users.ts",
-          "tables/notes.ts",
-          "tables/skip.d.ts",
-          "_generated/ignored.spec.ts",
-          "middleware/Guard.impl.ts",
-          "arbitrary.ts",
-          "billing/http.ts",
-          "billing/dependencies.ts",
-          "auth.ts",
-          "http.ts",
-          "crons.ts",
-          "dependencies.ts",
-          "dependencies.query.ts",
-          "dependencies.mutation.ts",
-          "dependencies.action.ts",
-          "dependencies.nodeAction.ts",
-        ]) {
-          yield* write(`src/confect/${entry}`);
-        }
+        yield* Effect.forEach(
+          ["billing", "billing/items", "other/items", "__proto__"],
+          (name) =>
+            Effect.gen(function* () {
+              yield* write(`src/confect/${name}.impl.ts`);
+              yield* write(`src/confect/${name}.spec.ts`);
+            }),
+          { concurrency: 1 },
+        );
+        yield* Effect.forEach(
+          [
+            "tables/nested/users.ts",
+            "tables/notes.ts",
+            "tables/skip.d.ts",
+            "_generated/ignored.spec.ts",
+            "middleware/Guard.impl.ts",
+            "arbitrary.ts",
+            "billing/http.ts",
+            "billing/dependencies.ts",
+            "auth.ts",
+            "http.ts",
+            "crons.ts",
+            "dependencies.ts",
+            "dependencies.query.ts",
+            "dependencies.mutation.ts",
+            "dependencies.action.ts",
+            "dependencies.nodeAction.ts",
+          ],
+          (entry) => write(`src/confect/${entry}`),
+          { concurrency: 1 },
+        );
         const project = yield* Project.discover(local("src/confect/billing"));
         expect(project.root).toBe(root);
         expect(project.functions).toBe(local("src/backend"));
@@ -112,21 +114,32 @@ layer(NodeServices.layer)("Project.discover", (it) => {
       }),
   );
 
-  it.effect.each([
-    "{",
-    "null",
-    '{"functions":false}',
-    '{"functions":""}',
-    '{"functions":"confect"}',
-  ])("rejects invalid convex.json: %s", (text) =>
+  it.effect.each(["{", "null", '{"functions":false}', '{"functions":""}'])(
+    "rejects invalid convex.json: %s",
+    (text) =>
+      Effect.gen(function* () {
+        const { root, local, write } = yield* fixture;
+        yield* write("convex.json", text);
+        const error = yield* Effect.flip(Project.discover(root));
+        expect(Project.InvalidConfigError.is(error)).toBe(true);
+        expect(error).toMatchObject({
+          _tag: "InvalidConfigError",
+          path: local("convex.json"),
+        });
+        yield* write("convex.json", "{}");
+        expect((yield* Project.discover(root)).groups).toEqual([]);
+      }),
+  );
+
+  it.effect("distinguishes a directory conflict from malformed config", () =>
     Effect.gen(function* () {
       const { root, local, write } = yield* fixture;
-      yield* write("convex.json", text);
+      yield* write("convex.json", '{"functions":"confect"}');
       const error = yield* Effect.flip(Project.discover(root));
-      expect(Project.ProjectError.is(error)).toBe(true);
+      expect(Project.DirectoryConflictError.is(error)).toBe(true);
       expect(error).toMatchObject({
-        code: "InvalidConfig",
         path: local("convex.json"),
+        directory: local("confect"),
       });
       yield* write("convex.json", "{}");
       expect((yield* Project.discover(root)).groups).toEqual([]);
@@ -142,9 +155,10 @@ layer(NodeServices.layer)("Project.discover", (it) => {
         const present = `confect/a/item.${role}.ts`;
         yield* write(present);
         const error = yield* Effect.flip(Project.discover(root));
+        expect(Project.MissingSiblingError.is(error)).toBe(true);
         expect(error).toMatchObject({
-          code: "MissingPair",
-          path: local(present),
+          present: { role, file: local(present) },
+          missing: local(sibling),
         });
         expect(error.dependencies).toContain(local(sibling));
         expect(error.dependencies).toContain(local(present));
@@ -156,17 +170,26 @@ layer(NodeServices.layer)("Project.discover", (it) => {
   );
 
   it.effect.each([
-    "bad-name/child.spec.ts",
-    "schema.spec.ts",
-    "tables/_users.ts",
-    "tables/nested/default.ts",
-  ])("reports an invalid input at %s", (name) =>
+    [
+      "bad-name/child.spec.ts",
+      { _tag: "InvalidGroupSegmentError", segment: "bad-name" },
+    ],
+    ["schema.spec.ts", { _tag: "InvalidGroupSegmentError", segment: "schema" }],
+    [
+      "tables/_users.ts",
+      { _tag: "InvalidTableNameError", tableName: "_users" },
+    ],
+    [
+      "tables/nested/default.ts",
+      { _tag: "InvalidTableNameError", tableName: "default" },
+    ],
+  ] as const)("reports an invalid input at %s", ([name, expected]) =>
     Effect.gen(function* () {
       const { root, local, write } = yield* fixture;
       yield* write(`confect/${name}`);
       const failure = yield* Effect.flip(Project.discover(root));
       expect(failure).toMatchObject({
-        code: "InvalidName",
+        ...expected,
         path: local(`confect/${name}`),
       });
     }),
@@ -178,11 +201,13 @@ layer(NodeServices.layer)("Project.discover", (it) => {
       yield* write("confect/tables/a/users.ts");
       yield* write("confect/tables/b/users.ts");
       const error = yield* Effect.flip(Project.discover(root));
+      expect(Project.DuplicateTableError.is(error)).toBe(true);
       expect(error).toMatchObject({
-        code: "DuplicateTable",
-        path: local("confect/tables/b/users.ts"),
+        tableName: "users",
+        first: { file: local("confect/tables/a/users.ts") },
+        second: { file: local("confect/tables/b/users.ts") },
       });
-      expect(error.detail).toContain("confect/tables/a/users.ts");
+      expect(error.message).toContain("confect/tables/a/users.ts");
     }),
   );
 
@@ -194,7 +219,7 @@ layer(NodeServices.layer)("Project.discover", (it) => {
         yield* fs.remove(local(name), { recursive: true });
         const failure = yield* Effect.flip(Project.discover(root));
         expect(failure).toMatchObject({
-          code: "FileSystem",
+          _tag: "ReadError",
           path: local(name),
         });
         expect(failure.dependencies).toContain(local("convex.json"));

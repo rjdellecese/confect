@@ -10,3 +10,9 @@ export * as Project from "./Project";
  * @category Projects
  */
 export * as Evaluation from "./Evaluation";
+/**
+ * Module roles and their import origins.
+ *
+ * @category Projects
+ */
+export * as Source from "./Source";
