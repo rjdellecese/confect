@@ -69,7 +69,9 @@ export const candidates = (
 ) => {
   if (!/^\.\.?\//u.test(moduleSpecifier)) {
     return {
-      candidateFilePaths: Array.flatMap(resolveAliasFilePaths(), alternatives),
+      candidateFilePaths: Array.flatMap(resolveAliasFilePaths(), (filePath) =>
+        alternatives(normalize(filePath)),
+      ),
       urlSuffix: "",
     };
   }

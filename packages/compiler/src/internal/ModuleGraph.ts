@@ -664,7 +664,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       source.role === "config"
         ? rewrittenText
         : undefined,
-    configurationPaths: configuration?.sources ?? [],
+    configurationPaths: Array.map(
+      configuration?.sources ?? [],
+      ModulePath.normalize,
+    ),
   };
 });
 
