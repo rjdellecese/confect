@@ -125,7 +125,12 @@ const registerHooks = (
                   filename: moduleFilePath,
                 }).code
               : source,
-            format: "module",
+            format:
+              loadContext.format === "commonjs" ||
+              loadContext.format === "commonjs-typescript" ||
+              /\.c[jt]s$/u.test(moduleFilePath)
+                ? "commonjs"
+                : "module",
           };
         }
         if (!ModulePath.isInstalled(moduleFilePath)) {

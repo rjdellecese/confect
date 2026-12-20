@@ -29,7 +29,7 @@ declare const Bun: {
         options: { readonly filter: RegExp },
         load: (args: { readonly path: string }) => {
           readonly contents: string;
-          readonly loader: "ts";
+          readonly loader: "ts" | "js";
         },
       ) => void;
     }) => void;
@@ -39,6 +39,16 @@ declare const Bun: {
 const readTypeScriptConfiguration = Option.liftThrowable(
   TypeScriptConfiguration.readTsconfig,
 );
+const moduleContents = (path: string, source: string) =>
+  /\.c[jt]s$/u.test(path)
+    ? `import { Module } from "node:module";
+const instance = new Module(import.meta.path);
+(function (exports, require, module, __filename, __dirname) {
+${source}
+}).call(instance.exports, instance.exports, import.meta.require, instance, import.meta.path, import.meta.dir);
+const value = instance.exports;
+export { value as default, value as "module.exports" };`
+    : source;
 const configurationFilePaths = (typeScriptConfigurationPath: string) => {
   const typeScriptConfiguration = Option.getOrUndefined(
     readTypeScriptConfiguration(typeScriptConfigurationPath),
@@ -129,8 +139,8 @@ await Effect.runPromise(
             build.onLoad(
               { filter: Overlay.fileFilter(overlay) },
               ({ path }) => ({
-                contents: overlay[path],
-                loader: "ts",
+                contents: moduleContents(path, overlay[path]),
+                loader: /\.[mc]?js$/u.test(path) ? "js" : "ts",
               }),
             );
           },

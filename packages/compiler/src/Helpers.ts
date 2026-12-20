@@ -31,6 +31,7 @@ export {
   ImplLoadError,
   InvalidImplError,
   InvalidMiddlewareError,
+  RefsLoadError,
   RegistrationError,
 } from "./internal/Validation";
 
@@ -191,6 +192,7 @@ export type ValidationError =
   | Validation.ImplLoadError
   | Validation.InvalidImplError
   | Validation.InvalidMiddlewareError
+  | Validation.RefsLoadError
   | Validation.RegistrationError;
 
 class ValidatedProto {
@@ -259,7 +261,11 @@ export const validate: (
     [...declarations, ...groupImpls, ...project.optionalEntrySources],
     helperSources,
   );
-  const evaluation = yield* Evaluation.validate(project, graph.overlay);
+  const evaluation = yield* Evaluation.validate(
+    project,
+    graph.overlay,
+    graph.refsFilePath,
+  );
   return Object.assign(new ValidatedProto(), {
     helpers,
     evaluation,

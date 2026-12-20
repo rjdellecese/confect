@@ -394,33 +394,44 @@ export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
   },
 );
 
+/**
+ * @internal
+ */
+export const nodeLoader = Effect.fn("Evaluation.nodeLoader")(function* (
+  workerErrorFromCause: (cause: unknown) => WorkerError,
+) {
+  const conditionQueue = yield* Queue.unbounded<string>();
+  const loaderUrl = yield* Effect.try({
+    try: () => {
+      const resolutionHooks = process
+        .getBuiltinModule("node:module")
+        .registerHooks({
+          resolve(moduleSpecifier, resolutionContext, nextResolve) {
+            if (moduleSpecifier === "amaro/transform") {
+              Queue.offerAllUnsafe(
+                conditionQueue,
+                resolutionContext.conditions,
+              );
+            }
+            return nextResolve(moduleSpecifier, resolutionContext);
+          },
+        });
+      try {
+        return import.meta.resolve("amaro/transform");
+      } finally {
+        resolutionHooks.deregister();
+      }
+    },
+    catch: workerErrorFromCause,
+  });
+  const activeConditions = yield* Queue.clear(conditionQueue);
+  return { activeConditions, loaderUrl };
+});
+
 const nodeWorkerArguments = Effect.fn("Evaluation.nodeWorkerArguments")(
   function* (workerErrorFromCause: (cause: unknown) => WorkerError) {
-    const conditionQueue = yield* Queue.unbounded<string>();
-    const loaderUrl = yield* Effect.try({
-      try: () => {
-        const resolutionHooks = process
-          .getBuiltinModule("node:module")
-          .registerHooks({
-            resolve(moduleSpecifier, resolutionContext, nextResolve) {
-              if (moduleSpecifier === "amaro/transform") {
-                Queue.offerAllUnsafe(
-                  conditionQueue,
-                  resolutionContext.conditions,
-                );
-              }
-              return nextResolve(moduleSpecifier, resolutionContext);
-            },
-          });
-        try {
-          return import.meta.resolve("amaro/transform");
-        } finally {
-          resolutionHooks.deregister();
-        }
-      },
-      catch: workerErrorFromCause,
-    });
-    const activeConditions = yield* Queue.clear(conditionQueue);
+    const { activeConditions, loaderUrl } =
+      yield* nodeLoader(workerErrorFromCause);
     const customConditions = Array.difference(activeConditions, [
       "node",
       "import",
@@ -464,6 +475,7 @@ const Group = Schema.Struct({
   ),
 );
 const ValidationRequest = Schema.TaggedStruct("Validate", {
+  refsFilePath: Schema.String.check(Schema.makeFilter(ModulePath.isAbsolute)),
   sources: Schema.NonEmptyArray(Schema.Union([Source.Table, Group])),
 });
 
@@ -549,6 +561,7 @@ export const exchange = Effect.fn("Evaluation.exchange")(function* (
 export const validate = Effect.fn("Evaluation.validate")(function* (
   project: Project.Project,
   overlay: Overlay.Overlay,
+  refsFilePath: string,
 ) {
   const sources = [
     ...Array.map(project.tables, ({ tableSource }) => tableSource),
@@ -567,7 +580,7 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
     ...Array.map(groupImpls, ({ absoluteFilePath }) => absoluteFilePath),
   ]);
   const workerMessage = yield* exchange(
-    { _tag: "Validate", sources },
+    { _tag: "Validate", sources, refsFilePath },
     overlay,
     dependencyPaths,
   );
@@ -581,6 +594,9 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
               matchesSource(source, groupImpls[index]),
             )
           );
+        }
+        if (message._tag === "RefsLoadError") {
+          return groupImpls.length > 0 && message.refsFilePath === refsFilePath;
         }
         return message._tag === "InvalidMiddlewareError"
           ? Array.some(inspectableSources, (source) =>
@@ -910,12 +926,20 @@ export const run = Effect.fn("Evaluation.run")(function* (
   const declarationResult = yield* Effect.result(
     Effect.forEach(inspectableSources, loadDeclaration, { concurrency: 1 }),
   );
-  if ("_tag" in request && declarationResult._tag === "Success") {
+  if (
+    "_tag" in request &&
+    declarationResult._tag === "Success" &&
+    groups.length > 0
+  ) {
     const validation = yield* Effect.result(
-      Effect.forEach(groups, Validation.validate, {
-        concurrency: 1,
-        discard: true,
-      }),
+      Validation.validateRefs(request.refsFilePath).pipe(
+        Effect.andThen(
+          Effect.forEach(groups, Validation.validate, {
+            concurrency: 1,
+            discard: true,
+          }),
+        ),
+      ),
     );
     if (validation._tag === "Failure") {
       return yield* Schema.encodeEffect(Validation.Failure)(validation.failure);

@@ -12,6 +12,30 @@ import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Source from "../Source";
+import * as Overlay from "./Overlay";
+
+const RefsLoadErrorTypeId = "~@confect/compiler/Helpers/RefsLoadError";
+/**
+ * The assembled Spec could not produce a refs tree, for example because a
+ * function and a nested group occupy the same path.
+ *
+ * @category Errors
+ */
+export class RefsLoadError extends Schema.TaggedError<RefsLoadError>()(
+  "RefsLoadError",
+  {
+    refsFilePath: Schema.String,
+    cause: Schema.String,
+  },
+) {
+  readonly [RefsLoadErrorTypeId] = RefsLoadErrorTypeId;
+  static is(value: unknown): value is RefsLoadError {
+    return Predicate.hasProperty(value, RefsLoadErrorTypeId);
+  }
+  override get message() {
+    return `${this.refsFilePath}: ${this.cause}`;
+  }
+}
 
 const InvalidMiddlewareErrorTypeId =
   "~@confect/compiler/Helpers/InvalidMiddlewareError";
@@ -109,11 +133,22 @@ export class RegistrationError extends Schema.TaggedError<RegistrationError>()(
  * @internal
  */
 export const Failure = Schema.Union([
+  RefsLoadError,
   InvalidMiddlewareError,
   ImplLoadError,
   InvalidImplError,
   RegistrationError,
 ]);
+
+/**
+ * @internal
+ */
+export const validateRefs = (refsFilePath: string) =>
+  Effect.tryPromise({
+    try: (): Promise<object> => import(Overlay.specifier(refsFilePath)),
+    catch: (cause) =>
+      RefsLoadError.make({ refsFilePath, cause: globalThis.String(cause) }),
+  });
 
 const importModule = (absoluteFilePath: string) =>
   Effect.tryPromise({

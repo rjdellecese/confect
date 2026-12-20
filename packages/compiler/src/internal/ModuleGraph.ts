@@ -15,6 +15,7 @@ import * as TypeScriptConfiguration from "get-tsconfig";
 import * as ModuleResolution from "import-meta-resolve";
 import type * as Project from "../Project";
 import * as Source from "../Source";
+import * as Evaluation from "./Evaluation";
 import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
 
@@ -224,8 +225,12 @@ const staticImports = (statement: Statement) => {
   return [];
 };
 
+const isErasedDeclaration = Schema.is(
+  Schema.Literals(["TSInterfaceDeclaration", "TSDeclareFunction"]),
+);
 const hasDefaultExport = (statement: Statement) =>
-  statement.type === "ExportDefaultDeclaration" ||
+  (statement.type === "ExportDefaultDeclaration" &&
+    !isErasedDeclaration(statement.declaration.type)) ||
   (statement.type === "ExportNamedDeclaration" &&
     statement.exportKind !== "type" &&
     Array.some(
@@ -287,6 +292,16 @@ const helperExportNames = (statement: Statement): ReadonlyArray<string> => {
 };
 
 const moduleResolution = Option.liftThrowable(ModuleResolution.moduleResolve);
+const requireFilePath = Option.liftThrowable(
+  (moduleSpecifier: string, importerUrl: URL) =>
+    NodeModule.createRequire(importerUrl).resolve(moduleSpecifier),
+);
+const bunFilePath = Option.liftThrowable(
+  (moduleSpecifier: string, importerUrl: URL) =>
+    NodeUrl.fileURLToPath(
+      import.meta.resolve(moduleSpecifier, NodeUrl.fileURLToPath(importerUrl)),
+    ),
+);
 const packageFilePath = (
   moduleSpecifier: string,
   importerUrl: URL,
@@ -468,6 +483,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   source: Source.Source,
   helpers: Overlay.Overlay,
   absoluteFilePath: string,
+  nodeConditions: ReadonlyArray<string> | undefined,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -559,18 +575,37 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
                 Effect.orElseSucceed(() => false),
               ),
       );
-      const resolvedFilePath = Option.getOrElse(candidate, () =>
-        String.startsWith(moduleSpecifier, ".")
-          ? undefined
-          : packageFilePath(
-              moduleSpecifier,
-              importerUrl,
-              process.versions.bun === undefined
-                ? ["import", "node", "module-sync"]
-                : ["bun", "import", "node"],
-            ),
-      );
+      const resolvedFilePath = Option.getOrElse(candidate, () => {
+        if (String.startsWith(moduleSpecifier, ".")) {
+          return undefined;
+        }
+        if (moduleImport.kind === "require") {
+          return Option.getOrUndefined(
+            requireFilePath(moduleSpecifier, importerUrl),
+          );
+        }
+        return nodeConditions === undefined
+          ? Option.getOrUndefined(bunFilePath(moduleSpecifier, importerUrl))
+          : packageFilePath(moduleSpecifier, importerUrl, nodeConditions);
+      });
+      if (
+        resolvedFilePath !== undefined &&
+        String.startsWith(resolvedFilePath, generatedDirectory) &&
+        !Record.has(helpers, resolvedFilePath)
+      ) {
+        return yield* UnresolvedImportError.make({
+          ...diagnostic,
+          candidateFilePaths: [resolvedFilePath],
+        });
+      }
       if (resolvedFilePath === undefined) {
+        if (
+          Array.some(candidateFilePaths, (candidatePath) =>
+            String.startsWith(candidatePath, sdkDirectory + path.sep),
+          )
+        ) {
+          return yield* MissingSdkError.make({ ...diagnostic, sdkDirectory });
+        }
         if (
           moduleImport.kind !== "static" &&
           !Array.some(candidateFilePaths, (candidatePath) =>
@@ -578,13 +613,6 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           )
         ) {
           return undefined;
-        }
-        if (
-          Array.some(candidateFilePaths, (candidatePath) =>
-            String.startsWith(candidatePath, sdkDirectory + path.sep),
-          )
-        ) {
-          return yield* MissingSdkError.make({ ...diagnostic, sdkDirectory });
         }
         return yield* UnresolvedImportError.make({
           ...diagnostic,
@@ -679,6 +707,15 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
   sources: ReadonlyArray<Source.Source>,
   helpers: Overlay.Overlay,
 ) {
+  const nodeConditions =
+    process.versions.bun === undefined && Array.isReadonlyArrayNonEmpty(sources)
+      ? (yield* Evaluation.nodeLoader((cause) =>
+          Evaluation.WorkerError.make({
+            cause,
+            dependencyPaths: [sources[0].absoluteFilePath],
+          }),
+        )).activeConditions
+      : undefined;
   const visit = (
     modules: Modules,
     source: Source.Source,
@@ -693,6 +730,7 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
         source,
         helpers,
         absoluteFilePath,
+        nodeConditions,
       );
       return yield* Effect.reduce(
         module.dependencies,
@@ -701,11 +739,21 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
           visit(current, source, dependency.absoluteFilePath),
       );
     });
-  const modules = yield* Effect.reduce(
+  const path = yield* Path.Path;
+  const refsFilePath = path.join(
+    project.confectDirectory,
+    "_generated",
+    "refs.ts",
+  );
+  const sourceModules = yield* Effect.reduce(
     sources,
     () => HashMap.empty<string, Module>(),
     (current, source) => visit(current, source, source.absoluteFilePath),
   );
+  const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
+  const modules = Option.isSome(firstSpec)
+    ? yield* visit(sourceModules, firstSpec.value, refsFilePath)
+    : sourceModules;
   for (const source of sources) {
     const module = HashMap.getUnsafe(modules, source.absoluteFilePath);
     if (
@@ -757,6 +805,7 @@ export const fromSources = Effect.fn("ModuleGraph.fromSources")(function* (
     ),
   );
   return {
+    refsFilePath,
     overlay: Record.fromEntries([
       ...Array.flatMap(entries, ([absoluteFilePath, module]) =>
         module.sourceText === undefined

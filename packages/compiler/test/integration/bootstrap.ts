@@ -43,10 +43,33 @@ export default defineComponent("grandchild");`,
     `{"compilerOptions":{"paths":{"@helpers/*":["./backend/confect/_generated/*"]}}}`,
   );
   yield* writeFile(
+    "node_modules/conditioned/package.json",
+    `{"exports":{".":{"compiler-test":"./entry.mjs","default":"./missing.js"},"./value":{"import":"./server.mjs","require":"./value.cjs"},"./bridge":{"compiler-test":"./server.mjs","default":"./entry.mjs"}}}`,
+  );
+  yield* writeFile(
+    "node_modules/conditioned/entry.mjs",
+    `export const name = "jobs";`,
+  );
+  yield* writeFile(
+    "node_modules/conditioned/value.cjs",
+    `module.exports = "jobs";`,
+  );
+  yield* writeFile(
+    "node_modules/conditioned/server.mjs",
+    `export * from "@confect/server";`,
+  );
+  yield* writeFile(
+    "backend/confect/bridge.cjs",
+    `const { Id } = require("./_generated/id");
+module.exports = Id(require("conditioned/value"));`,
+  );
+  yield* writeFile(
     "backend/confect/tables/nested/jobs.ts",
     `import { Table } from "@confect/core";
+import { name } from "conditioned";
+import jobId from "../../bridge.cjs";
 import { Id } from "@helpers/id";
-Id("jobs");
+if (!Id(name) || !jobId) throw new Error("missing ID");
 export default Table.make(() => { throw new Error("forced fields"); });`,
   );
   yield* writeFile(
@@ -154,6 +177,13 @@ export default refs;`,
   yield* writeFile("backend/confect/_generated/obsolete.ts", "export {};");
   const obsolete = yield* Effect.flip(Helpers.validate(helpers));
   NodeAssert.ok(Helpers.UnresolvedImportError.is(obsolete), obsolete.message);
+  yield* writeFile(
+    "backend/confect/groups.spec.ts",
+    `import "conditioned/bridge"; throw new Error("executed unsafe Spec");`,
+  );
+  const unsafe = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(Helpers.ServerImportError.is(unsafe), unsafe.message);
+  NodeAssert.equal(unsafe.moduleSpecifier, "@confect/server");
 });
 
 const workpool = Effect.gen(function* () {

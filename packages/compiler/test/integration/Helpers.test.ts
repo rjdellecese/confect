@@ -68,6 +68,7 @@ layer(NodeServices.layer)("Helpers", (it) => {
           ...(runtime === "node"
             ? ["--import=tsx"]
             : ["--no-env-file", "--no-install"]),
+          "--conditions=compiler-test",
           path.join(import.meta.dirname, "bootstrap.ts"),
         ]);
       }),
@@ -330,6 +331,95 @@ export default GroupSpec.make().middleware(Gate,{limit:2}).middleware(Gate,{limi
     30_000,
   );
 
+  it.effect("does not resolve package imports to stale generated files", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
+        "package.json",
+        `{"type":"module","imports":{"#old":"./confect/_generated/obsolete.ts"}}`,
+      );
+      yield* writeFile("confect/http.ts", `import "#old"; export default {};`);
+      const helpers = yield* Project.discover(packageRoot).pipe(
+        Effect.flatMap(Helpers.fromProject),
+      );
+      yield* writeFile("confect/_generated/obsolete.ts", "export {};");
+      const staleImport = yield* Effect.flip(Helpers.validate(helpers));
+      expect(staleImport).toMatchObject({
+        _tag: "UnresolvedImportError",
+        moduleSpecifier: "#old",
+      });
+    }),
+  );
+
+  it.effect(
+    "distinguishes a deferred SDK import from an optional external package",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/http.ts",
+          `export default () => import("optional-library");`,
+        );
+        const helpers = yield* Project.discover(packageRoot).pipe(
+          Effect.flatMap(Helpers.fromProject),
+        );
+        yield* Helpers.validate(helpers);
+        for (const loader of ["import", "require"]) {
+          yield* writeFile(
+            "confect/http.ts",
+            `export default () => ${loader}("../convex/_generated/api.js");`,
+          );
+          const missingSdk = yield* Effect.flip(Helpers.validate(helpers));
+          expect(missingSdk).toMatchObject({
+            _tag: "MissingSdkError",
+            moduleSpecifier: "../convex/_generated/api.js",
+          });
+        }
+      }),
+  );
+
+  it.effect(
+    "checks the assembled refs before Impls even without an explicit import",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/notes.spec.ts",
+          `import { FunctionSpec, GroupSpec } from "@confect/core";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("list"));`,
+        );
+        yield* writeFile(
+          "confect/notes.impl.ts",
+          `import spec from "./notes.spec";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+export default GroupImpl.make(spec).pipe(
+  Layer.provide(FunctionImpl.make(spec, "list", () => { throw new Error("executed handler"); })),
+  GroupImpl.finalize,
+);`,
+        );
+        yield* writeFile(
+          "confect/notes/list.spec.ts",
+          `import { GroupSpec } from "@confect/core";
+export default GroupSpec.make();`,
+        );
+        yield* writeFile(
+          "confect/notes/list.impl.ts",
+          `import spec from "./list.spec";
+import { GroupImpl } from "../_generated/server";
+export default GroupImpl.finalize(GroupImpl.make(spec));`,
+        );
+        const helpers = yield* Project.discover(packageRoot).pipe(
+          Effect.flatMap(Helpers.fromProject),
+        );
+        const collision = yield* Effect.flip(Helpers.validate(helpers));
+        expect(collision).toMatchObject({
+          _tag: "RefsLoadError",
+          cause: expect.stringContaining("notes:list"),
+        });
+      }),
+  );
+
   it.effect(
     "validates optional entry syntax, default exports and transitive imports without running them",
     () =>
@@ -347,6 +437,12 @@ export default GroupSpec.make().middleware(Gate,{limit:2}).middleware(Gate,{limi
         );
         const noDefault = yield* failure;
         expect(Helpers.MissingDefaultExportError.is(noDefault)).toBe(true);
+        yield* writeFile(
+          "confect/crons.ts",
+          `export default interface Jobs {}`,
+        );
+        const erased = yield* failure;
+        expect(Helpers.MissingDefaultExportError.is(erased)).toBe(true);
         yield* writeFile(
           "confect/crons.ts",
           `export { default } from "./jobs";`,
