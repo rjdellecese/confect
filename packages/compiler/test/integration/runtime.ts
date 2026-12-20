@@ -1,39 +1,43 @@
-import assert from "node:assert/strict";
+import * as Assert from "node:assert/strict";
 import { Evaluation, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import { fixture } from "../fixture";
+import * as ProjectFixture from "../ProjectFixture";
 
 const runtime = process.versions.bun === undefined ? "node" : "bun";
-assert.equal(runtime, process.argv[2]);
+Assert.equal(runtime, process.argv[2]);
 
-const contract = Effect.gen(function* () {
-  const { root, local, fs, write } = yield* fixture;
-  yield* write(
+const runtimeContract = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile(
     "base.json",
     `{"compilerOptions":{"paths":{"@app/*":["./shared/*"]}}}`,
   );
-  yield* write("confect/tsconfig.json", `{"extends":"../base.json"}`);
-  yield* write("confect/jobs.impl.ts");
-  yield* write("confect/jobs.spec.ts", `export {default} from "@app/jobs";`);
-  yield* write(
+  yield* writeFile("confect/tsconfig.json", `{"extends":"../base.json"}`);
+  yield* writeFile("confect/jobs.impl.ts");
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `export {default} from "@app/jobs";`,
+  );
+  yield* writeFile(
     "confect/tables/jobs.ts",
     `import {Table} from "@confect/core";
 export default Table.make(() => { throw new Error("eager table") });`,
   );
-  yield* write(
+  yield* writeFile(
     "shared/jobs.ts",
     `import {GroupSpec, FunctionSpec} from "@confect/core";
-import {name} from "workspace";
+import { functionName } from "workspace";
 await import("./extra.ts?v=1");
 if ((process.versions.bun === undefined ? "node" : "bun") !== "${runtime}") throw new Error("runtime handoff");
 if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");
 if (process.execArgv.includes("--trace-warnings")) throw new Error("inherited unrelated flag");
-export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(name));`,
+export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(functionName));`,
   );
-  yield* write("shared/extra.ts", `export const version = 1;`);
-  yield* write(
+  yield* writeFile("shared/extra.ts", `export {};`);
+  yield* writeFile(
     "linked/package.json",
     `{"name":"workspace","type":"module","exports":{
     "compiler-test":{"linked-source":{"bun":"./bun.ts","node":{
@@ -42,54 +46,69 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
     "default":"./unselected.ts"
   }}`,
   );
-  yield* write(
+  yield* writeFile(
     `linked/${runtime}.ts`,
-    `import {prefix} from "./state.js";
-import {middle} from "./middle.mjs";
-import suffix from "./suffix.cjs";
-enum Kind { Job }
-export const name = prefix + middle + suffix + Kind.Job;`,
+    `import {functionNamePrefix} from "./state.js";
+import {functionNameMiddle} from "./middle.mjs";
+import functionNameSuffix from "./suffix.cjs";
+enum FunctionKind { Job }
+export const functionName = functionNamePrefix + functionNameMiddle + functionNameSuffix + FunctionKind.Job;`,
   );
-  yield* write("linked/middle.mts", `export const middle: string = "Job";`);
-  yield* write(
+  yield* writeFile(
+    "linked/middle.mts",
+    `export const functionNameMiddle: string = "Job";`,
+  );
+  yield* writeFile(
     "linked/suffix.cts",
-    `const suffix: string = "Number"; module.exports = suffix;`,
+    `const functionNameSuffix: string = "Number"; module.exports = functionNameSuffix;`,
   );
-  yield* write("linked/unselected.ts");
-  yield* fs.makeDirectory(local("node_modules"));
-  yield* fs.symlink(local("linked"), local("node_modules/workspace"));
-  const project = yield* Project.discover(root);
-  const spec = project.groups[0].spec;
-  const table = project.tables[0].source;
-  const inspect = Evaluation.inspect([table, spec]);
-  const missing = yield* Effect.flip(inspect);
-  assert.ok(Evaluation.ImportError.is(missing), missing.message);
-  assert.ok(
-    Array.contains(missing.dependencies, local("linked/state.ts")),
-    missing.message,
+  yield* writeFile("linked/unselected.ts");
+  yield* fileSystem.makeDirectory(absolutePath("node_modules"));
+  yield* fileSystem.symlink(
+    absolutePath("linked"),
+    absolutePath("node_modules/workspace"),
   );
-  yield* write("linked/state.ts", `export const prefix: string = "send";`);
-  const loaded = yield* inspect;
-  assert.deepEqual(loaded.declarations, [
-    { role: "table", path: table.path },
+  const project = yield* Project.discover(packageRoot);
+  const groupSpec = project.groups[0].groupSpec;
+  const tableSource = project.tables[0].tableSource;
+  const inspectDeclarations = Evaluation.inspect([tableSource, groupSpec]);
+  const missingDependencyError = yield* Effect.flip(inspectDeclarations);
+  Assert.ok(
+    Evaluation.ImportError.is(missingDependencyError),
+    missingDependencyError.message,
+  );
+  Assert.ok(
+    Array.contains(
+      missingDependencyError.dependencyPaths,
+      absolutePath("linked/state.ts"),
+    ),
+    missingDependencyError.message,
+  );
+  yield* writeFile(
+    "linked/state.ts",
+    `export const functionNamePrefix: string = "send";`,
+  );
+  const initialEvaluation = yield* inspectDeclarations;
+  Assert.deepEqual(initialEvaluation.declarations, [
+    { role: "table", logicalModulePath: tableSource.logicalModulePath },
     {
       role: "spec",
-      path: spec.path,
+      logicalModulePath: groupSpec.logicalModulePath,
       runtime: "Node",
       reuseContext: false,
-      middleware: [],
-      functions: [
+      middlewareKeys: [],
+      functionDeclarations: [
         {
-          name: "sendJobNumber0",
-          kind: "action",
-          provenance: "Convex",
-          visibility: "internal",
-          middleware: [],
+          functionName: "sendJobNumber0",
+          functionType: "action",
+          functionProvenance: "Convex",
+          functionVisibility: "internal",
+          middlewareKeys: [],
         },
       ],
     },
   ]);
-  const watched = Array.map(
+  const expectedDependencyPaths = Array.map(
     [
       "base.json",
       "confect/tsconfig.json",
@@ -100,39 +119,85 @@ export const name = prefix + middle + suffix + Kind.Job;`,
       "linked/middle.mts",
       "linked/suffix.cts",
     ],
-    local,
+    absolutePath,
   );
-  assert.deepEqual(Array.difference(watched, loaded.dependencies), []);
-  assert.ok(
-    !Array.contains(loaded.dependencies, local("linked/unselected.ts")),
+  Assert.deepEqual(
+    Array.difference(
+      expectedDependencyPaths,
+      initialEvaluation.dependencyPaths,
+    ),
+    [],
   );
-  yield* write("linked/state.ts", "export const prefix = ;");
-  const syntax = yield* Effect.flip(inspect);
-  assert.ok(Evaluation.ImportError.is(syntax), syntax.message);
-  assert.equal(syntax.path, local("linked/state.ts"));
-  assert.deepEqual(syntax.position, { line: 1, column: 23 });
-  yield* write(
+  Assert.ok(
+    !Array.contains(
+      initialEvaluation.dependencyPaths,
+      absolutePath("linked/unselected.ts"),
+    ),
+  );
+  yield* writeFile("linked/state.ts", "export const functionNamePrefix = ;");
+  const syntaxError = yield* Effect.flip(inspectDeclarations);
+  Assert.ok(Evaluation.ImportError.is(syntaxError), syntaxError.message);
+  Assert.equal(syntaxError.absoluteFilePath, absolutePath("linked/state.ts"));
+  Assert.deepEqual(syntaxError.position, { line: 1, column: 35 });
+  yield* writeFile(
     "linked/state.ts",
-    `throw new Error("bad state"); export const prefix="broken";`,
+    `throw new Error("bad state"); export const functionNamePrefix="broken";`,
   );
-  const broken = yield* Effect.flip(inspect);
-  assert.ok(Evaluation.ImportError.is(broken), broken.message);
-  assert.equal(broken.path, local("linked/state.ts"));
-  assert.deepEqual(broken.source, spec);
-  assert.equal(broken.position?.line, 1);
-  assert.ok(broken.position.column > 0);
-  assert.match(broken.message, /bad state/u);
-  yield* write("linked/state.ts", `export const prefix: string = "redo";`);
-  const repaired = yield* inspect;
-  const group = repaired.declarations[1];
-  assert.ok(group?.role === "spec");
-  assert.equal(group.functions[0].name, "redoJobNumber0");
-  yield* write("confect/jobs.spec.ts", "export default {};");
-  const invalid = yield* Effect.flip(inspect);
-  assert.ok(Evaluation.InvalidExportError.is(invalid), invalid.message);
-  assert.deepEqual(invalid.source, spec);
+  const failedImportError = yield* Effect.flip(inspectDeclarations);
+  Assert.ok(
+    Evaluation.ImportError.is(failedImportError),
+    failedImportError.message,
+  );
+  Assert.equal(
+    failedImportError.absoluteFilePath,
+    absolutePath("linked/state.ts"),
+  );
+  Assert.deepEqual(failedImportError.inspectableSource, groupSpec);
+  Assert.equal(failedImportError.position?.line, 1);
+  Assert.ok(failedImportError.position.column > 0);
+  Assert.match(failedImportError.message, /bad state/u);
+  yield* writeFile(
+    "linked/state.ts",
+    `export const functionNamePrefix: string = "redo";`,
+  );
+  const repairedEvaluation = yield* inspectDeclarations;
+  const groupDeclaration = repairedEvaluation.declarations[1];
+  Assert.ok(groupDeclaration?.role === "spec");
+  Assert.equal(
+    groupDeclaration.functionDeclarations[0].functionName,
+    "redoJobNumber0",
+  );
+  yield* writeFile("confect/jobs.spec.ts", "export default {};");
+  const invalidExportError = yield* Effect.flip(inspectDeclarations);
+  Assert.ok(
+    Evaluation.InvalidExportError.is(invalidExportError),
+    invalidExportError.message,
+  );
+  Assert.deepEqual(invalidExportError.inspectableSource, groupSpec);
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `import * as WorkerThreads from "node:worker_threads";
+WorkerThreads.parentPort.postMessage({
+  _tag: "Success",
+  evaluation: {
+    declarations: [{ role: "table", logicalModulePath: "confect/tables/other.ts" }],
+    dependencyPaths: [WorkerThreads.workerData[0].absoluteFilePath]
+  }
+});
+export default {};`,
+  );
+  const invalidResponseError = yield* Effect.flip(
+    Evaluation.inspect([groupSpec]),
+  );
+  Assert.ok(
+    Evaluation.InvalidResponseError.is(invalidResponseError),
+    invalidResponseError.message,
+  );
+  Assert.deepEqual(invalidResponseError.dependencyPaths, [
+    groupSpec.absoluteFilePath,
+  ]);
 });
 
 await Effect.runPromise(
-  contract.pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  runtimeContract.pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

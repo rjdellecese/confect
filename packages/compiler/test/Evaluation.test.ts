@@ -1,110 +1,275 @@
 import type { Source } from "@confect/compiler";
 import { Evaluation } from "@confect/compiler";
 import { expect, expectTypeOf, it } from "@effect/vitest";
-import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as InternalEvaluation from "../src/internal/Evaluation";
 
-const spec = {
+const groupSpec = {
   role: "spec",
-  file: "/app/confect/jobs.spec.ts",
-  path: "confect/jobs.spec.ts",
+  absoluteFilePath: "/app/confect/jobs.spec.ts",
+  logicalModulePath: "confect/jobs.spec.ts",
+  exportName: "default",
+} as const;
+
+const tableSource = {
+  role: "table",
+  absoluteFilePath: "/app/confect/tables/items.ts",
+  logicalModulePath: "confect/tables/items.ts",
   exportName: "default",
 } as const;
 
 it("requires Node groups to declare actions without context reuse", () => {
   type NodeGroup = Extract<Evaluation.Declaration, { runtime: "Node" }>;
   expectTypeOf<
-    NodeGroup["functions"][number]["kind"]
+    NodeGroup["functionDeclarations"][number]["functionType"]
   >().toEqualTypeOf<"action">();
   expectTypeOf<NodeGroup["reuseContext"]>().toEqualTypeOf<false>();
   expectTypeOf<typeof Source.Impl.Type>().not.toExtend<
     Parameters<typeof Evaluation.inspect>[0][number]
   >();
-  const job = {
-    name: "job",
-    kind: "action",
-    visibility: "public",
-    provenance: "Confect",
-    middleware: [],
+  const jobAction = {
+    functionName: "job",
+    functionType: "action",
+    functionVisibility: "public",
+    functionProvenance: "Confect",
+    middlewareKeys: [],
   };
-  const node = {
+  const nodeGroupDeclaration = {
     role: "spec",
-    path: spec.path,
+    logicalModulePath: groupSpec.logicalModulePath,
     runtime: "Node",
     reuseContext: false,
-    middleware: [],
-    functions: [job],
+    middlewareKeys: [],
+    functionDeclarations: [jobAction],
   };
-  const valid = Schema.is(Evaluation.Declaration);
-  expect(valid(node)).toBe(true);
-  expect(valid({ ...node, reuseContext: true })).toBe(false);
-  expect(valid({ ...node, functions: [{ ...job, kind: "query" }] })).toBe(
+  const isDeclaration = Schema.is(Evaluation.Declaration);
+  expect(isDeclaration(nodeGroupDeclaration)).toBe(true);
+  expect(isDeclaration({ ...nodeGroupDeclaration, reuseContext: true })).toBe(
     false,
   );
-  expect(valid({ ...node, functions: [{ ...job, kind: "mutation" }] })).toBe(
-    false,
-  );
+  expect(
+    isDeclaration({
+      ...nodeGroupDeclaration,
+      functionDeclarations: [{ ...jobAction, functionType: "query" }],
+    }),
+  ).toBe(false);
+  expect(
+    isDeclaration({
+      ...nodeGroupDeclaration,
+      functionDeclarations: [{ ...jobAction, functionType: "mutation" }],
+    }),
+  ).toBe(false);
 });
 
-it("rejects incomplete positions, unrelated fields and contradictory worker results", () => {
-  expectTypeOf<{ line: 1 }>().not.toExtend<
-    Evaluation.ImportError["position"]
-  >();
-  expectTypeOf<"position">().not.toExtend<
-    keyof Evaluation.InvalidExportError
-  >();
-  const diagnostic = {
-    _tag: "ImportError",
-    source: spec,
-    path: spec.file,
-    cause: "failed",
-    dependencies: [spec.file],
-  };
-  const options = { onExcessProperty: "error" } as const;
-  expect(
-    Schema.decodeUnknownResult(Evaluation.Response)(diagnostic, options)._tag,
-  ).toBe("Success");
-  const invalid = [
-    { _tag: "Success", report: { dependencies: [], declarations: [] } },
-    { ...diagnostic, position: { line: 1 } },
-    { ...diagnostic, position: { line: 0, column: 1 } },
-    { ...diagnostic, _tag: "InvalidExportError" },
-    { ...diagnostic, report: { dependencies: [], declarations: [] } },
-    {
-      _tag: "Success",
-      report: {
-        dependencies: ["/app/confect/tables/items.ts"],
-        declarations: [
-          {
-            role: "table",
-            path: "confect/tables/items.ts",
-            runtime: "Node",
+it.effect(
+  "rejects incomplete positions, unrelated fields and contradictory worker results",
+  () =>
+    Effect.gen(function* () {
+      expectTypeOf<{ line: 1 }>().not.toExtend<
+        Evaluation.ImportError["position"]
+      >();
+      expectTypeOf<"position">().not.toExtend<
+        keyof Evaluation.InvalidExportError
+      >();
+      expectTypeOf<"Response" | "run" | "fromWorkerMessage">()
+        .extract<keyof typeof Evaluation>()
+        .toBeNever();
+      const importDiagnostic = {
+        _tag: "ImportError",
+        inspectableSource: groupSpec,
+        absoluteFilePath: groupSpec.absoluteFilePath,
+        cause: "failed",
+        dependencyPaths: [groupSpec.absoluteFilePath],
+      };
+      const decodeFailure = (workerMessage: unknown) =>
+        Effect.flip(
+          InternalEvaluation.fromWorkerMessage([groupSpec], workerMessage),
+        );
+      const importError = yield* decodeFailure(importDiagnostic);
+      expect(Evaluation.ImportError.is(importError)).toBe(true);
+      const invalidResponses = [
+        {
+          _tag: "Success",
+          evaluation: { dependencyPaths: [], declarations: [] },
+        },
+        { ...importDiagnostic, position: { line: 1 } },
+        { ...importDiagnostic, position: { line: 0, column: 1 } },
+        { ...importDiagnostic, _tag: "InvalidExportError" },
+        {
+          ...importDiagnostic,
+          evaluation: { dependencyPaths: [], declarations: [] },
+        },
+        { ...importDiagnostic, absoluteFilePath: "/app/other.ts" },
+        {
+          ...importDiagnostic,
+          inspectableSource: tableSource,
+          dependencyPaths: [
+            groupSpec.absoluteFilePath,
+            tableSource.absoluteFilePath,
+          ],
+        },
+        {
+          _tag: "Success",
+          evaluation: {
+            dependencyPaths: [tableSource.absoluteFilePath],
+            declarations: [
+              {
+                role: "table",
+                logicalModulePath: tableSource.logicalModulePath,
+                runtime: "Node",
+              },
+            ],
           },
-        ],
-      },
-    },
-  ];
-  expect(
-    Array.every(
-      invalid,
-      (message) =>
-        Schema.decodeUnknownResult(Evaluation.Response)(message, options)
-          ._tag === "Failure",
-    ),
-  ).toBe(true);
-});
+        },
+      ];
+      yield* Effect.forEach(
+        invalidResponses,
+        (invalidResponse) =>
+          Effect.gen(function* () {
+            const invalidResponseError = yield* decodeFailure(invalidResponse);
+            expect(
+              Evaluation.InvalidResponseError.is(invalidResponseError),
+            ).toBe(true);
+            expect(invalidResponseError.dependencyPaths).toEqual([
+              groupSpec.absoluteFilePath,
+            ]);
+          }),
+        { concurrency: 1 },
+      );
+    }),
+);
+
+it.effect(
+  "correlates each declaration with its request and requires complete, absolute, sorted, unique watch paths",
+  () =>
+    Effect.gen(function* () {
+      const groupDeclaration = {
+        role: groupSpec.role,
+        logicalModulePath: groupSpec.logicalModulePath,
+        runtime: "Node",
+        reuseContext: false,
+        middlewareKeys: [],
+        functionDeclarations: [],
+      };
+      const tableDeclaration = {
+        role: tableSource.role,
+        logicalModulePath: tableSource.logicalModulePath,
+      };
+      const declarations = [tableDeclaration, groupDeclaration];
+      const dependencyPaths = [
+        groupSpec.absoluteFilePath,
+        tableSource.absoluteFilePath,
+      ];
+      const decodeEvaluation = (evaluation: unknown) =>
+        InternalEvaluation.fromWorkerMessage([tableSource, groupSpec], {
+          _tag: "Success",
+          evaluation,
+        });
+      const evaluation = yield* decodeEvaluation({
+        declarations,
+        dependencyPaths,
+      });
+      expect(evaluation).toEqual({ declarations, dependencyPaths });
+      expectTypeOf(evaluation).toEqualTypeOf<Evaluation.Evaluation>();
+      const fabricatedEvaluation = {
+        declarations: evaluation.declarations,
+        dependencyPaths: evaluation.dependencyPaths,
+      };
+      expectTypeOf(fabricatedEvaluation).not.toExtend<Evaluation.Evaluation>();
+      const invalidEvaluations = [
+        { dependencyPaths, declarations: [tableDeclaration] },
+        { dependencyPaths, declarations: [...declarations, groupDeclaration] },
+        { dependencyPaths, declarations: [groupDeclaration, tableDeclaration] },
+        {
+          dependencyPaths,
+          declarations: [
+            tableDeclaration,
+            { ...groupDeclaration, logicalModulePath: "confect/other.spec.ts" },
+          ],
+        },
+        { dependencyPaths, declarations: [tableDeclaration, tableDeclaration] },
+        { declarations, dependencyPaths: [groupSpec.absoluteFilePath] },
+        {
+          declarations,
+          dependencyPaths: [
+            tableSource.absoluteFilePath,
+            groupSpec.absoluteFilePath,
+          ],
+        },
+        {
+          declarations,
+          dependencyPaths: [...dependencyPaths, tableSource.absoluteFilePath],
+        },
+        { declarations, dependencyPaths: [...dependencyPaths, "relative.ts"] },
+      ];
+      yield* Effect.forEach(
+        invalidEvaluations,
+        (invalidEvaluation) =>
+          Effect.gen(function* () {
+            const invalidResponseError = yield* Effect.flip(
+              decodeEvaluation(invalidEvaluation),
+            );
+            expect(
+              Evaluation.InvalidResponseError.is(invalidResponseError),
+            ).toBe(true);
+            expect(invalidResponseError.dependencyPaths).toEqual(
+              dependencyPaths,
+            );
+          }),
+        { concurrency: 1 },
+      );
+    }),
+);
+
+it.effect(
+  "checks roles even when the same logical path fits both declaration shapes",
+  () =>
+    Effect.gen(function* () {
+      const tableWithSpecSuffix = {
+        ...tableSource,
+        absoluteFilePath: "/app/confect/tables/jobs.spec.ts",
+        logicalModulePath: "confect/tables/jobs.spec.ts",
+      } as const;
+      const groupDeclaration = {
+        role: "spec",
+        logicalModulePath: tableWithSpecSuffix.logicalModulePath,
+        runtime: "Node",
+        reuseContext: false,
+        middlewareKeys: [],
+        functionDeclarations: [],
+      };
+      expect(Schema.is(Evaluation.Declaration)(groupDeclaration)).toBe(true);
+      const invalidResponseError = yield* Effect.flip(
+        InternalEvaluation.fromWorkerMessage([tableWithSpecSuffix], {
+          _tag: "Success",
+          evaluation: {
+            declarations: [groupDeclaration],
+            dependencyPaths: [tableWithSpecSuffix.absoluteFilePath],
+          },
+        }),
+      );
+      expect(Evaluation.InvalidResponseError.is(invalidResponseError)).toBe(
+        true,
+      );
+    }),
+);
 
 it.effect("validates requests before starting a worker", () =>
   Effect.gen(function* () {
-    const invalid = { ...spec, file: "relative/confect/jobs.spec.ts" } as const;
-    const error = yield* Effect.flip(Evaluation.inspect([invalid]));
-    expect(Evaluation.InvalidRequestError.is(error)).toBe(true);
-    expect(error.dependencies).toEqual([]);
-    const empty = yield* Evaluation.inspect([]);
-    expect(empty).toEqual({
+    const invalidGroupSpec = {
+      ...groupSpec,
+      absoluteFilePath: "relative/confect/jobs.spec.ts",
+    } as const;
+    const invalidRequestError = yield* Effect.flip(
+      Evaluation.inspect([invalidGroupSpec]),
+    );
+    expect(Evaluation.InvalidRequestError.is(invalidRequestError)).toBe(true);
+    expect(invalidRequestError.dependencyPaths).toEqual([]);
+    const emptyEvaluation = yield* Evaluation.inspect([]);
+    expect(emptyEvaluation).toEqual({
       declarations: [],
-      dependencies: [],
+      dependencyPaths: [],
     });
   }),
 );

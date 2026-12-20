@@ -1,110 +1,152 @@
-import { isBuiltin, registerHooks } from "node:module";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { parentPort, workerData } from "node:worker_threads";
+import * as Module from "node:module";
+import * as Url from "node:url";
+import * as WorkerThreads from "node:worker_threads";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as String from "effect/String";
-import { findTsconfig, readTsconfig } from "get-tsconfig";
-import type { Observation } from "./inspect";
-import { installed, nativePath, candidates } from "./resolution.ts";
+import * as TypeScriptConfiguration from "get-tsconfig";
+import type * as WorkerEvaluation from "./Evaluation";
+import * as ModulePath from "./ModulePath.ts";
 
-const register = (observe: (events: ReadonlyArray<Observation>) => void) =>
-  registerHooks({
-    resolve(specifier, context, next) {
-      const parent = context.parentURL;
+const registerHooks = (
+  observeDependencies: (
+    dependencyObservations: ReadonlyArray<WorkerEvaluation.Observation>,
+  ) => void,
+) =>
+  Module.registerHooks({
+    resolve(moduleSpecifier, resolutionContext, nextResolve) {
+      const parentUrl = resolutionContext.parentURL;
       if (
-        parent === undefined ||
-        !String.startsWith("file:")(parent) ||
-        isBuiltin(specifier) ||
-        String.startsWith("file:")(specifier)
+        parentUrl === undefined ||
+        !String.startsWith("file:")(parentUrl) ||
+        Module.isBuiltin(moduleSpecifier) ||
+        String.startsWith("file:")(moduleSpecifier)
       ) {
-        return next(specifier, context);
+        return nextResolve(moduleSpecifier, resolutionContext);
       }
-      const importer = fileURLToPath(parent);
-      if (installed(importer)) {
-        return next(specifier, context);
+      const importerFilePath = Url.fileURLToPath(parentUrl);
+      if (ModulePath.isInstalled(importerFilePath)) {
+        return nextResolve(moduleSpecifier, resolutionContext);
       }
-      const configPath = findTsconfig(importer);
-      if (configPath !== undefined) {
-        observe([nativePath(configPath)]);
+      const typeScriptConfigurationPath =
+        TypeScriptConfiguration.findTsconfig(importerFilePath);
+      if (typeScriptConfigurationPath !== undefined) {
+        observeDependencies([
+          ModulePath.normalize(typeScriptConfigurationPath),
+        ]);
       }
-      const config =
-        configPath === undefined ? undefined : readTsconfig(configPath);
-      observe(Array.map(config?.sources ?? [], nativePath));
-      const mode = Array.contains(context.conditions, "require")
+      const typeScriptConfiguration =
+        typeScriptConfigurationPath === undefined
+          ? undefined
+          : TypeScriptConfiguration.readTsconfig(typeScriptConfigurationPath);
+      observeDependencies(
+        Array.map(typeScriptConfiguration?.sources ?? [], ModulePath.normalize),
+      );
+      const resolutionMode = Array.contains(
+        resolutionContext.conditions,
+        "require",
+      )
         ? "require"
         : "import";
-      const { paths, suffix } = candidates(specifier, parent, config, mode);
-      const resolved = Array.findFirst(paths, (file) => {
-        try {
-          return Option.some(
-            next(
-              mode === "require" ? file : pathToFileURL(file).href + suffix,
-              context,
-            ),
-          );
-        } catch (error) {
-          if (
-            !Predicate.hasProperty(error, "code") ||
-            (error.code !== "ERR_MODULE_NOT_FOUND" &&
-              error.code !== "MODULE_NOT_FOUND" &&
-              error.code !== "ERR_UNSUPPORTED_DIR_IMPORT")
-          ) {
-            throw error;
+      const { candidateFilePaths, urlSuffix } = ModulePath.candidates(
+        moduleSpecifier,
+        parentUrl,
+        () =>
+          typeScriptConfiguration === undefined
+            ? []
+            : TypeScriptConfiguration.resolvePathAlias(
+                typeScriptConfiguration,
+                moduleSpecifier,
+              ),
+        resolutionMode,
+      );
+      const resolvedModule = Array.findFirst(
+        candidateFilePaths,
+        (moduleFilePath) => {
+          try {
+            return Option.some(
+              nextResolve(
+                resolutionMode === "require"
+                  ? moduleFilePath
+                  : Url.pathToFileURL(moduleFilePath).href + urlSuffix,
+                resolutionContext,
+              ),
+            );
+          } catch (error) {
+            if (
+              !Predicate.hasProperty(error, "code") ||
+              (error.code !== "ERR_MODULE_NOT_FOUND" &&
+                error.code !== "MODULE_NOT_FOUND" &&
+                error.code !== "ERR_UNSUPPORTED_DIR_IMPORT")
+            ) {
+              throw error;
+            }
+            return Option.none();
           }
-          return Option.none();
-        }
-      });
-      if (Option.isSome(resolved)) {
-        return resolved.value;
+        },
+      );
+      if (Option.isSome(resolvedModule)) {
+        return resolvedModule.value;
       }
-      observe(Array.map(paths, nativePath));
+      observeDependencies(Array.map(candidateFilePaths, ModulePath.normalize));
       try {
-        return next(specifier, context);
+        return nextResolve(moduleSpecifier, resolutionContext);
       } catch (error) {
-        observe([{ cause: error, importer }]);
+        observeDependencies([{ cause: error, importerFilePath }]);
         throw error;
       }
     },
-    load(url, context, next) {
-      if (String.startsWith("file:")(url)) {
-        const file = fileURLToPath(url);
-        if (!installed(file)) {
-          observe([file]);
-          if (/\.[mc]?ts$/u.test(file)) {
-            const format =
-              context.format === "commonjs-typescript" ||
-              String.endsWith(".cts")(file)
+    load(moduleUrl, loadContext, nextLoad) {
+      if (String.startsWith("file:")(moduleUrl)) {
+        const moduleFilePath = Url.fileURLToPath(moduleUrl);
+        if (!ModulePath.isInstalled(moduleFilePath)) {
+          observeDependencies([moduleFilePath]);
+          if (/\.[mc]?ts$/u.test(moduleFilePath)) {
+            const moduleFormat =
+              loadContext.format === "commonjs-typescript" ||
+              String.endsWith(".cts")(moduleFilePath)
                 ? "commonjs-typescript"
                 : "module-typescript";
-            return next(url, { ...context, format });
+            return nextLoad(moduleUrl, {
+              ...loadContext,
+              format: moduleFormat,
+            });
           }
         }
       }
-      return next(url, context);
+      return nextLoad(moduleUrl, loadContext);
     },
   });
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    const events = yield* Queue.unbounded<Observation>();
-    const response = yield* Effect.acquireUseRelease(
+    const dependencyObservations =
+      yield* Queue.unbounded<WorkerEvaluation.Observation>();
+    const workerResponse = yield* Effect.acquireUseRelease(
       Effect.sync(() =>
-        register((observations) => {
-          Queue.offerAllUnsafe(events, observations);
+        registerHooks((newObservations) => {
+          Queue.offerAllUnsafe(dependencyObservations, newObservations);
         }),
       ),
       () =>
         Effect.gen(function* () {
-          const { evaluate } = yield* Effect.promise(() => import("./inspect"));
-          yield* Queue.clear(events);
-          return yield* evaluate(workerData, () => Queue.clear(events));
+          const Evaluation = yield* Effect.promise(
+            () => import("./Evaluation"),
+          );
+          return yield* Evaluation.run(
+            WorkerThreads.workerData,
+            Effect.as(Queue.clear(dependencyObservations), () =>
+              Queue.clear(dependencyObservations),
+            ),
+          );
         }),
-      (hooks) => Effect.sync(() => hooks.deregister()),
+      (moduleHooks) => Effect.sync(() => moduleHooks.deregister()),
     );
-    yield* Effect.sync(() => parentPort?.postMessage(response, []));
+    yield* Effect.sync(() =>
+      WorkerThreads.parentPort?.postMessage(workerResponse, []),
+    );
   }),
 );

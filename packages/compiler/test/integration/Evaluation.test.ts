@@ -7,7 +7,7 @@ import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
-import { fixture } from "../fixture";
+import * as ProjectFixture from "../ProjectFixture";
 
 layer(NodeServices.layer)("Evaluation.inspect", (it) => {
   it.effect.each(["node", "bun"] as const)(
@@ -15,7 +15,7 @@ layer(NodeServices.layer)("Evaluation.inspect", (it) => {
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        const child = yield* ChildProcess.make(
+        const runtimeProcess = yield* ChildProcess.make(
           runtime,
           [
             ...(runtime === "bun"
@@ -35,117 +35,129 @@ layer(NodeServices.layer)("Evaluation.inspect", (it) => {
               }
             : {},
         );
-        const [output, status] = yield* Effect.all(
+        const [runtimeOutput, exitStatus] = yield* Effect.all(
           [
-            child.all.pipe(Stream.decodeText(), Stream.mkString),
-            child.exitCode,
+            runtimeProcess.all.pipe(Stream.decodeText(), Stream.mkString),
+            runtimeProcess.exitCode,
           ],
           { concurrency: "unbounded" },
         );
-        assert.strictEqual(status, 0, output);
+        assert.strictEqual(exitStatus, 0, runtimeOutput);
       }),
     30_000,
   );
   it.effect("rejects malformed messages at the worker boundary", () =>
     Effect.gen(function* () {
-      const { root, write } = yield* fixture;
-      yield* write(
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
         "confect/jobs.spec.ts",
-        `import {parentPort} from "node:worker_threads";
-parentPort.postMessage({_tag:"Success",report:{dependencies:[],declarations:[]}});
+        `import * as WorkerThreads from "node:worker_threads";
+WorkerThreads.parentPort.postMessage({_tag:"Success",evaluation:{dependencyPaths:[],declarations:[]}});
 export default {};`,
       );
-      yield* write("confect/jobs.impl.ts");
-      const project = yield* Project.discover(root);
-      const source = project.groups[0].spec;
-      const invalid = yield* Effect.flip(Evaluation.inspect([source]));
-      expect(Evaluation.InvalidResponseError.is(invalid)).toBe(true);
-      expect(invalid.dependencies).toEqual([source.file]);
+      yield* writeFile("confect/jobs.impl.ts");
+      const project = yield* Project.discover(packageRoot);
+      const inspectableSource = project.groups[0].groupSpec;
+      const inspectionError = yield* Effect.flip(
+        Evaluation.inspect([inspectableSource]),
+      );
+      expect(Evaluation.InvalidResponseError.is(inspectionError)).toBe(true);
+      expect(inspectionError.dependencyPaths).toEqual([
+        inspectableSource.absoluteFilePath,
+      ]);
     }),
   );
   it.effect(
     "reports the expected table export and separates a premature worker exit",
     () =>
       Effect.gen(function* () {
-        const { root, write } = yield* fixture;
-        yield* write("confect/tables/notes.ts", "export default {};");
-        const project = yield* Project.discover(root);
-        const source = project.tables[0].source;
-        const inspect = Evaluation.inspect([source]);
-        const invalid = yield* Effect.flip(inspect);
-        expect(Evaluation.InvalidExportError.is(invalid)).toBe(true);
-        expect(invalid.message).toContain("Table.make (unnamed)");
-        expect(invalid).toMatchObject({ source });
-        yield* write("confect/tables/notes.ts", "process.exit(17);");
-        const exit = yield* Effect.flip(inspect);
-        expect(Evaluation.WorkerExitError.is(exit)).toBe(true);
-        expect(exit).toMatchObject({ status: 17, dependencies: [source.file] });
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile("confect/tables/notes.ts", "export default {};");
+        const project = yield* Project.discover(packageRoot);
+        const inspectableSource = project.tables[0].tableSource;
+        const inspectDeclarations = Evaluation.inspect([inspectableSource]);
+        const inspectionError = yield* Effect.flip(inspectDeclarations);
+        expect(Evaluation.InvalidExportError.is(inspectionError)).toBe(true);
+        expect(inspectionError.message).toContain("Table.make (unnamed)");
+        expect(inspectionError).toMatchObject({ inspectableSource });
+        yield* writeFile("confect/tables/notes.ts", "process.exit(17);");
+        const workerExitError = yield* Effect.flip(inspectDeclarations);
+        expect(Evaluation.WorkerExitError.is(workerExitError)).toBe(true);
+        expect(workerExitError).toMatchObject({
+          exitStatus: 17,
+          dependencyPaths: [inspectableSource.absoluteFilePath],
+        });
       }),
   );
 
   it.effect("rejects a Node spec containing a Convex action", () =>
     Effect.gen(function* () {
-      const { root, write } = yield* fixture;
-      yield* write(
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
         "confect/jobs.spec.ts",
         `import {GroupSpec,FunctionSpec} from "@confect/core";
 export default GroupSpec.makeNode().addFunction(FunctionSpec.convexPublicAction()("jobs"));`,
       );
-      yield* write("confect/jobs.impl.ts");
-      const project = yield* Project.discover(root);
-      const invalid = yield* Effect.flip(
-        Evaluation.inspect([project.groups[0].spec]),
+      yield* writeFile("confect/jobs.impl.ts");
+      const project = yield* Project.discover(packageRoot);
+      const inspectionError = yield* Effect.flip(
+        Evaluation.inspect([project.groups[0].groupSpec]),
       );
-      expect(Evaluation.InvalidExportError.is(invalid)).toBe(true);
+      expect(Evaluation.InvalidExportError.is(inspectionError)).toBe(true);
     }),
   );
   it.effect(
     "loads selected declarations without executing implementations or forcing schemas",
     () =>
       Effect.gen(function* () {
-        const { root, write } = yield* fixture;
-        yield* write(
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
           "confect/tables/notes.ts",
           `import {Table} from "@confect/core";
 export default Table.make(() => { throw new Error("eager table") });`,
         );
-        yield* write(
+        yield* writeFile(
           "confect/notes.spec.ts",
           `import {GroupSpec, FunctionSpec} from "@confect/core";
-export const extra = "other export";
-const lazy = () => { throw new Error("eager codec") };
+export const unrelatedExport = "other export";
+const lazySchema = () => { throw new Error("eager codec") };
 export default GroupSpec.make({experimental_reuseContext:true})
-  .addFunction(FunctionSpec.publicQuery({name:"list",args:lazy,returns:lazy,error:lazy}));`,
+  .addFunction(FunctionSpec.publicQuery({name:"list",args:lazySchema,returns:lazySchema,error:lazySchema}));`,
         );
-        yield* write("confect/notes.impl.ts", `import "./_generated/server";`);
-        yield* write("confect/crons.ts");
-        yield* write("confect/dependencies.ts");
-        yield* write("convex/convex.config.ts");
-        const project = yield* Project.discover(root);
-        const report = yield* Evaluation.inspect([
-          project.tables[0].source,
-          project.groups[0].spec,
+        yield* writeFile(
+          "confect/notes.impl.ts",
+          `import "./_generated/server";`,
+        );
+        yield* writeFile("confect/crons.ts");
+        yield* writeFile("confect/dependencies.ts");
+        yield* writeFile("convex/convex.config.ts");
+        const project = yield* Project.discover(packageRoot);
+        const evaluation = yield* Evaluation.inspect([
+          ...Project.tableSources(project),
+          ...Project.groupSpecSources(project),
         ]);
-        expect(report.declarations).toEqual([
-          { role: "table", path: "confect/tables/notes.ts" },
+        expect(evaluation.declarations).toEqual([
+          { role: "table", logicalModulePath: "confect/tables/notes.ts" },
           {
             role: "spec",
-            path: "confect/notes.spec.ts",
+            logicalModulePath: "confect/notes.spec.ts",
             runtime: "Convex",
             reuseContext: true,
-            middleware: [],
-            functions: [
+            middlewareKeys: [],
+            functionDeclarations: [
               {
-                name: "list",
-                kind: "query",
-                visibility: "public",
-                provenance: "Confect",
-                middleware: [],
+                functionName: "list",
+                functionType: "query",
+                functionVisibility: "public",
+                functionProvenance: "Confect",
+                middlewareKeys: [],
               },
             ],
           },
         ]);
-        expect(report.dependencies).not.toContain(project.groups[0].impl.file);
+        expect(evaluation.dependencyPaths).not.toContain(
+          project.groups[0].groupImpl.absoluteFilePath,
+        );
       }),
   );
 
@@ -153,70 +165,86 @@ export default GroupSpec.make({experimental_reuseContext:true})
     "resolves inherited aliases and linked packages, then reloads a repaired transitive dependency",
     () =>
       Effect.gen(function* () {
-        const { fs, root, local, write } = yield* fixture;
-        yield* write(
+        const { fileSystem, packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
           "base.json",
           `{"compilerOptions":{"paths":{"@app/*":["./shared/*"]}}}`,
         );
-        yield* write("confect/tsconfig.json", `{"extends":"../base.json"}`);
-        yield* write(
+        yield* writeFile("confect/tsconfig.json", `{"extends":"../base.json"}`);
+        yield* writeFile(
           "confect/jobs.spec.ts",
           `export {default} from "@app/jobs"`,
         );
-        yield* write("confect/jobs.impl.ts");
-        yield* write(
+        yield* writeFile("confect/jobs.impl.ts");
+        yield* writeFile(
           "shared/jobs.ts",
           `import {GroupSpec,FunctionSpec} from "@confect/core";
-import {name} from "workspace";
-export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(name));`,
+import { functionName } from "workspace";
+export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(functionName));`,
         );
-        yield* write(
+        yield* writeFile(
           "linked/package.json",
           `{"name":"workspace","type":"module","exports":{"import":"./entry.ts","require":"./missing.cjs"}}`,
         );
-        yield* write("linked/entry.ts", `export {name} from "./value.js";`);
-        yield* fs.makeDirectory(local("node_modules"));
-        yield* fs.symlink(local("linked"), local("node_modules/workspace"));
-        const project = yield* Project.discover(root);
-        const inspect = Evaluation.inspect([project.groups[0].spec]);
-        const missing = yield* Effect.flip(inspect);
-        expect(Evaluation.ImportError.is(missing)).toBe(true);
-        expect(missing).toMatchObject({
-          source: project.groups[0].spec,
-          path: local("linked/entry.ts"),
-        });
-        expect(missing.message).toContain("ERR_MODULE_NOT_FOUND");
-        expect(missing.dependencies).toContain(local("linked/value.ts"));
-        yield* write(
-          "linked/value.ts",
-          `export const name: string = "deliver"`,
+        yield* writeFile(
+          "linked/entry.ts",
+          `export { functionName } from "./value.js";`,
         );
-        const report = yield* inspect;
-        expect(report.declarations).toMatchObject([
+        yield* fileSystem.makeDirectory(absolutePath("node_modules"));
+        yield* fileSystem.symlink(
+          absolutePath("linked"),
+          absolutePath("node_modules/workspace"),
+        );
+        const project = yield* Project.discover(packageRoot);
+        const inspectDeclarations = Evaluation.inspect([
+          project.groups[0].groupSpec,
+        ]);
+        const missingDependencyError = yield* Effect.flip(inspectDeclarations);
+        expect(Evaluation.ImportError.is(missingDependencyError)).toBe(true);
+        expect(missingDependencyError).toMatchObject({
+          inspectableSource: project.groups[0].groupSpec,
+          absoluteFilePath: absolutePath("linked/entry.ts"),
+        });
+        expect(missingDependencyError.message).toContain(
+          "ERR_MODULE_NOT_FOUND",
+        );
+        expect(missingDependencyError.dependencyPaths).toContain(
+          absolutePath("linked/value.ts"),
+        );
+        yield* writeFile(
+          "linked/value.ts",
+          `export const functionName: string = "deliver"`,
+        );
+        const evaluation = yield* inspectDeclarations;
+        expect(evaluation.declarations).toMatchObject([
           {
             runtime: "Node",
-            functions: [
+            functionDeclarations: [
               {
-                kind: "action",
-                name: "deliver",
-                visibility: "internal",
-                provenance: "Convex",
+                functionType: "action",
+                functionName: "deliver",
+                functionVisibility: "internal",
+                functionProvenance: "Convex",
               },
             ],
           },
         ]);
-        expect(report.dependencies).toEqual(
+        expect(evaluation.dependencyPaths).toEqual(
           expect.arrayContaining([
-            local("base.json"),
-            local("confect/tsconfig.json"),
-            local("shared/jobs.ts"),
-            local("linked/entry.ts"),
-            local("linked/value.ts"),
+            absolutePath("base.json"),
+            absolutePath("confect/tsconfig.json"),
+            absolutePath("shared/jobs.ts"),
+            absolutePath("linked/entry.ts"),
+            absolutePath("linked/value.ts"),
           ]),
         );
-        yield* write("linked/value.ts", `export const name = "send"`);
-        expect((yield* inspect).declarations).toMatchObject([
-          { functions: [{ name: "send" }] },
+        yield* writeFile(
+          "linked/value.ts",
+          `export const functionName = "send"`,
+        );
+        expect((yield* inspectDeclarations).declarations).toMatchObject([
+          { functionDeclarations: [{ functionName: "send" }] },
         ]);
       }),
   );
@@ -225,50 +253,55 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
     "keeps ESM query and fragment identity separate from watch paths",
     () =>
       Effect.gen(function* () {
-        const { root, write, local } = yield* fixture;
-        yield* write("confect/jobs.impl.ts");
-        yield* write(
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile("confect/jobs.impl.ts");
+        yield* writeFile(
           "confect/jobs.spec.ts",
           `import { GroupSpec, FunctionSpec } from "@confect/core";
-import first from "./name.mjs?name=send#Job";
-import second from "./name.mjs?name=To#Queue";
-export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(first + second));`,
+import functionNamePrefix from "./name.mjs?name=send#Job";
+import functionNameSuffix from "./name.mjs?name=To#Queue";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(functionNamePrefix + functionNameSuffix));`,
         );
-        yield* write(
+        yield* writeFile(
           "confect/name.mts",
-          `const url = new URL(import.meta.url);
-export default (url.searchParams.get("name") ?? "missing") + url.hash.slice(1);`,
+          `const moduleUrl = new URL(import.meta.url);
+export default (moduleUrl.searchParams.get("name") ?? "missing") + moduleUrl.hash.slice(1);`,
         );
-        const project = yield* Project.discover(root);
-        const report = yield* Evaluation.inspect([project.groups[0].spec]);
-        expect(report.declarations).toMatchObject([
-          { functions: [{ name: "sendJobToQueue" }] },
+        const project = yield* Project.discover(packageRoot);
+        const evaluation = yield* Evaluation.inspect([
+          project.groups[0].groupSpec,
+        ]);
+        expect(evaluation.declarations).toMatchObject([
+          { functionDeclarations: [{ functionName: "sendJobToQueue" }] },
         ]);
         expect(
-          Array.filter(report.dependencies, String.includes("name.mts")),
-        ).toEqual([local("confect/name.mts")]);
+          Array.filter(evaluation.dependencyPaths, String.includes("name.mts")),
+        ).toEqual([absolutePath("confect/name.mts")]);
       }),
   );
 
   it.effect("honors a CommonJS package type for a .ts helper", () =>
     Effect.gen(function* () {
-      const { root, write } = yield* fixture;
-      yield* write("confect/jobs.impl.ts");
-      yield* write(
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile("confect/jobs.impl.ts");
+      yield* writeFile(
         "confect/jobs.spec.ts",
         `import { GroupSpec, FunctionSpec } from "@confect/core";
-import name from "../shared/name.ts";
-export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(name));`,
+import functionName from "../shared/name.ts";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(functionName));`,
       );
-      yield* write("shared/package.json", '{"type":"commonjs"}');
-      yield* write(
+      yield* writeFile("shared/package.json", '{"type":"commonjs"}');
+      yield* writeFile(
         "shared/name.ts",
-        `const name: string = "send"; module.exports = name;`,
+        `const functionName: string = "send"; module.exports = functionName;`,
       );
-      const project = yield* Project.discover(root);
-      const report = yield* Evaluation.inspect([project.groups[0].spec]);
-      expect(report.declarations).toMatchObject([
-        { functions: [{ name: "send" }] },
+      const project = yield* Project.discover(packageRoot);
+      const evaluation = yield* Evaluation.inspect([
+        project.groups[0].groupSpec,
+      ]);
+      expect(evaluation.declarations).toMatchObject([
+        { functionDeclarations: [{ functionName: "send" }] },
       ]);
     }),
   );
@@ -277,37 +310,50 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(na
     "selects conditioned workspace sources and follows emitted ESM and CommonJS extensions",
     () =>
       Effect.gen(function* () {
-        const { root, write, fs, local } = yield* fixture;
-        yield* write("confect/jobs.impl.ts");
-        yield* write(
+        const { packageRoot, writeFile, fileSystem, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile("confect/jobs.impl.ts");
+        yield* writeFile(
           "confect/jobs.spec.ts",
           `export { default } from "workspace"`,
         );
-        yield* write(
+        yield* writeFile(
           "linked/package.json",
           `{"name":"workspace","exports":{"compiler-test":{"linked-source":"./entry.ts"},"default":"./absent.js"}}`,
         );
-        yield* write(
+        yield* writeFile(
           "linked/entry.ts",
           `import { GroupSpec, FunctionSpec } from "@confect/core";
-import { prefix } from "./prefix.mjs";
-import suffix from "./suffix.cjs";
-export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(prefix + suffix));`,
+import { functionNamePrefix } from "./prefix.mjs";
+import functionNameSuffix from "./suffix.cjs";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(functionNamePrefix + functionNameSuffix));`,
         );
-        yield* write("linked/prefix.mts", `export const prefix: string = "do"`);
-        yield* write(
+        yield* writeFile(
+          "linked/prefix.mts",
+          `export const functionNamePrefix: string = "do"`,
+        );
+        yield* writeFile(
           "linked/suffix.cts",
-          `const suffix: string = "Work"; module.exports = suffix`,
+          `const functionNameSuffix: string = "Work"; module.exports = functionNameSuffix`,
         );
-        yield* fs.makeDirectory(local("node_modules"));
-        yield* fs.symlink(local("linked"), local("node_modules/workspace"));
-        const project = yield* Project.discover(root);
-        const result = yield* Evaluation.inspect([project.groups[0].spec]);
-        expect(result.declarations).toMatchObject([
-          { functions: [{ name: "doWork" }] },
+        yield* fileSystem.makeDirectory(absolutePath("node_modules"));
+        yield* fileSystem.symlink(
+          absolutePath("linked"),
+          absolutePath("node_modules/workspace"),
+        );
+        const project = yield* Project.discover(packageRoot);
+        const evaluation = yield* Evaluation.inspect([
+          project.groups[0].groupSpec,
         ]);
-        expect(result.dependencies).toContain(local("linked/prefix.mts"));
-        expect(result.dependencies).toContain(local("linked/suffix.cts"));
+        expect(evaluation.declarations).toMatchObject([
+          { functionDeclarations: [{ functionName: "doWork" }] },
+        ]);
+        expect(evaluation.dependencyPaths).toContain(
+          absolutePath("linked/prefix.mts"),
+        );
+        expect(evaluation.dependencyPaths).toContain(
+          absolutePath("linked/suffix.cts"),
+        );
       }),
   );
 
@@ -315,36 +361,41 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(pr
     "preserves self-references, CommonJS conditions, aliases and original import URLs",
     () =>
       Effect.gen(function* () {
-        const { root, write, local } = yield* fixture;
-        yield* write(
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
           "package.json",
           `{"name":"app","type":"module","exports":{"./bridge":"./bridge.cjs","./value":{"import":"./unexpected.js","require":"./value.cjs"}}}`,
         );
-        yield* write(
+        yield* writeFile(
           "tsconfig.json",
           `{"compilerOptions":{"paths":{"@local/*":["./shared/*"]}}}`,
         );
-        yield* write(
+        yield* writeFile(
           "bridge.cjs",
           `module.exports = require("@local/name") + require("app/value")`,
         );
-        yield* write("value.cjs", `module.exports = "Name"`);
-        yield* write("shared/name.cjs", `module.exports = "user"`);
-        yield* write("confect/jobs.impl.ts");
-        yield* write(
+        yield* writeFile("value.cjs", `module.exports = "Name"`);
+        yield* writeFile("shared/name.cjs", `module.exports = "user"`);
+        yield* writeFile("confect/jobs.impl.ts");
+        yield* writeFile(
           "confect/jobs.spec.ts",
           `import { GroupSpec, FunctionSpec } from "@confect/core";
-import name from "app/bridge";
-enum Kind { Query }
+import functionName from "app/bridge";
+enum FunctionKind { Query }
 if (!import.meta.url.endsWith("/confect/jobs.spec.ts")) throw new Error("wrong module URL");
-export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(name + Kind.Query));`,
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(functionName + FunctionKind.Query));`,
         );
-        const project = yield* Project.discover(root);
-        const report = yield* Evaluation.inspect([project.groups[0].spec]);
-        expect(report.declarations).toMatchObject([
-          { functions: [{ name: "userName0" }] },
+        const project = yield* Project.discover(packageRoot);
+        const evaluation = yield* Evaluation.inspect([
+          project.groups[0].groupSpec,
         ]);
-        expect(report.dependencies).toContain(local("shared/name.cjs"));
+        expect(evaluation.declarations).toMatchObject([
+          { functionDeclarations: [{ functionName: "userName0" }] },
+        ]);
+        expect(evaluation.dependencyPaths).toContain(
+          absolutePath("shared/name.cjs"),
+        );
       }),
   );
 
@@ -352,34 +403,45 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(nam
     "keeps failed imports and module state out of subsequent evaluations",
     () =>
       Effect.gen(function* () {
-        const { root, write, local } = yield* fixture;
-        yield* write("confect/notes.impl.ts");
-        yield* write(
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile("confect/notes.impl.ts");
+        yield* writeFile(
           "confect/notes.spec.ts",
           `import "./state"; export default {};`,
         );
-        yield* write("confect/state.ts", `throw new Error("invalid state")`);
-        const project = yield* Project.discover(root);
-        const inspect = Evaluation.inspect([project.groups[0].spec]);
-        const failure = yield* Effect.flip(inspect);
-        expect(Evaluation.ImportError.is(failure)).toBe(true);
-        expect(failure.message).toContain("invalid state");
-        expect(failure).toMatchObject({
-          source: project.groups[0].spec,
-          path: local("confect/state.ts"),
+        yield* writeFile(
+          "confect/state.ts",
+          `throw new Error("invalid state")`,
+        );
+        const project = yield* Project.discover(packageRoot);
+        const inspectDeclarations = Evaluation.inspect([
+          project.groups[0].groupSpec,
+        ]);
+        const importError = yield* Effect.flip(inspectDeclarations);
+        expect(Evaluation.ImportError.is(importError)).toBe(true);
+        expect(importError.message).toContain("invalid state");
+        expect(importError).toMatchObject({
+          inspectableSource: project.groups[0].groupSpec,
+          absoluteFilePath: absolutePath("confect/state.ts"),
           position: { line: 1, column: 7 },
         });
-        expect(failure.dependencies).toContain(local("confect/state.ts"));
-        yield* write(
+        expect(importError.dependencyPaths).toContain(
+          absolutePath("confect/state.ts"),
+        );
+        yield* writeFile(
           "confect/state.ts",
           `if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");`,
         );
-        const invalid = yield* Effect.flip(inspect);
-        expect(Evaluation.InvalidExportError.is(invalid)).toBe(true);
-        expect(invalid).toMatchObject({
-          source: { role: "spec", file: local("confect/notes.spec.ts") },
+        const inspectionError = yield* Effect.flip(inspectDeclarations);
+        expect(Evaluation.InvalidExportError.is(inspectionError)).toBe(true);
+        expect(inspectionError).toMatchObject({
+          inspectableSource: {
+            role: "spec",
+            absoluteFilePath: absolutePath("confect/notes.spec.ts"),
+          },
         });
-        expect(invalid.message).toContain("GroupSpec.make");
+        expect(inspectionError.message).toContain("GroupSpec.make");
       }),
   );
 });

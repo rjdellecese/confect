@@ -176,16 +176,26 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 // @ts-expect-error The consumer passes decoded numbers, not encoded strings.
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
-  "compilerSmoke.ts": `import assert from "node:assert/strict";
-import { join } from "node:path";
+  "compilerConsumer.ts": `import { Evaluation, Project } from "@confect/compiler";
+
+export const discoverProject = Project.discover(".");
+export const inspectGroupSpecs = (project: Project.Project) =>
+  Evaluation.inspect(Project.groupSpecSources(project));
+`,
+  "compilerSmoke.ts": `import * as Assert from "node:assert/strict";
+import * as Path from "node:path";
 import { Evaluation, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as CompilerConsumer from "./compilerConsumer";
 
-const project = await Effect.runPromise(Project.discover(".").pipe(Effect.provide(NodeServices.layer)));
-const report = await Effect.runPromise(Evaluation.inspect(project.groups.map(({ spec }) => spec)));
-assert.deepEqual(report.declarations.map(({ path }) => path), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
-assert.ok(report.dependencies.some((file) => file === join(project.confect, "probes.ts")));
+const project = await Effect.runPromise(CompilerConsumer.discoverProject.pipe(Effect.provide(NodeServices.layer)));
+const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project));
+Assert.deepEqual(evaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
+Assert.ok(evaluation.dependencyPaths.some((dependencyFilePath) => dependencyFilePath === Path.join(project.confectDirectory, "probes.ts")));
+const tableEvaluation = await Effect.runPromise(Evaluation.inspect(Project.tableSources(project)));
+Assert.deepEqual(tableEvaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/tables/notes.ts", "confect/tables/vectors.ts"]);
+Assert.ok(!("Response" in Evaluation) && !("run" in Evaluation) && !("fromWorkerMessage" in Evaluation));
 console.log("Installed compiler smoke passed on", process.versions.bun ? "Bun" : "Node.js");
 `,
   "smoke.ts": `import assert from "node:assert/strict";

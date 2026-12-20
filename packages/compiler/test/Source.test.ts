@@ -1,19 +1,53 @@
 import { Source } from "@confect/compiler";
-import { expect, expectTypeOf, it } from "@effect/vitest";
+import { expect, expectTypeOf, it, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+layer(Path.layer)("Source.fromFile", (test) => {
+  test.effect(
+    "derives a matched source and sibling outside the package root",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const groupSpec = yield* Effect.fromResult(
+          Source.fromFile(
+            path,
+            "/workspace/app",
+            "spec",
+            "/workspace/confect/jobs.spec.ts",
+          ),
+        );
+        expectTypeOf(groupSpec).toEqualTypeOf<typeof Source.Spec.Type>();
+        expect(groupSpec).toEqual({
+          role: "spec",
+          absoluteFilePath: "/workspace/confect/jobs.spec.ts",
+          logicalModulePath: "../confect/jobs.spec.ts",
+          exportName: "default",
+        });
+        const siblingFilePath = Source.siblingFilePath(groupSpec);
+        expect(siblingFilePath).toBe("/workspace/confect/jobs.impl.ts");
+        expect(
+          Source.fromFile(path, "/workspace/app", "spec", siblingFilePath)._tag,
+        ).toBe("Failure");
+      }),
+  );
+});
+
 it("keeps optional entry points tied to their literals and file names", () => {
-  expectTypeOf<Source.Origin["role"]>().toEqualTypeOf<Source.Role>();
+  expectTypeOf<Source.Source["role"]>().toEqualTypeOf<Source.Role>();
   expectTypeOf<typeof Source.Entry.Type.role>().toEqualTypeOf<Source.Special>();
   expectTypeOf<"dependencies.invalid">().not.toExtend<Source.Role>();
   expectTypeOf<"spec">().not.toExtend<Source.Special>();
-  type Http = Extract<typeof Source.Entry.Type, { role: "http" }>;
-  expectTypeOf<"confect/auth.ts">().not.toExtend<Http["path"]>();
+  type HttpEntrySource = Extract<typeof Source.Entry.Type, { role: "http" }>;
+  expectTypeOf<"confect/auth.ts">().not.toExtend<
+    HttpEntrySource["logicalModulePath"]
+  >();
   expect(
     Schema.is(Source.Entry)({
       role: "http",
-      file: "/app/confect/http.ts",
-      path: "confect/auth.ts",
+      absoluteFilePath: "/app/confect/http.ts",
+      logicalModulePath: "confect/auth.ts",
       exportName: "default",
     }),
   ).toBe(false);
@@ -21,34 +55,54 @@ it("keeps optional entry points tied to their literals and file names", () => {
 
 it("restricts inspection to default exports of specs and tables", () => {
   expectTypeOf<typeof Source.Impl.Type>().not.toExtend<Source.Inspectable>();
-  expectTypeOf<typeof Source.Config.Type>().not.toExtend<Source.Inspectable>();
+  expectTypeOf<
+    typeof Source.ApplicationDefinition.Type
+  >().not.toExtend<Source.Inspectable>();
   expectTypeOf<typeof Source.Entry.Type>().not.toExtend<Source.Inspectable>();
   expectTypeOf<"confect/a.impl.ts">().not.toExtend<
-    typeof Source.Spec.Type.path
+    typeof Source.Spec.Type.logicalModulePath
   >();
   expectTypeOf<"/app/confect/a.spec.ts">().not.toExtend<
-    typeof Source.Table.Type.file
+    typeof Source.Table.Type.absoluteFilePath
   >();
-  const origin = {
+  const groupSpec = {
     role: "spec",
-    file: String.raw`C:\app\confect\billing\list.spec.ts`,
-    path: "confect/billing/list.spec.ts",
+    absoluteFilePath: String.raw`C:\app\confect\billing\list.spec.ts`,
+    logicalModulePath: "confect/billing/list.spec.ts",
     exportName: "default",
   };
-  const accepts = Schema.is(Source.Inspectable);
-  expect(accepts(origin)).toBe(true);
-  expect(accepts({ ...origin, path: "../confect/billing/list.spec.ts" })).toBe(
-    true,
-  );
-  expect(accepts({ ...origin, path: "confect/billing/other.spec.ts" })).toBe(
-    false,
-  );
-  expect(accepts({ ...origin, file: "confect/billing/list.spec.ts" })).toBe(
-    false,
-  );
-  expect(accepts({ ...origin, role: "table" })).toBe(false);
-  expect(accepts({ ...origin, exportName: "list" })).toBe(false);
+  const isInspectableSource = Schema.is(Source.Inspectable);
+  expect(isInspectableSource(groupSpec)).toBe(true);
   expect(
-    accepts({ ...origin, file: "/app/confect/billing/list.impl.ts" }),
+    isInspectableSource({
+      ...groupSpec,
+      logicalModulePath: "C:/app/confect/billing/list.spec.ts",
+    }),
+  ).toBe(false);
+  expect(
+    isInspectableSource({
+      ...groupSpec,
+      logicalModulePath: "../confect/billing/list.spec.ts",
+    }),
+  ).toBe(true);
+  expect(
+    isInspectableSource({
+      ...groupSpec,
+      logicalModulePath: "confect/billing/other.spec.ts",
+    }),
+  ).toBe(false);
+  expect(
+    isInspectableSource({
+      ...groupSpec,
+      absoluteFilePath: "confect/billing/list.spec.ts",
+    }),
+  ).toBe(false);
+  expect(isInspectableSource({ ...groupSpec, role: "table" })).toBe(false);
+  expect(isInspectableSource({ ...groupSpec, exportName: "list" })).toBe(false);
+  expect(
+    isInspectableSource({
+      ...groupSpec,
+      absoluteFilePath: "/app/confect/billing/list.impl.ts",
+    }),
   ).toBe(false);
 });

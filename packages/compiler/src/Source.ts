@@ -1,8 +1,12 @@
 /**
  * Import origins known before any application code runs.
  */
+import * as Array from "effect/Array";
+import type * as Path from "effect/Path";
+import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import * as ModulePath from "./internal/ModulePath";
 
 /**
  * All roles a module can play in the project inventory, including optional
@@ -32,7 +36,13 @@ export const Role = Schema.Literals([
  */
 export type Role = typeof Role.Type;
 
-const [spec, impl, table, config, ...special] = Role.literals;
+const [
+  specRole,
+  implRole,
+  tableRole,
+  applicationDefinitionRole,
+  ...specialRoles
+] = Role.literals;
 
 /**
  * Optional top-level modules under `confect/`. Middleware and native handlers
@@ -40,7 +50,7 @@ const [spec, impl, table, config, ...special] = Role.literals;
  *
  * @category Schemas
  */
-export const Special = Role.pick(special);
+export const Special = Role.pick(specialRoles);
 
 /**
  * The role of an optional top-level module.
@@ -49,52 +59,58 @@ export const Special = Role.pick(special);
  */
 export type Special = typeof Special.Type;
 
-const absolute = Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u);
-const logical = Schema.isPattern(/^(?!\/)[^\\]+$/u);
-const sameModule = Schema.makeFilter<{
-  readonly file: string;
-  readonly path: string;
-}>(({ file, path }) => {
-  const normalized = String.replaceAll("\\", "/")(file);
-  const suffix = String.replace(/^(?:\.\.\/)+/u, "")(path);
+const isAbsoluteFilePath = Schema.makeFilter<string>(ModulePath.isAbsolute);
+const isLogicalModulePath = Schema.isPattern(/^(?!\/|[A-Za-z]:\/)[^\\]+$/u);
+const identifiesSameModule = Schema.makeFilter<{
+  readonly absoluteFilePath: string;
+  readonly logicalModulePath: string;
+}>(({ absoluteFilePath, logicalModulePath }) => {
+  const normalizedFilePath = String.replaceAll("\\", "/")(absoluteFilePath);
+  const modulePathSuffix = String.replace(
+    /^(?:\.\.\/)+/u,
+    "",
+  )(logicalModulePath);
   return (
-    normalized === suffix ||
-    String.endsWith(`/${suffix}`)(normalized) ||
+    String.endsWith(`/${modulePathSuffix}`)(normalizedFilePath) ||
     "File and logical path must identify the same module"
   );
 });
 
-const group = <const R extends typeof spec | typeof impl>(role: R) =>
+const groupSourceSchema = <
+  const GroupRole extends typeof specRole | typeof implRole,
+>(
+  role: GroupRole,
+) =>
   Schema.Struct({
     role: Role.pick([role]),
-    file: Schema.TemplateLiteral([
+    absoluteFilePath: Schema.TemplateLiteral([
       Schema.String,
       Schema.Literals(["/confect/", "\\confect\\"]),
       Schema.String,
       `.${role}.ts` as const,
-    ]).check(absolute),
-    path: Schema.TemplateLiteral([
+    ]).check(isAbsoluteFilePath),
+    logicalModulePath: Schema.TemplateLiteral([
       Schema.String,
       "confect/",
       Schema.String,
       `.${role}.ts` as const,
-    ]).check(logical),
+    ]).check(isLogicalModulePath),
     exportName: Schema.Literal("default"),
-  }).check(sameModule);
+  }).check(identifiesSameModule);
 
 /**
- * A group spec module and its default export.
+ * A group Spec module and its default export.
  *
  * @category Schemas
  */
-export const Spec = group(spec);
+export const Spec = groupSourceSchema(specRole);
 
 /**
- * A group implementation module and its default export.
+ * A group Impl module and its default export.
  *
  * @category Schemas
  */
-export const Impl = group(impl);
+export const Impl = groupSourceSchema(implRole);
 
 /**
  * An unnamed table definition under `confect/tables/`.
@@ -102,57 +118,60 @@ export const Impl = group(impl);
  * @category Schemas
  */
 export const Table = Schema.Struct({
-  role: Role.pick([table]),
+  role: Role.pick([tableRole]),
   exportName: Schema.Literal("default"),
-  file: Schema.TemplateLiteral([
+  absoluteFilePath: Schema.TemplateLiteral([
     Schema.String,
     Schema.Literals(["/confect/tables/", "\\confect\\tables\\"]),
     Schema.String,
     ".ts",
-  ]).check(absolute),
-  path: Schema.TemplateLiteral([
+  ]).check(isAbsoluteFilePath),
+  logicalModulePath: Schema.TemplateLiteral([
     Schema.String,
     "confect/tables/",
     Schema.String,
     ".ts",
-  ]).check(logical),
-}).check(sameModule);
+  ]).check(isLogicalModulePath),
+}).check(identifiesSameModule);
 
 /**
  * The app definition in the configured Convex functions directory.
  *
  * @category Schemas
  */
-export const Config = Schema.Struct({
-  role: Role.pick([config]),
-  file: Schema.TemplateLiteral([
+export const ApplicationDefinition = Schema.Struct({
+  role: Role.pick([applicationDefinitionRole]),
+  absoluteFilePath: Schema.TemplateLiteral([
     Schema.String,
     Schema.Literals(["/", "\\"]),
     "convex.config.ts",
-  ]).check(absolute),
-  path: Schema.TemplateLiteral([Schema.String, "convex.config.ts"]).check(
-    logical,
-  ),
+  ]).check(isAbsoluteFilePath),
+  logicalModulePath: Schema.TemplateLiteral([
+    Schema.String,
+    "convex.config.ts",
+  ]).check(isLogicalModulePath),
   exportName: Schema.Literal("default"),
-}).check(sameModule);
+}).check(identifiesSameModule);
 
-const entry = <const R extends Special>(role: Schema.Literal<R>) =>
+const entrySource = <const SpecialRole extends Special>(
+  role: Schema.Literal<SpecialRole>,
+) =>
   Schema.Struct({
     role,
-    file: Schema.TemplateLiteral([
+    absoluteFilePath: Schema.TemplateLiteral([
       Schema.String,
       Schema.Literals(["/confect/", "\\confect\\"]),
       role,
       ".ts",
-    ]).check(absolute),
-    path: Schema.TemplateLiteral([
+    ]).check(isAbsoluteFilePath),
+    logicalModulePath: Schema.TemplateLiteral([
       Schema.String,
       "confect/",
       role,
       ".ts",
-    ]).check(logical),
+    ]).check(isLogicalModulePath),
     exportName: Schema.Literal("default"),
-  }).check(sameModule);
+  }).check(identifiesSameModule);
 
 /**
  * A special entry point whose file name matches its role.
@@ -160,21 +179,30 @@ const entry = <const R extends Special>(role: Schema.Literal<R>) =>
  * @category Schemas
  */
 export const Entry = Special.mapMembers(
-  ([auth, http, crons, global, query, mutation, action, nodeAction]) =>
+  ([
+    authRole,
+    httpRole,
+    cronsRole,
+    dependenciesRole,
+    queryDependenciesRole,
+    mutationDependenciesRole,
+    actionDependenciesRole,
+    nodeActionDependenciesRole,
+  ]) =>
     [
-      entry(auth),
-      entry(http),
-      entry(crons),
-      entry(global),
-      entry(query),
-      entry(mutation),
-      entry(action),
-      entry(nodeAction),
+      entrySource(authRole),
+      entrySource(httpRole),
+      entrySource(cronsRole),
+      entrySource(dependenciesRole),
+      entrySource(queryDependenciesRole),
+      entrySource(mutationDependenciesRole),
+      entrySource(actionDependenciesRole),
+      entrySource(nodeActionDependenciesRole),
     ] as const,
 );
 
 /**
- * Only table definitions and group specs can be inspected before implementation
+ * Only table definitions and group Specs can be inspected before Impl
  * validation.
  *
  * @category Schemas
@@ -188,14 +216,57 @@ export const Inspectable = Schema.Union([Spec, Table]);
  */
 export type Inspectable = typeof Inspectable.Type;
 
+const Source = Schema.Union([Spec, Impl, Table, ApplicationDefinition, Entry]);
+
 /**
- * The role, absolute file and slash-separated logical path of a default export.
- * Use `file` to import it and `path` to identify it in the project.
+ * The role, absolute file path and slash-separated logical module path of a
+ * default export. Import `absoluteFilePath` and use `logicalModulePath` as the
+ * project-relative identifier.
  *
  * @category Models
  */
-export type Origin =
-  | Inspectable
-  | typeof Impl.Type
-  | typeof Config.Type
-  | typeof Entry.Type;
+export type Source = typeof Source.Type;
+
+/**
+ * Derives a source from the package root, role and absolute file path. Modules
+ * outside the package retain their leading `../` segments.
+ *
+ * @category Constructors
+ */
+export function fromFile<const SourceRole extends Role>(
+  path: Path.Path,
+  packageRoot: string,
+  role: SourceRole,
+  absoluteFilePath: string,
+): Result.Result<
+  Extract<Source, { readonly role: SourceRole }>,
+  Schema.SchemaError
+>;
+export function fromFile(
+  path: Path.Path,
+  packageRoot: string,
+  role: Role,
+  absoluteFilePath: string,
+): Result.Result<Source, Schema.SchemaError> {
+  return Schema.decodeUnknownResult(Source)({
+    role,
+    absoluteFilePath,
+    logicalModulePath: Array.join(
+      String.split(path.relative(packageRoot, absoluteFilePath), path.sep),
+      "/",
+    ),
+    exportName: "default",
+  });
+}
+
+/**
+ * Returns the absolute path of the Impl paired with a Spec, or vice versa.
+ *
+ * @category Getters
+ */
+export const siblingFilePath = (
+  groupSource: typeof Spec.Type | typeof Impl.Type,
+) =>
+  groupSource.role === "spec"
+    ? String.replace(/\.spec\.ts$/u, ".impl.ts")(groupSource.absoluteFilePath)
+    : String.replace(/\.impl\.ts$/u, ".spec.ts")(groupSource.absoluteFilePath);
