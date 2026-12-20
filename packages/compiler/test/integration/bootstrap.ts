@@ -16,12 +16,13 @@ const cleanProject = Effect.gen(function* () {
     "backend/functions/convex.config.ts",
     `import { defineApp } from "convex/server";
 import cache from "@child/convex.config.js";
-import exactCache from "@cache";
+import exactCache, { exactName } from "@cache";
+import { mountName } from "@cache";
 import installed from "installed/convex.config";
 const app = defineApp();
 app.use(cache);
-app.use(cache, { name: "otherCache" });
-app.use(exactCache, { name: "exactCache" });
+app.use(cache, { name: mountName });
+app.use(exactCache, { name: exactName });
 app.use(installed);
 export default app;`,
   );
@@ -31,6 +32,8 @@ export default app;`,
 import grandchild from "../grandchild/convex.config";
 const cache = defineComponent("cache");
 cache.use(grandchild);
+export const mountName = "otherCache";
+export const exactName = "exactCache";
 export default cache;`,
   );
   yield* writeFile(
@@ -85,7 +88,8 @@ export default defineComponent("grandchild");`,
 enum Queue { Jobs = "jobs" }
 class Config { constructor(readonly queue: PathLike) {} }
 const key = (exports: Record<string, string>) => exports["."];
-const info = { createRequire: Queue.Jobs };
+const data = { createRequire: () => Queue.Jobs };
+const info = { createRequire: data.createRequire() };
 export const configuration = new Config(key({ ".": info.createRequire }));`,
   );
   yield* writeFile(
@@ -227,6 +231,18 @@ export default { refs };`,
     [`module.exports.name = "jobs";`, "CommonJsError"],
     [`exports.name = "jobs";`, "CommonJsError"],
     [
+      `import * as NodeModule from "node:module"; const makeRequire = NodeModule.createRequire; const load = makeRequire(import.meta.url); load("../../legacy.cjs");`,
+      "CommonJsError",
+    ],
+    [
+      `import NodeModule from "module"; const makeRequire = NodeModule["createRequire"];`,
+      "CommonJsError",
+    ],
+    [
+      `import * as NodeModule from "node:module"; const {createRequire: makeRequire} = NodeModule;`,
+      "CommonJsError",
+    ],
+    [
       `export const lazy = (path: string) => import(path);`,
       "ComputedImportError",
     ],
@@ -276,6 +292,30 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
   NodeAssert.ok(
     !Array.some(validated.dependencyPaths, String.includes("_generated")),
   );
+});
+
+const linkedBackend = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath, fileSystem } =
+    yield* ProjectFixture.make;
+  yield* writeFile("convex.json", `{"functions":"backend/functions"}`);
+  yield* fileSystem.makeDirectory(absolutePath("src/functions"), {
+    recursive: true,
+  });
+  yield* fileSystem.symlink(absolutePath("src"), absolutePath("backend"));
+  yield* writeFile(
+    "backend/confect/http.ts",
+    `export default () => import("../functions/_generated/api.js");`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const helpers = yield* Helpers.fromProject(project);
+  const missing = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(Helpers.MissingSdkError.is(missing), missing.message);
+  NodeAssert.equal(
+    missing.sdkDirectory,
+    absolutePath("backend/functions/_generated"),
+  );
+  NodeAssert.equal(missing.moduleSpecifier, "../functions/_generated/api.js");
+  NodeAssert.match(missing.message, /convex codegen/u);
 });
 
 const workpool = Effect.gen(function* () {
@@ -337,8 +377,7 @@ const workpool = Effect.gen(function* () {
 });
 
 await Effect.runPromise(
-  Effect.all([cleanProject, linkedProject, workpool], { concurrency: 1 }).pipe(
-    Effect.scoped,
-    Effect.provide(NodeServices.layer),
-  ),
+  Effect.all([cleanProject, linkedProject, linkedBackend, workpool], {
+    concurrency: 1,
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );

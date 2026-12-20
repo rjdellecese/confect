@@ -546,7 +546,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       if (resolved === undefined) {
         if (
           Array.some(candidateFilePaths, (candidatePath) =>
-            String.startsWith(candidatePath, sdkDirectory + path.sep),
+            String.startsWith(
+              candidatePath,
+              physicalPath(sdkDirectory) + path.sep,
+            ),
           )
         ) {
           return yield* MissingSdkError.make({ ...diagnostic, sdkDirectory });
@@ -763,16 +766,19 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
-  const confectDirectory = yield* fileSystem
-    .realPath(project.confectDirectory)
-    .pipe(
+  const physicalDirectory = (directory: string) =>
+    fileSystem.realPath(directory).pipe(
       Effect.mapError((cause) =>
         ModuleReadError.make({
-          absoluteFilePath: project.confectDirectory,
+          absoluteFilePath: directory,
           cause: cause.message,
         }),
       ),
     );
+  const confectDirectory = yield* physicalDirectory(project.confectDirectory);
+  const functionsDirectory = yield* physicalDirectory(
+    project.functionsDirectory,
+  );
   const physicalPath = (filePath: string) =>
     confectDirectory !== project.confectDirectory &&
     String.startsWith(filePath, project.confectDirectory + path.sep)
@@ -780,7 +786,13 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           confectDirectory,
           path.relative(project.confectDirectory, filePath),
         )
-      : filePath;
+      : functionsDirectory !== project.functionsDirectory &&
+          String.startsWith(filePath, project.functionsDirectory + path.sep)
+        ? path.join(
+            functionsDirectory,
+            path.relative(project.functionsDirectory, filePath),
+          )
+        : filePath;
   const helpers =
     confectDirectory === project.confectDirectory
       ? helperSources
@@ -938,14 +950,18 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ? []
           : [[absoluteFilePath, module.sourceText] as const],
       ),
-      ...Array.map(
-        components,
-        ({ wrapperPath, absoluteFilePath }) =>
-          [
-            wrapperPath,
-            `import definition from ${ModulePath.literal(NodeUrl.pathToFileURL(absoluteFilePath).href)};\nexport default { componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition._isRoot === false ? definition._name : undefined };`,
-          ] as const,
-      ),
+      ...Array.map(components, ({ wrapperPath, absoluteFilePath }) => {
+        const moduleUrl = ModulePath.literal(
+          NodeUrl.pathToFileURL(absoluteFilePath).href,
+        );
+        return [
+          wrapperPath,
+          `import * as component from ${moduleUrl};
+export * from ${moduleUrl};
+const definition = component.default;
+export default { componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition?._isRoot === false ? definition._name : undefined };`,
+        ] as const;
+      }),
     ]),
     componentOrigins: Array.map(
       components,
