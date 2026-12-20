@@ -7,22 +7,8 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as String from "effect/String";
-import { findTsconfig, readTsconfig, resolvePathAlias } from "get-tsconfig";
-
-const installed = (file: string) => /[/\\]node_modules[/\\]/u.test(file);
-const nativePath = (file: string) => fileURLToPath(pathToFileURL(file));
-
-const candidates = (base: string) => {
-  const extensions = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"];
-  return [
-    base,
-    ...(/\.[mc]?js$/u.test(base) ? [String.replace(/js$/u, "ts")(base)] : []),
-    ...Array.map(extensions, (extension) => base + extension),
-    ...Array.map(extensions, (extension) =>
-      fileURLToPath(new URL(`index${extension}`, pathToFileURL(`${base}/`))),
-    ),
-  ];
-};
+import { findTsconfig, readTsconfig } from "get-tsconfig";
+import { installed, nativePath, candidates } from "./resolution.ts";
 
 const register = (observe: (paths: ReadonlyArray<string>) => void) =>
   registerHooks({
@@ -47,12 +33,7 @@ const register = (observe: (paths: ReadonlyArray<string>) => void) =>
       const config =
         configPath === undefined ? undefined : readTsconfig(configPath);
       observe(Array.map(config?.sources ?? [], nativePath));
-      const targets = /^\.\.?\//u.test(specifier)
-        ? [fileURLToPath(new URL(specifier, parent))]
-        : config !== undefined
-          ? resolvePathAlias(config, specifier)
-          : [];
-      const paths = Array.flatMap(targets, candidates);
+      const paths = candidates(specifier, parent, config);
       const resolved = Array.findFirst(paths, (file) => {
         try {
           return Option.some(
@@ -111,7 +92,7 @@ await Effect.runPromise(
         Effect.gen(function* () {
           const { evaluate } = yield* Effect.promise(() => import("./inspect"));
           yield* Queue.clear(events);
-          return yield* evaluate(workerData, Queue.clear(events));
+          return yield* evaluate(workerData, () => Queue.clear(events));
         }),
       (hooks) => Effect.sync(() => hooks.deregister()),
     );

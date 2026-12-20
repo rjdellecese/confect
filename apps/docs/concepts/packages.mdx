@@ -4,13 +4,25 @@ title: "Packages"
 description: "Understand the packages that make up the Confect ecosystem."
 ---
 
-| Package                                                            | Description                                                                  |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
-| [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages                        |
-| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Developer tooling for codegen and sync                                       |
-| [`@confect/compiler`](/api/reference/compiler/index)               | Node.js library for discovering projects and inspecting trusted declarations |
-| [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                                      |
-| [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                                |
-| [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                                          |
-| [`@confect/ui`](https://www.npmjs.com/package/@confect/ui)         | Client-side bindings for Effect UI apps                                      |
-| [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend             |
+| Package                                                            | Description                                                             |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
+| [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages                   |
+| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Developer tooling for codegen and sync                                  |
+| [`@confect/compiler`](/api/reference/compiler/index)               | Project discovery and trusted declaration inspection on Node.js and Bun |
+| [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                                 |
+| [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                           |
+| [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                                     |
+| [`@confect/ui`](https://www.npmjs.com/package/@confect/ui)         | Client-side bindings for Effect UI apps                                 |
+| [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend        |
+
+## Inspect a project on Node.js or Bun
+
+[`Project.discover`](/api/reference/compiler/Project) finds inputs without running application code.
+Pass selected table and spec origins to [`Evaluation.inspect`](/api/reference/compiler/Evaluation) only when you trust the project and its generated imports are ready.
+Each batch runs in a fresh worker on the calling runtime. Node.js uses a TypeScript loader and doesn't require Bun.
+Bun uses its native TypeScript loader and resolver. Packages with different `bun` and `node` export conditions can therefore select different files.
+
+The report lists the project files loaded by that batch, not imports deferred until a handler runs.
+On failure, keep the last successful watch list and add the error's `dependencies`.
+In particular, Bun can discard modules from a failed import before they enter its module cache.
+Run `inspect` again after a change to load the new files.

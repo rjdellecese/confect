@@ -1,10 +1,38 @@
 import { Evaluation, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, layer } from "@effect/vitest";
+import { assert, expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
 import { fixture } from "../fixture";
 
 layer(NodeServices.layer)("Evaluation.inspect", (it) => {
+  it.effect.each(["node", "bun"] as const)(
+    "preserves the %s runtime across edits, failures and repairs",
+    (runtime) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const child = yield* ChildProcess.make(runtime, [
+          ...(runtime === "bun"
+            ? ["--no-env-file", "--no-install"]
+            : ["--import=tsx"]),
+          "--conditions=compiler-test",
+          "--conditions=linked-source",
+          path.join(import.meta.dirname, "runtime.ts"),
+          runtime,
+        ]);
+        const [output, status] = yield* Effect.all(
+          [
+            child.all.pipe(Stream.decodeText(), Stream.mkString),
+            child.exitCode,
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.strictEqual(status, 0, output);
+      }),
+    30_000,
+  );
   it.effect("rejects malformed messages at the worker boundary", () =>
     Effect.gen(function* () {
       const { root, write } = yield* fixture;

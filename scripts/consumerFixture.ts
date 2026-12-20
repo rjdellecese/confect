@@ -176,9 +176,20 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 // @ts-expect-error The consumer passes decoded numbers, not encoded strings.
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
-  "smoke.ts": `import assert from "node:assert/strict";
+  "compilerSmoke.ts": `import assert from "node:assert/strict";
+import { join } from "node:path";
 import { Evaluation, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+
+const project = await Effect.runPromise(Project.discover(".").pipe(Effect.provide(NodeServices.layer)));
+const report = await Effect.runPromise(Evaluation.inspect(project.groups.map(({ spec }) => spec)));
+assert.deepEqual(report.declarations.map(({ path }) => path), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
+assert.ok(report.dependencies.some((file) => file === join(project.confect, "probes.ts")));
+console.log("Installed compiler smoke passed on", process.versions.bun ? "Bun" : "Node.js");
+`,
+  "smoke.ts": `import assert from "node:assert/strict";
+import "./compilerSmoke";
 import { Ref } from "@confect/core";
 import { CronWindow, FunctionRegistryItem, Registry, type RegistryItems } from "@confect/server";
 import * as Context from "effect/Context";
@@ -191,10 +202,6 @@ import { Auth } from "./confect/_generated/services";
 import notesTable from "./confect/_generated/tables/notes";
 import notesImpl, { count } from "./confect/notes.impl";
 import { schemaBuilds } from "./confect/probes";
-
-const project = await Effect.runPromise(Project.discover(".").pipe(Effect.provide(NodeServices.layer)));
-const report = await Effect.runPromise(Evaluation.inspect(project.groups.map(({ spec }) => spec)));
-assert.deepEqual(report.declarations.map(({ path }) => path), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
 
 assert.deepEqual(schemaBuilds, { table: 0, args: 0, returns: 0 });
 

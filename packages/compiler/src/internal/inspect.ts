@@ -55,16 +55,49 @@ const declaration = (
     : Option.none();
 };
 
+const coordinate = Schema.Int.check(Schema.isGreaterThan(0));
+const Located = Schema.Struct({
+  position: Schema.Struct({
+    file: Schema.String,
+    line: coordinate,
+    column: coordinate,
+  }),
+});
+
 const location = (
   error: unknown,
   fallback: string,
   dependencies: ReadonlyArray<string>,
 ) => {
   if (
+    Schema.is(Located)(error) &&
+    Array.contains(dependencies, error.position.file)
+  ) {
+    const { file, line, column } = error.position;
+    return { path: file, position: { line, column } };
+  }
+  if (
+    Predicate.hasProperty(error, "referrer") &&
+    typeof error.referrer === "string" &&
+    Array.contains(dependencies, error.referrer)
+  ) {
+    return { path: error.referrer };
+  }
+  if (
     !Predicate.hasProperty(error, "stack") ||
     typeof error.stack !== "string"
   ) {
     return { path: fallback };
+  }
+  const syntax =
+    /^((?:\/|[a-zA-Z]:\\).+):([1-9]\d*)\r?\n[^\n]*\n([ \t]*)\^/u.exec(
+      error.stack,
+    );
+  if (syntax !== null && Array.contains(dependencies, syntax[1])) {
+    return {
+      path: syntax[1],
+      position: { line: Number(syntax[2]), column: syntax[3].length + 1 },
+    };
   }
   const frames = String.matchAll(
     error.stack,
@@ -84,15 +117,19 @@ const location = (
 
 export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
   request: unknown,
-  observations: Effect.Effect<ReadonlyArray<string>>,
+  observations: (
+    requested: Array.NonEmptyReadonlyArray<Source.Inspectable["file"]>,
+    failure?: Cause.UnknownError,
+  ) => Effect.Effect<ReadonlyArray<string>>,
 ) {
   const sources = yield* Schema.decodeUnknownEffect(
     Schema.NonEmptyArray(Source.Inspectable),
   )(request, { onExcessProperty: "error" });
   const files = Array.map(sources, (source) => source.file);
-  const dependencies = Effect.map(observations, (paths) =>
-    Array.sort(Array.dedupe([...files, ...paths] as const), String.Order),
-  );
+  const dependencies = (failure?: Cause.UnknownError) =>
+    Effect.map(observations(files, failure), (paths) =>
+      Array.sort(Array.dedupe([...files, ...paths] as const), String.Order),
+    );
   const load = Effect.fn("Evaluation.load")(function* (
     source: Source.Inspectable,
   ) {
@@ -112,9 +149,10 @@ export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
           catch: (cause) => new Cause.UnknownError(cause),
         }),
       ),
-      Effect.catch(({ cause: error }) =>
+      Effect.catch((error_) =>
         Effect.gen(function* () {
-          const paths = yield* dependencies;
+          const paths = yield* dependencies(error_);
+          const error = error_.cause;
           return yield* Evaluation.ImportError.make({
             source,
             ...location(error, source.file, paths),
@@ -125,7 +163,7 @@ export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
       ),
     );
     if (Option.isNone(item)) {
-      const paths = yield* dependencies;
+      const paths = yield* dependencies();
       return yield* Evaluation.InvalidExportError.make({
         source,
         dependencies: paths,
@@ -139,7 +177,7 @@ export const evaluate = Effect.fn("Evaluation.evaluate")(function* (
   if (result._tag === "Failure") {
     return yield* Schema.encodeEffect(Evaluation.Response)(result.failure);
   }
-  const paths = yield* dependencies;
+  const paths = yield* dependencies();
   return yield* Schema.encodeEffect(Evaluation.Response)({
     _tag: "Success",
     report: { declarations: result.success, dependencies: paths },

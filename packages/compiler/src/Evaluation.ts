@@ -1,6 +1,6 @@
 /**
  * Inspect default exports after the helpers they import are ready. A fresh
- * Node.js worker owns the module cache for each batch. Only declaration
+ * Node.js or Bun worker owns the module cache for each batch. Only declaration
  * metadata crosses that boundary.
  */
 import { Worker } from "node:worker_threads";
@@ -177,7 +177,7 @@ export class InvalidRequestError extends Schema.TaggedError<InvalidRequestError>
 const WorkerErrorTypeId = "~@confect/compiler/Evaluation/WorkerError";
 
 /**
- * Node failed to start or run the evaluation worker.
+ * The current runtime failed to start or run the evaluation worker.
  *
  * @category Errors
  */
@@ -276,10 +276,37 @@ const conditions = (args: ReadonlyArray<string>) =>
     return String.startsWith("--conditions=")(arg) ? [arg] : [];
   });
 
+const startWorker = (
+  request: Array.NonEmptyReadonlyArray<Source.Inspectable>,
+) => {
+  const bun = process.versions.bun !== undefined;
+  const adapter = bun ? "bunWorker" : "nodeWorker";
+  const extension = String.endsWith(".ts")(import.meta.url) ? "ts" : "js";
+  return new Worker(
+    new URL(`./internal/${adapter}.${extension}`, import.meta.url),
+    {
+      workerData: request,
+      env: {},
+      execArgv: bun
+        ? []
+        : [
+            ...conditions(process.execArgv),
+            "--enable-source-maps",
+            "--import",
+            import.meta.resolve("amaro/transform"),
+          ],
+    },
+  );
+};
+
 /**
  * Evaluates selected tables or specs together in a fresh worker. Pass only the
  * inputs whose generated imports are already available. Repeat the effect after
  * an edit to discard failed imports and reload dependencies.
+ *
+ * Node.js uses a TypeScript loader and Node resolution hooks. Bun uses its own
+ * TypeScript loader, package conditions and tsconfig resolution. The runtime
+ * that calls `inspect` also evaluates the modules.
  *
  * **Example** (Inspect tables before loading specs)
  *
@@ -300,7 +327,9 @@ const conditions = (args: ReadonlyArray<string>) =>
  * Only run this on trusted projects. The worker has an empty environment but is
  * not a security sandbox. It executes imports, not handlers or schema thunks.
  * Dependencies describe imports observed during evaluation, not deferred
- * imports in function bodies.
+ * imports in function bodies. On failure, combine the error's dependencies with
+ * the last successful report. Bun can omit modules whose evaluation did not
+ * complete from its module cache.
  *
  * @category Running
  */
@@ -321,25 +350,7 @@ export const inspect: (
       WorkerError.make({ cause, dependencies });
     const result = yield* Effect.acquireUseRelease(
       Effect.try({
-        try: () =>
-          new Worker(
-            new URL(
-              String.endsWith(".ts")(import.meta.url)
-                ? "./internal/worker.ts"
-                : "./internal/worker.js",
-              import.meta.url,
-            ),
-            {
-              workerData: request,
-              env: {},
-              execArgv: [
-                ...conditions(process.execArgv),
-                "--enable-source-maps",
-                "--import",
-                import.meta.resolve("amaro/transform"),
-              ],
-            },
-          ),
+        try: () => startWorker(request),
         catch: failure,
       }),
       (worker) =>

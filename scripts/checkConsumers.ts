@@ -539,6 +539,13 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
         });
       }
     }
+    yield* command(
+      process.execPath,
+      ["--no-env-file", "--no-install", "compilerSmoke.ts"],
+      directory,
+      env,
+      "installed Bun compiler smoke",
+    );
     result.smoke = yield* command(
       path.join(directory, "node_modules/.bin/tsx"),
       ["smoke.ts"],
