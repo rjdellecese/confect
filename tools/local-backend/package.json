@@ -3,11 +3,15 @@
   "description": "Shared local Convex backend harness for integration tests.",
   "version": "0.0.0",
   "devDependencies": {
+    "@convex-dev/workpool": "0.5.1",
+    "@distilled.cloud/convex": "1.0.0-rc.24",
     "@effect/platform-node": "4.2.0",
     "@types/node": "26.6.12",
     "convex": "1.51.2",
+    "convex-helpers": "0.1.137",
     "cross-env": "10.1.0",
     "effect": "4.2.0",
+    "esbuild": "0.27.0",
     "tsrs": "7.1.0-rc.3",
     "vitest": "5.1.2"
   },
@@ -21,6 +25,7 @@
   "scripts": {
     "clean": "shx rm -rf node_modules",
     "codegen": "cd fixtures && pnpm confect codegen && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
+    "test:direct-push": "node test/directPush.ts",
     "typecheck": "tsrs --project tsconfig.json",
     "typecheck:inexact": "tsrs --project tsconfig.json --exactOptionalPropertyTypes false"
   },

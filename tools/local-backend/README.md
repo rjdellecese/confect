@@ -22,6 +22,55 @@ Run these suites sequentially: they use the same fixture deployment and ports
 download a Convex backend binary. Each suite manages its own backend lifetime;
 sharing this package does not share a running process between test invocations.
 
+## Prove the direct push protocol
+
+Run this opt-in experiment on Linux with Node 24, writable `/dev/shm` and
+permission to run `unshare -rn` (user and network namespaces). It doesn't
+require a Confect build, generated files, a deployment or a login.
+
+```sh
+pnpm --filter confect-local-backend test:direct-push --offline
+```
+
+The offline check runs Convex 1.51.2 with a fake key in a network namespace.
+It checks the module runtimes and component dependencies, then verifies that
+the CLI rejects a Node action in a child. The hidden capture flags are only a
+test reference. The request lives briefly in a private tmpfs directory and
+is unlinked before decoding. No request snapshot is checked in.
+
+To also test deployment, stop other users of ports 3210 and 3211 and pass
+the **executable path**, not a URL. For example, from the repository root
+on Linux x86-64:
+
+```sh
+(
+  set -eu
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  release=precompiled-2026-12-17-eff3605
+  asset=convex-local-backend-x86_64-unknown-linux-gnu.zip
+  curl -fsSL "https://github.com/convex/convex-backend/releases/download/$release/$asset" -o "$dir/backend.zip"
+  echo "2fb1098b713d15a92e5a3570392149855d7a9a6999efb9675cb364e5c45ef4b0  $dir/backend.zip" | sha256sum -c -
+  unzip -q "$dir/backend.zip" -d "$dir"
+  pnpm --filter confect-local-backend test:direct-push "$dir/convex-local-backend"
+)
+```
+
+This repeats the offline check, then starts a disposable loopback backend
+with fresh credentials. It deliberately bypasses `serverLayer`: that layer
+starts a `convex dev` writer. Only Distilled pushes here. `evaluateSchema`
+predicts index changes; `evaluatePush` uploads code for analysis without
+committing it. The check verifies that the deployment still has no modules
+after evaluation and schema wait, then finishes the push and calls the
+isolate query, child query and root Node action.
+
+The proof bundles the example's `confect/workpool.ts` with virtual runtime
+bindings from `convex/server`, without either application's `_generated`
+tree. It enqueues work and checks both status and the successful completion
+callback. The reference CLI still packages the child, Workpool and its nested
+batch worker. This does not generate SDK declarations, package the complete
+example independently or add a deployment command to Confect.
+
 ## Use the harness
 
 Add `confect-local-backend` as a workspace devDependency. A package's
