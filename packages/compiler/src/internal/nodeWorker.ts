@@ -1,4 +1,5 @@
 import * as NodeModule from "node:module";
+import * as NodeBuffer from "node:buffer";
 import * as NodeUrl from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
 import * as Amaro from "amaro";
@@ -12,6 +13,17 @@ import * as String from "effect/String";
 import type * as WorkerEvaluation from "./Evaluation";
 import * as ModulePath from "./ModulePath.ts";
 import * as Overlay from "./Overlay.ts";
+
+const transform = (source: string, filename: string) => {
+  const { code, map } = Amaro.transformSync(source, {
+    mode: "transform",
+    filename,
+    sourceMap: true,
+  });
+  return map === undefined
+    ? code
+    : `${code}\n//# sourceMappingURL=data:application/json;base64,${NodeBuffer.Buffer.from(map).toString("base64")}`;
+};
 
 const registerHooks = (
   overlay: Overlay.Overlay,
@@ -91,13 +103,14 @@ const registerHooks = (
     load(moduleUrl, loadContext, nextLoad) {
       if (String.startsWith("file:")(moduleUrl)) {
         const moduleFilePath = NodeUrl.fileURLToPath(moduleUrl);
+        const installed = ModulePath.isInstalled(moduleFilePath);
+        if (!installed) {
+          observeDependencies([moduleFilePath]);
+        }
         const source = Overlay.contents(overlay, moduleFilePath);
         if (source !== undefined) {
           const javascript = /\.m?ts$/u.test(moduleFilePath)
-            ? Amaro.transformSync(source, {
-                mode: "transform",
-                filename: moduleFilePath,
-              }).code
+            ? transform(source, moduleUrl)
             : source;
           return {
             shortCircuit: true,
@@ -105,14 +118,11 @@ const registerHooks = (
             format: "module",
           };
         }
-        if (!ModulePath.isInstalled(moduleFilePath)) {
-          observeDependencies([moduleFilePath]);
-          if (/\.m?ts$/u.test(moduleFilePath)) {
-            return nextLoad(moduleUrl, {
-              ...loadContext,
-              format: "module-typescript",
-            });
-          }
+        if (!installed && /\.m?ts$/u.test(moduleFilePath)) {
+          return nextLoad(moduleUrl, {
+            ...loadContext,
+            format: "module-typescript",
+          });
         }
       }
       return nextLoad(moduleUrl, loadContext);

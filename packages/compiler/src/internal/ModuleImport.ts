@@ -323,11 +323,18 @@ const isCommonJs = Schema.is(
         "TSImportEqualsDeclaration",
       ]),
     }),
-    Member("module", "exports"),
-    Member("module", "require"),
     Schema.Struct({
-      type: Schema.Literal("MemberExpression"),
-      object: Identifier("exports"),
+      type: Schema.Literal("AssignmentExpression"),
+      left: Schema.Union([
+        Member("module", "exports"),
+        Schema.Struct({
+          type: Schema.Literal("MemberExpression"),
+          object: Schema.Union([
+            Identifier("exports"),
+            Member("module", "exports"),
+          ]),
+        }),
+      ]),
     }),
     Schema.Struct({
       type: Schema.Literal("MemberExpression"),
@@ -336,11 +343,14 @@ const isCommonJs = Schema.is(
     }),
     Schema.Struct({
       type: Schema.Literal("CallExpression"),
-      callee: Identifier("require"),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("MemberExpression"),
-      property: Identifier("createRequire"),
+      callee: Schema.Union([
+        Identifier("require"),
+        Member("module", "require"),
+        Schema.Struct({
+          type: Schema.Literal("MemberExpression"),
+          property: Identifier("createRequire"),
+        }),
+      ]),
     }),
   ]),
 );

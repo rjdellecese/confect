@@ -167,6 +167,34 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
     groupDeclaration.functionDeclarations[0].functionName,
     "redoJobNumber0",
   );
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `import "./shared"; export default {};`,
+  );
+  yield* writeFile(
+    "confect/shared.ts",
+    `import { Id } from "./_generated/id";
+type TableName = "jobs";
+Id("jobs" as TableName);
+throw new Error("rewritten module");`,
+  );
+  const rewrittenFailure = yield* Effect.flip(inspectDeclarations);
+  NodeAssert.ok(
+    Evaluation.ImportError.is(rewrittenFailure),
+    rewrittenFailure.message,
+  );
+  NodeAssert.deepEqual(rewrittenFailure.inspectableSource, groupSpec);
+  NodeAssert.equal(
+    rewrittenFailure.absoluteFilePath,
+    absolutePath("confect/shared.ts"),
+  );
+  NodeAssert.equal(rewrittenFailure.position?.line, 4);
+  NodeAssert.ok(
+    Array.contains(
+      rewrittenFailure.dependencyPaths,
+      absolutePath("confect/shared.ts"),
+    ),
+  );
   yield* writeFile("confect/jobs.spec.ts", "export default {};");
   const invalidExportError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(

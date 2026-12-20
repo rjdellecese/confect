@@ -16,9 +16,13 @@ const cleanProject = Effect.gen(function* () {
     "backend/functions/convex.config.ts",
     `import { defineApp } from "convex/server";
 import cache from "@child/convex.config.js";
+import exactCache from "@cache";
+import installed from "installed/convex.config";
 const app = defineApp();
 app.use(cache);
 app.use(cache, { name: "otherCache" });
+app.use(exactCache, { name: "exactCache" });
+app.use(installed);
 export default app;`,
   );
   yield* writeFile(
@@ -41,7 +45,15 @@ export default defineComponent("grandchild");`,
   yield* writeFile("tsconfig.json", `{"extends":"./base.json"}`);
   yield* writeFile(
     "base.json",
-    `{"compilerOptions":{"paths":{"@app/*":["./backend/confect/*"],"@child/*":["./child/*"]}}}`,
+    `{"compilerOptions":{"paths":{"@app/*":["./backend/confect/*"],"@child/*":["./child/*"],"@cache":["./child/convex.config.ts"]}}}`,
+  );
+  yield* writeFile(
+    "node_modules/installed/package.json",
+    `{"name":"installed","exports":{"./convex.config":"./convex.config.cjs"}}`,
+  );
+  yield* writeFile(
+    "node_modules/installed/convex.config.cjs",
+    `module.exports = require("convex/server").defineComponent("installed");`,
   );
   yield* writeFile(
     "backend/confect/tsconfig.json",
@@ -72,7 +84,9 @@ export default defineComponent("grandchild");`,
     `import type { PathLike } from "node:fs";
 enum Queue { Jobs = "jobs" }
 class Config { constructor(readonly queue: PathLike) {} }
-export const configuration = new Config(Queue.Jobs);`,
+const key = (exports: Record<string, string>) => exports["."];
+const info = { createRequire: Queue.Jobs };
+export const configuration = new Config(key({ ".": info.createRequire }));`,
   );
   yield* writeFile(
     "backend/confect/tables/nested/jobs.ts",
@@ -156,6 +170,11 @@ export default { refs };`,
     componentSource.value.sourceText,
     /ComponentApi<"otherCache">/u,
   );
+  NodeAssert.match(
+    componentSource.value.sourceText,
+    /ComponentApi<"exactCache">/u,
+  );
+  NodeAssert.match(componentSource.value.sourceText, /"installed":/u);
   NodeAssert.doesNotMatch(componentSource.value.sourceText, /grandchild/u);
   const clean = yield* Helpers.validate(helpers);
   NodeAssert.equal(clean.evaluation.declarations.length, 3);
@@ -205,6 +224,8 @@ export default { refs };`,
     [`import "./local.cts";`, "CommonJsError"],
     [`const data = require("./local");`, "CommonJsError"],
     [`module.exports = {};`, "CommonJsError"],
+    [`module.exports.name = "jobs";`, "CommonJsError"],
+    [`exports.name = "jobs";`, "CommonJsError"],
     [
       `export const lazy = (path: string) => import(path);`,
       "ComputedImportError",
@@ -218,6 +239,43 @@ export default { refs };`,
     NodeAssert.equal(rejected._tag, tag, rejected.message);
     NodeAssert.match(rejected.message, /groups\.spec\.ts/u);
   }
+});
+
+const linkedProject = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath, fileSystem } =
+    yield* ProjectFixture.make;
+  yield* fileSystem.makeDirectory(absolutePath("src"));
+  yield* fileSystem.rename(
+    absolutePath("confect"),
+    absolutePath("src/confect"),
+  );
+  yield* fileSystem.symlink(
+    absolutePath("src/confect"),
+    absolutePath("confect"),
+  );
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `import { GroupSpec } from "@confect/core";
+import { Id } from "./_generated/id";
+if (!Id("jobs")) throw new Error("missing virtual helper");
+export default GroupSpec.make();`,
+  );
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `import spec from "./jobs.spec";
+import { GroupImpl } from "./_generated/server";
+export default GroupImpl.finalize(GroupImpl.make(spec));`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const helpers = yield* Helpers.fromProject(project);
+  const validated = yield* Helpers.validate(helpers);
+  NodeAssert.equal(
+    validated.evaluation.declarations[0]?.logicalModulePath,
+    "confect/jobs.spec.ts",
+  );
+  NodeAssert.ok(
+    !Array.some(validated.dependencyPaths, String.includes("_generated")),
+  );
 });
 
 const workpool = Effect.gen(function* () {
@@ -279,7 +337,7 @@ const workpool = Effect.gen(function* () {
 });
 
 await Effect.runPromise(
-  Effect.all([cleanProject, workpool], { concurrency: 1 }).pipe(
+  Effect.all([cleanProject, linkedProject, workpool], { concurrency: 1 }).pipe(
     Effect.scoped,
     Effect.provide(NodeServices.layer),
   ),

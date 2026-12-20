@@ -227,7 +227,10 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       /convex\.config(?:\.[mc]?[jt]s)?$/u,
       "_generated/component.js",
     );
-    if (!String.startsWith(moduleSpecifier, ".")) {
+    if (
+      componentPattern.test(moduleSpecifier) &&
+      !String.startsWith(moduleSpecifier, ".")
+    ) {
       const typeFilePath = packageFilePath(
         typeSpecifier,
         NodeUrl.pathToFileURL(path.join(generatedDirectory, "components.ts")),
@@ -344,6 +347,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   project: Project.Project,
   source: Source.Source,
   helpers: Overlay.Overlay,
+  physicalPath: (filePath: string) => string,
   absoluteFilePath: string,
   nodeConditions: ReadonlyArray<string> | undefined,
   configuration:
@@ -366,7 +370,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         : null),
     });
   const generatedDirectory =
-    path.join(project.confectDirectory, "_generated") + path.sep;
+    physicalPath(path.join(project.confectDirectory, "_generated")) + path.sep;
   const sdkDirectory = path.join(project.functionsDirectory, "_generated");
   const helperText = Overlay.contents(helpers, absoluteFilePath);
   if (
@@ -466,7 +470,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         }
         return undefined;
       }
-      const { candidateFilePaths } = yield* Effect.try({
+      const candidates = yield* Effect.try({
         try: () =>
           ModulePath.candidates(
             moduleSpecifier,
@@ -480,6 +484,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           ),
         catch: readError,
       });
+      const candidateFilePaths = Array.map(
+        candidates.candidateFilePaths,
+        physicalPath,
+      );
       const helperCandidate = Array.findFirst(candidateFilePaths, (filePath) =>
         String.startsWith(filePath, generatedDirectory),
       );
@@ -580,7 +588,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           Array.some(
             project.tables,
             ({ tableSource }) =>
-              tableSource.absoluteFilePath === resolvedFilePath,
+              physicalPath(tableSource.absoluteFilePath) === resolvedFilePath,
           ))
       ) {
         return yield* ModuleImport.StaticImportError.make(diagnostic);
@@ -632,7 +640,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           syntax: moduleSpecifier,
         });
       }
-      if (source.role === "config" && componentPattern.test(moduleSpecifier)) {
+      if (
+        source.role === "config" &&
+        (componentPattern.test(moduleSpecifier) ||
+          componentPattern.test(path.basename(resolvedFilePath)))
+      ) {
         const wrapperPath = `${absoluteFilePath}.component-${moduleImport.start}.ts`;
         const typeSpecifier = yield* componentTypeSpecifier(
           project,
@@ -726,7 +738,15 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     sourceText:
       helperText !== undefined ||
       rewrittenText !== sourceText ||
-      source.role === "config"
+      (source.role === "config" &&
+        ModulePath.isInstalled(absoluteFilePath) &&
+        Array.some(
+          imports,
+          (entry) =>
+            !("_tag" in entry) &&
+            entry.kind === "static" &&
+            ModulePath.isRelative(entry.moduleSpecifier),
+        ))
         ? rewrittenText
         : undefined,
   };
@@ -738,11 +758,38 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
 export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   project: Project.Project,
   sources: ReadonlyArray<Source.Source>,
-  helpers: Overlay.Overlay,
+  helperSources: Overlay.Overlay,
   assembleRefs: boolean = false,
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
+  const confectDirectory = yield* fileSystem
+    .realPath(project.confectDirectory)
+    .pipe(
+      Effect.mapError((cause) =>
+        ModuleReadError.make({
+          absoluteFilePath: project.confectDirectory,
+          cause: cause.message,
+        }),
+      ),
+    );
+  const physicalPath = (filePath: string) =>
+    confectDirectory !== project.confectDirectory &&
+    String.startsWith(filePath, project.confectDirectory + path.sep)
+      ? path.join(
+          confectDirectory,
+          path.relative(project.confectDirectory, filePath),
+        )
+      : filePath;
+  const helpers =
+    confectDirectory === project.confectDirectory
+      ? helperSources
+      : Record.fromEntries(
+          Array.map(
+            Record.toEntries(helperSources),
+            ([filePath, text]) => [physicalPath(filePath), text] as const,
+          ),
+        );
   const configurationPath = path.join(project.packageRoot, "tsconfig.json");
   const readConfigurationError = (cause: unknown) =>
     ModuleReadError.make({
@@ -780,6 +827,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         project,
         source,
         helpers,
+        physicalPath,
         absoluteFilePath,
         nodeConditions,
         configuration,
@@ -799,15 +847,12 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
               ),
       );
     });
-  const refsFilePath = path.join(
-    project.confectDirectory,
-    "_generated",
-    "refs.ts",
-  );
+  const refsFilePath = path.join(confectDirectory, "_generated", "refs.ts");
   const sourceModules = yield* Effect.reduce(
     sources,
     () => HashMap.empty<string, Module>(),
-    (current, source) => visit(current, source, source.absoluteFilePath, true),
+    (current, source) =>
+      visit(current, source, physicalPath(source.absoluteFilePath), true),
   );
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
   const modules =
@@ -815,7 +860,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       ? yield* visit(sourceModules, firstSpec.value, refsFilePath, true)
       : sourceModules;
   for (const source of sources) {
-    const module = HashMap.getUnsafe(modules, source.absoluteFilePath);
+    const module = HashMap.getUnsafe(
+      modules,
+      physicalPath(source.absoluteFilePath),
+    );
     if (
       source.role === "impl" &&
       !Array.some(
@@ -823,7 +871,8 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         (dependency) =>
           dependency.moduleImport.kind === "static" &&
           dependency.moduleImport.form === "value" &&
-          dependency.absoluteFilePath === Source.siblingFilePath(source),
+          dependency.absoluteFilePath ===
+            physicalPath(Source.siblingFilePath(source)),
       )
     ) {
       return yield* MissingSpecImportError.make({ groupImpl: source });
@@ -882,6 +931,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   );
   return {
     refsFilePath,
+    helpers,
     overlay: Record.fromEntries([
       ...Array.flatMap(entries, ([absoluteFilePath, module]) =>
         module.sourceText === undefined

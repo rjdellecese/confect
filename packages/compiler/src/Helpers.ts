@@ -286,7 +286,7 @@ export const validate: (
       ...graph.dependencyPaths,
       ...Array.filter(
         evaluation.dependencyPaths,
-        (filePath) => !Record.has(helperSources, filePath),
+        (filePath) => !Record.has(graph.helpers, filePath),
       ),
     ]),
   });
