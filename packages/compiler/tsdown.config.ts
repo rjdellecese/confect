@@ -1,9 +1,9 @@
-import * as Tsdown from "tsdown";
-import * as SharedTsdown from "../../tsdown.shared";
+import { defineConfig } from "tsdown";
+import { createConfig } from "../../tsdown.shared";
 
-export default Tsdown.defineConfig([
+export default defineConfig([
   {
-    ...SharedTsdown.createConfig({
+    ...createConfig({
       platform: "node",
       entry: ["src/**/*.ts"],
       outDir: "dist",

@@ -291,7 +291,7 @@ export interface Project extends ProjectProto {
   readonly confectDirectory: string;
   readonly groups: ReadonlyArray<Group>;
   readonly tables: ReadonlyArray<Table>;
-  readonly specialEntrySources: ReadonlyArray<typeof Source.Entry.Type>;
+  readonly optionalEntrySources: ReadonlyArray<typeof Source.Entry.Type>;
   readonly applicationDefinitionSource:
     | typeof Source.ApplicationDefinition.Type
     | undefined;
@@ -370,7 +370,7 @@ const analyze = (
             relativeFilePath,
           );
           const fileStem = String.slice(0, -3)(relativeFilePath);
-          if (Schema.is(Source.Special)(fileStem)) {
+          if (Schema.is(Source.OptionalRole)(fileStem)) {
             return yield* validateSource(fileStem, absoluteFilePath);
           }
           if (String.startsWith("tables/")(relativeFilePath)) {
@@ -466,7 +466,7 @@ const analyze = (
         (projectEntry): projectEntry is Group => "groupSpec" in projectEntry,
       ),
       tables,
-      specialEntrySources: Array.filter(
+      optionalEntrySources: Array.filter(
         projectEntries,
         Schema.is(Source.Entry),
       ),
@@ -576,9 +576,9 @@ const collectFilePaths = (
   });
 
 /**
- * Failures reported by discovery. Match on `_tag` for the specific payload;
- * every variant supplies `dependencyPaths` to watch while the issue is
- * repaired.
+ * The error channel of `Project.discover`. Use this union to type a discovery
+ * error handler and match on `_tag` for its payload. Every variant supplies
+ * `dependencyPaths` to watch while the issue is repaired.
  *
  * @category Errors
  */

@@ -1,11 +1,5 @@
 {
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
-    "types": ["node"],
-    "paths": {
-      "@confect/compiler": ["./src/index.ts"],
-      "@confect/compiler/*": ["./src/*"]
-    },
     "declaration": true,
     "declarationMap": true,
     "isolatedDeclarations": false,
@@ -15,7 +9,13 @@
     "lib": ["ESNext", "DOM"],
     "target": "ESNext",
     "moduleResolution": "Bundler",
-    "module": "ESNext"
+    "module": "ESNext",
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "paths": {
+      "@confect/compiler": ["./src/index.ts"],
+      "@confect/compiler/*": ["./src/*"]
+    }
   },
   "include": ["src", "test", "*.ts"],
   "extends": ["../../tsconfig.base.json"]

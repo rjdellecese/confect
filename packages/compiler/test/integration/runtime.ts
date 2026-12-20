@@ -1,4 +1,4 @@
-import * as Assert from "node:assert/strict";
+import * as NodeAssert from "node:assert/strict";
 import { Evaluation, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as ProjectFixture from "../ProjectFixture";
 
 const runtime = process.versions.bun === undefined ? "node" : "bun";
-Assert.equal(runtime, process.argv[2]);
+NodeAssert.equal(runtime, process.argv[2]);
 
 const runtimeContract = Effect.gen(function* () {
   const { packageRoot, absolutePath, fileSystem, writeFile } =
@@ -73,11 +73,11 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   const tableSource = project.tables[0].tableSource;
   const inspectDeclarations = Evaluation.inspect([tableSource, groupSpec]);
   const missingDependencyError = yield* Effect.flip(inspectDeclarations);
-  Assert.ok(
+  NodeAssert.ok(
     Evaluation.ImportError.is(missingDependencyError),
     missingDependencyError.message,
   );
-  Assert.ok(
+  NodeAssert.ok(
     Array.contains(
       missingDependencyError.dependencyPaths,
       absolutePath("linked/state.ts"),
@@ -89,7 +89,7 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
     `export const functionNamePrefix: string = "send";`,
   );
   const initialEvaluation = yield* inspectDeclarations;
-  Assert.deepEqual(initialEvaluation.declarations, [
+  NodeAssert.deepEqual(initialEvaluation.declarations, [
     { role: "table", logicalModulePath: tableSource.logicalModulePath },
     {
       role: "spec",
@@ -121,14 +121,14 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
     ],
     absolutePath,
   );
-  Assert.deepEqual(
+  NodeAssert.deepEqual(
     Array.difference(
       expectedDependencyPaths,
       initialEvaluation.dependencyPaths,
     ),
     [],
   );
-  Assert.ok(
+  NodeAssert.ok(
     !Array.contains(
       initialEvaluation.dependencyPaths,
       absolutePath("linked/unselected.ts"),
@@ -136,52 +136,55 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   );
   yield* writeFile("linked/state.ts", "export const functionNamePrefix = ;");
   const syntaxError = yield* Effect.flip(inspectDeclarations);
-  Assert.ok(Evaluation.ImportError.is(syntaxError), syntaxError.message);
-  Assert.equal(syntaxError.absoluteFilePath, absolutePath("linked/state.ts"));
-  Assert.deepEqual(syntaxError.position, { line: 1, column: 35 });
+  NodeAssert.ok(Evaluation.ImportError.is(syntaxError), syntaxError.message);
+  NodeAssert.equal(
+    syntaxError.absoluteFilePath,
+    absolutePath("linked/state.ts"),
+  );
+  NodeAssert.deepEqual(syntaxError.position, { line: 1, column: 35 });
   yield* writeFile(
     "linked/state.ts",
     `throw new Error("bad state"); export const functionNamePrefix="broken";`,
   );
   const failedImportError = yield* Effect.flip(inspectDeclarations);
-  Assert.ok(
+  NodeAssert.ok(
     Evaluation.ImportError.is(failedImportError),
     failedImportError.message,
   );
-  Assert.equal(
+  NodeAssert.equal(
     failedImportError.absoluteFilePath,
     absolutePath("linked/state.ts"),
   );
-  Assert.deepEqual(failedImportError.inspectableSource, groupSpec);
-  Assert.equal(failedImportError.position?.line, 1);
-  Assert.ok(failedImportError.position.column > 0);
-  Assert.match(failedImportError.message, /bad state/u);
+  NodeAssert.deepEqual(failedImportError.inspectableSource, groupSpec);
+  NodeAssert.equal(failedImportError.position?.line, 1);
+  NodeAssert.ok(failedImportError.position.column > 0);
+  NodeAssert.match(failedImportError.message, /bad state/u);
   yield* writeFile(
     "linked/state.ts",
     `export const functionNamePrefix: string = "redo";`,
   );
   const repairedEvaluation = yield* inspectDeclarations;
   const groupDeclaration = repairedEvaluation.declarations[1];
-  Assert.ok(groupDeclaration?.role === "spec");
-  Assert.equal(
+  NodeAssert.ok(groupDeclaration?.role === "spec");
+  NodeAssert.equal(
     groupDeclaration.functionDeclarations[0].functionName,
     "redoJobNumber0",
   );
   yield* writeFile("confect/jobs.spec.ts", "export default {};");
   const invalidExportError = yield* Effect.flip(inspectDeclarations);
-  Assert.ok(
+  NodeAssert.ok(
     Evaluation.InvalidExportError.is(invalidExportError),
     invalidExportError.message,
   );
-  Assert.deepEqual(invalidExportError.inspectableSource, groupSpec);
+  NodeAssert.deepEqual(invalidExportError.inspectableSource, groupSpec);
   yield* writeFile(
     "confect/jobs.spec.ts",
-    `import * as WorkerThreads from "node:worker_threads";
-WorkerThreads.parentPort.postMessage({
+    `import * as NodeWorkerThreads from "node:worker_threads";
+NodeWorkerThreads.parentPort.postMessage({
   _tag: "Success",
   evaluation: {
     declarations: [{ role: "table", logicalModulePath: "confect/tables/other.ts" }],
-    dependencyPaths: [WorkerThreads.workerData[0].absoluteFilePath]
+    dependencyPaths: [NodeWorkerThreads.workerData[0].absoluteFilePath]
   }
 });
 export default {};`,
@@ -189,11 +192,11 @@ export default {};`,
   const invalidResponseError = yield* Effect.flip(
     Evaluation.inspect([groupSpec]),
   );
-  Assert.ok(
+  NodeAssert.ok(
     Evaluation.InvalidResponseError.is(invalidResponseError),
     invalidResponseError.message,
   );
-  Assert.deepEqual(invalidResponseError.dependencyPaths, [
+  NodeAssert.deepEqual(invalidResponseError.dependencyPaths, [
     groupSpec.absoluteFilePath,
   ]);
 });

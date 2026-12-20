@@ -1,8 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "allowImportingTsExtensions": true,
-    "types": ["node"],
     "composite": true,
     "outDir": "dist",
     "rootDir": "src",
@@ -16,7 +14,9 @@
     "lib": ["ESNext", "DOM"],
     "target": "ESNext",
     "moduleResolution": "Bundler",
-    "module": "ESNext"
+    "module": "ESNext",
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
   },
   "include": ["src"],
   "references": [

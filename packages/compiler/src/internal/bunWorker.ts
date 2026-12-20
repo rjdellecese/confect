@@ -1,6 +1,6 @@
-import * as Module from "node:module";
-import * as Url from "node:url";
-import * as WorkerThreads from "node:worker_threads";
+import * as NodeModule from "node:module";
+import * as NodeUrl from "node:url";
+import * as NodeWorkerThreads from "node:worker_threads";
 import * as Array from "effect/Array";
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -55,7 +55,7 @@ const failedImportPaths = (importCause: unknown) => {
       ...Array.map(
         ModulePath.candidates(
           moduleSpecifier,
-          Url.pathToFileURL(importerFilePath).href,
+          NodeUrl.pathToFileURL(importerFilePath).href,
           () =>
             typeScriptConfiguration === undefined
               ? []
@@ -74,7 +74,7 @@ const failedImportPaths = (importCause: unknown) => {
   ) {
     return [
       String.startsWith("file:")(importCause.sourceURL)
-        ? Url.fileURLToPath(importCause.sourceURL)
+        ? NodeUrl.fileURLToPath(importCause.sourceURL)
         : importCause.sourceURL,
     ];
   }
@@ -91,7 +91,7 @@ const failedImportPaths = (importCause: unknown) => {
 await Effect.runPromise(
   Effect.gen(function* () {
     const startObserving = Effect.sync(() => {
-      const requireModule = Module.createRequire(import.meta.url);
+      const requireModule = NodeModule.createRequire(import.meta.url);
       const initialModulePaths = HashSet.fromIterable(
         Record.keys<string, unknown>(requireModule.cache),
       );
@@ -140,11 +140,11 @@ await Effect.runPromise(
       return observeDependencies;
     });
     const workerResponse = yield* Evaluation.run(
-      WorkerThreads.workerData,
+      NodeWorkerThreads.workerData,
       startObserving,
     );
     yield* Effect.sync(() =>
-      WorkerThreads.parentPort?.postMessage(workerResponse, []),
+      NodeWorkerThreads.parentPort?.postMessage(workerResponse, []),
     );
   }),
 );

@@ -2,6 +2,7 @@ import type { Source } from "@confect/compiler";
 import { Evaluation } from "@confect/compiler";
 import { expect, expectTypeOf, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as InternalEvaluation from "../src/internal/Evaluation";
 
@@ -18,6 +19,73 @@ const tableSource = {
   logicalModulePath: "confect/tables/items.ts",
   exportName: "default",
 } as const;
+
+const declarationKind = (declaration: Evaluation.Declaration) => {
+  switch (declaration.role) {
+    case "table":
+      expectTypeOf<"runtime">().not.toExtend<keyof typeof declaration>();
+      return declaration.role;
+    case "spec":
+      switch (declaration.runtime) {
+        case "Convex":
+          expectTypeOf(declaration.reuseContext).toEqualTypeOf<boolean>();
+          expectTypeOf(declaration.functionDeclarations)
+            .items.toHaveProperty("functionType")
+            .toEqualTypeOf<"query" | "mutation" | "action">();
+          return declaration.runtime;
+        case "Node":
+          expectTypeOf(declaration.reuseContext).toEqualTypeOf<false>();
+          expectTypeOf(declaration.functionDeclarations)
+            .items.toHaveProperty("functionType")
+            .toEqualTypeOf<"action">();
+          return declaration.runtime;
+      }
+  }
+  return declaration satisfies never;
+};
+
+it("narrows flat declarations exhaustively by role and then Spec runtime", () => {
+  const tableDeclaration = {
+    role: "table",
+    logicalModulePath: tableSource.logicalModulePath,
+  };
+  const specDeclaration = {
+    role: "spec",
+    logicalModulePath: groupSpec.logicalModulePath,
+    reuseContext: false,
+    functionDeclarations: [],
+    middlewareKeys: [],
+  };
+  const convexSpecDeclaration = {
+    ...specDeclaration,
+    runtime: "Convex",
+    reuseContext: true,
+  };
+  const nodeSpecDeclaration = { ...specDeclaration, runtime: "Node" };
+  for (const [declaration, expectedKind] of [
+    [tableDeclaration, "table"],
+    [convexSpecDeclaration, "Convex"],
+    [nodeSpecDeclaration, "Node"],
+  ] as const) {
+    const decodedDeclaration = Result.getOrThrow(
+      Schema.decodeUnknownResult(Evaluation.Declaration)(declaration),
+    );
+    expect(decodedDeclaration).toEqual(declaration);
+    expect(declarationKind(decodedDeclaration)).toBe(expectedKind);
+  }
+  for (const invalidDeclaration of [
+    { ...tableDeclaration, runtime: "Convex" },
+    specDeclaration,
+    { ...specDeclaration, runtime: "Browser" },
+    { ...nodeSpecDeclaration, reuseContext: true },
+  ]) {
+    expect(
+      Schema.decodeUnknownResult(Evaluation.Declaration)(invalidDeclaration, {
+        onExcessProperty: "error",
+      })._tag,
+    ).toBe("Failure");
+  }
+});
 
 it("requires Node groups to declare actions without context reuse", () => {
   type NodeGroup = Extract<Evaluation.Declaration, { runtime: "Node" }>;

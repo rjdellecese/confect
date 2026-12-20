@@ -1,6 +1,6 @@
-import * as Module from "node:module";
-import * as Url from "node:url";
-import * as WorkerThreads from "node:worker_threads";
+import * as NodeModule from "node:module";
+import * as NodeUrl from "node:url";
+import * as NodeWorkerThreads from "node:worker_threads";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -16,18 +16,18 @@ const registerHooks = (
     dependencyObservations: ReadonlyArray<WorkerEvaluation.Observation>,
   ) => void,
 ) =>
-  Module.registerHooks({
+  NodeModule.registerHooks({
     resolve(moduleSpecifier, resolutionContext, nextResolve) {
       const parentUrl = resolutionContext.parentURL;
       if (
         parentUrl === undefined ||
         !String.startsWith("file:")(parentUrl) ||
-        Module.isBuiltin(moduleSpecifier) ||
+        NodeModule.isBuiltin(moduleSpecifier) ||
         String.startsWith("file:")(moduleSpecifier)
       ) {
         return nextResolve(moduleSpecifier, resolutionContext);
       }
-      const importerFilePath = Url.fileURLToPath(parentUrl);
+      const importerFilePath = NodeUrl.fileURLToPath(parentUrl);
       if (ModulePath.isInstalled(importerFilePath)) {
         return nextResolve(moduleSpecifier, resolutionContext);
       }
@@ -71,7 +71,7 @@ const registerHooks = (
               nextResolve(
                 resolutionMode === "require"
                   ? moduleFilePath
-                  : Url.pathToFileURL(moduleFilePath).href + urlSuffix,
+                  : NodeUrl.pathToFileURL(moduleFilePath).href + urlSuffix,
                 resolutionContext,
               ),
             );
@@ -101,7 +101,7 @@ const registerHooks = (
     },
     load(moduleUrl, loadContext, nextLoad) {
       if (String.startsWith("file:")(moduleUrl)) {
-        const moduleFilePath = Url.fileURLToPath(moduleUrl);
+        const moduleFilePath = NodeUrl.fileURLToPath(moduleUrl);
         if (!ModulePath.isInstalled(moduleFilePath)) {
           observeDependencies([moduleFilePath]);
           if (/\.[mc]?ts$/u.test(moduleFilePath)) {
@@ -137,7 +137,7 @@ await Effect.runPromise(
             () => import("./Evaluation"),
           );
           return yield* Evaluation.run(
-            WorkerThreads.workerData,
+            NodeWorkerThreads.workerData,
             Effect.as(Queue.clear(dependencyObservations), () =>
               Queue.clear(dependencyObservations),
             ),
@@ -146,7 +146,7 @@ await Effect.runPromise(
       (moduleHooks) => Effect.sync(() => moduleHooks.deregister()),
     );
     yield* Effect.sync(() =>
-      WorkerThreads.parentPort?.postMessage(workerResponse, []),
+      NodeWorkerThreads.parentPort?.postMessage(workerResponse, []),
     );
   }),
 );

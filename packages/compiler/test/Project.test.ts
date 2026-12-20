@@ -94,8 +94,8 @@ layer(NodeServices.layer)("Project.discover", (it) => {
         ]);
         expect(
           Array.map(
-            project.specialEntrySources,
-            (specialEntrySource) => specialEntrySource.role,
+            project.optionalEntrySources,
+            (optionalEntrySource) => optionalEntrySource.role,
           ),
         ).toEqual([
           "auth",
@@ -126,7 +126,7 @@ layer(NodeServices.layer)("Project.discover", (it) => {
           applicationDefinitionSource: undefined,
           groups: [],
           tables: [],
-          specialEntrySources: [],
+          optionalEntrySources: [],
         });
         yield* writeFile("confect/tables/only.ts");
         expect((yield* Project.discover(packageRoot)).tables).toMatchObject([

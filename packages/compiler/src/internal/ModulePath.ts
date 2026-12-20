@@ -1,13 +1,30 @@
-import * as Url from "node:url";
+import * as NodeUrl from "node:url";
 import * as Array from "effect/Array";
 import * as String from "effect/String";
 
+/**
+ * Checks source and worker paths across supported platforms.
+ *
+ * @internal
+ */
 export const isAbsolute = (modulePath: string) =>
   /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u.test(modulePath);
+
+/**
+ * Excludes installed modules from worker observations.
+ *
+ * @internal
+ */
 export const isInstalled = (modulePath: string) =>
   /[/\\]node_modules[/\\]/u.test(modulePath);
+
+/**
+ * Converts a loader path to the native spelling used by `dependencyPaths`.
+ *
+ * @internal
+ */
 export const normalize = (modulePath: string) =>
-  Url.fileURLToPath(Url.pathToFileURL(modulePath));
+  NodeUrl.fileURLToPath(NodeUrl.pathToFileURL(modulePath));
 
 const extensions = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"] as const;
 const alternatives = (modulePath: string) => [
@@ -17,12 +34,17 @@ const alternatives = (modulePath: string) => [
     : []),
   ...Array.map(extensions, (extension) => modulePath + extension),
   ...Array.map(extensions, (extension) =>
-    Url.fileURLToPath(
-      new URL(`index${extension}`, Url.pathToFileURL(`${modulePath}/`)),
+    NodeUrl.fileURLToPath(
+      new URL(`index${extension}`, NodeUrl.pathToFileURL(`${modulePath}/`)),
     ),
   ),
 ];
 
+/**
+ * Resolves candidate watch paths for both worker adapters.
+ *
+ * @internal
+ */
 export const candidates = (
   moduleSpecifier: string,
   parentUrl: string,
@@ -45,7 +67,7 @@ export const candidates = (
     parentUrl,
   );
   return {
-    candidateFilePaths: alternatives(Url.fileURLToPath(moduleUrl)),
+    candidateFilePaths: alternatives(NodeUrl.fileURLToPath(moduleUrl)),
     urlSuffix: /[?#].*$/u.exec(moduleUrl.href)?.[0] ?? "",
   };
 };

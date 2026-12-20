@@ -18,12 +18,15 @@ description: "Understand the packages that make up the Confect ecosystem."
 ## Inspect a project on Node.js or Bun
 
 [`Project.discover`](/api/reference/compiler/Project) finds inputs without running application code.
+`project.optionalEntrySources` contains top-level `confect/` entry points such as `http.ts` and `crons.ts`. Their roles are defined by [`Source.OptionalRole`](/api/reference/compiler/Source).
+The optional `convex.config.ts` in the functions directory is separate: `project.applicationDefinitionSource` has the `config` role.
 Use `Project.tableSources(project)` or `Project.groupSpecSources(project)` to select the declarations to inspect.
 Pass them to [`Evaluation.inspect`](/api/reference/compiler/Evaluation) only when you trust the project and its generated imports are ready.
 Each batch runs in a fresh worker on the calling runtime. Node.js uses a TypeScript loader and doesn't require Bun.
 Bun uses its native TypeScript loader and resolver. Packages with different `bun` and `node` export conditions can therefore select different files.
 
 `evaluation.declarations` follows the request order. Each `logicalModulePath` is relative to the package root.
+Check `declaration.role` for `table` or `spec`. Only a `spec` has a `runtime`: `Convex` or `Node`.
 `evaluation.dependencyPaths` lists the absolute paths observed in that batch, not imports deferred until a handler runs.
 On failure, keep the last successful watch list and add the error's `dependencyPaths`.
 In particular, Bun can discard modules from a failed import before they enter its module cache.

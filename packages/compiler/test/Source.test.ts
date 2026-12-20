@@ -36,9 +36,16 @@ layer(Path.layer)("Source.fromFile", (test) => {
 
 it("keeps optional entry points tied to their literals and file names", () => {
   expectTypeOf<Source.Source["role"]>().toEqualTypeOf<Source.Role>();
-  expectTypeOf<typeof Source.Entry.Type.role>().toEqualTypeOf<Source.Special>();
+  expectTypeOf<
+    typeof Source.Entry.Type.role
+  >().toEqualTypeOf<Source.OptionalRole>();
   expectTypeOf<"dependencies.invalid">().not.toExtend<Source.Role>();
-  expectTypeOf<"spec">().not.toExtend<Source.Special>();
+  expectTypeOf<"spec">().not.toExtend<Source.OptionalRole>();
+  expectTypeOf<"config">().not.toExtend<Source.OptionalRole>();
+  const isOptionalRole = Schema.is(Source.OptionalRole);
+  expect(isOptionalRole("dependencies.nodeAction")).toBe(true);
+  expect(isOptionalRole("config")).toBe(false);
+  expect(Schema.is(Source.Role)("config")).toBe(true);
   type HttpEntrySource = Extract<typeof Source.Entry.Type, { role: "http" }>;
   expectTypeOf<"confect/auth.ts">().not.toExtend<
     HttpEntrySource["logicalModulePath"]

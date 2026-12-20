@@ -3,8 +3,8 @@
  * Node.js or Bun worker owns the module cache for each batch. Only declaration
  * metadata crosses that boundary.
  */
-import * as Url from "node:url";
-import * as WorkerThreads from "node:worker_threads";
+import * as NodeUrl from "node:url";
+import * as NodeWorkerThreads from "node:worker_threads";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -24,50 +24,59 @@ const functionDeclarationFields = {
   middlewareKeys: Schema.Array(Schema.String),
 };
 
-const groupDeclarationFields = {
+const TableDeclaration = Schema.Struct({
+  role: Source.Table.fields.role,
+  logicalModulePath: Source.Table.fields.logicalModulePath,
+});
+
+const specDeclarationFields = {
   role: Source.Spec.fields.role,
   logicalModulePath: Source.Spec.fields.logicalModulePath,
   middlewareKeys: Schema.Array(Schema.String),
 };
 
-/**
- * Validates declaration metadata. Only Convex groups can contain queries or
- * mutations, or opt into context reuse.
- *
- * @category Schemas
- */
-export const Declaration = Schema.Union([
-  Schema.Struct({
-    role: Source.Table.fields.role,
-    logicalModulePath: Source.Table.fields.logicalModulePath,
-  }),
-  Schema.Struct({
-    ...groupDeclarationFields,
-    runtime: Schema.Literal("Convex"),
-    reuseContext: Schema.Boolean,
-    functionDeclarations: Schema.Array(
-      Schema.Struct({
-        ...functionDeclarationFields,
-        functionType: Schema.Literals(["query", "mutation", "action"]),
-      }),
-    ),
-  }),
-  Schema.Struct({
-    ...groupDeclarationFields,
-    runtime: Schema.Literal("Node"),
-    reuseContext: Schema.Literal(false),
-    functionDeclarations: Schema.Array(
-      Schema.Struct({
-        ...functionDeclarationFields,
-        functionType: Schema.Literal("action"),
-      }),
-    ),
-  }),
+const ConvexSpecDeclaration = Schema.Struct({
+  ...specDeclarationFields,
+  runtime: Schema.Literal("Convex"),
+  reuseContext: Schema.Boolean,
+  functionDeclarations: Schema.Array(
+    Schema.Struct({
+      ...functionDeclarationFields,
+      functionType: Schema.Literals(["query", "mutation", "action"]),
+    }),
+  ),
+});
+
+const NodeSpecDeclaration = Schema.Struct({
+  ...specDeclarationFields,
+  runtime: Schema.Literal("Node"),
+  reuseContext: Schema.Literal(false),
+  functionDeclarations: Schema.Array(
+    Schema.Struct({
+      ...functionDeclarationFields,
+      functionType: Schema.Literal("action"),
+    }),
+  ),
+});
+
+const SpecDeclaration = Schema.Union([
+  ConvexSpecDeclaration,
+  NodeSpecDeclaration,
 ]);
 
 /**
- * Metadata from a table or group default export, keyed by its logical project
- * path. Middleware lists contain keys in attachment order.
+ * Validates a table or Spec declaration by `role`. A Spec's `runtime` selects
+ * its function types and context reuse policy. Node Specs contain only actions
+ * and cannot reuse context.
+ *
+ * @category Schemas
+ */
+export const Declaration = Schema.Union([TableDeclaration, SpecDeclaration]);
+
+/**
+ * Metadata from a table or group default export. Narrow `role` to `"spec"`
+ * before reading `runtime`, `functionDeclarations` or `middlewareKeys`.
+ * Middleware keys follow attachment order.
  *
  * @category Models
  */
@@ -269,8 +278,9 @@ export class InvalidResponseError extends Schema.TaggedError<InvalidResponseErro
 }
 
 /**
- * Failures from input validation, application imports or worker transport.
- * Match on `_tag` to access the corresponding diagnostic.
+ * The error channel of `Evaluation.inspect`. Use this union to type an
+ * inspection error handler and match on `_tag` to distinguish failures of input
+ * validation, application imports or worker transport.
  *
  * @category Errors
  */
@@ -352,6 +362,12 @@ const matchesRequest = (request: Request) =>
     );
   });
 
+/**
+ * Checks the private worker response against its request. Use
+ * `Evaluation.inspect` for a validated evaluation.
+ *
+ * @internal
+ */
 export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
   function* (request: Request, workerMessage: unknown) {
     const workerResponse = yield* Schema.decodeUnknownEffect(
@@ -434,7 +450,7 @@ const startWorker = Effect.fn("Evaluation.startWorker")(function* (
     : yield* nodeWorkerArguments(workerErrorFromCause);
   return yield* Effect.try({
     try: () =>
-      new WorkerThreads.Worker(
+      new NodeWorkerThreads.Worker(
         new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
         {
           workerData: request,
@@ -571,7 +587,7 @@ const importLocationFromError = (
     stackFrames,
     ([, stackFramePath, line, column]) => {
       const absoluteFilePath = String.startsWith("file:")(stackFramePath)
-        ? Url.fileURLToPath(stackFramePath)
+        ? NodeUrl.fileURLToPath(stackFramePath)
         : stackFramePath;
       return Array.contains(dependencyPaths, absoluteFilePath)
         ? Option.some({
@@ -586,6 +602,12 @@ const importLocationFromError = (
   }));
 };
 
+/**
+ * Carries loader events inside a worker. Read `evaluation.dependencyPaths` for
+ * the validated watch list.
+ *
+ * @internal
+ */
 export type Observation =
   | string
   | { readonly cause: unknown; readonly importerFilePath: string };
@@ -597,6 +619,11 @@ type ObserveDependencies = (
   importFailure?: Cause.UnknownError,
 ) => Effect.Effect<ReadonlyArray<Observation>>;
 
+/**
+ * Runs the worker side of `Evaluation.inspect` after runtime-specific setup.
+ *
+ * @internal
+ */
 export const run = Effect.fn("Evaluation.run")(function* (
   workerRequest: unknown,
   startObserving: Effect.Effect<ObserveDependencies>,
@@ -697,7 +724,7 @@ export const run = Effect.fn("Evaluation.run")(function* (
   ) {
     const optionalDeclaration = yield* Effect.tryPromise({
       try: (): Promise<object> =>
-        import(Url.pathToFileURL(inspectableSource.absoluteFilePath).href),
+        import(NodeUrl.pathToFileURL(inspectableSource.absoluteFilePath).href),
       catch: (cause) => new Cause.UnknownError(cause),
     }).pipe(
       Effect.flatMap((importedModule) =>

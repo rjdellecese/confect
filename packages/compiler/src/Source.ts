@@ -41,23 +41,24 @@ const [
   implRole,
   tableRole,
   applicationDefinitionRole,
-  ...specialRoles
+  ...optionalRoles
 ] = Role.literals;
 
 /**
- * Optional top-level modules under `confect/`. Middleware and native handlers
- * are imports, not entry points.
+ * Roles of optional entry points directly under `confect/`. The Convex app
+ * definition lives in the functions directory and has its own `config` role.
+ * Middleware and native handlers are imports, not entry points.
  *
  * @category Schemas
  */
-export const Special = Role.pick(specialRoles);
+export const OptionalRole = Role.pick(optionalRoles);
 
 /**
- * The role of an optional top-level module.
+ * The role of an optional top-level `confect/` entry point.
  *
  * @category Models
  */
-export type Special = typeof Special.Type;
+export type OptionalRole = typeof OptionalRole.Type;
 
 const isAbsoluteFilePath = Schema.makeFilter<string>(ModulePath.isAbsolute);
 const isLogicalModulePath = Schema.isPattern(/^(?!\/|[A-Za-z]:\/)[^\\]+$/u);
@@ -153,8 +154,8 @@ export const ApplicationDefinition = Schema.Struct({
   exportName: Schema.Literal("default"),
 }).check(identifiesSameModule);
 
-const entrySource = <const SpecialRole extends Special>(
-  role: Schema.Literal<SpecialRole>,
+const entrySource = <const EntryRole extends OptionalRole>(
+  role: Schema.Literal<EntryRole>,
 ) =>
   Schema.Struct({
     role,
@@ -174,11 +175,11 @@ const entrySource = <const SpecialRole extends Special>(
   }).check(identifiesSameModule);
 
 /**
- * A special entry point whose file name matches its role.
+ * An optional top-level entry point whose file name matches its role.
  *
  * @category Schemas
  */
-export const Entry = Special.mapMembers(
+export const Entry = OptionalRole.mapMembers(
   ([
     authRole,
     httpRole,

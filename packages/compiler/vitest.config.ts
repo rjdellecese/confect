@@ -1,9 +1,9 @@
-import * as Vitest from "vitest/config";
-import sharedConfiguration from "../../vitest.shared";
+import { defineProject, mergeConfig } from "vitest/config";
+import sharedConfig from "../../vitest.shared";
 
-export default Vitest.mergeConfig(
-  sharedConfiguration,
-  Vitest.defineProject({
+export default mergeConfig(
+  sharedConfig,
+  defineProject({
     test: {
       root: import.meta.dirname,
       execArgv: ["--conditions=compiler-test", "-C", "linked-source"],

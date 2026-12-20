@@ -51,8 +51,8 @@ layer(NodeServices.layer)("Evaluation.inspect", (it) => {
       const { packageRoot, writeFile } = yield* ProjectFixture.make;
       yield* writeFile(
         "confect/jobs.spec.ts",
-        `import * as WorkerThreads from "node:worker_threads";
-WorkerThreads.parentPort.postMessage({_tag:"Success",evaluation:{dependencyPaths:[],declarations:[]}});
+        `import * as NodeWorkerThreads from "node:worker_threads";
+NodeWorkerThreads.parentPort.postMessage({_tag:"Success",evaluation:{dependencyPaths:[],declarations:[]}});
 export default {};`,
       );
       yield* writeFile("confect/jobs.impl.ts");
