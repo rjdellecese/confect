@@ -1,0 +1,150 @@
+import * as NodeModule from "node:module";
+import * as NodeUrl from "node:url";
+import * as NodeWorkerThreads from "node:worker_threads";
+import * as Array from "effect/Array";
+import type * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as HashSet from "effect/HashSet";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as String from "effect/String";
+import * as TypeScriptConfiguration from "get-tsconfig";
+import * as Evaluation from "./Evaluation";
+import type * as Source from "../Source";
+import * as ModulePath from "./ModulePath";
+
+const readTypeScriptConfiguration = Option.liftThrowable(
+  TypeScriptConfiguration.readTsconfig,
+);
+const configurationFilePaths = (typeScriptConfigurationPath: string) => {
+  const typeScriptConfiguration = Option.getOrUndefined(
+    readTypeScriptConfiguration(typeScriptConfigurationPath),
+  );
+  return [
+    ModulePath.normalize(typeScriptConfigurationPath),
+    ...Array.map(typeScriptConfiguration?.sources ?? [], ModulePath.normalize),
+  ];
+};
+
+const failedImportPaths = (importCause: unknown) => {
+  if (
+    Predicate.hasProperty(importCause, "referrer") &&
+    typeof importCause.referrer === "string" &&
+    Predicate.hasProperty(importCause, "specifier") &&
+    typeof importCause.specifier === "string"
+  ) {
+    const importerFilePath = importCause.referrer;
+    const moduleSpecifier = importCause.specifier;
+    if (
+      !ModulePath.isAbsolute(importerFilePath) ||
+      ModulePath.isInstalled(importerFilePath)
+    ) {
+      return [];
+    }
+    const typeScriptConfigurationPath =
+      TypeScriptConfiguration.findTsconfig(importerFilePath);
+    const typeScriptConfiguration =
+      typeScriptConfigurationPath === undefined
+        ? undefined
+        : Option.getOrUndefined(
+            readTypeScriptConfiguration(typeScriptConfigurationPath),
+          );
+    return [
+      importerFilePath,
+      ...Array.map(
+        ModulePath.candidates(
+          moduleSpecifier,
+          NodeUrl.pathToFileURL(importerFilePath).href,
+          () =>
+            typeScriptConfiguration === undefined
+              ? []
+              : TypeScriptConfiguration.resolvePathAlias(
+                  typeScriptConfiguration,
+                  moduleSpecifier,
+                ),
+        ).candidateFilePaths,
+        ModulePath.normalize,
+      ),
+    ];
+  }
+  if (
+    Predicate.hasProperty(importCause, "sourceURL") &&
+    typeof importCause.sourceURL === "string"
+  ) {
+    return [
+      String.startsWith("file:")(importCause.sourceURL)
+        ? NodeUrl.fileURLToPath(importCause.sourceURL)
+        : importCause.sourceURL,
+    ];
+  }
+  if (
+    Predicate.hasProperty(importCause, "position") &&
+    Predicate.hasProperty(importCause.position, "file") &&
+    typeof importCause.position.file === "string"
+  ) {
+    return [importCause.position.file];
+  }
+  return [];
+};
+
+await Effect.runPromise(
+  Effect.gen(function* () {
+    const startObserving = Effect.sync(() => {
+      const requireModule = NodeModule.createRequire(import.meta.url);
+      const initialModulePaths = HashSet.fromIterable(
+        Record.keys<string, unknown>(requireModule.cache),
+      );
+      const observeDependencies = (
+        requestedFilePaths: Array.NonEmptyReadonlyArray<
+          Source.Inspectable["absoluteFilePath"]
+        >,
+        importFailure?: Cause.UnknownError,
+      ) =>
+        Effect.sync(() => {
+          const loadedModulePaths = Array.filter(
+            Record.keys<string, unknown>(requireModule.cache),
+            (modulePath) => !HashSet.has(initialModulePaths, modulePath),
+          );
+          const dependencyFilePaths = Array.map(
+            Array.filter(
+              [
+                ...loadedModulePaths,
+                ...failedImportPaths(importFailure?.cause),
+              ],
+              (modulePath) =>
+                ModulePath.isAbsolute(modulePath) &&
+                !ModulePath.isInstalled(modulePath),
+            ),
+            (modulePath) =>
+              ModulePath.normalize(String.replace(/\?.*$/u, "")(modulePath)),
+          );
+          const typeScriptConfigurationPaths = Array.dedupe(
+            Array.filter(
+              Array.map(
+                [...requestedFilePaths, ...dependencyFilePaths],
+                (moduleFilePath) =>
+                  TypeScriptConfiguration.findTsconfig(moduleFilePath),
+              ),
+              Predicate.isNotUndefined,
+            ),
+          );
+          return [
+            ...dependencyFilePaths,
+            ...Array.flatMap(
+              typeScriptConfigurationPaths,
+              configurationFilePaths,
+            ),
+          ];
+        });
+      return observeDependencies;
+    });
+    const workerResponse = yield* Evaluation.run(
+      NodeWorkerThreads.workerData,
+      startObserving,
+    );
+    yield* Effect.sync(() =>
+      NodeWorkerThreads.parentPort?.postMessage(workerResponse, []),
+    );
+  }),
+);

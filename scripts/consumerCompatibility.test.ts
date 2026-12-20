@@ -81,8 +81,21 @@ test("requires local candidate provenance, not merely matching registry versions
 });
 
 test("both advertised profiles include the whole backend and CLI graph", () => {
-  expect(profiles.react.packages).toEqual(["core", "server", "cli", "react"]);
-  expect(profiles.ui.packages).toEqual(["core", "server", "cli", "js", "ui"]);
+  expect(profiles.react.packages).toEqual([
+    "core",
+    "server",
+    "compiler",
+    "cli",
+    "react",
+  ]);
+  expect(profiles.ui.packages).toEqual([
+    "core",
+    "server",
+    "compiler",
+    "cli",
+    "js",
+    "ui",
+  ]);
   expect(consumerDependencies("ui", "baseline")).toMatchObject({
     effect: "4.2.0",
   });

@@ -1,0 +1,312 @@
+import { Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, expectTypeOf, layer } from "@effect/vitest";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as ProjectFixture from "./ProjectFixture";
+
+layer(NodeServices.layer)("Project.discover", (it) => {
+  it.effect(
+    "finds the nearest package and preserves logical origins without running inputs",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile("convex.json", '{"functions":"./src/backend/"}');
+        yield* writeFile("src/backend/convex.config.ts");
+        yield* Effect.forEach(
+          ["billing", "billing/items", "other/items", "__proto__"],
+          (groupName) =>
+            Effect.gen(function* () {
+              yield* writeFile(`src/confect/${groupName}.impl.ts`);
+              yield* writeFile(`src/confect/${groupName}.spec.ts`);
+            }),
+          { concurrency: 1 },
+        );
+        yield* Effect.forEach(
+          [
+            "tables/nested/users.ts",
+            "tables/notes.ts",
+            "tables/skip.d.ts",
+            "_generated/ignored.spec.ts",
+            "middleware/Guard.impl.ts",
+            "arbitrary.ts",
+            "billing/http.ts",
+            "billing/dependencies.ts",
+            "auth.ts",
+            "http.ts",
+            "crons.ts",
+            "dependencies.ts",
+            "dependencies.query.ts",
+            "dependencies.mutation.ts",
+            "dependencies.action.ts",
+            "dependencies.nodeAction.ts",
+          ],
+          (relativeFilePath) => writeFile(`src/confect/${relativeFilePath}`),
+          { concurrency: 1 },
+        );
+        const project = yield* Project.discover(
+          absolutePath("src/confect/billing"),
+        );
+        const mismatchedGroup = {
+          ...project.groups[0],
+          groupImpl: project.groups[1].groupImpl,
+        };
+        const duplicatedTables = {
+          ...project,
+          tables: [...project.tables, ...project.tables],
+        };
+        expectTypeOf(mismatchedGroup).not.toExtend<
+          Project.Project["groups"][number]
+        >();
+        expectTypeOf(duplicatedTables).not.toExtend<Project.Project>();
+        expect(project.packageRoot).toBe(packageRoot);
+        expect(project.functionsDirectory).toBe(absolutePath("src/backend"));
+        expect(project.confectDirectory).toBe(absolutePath("src/confect"));
+        expect(project.applicationDefinitionSource).toMatchObject({
+          role: "config",
+          logicalModulePath: "src/backend/convex.config.ts",
+        });
+        expect(Array.map(project.groups, (group) => group.groupName)).toEqual([
+          "__proto__",
+          "billing",
+          "billing/items",
+          "other/items",
+        ]);
+        expect(project.groups[2]).toEqual({
+          groupName: "billing/items",
+          groupSpec: {
+            role: "spec",
+            logicalModulePath: "src/confect/billing/items.spec.ts",
+            absoluteFilePath: absolutePath("src/confect/billing/items.spec.ts"),
+            exportName: "default",
+          },
+          groupImpl: {
+            role: "impl",
+            logicalModulePath: "src/confect/billing/items.impl.ts",
+            absoluteFilePath: absolutePath("src/confect/billing/items.impl.ts"),
+            exportName: "default",
+          },
+        });
+        expect(Array.map(project.tables, (table) => table.tableName)).toEqual([
+          "users",
+          "notes",
+        ]);
+        expect(
+          Array.map(
+            project.optionalEntrySources,
+            (optionalEntrySource) => optionalEntrySource.role,
+          ),
+        ).toEqual([
+          "auth",
+          "crons",
+          "dependencies.action",
+          "dependencies.mutation",
+          "dependencies.nodeAction",
+          "dependencies.query",
+          "dependencies",
+          "http",
+        ]);
+        expect(project.dependencyPaths).toContain(absolutePath("convex.json"));
+        expect(project.dependencyPaths).toContain(
+          absolutePath("src/backend/convex.config.ts"),
+        );
+      }),
+  );
+
+  it.effect(
+    "allows absent config and tables, empty and table-only applications",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        const emptyProject = yield* Project.discover(packageRoot);
+        expect(emptyProject).toMatchObject({
+          functionsDirectory: absolutePath("convex"),
+          applicationDefinitionSource: undefined,
+          groups: [],
+          tables: [],
+          optionalEntrySources: [],
+        });
+        yield* writeFile("confect/tables/only.ts");
+        expect((yield* Project.discover(packageRoot)).tables).toMatchObject([
+          {
+            tableName: "only",
+            tableSource: { logicalModulePath: "confect/tables/only.ts" },
+          },
+        ]);
+      }),
+  );
+
+  it.effect.each(["{", "null", '{"functions":false}', '{"functions":""}'])(
+    "rejects invalid convex.json: %s",
+    (configurationText) =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile("convex.json", configurationText);
+        const discoveryError = yield* Effect.flip(
+          Project.discover(packageRoot),
+        );
+        expect(Project.InvalidConfigurationError.is(discoveryError)).toBe(true);
+        expect(discoveryError).toMatchObject({
+          _tag: "InvalidConfigurationError",
+          convexConfigurationFilePath: absolutePath("convex.json"),
+        });
+        yield* writeFile("convex.json", "{}");
+        expect((yield* Project.discover(packageRoot)).groups).toEqual([]);
+      }),
+  );
+
+  it.effect("distinguishes a directory conflict from malformed config", () =>
+    Effect.gen(function* () {
+      const { packageRoot, absolutePath, writeFile } =
+        yield* ProjectFixture.make;
+      yield* writeFile("convex.json", '{"functions":"confect"}');
+      const discoveryError = yield* Effect.flip(Project.discover(packageRoot));
+      expect(Project.DirectoryConflictError.is(discoveryError)).toBe(true);
+      expect(discoveryError).toMatchObject({
+        convexConfigurationFilePath: absolutePath("convex.json"),
+        functionsDirectory: absolutePath("confect"),
+      });
+      yield* writeFile("convex.json", "{}");
+      expect((yield* Project.discover(packageRoot)).groups).toEqual([]);
+    }),
+  );
+
+  it.effect("rejects a functions root symlinked to the source directory", () =>
+    Effect.gen(function* () {
+      const { packageRoot, absolutePath, fileSystem, writeFile } =
+        yield* ProjectFixture.make;
+      yield* writeFile("confect/jobs.spec.ts");
+      yield* writeFile("confect/jobs.impl.ts");
+      yield* fileSystem.remove(absolutePath("convex"), { recursive: true });
+      yield* fileSystem.symlink(
+        absolutePath("confect"),
+        absolutePath("convex"),
+      );
+      const discoveryError = yield* Effect.flip(Project.discover(packageRoot));
+      expect(Project.DirectoryConflictError.is(discoveryError)).toBe(true);
+      expect(discoveryError).toMatchObject({
+        convexConfigurationFilePath: absolutePath("convex.json"),
+        functionsDirectory: absolutePath("convex"),
+      });
+    }),
+  );
+
+  it.effect.each(["spec", "impl"])(
+    "retains both watch paths for a missing sibling of a %s",
+    (role) =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        const siblingFilePath = `confect/a/item.${role === "spec" ? "impl" : "spec"}.ts`;
+        const presentFilePath = `confect/a/item.${role}.ts`;
+        yield* writeFile(presentFilePath);
+        const discoveryError = yield* Effect.flip(
+          Project.discover(packageRoot),
+        );
+        expect(Project.MissingSiblingError.is(discoveryError)).toBe(true);
+        expect(discoveryError).toMatchObject({
+          presentGroupSource: {
+            role,
+            absoluteFilePath: absolutePath(presentFilePath),
+          },
+          missingSiblingFilePath: absolutePath(siblingFilePath),
+        });
+        expect(discoveryError.dependencyPaths).toContain(
+          absolutePath(siblingFilePath),
+        );
+        expect(discoveryError.dependencyPaths).toContain(
+          absolutePath(presentFilePath),
+        );
+        yield* writeFile(siblingFilePath);
+        expect((yield* Project.discover(packageRoot)).groups).toMatchObject([
+          { groupName: "a/item" },
+        ]);
+      }),
+  );
+
+  it.effect.each([
+    [
+      "bad-name/child.spec.ts",
+      { _tag: "InvalidGroupSegmentError", groupSegment: "bad-name" },
+    ],
+    [
+      "schema.spec.ts",
+      { _tag: "InvalidGroupSegmentError", groupSegment: "schema" },
+    ],
+    [
+      "tables/_users.ts",
+      { _tag: "InvalidTableNameError", tableName: "_users" },
+    ],
+    [
+      "tables/nested/default.ts",
+      { _tag: "InvalidTableNameError", tableName: "default" },
+    ],
+  ] as const)(
+    "reports an invalid input at %s",
+    ([relativeFilePath, expectedDiscoveryError]) =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile(`confect/${relativeFilePath}`);
+        const discoveryError = yield* Effect.flip(
+          Project.discover(packageRoot),
+        );
+        expect(
+          expectedDiscoveryError._tag === "InvalidGroupSegmentError"
+            ? Project.InvalidGroupSegmentError.is(discoveryError)
+            : Project.InvalidTableNameError.is(discoveryError),
+        ).toBe(true);
+        expect(discoveryError).toMatchObject({
+          ...expectedDiscoveryError,
+          absoluteFilePath: absolutePath(`confect/${relativeFilePath}`),
+        });
+      }),
+  );
+
+  it.effect("reports both paths for a globally duplicated table name", () =>
+    Effect.gen(function* () {
+      const { packageRoot, absolutePath, writeFile } =
+        yield* ProjectFixture.make;
+      yield* writeFile("confect/tables/a/users.ts");
+      yield* writeFile("confect/tables/b/users.ts");
+      const discoveryError = yield* Effect.flip(Project.discover(packageRoot));
+      expect(Project.DuplicateTableError.is(discoveryError)).toBe(true);
+      expect(discoveryError).toMatchObject({
+        tableName: "users",
+        firstTableSource: {
+          absoluteFilePath: absolutePath("confect/tables/a/users.ts"),
+        },
+        secondTableSource: {
+          absoluteFilePath: absolutePath("confect/tables/b/users.ts"),
+        },
+      });
+      expect(discoveryError.message).toContain("confect/tables/a/users.ts");
+    }),
+  );
+
+  it.effect.each(["convex", "confect"])(
+    "identifies the missing %s directory",
+    (directoryName) =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* fileSystem.remove(absolutePath(directoryName), {
+          recursive: true,
+        });
+        const discoveryError = yield* Effect.flip(
+          Project.discover(packageRoot),
+        );
+        expect(Project.ReadError.is(discoveryError)).toBe(true);
+        expect(discoveryError).toMatchObject({
+          _tag: "ReadError",
+          fileSystemPath: absolutePath(directoryName),
+        });
+        expect(discoveryError.dependencyPaths).toContain(
+          absolutePath("convex.json"),
+        );
+      }),
+  );
+});

@@ -1,0 +1,677 @@
+/**
+ * Locate application inputs before any generated helpers exist. Discovery
+ * checks file names and pairing, not the contents of application modules.
+ */
+import * as Identifier from "@confect/core/Identifier";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as HashSet from "effect/HashSet";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
+import * as Source from "./Source";
+
+const MissingRootErrorTypeId = "~@confect/compiler/Project/MissingRootError";
+
+/**
+ * No package manifest encloses the starting directory.
+ *
+ * @category Errors
+ */
+class MissingRootError extends Schema.TaggedError<MissingRootError>()(
+  "MissingRootError",
+  {
+    workingDirectory: Schema.String,
+  },
+) {
+  readonly [MissingRootErrorTypeId] = MissingRootErrorTypeId;
+  static is(value: unknown): value is MissingRootError {
+    return Predicate.hasProperty(value, MissingRootErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [this.workingDirectory] as const;
+  }
+  override get message() {
+    return `${this.workingDirectory}: No enclosing package.json`;
+  }
+}
+
+const ReadErrorTypeId = "~@confect/compiler/Project/ReadError";
+
+/**
+ * A filesystem operation failed. `cause` retains the platform operation and
+ * system error, including missing or unreadable directories.
+ *
+ * @category Errors
+ */
+export class ReadError extends Schema.TaggedError<ReadError>()("ReadError", {
+  fileSystemPath: Schema.String,
+  cause: Schema.declare(PlatformError.isPlatformError),
+  dependencyPaths: Schema.NonEmptyArray(Schema.String),
+}) {
+  readonly [ReadErrorTypeId] = ReadErrorTypeId;
+  static is(value: unknown): value is ReadError {
+    return Predicate.hasProperty(value, ReadErrorTypeId);
+  }
+  override get message() {
+    return `${this.fileSystemPath}: ${this.cause.message}`;
+  }
+}
+
+const InvalidConfigurationErrorTypeId =
+  "~@confect/compiler/Project/InvalidConfigurationError";
+
+/**
+ * `convex.json` could not be decoded as a project configuration.
+ *
+ * @category Errors
+ */
+export class InvalidConfigurationError extends Schema.TaggedError<InvalidConfigurationError>()(
+  "InvalidConfigurationError",
+  {
+    convexConfigurationFilePath: Schema.String,
+    cause: Schema.declare(Schema.isSchemaError),
+  },
+) {
+  readonly [InvalidConfigurationErrorTypeId] = InvalidConfigurationErrorTypeId;
+  static is(value: unknown): value is InvalidConfigurationError {
+    return Predicate.hasProperty(value, InvalidConfigurationErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [this.convexConfigurationFilePath] as const;
+  }
+  override get message() {
+    return `${this.convexConfigurationFilePath}: Expected a JSON object with an optional non-empty functions path. ${this.cause.message}`;
+  }
+}
+
+const DirectoryConflictErrorTypeId =
+  "~@confect/compiler/Project/DirectoryConflictError";
+
+/**
+ * The functions root would occupy the same directory as the Confect sources.
+ *
+ * @category Errors
+ */
+export class DirectoryConflictError extends Schema.TaggedError<DirectoryConflictError>()(
+  "DirectoryConflictError",
+  {
+    convexConfigurationFilePath: Schema.String,
+    functionsDirectory: Schema.String,
+  },
+) {
+  readonly [DirectoryConflictErrorTypeId] = DirectoryConflictErrorTypeId;
+  static is(value: unknown): value is DirectoryConflictError {
+    return Predicate.hasProperty(value, DirectoryConflictErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [this.convexConfigurationFilePath] as const;
+  }
+  override get message() {
+    return `${this.convexConfigurationFilePath}: Choose a functions directory distinct from ${this.functionsDirectory}`;
+  }
+}
+
+const InvalidOriginErrorTypeId =
+  "~@confect/compiler/Project/InvalidOriginError";
+
+/**
+ * The module path does not match the required layout for its role.
+ *
+ * @category Errors
+ */
+class InvalidOriginError extends Schema.TaggedError<InvalidOriginError>()(
+  "InvalidOriginError",
+  {
+    absoluteFilePath: Schema.String,
+    role: Source.Role,
+    cause: Schema.declare(Schema.isSchemaError),
+    dependencyPaths: Schema.NonEmptyArray(Schema.String),
+  },
+) {
+  readonly [InvalidOriginErrorTypeId] = InvalidOriginErrorTypeId;
+  static is(value: unknown): value is InvalidOriginError {
+    return Predicate.hasProperty(value, InvalidOriginErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: Invalid ${this.role} origin: ${this.cause.message}`;
+  }
+}
+
+const InvalidGroupSegmentErrorTypeId =
+  "~@confect/compiler/Project/InvalidGroupSegmentError";
+
+/**
+ * A group directory or file stem cannot be used as an API segment.
+ *
+ * @category Errors
+ */
+export class InvalidGroupSegmentError extends Schema.TaggedError<InvalidGroupSegmentError>()(
+  "InvalidGroupSegmentError",
+  {
+    absoluteFilePath: Schema.String,
+    groupSegment: Schema.String,
+    cause: Schema.String,
+    dependencyPaths: Schema.NonEmptyArray(Schema.String),
+  },
+) {
+  readonly [InvalidGroupSegmentErrorTypeId] = InvalidGroupSegmentErrorTypeId;
+  static is(value: unknown): value is InvalidGroupSegmentError {
+    return Predicate.hasProperty(value, InvalidGroupSegmentErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: ${this.cause}`;
+  }
+}
+
+const InvalidTableNameErrorTypeId =
+  "~@confect/compiler/Project/InvalidTableNameError";
+
+/**
+ * A table file stem is not a valid application table identifier.
+ *
+ * @category Errors
+ */
+export class InvalidTableNameError extends Schema.TaggedError<InvalidTableNameError>()(
+  "InvalidTableNameError",
+  {
+    absoluteFilePath: Schema.String,
+    tableName: Schema.String,
+    cause: Schema.String,
+    dependencyPaths: Schema.NonEmptyArray(Schema.String),
+  },
+) {
+  readonly [InvalidTableNameErrorTypeId] = InvalidTableNameErrorTypeId;
+  static is(value: unknown): value is InvalidTableNameError {
+    return Predicate.hasProperty(value, InvalidTableNameErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: ${this.cause}`;
+  }
+}
+
+const DuplicateTableErrorTypeId =
+  "~@confect/compiler/Project/DuplicateTableError";
+
+/**
+ * Two definitions share a table name, even if they live in different folders.
+ *
+ * @category Errors
+ */
+export class DuplicateTableError extends Schema.TaggedError<DuplicateTableError>()(
+  "DuplicateTableError",
+  {
+    firstTableSource: Source.Table,
+    secondTableSource: Source.Table,
+    dependencyPaths: Schema.NonEmptyArray(Schema.String),
+  },
+) {
+  readonly [DuplicateTableErrorTypeId] = DuplicateTableErrorTypeId;
+  static is(value: unknown): value is DuplicateTableError {
+    return Predicate.hasProperty(value, DuplicateTableErrorTypeId);
+  }
+  get tableName() {
+    return tableNameFromSource(this.firstTableSource);
+  }
+  override get message() {
+    return `${this.secondTableSource.absoluteFilePath}: Table "${this.tableName}" is also defined by ${this.firstTableSource.logicalModulePath}`;
+  }
+}
+
+const MissingSiblingErrorTypeId =
+  "~@confect/compiler/Project/MissingSiblingError";
+
+/**
+ * A Spec or Impl has no sibling. The existing source determines which
+ * counterpart is missing.
+ *
+ * @category Errors
+ */
+export class MissingSiblingError extends Schema.TaggedError<MissingSiblingError>()(
+  "MissingSiblingError",
+  {
+    presentGroupSource: Schema.Union([Source.Spec, Source.Impl]),
+    projectDependencyPaths: Schema.NonEmptyArray(Schema.String),
+  },
+) {
+  readonly [MissingSiblingErrorTypeId] = MissingSiblingErrorTypeId;
+  static is(value: unknown): value is MissingSiblingError {
+    return Predicate.hasProperty(value, MissingSiblingErrorTypeId);
+  }
+  get missingSiblingFilePath() {
+    return Source.siblingFilePath(this.presentGroupSource);
+  }
+  get dependencyPaths() {
+    return [
+      ...this.projectDependencyPaths,
+      this.presentGroupSource.absoluteFilePath,
+      this.missingSiblingFilePath,
+    ] as const;
+  }
+  override get message() {
+    return `${this.presentGroupSource.absoluteFilePath}: Missing sibling ${this.missingSiblingFilePath}`;
+  }
+}
+
+class GroupProto {
+  declare private readonly validatedGroup: void;
+}
+
+interface Group extends GroupProto {
+  readonly groupName: string;
+  readonly groupSpec: typeof Source.Spec.Type;
+  readonly groupImpl: typeof Source.Impl.Type;
+}
+
+interface Table {
+  readonly tableName: string;
+  readonly tableSource: typeof Source.Table.Type;
+}
+
+class ProjectProto {
+  declare private readonly validatedProject: void;
+}
+
+/**
+ * A discovered project with paired group Specs and Impls, unique table names
+ * and paths to monitor for topology changes. `applicationDefinitionSource`
+ * refers to `convex.config.ts`, not the package's optional `convex.json`.
+ *
+ * @category Models
+ */
+export interface Project extends ProjectProto {
+  readonly packageRoot: string;
+  readonly functionsDirectory: string;
+  readonly confectDirectory: string;
+  readonly groups: ReadonlyArray<Group>;
+  readonly tables: ReadonlyArray<Table>;
+  readonly optionalEntrySources: ReadonlyArray<typeof Source.Entry.Type>;
+  readonly applicationDefinitionSource:
+    | typeof Source.ApplicationDefinition.Type
+    | undefined;
+  readonly dependencyPaths: ReadonlyArray<string>;
+}
+
+/**
+ * Returns the group Specs in discovery order, excluding their Impls.
+ *
+ * @category Getters
+ */
+export const groupSpecSources = (project: Project) =>
+  Array.map(project.groups, (group) => group.groupSpec);
+
+/**
+ * Returns the table sources in discovery order for inspection before loading
+ * Specs.
+ *
+ * @category Getters
+ */
+export const tableSources = (project: Project) =>
+  Array.map(project.tables, (table) => table.tableSource);
+
+const tableNameFromSource = (tableSource: typeof Source.Table.Type) =>
+  String.slice(
+    0,
+    -3,
+  )(String.replace(/^.*\//u, "")(tableSource.logicalModulePath));
+
+const analyze = (
+  path: Path.Path,
+  projectDirectories: Pick<
+    Project,
+    "packageRoot" | "functionsDirectory" | "confectDirectory"
+  >,
+  relativeFilePaths: ReadonlyArray<string>,
+  hasApplicationDefinition: boolean,
+) =>
+  Result.gen(function* () {
+    const { packageRoot, functionsDirectory, confectDirectory } =
+      projectDirectories;
+    const applicationDefinitionFilePath = path.join(
+      functionsDirectory,
+      "convex.config.ts",
+    );
+    const dependencyPaths = [
+      path.join(packageRoot, "package.json"),
+      path.join(packageRoot, "convex.json"),
+      confectDirectory,
+      applicationDefinitionFilePath,
+    ] as const;
+    const validateSource = <SourceRole extends Source.Role>(
+      role: SourceRole,
+      absoluteFilePath: string,
+    ) =>
+      Source.fromFile(path, packageRoot, role, absoluteFilePath).pipe(
+        Result.mapError((cause) =>
+          InvalidOriginError.make({
+            absoluteFilePath,
+            role,
+            cause,
+            dependencyPaths,
+          }),
+        ),
+      );
+    const availableFilePaths = HashSet.fromIterable(
+      Array.map(relativeFilePaths, (relativeFilePath) =>
+        path.join(confectDirectory, relativeFilePath),
+      ),
+    );
+    const projectInputs = yield* Result.all(
+      Array.map(relativeFilePaths, (relativeFilePath) =>
+        Result.gen(function* () {
+          const absoluteFilePath = path.join(
+            confectDirectory,
+            relativeFilePath,
+          );
+          const fileStem = String.slice(0, -3)(relativeFilePath);
+          if (Schema.is(Source.OptionalRole)(fileStem)) {
+            return yield* validateSource(fileStem, absoluteFilePath);
+          }
+          if (String.startsWith("tables/")(relativeFilePath)) {
+            const tableSource = yield* validateSource(
+              "table",
+              absoluteFilePath,
+            );
+            const tableName = tableNameFromSource(tableSource);
+            yield* Result.try({
+              try: () => Identifier.validateConfectTableIdentifier(tableName),
+              catch: (cause) =>
+                InvalidTableNameError.make({
+                  absoluteFilePath,
+                  tableName,
+                  cause: globalThis.String(cause),
+                  dependencyPaths,
+                }),
+            });
+            return { tableName, tableSource };
+          }
+          const groupFileMatch = /^(.*)\.(spec|impl)\.ts$/u.exec(
+            relativeFilePath,
+          );
+          if (groupFileMatch === null) {
+            return undefined;
+          }
+          const groupName = groupFileMatch[1];
+          yield* Result.all(
+            Array.map(String.split(groupName, "/"), (groupSegment) =>
+              Result.try({
+                try: () =>
+                  Identifier.validateConfectFunctionIdentifier(groupSegment),
+                catch: (cause) =>
+                  InvalidGroupSegmentError.make({
+                    absoluteFilePath,
+                    groupSegment,
+                    cause: globalThis.String(cause),
+                    dependencyPaths,
+                  }),
+              }),
+            ),
+          );
+          const presentGroupSource = yield* validateSource(
+            groupFileMatch[2] === "spec" ? "spec" : "impl",
+            absoluteFilePath,
+          );
+          const siblingFilePath = Source.siblingFilePath(presentGroupSource);
+          if (!HashSet.has(availableFilePaths, siblingFilePath)) {
+            return yield* Result.fail(
+              MissingSiblingError.make({
+                presentGroupSource,
+                projectDependencyPaths: dependencyPaths,
+              }),
+            );
+          }
+          if (presentGroupSource.role === "impl") {
+            return undefined;
+          }
+          return Object.assign(new GroupProto(), {
+            groupName,
+            groupSpec: presentGroupSource,
+            groupImpl: yield* validateSource("impl", siblingFilePath),
+          }) satisfies Group;
+        }),
+      ),
+    );
+    const projectEntries = Array.filter(
+      projectInputs,
+      Predicate.isNotUndefined,
+    );
+    const tables = Array.filter(
+      projectEntries,
+      (projectEntry): projectEntry is Table => "tableSource" in projectEntry,
+    );
+    const duplicateTables = Array.findFirst(
+      Record.values(Array.groupBy(tables, (table) => table.tableName)),
+      (matchingTables) => matchingTables.length > 1,
+    );
+    if (Option.isSome(duplicateTables)) {
+      const [firstTable, secondTable] = duplicateTables.value;
+      return yield* Result.fail(
+        DuplicateTableError.make({
+          firstTableSource: firstTable.tableSource,
+          secondTableSource: secondTable.tableSource,
+          dependencyPaths,
+        }),
+      );
+    }
+    return Object.assign(new ProjectProto(), {
+      ...projectDirectories,
+      groups: Array.filter(
+        projectEntries,
+        (projectEntry): projectEntry is Group => "groupSpec" in projectEntry,
+      ),
+      tables,
+      optionalEntrySources: Array.filter(
+        projectEntries,
+        Schema.is(Source.Entry),
+      ),
+      applicationDefinitionSource: hasApplicationDefinition
+        ? yield* validateSource("config", applicationDefinitionFilePath)
+        : undefined,
+      dependencyPaths,
+    }) satisfies Project;
+  });
+
+const mapReadError = (
+  fileSystemPath: string,
+  ...watchPaths: ReadonlyArray<string>
+) =>
+  Effect.mapError((cause: PlatformError.PlatformError) =>
+    ReadError.make({
+      fileSystemPath,
+      cause,
+      dependencyPaths: [fileSystemPath, ...watchPaths],
+    }),
+  );
+
+const readOptional = <A>(
+  effect: Effect.Effect<A, PlatformError.PlatformError>,
+) =>
+  Effect.catchIf(
+    effect,
+    (error) => error.reason._tag === "NotFound",
+    () => Effect.undefined,
+  );
+
+const findPackageRoot = Effect.fn("Project.findPackageRoot")(function* (
+  workingDirectory: string,
+) {
+  const path = yield* Path.Path;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const searchAncestors = (
+    directory: string,
+  ): Effect.Effect<string, ReadError | MissingRootError> =>
+    Effect.gen(function* () {
+      const manifestFilePath = path.join(directory, "package.json");
+      const manifestInformation = yield* readOptional(
+        fileSystem.stat(manifestFilePath),
+      ).pipe(mapReadError(manifestFilePath));
+      if (manifestInformation?.type === "File") {
+        return directory;
+      }
+      const parentDirectory = path.dirname(directory);
+      if (parentDirectory === directory) {
+        return yield* MissingRootError.make({ workingDirectory });
+      }
+      return yield* searchAncestors(parentDirectory);
+    });
+  const startingDirectory = yield* fileSystem
+    .realPath(workingDirectory)
+    .pipe(mapReadError(workingDirectory));
+  return yield* searchAncestors(startingDirectory);
+});
+
+const ConvexConfiguration = Schema.fromJsonString(
+  Schema.Struct({
+    functions: Schema.optionalKey(Schema.NonEmptyString),
+  }),
+);
+
+const collectFilePaths = (
+  directory: string,
+  convexConfigurationFilePath: string,
+  relativeDirectoryPrefix = "",
+): Effect.Effect<
+  ReadonlyArray<string>,
+  ReadError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directoryEntries = yield* fileSystem
+      .readDirectoryEntries(directory)
+      .pipe(mapReadError(directory, convexConfigurationFilePath));
+    const relativeFilePaths = yield* Effect.forEach(
+      directoryEntries,
+      ({ name: entryName, type: entryType }) => {
+        if (
+          entryType === "Directory" &&
+          entryName !== "_generated" &&
+          entryName !== "node_modules" &&
+          !(relativeDirectoryPrefix === "" && entryName === "middleware")
+        ) {
+          return collectFilePaths(
+            path.join(directory, entryName),
+            convexConfigurationFilePath,
+            `${relativeDirectoryPrefix}${entryName}/`,
+          );
+        }
+        return Effect.succeed(
+          entryType === "File" &&
+            String.endsWith(".ts")(entryName) &&
+            !String.endsWith(".d.ts")(entryName)
+            ? [`${relativeDirectoryPrefix}${entryName}`]
+            : [],
+        );
+      },
+      { concurrency: 1 },
+    );
+    return Array.flatten(relativeFilePaths);
+  });
+
+/**
+ * The error channel of `Project.discover`. Use this union to type a discovery
+ * error handler and match on `_tag` for its payload. Every variant supplies
+ * `dependencyPaths` to watch while the issue is repaired.
+ *
+ * @category Errors
+ */
+export type DiscoveryError =
+  | MissingRootError
+  | ReadError
+  | InvalidConfigurationError
+  | DirectoryConflictError
+  | InvalidGroupSegmentError
+  | InvalidTableNameError
+  | InvalidOriginError
+  | DuplicateTableError
+  | MissingSiblingError;
+
+/**
+ * Finds the nearest package from `workingDirectory`, reads its `convex.json` if
+ * present and pairs the declarations in the functions directory's sibling
+ * `confect/`. Neither generated tree is required. No application code runs.
+ *
+ * **Example** (List Convex group names from a nested directory)
+ *
+ * ```ts
+ * import { Project } from "@confect/compiler";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
+ * import * as Effect from "effect/Effect";
+ *
+ * const project = await Effect.runPromise(
+ *   Project.discover("./confect").pipe(Effect.provide(NodeServices.layer)),
+ * );
+ * const groupNames = project.groups.map((group) => group.groupName);
+ * ```
+ *
+ * @category Constructors
+ */
+export const discover: (
+  workingDirectory: string,
+) => Effect.Effect<Project, DiscoveryError, FileSystem.FileSystem | Path.Path> =
+  Effect.fn("Project.discover")(function* (workingDirectory: string) {
+    const path = yield* Path.Path;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const packageRoot = yield* findPackageRoot(workingDirectory);
+    const convexConfigurationFilePath = path.join(packageRoot, "convex.json");
+    const configurationText = yield* readOptional(
+      fileSystem.readFileString(convexConfigurationFilePath),
+    ).pipe(mapReadError(convexConfigurationFilePath));
+    const convexConfiguration = yield* Schema.decodeEffect(ConvexConfiguration)(
+      configurationText ?? "{}",
+    ).pipe(
+      Effect.mapError((cause) =>
+        InvalidConfigurationError.make({ convexConfigurationFilePath, cause }),
+      ),
+    );
+    const functionsDirectory = path.resolve(
+      packageRoot,
+      convexConfiguration.functions ?? "convex",
+    );
+    const confectDirectory = path.join(
+      path.dirname(functionsDirectory),
+      "confect",
+    );
+    const resolvePhysicalDirectory = (directory: string) =>
+      fileSystem
+        .realPath(directory)
+        .pipe(mapReadError(directory, convexConfigurationFilePath));
+    if (
+      functionsDirectory === confectDirectory ||
+      (yield* resolvePhysicalDirectory(functionsDirectory)) ===
+        (yield* resolvePhysicalDirectory(confectDirectory))
+    ) {
+      return yield* DirectoryConflictError.make({
+        convexConfigurationFilePath,
+        functionsDirectory,
+      });
+    }
+    const directoryEntries = yield* fileSystem
+      .readDirectoryEntries(functionsDirectory)
+      .pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
+    const hasApplicationDefinition = Array.some(
+      directoryEntries,
+      (directoryEntry) =>
+        directoryEntry.name === "convex.config.ts" &&
+        directoryEntry.type === "File",
+    );
+    const relativeFilePaths = yield* collectFilePaths(
+      confectDirectory,
+      convexConfigurationFilePath,
+    );
+    return yield* Effect.fromResult(
+      analyze(
+        path,
+        { packageRoot, functionsDirectory, confectDirectory },
+        Array.sort(relativeFilePaths, String.Order),
+        hasApplicationDefinition,
+      ),
+    );
+  });

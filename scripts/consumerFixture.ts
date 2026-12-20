@@ -176,7 +176,30 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 // @ts-expect-error The consumer passes decoded numbers, not encoded strings.
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
+  "compilerConsumer.ts": `import { Evaluation, Project } from "@confect/compiler";
+
+export const discoverProject = Project.discover(".");
+export const inspectGroupSpecs = (project: Project.Project) =>
+  Evaluation.inspect(Project.groupSpecSources(project));
+`,
+  "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
+import * as NodePath from "node:path";
+import { Evaluation, Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as CompilerConsumer from "./compilerConsumer";
+
+const project = await Effect.runPromise(CompilerConsumer.discoverProject.pipe(Effect.provide(NodeServices.layer)));
+const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project));
+NodeAssert.deepEqual(evaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
+NodeAssert.ok(evaluation.dependencyPaths.some((dependencyFilePath) => dependencyFilePath === NodePath.join(project.confectDirectory, "probes.ts")));
+const tableEvaluation = await Effect.runPromise(Evaluation.inspect(Project.tableSources(project)));
+NodeAssert.deepEqual(tableEvaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/tables/notes.ts", "confect/tables/vectors.ts"]);
+NodeAssert.ok(!("Response" in Evaluation) && !("run" in Evaluation) && !("fromWorkerMessage" in Evaluation));
+console.log("Installed compiler smoke passed on", process.versions.bun ? "Bun" : "Node.js");
+`,
   "smoke.ts": `import assert from "node:assert/strict";
+import "./compilerSmoke";
 import { Ref } from "@confect/core";
 import { CronWindow, FunctionRegistryItem, Registry, type RegistryItems } from "@confect/server";
 import * as Context from "effect/Context";

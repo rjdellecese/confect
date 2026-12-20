@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "declaration": true,
+    "declarationMap": true,
+    "isolatedDeclarations": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "exactOptionalPropertyTypes": true,
+    "lib": ["ESNext", "DOM"],
+    "target": "ESNext",
+    "moduleResolution": "Bundler",
+    "module": "ESNext",
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "paths": {
+      "@confect/compiler": ["./src/index.ts"],
+      "@confect/compiler/*": ["./src/*"]
+    }
+  },
+  "include": ["src", "test", "*.ts"],
+  "extends": ["../../tsconfig.base.json"]
+}

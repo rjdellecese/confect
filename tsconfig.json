@@ -19,6 +19,8 @@
       "@confect/core/*": ["./packages/core/src/*"],
       "@confect/server": ["./packages/server/src/index.ts"],
       "@confect/server/*": ["./packages/server/src/*"],
+      "@confect/compiler": ["./packages/compiler/src/index.ts"],
+      "@confect/compiler/*": ["./packages/compiler/src/*"],
       "@confect/js": ["./packages/js/src/index.ts"],
       "@confect/js/*": ["./packages/js/src/*"],
       "@confect/ui": ["./packages/ui/src/index.ts"],

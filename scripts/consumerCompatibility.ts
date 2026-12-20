@@ -25,12 +25,12 @@ export type Manifest = typeof Manifest.Type;
 
 export const profiles = {
   react: {
-    packages: ["core", "server", "cli", "react"],
+    packages: ["core", "server", "compiler", "cli", "react"],
     hosts: { react: "^19.0.0" },
     baseline: { react: "19.3.0" },
   },
   ui: {
-    packages: ["core", "server", "cli", "js", "ui"],
+    packages: ["core", "server", "compiler", "cli", "js", "ui"],
     hosts: { effect: uiManifest.peerDependencies.effect },
     baseline: {},
   },

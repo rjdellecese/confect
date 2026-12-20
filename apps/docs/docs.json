@@ -116,6 +116,15 @@
             "group": "Packages",
             "pages": [
               {
+                "group": "@confect/compiler",
+                "pages": [
+                  "api/reference/compiler/index",
+                  "api/reference/compiler/Evaluation",
+                  "api/reference/compiler/Project",
+                  "api/reference/compiler/Source"
+                ]
+              },
+              {
                 "group": "@confect/core",
                 "pages": [
                   "api/reference/core/index",
