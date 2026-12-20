@@ -1,0 +1,415 @@
+import { Helpers, Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, expect, layer } from "@effect/vitest";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ProjectFixture from "../ProjectFixture";
+
+const checkCommand = Effect.fn("HelpersTest.checkCommand")(function* (
+  executable: string,
+  arguments_: ReadonlyArray<string>,
+) {
+  const childProcess = yield* ChildProcess.make(executable, arguments_);
+  const [output, exitStatus] = yield* Effect.all(
+    [
+      childProcess.all.pipe(Stream.decodeText(), Stream.mkString),
+      childProcess.exitCode,
+    ],
+    { concurrency: "unbounded" },
+  );
+  assert.strictEqual(exitStatus, 0, output);
+});
+
+const consumer = `import type { Ref } from "@confect/core";
+import type { WorkId } from "@convex-dev/workpool";
+import type { ComponentApi } from "@convex-dev/workpool/_generated/component.js";
+import refs from "./confect/_generated/refs";
+import type { Docs, NotesDoc } from "./confect/_generated/docs";
+import { Id, type TableNames } from "./confect/_generated/id";
+import { components } from "./confect/_generated/components";
+import type { NoteNotFound } from "./confect/notes_and_random/notes.spec";
+import type { DatabaseReader } from "./confect/_generated/services";
+import type * as Effect from "effect/Effect";
+import notesTable from "./confect/_generated/tables/notes";
+import { DatabaseReader as Reader } from "./confect/_generated/services";
+import * as RuntimeEffect from "effect/Effect";
+
+type Equal<Left,Right> = (<T>() => T extends Left ? 1 : 2) extends (<T>() => T extends Right ? 1 : 2) ? true : false;
+type Assert<T extends true> = T;
+type Query = typeof refs.public.notes_and_random.notes.getOrFail;
+export type Names = Assert<Equal<TableNames,"notes"|"tags"|"users">>;
+export type Note = Assert<Equal<Docs["notes"], NotesDoc>>;
+export type Failure = Assert<Equal<Ref.Error<Query>, NoteNotFound>>;
+export type Result = Assert<Equal<Ref.Returns<Query>, typeof notesTable.Doc.Type>>;
+export type DocumentResult = Assert<Ref.Returns<Query> extends NotesDoc ? NotesDoc extends Ref.Returns<Query> ? true : false : false>;
+export type Argument = Assert<Equal<Ref.Args<Query>["noteId"], Id<"notes">>>;
+export type Private = Assert<Equal<"clearAll" extends keyof typeof refs.public.notes_and_random.notes ? true : false,false>>;
+export type Native = Assert<Equal<Ref.Returns<typeof refs.public.workpool.enqueue>, WorkId>>;
+export type DirectMount = Assert<Equal<typeof components.workpool, ComponentApi<"workpool">>>;
+export const system = Id("_storage");
+export const read: Effect.Effect<ReadonlyArray<NotesDoc>, never, DatabaseReader> =
+  RuntimeEffect.gen(function* () {
+    const reader = yield* Reader;
+    return yield* reader.table(notesTable).index("by_creation_time").collect().pipe(RuntimeEffect.orDie);
+  });`;
+
+layer(NodeServices.layer)("Helpers", (it) => {
+  it.effect.each(["node", "bun"] as const)(
+    "bootstraps without either generated tree on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        yield* checkCommand(runtime, [
+          ...(runtime === "node"
+            ? ["--import=tsx"]
+            : ["--no-env-file", "--no-install"]),
+          path.join(import.meta.dirname, "bootstrap.ts"),
+        ]);
+      }),
+    60_000,
+  );
+
+  it.effect(
+    "emits precise declarations for the example in both optional property modes",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const exampleRoot = path.resolve(
+          import.meta.dirname,
+          "../../../../apps/example",
+        );
+        const packageRoot = yield* fileSystem.makeTempDirectoryScoped({
+          directory: exampleRoot,
+          prefix: "compiler-emit-",
+        });
+        const absolutePath = (fileName: string) =>
+          path.join(packageRoot, fileName);
+        yield* fileSystem.writeFileString(
+          absolutePath("package.json"),
+          `{"type":"module"}`,
+        );
+        yield* fileSystem.copy(
+          path.join(exampleRoot, "confect"),
+          absolutePath("confect"),
+        );
+        yield* fileSystem.remove(absolutePath("confect/_generated"), {
+          recursive: true,
+        });
+        yield* fileSystem.makeDirectory(absolutePath("convex"));
+        yield* fileSystem.copyFile(
+          path.join(exampleRoot, "convex/convex.config.ts"),
+          absolutePath("convex/convex.config.ts"),
+        );
+        yield* fileSystem.copy(
+          path.join(exampleRoot, "convex/_generated"),
+          absolutePath("convex/_generated"),
+        );
+        yield* fileSystem.writeFileString(
+          absolutePath("consumer.ts"),
+          consumer,
+        );
+        yield* fileSystem.writeFileString(
+          absolutePath("tsconfig.json"),
+          `{
+      "compilerOptions":{"target":"ESNext","module":"ESNext","moduleResolution":"Bundler","strict":true,"skipLibCheck":true,"types":["node"],"rootDir":".","outDir":"types","declaration":true,"emitDeclarationOnly":true},
+      "include":["confect/**/*.ts","consumer.ts"]
+    }`,
+        );
+        const project = yield* Project.discover(packageRoot);
+        const helpers = yield* Helpers.fromProject(project);
+        const checked = yield* Helpers.validate(helpers);
+        expect(checked.evaluation.declarations).toHaveLength(
+          project.tables.length + project.groups.length,
+        );
+        for (const { absoluteFilePath, sourceText } of helpers.modules) {
+          yield* fileSystem.makeDirectory(path.dirname(absoluteFilePath), {
+            recursive: true,
+          });
+          yield* fileSystem.writeFileString(absoluteFilePath, sourceText);
+        }
+        const manifestPath = yield* path.fromFileUrl(
+          new URL(import.meta.resolve("@effect/tsgo/package.json")),
+        );
+        for (const exact of ["true", "false"]) {
+          yield* checkCommand(process.execPath, [
+            path.join(path.dirname(manifestPath), "dist/effect-tsgo.cjs"),
+            "tsrs",
+            "--project",
+            absolutePath("tsconfig.json"),
+            "--exactOptionalPropertyTypes",
+            exact,
+          ]);
+          const declarations = yield* fileSystem.readFileString(
+            absolutePath("types/confect/_generated/services.d.ts"),
+          );
+          expect(declarations).toContain("DatabaseReaderTag");
+          expect(declarations).not.toContain("node_modules");
+        }
+      }),
+    60_000,
+  );
+
+  it.effect(
+    "keeps physical client helpers lazy and server builders independent of application tables and roots",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/counters.ts",
+          `import * as Ref from "effect/Ref";
+import * as Effect from "effect/Effect";
+export const reads = Ref.makeUnsafe(0);
+export const count = () => Effect.runSync(Ref.update(reads, (value) => value + 1));`,
+        );
+        yield* writeFile(
+          "confect/tables/jobs.ts",
+          `import { Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+import { count } from "../counters";
+export default Table.make(() => { count(); return Schema.Struct({ name: Schema.String }); });`,
+        );
+        yield* writeFile(
+          "confect/__proto__/jobs.spec.ts",
+          `import { GroupSpec, FunctionSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+import { count } from "../counters";
+import jobs from "../_generated/tables/jobs";
+export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({
+  name:"list",
+  args: () => { count(); return {}; },
+  returns: () => { count(); return Schema.Array(jobs.Doc); },
+  error: () => { count(); return Schema.String; },
+}));`,
+        );
+        yield* writeFile("confect/__proto__/jobs.impl.ts");
+        yield* writeFile("confect/dependencies.nodeAction.ts");
+        const project = yield* Project.discover(packageRoot);
+        const helpers = yield* Helpers.fromProject(project);
+        for (const { logicalModulePath, sourceText } of helpers.modules) {
+          yield* writeFile(logicalModulePath, sourceText);
+        }
+        yield* writeFile(
+          "client.ts",
+          `import * as NodeAssert from "node:assert/strict";
+import * as NodeModule from "node:module";
+import * as Ref from "effect/Ref";
+import { reads } from "./confect/counters";
+NodeModule.registerHooks({
+  resolve(moduleSpecifier, context, nextResolve) {
+    NodeAssert.ok(!moduleSpecifier.startsWith("@confect/server"), moduleSpecifier);
+    return nextResolve(moduleSpecifier, context);
+  }
+});
+const {default: refs} = await import("./confect/_generated/refs");
+const list = refs.public.__proto__.jobs.list;
+NodeAssert.ok(list);
+NodeAssert.equal(Ref.getUnsafe(reads),0);
+void list.returns;
+NodeAssert.equal(Ref.getUnsafe(reads),2);`,
+        );
+        yield* checkCommand(process.execPath, [
+          "--import=tsx",
+          absolutePath("client.ts"),
+        ]);
+        yield* writeFile("confect/tables/jobs.ts");
+        yield* writeFile(
+          "server.ts",
+          `import { Id } from "./confect/_generated/id";
+import { FunctionImpl, GroupImpl, MiddlewareImpl } from "./confect/_generated/server";
+import { DatabaseReader } from "./confect/_generated/services";
+if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseReader) throw new Error("missing service or builder");`,
+        );
+        yield* checkCommand(process.execPath, [
+          "--import=tsx",
+          absolutePath("server.ts"),
+        ]);
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "rejects transitive server values before executing client modules",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/jobs.spec.ts",
+          `import "./shared"; throw new Error("executed spec");`,
+        );
+        yield* writeFile(
+          "confect/shared.ts",
+          `export { Auth } from "@confect/server";`,
+        );
+        yield* writeFile("confect/jobs.impl.ts");
+        const project = yield* Project.discover(packageRoot);
+        const helpers = yield* Helpers.fromProject(project);
+        const serverImport = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.ServerImportError.is(serverImport)).toBe(true);
+        expect(serverImport).toMatchObject({
+          importerFilePath: absolutePath("confect/shared.ts"),
+          source: project.groups[0].groupSpec,
+        });
+        for (const serverEdge of [
+          `export const lazy = () => import("@confect/server/Auth");`,
+          `require("@confect/server");`,
+        ]) {
+          yield* writeFile("confect/shared.ts", serverEdge);
+          const lazyImport = yield* Effect.flip(Helpers.validate(helpers));
+          expect(Helpers.ServerImportError.is(lazyImport)).toBe(true);
+        }
+        yield* writeFile(
+          "node_modules/bridge/package.json",
+          `{"type":"module","exports":"./index.js"}`,
+        );
+        yield* writeFile(
+          "node_modules/bridge/index.js",
+          `export * from "@confect/server";`,
+        );
+        yield* writeFile("confect/shared.ts", `import "bridge";`);
+        const installedImport = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.ServerImportError.is(installedImport)).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "requires a sibling value import, a finalized layer and all registrations",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/jobs.spec.ts",
+          `import { GroupSpec, FunctionSpec } from "@confect/core";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("list"));`,
+        );
+        yield* writeFile(
+          "confect/jobs.impl.ts",
+          `import type spec from "./jobs.spec"; export default {};`,
+        );
+        const project = yield* Project.discover(packageRoot);
+        const helpers = yield* Helpers.fromProject(project);
+        const failure = Effect.flip(Helpers.validate(helpers));
+        const missingImport = yield* failure;
+        expect(Helpers.MissingSpecImportError.is(missingImport)).toBe(true);
+        const imports = `import { GroupImpl } from "./_generated/server"; import spec from "./jobs.spec";`;
+        yield* writeFile(
+          "confect/jobs.impl.ts",
+          `${imports} export default GroupImpl.make(spec);`,
+        );
+        const unfinalized = yield* failure;
+        expect(Helpers.InvalidImplError.is(unfinalized)).toBe(true);
+        yield* writeFile(
+          "confect/jobs.impl.ts",
+          `${imports} export default GroupImpl.finalize(GroupImpl.make(spec));`,
+        );
+        const missingFunction = yield* failure;
+        expect(missingFunction).toMatchObject({
+          _tag: "RegistrationError",
+          missingFunctionNames: ["list"],
+        });
+        yield* writeFile(
+          "confect/jobs.spec.ts",
+          `import { GroupSpec, MiddlewareSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+class Gate extends MiddlewareSpec.MiddlewareSpec()("Gate",{ options: () => Schema.Struct({limit:Schema.Number}), functionTypes:{query:true,mutation:false,action:false} }) {}
+export default GroupSpec.make().middleware(Gate,{limit:2}).middleware(Gate,{limit:2});`,
+        );
+        const duplicateMiddleware = yield* failure;
+        expect(duplicateMiddleware).toMatchObject({
+          _tag: "InvalidMiddlewareError",
+          middlewareKey: "Gate",
+        });
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "validates optional entry syntax, default exports and transitive imports without running them",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile("confect/crons.ts", `export default ;`);
+        const project = yield* Project.discover(packageRoot);
+        const helpers = yield* Helpers.fromProject(project);
+        const failure = Effect.flip(Helpers.validate(helpers));
+        const syntax = yield* failure;
+        expect(Helpers.ModuleReadError.is(syntax)).toBe(true);
+        yield* writeFile(
+          "confect/crons.ts",
+          `throw new Error("not called"); export const jobs = {};`,
+        );
+        const noDefault = yield* failure;
+        expect(Helpers.MissingDefaultExportError.is(noDefault)).toBe(true);
+        yield* writeFile(
+          "confect/crons.ts",
+          `export { default } from "./jobs";`,
+        );
+        yield* writeFile(
+          "confect/jobs.ts",
+          `import "./missing"; export default {};`,
+        );
+        const missing = yield* failure;
+        expect(missing).toMatchObject({
+          _tag: "UnresolvedImportError",
+          moduleSpecifier: "./missing",
+        });
+        yield* writeFile(
+          "confect/jobs.ts",
+          `import { missing } from "./_generated/services"; export default missing;`,
+        );
+        const missingExport = yield* failure;
+        expect(missingExport).toMatchObject({
+          _tag: "MissingHelperExportError",
+          exportName: "missing",
+        });
+      }),
+  );
+
+  it.effect("rejects invalid apps and ambiguous document aliases", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile("convex/convex.config.ts", `export default {};`);
+      const project = yield* Project.discover(packageRoot);
+      const invalid = yield* Effect.flip(Helpers.fromProject(project));
+      expect(Helpers.ApplicationDefinitionError.is(invalid)).toBe(true);
+      for (const name of ["user_profiles", "userProfiles"]) {
+        yield* writeFile(`confect/tables/${name}.ts`);
+      }
+      const duplicate = yield* Project.discover(packageRoot).pipe(
+        Effect.flatMap(Helpers.fromProject),
+        Effect.flip,
+      );
+      expect(duplicate).toMatchObject({
+        _tag: "DuplicateDocumentAliasError",
+        documentAlias: "UserProfilesDoc",
+      });
+    }),
+  );
+
+  it.effect("retains acronyms and digit boundaries in document aliases", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      for (const name of ["httpURL", "user42foo", "user___ID"]) {
+        yield* writeFile(`confect/tables/${name}.ts`);
+      }
+      const helpers = yield* Project.discover(packageRoot).pipe(
+        Effect.flatMap(Helpers.fromProject),
+      );
+      const documents = Array.findFirst(
+        helpers.modules,
+        ({ logicalModulePath }) =>
+          logicalModulePath === "confect/_generated/docs.ts",
+      ).pipe(Option.getOrThrow);
+      expect(documents.sourceText).toContain("type HttpURLDoc =");
+      expect(documents.sourceText).toContain("type User42fooDoc =");
+      expect(documents.sourceText).toContain("type UserIDDoc =");
+    }),
+  );
+});

@@ -13,6 +13,28 @@ import * as TypeScriptConfiguration from "get-tsconfig";
 import * as Evaluation from "./Evaluation";
 import type * as Source from "../Source";
 import * as ModulePath from "./ModulePath";
+import * as Overlay from "./Overlay";
+
+declare const Bun: {
+  readonly plugin: (plugin: {
+    readonly name: string;
+    readonly setup: (build: {
+      readonly onResolve: (
+        options: { readonly filter: RegExp },
+        resolve: (args: {
+          readonly path: string;
+        }) => { readonly path: string; readonly namespace: "file" } | undefined,
+      ) => void;
+      readonly onLoad: (
+        options: { readonly filter: RegExp },
+        load: (args: { readonly path: string }) => {
+          readonly contents: string;
+          readonly loader: "ts";
+        },
+      ) => void;
+    }) => void;
+  }) => void;
+};
 
 const readTypeScriptConfiguration = Option.liftThrowable(
   TypeScriptConfiguration.readTsconfig,
@@ -90,6 +112,31 @@ const failedImportPaths = (importCause: unknown) => {
 
 await Effect.runPromise(
   Effect.gen(function* () {
+    const { request, overlay } = yield* Overlay.fromWorkerData(
+      NodeWorkerThreads.workerData,
+    );
+    if (!Record.isEmptyRecord(overlay)) {
+      yield* Effect.sync(() =>
+        Bun.plugin({
+          name: "confect-overlay",
+          setup(build) {
+            build.onResolve({ filter: /^confect-overlay-/u }, ({ path }) => {
+              const absoluteFilePath = Overlay.resolve(overlay, path);
+              return absoluteFilePath === undefined
+                ? undefined
+                : { path: absoluteFilePath, namespace: "file" };
+            });
+            build.onLoad(
+              { filter: Overlay.fileFilter(overlay) },
+              ({ path }) => ({
+                contents: overlay[path],
+                loader: "ts",
+              }),
+            );
+          },
+        }),
+      );
+    }
     const startObserving = Effect.sync(() => {
       const requireModule = NodeModule.createRequire(import.meta.url);
       const initialModulePaths = HashSet.fromIterable(
@@ -139,10 +186,7 @@ await Effect.runPromise(
         });
       return observeDependencies;
     });
-    const workerResponse = yield* Evaluation.run(
-      NodeWorkerThreads.workerData,
-      startObserving,
-    );
+    const workerResponse = yield* Evaluation.run(request, startObserving);
     yield* Effect.sync(() =>
       NodeWorkerThreads.parentPort?.postMessage(workerResponse, []),
     );

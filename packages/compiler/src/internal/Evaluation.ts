@@ -14,8 +14,12 @@ import * as Queue from "effect/Queue";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import type * as Project from "../Project";
 import * as Source from "../Source";
+import * as Component from "./Component";
 import * as ModulePath from "./ModulePath";
+import type * as Overlay from "./Overlay";
+import * as Validation from "./Validation";
 
 const functionDeclarationFields = {
   functionName: Schema.NonEmptyString,
@@ -214,12 +218,15 @@ const WorkerErrorTypeId = "~@confect/compiler/Evaluation/WorkerError";
 /**
  * The current runtime failed to start or run the evaluation worker.
  *
- * @category Errors
+ * @internal
  */
-class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError", {
-  cause: Schema.Unknown,
-  dependencyPaths: DependencyPaths,
-}) {
+export class WorkerError extends Schema.TaggedError<WorkerError>()(
+  "WorkerError",
+  {
+    cause: Schema.Unknown,
+    dependencyPaths: DependencyPaths,
+  },
+) {
   readonly [WorkerErrorTypeId] = WorkerErrorTypeId;
   static is(value: unknown): value is WorkerError {
     return Predicate.hasProperty(value, WorkerErrorTypeId);
@@ -438,8 +445,52 @@ const nodeWorkerArguments = Effect.fn("Evaluation.nodeWorkerArguments")(
   },
 );
 
+const matchesSource = (left: Source.Source, right: Source.Source) =>
+  left.absoluteFilePath === right.absoluteFilePath &&
+  left.logicalModulePath === right.logicalModulePath;
+
+const Group = Schema.Struct({
+  groupSpec: Source.Spec,
+  groupImpl: Source.Impl,
+}).check(
+  Schema.makeFilter(
+    ({ groupSpec, groupImpl }) =>
+      (Source.siblingFilePath(groupSpec) === groupImpl.absoluteFilePath &&
+        String.replace(
+          /\.spec\.ts$/u,
+          ".impl.ts",
+        )(groupSpec.logicalModulePath) === groupImpl.logicalModulePath) ||
+      "Expected a paired Spec and Impl",
+  ),
+);
+const ValidationRequest = Schema.TaggedStruct("Validate", {
+  sources: Schema.NonEmptyArray(Schema.Union([Source.Table, Group])),
+});
+
+const validationDeclarations = (
+  sources: (typeof ValidationRequest.Type)["sources"],
+) =>
+  Array.map(sources, (source) =>
+    "groupSpec" in source ? source.groupSpec : source,
+  );
+
+const validationResponseSchema = (request: Request) =>
+  Schema.Union([
+    Schema.TaggedStruct("Validated", {
+      groupImpls: Schema.Array(Source.Impl),
+      response: WorkerResponse.check(matchesRequest(request)),
+    }),
+    Validation.Failure,
+  ]);
+
+type WorkerInput =
+  | Request
+  | typeof ValidationRequest.Type
+  | typeof Component.Request.Type;
+
 const startWorker = Effect.fn("Evaluation.startWorker")(function* (
-  request: Request,
+  request: WorkerInput,
+  overlay: Overlay.Overlay,
   workerErrorFromCause: (cause: unknown) => WorkerError,
 ) {
   const isBun = process.versions.bun !== undefined;
@@ -453,13 +504,105 @@ const startWorker = Effect.fn("Evaluation.startWorker")(function* (
       new NodeWorkerThreads.Worker(
         new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
         {
-          workerData: request,
+          workerData: "_tag" in request ? { request, overlay } : request,
           env: {},
           execArgv: workerArguments,
         },
       ),
     catch: workerErrorFromCause,
   });
+});
+
+/**
+ * @internal
+ */
+export const exchange = Effect.fn("Evaluation.exchange")(function* (
+  request: WorkerInput,
+  overlay: Overlay.Overlay,
+  dependencyPaths: Array.NonEmptyReadonlyArray<string>,
+) {
+  const workerErrorFromCause = (cause: unknown) =>
+    WorkerError.make({ cause, dependencyPaths });
+  return yield* Effect.acquireUseRelease(
+    startWorker(request, overlay, workerErrorFromCause),
+    (evaluationWorker) =>
+      Effect.callback<unknown, WorkerError | WorkerExitError>((resume) => {
+        evaluationWorker.once("message", (message: unknown) =>
+          resume(Effect.succeed(message)),
+        );
+        evaluationWorker.once("error", (error: unknown) =>
+          resume(Effect.fail(workerErrorFromCause(error))),
+        );
+        evaluationWorker.once("exit", (exitStatus) =>
+          resume(
+            Effect.fail(WorkerExitError.make({ exitStatus, dependencyPaths })),
+          ),
+        );
+      }),
+    (evaluationWorker) => Effect.promise(() => evaluationWorker.terminate()),
+  );
+});
+
+/**
+ * @internal
+ */
+export const validate = Effect.fn("Evaluation.validate")(function* (
+  project: Project.Project,
+  overlay: Overlay.Overlay,
+) {
+  const sources = [
+    ...Array.map(project.tables, ({ tableSource }) => tableSource),
+    ...Array.map(project.groups, ({ groupSpec, groupImpl }) => ({
+      groupSpec,
+      groupImpl,
+    })),
+  ];
+  if (!Array.isReadonlyArrayNonEmpty(sources)) {
+    return fromDeclarations({ declarations: [], dependencyPaths: [] });
+  }
+  const inspectableSources = validationDeclarations(sources);
+  const groupImpls = Array.map(project.groups, ({ groupImpl }) => groupImpl);
+  const dependencyPaths = normalizeDependencyPaths([
+    ...requestedFilePaths(inspectableSources),
+    ...Array.map(groupImpls, ({ absoluteFilePath }) => absoluteFilePath),
+  ]);
+  const workerMessage = yield* exchange(
+    { _tag: "Validate", sources },
+    overlay,
+    dependencyPaths,
+  );
+  const validationResponse = yield* Schema.decodeUnknownEffect(
+    validationResponseSchema(inspectableSources).check(
+      Schema.makeFilter((message) => {
+        if (message._tag === "Validated") {
+          return (
+            message.groupImpls.length === groupImpls.length &&
+            Array.every(message.groupImpls, (source, index) =>
+              matchesSource(source, groupImpls[index]),
+            )
+          );
+        }
+        return message._tag === "InvalidMiddlewareError"
+          ? Array.some(inspectableSources, (source) =>
+              matchesSource(source, message.groupSpec),
+            )
+          : Array.some(groupImpls, (source) =>
+              matchesSource(source, message.groupImpl),
+            );
+      }),
+    ),
+  )(workerMessage, { onExcessProperty: "error" }).pipe(
+    Effect.mapError((cause) =>
+      InvalidResponseError.make({ cause, dependencyPaths }),
+    ),
+  );
+  if (validationResponse._tag !== "Validated") {
+    return yield* validationResponse;
+  }
+  if (validationResponse.response._tag !== "Success") {
+    return yield* validationResponse.response;
+  }
+  return fromDeclarations(validationResponse.response.evaluation);
 });
 
 /**
@@ -506,26 +649,10 @@ export const inspect: (
   if (!Array.isReadonlyArrayNonEmpty(request)) {
     return fromDeclarations({ declarations: [], dependencyPaths: [] });
   }
-  const dependencyPaths = requestedFilePaths(request);
-  const workerErrorFromCause = (cause: unknown) =>
-    WorkerError.make({ cause, dependencyPaths });
-  const workerMessage = yield* Effect.acquireUseRelease(
-    startWorker(request, workerErrorFromCause),
-    (evaluationWorker) =>
-      Effect.callback<unknown, WorkerError | WorkerExitError>((resume) => {
-        evaluationWorker.once("message", (message: unknown) =>
-          resume(Effect.succeed(message)),
-        );
-        evaluationWorker.once("error", (error: unknown) =>
-          resume(Effect.fail(workerErrorFromCause(error))),
-        );
-        evaluationWorker.once("exit", (exitStatus) =>
-          resume(
-            Effect.fail(WorkerExitError.make({ exitStatus, dependencyPaths })),
-          ),
-        );
-      }),
-    (evaluationWorker) => Effect.promise(() => evaluationWorker.terminate()),
+  const workerMessage = yield* exchange(
+    request,
+    {},
+    requestedFilePaths(request),
   );
   return yield* fromWorkerMessage(request, workerMessage);
 });
@@ -628,9 +755,20 @@ export const run = Effect.fn("Evaluation.run")(function* (
   workerRequest: unknown,
   startObserving: Effect.Effect<ObserveDependencies>,
 ) {
-  const inspectableSources = yield* Schema.decodeUnknownEffect(
-    Schema.NonEmptyArray(Source.Inspectable),
+  const request = yield* Schema.decodeUnknownEffect(
+    Schema.Union([
+      Schema.NonEmptyArray(Source.Inspectable),
+      ValidationRequest,
+      Component.Request,
+    ]),
   )(workerRequest, { onExcessProperty: "error" });
+  if ("_tag" in request && request._tag === "Application") {
+    return yield* Component.run(request);
+  }
+  const inspectableSources =
+    "_tag" in request ? validationDeclarations(request.sources) : request;
+  const groups =
+    "_tag" in request ? Array.filter(request.sources, Schema.is(Group)) : [];
   const [FunctionSpec, GroupSpec, Table] = yield* Effect.promise(() =>
     Promise.all([
       import("@confect/core/FunctionSpec"),
@@ -772,14 +910,33 @@ export const run = Effect.fn("Evaluation.run")(function* (
   const declarationResult = yield* Effect.result(
     Effect.forEach(inspectableSources, loadDeclaration, { concurrency: 1 }),
   );
-  if (declarationResult._tag === "Failure") {
-    return yield* Schema.encodeEffect(WorkerResponse)(
-      declarationResult.failure,
+  if ("_tag" in request && declarationResult._tag === "Success") {
+    const validation = yield* Effect.result(
+      Effect.forEach(groups, Validation.validate, {
+        concurrency: 1,
+        discard: true,
+      }),
     );
+    if (validation._tag === "Failure") {
+      return yield* Schema.encodeEffect(Validation.Failure)(validation.failure);
+    }
   }
   const { dependencyPaths } = yield* observedDependencies();
-  return yield* Schema.encodeEffect(WorkerResponse)({
-    _tag: "Success",
-    evaluation: { declarations: declarationResult.success, dependencyPaths },
-  });
+  const response: typeof WorkerResponse.Type =
+    declarationResult._tag === "Failure"
+      ? declarationResult.failure
+      : {
+          _tag: "Success",
+          evaluation: {
+            declarations: declarationResult.success,
+            dependencyPaths,
+          },
+        };
+  return "_tag" in request
+    ? yield* Schema.encodeEffect(validationResponseSchema(inspectableSources))({
+        _tag: "Validated",
+        groupImpls: Array.map(groups, ({ groupImpl }) => groupImpl),
+        response,
+      })
+    : yield* Schema.encodeEffect(WorkerResponse)(response);
 });

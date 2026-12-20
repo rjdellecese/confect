@@ -1,0 +1,251 @@
+import * as NodeUrl from "node:url";
+import type * as GroupSpec from "@confect/core/GroupSpec";
+import type * as RegistryItems from "@confect/server/RegistryItems";
+import * as Array from "effect/Array";
+import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import * as Source from "../Source";
+
+const InvalidMiddlewareErrorTypeId =
+  "~@confect/compiler/Helpers/InvalidMiddlewareError";
+/**
+ * A group or function has incompatible middleware attachments.
+ *
+ * @category Errors
+ */
+export class InvalidMiddlewareError extends Schema.TaggedError<InvalidMiddlewareError>()(
+  "InvalidMiddlewareError",
+  {
+    groupSpec: Source.Spec,
+    middlewareKey: Schema.String,
+    cause: Schema.String,
+  },
+) {
+  readonly [InvalidMiddlewareErrorTypeId] = InvalidMiddlewareErrorTypeId;
+  static is(value: unknown): value is InvalidMiddlewareError {
+    return Predicate.hasProperty(value, InvalidMiddlewareErrorTypeId);
+  }
+  override get message() {
+    return `${this.groupSpec.absoluteFilePath}: ${this.cause}`;
+  }
+}
+
+const ImplLoadErrorTypeId = "~@confect/compiler/Helpers/ImplLoadError";
+/**
+ * Importing an Impl or building its layer failed.
+ *
+ * @category Errors
+ */
+export class ImplLoadError extends Schema.TaggedError<ImplLoadError>()(
+  "ImplLoadError",
+  {
+    groupImpl: Source.Impl,
+    cause: Schema.String,
+  },
+) {
+  readonly [ImplLoadErrorTypeId] = ImplLoadErrorTypeId;
+  static is(value: unknown): value is ImplLoadError {
+    return Predicate.hasProperty(value, ImplLoadErrorTypeId);
+  }
+  override get message() {
+    return `${this.groupImpl.absoluteFilePath}: ${this.cause}`;
+  }
+}
+
+const InvalidImplErrorTypeId = "~@confect/compiler/Helpers/InvalidImplError";
+/**
+ * An Impl did not default-export a finalized layer for its sibling Spec.
+ *
+ * @category Errors
+ */
+export class InvalidImplError extends Schema.TaggedError<InvalidImplError>()(
+  "InvalidImplError",
+  {
+    groupImpl: Source.Impl,
+  },
+) {
+  readonly [InvalidImplErrorTypeId] = InvalidImplErrorTypeId;
+  static is(value: unknown): value is InvalidImplError {
+    return Predicate.hasProperty(value, InvalidImplErrorTypeId);
+  }
+  override get message() {
+    return `${this.groupImpl.absoluteFilePath}: Expected a finalized GroupImpl layer for ${Source.siblingFilePath(this.groupImpl)}`;
+  }
+}
+
+const RegistrationErrorTypeId = "~@confect/compiler/Helpers/RegistrationError";
+/**
+ * Function or middleware registrations do not match the sibling Spec.
+ *
+ * @category Errors
+ */
+export class RegistrationError extends Schema.TaggedError<RegistrationError>()(
+  "RegistrationError",
+  {
+    groupImpl: Source.Impl,
+    missingFunctionNames: Schema.Array(Schema.String),
+    extraFunctionNames: Schema.Array(Schema.String),
+    missingMiddlewareKeys: Schema.Array(Schema.String),
+    extraMiddlewareKeys: Schema.Array(Schema.String),
+  },
+) {
+  readonly [RegistrationErrorTypeId] = RegistrationErrorTypeId;
+  static is(value: unknown): value is RegistrationError {
+    return Predicate.hasProperty(value, RegistrationErrorTypeId);
+  }
+  override get message() {
+    return `${this.groupImpl.absoluteFilePath}: Missing functions [${Array.join(this.missingFunctionNames, ", ")}], extra functions [${Array.join(this.extraFunctionNames, ", ")}], missing middleware [${Array.join(this.missingMiddlewareKeys, ", ")}], extra middleware [${Array.join(this.extraMiddlewareKeys, ", ")}]`;
+  }
+}
+
+/**
+ * @internal
+ */
+export const Failure = Schema.Union([
+  InvalidMiddlewareError,
+  ImplLoadError,
+  InvalidImplError,
+  RegistrationError,
+]);
+
+const importModule = (absoluteFilePath: string) =>
+  Effect.tryPromise({
+    try: (): Promise<object> =>
+      import(NodeUrl.pathToFileURL(absoluteFilePath).href),
+    catch: (cause) => new Cause.UnknownError(cause),
+  });
+
+const registrations = (
+  groupImpl: typeof Source.Impl.Type,
+  spec: GroupSpec.AnyWithProps,
+  registeredFunctionNames: ReadonlyArray<string>,
+  registeredMiddlewareKeys: ReadonlyArray<string>,
+) => {
+  const expectedFunctionNames = Record.keys(spec.functions);
+  const expectedMiddlewareKeys = Array.dedupe(
+    Array.map(
+      [
+        ...spec.middlewareSpecs,
+        ...Array.flatMap(
+          Record.values(spec.functions),
+          (functionSpec) => functionSpec.middlewareSpecs,
+        ),
+      ],
+      ({ key }) => key,
+    ),
+  );
+  const differences = {
+    missingFunctionNames: Array.difference(
+      expectedFunctionNames,
+      registeredFunctionNames,
+    ),
+    extraFunctionNames: Array.difference(
+      registeredFunctionNames,
+      expectedFunctionNames,
+    ),
+    missingMiddlewareKeys: Array.difference(
+      expectedMiddlewareKeys,
+      registeredMiddlewareKeys,
+    ),
+    extraMiddlewareKeys: Array.difference(
+      registeredMiddlewareKeys,
+      expectedMiddlewareKeys,
+    ),
+  };
+  return Array.every(Record.values(differences), Array.isArrayEmpty)
+    ? Effect.void
+    : Effect.fail(RegistrationError.make({ groupImpl, ...differences }));
+};
+
+/**
+ * @internal
+ */
+export const validate = Effect.fn("Validation.validate")(function* ({
+  groupImpl,
+  groupSpec,
+}: {
+  readonly groupImpl: typeof Source.Impl.Type;
+  readonly groupSpec: typeof Source.Spec.Type;
+}) {
+  const [GroupImpl, Registry, GroupSpec, MiddlewareAttachment] =
+    yield* Effect.promise(() =>
+      Promise.all([
+        import("@confect/server/GroupImpl"),
+        import("@confect/server/Registry"),
+        import("@confect/core/GroupSpec"),
+        import("@confect/core/MiddlewareAttachment"),
+      ]),
+    );
+  const loadError = (error: Cause.UnknownError) =>
+    ImplLoadError.make({ groupImpl, cause: globalThis.String(error.cause) });
+  const specModule = yield* importModule(groupSpec.absoluteFilePath).pipe(
+    Effect.mapError(loadError),
+  );
+  if (
+    !Predicate.hasProperty(specModule, "default") ||
+    !GroupSpec.isGroupSpec(specModule.default)
+  ) {
+    return yield* InvalidImplError.make({ groupImpl });
+  }
+  const spec = specModule.default;
+  yield* Effect.fromResult(GroupSpec.validateMiddleware(spec)).pipe(
+    Effect.mapError((failure) =>
+      InvalidMiddlewareError.make({
+        groupSpec,
+        middlewareKey: failure.middlewareKey,
+        cause: MiddlewareAttachment.formatValidationError(failure),
+      }),
+    ),
+  );
+  const implModule = yield* importModule(groupImpl.absoluteFilePath).pipe(
+    Effect.mapError(loadError),
+  );
+  if (!Predicate.hasProperty(implModule, "default")) {
+    return yield* InvalidImplError.make({ groupImpl });
+  }
+  const registry = yield* Ref.make<RegistryItems.RegistryItems>({});
+  const validationContext = Context.make<unknown, typeof registry>(
+    Registry.Registry,
+    registry,
+  );
+  const context = yield* Effect.succeed(implModule.default).pipe(
+    Effect.filterOrFail(Layer.isLayer, () =>
+      InvalidImplError.make({ groupImpl }),
+    ),
+    Effect.flatMap(Layer.build),
+    Effect.scoped,
+    Effect.provideContext(validationContext),
+    Effect.catchCause((cause) => {
+      const failure = Cause.findErrorOption(cause);
+      return Effect.fail(
+        Option.isSome(failure) && InvalidImplError.is(failure.value)
+          ? failure.value
+          : ImplLoadError.make({ groupImpl, cause: Cause.pretty(cause) }),
+      );
+    }),
+  );
+  const finalized = Context.getOption(
+    context,
+    GroupImpl.GroupImpl({ finalizationStatus: "Finalized" }),
+  );
+  if (
+    Option.isNone(finalized) ||
+    !GroupImpl.isFinalizedGroupImpl(finalized.value) ||
+    finalized.value.spec !== spec
+  ) {
+    return yield* InvalidImplError.make({ groupImpl });
+  }
+  yield* registrations(
+    groupImpl,
+    spec,
+    finalized.value.registeredFunctionNames,
+    finalized.value.registeredMiddlewareKeys,
+  );
+});

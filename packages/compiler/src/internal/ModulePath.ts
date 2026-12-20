@@ -1,6 +1,22 @@
 import * as NodeUrl from "node:url";
 import * as Array from "effect/Array";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+
+/**
+ * @internal
+ */
+export const literal = (moduleSpecifier: string) => {
+  const encoded = Result.getOrThrow(
+    Schema.encodeResult(Schema.fromJsonString(Schema.String))(moduleSpecifier),
+  );
+  return String.replaceAll(
+    String.replaceAll(encoded, "\u2028", globalThis.String.raw`\u2028`),
+    "\u2029",
+    globalThis.String.raw`\u2029`,
+  );
+};
 
 /**
  * Checks source and worker paths across supported platforms.

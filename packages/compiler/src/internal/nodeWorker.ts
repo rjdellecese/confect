@@ -1,6 +1,7 @@
 import * as NodeModule from "node:module";
 import * as NodeUrl from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
+import * as Amaro from "amaro";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -10,14 +11,23 @@ import * as String from "effect/String";
 import * as TypeScriptConfiguration from "get-tsconfig";
 import type * as WorkerEvaluation from "./Evaluation";
 import * as ModulePath from "./ModulePath.ts";
+import * as Overlay from "./Overlay.ts";
 
 const registerHooks = (
+  overlay: Overlay.Overlay,
   observeDependencies: (
     dependencyObservations: ReadonlyArray<WorkerEvaluation.Observation>,
   ) => void,
 ) =>
   NodeModule.registerHooks({
     resolve(moduleSpecifier, resolutionContext, nextResolve) {
+      const overlayFilePath = Overlay.resolve(overlay, moduleSpecifier);
+      if (overlayFilePath !== undefined) {
+        return {
+          url: NodeUrl.pathToFileURL(overlayFilePath).href,
+          shortCircuit: true,
+        };
+      }
       const parentUrl = resolutionContext.parentURL;
       if (
         parentUrl === undefined ||
@@ -28,7 +38,10 @@ const registerHooks = (
         return nextResolve(moduleSpecifier, resolutionContext);
       }
       const importerFilePath = NodeUrl.fileURLToPath(parentUrl);
-      if (ModulePath.isInstalled(importerFilePath)) {
+      if (
+        ModulePath.isInstalled(importerFilePath) &&
+        Overlay.contents(overlay, importerFilePath) === undefined
+      ) {
         return nextResolve(moduleSpecifier, resolutionContext);
       }
       const typeScriptConfigurationPath =
@@ -102,6 +115,19 @@ const registerHooks = (
     load(moduleUrl, loadContext, nextLoad) {
       if (String.startsWith("file:")(moduleUrl)) {
         const moduleFilePath = NodeUrl.fileURLToPath(moduleUrl);
+        const source = Overlay.contents(overlay, moduleFilePath);
+        if (source !== undefined) {
+          return {
+            shortCircuit: true,
+            source: /\.[mc]?ts$/u.test(moduleFilePath)
+              ? Amaro.transformSync(source, {
+                  mode: "transform",
+                  filename: moduleFilePath,
+                }).code
+              : source,
+            format: "module",
+          };
+        }
         if (!ModulePath.isInstalled(moduleFilePath)) {
           observeDependencies([moduleFilePath]);
           if (/\.[mc]?ts$/u.test(moduleFilePath)) {
@@ -123,11 +149,14 @@ const registerHooks = (
 
 await Effect.runPromise(
   Effect.gen(function* () {
+    const { request, overlay } = yield* Overlay.fromWorkerData(
+      NodeWorkerThreads.workerData,
+    );
     const dependencyObservations =
       yield* Queue.unbounded<WorkerEvaluation.Observation>();
     const workerResponse = yield* Effect.acquireUseRelease(
       Effect.sync(() =>
-        registerHooks((newObservations) => {
+        registerHooks(overlay, (newObservations) => {
           Queue.offerAllUnsafe(dependencyObservations, newObservations);
         }),
       ),
@@ -137,7 +166,7 @@ await Effect.runPromise(
             () => import("./Evaluation"),
           );
           return yield* Evaluation.run(
-            NodeWorkerThreads.workerData,
+            request,
             Effect.as(Queue.clear(dependencyObservations), () =>
               Queue.clear(dependencyObservations),
             ),

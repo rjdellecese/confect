@@ -1,0 +1,222 @@
+import * as NodeAssert from "node:assert/strict";
+import { Helpers, Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as String from "effect/String";
+import * as ProjectFixture from "../ProjectFixture";
+
+const cleanProject = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath, fileSystem } =
+    yield* ProjectFixture.make;
+  yield* writeFile("convex.json", `{"functions":"backend/functions"}`);
+  yield* writeFile(
+    "backend/functions/convex.config.ts",
+    `import { defineApp } from "convex/server";
+import cache from "../../child/convex.config.js";
+const app = defineApp();
+app.use(cache);
+app.use(cache, { name: "otherCache" });
+export default app;`,
+  );
+  yield* writeFile(
+    "child/convex.config.ts",
+    `import { defineComponent } from "convex/server";
+import grandchild from "../grandchild/convex.config";
+const cache = defineComponent("cache");
+cache.use(grandchild);
+export default cache;`,
+  );
+  yield* writeFile(
+    "grandchild/convex.config.ts",
+    `import { defineComponent } from "convex/server";
+export default defineComponent("grandchild");`,
+  );
+  yield* writeFile(
+    "child/_generated/component.d.ts",
+    `export type ComponentApi<Name> = { readonly name: Name };`,
+  );
+  yield* writeFile(
+    "tsconfig.json",
+    `{"compilerOptions":{"paths":{"@helpers/*":["./backend/confect/_generated/*"]}}}`,
+  );
+  yield* writeFile(
+    "backend/confect/tables/nested/jobs.ts",
+    `import { Table } from "@confect/core";
+import { Id } from "@helpers/id";
+Id("jobs");
+export default Table.make(() => { throw new Error("forced fields"); });`,
+  );
+  yield* writeFile(
+    "backend/confect/groups.spec.ts",
+    `import { GroupSpec } from "@confect/core";
+export default GroupSpec.makeNode();`,
+  );
+  yield* writeFile(
+    "backend/confect/groups.impl.ts",
+    `import spec from "./groups.spec";
+import { GroupImpl } from "./_generated/server";
+export default GroupImpl.finalize(GroupImpl.make(spec));`,
+  );
+  yield* writeFile(
+    "backend/confect/groups/jobs.spec.ts",
+    `import { FunctionSpec, GroupSpec } from "@confect/core";
+import type { DatabaseReader } from "@confect/server";
+import { components } from "../_generated/components";
+import jobs from "../_generated/tables/jobs.js";
+if (jobs.tableName !== "jobs" || !components.otherCache) throw new Error("missing helpers");
+export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({
+  name: "list",
+  args: () => { throw new Error("forced args"); },
+  returns: () => { throw new Error("forced returns"); },
+  error: () => { throw new Error("forced error"); },
+}));`,
+  );
+  yield* writeFile(
+    "backend/confect/groups/jobs.impl.ts",
+    `import * as Layer from "effect/Layer";
+import { Ref } from "@confect/core";
+import spec from "./jobs.spec";
+import { DatabaseReader } from "@helpers/services";
+import { FunctionImpl, MiddlewareImpl, GroupImpl } from "../_generated/server";
+import refs from "../_generated/refs";
+const list = refs.public.groups.jobs.list;
+if (!DatabaseReader || !MiddlewareImpl || spec.name !== "" || !Ref.hasErrorSchema(list) || Ref.getConvexFunctionName(list) !== "groups/jobs:list") throw new Error("invalid assembled helpers");
+export default GroupImpl.make(spec).pipe(
+  Layer.provide(FunctionImpl.make(spec, "list", () => { throw new Error("executed handler"); })),
+  GroupImpl.finalize,
+);`,
+  );
+  for (const role of [
+    "dependencies",
+    "dependencies.query",
+    "dependencies.nodeAction",
+    "auth",
+    "crons",
+    "http",
+  ]) {
+    yield* writeFile(
+      `backend/confect/${role}.ts`,
+      `import refs from "./_generated/refs";
+throw new Error("executed ${role}");
+export default refs;`,
+    );
+  }
+  const project = yield* Project.discover(packageRoot);
+  const helpers = yield* Helpers.fromProject(project);
+  const componentSource = Array.findFirst(
+    helpers.modules,
+    ({ logicalModulePath }) =>
+      logicalModulePath === "backend/confect/_generated/components.ts",
+  );
+  NodeAssert.ok(componentSource._tag === "Some");
+  NodeAssert.match(componentSource.value.sourceText, /ComponentApi<"cache">/u);
+  NodeAssert.match(
+    componentSource.value.sourceText,
+    /ComponentApi<"otherCache">/u,
+  );
+  NodeAssert.doesNotMatch(componentSource.value.sourceText, /grandchild/u);
+  const clean = yield* Helpers.validate(helpers);
+  NodeAssert.equal(clean.evaluation.declarations.length, 3);
+  NodeAssert.ok(
+    Array.contains(
+      clean.dependencyPaths,
+      absolutePath("child/convex.config.ts"),
+    ),
+  );
+  NodeAssert.ok(
+    !Array.some(clean.dependencyPaths, (filePath) =>
+      String.includes("_generated")(filePath),
+    ),
+  );
+  const hasHelpers = yield* fileSystem.exists(
+    absolutePath("backend/confect/_generated"),
+  );
+  const hasSdk = yield* fileSystem.exists(
+    absolutePath("backend/functions/_generated"),
+  );
+  NodeAssert.equal(hasHelpers, false);
+  NodeAssert.equal(hasSdk, false);
+  for (const { logicalModulePath } of helpers.modules) {
+    yield* writeFile(logicalModulePath);
+  }
+  const stale = yield* Helpers.validate(helpers);
+  NodeAssert.deepEqual(
+    stale.evaluation.declarations,
+    clean.evaluation.declarations,
+  );
+  yield* writeFile(
+    "backend/confect/http.ts",
+    `import "./_generated/obsolete"; export default {};`,
+  );
+  yield* writeFile("backend/confect/_generated/obsolete.ts", "export {};");
+  const obsolete = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(Helpers.UnresolvedImportError.is(obsolete), obsolete.message);
+});
+
+const workpool = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const exampleRoot = path.resolve(
+    import.meta.dirname,
+    "../../../../apps/example",
+  );
+  const packageRoot = yield* fileSystem.makeTempDirectoryScoped({
+    directory: exampleRoot,
+    prefix: "compiler-workpool-",
+  });
+  yield* fileSystem.writeFileString(
+    path.join(packageRoot, "package.json"),
+    `{"type":"module"}`,
+  );
+  yield* fileSystem.makeDirectory(path.join(packageRoot, "convex"));
+  yield* fileSystem.makeDirectory(path.join(packageRoot, "confect"));
+  for (const fileName of [
+    "convex/convex.config.ts",
+    "confect/workpool.ts",
+    "confect/workpool.spec.ts",
+    "confect/workpool.impl.ts",
+  ]) {
+    yield* fileSystem.copyFile(
+      path.join(exampleRoot, fileName),
+      path.join(packageRoot, fileName),
+    );
+  }
+  const project = yield* Project.discover(packageRoot);
+  const helpers = yield* Helpers.fromProject(project);
+  NodeAssert.ok(
+    Array.some(helpers.modules, ({ sourceText }) =>
+      String.includes(
+        `import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">`,
+      )(sourceText),
+    ),
+  );
+  const missingSdk = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(Helpers.MissingSdkError.is(missingSdk), missingSdk.message);
+  NodeAssert.equal(missingSdk.moduleSpecifier, "../convex/_generated/api");
+  NodeAssert.equal(
+    missingSdk.importerFilePath,
+    path.join(packageRoot, "confect/workpool.ts"),
+  );
+  yield* fileSystem.copy(
+    path.join(exampleRoot, "convex/_generated"),
+    path.join(packageRoot, "convex/_generated"),
+  );
+  const validated = yield* Helpers.validate(helpers);
+  const workpoolDeclaration = validated.evaluation.declarations[0];
+  NodeAssert.ok(workpoolDeclaration?.role === "spec");
+  NodeAssert.equal(workpoolDeclaration.functionDeclarations.length, 4);
+  const hasHelpers = yield* fileSystem.exists(
+    path.join(packageRoot, "confect/_generated"),
+  );
+  NodeAssert.equal(hasHelpers, false);
+});
+
+await Effect.runPromise(
+  Effect.all([cleanProject, workpool], { concurrency: 1 }).pipe(
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  ),
+);
