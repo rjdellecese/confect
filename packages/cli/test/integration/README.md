@@ -2,6 +2,8 @@
 
 Run `pnpm build` before `pnpm exec vitest run --project @confect/cli test/integration`. The tests use disposable consumers with real files and installed workspace package distributions.
 
+For the [binary compatibility baseline](compatibility.md), run `pnpm exec vitest run --project @confect/cli test/integration/consumer.test.ts`. This suite uses the example's workspace dependencies and invokes the same binary path as the local backend harness. It does not start Convex.
+
 The dev scenarios are split into independent suites so Vitest can schedule them across the CLI's workers:
 
 - `devConfiguration.test.ts` covers startup bootstrapping.
