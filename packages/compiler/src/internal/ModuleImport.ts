@@ -383,6 +383,8 @@ const CreateRequireKey = Schema.Union([
     value: Schema.Literal("createRequire"),
   }),
 ]);
+const isStaticKey = (key: typeof CreateRequireKey.Type, computed: boolean) =>
+  !computed || key.type === "StringLiteral";
 const isCreateRequireMember = Schema.is(
   Schema.Struct({
     type: Schema.Literals(["MemberExpression", "OptionalMemberExpression"]),
@@ -404,17 +406,22 @@ const isDestructuring = Schema.is(
 const isCreateRequireProperty = Schema.is(
   Schema.Struct({
     type: Schema.Literal("ObjectProperty"),
-    computed: Schema.Literal(false),
+    computed: Schema.Boolean,
     key: CreateRequireKey,
   }),
 );
 const readsCreateRequire = (node: unknown, bindings: ReadonlyArray<string>) =>
   isCreateRequireMember(node)
-    ? (!node.computed || node.property.type === "StringLiteral") &&
+    ? isStaticKey(node.property, node.computed) &&
       Array.contains(bindings, node.object.name)
     : isDestructuring(node) &&
       Array.contains(bindings, node.init.name) &&
-      Array.some(node.id.properties, isCreateRequireProperty);
+      Array.some(
+        node.id.properties,
+        (property) =>
+          isCreateRequireProperty(property) &&
+          isStaticKey(property.key, property.computed),
+      );
 const isDynamic = Schema.is(
   Schema.Struct({
     type: Schema.Literal("CallExpression"),

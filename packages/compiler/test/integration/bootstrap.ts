@@ -85,6 +85,10 @@ export default defineComponent("grandchild");`,
   yield* writeFile(
     "backend/confect/ordinary.ts",
     `import type { PathLike } from "node:fs";
+import * as NodeModule from "node:module";
+const createRequire = "isBuiltin";
+const { [createRequire]: isBuiltin } = NodeModule;
+if (!isBuiltin("node:fs")) throw new Error("variable key");
 enum Queue { Jobs = "jobs" }
 class Config { constructor(readonly queue: PathLike) {} }
 const key = (exports: Record<string, string>) => exports["."];
@@ -240,6 +244,10 @@ export default { refs };`,
     ],
     [
       `import * as NodeModule from "node:module"; const {createRequire: makeRequire} = NodeModule;`,
+      "CommonJsError",
+    ],
+    [
+      `import * as NodeModule from "node:module"; const { ["createRequire"]: makeRequire } = NodeModule;`,
       "CommonJsError",
     ],
     [
