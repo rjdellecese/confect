@@ -23,7 +23,19 @@ export * as Helpers from "./Helpers";
  */
 export * as Source from "./Source";
 /**
- * Renders deployment modules from validated helpers.
+ * Loads the validated Confect program and its source references.
+ *
+ * @category Projects
+ */
+export * as ConfectApp from "./ConfectApp";
+/**
+ * Plans checked root modules from a Confect app.
+ *
+ * @category Projects
+ */
+export * as ConvexApp from "./ConvexApp";
+/**
+ * Renders deployment modules from a checked Convex app.
  *
  * @category Projects
  */

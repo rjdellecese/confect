@@ -83,3 +83,56 @@ const validatedHelpers = await Effect.runPromise(
 Only use this workflow on a trusted project. Rendering evaluates `convex.config.ts` to identify direct component mounts. Validation loads tables and Specs before building Impl layers. It checks optional entries such as `crons.ts` statically, without calling handlers. `validatedHelpers.evaluation` contains declaration metadata, not executable layers.
 
 Neither operation writes files or runs a TypeScript typecheck. If your code imports runtime values from `convex/_generated`, supply the Convex SDK separately. The [component registry](/server/components) doesn't replace that SDK or bundle child components.
+
+## Plan and render Convex modules
+
+Use [`ConfectApp.fromProject`](/api/reference/compiler/ConfectApp) on a trusted project to load the app in one step. It bootstraps and validates helpers for you. Each group pairs its Spec and Impl sources with the declared functions, visibility, runtime and middleware keys. Tables and dependency providers retain their source paths and export names, not live schemas or layers.
+
+[`ConvexApp.fromConfectApp`](/api/reference/compiler/ConvexApp) returns a `Result`. Inspect the schema, registrations and entry points before printing TypeScript. For example, find the public actions and the runtime of each one:
+
+```ts
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Project,
+} from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+
+const confectApp = await Effect.runPromise(
+  Project.discover(".").pipe(
+    Effect.flatMap(ConfectApp.fromProject),
+    Effect.provide(NodeServices.layer),
+  ),
+);
+
+const plan = ConvexApp.fromConfectApp(confectApp);
+if (Result.isSuccess(plan)) {
+  for (const entry of plan.success.modules) {
+    if (entry.role !== "functions") continue;
+    for (const declaration of entry.functionDeclarations) {
+      if (
+        declaration.functionType === "action" &&
+        declaration.functionVisibility === "public"
+      ) {
+        console.log(
+          `${entry.groupName}:${declaration.functionName}`,
+          entry.runtime,
+        );
+      }
+    }
+  }
+  const rendered = ConvexModules.fromConvexApp(plan.success);
+  for (const source of [...rendered.helperModules, ...rendered.modules]) {
+    console.log(source.logicalModulePath);
+  }
+} else {
+  console.error(plan.failure.message);
+}
+```
+
+Planning checks generated path collisions, reserved names, nested component ownership and known Node-only dependencies reachable from isolate code. It uses the files and import graph observed when loading the app. Reload after an edit. The check doesn't inspect arbitrary installed packages or look for conflicts with handwritten output files.
+
+[`ConvexModules.fromConvexApp`](/api/reference/compiler/ConvexModules) prints the checked plan without reading or writing files. Each source has a package-relative `logicalModulePath`, an `absoluteFilePath` and `sourceText`. Disk and virtual consumers can use the same sources. These are root modules, not a bundle or a deployment request.

@@ -24,7 +24,7 @@ export type NodeRequirement = typeof NodeRequirement.Type;
  * @internal
  */
 export interface RuntimeImports {
-  readonly physicalPath: (filePath: string) => string;
+  readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
   readonly modules: HashMap.HashMap<
     string,
     {
@@ -72,10 +72,12 @@ export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>
  * @internal
  */
 export const checkIsolate = (
-  { modules, physicalPath }: RuntimeImports,
+  { modules, physicalPathBySourcePath }: RuntimeImports,
   isolateRootPaths: ReadonlyArray<string>,
   nodeOnlySourcePaths: ReadonlyArray<string>,
 ) => {
+  const physicalPath = (sourcePath: string) =>
+    physicalPathBySourcePath[sourcePath];
   const nodeFilePaths = HashSet.fromIterable(
     Array.map(nodeOnlySourcePaths, physicalPath),
   );

@@ -1,17 +1,26 @@
-import { ConvexModules, Evaluation, Helpers, Project } from "@confect/compiler";
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Evaluation,
+  Helpers,
+  Project,
+} from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
+import * as Result from "effect/Result";
 import * as String from "effect/String";
 import * as ProjectFixture from "../ProjectFixture";
 
-const render = (packageRoot: string) =>
-  Project.discover(packageRoot).pipe(
-    Effect.flatMap(Helpers.fromProject),
-    Effect.flatMap(Helpers.validate),
-    Effect.flatMap(ConvexModules.fromValidatedHelpers),
+const load = (packageRoot: string) =>
+  Project.discover(packageRoot).pipe(Effect.flatMap(ConfectApp.fromProject));
+
+const plan = (packageRoot: string) =>
+  load(packageRoot).pipe(
+    Effect.flatMap((app) => Effect.fromResult(ConvexApp.fromConfectApp(app))),
   );
 
 const makeGroupFixture = Effect.fn("ConvexModulesTest.makeGroupFixture")(
@@ -44,6 +53,97 @@ export default GroupImpl.make(groupSpec).pipe(
 );
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
+  it.effect(
+    "plans an action from validated sources without rereading the project",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } =
+          yield* makeGroupFixture("queue/jobs");
+        yield* writeFile(
+          "confect/dependencies.action.ts",
+          "export default {};",
+        );
+        yield* writeFile(
+          "confect/dependencies.nodeAction.ts",
+          "export default {};",
+        );
+        const confectApp = yield* load(packageRoot);
+        const [group] = confectApp.groups;
+        expect(group).toMatchObject({
+          groupName: "queue/jobs",
+          groupSpec: {
+            logicalModulePath: "confect/queue/jobs.spec.ts",
+            exportName: "default",
+          },
+          groupImpl: {
+            logicalModulePath: "confect/queue/jobs.impl.ts",
+            exportName: "default",
+          },
+          runtime: "Convex",
+          functionDeclarations: [
+            {
+              functionName: "run",
+              functionVisibility: "public",
+              functionType: "action",
+              functionProvenance: "Confect",
+            },
+          ],
+        });
+        expect(confectApp.dependencyProviders).toHaveLength(2);
+        yield* writeFile("convex/queue/convex.config.ts");
+        const convexApp = yield* Effect.fromResult(
+          ConvexApp.fromConfectApp(confectApp),
+        );
+        const entry = Array.findFirst(
+          convexApp.modules,
+          (module) => module.role === "functions",
+        );
+        expect(entry).toMatchObject({
+          value: {
+            component: "root",
+            logicalModulePath: "convex/queue/jobs.ts",
+            registry: {
+              logicalModulePath:
+                "confect/_generated/registeredFunctions/queue/jobs.ts",
+            },
+            groupSpec: group.groupSpec,
+            groupImpl: group.groupImpl,
+            runtime: "Convex",
+            dependencyProviders: [{ role: "dependencies.action" }],
+            tableNames: undefined,
+            exportNames: ["experimental_reuseContext", "run"],
+            functionDeclarations: [
+              {
+                functionName: "run",
+                functionType: "action",
+                functionVisibility: "public",
+                registration: "forward",
+              },
+            ],
+          },
+        });
+        expect(
+          Array.some(convexApp.modules, (module) => "sourceText" in module),
+        ).toBe(false);
+        expect(ConvexApp.fromConfectApp(confectApp)).toEqual(
+          Result.succeed(convexApp),
+        );
+        const refreshed = yield* load(packageRoot);
+        expect(ConvexApp.fromConfectApp(refreshed)).toMatchObject({
+          failure: { _tag: "ComponentOwnershipError" },
+        });
+        const rendered = ConvexModules.fromConvexApp(convexApp);
+        expect(rendered.helperModules).toBe(confectApp.helperModules);
+        expect(ConvexModules.fromConvexApp(convexApp)).toEqual(rendered);
+        expect(group.functionDeclarations[0]).not.toHaveProperty(
+          "registration",
+        );
+        expect(
+          Array.some(convexApp.modules, (module) => "sourceText" in module),
+        ).toBe(false);
+      }),
+  );
+
   it.effect.each(["node", "bun"] as const)(
     "loads isolated registrations and deployment roots without tree shaking on %s",
     (runtime) =>
@@ -74,7 +174,8 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
 import { GroupImpl } from "./_generated/server";
 export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
         );
-        const rendered = yield* render(packageRoot);
+        const convexApp = yield* plan(packageRoot);
+        const rendered = ConvexModules.fromConvexApp(convexApp);
         expect(Array.map(rendered.modules, ({ role }) => role)).toEqual([
           "convexSchema",
           "schema",
@@ -92,17 +193,18 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
       Effect.gen(function* () {
         const { packageRoot, absolutePath } =
           yield* makeGroupFixture("a/b/jobs");
-        const rendered = yield* render(packageRoot);
-        expect(rendered.actionOnlySpecsWithContextReuse).toMatchObject([
+        const convexApp = yield* plan(packageRoot);
+        const rendered = ConvexModules.fromConvexApp(convexApp);
+        expect(convexApp.actionOnlySpecsWithContextReuse).toMatchObject([
           { absoluteFilePath: absolutePath("confect/a/b/jobs.spec.ts") },
         ]);
-        expect(rendered.dependencyPaths).toContain(
+        expect(convexApp.dependencyPaths).toContain(
           absolutePath("convex/a/convex.config.ts"),
         );
-        expect(rendered.dependencyPaths).toContain(
+        expect(convexApp.dependencyPaths).toContain(
           absolutePath("convex/a/b/convex.config.ts"),
         );
-        expect(rendered.dependencyPaths).toContain(
+        expect(convexApp.dependencyPaths).toContain(
           absolutePath("convex/a/b/convex.config.js"),
         );
         const registry = Array.findFirst(
@@ -127,8 +229,8 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
         const { packageRoot, writeFile, absolutePath } =
           yield* makeGroupFixture("nested/queue/jobs");
         yield* writeFile("convex/nested/convex.config.ts");
-        const error = yield* Effect.flip(render(packageRoot));
-        expect(ConvexModules.ComponentOwnershipError.is(error)).toBe(true);
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.ComponentOwnershipError.is(error)).toBe(true);
         expect(error).toMatchObject({
           groupSpec: {
             absoluteFilePath: absolutePath("confect/nested/queue/jobs.spec.ts"),
@@ -157,7 +259,7 @@ const app = defineApp();
 app.use(child);
 export default app;`,
       );
-      const error = yield* Effect.flip(render(packageRoot));
+      const error = yield* Effect.flip(plan(packageRoot));
       expect(error).toMatchObject({
         _tag: "ComponentOwnershipError",
         componentDefinitionPath: absolutePath("convex/child/convex.config.js"),
@@ -178,8 +280,8 @@ export default app;`,
 export default Table.make(() => { throw new Error("forced"); });`,
           );
         }
-        const error = yield* Effect.flip(render(packageRoot));
-        expect(ConvexModules.OutputCollisionError.is(error)).toBe(true);
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.OutputCollisionError.is(error)).toBe(true);
         expect(error).toMatchObject({
           firstFilePath: absolutePath("confect/_generated/tables/notes.ts"),
           secondFilePath: absolutePath("confect/_generated/tables/NOTES.ts"),
@@ -200,8 +302,8 @@ export default Table.make(() => { throw new Error("forced"); });`,
     (groupName) =>
       Effect.gen(function* () {
         const { packageRoot } = yield* makeGroupFixture(groupName);
-        const error = yield* Effect.flip(render(packageRoot));
-        expect(ConvexModules.InvalidModulePathError.is(error)).toBe(true);
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.InvalidModulePathError.is(error)).toBe(true);
         expect(error).toMatchObject({ groupName });
       }),
   );
@@ -216,7 +318,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
 import * as Schema from "effect/Schema";
 export default GroupSpec.makeNode().addFunction(FunctionSpec.publicNodeAction({name: "run", returns: () => Schema.Null}));`,
       );
-      const error = yield* Effect.flip(render(packageRoot));
+      const error = yield* Effect.flip(plan(packageRoot));
       expect(error).toMatchObject({
         _tag: "InvalidModulePathError",
         groupName: "actions/_deps",
@@ -246,7 +348,7 @@ export default GroupImpl.make(groupSpec).pipe(
   GroupImpl.finalize,
 );`,
         );
-        const error = yield* Effect.flip(render(packageRoot));
+        const error = yield* Effect.flip(plan(packageRoot));
         expect(error).toMatchObject({
           _tag: "ThenExportError",
           groupSpec: { absoluteFilePath: absolutePath("confect/jobs.spec.ts") },
@@ -262,8 +364,8 @@ export default GroupImpl.make(groupSpec).pipe(
           "jobs",
           "experimental_reuseContext",
         );
-        const error = yield* Effect.flip(render(packageRoot));
-        expect(ConvexModules.ContextReuseCollisionError.is(error)).toBe(true);
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.ContextReuseCollisionError.is(error)).toBe(true);
         expect(error).toMatchObject({
           groupSpec: { absoluteFilePath: absolutePath("confect/jobs.spec.ts") },
         });
@@ -275,8 +377,8 @@ export default GroupImpl.make(groupSpec).pipe(
     (functionName) =>
       Effect.gen(function* () {
         const { packageRoot } = yield* makeGroupFixture("jobs", functionName);
-        const error = yield* Effect.flip(render(packageRoot));
-        expect(ConvexModules.InvalidFunctionNameError.is(error)).toBe(true);
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.InvalidFunctionNameError.is(error)).toBe(true);
         expect(error).toMatchObject({ functionName });
       }),
   );
@@ -291,7 +393,7 @@ export default GroupImpl.make(groupSpec).pipe(
 export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("read"))
   .addFunction(FunctionSpec.publicNodeAction({ name: "run", returns: () => { throw new Error("forced"); } }));`,
       );
-      const error = yield* Effect.flip(render(packageRoot));
+      const error = yield* Effect.flip(plan(packageRoot));
       expect(Evaluation.InvalidExportError.is(error)).toBe(true);
       expect(error).toMatchObject({
         inspectableSource: {
@@ -323,7 +425,7 @@ export default {};`,
             "confect/http.ts",
             `${keyword} { type Job } from "./dependencies.nodeAction"; export default {};`,
           );
-          const error = yield* Effect.flip(render(packageRoot));
+          const error = yield* Effect.flip(plan(packageRoot));
           expect(error).toMatchObject({
             _tag: "NodeDependencyError",
             rootFilePath: absolutePath("confect/http.ts"),
@@ -337,7 +439,7 @@ export default {};`,
           `import type { Job } from "./dependencies.nodeAction";
 export type { Job as JobId } from "./dependencies.nodeAction"; export default {};`,
         );
-        yield* render(packageRoot);
+        yield* plan(packageRoot);
         yield* writeFile(
           "base.json",
           `{"compilerOptions":{"verbatimModuleSyntax":false}}`,
@@ -347,7 +449,7 @@ export type { Job as JobId } from "./dependencies.nodeAction"; export default {}
           `import { type Job } from "./dependencies.nodeAction";
 export { type Job as JobId } from "./dependencies.nodeAction"; export default {};`,
         );
-        yield* render(packageRoot);
+        yield* plan(packageRoot);
       }),
   );
 
@@ -365,7 +467,7 @@ export { type Job as JobId } from "./dependencies.nodeAction"; export default {}
           `import { type default as Jobs } from "./jobs.spec";
 export default {};`,
         );
-        const error = yield* Effect.flip(render(packageRoot));
+        const error = yield* Effect.flip(plan(packageRoot));
         expect(Helpers.MissingSpecImportError.is(error)).toBe(true);
       }),
   );
@@ -392,8 +494,8 @@ export default {};`,
           "confect/http.ts",
           `import "./shared"; export default {};`,
         );
-        const error = yield* Effect.flip(render(packageRoot));
-        expect(ConvexModules.NodeDependencyError.is(error)).toBe(true);
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.NodeDependencyError.is(error)).toBe(true);
         expect(error).toMatchObject({
           rootFilePath: absolutePath("confect/http.ts"),
           absoluteFilePath: absolutePath("confect/deferred.ts"),
@@ -416,7 +518,7 @@ export default {};`,
           "confect/dependencies.nodeAction.ts",
           `export default {};`,
         );
-        const providerError = yield* Effect.flip(render(packageRoot));
+        const providerError = yield* Effect.flip(plan(packageRoot));
         expect(providerError).toMatchObject({
           _tag: "NodeDependencyError",
           requirement: { _tag: "NodeSource" },
@@ -428,7 +530,7 @@ import { Table } from "@confect/core";
 export default Table.make(() => { throw new Error("forced"); });`,
         );
         yield* writeFile("confect/fields.ts", `"use node";`);
-        const tableError = yield* Effect.flip(render(packageRoot));
+        const tableError = yield* Effect.flip(plan(packageRoot));
         expect(tableError).toMatchObject({
           _tag: "NodeDependencyError",
           absoluteFilePath: absolutePath("confect/fields.ts"),
@@ -438,7 +540,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
   );
 
   it("keeps Node functions action-only and optional entry modules on the isolate", () => {
-    type Module = ConvexModules.ConvexModule;
+    type Module = ConvexModules.RenderedModule;
     type NodeModule = Extract<Module, { runtime: "Node" }>;
     expectTypeOf<
       Extract<Module, { role: "functions" }>["runtime"]
@@ -454,5 +556,27 @@ export default Table.make(() => { throw new Error("forced"); });`,
       "registration" | "functions"
     >();
     expectTypeOf<Omit<Module, never>>().not.toMatchTypeOf<Module>();
+    type PlannedModule = ConvexApp.ConvexModule;
+    expectTypeOf<
+      Omit<PlannedModule, never>
+    >().not.toMatchTypeOf<PlannedModule>();
+    type NodeRegistration = Extract<
+      PlannedModule,
+      { runtime: "Node"; role: "registration" }
+    >;
+    expectTypeOf<
+      NodeRegistration["functionDeclarations"][0]["functionType"]
+    >().toEqualTypeOf<"action">();
+    expectTypeOf<
+      NodeRegistration["dependencyProviders"][number]["role"]
+    >().toEqualTypeOf<"dependencies" | "dependencies.nodeAction">();
+    expectTypeOf<NodeRegistration>().not.toHaveProperty("tableNames");
+    expectTypeOf<PlannedModule>().not.toHaveProperty("sourceText");
+    expectTypeOf<
+      Omit<ConfectApp.ConfectApp, never>
+    >().not.toMatchTypeOf<ConfectApp.ConfectApp>();
+    expectTypeOf<
+      Omit<ConvexApp.ConvexApp, never>
+    >().not.toMatchTypeOf<ConvexApp.ConvexApp>();
   });
 });

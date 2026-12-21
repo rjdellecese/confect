@@ -176,27 +176,34 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 // @ts-expect-error The consumer passes decoded numbers, not encoded strings.
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
-  "compilerConsumer.ts": `import { ConvexModules, Evaluation, Helpers, Project } from "@confect/compiler";
+  "compilerConsumer.ts": `import { ConfectApp, ConvexApp, ConvexModules, Evaluation, Helpers, Project } from "@confect/compiler";
 
 export const discoverProject = Project.discover(".");
 export const inspectGroupSpecs = (project: Project.Project) =>
   Evaluation.inspect(Project.groupSpecSources(project));
 export const renderHelpers = (project: Project.Project) => Helpers.fromProject(project);
 export const validateHelpers = (helpers: Helpers.Helpers) => Helpers.validate(helpers);
-export const renderConvexModules = (validatedHelpers: Helpers.ValidatedHelpers) => ConvexModules.fromValidatedHelpers(validatedHelpers);
+export const loadConfectApp = (project: Project.Project) => ConfectApp.fromProject(project);
+export const planConvexApp = (app: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(app);
+export const renderConvexModules = (app: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(app);
 `,
   "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
 import * as NodePath from "node:path";
 import { Evaluation, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as CompilerConsumer from "./compilerConsumer";
 
 const project = await Effect.runPromise(CompilerConsumer.discoverProject.pipe(Effect.provide(NodeServices.layer)));
 const helpers = await Effect.runPromise(CompilerConsumer.renderHelpers(project).pipe(Effect.provide(NodeServices.layer)));
 const validatedHelpers = await Effect.runPromise(CompilerConsumer.validateHelpers(helpers).pipe(Effect.provide(NodeServices.layer)));
 NodeAssert.equal(validatedHelpers.evaluation.declarations.length, 4);
-const rendered = await Effect.runPromise(CompilerConsumer.renderConvexModules(validatedHelpers).pipe(Effect.provide(NodeServices.layer)));
+const confectApp = await Effect.runPromise(CompilerConsumer.loadConfectApp(project).pipe(Effect.provide(NodeServices.layer)));
+NodeAssert.equal(confectApp.groups.length, 2);
+const convexApp = Result.getOrThrow(CompilerConsumer.planConvexApp(confectApp));
+NodeAssert.ok(convexApp.modules.some((module) => module.role === "functions" && module.groupName === "notes"));
+const rendered = CompilerConsumer.renderConvexModules(convexApp);
 NodeAssert.ok(rendered.modules.some(({ logicalModulePath }) => logicalModulePath === "convex/notes.ts"));
 NodeAssert.ok(helpers.modules.some(({ logicalModulePath }) => logicalModulePath === "confect/_generated/refs.ts"));
 const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project).pipe(Effect.provide(NodeServices.layer)));

@@ -1,420 +1,310 @@
 /**
- * Renders Convex entry points and their private registration and schema modules
- * once, for consumption from disk or a virtual file system.
+ * Prints a checked Convex app as static TypeScript modules for a filesystem
+ * writer or a virtual module loader.
  */
 import * as Array from "effect/Array";
-import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
-import * as Predicate from "effect/Predicate";
-import * as Record from "effect/Record";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
+import type * as Path from "effect/Path";
 import * as String from "effect/String";
-import * as Helpers from "./Helpers";
-import * as Source from "./Source";
-import * as ConvexModule from "./internal/ConvexModule";
-import * as RuntimeImports from "./internal/RuntimeImports";
+import type * as ConvexApp from "./ConvexApp";
+import type * as Source from "./Source";
+import * as ModulePath from "./internal/ModulePath";
 
-export type { ConvexModule } from "./internal/ConvexModule";
-export { NodeDependencyError } from "./internal/RuntimeImports";
+type FileOrigin = Pick<
+  ConvexApp.ConvexModule,
+  "absoluteFilePath" | "logicalModulePath"
+>;
+type Registry = Extract<ConvexApp.ConvexModule, { role: "registration" }>;
+type Import = {
+  readonly moduleSpecifier: string;
+  readonly typeOnly: boolean;
+  readonly importClause: string;
+} & (
+  | { readonly kind: "package" }
+  | { readonly kind: "generated"; readonly origin: FileOrigin }
+  | { readonly kind: "application"; readonly origin: Source.Source }
+);
 
-const InvalidModulePathErrorTypeId =
-  "~@confect/compiler/ConvexModules/InvalidModulePathError";
-/**
- * A group would create a reserved Convex path, an invalid module name or an
- * isolate module in the Node-only `actions/` directory.
- *
- * @category Errors
- */
-export class InvalidModulePathError extends Schema.TaggedError<InvalidModulePathError>()(
-  "InvalidModulePathError",
-  { groupSpec: Source.Spec, groupName: Schema.String, reason: Schema.String },
-) {
-  readonly [InvalidModulePathErrorTypeId] = InvalidModulePathErrorTypeId;
-  static is(value: unknown): value is InvalidModulePathError {
-    return Predicate.hasProperty(value, InvalidModulePathErrorTypeId);
-  }
-  override get message() {
-    return `${this.groupSpec.absoluteFilePath}: Cannot register ${this.groupName}: ${this.reason}`;
-  }
+class RenderedModuleProto {
+  declare private readonly renderedModule: void;
 }
 
-const InvalidFunctionNameErrorTypeId =
-  "~@confect/compiler/ConvexModules/InvalidFunctionNameError";
 /**
- * A function name cannot identify a Convex export.
+ * A checked module with its TypeScript text and concrete imports. An import's
+ * `importClause` is the binding text between `import` or `import type` and
+ * `from`. Local imports retain their generated or application origins.
  *
- * @category Errors
+ * @category Models
  */
-export class InvalidFunctionNameError extends Schema.TaggedError<InvalidFunctionNameError>()(
-  "InvalidFunctionNameError",
-  { groupSpec: Source.Spec, functionName: Schema.String },
-) {
-  readonly [InvalidFunctionNameErrorTypeId] = InvalidFunctionNameErrorTypeId;
-  static is(value: unknown): value is InvalidFunctionNameError {
-    return Predicate.hasProperty(value, InvalidFunctionNameErrorTypeId);
-  }
-  override get message() {
-    return `${this.groupSpec.absoluteFilePath}: Invalid Convex function name "${this.functionName}": expected at most 64 letters, digits or underscores, including a letter or digit.`;
-  }
-}
-
-const ThenExportErrorTypeId =
-  "~@confect/compiler/ConvexModules/ThenExportError";
-/**
- * A function named `then` would make the module namespace a thenable. Dynamic
- * imports would invoke the registered function instead of returning the
- * module.
- *
- * @category Errors
- */
-export class ThenExportError extends Schema.TaggedError<ThenExportError>()(
-  "ThenExportError",
-  { groupSpec: Source.Spec },
-) {
-  readonly [ThenExportErrorTypeId] = ThenExportErrorTypeId;
-  static is(value: unknown): value is ThenExportError {
-    return Predicate.hasProperty(value, ThenExportErrorTypeId);
-  }
-  override get message() {
-    return `${this.groupSpec.absoluteFilePath}: Rename the function "then". Dynamic imports would call it instead of returning the module.`;
-  }
-}
-
-const ContextReuseCollisionErrorTypeId =
-  "~@confect/compiler/ConvexModules/ContextReuseCollisionError";
-/**
- * A group opted into context reuse and also declares a function named
- * `experimental_reuseContext`. Both would use the same export.
- *
- * @category Errors
- */
-export class ContextReuseCollisionError extends Schema.TaggedError<ContextReuseCollisionError>()(
-  "ContextReuseCollisionError",
-  { groupSpec: Source.Spec },
-) {
-  readonly [ContextReuseCollisionErrorTypeId] =
-    ContextReuseCollisionErrorTypeId;
-  static is(value: unknown): value is ContextReuseCollisionError {
-    return Predicate.hasProperty(value, ContextReuseCollisionErrorTypeId);
-  }
-  override get message() {
-    return `${this.groupSpec.absoluteFilePath}: Rename the experimental_reuseContext function or disable context reuse for this group.`;
-  }
-}
-
-const OutputCollisionErrorTypeId =
-  "~@confect/compiler/ConvexModules/OutputCollisionError";
-/**
- * The generated files would overwrite each other on a case-insensitive file
- * system.
- *
- * @category Errors
- */
-export class OutputCollisionError extends Schema.TaggedError<OutputCollisionError>()(
-  "OutputCollisionError",
-  { firstFilePath: Schema.String, secondFilePath: Schema.String },
-) {
-  readonly [OutputCollisionErrorTypeId] = OutputCollisionErrorTypeId;
-  static is(value: unknown): value is OutputCollisionError {
-    return Predicate.hasProperty(value, OutputCollisionErrorTypeId);
-  }
-  override get message() {
-    return `Generated paths collide: ${this.firstFilePath} and ${this.secondFilePath}. Rename one of the declarations.`;
-  }
-}
-
-const ComponentOwnershipErrorTypeId =
-  "~@confect/compiler/ConvexModules/ComponentOwnershipError";
-/**
- * A nested component owns a directory needed by a root group.
- *
- * @category Errors
- */
-export class ComponentOwnershipError extends Schema.TaggedError<ComponentOwnershipError>()(
-  "ComponentOwnershipError",
-  { groupSpec: Source.Spec, componentDefinitionPath: Schema.String },
-) {
-  readonly [ComponentOwnershipErrorTypeId] = ComponentOwnershipErrorTypeId;
-  static is(value: unknown): value is ComponentOwnershipError {
-    return Predicate.hasProperty(value, ComponentOwnershipErrorTypeId);
-  }
-  override get message() {
-    return `${this.groupSpec.absoluteFilePath}: Move this root group outside the component defined by ${this.componentDefinitionPath}.`;
-  }
-}
+export type RenderedModule = RenderedModuleProto &
+  ConvexApp.ConvexModule & {
+    readonly imports: ReadonlyArray<Import>;
+    readonly sourceText: string;
+  };
 
 class ConvexModulesProto {
   declare private readonly renderedConvexModules: void;
 }
 
 /**
- * The root app's deployment modules, the matching Confect helpers and their
- * combined watch paths. `actionOnlySpecsWithContextReuse` lists opted-in
- * action-only Specs to warn about. Mounted components are references, not child
- * bundles.
+ * Deployment modules and their matching bootstrap sources. Use the same
+ * `logicalModulePath` and `sourceText` from both arrays for disk and virtual
+ * consumers.
  *
  * @category Models
  */
 export interface ConvexModules extends ConvexModulesProto {
-  readonly helpers: Helpers.Helpers;
-  readonly modules: ReadonlyArray<ConvexModule.ConvexModule>;
-  readonly dependencyPaths: ReadonlyArray<string>;
-  readonly actionOnlySpecsWithContextReuse: ReadonlyArray<
-    typeof Source.Spec.Type
-  >;
+  readonly helperModules: ConvexApp.ConvexApp["helperModules"];
+  readonly modules: ReadonlyArray<RenderedModule>;
 }
 
-/**
- * Failures from validating deployment names, dependencies and ownership.
- *
- * @category Errors
- */
-export type RenderError =
-  | InvalidModulePathError
-  | InvalidFunctionNameError
-  | ThenExportError
-  | ContextReuseCollisionError
-  | OutputCollisionError
-  | ComponentOwnershipError
-  | RuntimeImports.NodeDependencyError
-  | Helpers.ModuleReadError;
+const packageImport = (
+  importClause: string,
+  moduleSpecifier: string,
+  typeOnly = false,
+): Import => ({ kind: "package", importClause, moduleSpecifier, typeOnly });
 
-const validIdentifier = /^(?!_+$)[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u;
-
-const render = (validatedHelpers: Helpers.ValidatedHelpers, path: Path.Path) =>
-  Result.gen(function* () {
-    const { helpers, evaluation, runtimeImports } = validatedHelpers;
-    const { project } = helpers;
-    const specDeclarations = Array.filter(
-      evaluation.declarations,
-      (declaration) => declaration.role === "spec",
-    );
-    const groupsWithDeclarations = Array.zipWith(
-      project.groups,
-      specDeclarations,
-      (group, specDeclaration) => ({
-        group,
-        specDeclaration,
-      }),
-    );
-    const nonEmptyGroups = Array.filter(
-      groupsWithDeclarations,
-      ({ specDeclaration }) => specDeclaration.functionDeclarations.length > 0,
-    );
-    for (const {
-      group: { groupName, groupSpec },
-      specDeclaration,
-    } of nonEmptyGroups) {
-      const invalidPath = (reason: string) =>
-        Result.fail(
-          InvalidModulePathError.make({ groupSpec, groupName, reason }),
-        );
-      const segments = String.split(groupName, "/");
-      if (
-        Array.lastNonEmpty(segments).length + ".js".length > 64 ||
-        Array.some(segments, (segment) => !validIdentifier.test(segment))
-      ) {
-        return yield* invalidPath(
-          "use letters, digits and underscores, including a letter or digit, and at most 64 characters per segment including the .js extension",
-        );
-      }
-      if (
-        /^(?:_deps|_system|actions\/_deps)$/u.test(groupName) ||
-        /^(?:_deps|_system|_generated|node_modules|actions\/_deps)\//iu.test(
-          groupName,
-        ) ||
-        /^(?:schema|http|crons)$/iu.test(groupName)
-      ) {
-        return yield* invalidPath("reserved Convex module path");
-      }
-      if (
-        specDeclaration.runtime === "Convex" &&
-        String.startsWith(groupName, "actions/")
-      ) {
-        return yield* invalidPath(
-          "Convex requires Node actions in actions/. Move this isolate group to another directory",
-        );
-      }
-      for (const { functionName } of specDeclaration.functionDeclarations) {
-        if (functionName === "then") {
-          return yield* Result.fail(ThenExportError.make({ groupSpec }));
-        }
-        if (!validIdentifier.test(functionName)) {
-          return yield* Result.fail(
-            InvalidFunctionNameError.make({ groupSpec, functionName }),
-          );
-        }
-        if (
-          specDeclaration.reuseContext &&
-          functionName === "experimental_reuseContext"
-        ) {
-          return yield* Result.fail(
-            ContextReuseCollisionError.make({ groupSpec }),
-          );
-        }
-      }
-    }
-    const modules = [
-      ...ConvexModule.schemaModules(project, path),
-      ...ConvexModule.optionalEntryModules(project, path),
-      ...Array.flatMap(nonEmptyGroups, ({ group, specDeclaration }) =>
-        ConvexModule.groupModules(project, path, group, specDeclaration),
+const relativeImport =
+  (path: Path.Path, importer: FileOrigin) =>
+  (
+    importClause: string,
+    origin: FileOrigin | Source.Source,
+    typeOnly = false,
+  ): Import => {
+    const relativePath = Array.join(
+      String.split(
+        path.relative(
+          path.dirname(importer.absoluteFilePath),
+          origin.absoluteFilePath,
+        ),
+        path.sep,
       ),
-    ];
-    const filesByPortablePath = Array.groupBy(
-      [...helpers.modules, ...modules],
-      ({ logicalModulePath }) => String.toLowerCase(logicalModulePath),
+      "/",
     );
-    for (const [first, second] of Record.values(filesByPortablePath)) {
-      if (second !== undefined) {
-        return yield* Result.fail(
-          OutputCollisionError.make({
-            firstFilePath: first.absoluteFilePath,
-            secondFilePath: second.absoluteFilePath,
-          }),
-        );
-      }
-    }
-    yield* RuntimeImports.checkIsolate(
-      runtimeImports,
-      [
-        ...Array.map(
-          project.tables,
-          ({ tableSource }) => tableSource.absoluteFilePath,
-        ),
-        ...Array.flatMap(modules, (module) =>
-          module.runtime === "Convex"
-            ? Array.flatMap(module.imports, (entry) =>
-                entry.kind === "application" && !entry.typeOnly
-                  ? [entry.origin.absoluteFilePath]
-                  : [],
-              )
-            : [],
-        ),
-      ],
-      [
-        ...Array.flatMap(groupsWithDeclarations, ({ group, specDeclaration }) =>
-          specDeclaration.runtime === "Node"
-            ? [group.groupImpl.absoluteFilePath]
-            : [],
-        ),
-        ...Array.flatMap(project.optionalEntrySources, (source) =>
-          source.role === "dependencies.nodeAction"
-            ? [source.absoluteFilePath]
-            : [],
-        ),
-      ],
-    );
-    const componentBoundaryCandidates = Array.flatMap(
-      nonEmptyGroups,
-      ({ group: { groupSpec, groupName } }) => {
-        const segments = Array.initNonEmpty(String.split(groupName, "/"));
-        return Array.flatMap(segments, (_, index) =>
-          Array.map(["convex.config.ts", "convex.config.js"], (fileName) => ({
-            groupSpec,
-            componentDefinitionPath: path.join(
-              project.functionsDirectory,
-              ...Array.take(segments, index + 1),
-              fileName,
-            ),
-          })),
-        );
-      },
-    );
+    const stem = String.slice(relativePath, 0, -3);
+    const moduleSpecifier = ModulePath.isRelative(stem) ? stem : `./${stem}`;
     return {
-      modules,
-      componentBoundaryCandidates: Array.dedupeWith(
-        componentBoundaryCandidates,
-        (left, right) =>
-          left.componentDefinitionPath === right.componentDefinitionPath,
-      ),
-      actionOnlySpecsWithContextReuse: Array.flatMap(
-        nonEmptyGroups,
-        ({ group, specDeclaration }) =>
-          specDeclaration.reuseContext &&
-          Array.every(
-            specDeclaration.functionDeclarations,
-            ({ functionType }) => functionType === "action",
-          )
-            ? [group.groupSpec]
-            : [],
-      ),
+      importClause,
+      typeOnly,
+      moduleSpecifier,
+      ...("role" in origin
+        ? { kind: "application" as const, origin }
+        : { kind: "generated" as const, origin }),
     };
+  };
+
+const schemaDefinition = (
+  module: Extract<ConvexApp.ConvexModule, { role: "convexSchema" }>,
+  tableImport: ReturnType<typeof relativeImport>,
+) => {
+  const tables = Array.map(module.tables, ({ tableName, handle }, index) => ({
+    tableName,
+    handle,
+    binding: `table${index}`,
+  }));
+  return {
+    imports: [
+      packageImport("{ defineSchema }", "convex/server"),
+      ...(tables.length === 0
+        ? []
+        : [packageImport("* as Table", "@confect/server/Table")]),
+      ...Array.map(tables, ({ binding, handle }) =>
+        tableImport(binding, handle),
+      ),
+    ],
+    body: `/** Convex validators and indexes for deployment and backend tests. Import individual table handles in handlers. */
+export default defineSchema({
+${Array.join(
+  Array.map(
+    tables,
+    ({ tableName, binding }) =>
+      `  ${tableName}: Table.tableDefinition(${binding}),`,
+  ),
+  "\n",
+)}
+});`,
+  };
+};
+
+const providerKey = ({ role }: Registry["dependencyProviders"][number]) =>
+  role === "dependencies" ? "all" : String.slice(role, "dependencies.".length);
+
+const isolateRegistration = (
+  registry: Extract<Registry, { runtime: "Convex" }>,
+  providerArgument: string,
+) => {
+  const tableNamesArgument =
+    registry.tableNames === undefined ? "[]" : "tableNames";
+  const needsForwarder = Array.some(
+    registry.functionDeclarations,
+    ({ registration }) => registration === "forward",
+  );
+  const registrations = Array.map(
+    registry.functionDeclarations,
+    ({ functionName, registration }) => {
+      const definition = `definitions[${ModulePath.literal(functionName)}]`;
+      const handler =
+        registration === "native"
+          ? `${definition}.handler`
+          : `RegisteredConvexFunction.register({ ...${definition}, handler: forward(${definition}.handler) })`;
+      return `  [${ModulePath.literal(functionName)}]: ${handler},`;
+    },
+  );
+  return {
+    imports: [
+      packageImport(
+        "* as ConvexFunctionDefinitions",
+        "@confect/server/ConvexFunctionDefinitions",
+      ),
+      ...(needsForwarder
+        ? [
+            packageImport(
+              "* as RegisteredConvexFunction",
+              "@confect/server/RegisteredConvexFunction",
+            ),
+          ]
+        : []),
+      packageImport(
+        "* as RegisteredFunctions",
+        "@confect/server/RegisteredFunctions",
+        true,
+      ),
+    ],
+    body: `const definitions = ConvexFunctionDefinitions.buildForGroup<typeof groupSpec>(${tableNamesArgument}, groupLayer${providerArgument});
+${
+  needsForwarder
+    ? `
+const forward = <Context, Args, Returns>(handler: (context: Context, args: Args) => Promise<Returns>) =>
+  (context: Context, args: Args) => handler(context, args);
+`
+    : ""
+}
+export default {
+${Array.join(registrations, "\n")}
+} as RegisteredFunctions.FromGroupSpec<typeof groupSpec>;`,
+  };
+};
+
+const registration = (
+  registry: Registry,
+  registryImport: ReturnType<typeof relativeImport>,
+) => {
+  const { dependencyProviders } = registry;
+  const providerArgument =
+    dependencyProviders.length === 0
+      ? ""
+      : `, { ${Array.join(Array.map(dependencyProviders, providerKey), ", ")} }`;
+  const definitions =
+    registry.runtime === "Node"
+      ? {
+          imports: [
+            packageImport("{ RegisteredNodeFunction }", "@confect/server/node"),
+          ],
+          body: `export default RegisteredNodeFunction.buildForGroup<typeof groupSpec>(groupLayer${providerArgument});`,
+        }
+      : isolateRegistration(registry, providerArgument);
+  return {
+    imports: [
+      ...definitions.imports,
+      registryImport("groupSpec", registry.groupSpec, true),
+      registryImport("groupLayer", registry.groupImpl),
+      ...("tableNames" in registry && registry.tableNames !== undefined
+        ? [registryImport("tableNames", registry.tableNames)]
+        : []),
+      ...Array.map(dependencyProviders, (source) =>
+        registryImport(providerKey(source), source),
+      ),
+    ],
+    body: definitions.body,
+  };
+};
+
+const moduleContents = (path: Path.Path, module: ConvexApp.ConvexModule) => {
+  const localImport = relativeImport(path, module);
+  switch (module.role) {
+    case "convexSchema":
+      return schemaDefinition(module, localImport);
+    case "schema":
+      return {
+        imports: [localImport("schema", module.definition)],
+        body: "export default schema;",
+      };
+    case "auth":
+    case "http":
+    case "crons":
+      return {
+        imports: [localImport(module.role, module.source)],
+        body: `export default ${module.role === "crons" ? "crons.convexCronJobs" : module.role};`,
+      };
+    case "registration":
+      return registration(module, localImport);
+    case "functions": {
+      const functionExports = Array.map(
+        module.functionDeclarations,
+        ({ functionName }, index) =>
+          `const registered${index} = registeredFunctions[${ModulePath.literal(functionName)}];\nexport { registered${index} as ${functionName} };`,
+      );
+
+      return {
+        imports: [localImport("registeredFunctions", module.registry)],
+        body: `${module.reuseContext ? "export const experimental_reuseContext = true;\n\n" : ""}${Array.join(functionExports, "\n")}`,
+      };
+    }
+  }
+};
+
+const render = (
+  path: Path.Path,
+  module: ConvexApp.ConvexModule,
+): RenderedModule => {
+  const { imports, body } = moduleContents(path, module);
+  const directive =
+    module.role === "functions" && module.runtime === "Node"
+      ? `"use node";\n\n`
+      : "";
+  const importText = Array.join(
+    Array.map(
+      imports,
+      ({ importClause, moduleSpecifier, typeOnly }) =>
+        `import ${typeOnly ? "type " : ""}${importClause} from ${ModulePath.literal(moduleSpecifier)};`,
+    ),
+    "\n",
+  );
+  return Object.assign(new RenderedModuleProto(), module, {
+    imports,
+    sourceText: `${directive}${importText}\n\n${body}\n`,
   });
+};
 
 /**
- * Renders deployment sources from a project's validated helpers. Each nonempty
- * group gets its own registry and named Convex exports. The group's Spec
- * selects its runtime, independent of the build host and parent groups.
+ * Prints a checked app without evaluating declarations, reading or writing
+ * files, or resolving imports again.
  *
- * **Example** (Inspect entry points without writing generated files)
+ * **Example** (Prepare all generated sources in memory)
  *
  * ```ts
- * import { ConvexModules, Helpers, Project } from "@confect/compiler";
+ * import {
+ *   ConfectApp,
+ *   ConvexApp,
+ *   ConvexModules,
+ *   Project,
+ * } from "@confect/compiler";
  * import * as Effect from "effect/Effect";
  *
- * const modules = Effect.gen(function* () {
+ * const sources = Effect.gen(function* () {
  *   const project = yield* Project.discover(".");
- *   const helpers = yield* Helpers.fromProject(project);
- *   const validatedHelpers = yield* Helpers.validate(helpers);
- *   return yield* ConvexModules.fromValidatedHelpers(validatedHelpers);
+ *   const confectApp = yield* ConfectApp.fromProject(project);
+ *   const convexApp = yield* Effect.fromResult(
+ *     ConvexApp.fromConfectApp(confectApp),
+ *   );
+ *   const rendered = ConvexModules.fromConvexApp(convexApp);
+ *   return [...rendered.helperModules, ...rendered.modules];
  * });
  * ```
  *
- * **Gotchas**
- *
- * Checks nested component boundaries on disk, but does not write files,
- * inventory hand-written modules, typecheck or bundle packages. Runtime checks
- * cover known Node imports in the local graph, not arbitrary package
- * internals.
- *
  * @category Constructors
  */
-export const fromValidatedHelpers: (
-  validatedHelpers: Helpers.ValidatedHelpers,
-) => Effect.Effect<
-  ConvexModules,
-  RenderError,
-  FileSystem.FileSystem | Path.Path
-> = Effect.fn("ConvexModules.fromValidatedHelpers")(function* (
-  validatedHelpers: Helpers.ValidatedHelpers,
-) {
-  const path = yield* Path.Path;
-  const fileSystem = yield* FileSystem.FileSystem;
-  const {
-    modules,
-    componentBoundaryCandidates,
-    actionOnlySpecsWithContextReuse,
-  } = yield* Effect.fromResult(render(validatedHelpers, path));
-  for (const candidate of componentBoundaryCandidates) {
-    const { componentDefinitionPath } = candidate;
-    const exists = yield* fileSystem.exists(componentDefinitionPath).pipe(
-      Effect.mapError((cause) =>
-        Helpers.ModuleReadError.make({
-          absoluteFilePath: componentDefinitionPath,
-          cause: cause.message,
-        }),
-      ),
-    );
-    if (exists) {
-      return yield* ComponentOwnershipError.make(candidate);
-    }
-  }
-  return Object.assign(new ConvexModulesProto(), {
-    helpers: validatedHelpers.helpers,
-    modules,
-    actionOnlySpecsWithContextReuse,
-    dependencyPaths: Array.sort(
-      Array.dedupe([
-        ...validatedHelpers.dependencyPaths,
-        ...Array.map(
-          componentBoundaryCandidates,
-          ({ componentDefinitionPath }) => componentDefinitionPath,
-        ),
-      ]),
-      String.Order,
-    ),
+export const fromConvexApp = (app: ConvexApp.ConvexApp): ConvexModules =>
+  Object.assign(new ConvexModulesProto(), {
+    helperModules: app.helperModules,
+    modules: Array.map(app.modules, (module) => render(app.path, module)),
   });
-});

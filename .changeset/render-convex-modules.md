@@ -2,4 +2,4 @@
 "@confect/compiler": minor
 ---
 
-Add `ConvexModules.fromValidatedHelpers` to render Convex entry points and their registration and schema modules in memory without writing files.
+Load validated Confect programs with `ConfectApp.fromProject`, plan checked Convex schemas and registrations with `ConvexApp.fromConfectApp`, and render the resulting TypeScript modules in memory with `ConvexModules.fromConvexApp`.

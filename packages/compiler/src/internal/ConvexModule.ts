@@ -1,218 +1,160 @@
 import * as Array from "effect/Array";
-import type * as Path from "effect/Path";
 import * as String from "effect/String";
-import type * as Evaluation from "../Evaluation";
-import type * as Project from "../Project";
-import type * as Source from "../Source";
-import * as ModulePath from "./ModulePath";
+import type * as ConfectApp from "../ConfectApp";
 
+type Group = ConfectApp.ConfectApp["groups"][number];
+type OptionalEntryModuleSource =
+  ConfectApp.ConfectApp["optionalEntryModuleSources"][number];
+type Provider = ConfectApp.ConfectApp["dependencyProviders"][number];
+type NodeProvider = Extract<
+  Provider,
+  { role: "dependencies" | "dependencies.nodeAction" }
+>;
+type IsolateProvider = Exclude<Provider, { role: "dependencies.nodeAction" }>;
 interface FileOrigin {
   readonly absoluteFilePath: string;
   readonly logicalModulePath: string;
 }
-type EntrySource = typeof Source.Entry.Type;
-type OptionalEntryModuleSource = Extract<
-  EntrySource,
-  { role: "auth" | "http" | "crons" }
->;
-type DependencySource = Exclude<EntrySource, OptionalEntryModuleSource>;
-type Group = Project.Project["groups"][number];
-type SpecDeclaration = Extract<Evaluation.Declaration, { role: "spec" }>;
+type Table = ConfectApp.ConfectApp["tables"][number] & {
+  readonly handle: FileOrigin;
+};
+type IsolateFunction = Extract<
+  Group,
+  { runtime: "Convex" }
+>["functionDeclarations"][number];
 
-type Import = {
-  readonly moduleSpecifier: string;
-  readonly typeOnly: boolean;
-  readonly importClause: string;
-} & (
-  | { readonly kind: "package" }
-  | { readonly kind: "generated"; readonly origin: FileOrigin }
-  | { readonly kind: "application"; readonly origin: Source.Source }
-);
+const isolateFunction = (declaration: IsolateFunction) =>
+  declaration.functionProvenance === "Convex"
+    ? ({
+        ...declaration,
+        functionProvenance: declaration.functionProvenance,
+        registration: "native",
+      } as const)
+    : ({
+        ...declaration,
+        functionProvenance: declaration.functionProvenance,
+        registration: "forward",
+      } as const);
+
+type GroupContract = Pick<
+  Group,
+  "groupName" | "groupSpec" | "groupImpl" | "middlewareKeys"
+> &
+  (
+    | {
+        readonly runtime: "Convex";
+        readonly reuseContext: boolean;
+        readonly functionDeclarations: Array.NonEmptyReadonlyArray<
+          ReturnType<typeof isolateFunction>
+        >;
+        readonly dependencyProviders: ReadonlyArray<IsolateProvider>;
+        readonly tableNames: FileOrigin | undefined;
+      }
+    | {
+        readonly runtime: "Node";
+        readonly reuseContext: false;
+        readonly functionDeclarations: Array.NonEmptyReadonlyArray<
+          Extract<Group, { runtime: "Node" }>["functionDeclarations"][number]
+        >;
+        readonly dependencyProviders: ReadonlyArray<NodeProvider>;
+      }
+  );
+
+type OptionalEntryModule = {
+  [Role in OptionalEntryModuleSource["role"]]: {
+    readonly role: Role;
+    readonly source: Extract<OptionalEntryModuleSource, { role: Role }>;
+  };
+}[OptionalEntryModuleSource["role"]];
 
 class ConvexModuleProto {
-  declare private readonly renderedModule: void;
+  declare private readonly plannedModule: void;
+  readonly component = "root";
 }
 
-type ModuleRole<Role extends string> = {
-  [Name in Role]: { readonly role: Name };
-}[Role];
-type GroupContract<Declaration extends SpecDeclaration> =
-  Declaration extends SpecDeclaration
-    ? Omit<Declaration, "role" | "logicalModulePath">
-    : never;
-type ModuleMetadata =
-  | (ModuleRole<"registration" | "functions"> & {
-      readonly groupName: string;
-      readonly groupSpec: Group["groupSpec"];
-      readonly groupImpl: Group["groupImpl"];
-    } & GroupContract<SpecDeclaration>)
-  | (ModuleRole<
-      "convexSchema" | "schema" | OptionalEntryModuleSource["role"]
-    > & {
-      readonly runtime: "Convex";
-    });
-
 /**
- * One generated TypeScript module. `logicalModulePath` is relative to the
- * package root. `groupName` is the slash-separated Convex namespace, without
- * the extension. Only `functions`, `schema`, `auth`, `http` and `crons` are
- * entry points under the configured functions directory.
+ * A planned module owned by the root component. `logicalModulePath` is relative
+ * to the package root. `schema`, `auth`, `http`, `crons` and `functions` are
+ * Convex entry points. `convexSchema` describes the table handles used to
+ * construct the schema; `registration` describes one nonempty group's handlers,
+ * providers and table needs.
+ *
+ * A `functions` entry exports its registry's functions under their original
+ * names. The shared group contract records each function's visibility, kind,
+ * origin and middleware, even before a TypeScript module exists.
  *
  * @category Models
  */
-export type ConvexModule = ConvexModuleProto &
-  FileOrigin & {
-    readonly component: "root";
-    readonly imports: ReadonlyArray<Import>;
-    readonly exportNames: ReadonlyArray<string>;
-    readonly sourceText: string;
-  } & ModuleMetadata;
+export type ConvexModule = ConvexModuleProto & FileOrigin & ModuleContract;
 
-const packageImport = (
-  importClause: string,
-  moduleSpecifier: string,
-  typeOnly = false,
-): Import => ({ kind: "package", importClause, moduleSpecifier, typeOnly });
+type ModuleContract =
+  | ({
+      readonly runtime: "Convex";
+      readonly exportNames: readonly ["default"];
+    } & (
+      | {
+          readonly role: "convexSchema";
+          readonly tables: ReadonlyArray<Table>;
+        }
+      | { readonly role: "schema"; readonly definition: FileOrigin }
+      | OptionalEntryModule
+    ))
+  | (GroupContract &
+      (
+        | {
+            readonly role: "registration";
+            readonly exportNames: readonly ["default"];
+          }
+        | {
+            readonly role: "functions";
+            readonly registry: FileOrigin;
+            readonly exportNames: Array.NonEmptyReadonlyArray<string>;
+          }
+      ));
 
-const relativeImport =
-  (path: Path.Path, importer: FileOrigin) =>
-  (
-    importClause: string,
-    origin: FileOrigin | Source.Source,
-    typeOnly = false,
-  ): Import => {
-    const relativePath = Array.join(
-      String.split(
-        path.relative(
-          path.dirname(importer.absoluteFilePath),
-          origin.absoluteFilePath,
-        ),
-        path.sep,
-      ),
-      "/",
-    );
-    const stem = String.slice(relativePath, 0, -3);
-    const moduleSpecifier = ModulePath.isRelative(stem) ? stem : `./${stem}`;
-    return {
-      importClause,
-      typeOnly,
-      moduleSpecifier,
-      ...("role" in origin
-        ? { kind: "application" as const, origin }
-        : { kind: "generated" as const, origin }),
-    };
-  };
-
-const render = (
-  file: FileOrigin,
-  metadata: ModuleMetadata,
-  imports: ReadonlyArray<Import>,
-  body: string,
-): ConvexModule => {
-  const directive =
-    metadata.role === "functions" && metadata.runtime === "Node"
-      ? `"use node";\n\n`
-      : "";
-  const importText = Array.join(
-    Array.map(
-      imports,
-      ({ importClause, moduleSpecifier, typeOnly }) =>
-        `import ${typeOnly ? "type " : ""}${importClause} from ${ModulePath.literal(moduleSpecifier)};`,
-    ),
-    "\n",
-  );
-  return Object.assign(new ConvexModuleProto(), file, metadata, {
-    component: "root" as const,
-    imports,
-    exportNames:
-      metadata.role === "functions"
-        ? [
-            ...(metadata.reuseContext ? ["experimental_reuseContext"] : []),
-            ...Array.map(
-              metadata.functionDeclarations,
-              ({ functionName }) => functionName,
-            ),
-          ]
-        : ["default"],
-    sourceText: `${directive}${importText}\n\n${body}\n`,
-  });
-};
+const make = (file: FileOrigin, contract: ModuleContract): ConvexModule =>
+  Object.assign(new ConvexModuleProto(), file, contract);
 
 const fileOrigin = (
-  project: Project.Project,
-  path: Path.Path,
+  { path, packageRoot }: ConfectApp.ConfectApp,
   absoluteFilePath: string,
 ) => ({
   absoluteFilePath,
   logicalModulePath: Array.join(
-    String.split(
-      path.relative(project.packageRoot, absoluteFilePath),
-      path.sep,
-    ),
+    String.split(path.relative(packageRoot, absoluteFilePath), path.sep),
     "/",
   ),
 });
 
-const generatedFile = (
-  project: Project.Project,
-  path: Path.Path,
-  fileName: string,
-) =>
-  fileOrigin(
-    project,
-    path,
-    path.join(project.confectDirectory, "_generated", fileName),
-  );
+const generatedFile = (app: ConfectApp.ConfectApp, fileName: string) =>
+  fileOrigin(app, app.path.join(app.confectDirectory, "_generated", fileName));
 
-const entryFile = (
-  project: Project.Project,
-  path: Path.Path,
-  fileName: string,
-) => fileOrigin(project, path, path.join(project.functionsDirectory, fileName));
+const entryFile = (app: ConfectApp.ConfectApp, fileName: string) =>
+  fileOrigin(app, app.path.join(app.functionsDirectory, fileName));
+
+const isolateDefault = {
+  runtime: "Convex",
+  exportNames: ["default"],
+} as const;
 
 /**
  * @internal
  */
-export const schemaModules = (project: Project.Project, path: Path.Path) => {
-  const definition = generatedFile(project, path, "convexSchema.ts");
-  const wrapper = entryFile(project, path, "schema.ts");
-  const tableImport = relativeImport(path, definition);
-  const tables = Array.map(project.tables, ({ tableName }, index) => ({
-    tableName,
-    binding: `table${index}`,
-    handle: generatedFile(project, path, `tables/${tableName}.ts`),
+export const schemaModules = (
+  app: ConfectApp.ConfectApp,
+): ReadonlyArray<ConvexModule> => {
+  const definition = generatedFile(app, "convexSchema.ts");
+  const tables = Array.map(app.tables, (table) => ({
+    ...table,
+    handle: generatedFile(app, `tables/${table.tableName}.ts`),
   }));
   return [
-    render(
+    make(definition, { ...isolateDefault, role: "convexSchema", tables }),
+    make(entryFile(app, "schema.ts"), {
+      ...isolateDefault,
+      role: "schema",
       definition,
-      { role: "convexSchema", runtime: "Convex" },
-      [
-        packageImport("{ defineSchema }", "convex/server"),
-        ...(tables.length === 0
-          ? []
-          : [packageImport("* as Table", "@confect/server/Table")]),
-        ...Array.map(tables, ({ binding, handle }) =>
-          tableImport(binding, handle),
-        ),
-      ],
-      `/** Convex validators and indexes for deployment and backend tests. Import individual table handles in handlers. */
-export default defineSchema({
-${Array.join(
-  Array.map(
-    tables,
-    ({ tableName, binding }) =>
-      `  ${tableName}: Table.tableDefinition(${binding}),`,
-  ),
-  "\n",
-)}
-});`,
-    ),
-    render(
-      wrapper,
-      { role: "schema", runtime: "Convex" },
-      [relativeImport(path, wrapper)("schema", definition)],
-      "export default schema;",
-    ),
+    }),
   ];
 };
 
@@ -220,115 +162,69 @@ ${Array.join(
  * @internal
  */
 export const optionalEntryModules = (
-  project: Project.Project,
-  path: Path.Path,
-) =>
-  Array.flatMap(project.optionalEntrySources, (source) => {
-    if (
-      source.role !== "auth" &&
-      source.role !== "http" &&
-      source.role !== "crons"
-    ) {
-      return [];
-    }
+  app: ConfectApp.ConfectApp,
+): ReadonlyArray<ConvexModule> =>
+  Array.map(app.optionalEntryModuleSources, (source): ConvexModule => {
     const file = entryFile(
-      project,
-      path,
+      app,
       source.role === "auth" ? "auth.config.ts" : `${source.role}.ts`,
     );
-    return [
-      render(
-        file,
-        { role: source.role, runtime: "Convex" },
-        [relativeImport(path, file)(source.role, source)],
-        `export default ${source.role === "crons" ? "crons.convexCronJobs" : source.role};`,
-      ),
-    ];
+    switch (source.role) {
+      case "auth":
+        return make(file, { ...isolateDefault, role: source.role, source });
+      case "http":
+        return make(file, { ...isolateDefault, role: source.role, source });
+      case "crons":
+        return make(file, { ...isolateDefault, role: source.role, source });
+    }
   });
 
-const providerKey = ({ role }: DependencySource) =>
-  role === "dependencies" ? "all" : String.slice(role, "dependencies.".length);
-
-const dependencySourcesForGroup = (
-  project: Project.Project,
-  specDeclaration: SpecDeclaration,
-) =>
-  Array.filter(
-    project.optionalEntrySources,
-    (source): source is DependencySource => {
-      switch (source.role) {
-        case "dependencies":
-          return true;
-        case "dependencies.nodeAction":
-          return specDeclaration.runtime === "Node";
-        case "dependencies.query":
-        case "dependencies.mutation":
-        case "dependencies.action":
-          return (
-            specDeclaration.runtime === "Convex" &&
-            Array.some(
-              specDeclaration.functionDeclarations,
-              ({ functionType }) => functionType === providerKey(source),
-            )
-          );
-        default:
-          return false;
-      }
-    },
-  );
-
-const isolateRegistration = (
-  specDeclaration: Extract<SpecDeclaration, { runtime: "Convex" }>,
-  tableNamesArgument: "tableNames" | "[]",
-  providerArgument: string,
-) => {
-  const hasConfectHandlers = Array.some(
-    specDeclaration.functionDeclarations,
-    ({ functionProvenance }) => functionProvenance === "Confect",
-  );
-  const registrations = Array.map(
-    specDeclaration.functionDeclarations,
-    ({ functionName, functionProvenance }) => {
-      const definition = `definitions[${ModulePath.literal(functionName)}]`;
-      const handler =
-        functionProvenance === "Convex"
-          ? `${definition}.handler`
-          : `RegisteredConvexFunction.register({ ...${definition}, handler: forward(${definition}.handler) })`;
-      return `  [${ModulePath.literal(functionName)}]: ${handler},`;
-    },
+const groupContract = (
+  app: ConfectApp.ConfectApp,
+  group: Group,
+): GroupContract | undefined => {
+  if (group.runtime === "Node") {
+    const { functionDeclarations } = group;
+    if (!Array.isReadonlyArrayNonEmpty(functionDeclarations)) {
+      return undefined;
+    }
+    return {
+      ...group,
+      functionDeclarations,
+      dependencyProviders: Array.filter(
+        app.dependencyProviders,
+        (source) =>
+          source.role === "dependencies" ||
+          source.role === "dependencies.nodeAction",
+      ),
+    };
+  }
+  const { functionDeclarations } = group;
+  if (!Array.isReadonlyArrayNonEmpty(functionDeclarations)) {
+    return undefined;
+  }
+  const needsTableNames = Array.some(
+    functionDeclarations,
+    ({ functionType, functionProvenance }) =>
+      functionType !== "action" && functionProvenance === "Confect",
   );
   return {
-    imports: [
-      packageImport(
-        "* as ConvexFunctionDefinitions",
-        "@confect/server/ConvexFunctionDefinitions",
-      ),
-      ...(hasConfectHandlers
-        ? [
-            packageImport(
-              "* as RegisteredConvexFunction",
-              "@confect/server/RegisteredConvexFunction",
-            ),
-          ]
-        : []),
-      packageImport(
-        "* as RegisteredFunctions",
-        "@confect/server/RegisteredFunctions",
-        true,
-      ),
-    ],
-    body: `const definitions = ConvexFunctionDefinitions.buildForGroup<typeof groupSpec>(${tableNamesArgument}, groupLayer${providerArgument});
-${
-  hasConfectHandlers
-    ? `
-const forward = <Context, Args, Returns>(handler: (context: Context, args: Args) => Promise<Returns>) =>
-  (context: Context, args: Args) => handler(context, args);
-`
-    : ""
-}
-export default {
-${Array.join(registrations, "\n")}
-} as RegisteredFunctions.FromGroupSpec<typeof groupSpec>;`,
+    ...group,
+    functionDeclarations: Array.map(functionDeclarations, isolateFunction),
+    dependencyProviders: Array.filter(
+      app.dependencyProviders,
+      (source): source is IsolateProvider =>
+        source.role === "dependencies" ||
+        (source.role !== "dependencies.nodeAction" &&
+          Array.some(
+            functionDeclarations,
+            ({ functionType }) =>
+              source.role === `dependencies.${functionType}`,
+          )),
+    ),
+    tableNames: needsTableNames
+      ? generatedFile(app, "tableNames.ts")
+      : undefined,
   };
 };
 
@@ -336,80 +232,67 @@ ${Array.join(registrations, "\n")}
  * @internal
  */
 export const groupModules = (
-  project: Project.Project,
-  path: Path.Path,
+  app: ConfectApp.ConfectApp,
   group: Group,
-  specDeclaration: SpecDeclaration,
-) => {
-  const { groupName, groupImpl, groupSpec } = group;
-  const dependencySources = dependencySourcesForGroup(project, specDeclaration);
+): ReadonlyArray<ConvexModule> => {
+  const contract = groupContract(app, group);
+  if (contract === undefined) {
+    return [];
+  }
   const registry = generatedFile(
-    project,
-    path,
-    `registeredFunctions/${groupName}.ts`,
+    app,
+    `registeredFunctions/${group.groupName}.ts`,
   );
-  const wrapper = entryFile(project, path, `${groupName}.ts`);
-  const registryImport = relativeImport(path, registry);
-  const needsTableNames = Array.some(
-    specDeclaration.functionDeclarations,
-    ({ functionType, functionProvenance }) =>
-      functionType !== "action" && functionProvenance === "Confect",
+  const functionNames = Array.map(
+    contract.functionDeclarations,
+    ({ functionName }) => functionName,
   );
-  const providerArgument =
-    dependencySources.length === 0
-      ? ""
-      : `, { ${Array.join(Array.map(dependencySources, providerKey), ", ")} }`;
-  const registration =
-    specDeclaration.runtime === "Node"
-      ? {
-          imports: [
-            packageImport("{ RegisteredNodeFunction }", "@confect/server/node"),
-          ],
-          body: `export default RegisteredNodeFunction.buildForGroup<typeof groupSpec>(groupLayer${providerArgument});`,
-        }
-      : isolateRegistration(
-          specDeclaration,
-          needsTableNames ? "tableNames" : "[]",
-          providerArgument,
-        );
-  const functionExports = Array.map(
-    specDeclaration.functionDeclarations,
-    ({ functionName }, index) =>
-      `const registered${index} = registeredFunctions[${ModulePath.literal(functionName)}];\nexport { registered${index} as ${functionName} };`,
-  );
-  const {
-    role: _role,
-    logicalModulePath: _path,
-    ...contract
-  } = specDeclaration;
-  const metadata = { ...contract, groupName, groupImpl, groupSpec };
   return [
-    render(
+    make(registry, {
+      ...contract,
+      role: "registration",
+      exportNames: ["default"],
+    }),
+    make(entryFile(app, `${group.groupName}.ts`), {
+      ...contract,
+      role: "functions",
       registry,
-      { ...metadata, role: "registration" },
-      [
-        ...registration.imports,
-        registryImport("groupSpec", groupSpec, true),
-        registryImport("groupLayer", groupImpl),
-        ...(needsTableNames
-          ? [
-              registryImport(
-                "tableNames",
-                generatedFile(project, path, "tableNames.ts"),
-              ),
-            ]
-          : []),
-        ...Array.map(dependencySources, (source) =>
-          registryImport(providerKey(source), source),
-        ),
-      ],
-      registration.body,
-    ),
-    render(
-      wrapper,
-      { ...metadata, role: "functions" },
-      [relativeImport(path, wrapper)("registeredFunctions", registry)],
-      `${specDeclaration.reuseContext ? "export const experimental_reuseContext = true;\n\n" : ""}${Array.join(functionExports, "\n")}`,
-    ),
+      exportNames: contract.reuseContext
+        ? ["experimental_reuseContext", ...functionNames]
+        : functionNames,
+    }),
   ];
+};
+
+/**
+ * @internal
+ */
+export const isolateRootPaths = (
+  module: ConvexModule,
+): ReadonlyArray<string> => {
+  if (module.runtime === "Node") {
+    return [];
+  }
+  switch (module.role) {
+    case "convexSchema":
+      return Array.map(
+        module.tables,
+        ({ tableSource }) => tableSource.absoluteFilePath,
+      );
+    case "auth":
+    case "http":
+    case "crons":
+      return [module.source.absoluteFilePath];
+    case "registration":
+      return [
+        module.groupImpl.absoluteFilePath,
+        ...Array.map(
+          module.dependencyProviders,
+          (provider) => provider.absoluteFilePath,
+        ),
+      ];
+    case "schema":
+    case "functions":
+      return [];
+  }
 };

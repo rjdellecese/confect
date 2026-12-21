@@ -1,4 +1,10 @@
-import { ConvexModules, Helpers, Project } from "@confect/compiler";
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Helpers,
+  Project,
+} from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -118,13 +124,15 @@ layer(NodeServices.layer)("Helpers", (it) => {
         expect(validatedHelpers.evaluation.declarations).toHaveLength(
           project.tables.length + project.groups.length,
         );
-        const rendered =
-          yield* ConvexModules.fromValidatedHelpers(validatedHelpers);
-        expect(rendered.helpers.componentMounts).toMatchObject([
-          { name: "workpool" },
-        ]);
+        const confectApp = yield* ConfectApp.fromProject(project);
+        const convexApp = yield* Effect.fromResult(
+          ConvexApp.fromConfectApp(confectApp),
+        );
+        expect(convexApp.componentMounts).toMatchObject([{ name: "workpool" }]);
+        const rendered = ConvexModules.fromConvexApp(convexApp);
+        expect(rendered.helperModules).toEqual(helpers.modules);
         for (const { absoluteFilePath, sourceText } of [
-          ...helpers.modules,
+          ...rendered.helperModules,
           ...rendered.modules,
         ]) {
           yield* fileSystem.makeDirectory(path.dirname(absoluteFilePath), {

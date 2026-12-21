@@ -1,6 +1,12 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeUrl from "node:url";
-import { ConvexModules, Helpers, Project } from "@confect/compiler";
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Helpers,
+  Project,
+} from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -200,11 +206,58 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
     "crons",
     `import * as CronJobs from "@confect/server/CronJobs"; export default CronJobs.make();`,
   );
-  const rendered = yield* Project.discover(packageRoot).pipe(
-    Effect.flatMap(Helpers.fromProject),
-    Effect.flatMap(Helpers.validate),
-    Effect.flatMap(ConvexModules.fromValidatedHelpers),
+  const confectApp = yield* Project.discover(packageRoot).pipe(
+    Effect.flatMap(ConfectApp.fromProject),
   );
+  NodeAssert.deepEqual(
+    confectApp.groups[0].functionDeclarations[0].middlewareKeys,
+    ["Audit"],
+  );
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const [definition] = convexApp.modules;
+  NodeAssert.ok(definition.role === "convexSchema");
+  NodeAssert.equal(
+    definition.tables[0].tableSource.logicalModulePath,
+    "backend/confect/tables/jobs.ts",
+  );
+  NodeAssert.equal(
+    definition.tables[0].handle.logicalModulePath,
+    "backend/confect/_generated/tables/jobs.ts",
+  );
+  const registrations = Array.filter(
+    convexApp.modules,
+    (module) => module.role === "registration",
+  );
+  const [metadata, worker] = registrations;
+  NodeAssert.ok(metadata.runtime === "Convex");
+  NodeAssert.deepEqual(
+    Array.map(
+      metadata.functionDeclarations,
+      (declaration) => declaration.registration,
+    ),
+    ["forward", "native"],
+  );
+  NodeAssert.equal(
+    metadata.tableNames?.logicalModulePath,
+    "backend/confect/_generated/tableNames.ts",
+  );
+  NodeAssert.ok(worker.runtime === "Node");
+  NodeAssert.equal(
+    worker.groupImpl.logicalModulePath,
+    "backend/confect/__proto__/metadata/worker.impl.ts",
+  );
+  NodeAssert.equal(
+    worker.functionDeclarations[0].functionVisibility,
+    "internal",
+  );
+  NodeAssert.equal(worker.functionDeclarations[0].functionType, "action");
+  NodeAssert.deepEqual(
+    Array.map(worker.dependencyProviders, (provider) => provider.role),
+    ["dependencies.nodeAction", "dependencies"],
+  );
+  const rendered = ConvexModules.fromConvexApp(convexApp);
   const moduleAt = (fileName: string) =>
     Option.getOrThrow(
       Array.findFirst(
@@ -253,7 +306,7 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
   NodeAssert.equal(hasHelpers, false);
   NodeAssert.equal(hasWrapper, false);
   for (const { logicalModulePath, sourceText } of [
-    ...rendered.helpers.modules,
+    ...rendered.helperModules,
     ...rendered.modules,
   ]) {
     yield* writeFile(logicalModulePath, sourceText);

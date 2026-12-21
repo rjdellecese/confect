@@ -979,7 +979,13 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   );
   return {
     runtimeImports: {
-      physicalPath,
+      physicalPathBySourcePath: Record.fromEntries(
+        Array.map(
+          sources,
+          ({ absoluteFilePath }) =>
+            [absoluteFilePath, physicalPath(absoluteFilePath)] as const,
+        ),
+      ),
       modules: HashMap.map(modules, ({ nodeRequirement, dependencies }) => ({
         nodeRequirement,
         importedFilePaths: Array.flatMap(dependencies, (dependency) =>
