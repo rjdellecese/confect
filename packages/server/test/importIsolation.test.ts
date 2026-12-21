@@ -41,8 +41,10 @@ layer(TestLayer)("import isolation", (it) => {
         // The group's own leaf spec is referenced type-only, so it is erased
         // at transpile time (and the project-wide assembled spec is not used).
         expect(contents).toContain(
-          'typeof import("../../../groups/notes.spec")["default"]',
+          'import type groupSpec from "../../../groups/notes.spec";',
         );
+        expect(contents).toContain("buildForGroup<typeof groupSpec>");
+        expect(contents).toContain("FromGroupSpec<typeof groupSpec>");
       }),
   );
 });

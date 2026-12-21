@@ -2,5 +2,7 @@
 
 import registeredFunctions from "../confect/_generated/registeredFunctions/email";
 
-export const getInbox = registeredFunctions.getInbox;
-export const send = registeredFunctions.send;
+const registered0 = registeredFunctions["send"];
+export { registered0 as send };
+const registered1 = registeredFunctions["getInbox"];
+export { registered1 as getInbox };

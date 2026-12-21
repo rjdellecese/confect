@@ -1,37 +1,25 @@
-import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
+import * as DatabaseSchema from "@confect/server/DatabaseSchema";
+import table0 from "./tables/commitLog";
+import table1 from "./tables/events";
+import table2 from "./tables/notes";
+import table3 from "./tables/parcels";
+import table4 from "./tables/tags";
+import table5 from "./tables/users";
 
-import commitLogTable from "./tables/commitLog";
-import eventsTable from "./tables/events";
-import notesTable from "./tables/notes";
-import parcelsTable from "./tables/parcels";
-import tagsTable from "./tables/tags";
-import usersTable from "./tables/users";
-
-/**
- * Registry of all application table handles. Import its type when a service or
- * helper needs the full database model.
- *
- * **Gotchas**
- *
- * A value import loads every table module. In handlers, import individual handles
- * from `_generated/tables` instead.
- *
- * @category schemas
- */
-const databaseSchema: DatabaseSchema_.DatabaseSchema<{
-  readonly commitLog: typeof commitLogTable;
-  readonly events: typeof eventsTable;
-  readonly notes: typeof notesTable;
-  readonly parcels: typeof parcelsTable;
-  readonly tags: typeof tagsTable;
-  readonly users: typeof usersTable;
-}> = DatabaseSchema_.make({
-  commitLog: commitLogTable,
-  events: eventsTable,
-  notes: notesTable,
-  parcels: parcelsTable,
-  tags: tagsTable,
-  users: usersTable,
+/** All table handles. Import as a type, or import an individual handle at runtime. */
+const schema: DatabaseSchema.DatabaseSchema<{
+  readonly commitLog: typeof table0;
+  readonly events: typeof table1;
+  readonly notes: typeof table2;
+  readonly parcels: typeof table3;
+  readonly tags: typeof table4;
+  readonly users: typeof table5;
+}> = DatabaseSchema.make({
+  commitLog: table0,
+  events: table1,
+  notes: table2,
+  parcels: table3,
+  tags: table4,
+  users: table5,
 });
-
-export default databaseSchema;
+export default schema;

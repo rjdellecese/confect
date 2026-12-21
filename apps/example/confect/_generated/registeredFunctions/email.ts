@@ -1,12 +1,5 @@
 import { RegisteredNodeFunction } from "@confect/server/node";
+import type groupSpec from "../../email.spec";
 import groupLayer from "../../email.impl";
 
-/**
- * Registration tree consumed by the generated Convex entry point. Implement
- * handlers with `FunctionImpl.make` from `confect/_generated/server`. To invoke
- * a function, pass a leaf from `confect/_generated/refs` to a client or runner
- * rather than importing this tree.
- *
- * @internal
- */
-export default RegisteredNodeFunction.buildForGroup<typeof import("../../email.spec")["default"]>(groupLayer);
+export default RegisteredNodeFunction.buildForGroup<typeof groupSpec>(groupLayer);

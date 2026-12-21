@@ -1,55 +1,20 @@
-import type { Document } from "@confect/server";
-import type schemaDefinition from "./schema";
+import type * as Document from "@confect/server/Document";
+import type schema from "./schema";
 
-/**
- * Decoded document from `commitLog`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type CommitLogDoc = Document.Document<typeof schemaDefinition, "commitLog">;
-/**
- * Decoded document from `events`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type EventsDoc = Document.Document<typeof schemaDefinition, "events">;
-/**
- * Decoded document from `notes`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type NotesDoc = Document.Document<typeof schemaDefinition, "notes">;
-/**
- * Decoded document from `parcels`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type ParcelsDoc = Document.Document<typeof schemaDefinition, "parcels">;
-/**
- * Decoded document from `tags`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type TagsDoc = Document.Document<typeof schemaDefinition, "tags">;
-/**
- * Decoded document from `users`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type UsersDoc = Document.Document<typeof schemaDefinition, "users">;
+/** Decoded document from commitLog, including its system fields. */
+export type CommitLogDoc = Document.Document<typeof schema, "commitLog">;
+/** Decoded document from events, including its system fields. */
+export type EventsDoc = Document.Document<typeof schema, "events">;
+/** Decoded document from notes, including its system fields. */
+export type NotesDoc = Document.Document<typeof schema, "notes">;
+/** Decoded document from parcels, including its system fields. */
+export type ParcelsDoc = Document.Document<typeof schema, "parcels">;
+/** Decoded document from tags, including its system fields. */
+export type TagsDoc = Document.Document<typeof schema, "tags">;
+/** Decoded document from users, including its system fields. */
+export type UsersDoc = Document.Document<typeof schema, "users">;
 
-/**
- * Map from application table names to the decoded document types returned by the
- * database services. System tables are not included.
- *
- * @category models
- */
+/** Decoded application documents indexed by table name. */
 export interface Docs {
   commitLog: CommitLogDoc;
   events: EventsDoc;

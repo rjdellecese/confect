@@ -1,24 +1,20 @@
-import { ConvexFunctionDefinitions, RegisteredConvexFunction, type RegisteredFunctions } from "@confect/server";
-import tableNames from "../../tableNames";
+import * as ConvexFunctionDefinitions from "@confect/server/ConvexFunctionDefinitions";
+import * as RegisteredConvexFunction from "@confect/server/RegisteredConvexFunction";
+import type * as RegisteredFunctions from "@confect/server/RegisteredFunctions";
+import type groupSpec from "../../../groups/pagination.spec";
 import groupLayer from "../../../groups/pagination.impl";
-import rootDependencies from "../../../dependencies";
-import queryDependencies from "../../../dependencies.query";
+import tableNames from "../../tableNames";
+import query from "../../../dependencies.query";
+import all from "../../../dependencies";
 
-const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
+const definitions = ConvexFunctionDefinitions.buildForGroup<typeof groupSpec>(tableNames, groupLayer, { query, all });
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/pagination.spec")["default"]>(tableNames, groupLayer, { all: rootDependencies, query: queryDependencies });
+const forward = <Context, Args, Returns>(handler: (context: Context, args: Args) => Promise<Returns>) =>
+  (context: Context, args: Args) => handler(context, args);
 
-/**
- * Registration tree consumed by the generated Convex entry point. Implement
- * handlers with `FunctionImpl.make` from `confect/_generated/server`. To invoke
- * a function, pass a leaf from `confect/_generated/refs` to a client or runner
- * rather than importing this tree.
- *
- * @internal
- */
 export default {
-["list"]: RegisteredConvexFunction.register({ ...definitions["list"], handler: forward(definitions["list"].handler) }),
-["seed"]: RegisteredConvexFunction.register({ ...definitions["seed"], handler: forward(definitions["seed"].handler) }),
-["insert"]: RegisteredConvexFunction.register({ ...definitions["insert"], handler: forward(definitions["insert"].handler) }),
-["remove"]: RegisteredConvexFunction.register({ ...definitions["remove"], handler: forward(definitions["remove"].handler) }),
-} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/pagination.spec")["default"]>;
+  ["list"]: RegisteredConvexFunction.register({ ...definitions["list"], handler: forward(definitions["list"].handler) }),
+  ["seed"]: RegisteredConvexFunction.register({ ...definitions["seed"], handler: forward(definitions["seed"].handler) }),
+  ["insert"]: RegisteredConvexFunction.register({ ...definitions["insert"], handler: forward(definitions["insert"].handler) }),
+  ["remove"]: RegisteredConvexFunction.register({ ...definitions["remove"], handler: forward(definitions["remove"].handler) }),
+} as RegisteredFunctions.FromGroupSpec<typeof groupSpec>;

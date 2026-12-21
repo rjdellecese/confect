@@ -86,7 +86,7 @@
   "scripts": {
     "bench": "tsx test/SchemaToValidator.bench.ts --checker tsrs && tsx test/Document.bench.ts --checker tsrs && tsx test/QueryStream.bench.ts --checker tsrs",
     "clean": "shx rm -rf dist coverage node_modules",
-    "codegen:mock-backend": "cd test/mock-backend/fixtures && pnpm confect codegen && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
+    "codegen:mock-backend": "cd test/mock-backend/fixtures && pnpm exec confect build --target convex && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
     "dev": "tsdown --watch --no-clean --config-loader unrun",
     "postpack": "shx rm -f ./README.md && shx mv ./.README.md.bak ./README.md",
     "prepack": "shx mv ./README.md ./.README.md.bak && shx cp ../../README.md ./README.md",

@@ -1,48 +1,18 @@
-import type { Document } from "@confect/server";
-import type schemaDefinition from "./schema";
+import type * as Document from "@confect/server/Document";
+import type schema from "./schema";
 
-/**
- * Decoded document from `commitLog`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type CommitLogDoc = Document.Document<typeof schemaDefinition, "commitLog">;
-/**
- * Decoded document from `httpVectors`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type HttpVectorsDoc = Document.Document<typeof schemaDefinition, "httpVectors">;
-/**
- * Decoded document from `pagedItems`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type PagedItemsDoc = Document.Document<typeof schemaDefinition, "pagedItems">;
-/**
- * Decoded document from `queryStreamNotes`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type QueryStreamNotesDoc = Document.Document<typeof schemaDefinition, "queryStreamNotes">;
-/**
- * Decoded document from `transactionNotes`, including the system fields `_id` and
- * `_creationTime`.
- *
- * @category models
- */
-export type TransactionNotesDoc = Document.Document<typeof schemaDefinition, "transactionNotes">;
+/** Decoded document from commitLog, including its system fields. */
+export type CommitLogDoc = Document.Document<typeof schema, "commitLog">;
+/** Decoded document from httpVectors, including its system fields. */
+export type HttpVectorsDoc = Document.Document<typeof schema, "httpVectors">;
+/** Decoded document from pagedItems, including its system fields. */
+export type PagedItemsDoc = Document.Document<typeof schema, "pagedItems">;
+/** Decoded document from queryStreamNotes, including its system fields. */
+export type QueryStreamNotesDoc = Document.Document<typeof schema, "queryStreamNotes">;
+/** Decoded document from transactionNotes, including its system fields. */
+export type TransactionNotesDoc = Document.Document<typeof schema, "transactionNotes">;
 
-/**
- * Map from application table names to the decoded document types returned by the
- * database services. System tables are not included.
- *
- * @category models
- */
+/** Decoded application documents indexed by table name. */
 export interface Docs {
   commitLog: CommitLogDoc;
   httpVectors: HttpVectorsDoc;

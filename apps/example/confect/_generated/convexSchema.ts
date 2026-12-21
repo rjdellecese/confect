@@ -1,23 +1,12 @@
-import { defineSchema as defineSchema_ } from "convex/server";
-import { Table as Table_ } from "@confect/server";
+import { defineSchema } from "convex/server";
+import * as Table from "@confect/server/Table";
+import table0 from "./tables/notes";
+import table1 from "./tables/tags";
+import table2 from "./tables/users";
 
-import notesTable from "./tables/notes";
-import tagsTable from "./tables/tags";
-import usersTable from "./tables/users";
-
-/**
- * Convex schema containing the validators and indexes for every application table.
- * Use it for deployment or pass it to the test backend.
- *
- * **Gotchas**
- *
- * Importing this module constructs every table's deployment definition. Import
- * individual handles from `_generated/tables` in function implementations.
- *
- * @category schemas
- */
-export default defineSchema_({
-  notes: Table_.tableDefinition(notesTable),
-  tags: Table_.tableDefinition(tagsTable),
-  users: Table_.tableDefinition(usersTable),
+/** Convex validators and indexes for deployment and backend tests. Import individual table handles in handlers. */
+export default defineSchema({
+  notes: Table.tableDefinition(table0),
+  tags: Table.tableDefinition(table1),
+  users: Table.tableDefinition(table2),
 });
