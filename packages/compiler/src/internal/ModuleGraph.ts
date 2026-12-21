@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
@@ -267,11 +268,14 @@ const bunImportConditions = () => [
   "import",
   ...(Array.contains(process.execArgv, "--no-addons") ? [] : ["node-addons"]),
   ...Array.flatMap(process.execArgv, (argument, index) =>
-    String.startsWith(argument, "--conditions=")
-      ? [String.slice(argument, "--conditions=".length)]
-      : process.execArgv[index - 1] === "--conditions"
-        ? [argument]
-        : [],
+    Match.value(argument).pipe(
+      Match.when(String.startsWith("--conditions="), (flag) => [
+        String.slice(flag, "--conditions=".length),
+      ]),
+      Match.orElse(() =>
+        process.execArgv[index - 1] === "--conditions" ? [argument] : [],
+      ),
+    ),
   ),
 ];
 
@@ -294,9 +298,7 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
         ? cause.url
         : undefined,
   });
-  const targetUrl = Result.isSuccess(resolution)
-    ? resolution.success
-    : resolution.failure;
+  const targetUrl = Result.merge(resolution);
   if (targetUrl === undefined) {
     return undefined;
   }
@@ -311,9 +313,10 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
   if (batch !== undefined) {
     yield* batch.inputs.observeFile(target.value);
   }
-  return nodeConditions === undefined && Result.isSuccess(resolution)
-    ? target.value
-    : undefined;
+  return Match.valueTags(resolution, {
+    Success: () => (nodeConditions === undefined ? target.value : undefined),
+    Failure: () => undefined,
+  });
 });
 
 const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
@@ -977,11 +980,21 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         moduleImport,
         appSource: local,
         workerSpecifier: useResolvedTarget
-          ? nodeConditions === undefined
-            ? resolvedFilePath +
-              String.replace(candidates.urlSuffix, /^#/u, "?#")
-            : NodeUrl.pathToFileURL(resolvedFilePath).href +
-              candidates.urlSuffix
+          ? Match.value(nodeConditions).pipe(
+              Match.when(
+                undefined,
+                () =>
+                  resolvedFilePath +
+                  String.replace(candidates.urlSuffix, /^#/u, "?#"),
+              ),
+              Match.when(
+                Match.defined,
+                () =>
+                  NodeUrl.pathToFileURL(resolvedFilePath).href +
+                  candidates.urlSuffix,
+              ),
+              Match.exhaustive,
+            )
           : undefined,
       };
     }),
@@ -1135,15 +1148,19 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           hasImportCycle: traversal.hasImportCycle,
         }),
         (current, dependency) =>
-          dependency.kind === "external"
-            ? Effect.succeed(current)
-            : visit(
+          Match.value(dependency.kind).pipe(
+            Match.when("external", () => Effect.succeed(current)),
+            Match.whenOr("source", "helper", "component", () =>
+              visit(
                 current,
                 rootSource,
                 dependency.absoluteFilePath,
                 dependency.appSource,
                 importChain,
               ),
+            ),
+            Match.exhaustive,
+          ),
       );
     });
   const refsFilePath = path.join(confectDirectory, "_generated", "refs.ts");
@@ -1154,10 +1171,13 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       visit(current, source, physicalPath(source.absoluteFilePath), true),
   );
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
-  const { modules, hasImportCycle } =
-    includeRefsModule && Option.isSome(firstSpec)
-      ? yield* visit(sourceTraversal, firstSpec.value, refsFilePath, true)
-      : sourceTraversal;
+  const { modules, hasImportCycle } = yield* Match.valueTags(firstSpec, {
+    Some: ({ value }) =>
+      includeRefsModule
+        ? visit(sourceTraversal, value, refsFilePath, true)
+        : Effect.succeed(sourceTraversal),
+    None: () => Effect.succeed(sourceTraversal),
+  });
   for (const source of sources) {
     const module = HashMap.getUnsafe(
       modules,

@@ -8,6 +8,7 @@ import * as NodeWorkerThreads from "node:worker_threads";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
@@ -608,60 +609,70 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
     loader,
     dependencyPaths,
   );
+  const matchesFailure = Match.type<typeof Validation.Failure.Type>().pipe(
+    Match.tag(
+      "RefsLoadError",
+      (failure) =>
+        selection.refsScope !== "Unchanged" &&
+        groupImpls.length > 0 &&
+        failure.refsFilePath === refsFilePath,
+    ),
+    Match.tag("InvalidMiddlewareError", ({ groupSpec }) =>
+      Array.some(inspectableSources, (source) =>
+        matchesSource(source, groupSpec),
+      ),
+    ),
+    Match.tag(
+      "ImplLoadError",
+      "InvalidImplError",
+      "AsyncRegistrationError",
+      "RegistrationError",
+      ({ groupImpl }) =>
+        Array.some(groupImpls, (source) => matchesSource(source, groupImpl)),
+    ),
+    Match.exhaustive,
+  );
   const validationResponse = yield* Schema.decodeUnknownEffect(
     validationResponseSchema(inspectableSources).check(
-      Schema.makeFilter((message) => {
-        if (message._tag === "ValidationResult") {
-          return (
-            message.groupImpls.length === groupImpls.length &&
-            Array.every(message.groupImpls, (source, index) =>
+      Schema.makeFilter((message) =>
+        Match.valueTags(message, {
+          ValidationResult: ({ groupImpls: validatedGroupImpls }) =>
+            validatedGroupImpls.length === groupImpls.length &&
+            Array.every(validatedGroupImpls, (source, index) =>
               matchesSource(source, groupImpls[index]),
-            )
-          );
-        }
-        if (
-          !Array.every(dependencyPaths, (filePath) =>
-            Array.contains(message.dependencyPaths, filePath),
-          )
-        ) {
-          return false;
-        }
-        const { failure } = message;
-        if (failure._tag === "RefsLoadError") {
-          return (
-            selection.refsScope !== "Unchanged" &&
-            groupImpls.length > 0 &&
-            failure.refsFilePath === refsFilePath
-          );
-        }
-        return failure._tag === "InvalidMiddlewareError"
-          ? Array.some(inspectableSources, (source) =>
-              matchesSource(source, failure.groupSpec),
-            )
-          : Array.some(groupImpls, (source) =>
-              matchesSource(source, failure.groupImpl),
-            );
-      }),
+            ),
+          ValidationFailure: ({ dependencyPaths: observedPaths, failure }) =>
+            Array.every(dependencyPaths, (filePath) =>
+              Array.contains(observedPaths, filePath),
+            ) && matchesFailure(failure),
+        }),
+      ),
     ),
   )(workerMessage, { onExcessProperty: "error" }).pipe(
     Effect.mapError((cause) =>
       InvalidResponseError.make({ cause, dependencyPaths }),
     ),
   );
-  if (validationResponse._tag === "ValidationFailure") {
-    yield* observeDependencies(validationResponse.dependencyPaths);
-    return yield* validationResponse.failure;
-  }
-  if (validationResponse.inspectionResponse._tag !== "Success") {
-    yield* observeDependencies(
-      validationResponse.inspectionResponse.dependencyPaths,
-    );
-    return yield* validationResponse.inspectionResponse;
-  }
-  yield* observeDependencies(
-    validationResponse.inspectionResponse.evaluation.dependencyPaths,
-  );
-  return fromDeclarations(validationResponse.inspectionResponse.evaluation);
+  return yield* Match.valueTags(validationResponse, {
+    ValidationFailure: ({ dependencyPaths: observedPaths, failure }) =>
+      observeDependencies(observedPaths).pipe(
+        Effect.andThen(Effect.fail(failure)),
+      ),
+    ValidationResult: ({ inspectionResponse }) =>
+      Match.value(inspectionResponse).pipe(
+        Match.tag("Success", ({ evaluation }) =>
+          observeDependencies(evaluation.dependencyPaths).pipe(
+            Effect.as(fromDeclarations(evaluation)),
+          ),
+        ),
+        Match.tag("ImportError", "InvalidExportError", (error) =>
+          observeDependencies(error.dependencyPaths).pipe(
+            Effect.andThen(Effect.fail(error)),
+          ),
+        ),
+        Match.exhaustive,
+      ),
+  });
 });
 
 const LocatedImportError = Schema.Struct({
@@ -894,58 +905,68 @@ export const run = Effect.fn("Evaluation.run")(function* (
   const declarationResult = yield* Effect.result(
     Effect.forEach(inspectableSources, loadDeclaration, { concurrency: 1 }),
   );
-  if (
-    "_tag" in request &&
-    declarationResult._tag === "Success" &&
-    groups.length > 0
-  ) {
-    const validation = yield* Effect.result(
-      (request.refsScope === "Application"
-        ? Validation.loadRefs(request.refsFilePath)
-        : Effect.void
-      ).pipe(
-        Effect.andThen(
-          Effect.forEach(
-            groups,
-            (group) => Validation.validateGroup(group, request),
-            {
-              concurrency: 1,
-              discard: true,
-            },
-          ),
-        ),
+  const respond = Effect.fnUntraced(function* () {
+    const dependencyPaths = yield* observedDependencies();
+    const inspectionResponse = Match.valueTags(declarationResult, {
+      Failure: ({ failure }) => failure,
+      Success: ({ success: declarations }) => ({
+        _tag: "Success" as const,
+        evaluation: { declarations, dependencyPaths },
+      }),
+    });
+    return yield* Match.value(request).pipe(
+      Match.when({ _tag: "Validate" }, () =>
+        Schema.encodeEffect(validationResponseSchema(inspectableSources))({
+          _tag: "ValidationResult",
+          groupImpls: Array.map(groups, ({ groupImpl }) => groupImpl),
+          inspectionResponse,
+        }),
+      ),
+      Match.orElse(() =>
+        Schema.encodeEffect(InspectionResponse)(inspectionResponse),
       ),
     );
-    if (validation._tag === "Failure") {
-      const dependencyPaths = normalizeDependencyPaths([
-        ...(yield* observedDependencies()),
-        ...Array.map(groups, ({ groupImpl }) => groupImpl.absoluteFilePath),
-      ]);
-      return yield* Schema.encodeEffect(
-        validationResponseSchema(inspectableSources),
-      )({
-        _tag: "ValidationFailure",
-        failure: validation.failure,
-        dependencyPaths,
-      });
+  });
+  const respondWithFailure = Effect.fnUntraced(function* (
+    failure: typeof Validation.Failure.Type,
+  ) {
+    const dependencyPaths = normalizeDependencyPaths([
+      ...(yield* observedDependencies()),
+      ...Array.map(groups, ({ groupImpl }) => groupImpl.absoluteFilePath),
+    ]);
+    return yield* Schema.encodeEffect(
+      validationResponseSchema(inspectableSources),
+    )({ _tag: "ValidationFailure", failure, dependencyPaths });
+  });
+  const validateGroups = Effect.fnUntraced(function* (
+    validationRequest: typeof ValidationRequest.Type,
+  ) {
+    if (groups.length === 0) {
+      return;
     }
-  }
-  const dependencyPaths = yield* observedDependencies();
-  const inspectionResponse: typeof InspectionResponse.Type =
-    declarationResult._tag === "Failure"
-      ? declarationResult.failure
-      : {
-          _tag: "Success",
-          evaluation: {
-            declarations: declarationResult.success,
-            dependencyPaths,
-          },
-        };
-  return "_tag" in request
-    ? yield* Schema.encodeEffect(validationResponseSchema(inspectableSources))({
-        _tag: "ValidationResult",
-        groupImpls: Array.map(groups, ({ groupImpl }) => groupImpl),
-        inspectionResponse,
-      })
-    : yield* Schema.encodeEffect(InspectionResponse)(inspectionResponse);
+    yield* Match.value(validationRequest.refsScope).pipe(
+      Match.when("Application", () =>
+        Validation.loadRefs(validationRequest.refsFilePath),
+      ),
+      Match.whenOr("Group", "Unchanged", () => Effect.void),
+      Match.exhaustive,
+    );
+    yield* Effect.forEach(
+      groups,
+      (group) => Validation.validateGroup(group, validationRequest),
+      { concurrency: 1, discard: true },
+    );
+  });
+  const validation = yield* Match.value({ request, declarationResult }).pipe(
+    Match.when(
+      { request: { _tag: "Validate" }, declarationResult: { _tag: "Success" } },
+      ({ request: validationRequest }) => validateGroups(validationRequest),
+    ),
+    Match.orElse(() => Effect.void),
+    Effect.result,
+  );
+  return yield* Match.valueTags(validation, {
+    Success: respond,
+    Failure: ({ failure }) => respondWithFailure(failure),
+  });
 });

@@ -4,9 +4,9 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
-import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as ConfectApp from "../ConfectApp";
 import * as ConvexApp from "../ConvexApp";
@@ -48,49 +48,51 @@ type Build = Data.TaggedEnum<{
 }>;
 const Build = Data.taggedEnum<Build>();
 
+const rejected = (
+  error: ConvexModules.WatchError,
+  bootstrap?: EditorBootstrap,
+) =>
+  Effect.succeed(
+    Build.Rejected({
+      error,
+      editorBootstrap: Option.fromUndefinedOr(bootstrap),
+    }),
+  );
+
+const recoverUnpaired = Effect.fnUntraced(function* (
+  declarations: WatchBatch.Declarations,
+  error: ConvexModules.WatchError,
+) {
+  const bootstrap = yield* Bootstrap.fromProject(declarations);
+  const diagnostic = yield* Bootstrap.inspectDeclarations(bootstrap).pipe(
+    Effect.as(error),
+    Effect.catch(Effect.succeed),
+  );
+  return yield* rejected(diagnostic, bootstrap);
+}, Effect.catch(rejected));
+
 const prepare = Effect.fn("Generation.prepare")(function* (
   workingDirectory: string,
   batch: WatchBatch.WatchBatch,
 ) {
-  const result = yield* Project.discover(workingDirectory).pipe(
+  return yield* Project.discover(workingDirectory).pipe(
     Effect.flatMap(ConfectApp.fromProject),
     Effect.flatMap((confectApp) =>
       Effect.fromResult(ConvexApp.fromConfectApp(confectApp)).pipe(
         Effect.map((convexApp) => Build.Checked({ confectApp, convexApp })),
       ),
     ),
-    Effect.result,
+    Effect.catch(
+      Effect.fnUntraced(function* (error) {
+        const recovery = yield* batch.recovery;
+        return yield* Match.valueTags(recovery, {
+          Unavailable: () => rejected(error),
+          Helpers: ({ bootstrap }) => rejected(error, bootstrap),
+          Unpaired: ({ declarations }) => recoverUnpaired(declarations, error),
+        });
+      }),
+    ),
   );
-  if (Result.isSuccess(result)) {
-    return result.success;
-  }
-  const error = result.failure;
-  const recovery = yield* batch.recovery;
-  if (recovery._tag === "Unpaired") {
-    const bootstrap = yield* Effect.result(
-      Bootstrap.fromProject(recovery.declarations),
-    );
-    if (Result.isFailure(bootstrap)) {
-      return Build.Rejected({
-        error: bootstrap.failure,
-        editorBootstrap: Option.none(),
-      });
-    }
-    const inspection = yield* Effect.result(
-      Bootstrap.inspectDeclarations(bootstrap.success),
-    );
-    return Build.Rejected({
-      error: Result.isFailure(inspection) ? inspection.failure : error,
-      editorBootstrap: Option.some(bootstrap.success),
-    });
-  }
-  return Build.Rejected({
-    error,
-    editorBootstrap:
-      recovery._tag === "Helpers"
-        ? Option.some(recovery.bootstrap)
-        : Option.none(),
-  });
 });
 
 const notifyConvex = Effect.fn("Generation.notifyConvex")(function* (
@@ -111,25 +113,26 @@ const notifyConvex = Effect.fn("Generation.notifyConvex")(function* (
 const recordOutputFailure = (
   inputs: WatchInputs.Recorder,
   error: ConvexModules.WriteError,
-) => {
-  switch (error._tag) {
-    case "ModuleConflictError":
-      return inputs.observeFile(error.existingFilePath, "RetryOnly");
-    case "ModifiedOutputError":
-      return inputs.observeFile(error.absoluteFilePath, "RetryOnly");
-    case "InvalidManifestError":
-      return inputs.observeFile(error.manifestFilePath, "RetryOnly");
-    case "UnsafeOutputPathError":
-      return inputs.observeFile(error.fileSystemPath, "RetryOnly");
-    case "PlatformError":
-      return Effect.void;
-  }
-};
+) =>
+  Match.valueTags(error, {
+    ModuleConflictError: ({ existingFilePath }) =>
+      inputs.observeFile(existingFilePath, "RetryOnly"),
+    ModifiedOutputError: ({ absoluteFilePath }) =>
+      inputs.observeFile(absoluteFilePath, "RetryOnly"),
+    InvalidManifestError: ({ manifestFilePath }) =>
+      inputs.observeFile(manifestFilePath, "RetryOnly"),
+    UnsafeOutputPathError: ({ fileSystemPath }) =>
+      inputs.observeFile(fileSystemPath, "RetryOnly"),
+    PlatformError: () => Effect.void,
+  });
 
 type Write<Selection> = (
   selection: Selection,
 ) => ReturnType<typeof ConvexModules.write>;
 type Step = readonly [Option.Option<ConvexModules.WatchEvent>, State];
+
+const refreshAfterEdits = (inputs: WatchInputs.WatchInputs) =>
+  WatchInputs.refresh(inputs).pipe(Effect.delay("50 millis"));
 
 /**
  * @internal
@@ -139,38 +142,12 @@ export const watch = (
   writeComplete: Write<ConvexApp.ConvexApp>,
   writeHelpers: Write<EditorBootstrap>,
 ) => {
-  const next = Effect.fn("Generation.next")(function* (
-    state: State,
+  const runBatch = Effect.fn("Generation.runBatch")(function* (
+    previousInputs: WatchInputs.WatchInputs,
+    notify: boolean,
+    revision?: WatchBatch.Revision,
   ): Effect.fn.Return<Step, never, Path.Path | FileSystem.FileSystem> {
-    const previous =
-      state._tag === "Initial" ? WatchInputs.empty : state.inputs;
-    if (state._tag === "Ready" || state._tag === "Failed") {
-      yield* Effect.succeed(previous).pipe(WatchInputs.awaitChange);
-    }
-    if (state._tag !== "Initial") {
-      yield* Effect.sleep("50 millis");
-    }
-    const before = yield* WatchInputs.refresh(previous);
-    const changedPaths = WatchInputs.changedPaths(previous, before);
-    if (
-      (state._tag === "Ready" || state._tag === "Failed") &&
-      Array.isArrayEmpty(changedPaths)
-    ) {
-      return [Option.none(), state];
-    }
-    const notify =
-      state._tag === "Interrupted" ? state.notify : state._tag !== "Ready";
-    const batch = yield* WatchBatch.make(
-      state._tag === "Ready"
-        ? {
-            confectApp: state.confectApp,
-            changedPaths,
-            loaderOnlyPaths: WatchInputs.loaderOnlyPaths(previous),
-          }
-        : undefined,
-    );
-    const previousInputs =
-      state._tag === "Failed" ? WatchInputs.generationInputs(before) : before;
+    const batch = yield* WatchBatch.make(revision);
     const snapshot = batch.inputs.snapshot.pipe(
       Effect.map((inputs) => HashMap.union(inputs, previousInputs)),
     );
@@ -186,10 +163,6 @@ export const watch = (
       WatchInputs.awaitChange(snapshot).pipe(Effect.as(Option.none())),
     );
     const isStale = WatchInputs.hasChanged(snapshot);
-    if (Option.isNone(build) || (yield* isStale)) {
-      return yield* interrupted;
-    }
-    const generation = build.value;
     const failed = Effect.fnUntraced(function* (
       error: ConvexModules.WatchError,
     ): Effect.fn.Return<Step> {
@@ -198,52 +171,92 @@ export const watch = (
         State.Failed({ inputs: yield* snapshot }),
       ];
     });
-    if (generation._tag === "Rejected") {
-      if (Option.isSome(generation.editorBootstrap)) {
-        const helperWriteAttempt = yield* Effect.result(
-          writeHelpers(generation.editorBootstrap.value),
-        );
-        if (Result.isFailure(helperWriteAttempt)) {
-          yield* recordOutputFailure(batch.inputs, helperWriteAttempt.failure);
-          return yield* failed(helperWriteAttempt.failure);
-        }
-      }
+    const writeFailed = (error: ConvexModules.WriteError) =>
+      recordOutputFailure(batch.inputs, error).pipe(
+        Effect.andThen(failed(error)),
+      );
+    const writeChecked = Effect.fnUntraced(function* ({
+      confectApp,
+      convexApp,
+    }: Extract<Build, { readonly _tag: "Checked" }>) {
+      const writeAttempt = yield* Effect.result(writeComplete(convexApp));
       if (yield* isStale) {
         return yield* interrupted;
       }
-      return yield* failed(generation.error);
-    }
-    const writeAttempt = yield* Effect.result(
-      writeComplete(generation.convexApp),
-    );
-    if (yield* isStale) {
-      return yield* interrupted;
-    }
-    if (Result.isFailure(writeAttempt)) {
-      yield* recordOutputFailure(batch.inputs, writeAttempt.failure);
-      return yield* failed(writeAttempt.failure);
-    }
-    const writeResult = writeAttempt.success;
-    const { confectApp, convexApp } = generation;
-    if (notify) {
-      const notification = yield* Effect.result(
-        notifyConvex(convexApp, writeResult),
-      );
-      if (Result.isFailure(notification)) {
-        return yield* failed(notification.failure);
-      }
-    }
-    return [
-      Option.some(
-        WatchEvent.Ready({
-          writeResult,
-          actionOnlySpecsWithContextReuse:
-            convexApp.actionOnlySpecsWithContextReuse,
-        }),
-      ),
-      State.Ready({ inputs: yield* batch.inputs.snapshot, confectApp }),
-    ];
+      const ready = Effect.fnUntraced(function* (
+        writeResult: ConvexModules.WriteResult,
+      ) {
+        if (notify) {
+          yield* notifyConvex(convexApp, writeResult);
+        }
+        return [
+          Option.some(
+            WatchEvent.Ready({
+              writeResult,
+              actionOnlySpecsWithContextReuse:
+                convexApp.actionOnlySpecsWithContextReuse,
+            }),
+          ),
+          State.Ready({ inputs: yield* batch.inputs.snapshot, confectApp }),
+        ] satisfies Step;
+      });
+      return yield* Match.valueTags(writeAttempt, {
+        Failure: ({ failure }) => writeFailed(failure),
+        Success: ({ success }) => ready(success).pipe(Effect.catch(failed)),
+      });
+    });
+    const settle = Match.typeTags<Build>()({
+      Checked: writeChecked,
+      Rejected: ({ error, editorBootstrap }) =>
+        Match.valueTags(editorBootstrap, {
+          None: () => Effect.void,
+          Some: ({ value }) => Effect.asVoid(writeHelpers(value)),
+        }).pipe(
+          Effect.andThen(
+            Effect.flatMap(isStale, (stale) =>
+              stale ? interrupted : failed(error),
+            ),
+          ),
+          Effect.catch(writeFailed),
+        ),
+    });
+    return yield* Match.valueTags(build, {
+      None: () => interrupted,
+      Some: ({ value }) =>
+        Effect.flatMap(isStale, (stale) =>
+          stale ? interrupted : settle(value),
+        ),
+    });
   });
+  const afterChange = Effect.fnUntraced(function* (
+    state: Extract<State, { readonly _tag: "Ready" | "Failed" }>,
+  ): Effect.fn.Return<Step, never, Path.Path | FileSystem.FileSystem> {
+    yield* Effect.succeed(state.inputs).pipe(WatchInputs.awaitChange);
+    const inputs = yield* refreshAfterEdits(state.inputs);
+    const changedPaths = WatchInputs.changedPaths(state.inputs, inputs);
+    if (Array.isArrayEmpty(changedPaths)) {
+      return [Option.none(), state];
+    }
+    return yield* Match.valueTags(state, {
+      Ready: ({ confectApp }) =>
+        runBatch(inputs, false, {
+          confectApp,
+          changedPaths,
+          loaderOnlyPaths: WatchInputs.loaderOnlyPaths(state.inputs),
+        }),
+      Failed: () => runBatch(WatchInputs.generationInputs(inputs), true),
+    });
+  });
+  const next = Match.type<State>().pipe(
+    Match.tag("Initial", () => runBatch(WatchInputs.empty, true)),
+    Match.tag("Ready", "Failed", afterChange),
+    Match.tag("Interrupted", ({ inputs, notify }) =>
+      refreshAfterEdits(inputs).pipe(
+        Effect.flatMap((currentInputs) => runBatch(currentInputs, notify)),
+      ),
+    ),
+    Match.exhaustive,
+  );
   return Stream.unfold<
     State,
     Option.Option<ConvexModules.WatchEvent>,

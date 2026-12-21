@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
@@ -150,9 +151,11 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         yield* ProjectFixture.checkCommand(runtime, [
-          ...(runtime === "node"
-            ? ["--import=tsx"]
-            : ["--no-env-file", "--no-install"]),
+          ...Match.value(runtime).pipe(
+            Match.when("node", () => ["--import=tsx"]),
+            Match.when("bun", () => ["--no-env-file", "--no-install"]),
+            Match.exhaustive,
+          ),
           path.join(import.meta.dirname, "watch.ts"),
         ]);
       }),

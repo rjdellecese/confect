@@ -11,12 +11,27 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as ProjectFixture from "../ProjectFixture";
+
+const runtimeExpectations = Match.value<string | undefined>(
+  process.versions.bun,
+).pipe(
+  Match.when(undefined, () => ({
+    bridgeTarget: "bridge.js",
+    syncWrapper: /as sync \}/u,
+  })),
+  Match.when(Match.defined, () => ({
+    bridgeTarget: "bun.js",
+    syncWrapper: /as fallback \}/u,
+  })),
+  Match.exhaustive,
+);
 
 const groupSpec = `import { FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
@@ -48,15 +63,12 @@ const start = Effect.fn("WatchTest.start")(function* (
     Effect.forkScoped,
   );
   const next = Queue.take(events).pipe(Effect.timeout("20 seconds"));
-  const ready = Effect.gen(function* () {
-    const event = yield* next;
-    NodeAssert.equal(
-      event._tag,
-      "Ready",
-      event._tag === "Failed" ? event.error.message : undefined,
-    );
-    return event.writeResult;
-  });
+  const ready = Effect.map(next, (event) =>
+    Match.valueTags(event, {
+      Ready: ({ writeResult }) => writeResult,
+      Failed: ({ error }) => NodeAssert.fail(error.message),
+    }),
+  );
   const failed = Effect.fnUntraced(function* (
     expected: ConvexModules.WatchError["_tag"],
   ) {
@@ -118,7 +130,7 @@ const checkSelfReference = Effect.gen(function* () {
   const { ready, failed, stop } = yield* start(packageRoot);
   yield* failed("UnresolvedImportError");
   yield* writeFile(
-    process.versions.bun === undefined ? "bridge.js" : "bun.js",
+    runtimeExpectations.bridgeTarget,
     `export const actionName = "send";`,
   );
   yield* ready;
@@ -157,10 +169,7 @@ const checkConditionalExports = Effect.gen(function* () {
   );
   yield* ready;
   const syncWrapper = yield* wrapper;
-  NodeAssert.match(
-    syncWrapper,
-    process.versions.bun === undefined ? /as sync \}/u : /as fallback \}/u,
-  );
+  NodeAssert.match(syncWrapper, runtimeExpectations.syncWrapper);
   yield* checkFreshOutputs(packageRoot);
   yield* stop;
 });

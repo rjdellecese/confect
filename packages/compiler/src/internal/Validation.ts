@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -271,7 +272,7 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
     return yield* InvalidImplError.make({ groupImpl });
   }
   const spec = specModule.default;
-  if (refsScope === "Group") {
+  const loadGroupRefs = Effect.fnUntraced(function* () {
     const [Refs, Spec] = yield* Effect.promise(() =>
       Promise.all([import("@confect/core/Refs"), import("@confect/core/Spec")]),
     );
@@ -283,7 +284,12 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
           cause: globalThis.String(cause),
         }),
     });
-  }
+  });
+  yield* Match.value(refsScope).pipe(
+    Match.when("Group", loadGroupRefs),
+    Match.whenOr("Application", "Unchanged", () => Effect.void),
+    Match.exhaustive,
+  );
   yield* Effect.fromResult(GroupSpec.validateMiddleware(spec)).pipe(
     Effect.mapError((failure) =>
       InvalidMiddlewareError.make({

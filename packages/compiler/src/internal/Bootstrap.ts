@@ -5,6 +5,7 @@ import * as HashSet from "effect/HashSet";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Project from "../Project";
@@ -210,8 +211,7 @@ export const inspectDeclarations = Effect.fn("Bootstrap.inspectDeclarations")(
     );
     const batch = yield* WatchBatch.current;
     if (batch !== undefined) {
-      const observed =
-        inspection._tag === "Success" ? inspection.success : inspection.failure;
+      const observed = Result.merge(inspection);
       yield* batch.inputs.observeWorkerFiles(
         Array.filter(
           observed.dependencyPaths,

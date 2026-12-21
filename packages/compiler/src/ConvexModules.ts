@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
@@ -538,18 +539,32 @@ type OutputSelection = Data.TaggedEnum<{
 }>;
 const OutputSelection = Data.taggedEnum<OutputSelection>();
 
-const preflight = Effect.fn("ConvexModules.preflight")(function* (
-  outputSelection: OutputSelection,
-): Effect.fn.Return<WritePlan, WriteError, FileSystem.FileSystem | Path.Path> {
+const selectedOutputs = Match.typeTags<OutputSelection>()({
+  Complete: ({ renderedConvexModules }) => ({
+    outputDirectories: renderedConvexModules.outputDirectories,
+    outputModules: [
+      ...renderedConvexModules.helperModules,
+      ...renderedConvexModules.modules,
+    ],
+    tablesOnlyCleanup: false,
+  }),
+  Editor: ({ bootstrap }) => ({
+    outputDirectories: bootstrap.project,
+    outputModules: bootstrap.helperModules,
+    tablesOnlyCleanup: true,
+  }),
+});
+
+const preflight = Effect.fn("ConvexModules.preflight")(function* ({
+  outputDirectories,
+  outputModules,
+  tablesOnlyCleanup,
+}: ReturnType<typeof selectedOutputs>): Effect.fn.Return<
+  WritePlan,
+  WriteError,
+  FileSystem.FileSystem | Path.Path
+> {
   const fileSystem = yield* FileSystem.FileSystem;
-  const outputDirectories = outputDirectoriesFromSelection(outputSelection);
-  const outputModules =
-    outputSelection._tag === "Complete"
-      ? [
-          ...outputSelection.renderedConvexModules.helperModules,
-          ...outputSelection.renderedConvexModules.modules,
-        ]
-      : outputSelection.bootstrap.helperModules;
   const outputInventory = yield* OutputInventory.read(
     outputDirectories,
     outputModules,
@@ -628,7 +643,7 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
   const staleOwnedModules = Array.filter(
     ownedModules,
     (existingModule) =>
-      (outputSelection._tag === "Complete" ||
+      (!tablesOnlyCleanup ||
         path.dirname(existingModule.origin.absoluteFilePath) ===
           generatedTablesDirectory) &&
       !Record.has(
@@ -686,11 +701,6 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
   };
 });
 
-const outputDirectoriesFromSelection = (outputSelection: OutputSelection) =>
-  outputSelection._tag === "Complete"
-    ? outputSelection.renderedConvexModules.outputDirectories
-    : outputSelection.bootstrap.project;
-
 /**
  * Writes the rendered helpers and Convex entry points without invoking the
  * Convex CLI. Checks both trees before writing, skips unchanged files and
@@ -738,8 +748,9 @@ const reconcile: (
   ) {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const outputDirectories = outputDirectoriesFromSelection(outputSelection);
-    const writePlan = yield* preflight(outputSelection);
+    const outputs = selectedOutputs(outputSelection);
+    const { outputDirectories } = outputs;
+    const writePlan = yield* preflight(outputs);
     const publishManifest = Effect.fnUntraced(function* (
       installedFiles: OutputManifest.InstalledFiles,
     ) {
@@ -874,13 +885,15 @@ export type WatchEvent = Data.TaggedEnum<{
  * import { ConvexModules } from "@confect/compiler";
  * import * as NodeServices from "@effect/platform-node/NodeServices";
  * import * as Effect from "effect/Effect";
+ * import * as Match from "effect/Match";
  * import * as Stream from "effect/Stream";
  *
  * const generate = ConvexModules.watch(".").pipe(
  *   Stream.runForEach((event) =>
- *     event._tag === "Ready"
- *       ? Effect.log("Generated files are up-to-date")
- *       : Effect.logError(event.error.message),
+ *     Match.valueTags(event, {
+ *       Ready: () => Effect.log("Generated files are up-to-date"),
+ *       Failed: ({ error }) => Effect.logError(error.message),
+ *     }),
  *   ),
  *   Effect.provide(NodeServices.layer),
  * );

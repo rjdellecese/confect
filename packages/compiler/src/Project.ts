@@ -8,6 +8,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashSet from "effect/HashSet";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
@@ -565,36 +566,37 @@ const analyze = (
       projectEntries,
       (entry): entry is UnpairedGroup => "missingSibling" in entry,
     );
-    if (Option.isSome(missing)) {
-      return Inventory.Unpaired({
-        declarations: {
-          ...declarations,
-          groups: Array.flatMap(projectEntries, (entry) => {
-            if ("groupSpec" in entry) {
-              return [entry];
-            }
-            return "missingSibling" in entry &&
-              entry.missingSibling.presentGroupSource.role === "spec"
-              ? [
-                  {
-                    groupName: entry.groupName,
-                    groupSpec: entry.missingSibling.presentGroupSource,
-                  },
-                ]
-              : [];
+    return Match.valueTags(missing, {
+      Some: ({ value }) =>
+        Inventory.Unpaired({
+          declarations: {
+            ...declarations,
+            groups: Array.flatMap(projectEntries, (entry) =>
+              Match.value(entry).pipe(
+                Match.when({ groupSpec: Match.any }, (group) => [group]),
+                Match.when(
+                  { missingSibling: { presentGroupSource: { role: "spec" } } },
+                  ({ groupName, missingSibling }) => [
+                    { groupName, groupSpec: missingSibling.presentGroupSource },
+                  ],
+                ),
+                Match.orElse(() => []),
+              ),
+            ),
+          },
+          error: value.missingSibling,
+        }),
+      None: () =>
+        Inventory.Complete({
+          project: Object.assign(new ProjectProto(), {
+            ...declarations,
+            groups: Array.filter(
+              projectEntries,
+              (projectEntry): projectEntry is Group =>
+                "groupSpec" in projectEntry,
+            ),
           }),
-        },
-        error: missing.value.missingSibling,
-      });
-    }
-    return Inventory.Complete({
-      project: Object.assign(new ProjectProto(), {
-        ...declarations,
-        groups: Array.filter(
-          projectEntries,
-          (projectEntry): projectEntry is Group => "groupSpec" in projectEntry,
-        ),
-      }),
+        }),
     });
   });
 
@@ -858,11 +860,11 @@ export const discover: (
         hasApplicationDefinition,
       ),
     );
-    if (inventory._tag === "Unpaired") {
-      if (batch !== undefined) {
-        yield* batch.recordUnpaired(inventory.declarations);
-      }
-      return yield* inventory.error;
-    }
-    return inventory.project;
+    return yield* Match.valueTags(inventory, {
+      Complete: ({ project }) => Effect.succeed(project),
+      Unpaired: ({ declarations, error }) =>
+        (batch?.recordUnpaired(declarations) ?? Effect.void).pipe(
+          Effect.andThen(Effect.fail(error)),
+        ),
+    });
   });
