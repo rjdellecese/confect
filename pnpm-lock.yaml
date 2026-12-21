@@ -368,6 +368,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@confect/compiler':
+        specifier: workspace:*
+        version: link:../compiler
       '@confect/core':
         specifier: workspace:^
         version: link:../core
@@ -377,22 +380,7 @@ importers:
       '@effect/platform-node':
         specifier: ~4.2.0
         version: 4.2.0(effect@4.2.0)(redis@6.2.1)
-      code-block-writer:
-        specifier: ^13.0.2
-        version: 13.0.3
-      esbuild:
-        specifier: 0.27.0 - 0.27.3 || ^0.27.5 || ^0.28.0
-        version: 0.28.2
-      exsolve:
-        specifier: ^1.1.3
-        version: 1.3.1
-      jsonc-parser:
-        specifier: ^3.3.1
-        version: 3.3.1
     devDependencies:
-      '@convex-dev/workpool':
-        specifier: 0.5.1
-        version: 0.5.1(convex-helpers@0.1.137(convex@1.51.2(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.2(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       '@effect/tsgo':
         specifier: 0.78.0
         version: 0.78.0
@@ -423,9 +411,6 @@ importers:
       vite:
         specifier: 8.4.2
         version: 8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1)
-      vite-tsconfig-paths:
-        specifier: 6.1.1
-        version: 6.1.1(supports-color@11.0.0)(typescript@5.9.3)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))
@@ -4403,9 +4388,6 @@ packages:
   expr-eval-fork@3.0.3:
     resolution: {integrity: sha512-BhC+hbc5lIVjygr840n5DEkW3MQq7H9o+mc1/N7Z5uIiCFVyESLL5DIE7LNq4CYUNxy+XjA+3jRrL/h0Kt2xcg==}
     engines: {node: '>=16.9.0'}
-
-  exsolve@1.3.1:
-    resolution: {integrity: sha512-txD0+e6e5uj8ZIKtTgH4wl1ZuNgENMTx/LYtdUDZHUj0juUDGBJHG4NGL3hwoNNj362VGP6gI5KjkVniSqkm5g==}
 
   extend-shallow@2.0.1:
     resolution: {integrity: sha512-zCnTtlxNoAiDc3gqY2aYAWFx7XWWiasuF2K8Me5WbN8otHKTUKBwjPtNpRs/rbUZm7KxWAaNj7P1a/p52GbVug==}
@@ -10506,8 +10488,6 @@ snapshots:
   expect-type@1.4.0: {}
 
   expr-eval-fork@3.0.3: {}
-
-  exsolve@1.3.1: {}
 
   extend-shallow@2.0.1:
     dependencies:
