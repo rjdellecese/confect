@@ -177,6 +177,7 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
   "compilerConsumer.ts": `import { ConfectApp, ConvexApp, ConvexModules, Project } from "@confect/compiler";
+import * as Match from "effect/Match";
 
 export const discoverProject = Project.discover(".");
 export const groupFiles = (project: Project.Project) => project.groups;
@@ -203,6 +204,17 @@ export const renderedSchema = (module: ConvexModules.RenderedModule) =>
 export const renderedFunctions = (renderedConvexModules: ConvexModules.ConvexModules) =>
   renderedConvexModules.modules.filter((module) => module.role === "functions");
 export const writeModules = (renderedConvexModules: ConvexModules.ConvexModules) => ConvexModules.write(renderedConvexModules);
+export const watchModules = ConvexModules.watch(".");
+export const watchFailure = (watchEvent: ConvexModules.WatchEvent) =>
+  Match.valueTags(watchEvent, {
+    Failed: ({ error }) => error,
+    Ready: () => undefined,
+  });
+export const watchChanges = (watchEvent: ConvexModules.WatchEvent) =>
+  Match.valueTags(watchEvent, {
+    Ready: ({ writeResult }) => writeResult,
+    Failed: () => undefined,
+  });
 export const unmanagedModules = (successfulWrite: ConvexModules.WriteResult) => successfulWrite.unmanagedModules;
 export const moduleConflictError = (writeError: ConvexModules.WriteError) =>
   ConvexModules.ModuleConflictError.is(writeError) ? writeError : undefined;

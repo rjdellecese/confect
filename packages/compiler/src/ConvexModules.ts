@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
@@ -17,12 +18,16 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as String from "effect/String";
+import type * as Stream from "effect/Stream";
+import type * as ConfectApp from "./ConfectApp";
 import type * as ConvexApp from "./ConvexApp";
+import type * as Project from "./Project";
 import type * as Source from "./Source";
 import type * as ConvexModule from "./internal/ConvexModule";
 import * as ModulePath from "./internal/ModulePath";
 import * as OutputInventory from "./internal/OutputInventory";
 import * as OutputManifest from "./internal/OutputManifest";
+import * as Generation from "./internal/Generation";
 
 export {
   ModuleConflictError,
@@ -528,16 +533,40 @@ const install = Effect.fn("ConvexModules.install")(function* (
   }
 }, retryBusy);
 
-const preflight = Effect.fn("ConvexModules.preflight")(function* (
-  renderedConvexModules: ConvexModules,
-): Effect.fn.Return<WritePlan, WriteError, FileSystem.FileSystem | Path.Path> {
+type OutputSelection = Data.TaggedEnum<{
+  Complete: { readonly renderedConvexModules: ConvexModules };
+  Editor: { readonly bootstrap: Generation.EditorBootstrap };
+}>;
+const OutputSelection = Data.taggedEnum<OutputSelection>();
+
+const selectedOutputs = Match.typeTags<OutputSelection>()({
+  Complete: ({ renderedConvexModules }) => ({
+    outputDirectories: renderedConvexModules.outputDirectories,
+    outputModules: [
+      ...renderedConvexModules.helperModules,
+      ...renderedConvexModules.modules,
+    ],
+    tablesOnlyCleanup: false,
+  }),
+  Editor: ({ bootstrap }) => ({
+    outputDirectories: bootstrap.project,
+    outputModules: bootstrap.helperModules,
+    tablesOnlyCleanup: true,
+  }),
+});
+
+const preflight = Effect.fn("ConvexModules.preflight")(function* ({
+  outputDirectories,
+  outputModules,
+  tablesOnlyCleanup,
+}: ReturnType<typeof selectedOutputs>): Effect.fn.Return<
+  WritePlan,
+  WriteError,
+  FileSystem.FileSystem | Path.Path
+> {
   const fileSystem = yield* FileSystem.FileSystem;
-  const outputModules = [
-    ...renderedConvexModules.helperModules,
-    ...renderedConvexModules.modules,
-  ];
   const outputInventory = yield* OutputInventory.read(
-    renderedConvexModules.outputDirectories,
+    outputDirectories,
     outputModules,
     Array.flatMap(outputModules, (outputModule) => {
       const runtimeApplicationImports =
@@ -605,9 +634,18 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
         ] as const,
     ),
   ]);
+  const path = yield* Path.Path;
+  const generatedTablesDirectory = path.join(
+    outputDirectories.confectDirectory,
+    "_generated",
+    "tables",
+  );
   const staleOwnedModules = Array.filter(
     ownedModules,
     (existingModule) =>
+      (!tablesOnlyCleanup ||
+        path.dirname(existingModule.origin.absoluteFilePath) ===
+          generatedTablesDirectory) &&
       !Record.has(
         outputModulesByLogicalPath,
         existingModule.origin.logicalModulePath,
@@ -695,14 +733,24 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
  */
 export const write: (
   renderedConvexModules: ConvexModules,
+) => Effect.Effect<
+  WriteResult,
+  WriteError,
+  FileSystem.FileSystem | Path.Path
+> = (renderedConvexModules) =>
+  reconcile(OutputSelection.Complete({ renderedConvexModules }));
+
+const reconcile: (
+  outputSelection: OutputSelection,
 ) => Effect.Effect<WriteResult, WriteError, FileSystem.FileSystem | Path.Path> =
   Effect.fn("ConvexModules.write")(function* (
-    renderedConvexModules: ConvexModules,
+    outputSelection: OutputSelection,
   ) {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const outputDirectories = renderedConvexModules.outputDirectories;
-    const writePlan = yield* preflight(renderedConvexModules);
+    const outputs = selectedOutputs(outputSelection);
+    const { outputDirectories } = outputs;
+    const writePlan = yield* preflight(outputs);
     const publishManifest = Effect.fnUntraced(function* (
       installedFiles: OutputManifest.InstalledFiles,
     ) {
@@ -794,3 +842,75 @@ export const write: (
       unmanagedModules: writePlan.unmanagedModules,
     });
   });
+
+/**
+ * A discovery, validation, planning or output failure reported by `watch`.
+ *
+ * @category Errors
+ */
+export type WatchError =
+  | Project.DiscoveryError
+  | ConfectApp.LoadError
+  | ConvexApp.PlanningError
+  | WriteError;
+
+/**
+ * One settled generation. `Ready` includes the actual output changes, even when
+ * both change lists are empty. `Failed` never supplies deployment modules.
+ *
+ * @category Models
+ */
+export type WatchEvent = Data.TaggedEnum<{
+  Ready: {
+    readonly writeResult: WriteResult;
+    readonly actionOnlySpecsWithContextReuse: ConvexApp.ConvexApp["actionOnlySpecsWithContextReuse"];
+  };
+  Failed: { readonly error: WatchError };
+}>;
+
+/**
+ * Generates a conventional project and follows source edits until the stream is
+ * interrupted. Each batch uses fresh workers. A failed batch reports a
+ * diagnostic and can refresh editor helpers, but does not emit a partial plan.
+ *
+ * **Details**
+ *
+ * Report readiness for each `Ready` event, not just when files changed. Startup
+ * and recovery notify Convex through the schema modification time without
+ * rewriting an unchanged schema.
+ *
+ * **Example** (Report settled builds even when no files changed)
+ *
+ * ```ts
+ * import { ConvexModules } from "@confect/compiler";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
+ * import * as Effect from "effect/Effect";
+ * import * as Match from "effect/Match";
+ * import * as Stream from "effect/Stream";
+ *
+ * const generate = ConvexModules.watch(".").pipe(
+ *   Stream.runForEach((event) =>
+ *     Match.valueTags(event, {
+ *       Ready: () => Effect.log("Generated files are up-to-date"),
+ *       Failed: ({ error }) => Effect.logError(error.message),
+ *     }),
+ *   ),
+ *   Effect.provide(NodeServices.layer),
+ * );
+ * ```
+ *
+ * **Gotchas**
+ *
+ * Run only one writer. Restart after changing TypeScript configuration or its
+ * bases, package resolution settings or installed dependencies.
+ *
+ * @category File system
+ */
+export const watch = (
+  workingDirectory: string,
+): Stream.Stream<WatchEvent, never, FileSystem.FileSystem | Path.Path> =>
+  Generation.watch(
+    workingDirectory,
+    (convexApp) => write(fromConvexApp(convexApp)),
+    (bootstrap) => reconcile(OutputSelection.Editor({ bootstrap })),
+  );

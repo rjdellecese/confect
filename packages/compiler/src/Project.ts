@@ -4,9 +4,11 @@
  */
 import * as Identifier from "@confect/core/Identifier";
 import * as Array from "effect/Array";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashSet from "effect/HashSet";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
@@ -16,6 +18,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Source from "./Source";
+import * as WatchBatch from "./internal/WatchBatch";
 
 const PackageTypeErrorTypeId = "~@confect/compiler/Project/PackageTypeError";
 
@@ -382,6 +385,20 @@ const tableNameFromSource = (tableSource: typeof Source.Table.Type) =>
     -3,
   )(String.replace(/^.*\//u, "")(tableSource.logicalModulePath));
 
+class UnpairedGroup extends Data.Class<{
+  readonly groupName: string;
+  readonly missingSibling: MissingSiblingError;
+}> {}
+
+type Inventory = Data.TaggedEnum<{
+  Complete: { readonly project: Project };
+  Unpaired: {
+    readonly declarations: WatchBatch.Declarations;
+    readonly error: MissingSiblingError;
+  };
+}>;
+const Inventory = Data.taggedEnum<Inventory>();
+
 const analyze = (
   path: Path.Path,
   projectDirectories: Pick<
@@ -492,12 +509,13 @@ const analyze = (
           );
           const siblingFilePath = Source.siblingFilePath(presentGroupSource);
           if (!HashSet.has(availableFilePaths, siblingFilePath)) {
-            return yield* Result.fail(
-              MissingSiblingError.make({
+            return new UnpairedGroup({
+              groupName,
+              missingSibling: MissingSiblingError.make({
                 presentGroupSource,
                 projectDependencyPaths: dependencyPaths,
               }),
-            );
+            });
           }
           if (presentGroupSource.role === "impl") {
             return undefined;
@@ -514,9 +532,14 @@ const analyze = (
       projectInputs,
       Predicate.isNotUndefined,
     );
-    const tables = Array.filter(
-      projectEntries,
-      (projectEntry): projectEntry is Table => "tableSource" in projectEntry,
+    const isPairedGroup = (
+      entry: (typeof projectEntries)[number],
+    ): entry is Group => Predicate.hasProperty(entry, "groupSpec");
+    const tables = Array.filterMap(projectEntries, (entry) =>
+      Match.value(entry).pipe(
+        Match.when({ tableSource: Match.any }, (table) => table),
+        Match.result,
+      ),
     );
     const duplicateTables = Array.findFirst(
       Record.values(Array.groupBy(tables, (table) => table.tableName)),
@@ -532,12 +555,8 @@ const analyze = (
         }),
       );
     }
-    return Object.assign(new ProjectProto(), {
+    const declarations = {
       ...projectDirectories,
-      groups: Array.filter(
-        projectEntries,
-        (projectEntry): projectEntry is Group => "groupSpec" in projectEntry,
-      ),
       tables,
       optionalEntrySources: Array.filter(
         projectEntries,
@@ -547,7 +566,50 @@ const analyze = (
         ? yield* validateSource("config", applicationDefinitionFilePath)
         : undefined,
       dependencyPaths,
-    }) satisfies Project;
+    };
+    const missing = Array.findFirst(projectEntries, (entry) =>
+      Match.value(entry).pipe(
+        Match.when(
+          { missingSibling: Match.any },
+          ({ missingSibling }) => missingSibling,
+        ),
+        Match.option,
+      ),
+    );
+    return Match.valueTags(missing, {
+      Some: ({ value: error }) =>
+        Inventory.Unpaired({
+          declarations: {
+            ...declarations,
+            groups: Array.filterMap(projectEntries, (entry) =>
+              Match.value(entry).pipe(
+                Match.when(isPairedGroup, (group) => group),
+                Match.when(
+                  { missingSibling: { presentGroupSource: { role: "spec" } } },
+                  ({ groupName, missingSibling }) => ({
+                    groupName,
+                    groupSpec: missingSibling.presentGroupSource,
+                  }),
+                ),
+                Match.result,
+              ),
+            ),
+          },
+          error,
+        }),
+      None: () =>
+        Inventory.Complete({
+          project: Object.assign(new ProjectProto(), {
+            ...declarations,
+            groups: Array.filterMap(projectEntries, (entry) =>
+              Match.value(entry).pipe(
+                Match.when(isPairedGroup, (group) => group),
+                Match.result,
+              ),
+            ),
+          }),
+        }),
+    });
   });
 
 const mapReadError = (
@@ -596,9 +658,19 @@ export const findPackageRoot = Effect.fn("Project.findPackageRoot")(function* (
       }
       return yield* searchAncestors(parentDirectory);
     });
-  const startingDirectory = yield* fileSystem
-    .realPath(workingDirectory)
-    .pipe(mapReadError(workingDirectory));
+  const startingDirectory = yield* fileSystem.realPath(workingDirectory).pipe(
+    Effect.tapError(() =>
+      Effect.flatMap(
+        WatchBatch.current,
+        (batch) =>
+          batch?.inputs.observeFile(
+            path.resolve(workingDirectory),
+            "RetryOnly",
+          ) ?? Effect.void,
+      ),
+    ),
+    mapReadError(workingDirectory),
+  );
   return yield* searchAncestors(startingDirectory);
 });
 
@@ -620,6 +692,10 @@ const collectFilePaths = (
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const batch = yield* WatchBatch.current;
+    if (batch !== undefined) {
+      yield* batch.inputs.observeDirectory(directory);
+    }
     const directoryEntries = yield* fileSystem
       .readDirectoryEntries(directory)
       .pipe(mapReadError(directory, convexConfigurationFilePath));
@@ -721,6 +797,10 @@ export const discover: (
       Effect.mapError(() => PackageTypeError.make({ manifestFilePath })),
     );
     const convexConfigurationFilePath = path.join(packageRoot, "convex.json");
+    const batch = yield* WatchBatch.current;
+    if (batch !== undefined) {
+      yield* batch.inputs.observeFile(convexConfigurationFilePath);
+    }
     const configurationText = yield* readOptional(
       fileSystem.readFileString(convexConfigurationFilePath),
     ).pipe(mapReadError(convexConfigurationFilePath));
@@ -747,6 +827,13 @@ export const discover: (
     if (functionsDirectory === confectDirectory) {
       return yield* directoryConflict();
     }
+    if (batch !== undefined) {
+      yield* batch.inputs.observeDirectory(confectDirectory);
+      yield* batch.inputs.observeFile(functionsDirectory);
+      yield* batch.inputs.observeFile(
+        path.join(functionsDirectory, "convex.config.ts"),
+      );
+    }
     const resolvePhysicalDirectory = (directory: string) =>
       fileSystem
         .realPath(directory)
@@ -771,7 +858,7 @@ export const discover: (
       confectDirectory,
       convexConfigurationFilePath,
     );
-    return yield* Effect.fromResult(
+    const inventory = yield* Effect.fromResult(
       analyze(
         path,
         {
@@ -785,4 +872,11 @@ export const discover: (
         hasApplicationDefinition,
       ),
     );
+    return yield* Match.valueTags(inventory, {
+      Complete: ({ project }) => Effect.succeed(project),
+      Unpaired: ({ declarations, error }) =>
+        (batch?.recordUnpaired(declarations) ?? Effect.void).pipe(
+          Effect.andThen(Effect.fail(error)),
+        ),
+    });
   });

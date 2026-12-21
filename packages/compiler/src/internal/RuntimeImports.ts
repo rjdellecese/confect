@@ -30,6 +30,7 @@ export type NodeRequirement = typeof NodeRequirement.Type;
  * @internal
  */
 export interface RuntimeImports {
+  readonly hasImportCycle: boolean;
   readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
   readonly modules: HashMap.HashMap<
     string,

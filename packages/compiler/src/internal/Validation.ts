@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -227,13 +228,29 @@ const checkRegistrations = (
 /**
  * @internal
  */
-export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
-  groupImpl,
-  groupSpec,
-}: {
-  readonly groupImpl: typeof Source.Impl.Type;
-  readonly groupSpec: typeof Source.Spec.Type;
-}) {
+export const RefsScope = Schema.Literals(["Application", "Group", "Unchanged"]);
+
+/**
+ * @internal
+ */
+export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
+  {
+    groupName,
+    groupImpl,
+    groupSpec,
+  }: {
+    readonly groupName: string;
+    readonly groupImpl: typeof Source.Impl.Type;
+    readonly groupSpec: typeof Source.Spec.Type;
+  },
+  {
+    refsScope,
+    refsFilePath,
+  }: {
+    readonly refsScope: typeof RefsScope.Type;
+    readonly refsFilePath: string;
+  },
+) {
   const [GroupImpl, Registry, GroupSpec, MiddlewareAttachment] =
     yield* Effect.promise(() =>
       Promise.all([
@@ -255,6 +272,24 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
     return yield* InvalidImplError.make({ groupImpl });
   }
   const spec = specModule.default;
+  const loadGroupRefs = Effect.fnUntraced(function* () {
+    const [Refs, Spec] = yield* Effect.promise(() =>
+      Promise.all([import("@confect/core/Refs"), import("@confect/core/Spec")]),
+    );
+    yield* Effect.try({
+      try: () => Refs.make(Spec.fromGroups({ [groupName]: spec })),
+      catch: (cause) =>
+        RefsLoadError.make({
+          refsFilePath,
+          cause: globalThis.String(cause),
+        }),
+    });
+  });
+  yield* Match.value(refsScope).pipe(
+    Match.when("Group", loadGroupRefs),
+    Match.whenOr("Application", "Unchanged", () => Effect.void),
+    Match.exhaustive,
+  );
   yield* Effect.fromResult(GroupSpec.validateMiddleware(spec)).pipe(
     Effect.mapError((failure) =>
       InvalidMiddlewareError.make({
