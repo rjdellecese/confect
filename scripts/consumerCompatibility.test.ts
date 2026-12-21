@@ -254,6 +254,22 @@ test("checks pnpm's workspace peer rewriting against candidate versions, includi
   expect(source.peerDependencies["@confect/core"]).toBe("workspace:^");
 });
 
+test("requires the packed CLI to depend on the exact compiler candidate", () => {
+  const source = {
+    name: "@confect/cli",
+    version: "13.0.0",
+    dependencies: { "@confect/compiler": "workspace:*" },
+  };
+  const versions = { "@confect/compiler": "13.0.0" };
+  const packed = { ...source, dependencies: versions };
+  expect(packedManifestProblems(source, packed, versions)).toEqual([]);
+  expect(packedManifestProblems(source, packed, {})).not.toEqual([]);
+  expect(packedManifestProblems(source, source, versions)).not.toEqual([]);
+  expect(
+    packedManifestProblems(source, packed, { "@confect/compiler": "13.0.1" }),
+  ).not.toEqual([]);
+});
+
 test("rejects registry siblings, missing candidates, linked source, and split Effect instances", () => {
   const candidate: Candidate = {
     manifest: { name: "@confect/core", version: "99.0.0" },

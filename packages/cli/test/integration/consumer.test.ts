@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { createServer } from "node:net";
+import * as NodeNet from "node:net";
 import { fileURLToPath } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import { vi } from "vitest";
 
 const ready = "Generated files are up-to-date";
 const group = "notes_and_random/random";
@@ -55,22 +56,19 @@ const consumer = Effect.gen(function* () {
   yield* fs.makeDirectory(local("confect"));
   yield* fs.makeDirectory(local("convex"));
 
-  let connections = 0;
+  const connection = vi.fn<(socket: NodeNet.Socket) => void>((socket) =>
+    socket.destroy(),
+  );
   const target = yield* Effect.acquireDisposable(
-    Effect.sync(() =>
-      createServer((socket) => {
-        connections++;
-        socket.destroy();
-      }),
-    ),
+    Effect.sync(() => NodeNet.createServer(connection)),
   );
   yield* Effect.promise(() => once(target.listen(0, "127.0.0.1"), "listening"));
   const address = target.address();
   assert(address !== null && typeof address !== "string");
 
-  const start = (command: "codegen" | "dev") =>
+  const start = (...args: ReadonlyArray<string>) =>
     spawner.spawn(
-      ChildProcess.make(process.execPath, [cli, command], {
+      ChildProcess.make(process.execPath, [cli, ...args], {
         cwd: local("confect"),
         env: {
           HOME: root,
@@ -81,11 +79,13 @@ const consumer = Effect.gen(function* () {
         extendEnv: false,
       }),
     );
-  const codegen = Effect.gen(function* () {
-    const child = yield* start("codegen");
+  const run = Effect.fn("Consumer.run")(function* (
+    ...args: ReadonlyArray<string>
+  ) {
+    const child = yield* start(...args);
     const output = yield* child.all.pipe(Stream.decodeText(), Stream.mkString);
     const status = yield* child.exitCode;
-    expect(connections).toBe(0);
+    expect(connection).not.toHaveBeenCalled();
     return { status, output };
   });
   return {
@@ -95,8 +95,9 @@ const consumer = Effect.gen(function* () {
     read,
     write,
     start,
-    codegen,
-    connections: () => connections,
+    codegen: run("codegen"),
+    run,
+    connection,
   };
 });
 
@@ -165,6 +166,75 @@ export type Contracts = [
 layer(NodeServices.layer, { excludeTestServices: true })(
   "confect binary",
   (it) => {
+    it.effect(
+      "documents the local hosts without adding a runtime banner to help, version or completions",
+      () =>
+        Effect.gen(function* () {
+          const { run } = yield* consumer;
+          const help = yield* run("--help");
+          assert.strictEqual(help.status, 0, help.output);
+          expect(help.output).toContain("pnpm exec confect dev");
+          expect(help.output).toContain("bunx --bun --no-install confect dev");
+          expect(help.output).toContain("build --target convex --watch");
+          const version = yield* run("--version");
+          assert.strictEqual(version.status, 0, version.output);
+          expect(version.output).toMatch(/^confect v\d+\.\d+\.\d+/u);
+          const completions = yield* run("--completions", "bash");
+          assert.strictEqual(completions.status, 0, completions.output);
+          expect(completions.output).toContain("confect");
+          for (const result of [help, version, completions]) {
+            expect(result.output).not.toContain("Confect build runtime:");
+          }
+        }).pipe(Effect.scoped),
+      30_000,
+    );
+
+    it.effect(
+      "rejects missing or unsupported targets and direct mode without starting generation",
+      () =>
+        Effect.gen(function* () {
+          const { run } = yield* consumer;
+          for (const args of [
+            ["build"],
+            ["build", "--target", "direct"],
+            ["dev", "--direct"],
+          ]) {
+            const { output, status } = yield* run(...args);
+            assert.strictEqual(status, 1, output);
+            expect(output).not.toContain("Confect build runtime:");
+            expect(output).not.toContain(ready);
+          }
+        }).pipe(Effect.scoped),
+      30_000,
+    );
+
+    it.effect(
+      "requires an explicit migration even for identical output with a missing ownership record",
+      () =>
+        Effect.gen(function* () {
+          const { fs, local, copy, codegen, read, run } = yield* singleGroup;
+          yield* copy(`confect/${group}.impl.ts`);
+          const build = yield* run("build", "--target", "convex");
+          assert.strictEqual(build.status, 0, build.output);
+          const manifest = local("confect/_generated/.confect-outputs.json");
+          const wrapperPath = `convex/${group}.ts`;
+          const wrapper = yield* read(wrapperPath);
+          yield* fs.rename(manifest, local("backup.json"));
+          const conflict = yield* codegen;
+          assert.strictEqual(conflict.status, 1, conflict.output);
+          expect(conflict.output).toContain("verified legacy Confect output");
+          expect(conflict.output).not.toContain(ready);
+          const preservedWrapper = yield* read(wrapperPath);
+          expect(preservedWrapper).toBe(wrapper);
+          const adopted = yield* fs.exists(manifest);
+          expect(adopted).toBe(false);
+          yield* fs.rename(local("backup.json"), manifest);
+          const restored = yield* codegen;
+          assert.strictEqual(restored.status, 0, restored.output);
+        }).pipe(Effect.scoped),
+      30_000,
+    );
+
     it.effect(
       "bootstraps a custom functions root without either generated tree",
       () =>
@@ -294,19 +364,34 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "reports Workpool's missing SDK imports instead of inventing bindings",
       () =>
         Effect.gen(function* () {
-          const { fs, local, codegen } = yield* exampleConsumer;
+          const { fs, local, copy, codegen } = yield* exampleConsumer;
           const { status, output } = yield* codegen;
           assert.strictEqual(status, 1, output);
           expect(output).not.toContain(ready);
           expect(output).toContain("workpool.ts:");
           expect(output).toContain("../convex/_generated/api");
-          expect(output).toContain("../convex/_generated/server");
+          expect(output).toContain("Run convex codegen");
           const components = yield* fs.exists(
             local("confect/_generated/components.ts"),
           );
           const sdk = yield* fs.exists(local("convex/_generated"));
-          expect(components).toBe(true);
+          expect(components).toBe(false);
           expect(sdk).toBe(false);
+          yield* fs.makeDirectory(local("convex/_generated"));
+          yield* copy("convex/_generated/api.js");
+          const missingServer = yield* codegen;
+          assert.strictEqual(missingServer.status, 1, missingServer.output);
+          expect(missingServer.output).toContain("workpool.ts:");
+          expect(missingServer.output).toContain("../convex/_generated/server");
+          expect(missingServer.output).not.toContain(ready);
+          yield* copy("convex/_generated/server.js");
+          const repaired = yield* codegen;
+          assert.strictEqual(repaired.status, 0, repaired.output);
+          expect(repaired.output).toContain(ready);
+          const generatedComponents = yield* fs.exists(
+            local("confect/_generated/components.ts"),
+          );
+          expect(generatedComponents).toBe(true);
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
@@ -315,7 +400,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "keeps bare dev local and recovers from an incomplete group without a restart",
       () =>
         Effect.gen(function* () {
-          const { fs, local, copy, read, start, connections } =
+          const { fs, local, copy, read, start, connection } =
             yield* singleGroup;
           const child = yield* start("dev");
           const lines = yield* child.all.pipe(
@@ -341,7 +426,7 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           expect(wrapper).toContain("getNumber");
           expect(sdk).toBe(false);
           expect(running).toBe(true);
-          expect(connections()).toBe(0);
+          expect(connection).not.toHaveBeenCalled();
         }).pipe(Effect.scoped),
       { timeout: 30_000 },
     );
