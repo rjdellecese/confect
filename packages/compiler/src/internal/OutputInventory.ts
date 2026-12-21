@@ -2,6 +2,7 @@ import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Match from "effect/Match";
 import * as Order from "effect/Order";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
@@ -144,22 +145,26 @@ const scanDirectory = (
       entries,
       ({ name, type }): DirectoryScan => {
         const absoluteEntryPath = path.join(directory, name);
-        if (type === "File") {
-          return Effect.succeed([Entry.File(entryOrigin(absoluteEntryPath))]);
-        }
-        if (type !== "Directory") {
-          return Effect.fail(unsafeOutputPathError(absoluteEntryPath));
-        }
-        if (
-          String.toLowerCase(name) === "node_modules" ||
-          (directory === outputDirectories.functionsDirectory &&
-            String.toLowerCase(name) === "_generated")
-        ) {
-          return Effect.succeed([
-            Entry.Boundary(entryOrigin(absoluteEntryPath)),
-          ]);
-        }
-        return scanDirectory(outputDirectories, absoluteEntryPath);
+        return Match.value(type).pipe(
+          Match.when("File", () =>
+            Effect.succeed([Entry.File(entryOrigin(absoluteEntryPath))]),
+          ),
+          Match.when("Directory", () => {
+            if (
+              String.toLowerCase(name) === "node_modules" ||
+              (directory === outputDirectories.functionsDirectory &&
+                String.toLowerCase(name) === "_generated")
+            ) {
+              return Effect.succeed([
+                Entry.Boundary(entryOrigin(absoluteEntryPath)),
+              ]);
+            }
+            return scanDirectory(outputDirectories, absoluteEntryPath);
+          }),
+          Match.orElse(() =>
+            Effect.fail(unsafeOutputPathError(absoluteEntryPath)),
+          ),
+        );
       },
       { concurrency: 1 },
     );

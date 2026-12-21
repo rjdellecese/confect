@@ -4,10 +4,15 @@ import * as Inspection from "../../src/internal/Inspection";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as String from "effect/String";
 import * as ProjectFixture from "../ProjectFixture";
 
-const runtime = process.versions.bun === undefined ? "node" : "bun";
+const runtime = Match.value<string | undefined>(process.versions.bun).pipe(
+  Match.when(undefined, () => "node"),
+  Match.when(Match.defined, () => "bun"),
+  Match.exhaustive,
+);
 NodeAssert.equal(runtime, process.argv[2]);
 
 const moduleIdentityContract = Effect.gen(function* () {
@@ -66,7 +71,7 @@ import first from "./extra.ts?v=1#first";
 import second from "./extra.ts?v=2#second";
 if (suffix !== "Number") throw new Error("wrong workspace export");
 if (first !== "?v=1#first" || second !== "?v=2#second") throw new Error("lost URL identity");
-if ((process.versions.bun === undefined ? "node" : "bun") !== "${runtime}") throw new Error("runtime handoff");
+if ((process.versions.bun !== undefined) !== ${runtime === "bun"}) throw new Error("runtime handoff");
 if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");
 if (process.execArgv.includes("--trace-warnings")) throw new Error("inherited unrelated flag");
 export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(functionName));`,
@@ -289,6 +294,41 @@ throw new Error("rewritten module");`,
       absolutePath("confect/shared.ts"),
     ),
   );
+  for (const { positionFileExpression, expectedSource, expectedPosition } of [
+    {
+      positionFileExpression: "NodeUrl.fileURLToPath(import.meta.url)",
+      expectedSource: groupSpec,
+      expectedPosition: { line: 2, column: 1 },
+    },
+    {
+      positionFileExpression: '"unobserved.ts"',
+      expectedSource: tableSource,
+      expectedPosition: undefined,
+    },
+  ]) {
+    yield* writeFile(
+      "confect/jobs.spec.ts",
+      `import * as NodeUrl from "node:url";
+const referrer = NodeUrl.fileURLToPath(new URL("./tables/jobs.ts", import.meta.url));
+throw {
+  position: { file: ${positionFileExpression}, line: 2, column: 1 },
+  referrer,
+  specifier: "./shared",
+  get stack() { throw new Error("read stack after locating import"); },
+};
+export default {};`,
+    );
+    const locatedFailure = yield* Effect.flip(inspectDeclarations);
+    NodeAssert.ok(
+      ConfectApp.ImportError.is(locatedFailure),
+      locatedFailure.message,
+    );
+    NodeAssert.equal(
+      locatedFailure.absoluteFilePath,
+      expectedSource.absoluteFilePath,
+    );
+    NodeAssert.deepEqual(locatedFailure.position, expectedPosition);
+  }
   yield* writeFile("confect/jobs.spec.ts", "export default {};");
   const invalidExportError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(

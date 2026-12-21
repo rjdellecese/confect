@@ -1,5 +1,5 @@
-import * as Option from "effect/Option";
 import * as Array from "effect/Array";
+import * as Match from "effect/Match";
 import type * as Path from "effect/Path";
 import * as Record from "effect/Record";
 import * as String from "effect/String";
@@ -225,8 +225,9 @@ const namedGroups = (
   Array.map(
     Record.toEntries(Array.groupBy(branches, ({ segments }) => segments[0])),
     ([name, descendants]) => {
-      const parent = Option.getOrUndefined(
-        Array.findFirst(descendants, ({ segments }) => segments.length === 1),
+      const parent = Array.findFirst(
+        descendants,
+        ({ segments }) => segments.length === 1,
       );
       const children = namedGroups(
         Array.flatMap(descendants, ({ segments, binding }) => {
@@ -236,17 +237,23 @@ const namedGroups = (
             : [];
         }),
       );
-      const parentValue = parent?.binding ?? "GroupSpec.make()";
       const childTypes = Array.join(
         Array.map(children, ({ groupType }) => groupType),
         " | ",
       );
-      const groupType =
-        parent === undefined
-          ? `GroupSpec.GroupSpec<"Convex", "${name}", never, ${childTypes}>`
-          : children.length === 0
-            ? `typeof ${parent.binding}`
-            : `GroupSpec.AddGroups<typeof ${parent.binding}, ${childTypes}>`;
+      const { parentValue, groupType } = Match.valueTags(parent, {
+        None: () => ({
+          parentValue: "GroupSpec.make()",
+          groupType: `GroupSpec.GroupSpec<"Convex", "${name}", never, ${childTypes}>`,
+        }),
+        Some: ({ value: { binding } }) => ({
+          parentValue: binding,
+          groupType:
+            children.length === 0
+              ? `typeof ${binding}`
+              : `GroupSpec.AddGroups<typeof ${binding}, ${childTypes}>`,
+        }),
+      });
       return {
         name,
         groupType: `GroupSpec.NamedAt<${groupType}, "${name}">`,
@@ -300,11 +307,21 @@ const componentsSource = (
 /** Function references indexed by direct mount name. */
 export type Components = {
 ${Array.join(
-  Array.map(
-    mounts,
-    ({ name, typeSpecifier }) =>
-      `  "${name}": ${typeSpecifier === undefined ? "ReturnType<typeof componentsGeneric>[string]" : `import(${ModulePath.literal(typeSpecifier)}).ComponentApi<"${name}">`};`,
-  ),
+  Array.map(mounts, ({ name, typeSpecifier }) => {
+    const componentType = Match.value(typeSpecifier).pipe(
+      Match.when(
+        undefined,
+        () => "ReturnType<typeof componentsGeneric>[string]",
+      ),
+      Match.when(
+        Match.defined,
+        (specifier) =>
+          `import(${ModulePath.literal(specifier)}).ComponentApi<"${name}">`,
+      ),
+      Match.exhaustive,
+    );
+    return `  "${name}": ${componentType};`;
+  }),
   "\n",
 )}
 };

@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Path from "effect/Path";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
@@ -11,30 +12,38 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ProjectFixture from "../ProjectFixture";
 
 layer(NodeServices.layer)("Inspection.inspect", (it) => {
-  it.effect.each(["node", "bun"] as const)(
+  it.effect.each(ProjectFixture.Runtime.literals)(
     "preserves the %s runtime across edits, failures and repairs",
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        const runtimeProcess = yield* ChildProcess.make(
+        const fixtureArguments = [
+          "--conditions=compiler-test",
+          "--conditions=linked-source",
+          path.join(import.meta.dirname, "runtime.ts"),
           runtime,
-          [
-            ...(runtime === "bun"
-              ? ["--no-env-file", "--no-install"]
-              : ["--import=tsx", "--no-addons"]),
-            "--conditions=compiler-test",
-            "--conditions=linked-source",
-            path.join(import.meta.dirname, "runtime.ts"),
-            runtime,
-          ],
-          runtime === "node"
-            ? {
+        ];
+        const runtimeArguments = ProjectFixture.runtimeArguments(runtime);
+        const runtimeProcess = yield* Match.value(runtime).pipe(
+          Match.when("node", () =>
+            ChildProcess.make(
+              runtime,
+              [...runtimeArguments, "--no-addons", ...fixtureArguments],
+              {
                 extendEnv: true,
                 env: {
                   NODE_OPTIONS: '--conditions="compiler env" --trace-warnings',
                 },
-              }
-            : {},
+              },
+            ),
+          ),
+          Match.when("bun", () =>
+            ChildProcess.make(runtime, [
+              ...runtimeArguments,
+              ...fixtureArguments,
+            ]),
+          ),
+          Match.exhaustive,
         );
         const [runtimeOutput, exitStatus] = yield* Effect.all(
           [

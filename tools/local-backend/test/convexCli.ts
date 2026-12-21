@@ -6,6 +6,7 @@ import * as Array from "effect/Array";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
+import * as Match from "effect/Match";
 import { Path } from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as Record from "effect/Record";
@@ -50,13 +51,16 @@ const fixtureFiles = (sdkMode: typeof SdkMode.Type) => ({
     import * as Layer from "effect/Layer";
     import { FunctionImpl, GroupImpl } from "../_generated/server";
     import messagesSpec from "./messages.spec";
-    ${
-      sdkMode === "generated"
-        ? `import { api } from "${sdkModuleSpecifier}";
+    ${Match.value(sdkMode).pipe(
+      Match.when(
+        "generated",
+        () => `import { api } from "${sdkModuleSpecifier}";
            import { getFunctionName } from "convex/server";
-           const functionName = getFunctionName(api.manual.double);`
-        : `const functionName = "manual:double";`
-    }
+           const functionName = getFunctionName(api.manual.double);`,
+      ),
+      Match.when("independent", () => `const functionName = "manual:double";`),
+      Match.exhaustive,
+    )}
     export default GroupImpl.make(messagesSpec).pipe(
       Layer.provide(FunctionImpl.make(messagesSpec, "describe", ({ name }) =>
         Effect.succeed(name + ": " + functionName))),
@@ -168,15 +172,21 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
   const loadConfectApp = Project.discover(packageRoot).pipe(
     Effect.flatMap(ConfectApp.fromProject),
   );
-  if (sdkMode === "generated") {
-    const missingSdkError = yield* Effect.flip(loadConfectApp).pipe(
-      Effect.orDie,
-    );
-    NodeAssert.ok(ConfectApp.MissingSdkError.is(missingSdkError));
-    NodeAssert.equal(missingSdkError.moduleSpecifier, sdkModuleSpecifier);
-    NodeAssert.match(missingSdkError.message, /convex codegen/u);
-    yield* runConvex("codegen", "--typecheck=disable");
-  }
+  yield* Match.value(sdkMode).pipe(
+    Match.when("independent", () => Effect.void),
+    Match.when("generated", () =>
+      Effect.gen(function* () {
+        const missingSdkError = yield* Effect.flip(loadConfectApp).pipe(
+          Effect.orDie,
+        );
+        NodeAssert.ok(ConfectApp.MissingSdkError.is(missingSdkError));
+        NodeAssert.equal(missingSdkError.moduleSpecifier, sdkModuleSpecifier);
+        NodeAssert.match(missingSdkError.message, /convex codegen/u);
+        yield* runConvex("codegen", "--typecheck=disable");
+      }),
+    ),
+    Match.exhaustive,
+  );
   const confectApp = yield* loadConfectApp;
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),

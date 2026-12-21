@@ -1,9 +1,19 @@
 import * as NodeAssert from "node:assert/strict";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Match from "effect/Match";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
+
+export const Runtime = Schema.Literals(["node", "bun"]);
+
+export const runtimeArguments = Match.type<typeof Runtime.Type>().pipe(
+  Match.when("node", () => ["--import=tsx"]),
+  Match.when("bun", () => ["--no-env-file", "--no-install"]),
+  Match.exhaustive,
+);
 
 export const checkCommand = Effect.fn("ProjectFixture.checkCommand")(function* (
   executable: string,

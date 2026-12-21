@@ -55,15 +55,13 @@ export const read: Effect.Effect<ReadonlyArray<NotesDoc>, never, DatabaseReader>
   });`;
 
 layer(NodeServices.layer)("ConfectApp", (it) => {
-  it.effect.each(["node", "bun"] as const)(
+  it.effect.each(ProjectFixture.Runtime.literals)(
     "bootstraps without either generated tree on %s",
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         yield* ProjectFixture.checkCommand(runtime, [
-          ...(runtime === "node"
-            ? ["--import=tsx"]
-            : ["--no-env-file", "--no-install"]),
+          ...ProjectFixture.runtimeArguments(runtime),
           "--conditions=compiler-test",
           path.join(import.meta.dirname, "bootstrap.ts"),
         ]);

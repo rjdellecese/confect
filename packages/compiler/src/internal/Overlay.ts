@@ -3,6 +3,7 @@ import * as NodeModule from "node:module";
 import * as NodeUrl from "node:url";
 import * as Amaro from "amaro";
 import * as Array from "effect/Array";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as RegExp from "effect/RegExp";
@@ -84,19 +85,28 @@ export const originalPosition = (
   const payload = Schema.decodeOption(sourceMapPayload)(
     NodeBuffer.Buffer.from(encoded, "base64").toString(),
   );
-  if (Option.isNone(payload)) {
-    return position;
-  }
-  const map = new NodeModule.SourceMap({
-    ...payload.value,
-    file: absoluteFilePath,
-    sourceRoot: "",
-    sourcesContent: [],
+  return Match.valueTags(payload, {
+    None: () => position,
+    Some: ({ value }) => {
+      const map = new NodeModule.SourceMap({
+        ...value,
+        file: absoluteFilePath,
+        sourceRoot: "",
+        sourcesContent: [],
+      });
+      const entry = map.findEntry(position.line - 1, position.column - 1);
+      return Match.value(entry).pipe(
+        Match.when(
+          { originalLine: Match.any },
+          ({ originalLine, originalColumn }) => ({
+            line: originalLine + 1,
+            column: originalColumn + 1,
+          }),
+        ),
+        Match.orElse(() => position),
+      );
+    },
   });
-  const entry = map.findEntry(position.line - 1, position.column - 1);
-  return "originalLine" in entry
-    ? { line: entry.originalLine + 1, column: entry.originalColumn + 1 }
-    : position;
 };
 
 /**

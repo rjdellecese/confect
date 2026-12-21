@@ -4,6 +4,7 @@ import { ConfectApp } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, it, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Evaluation from "../src/internal/Evaluation";
@@ -23,29 +24,33 @@ const tableSource = {
   exportName: "default",
 } as const;
 
-const declarationKind = (declaration: Evaluation.Declaration) => {
-  switch (declaration.role) {
-    case "table":
-      expectTypeOf<"runtime">().not.toExtend<keyof typeof declaration>();
-      return declaration.role;
-    case "spec":
-      switch (declaration.runtime) {
-        case "Convex":
-          expectTypeOf(declaration.reuseContext).toEqualTypeOf<boolean>();
-          expectTypeOf(declaration.functionDeclarations)
-            .items.toHaveProperty("functionType")
-            .toEqualTypeOf<"query" | "mutation" | "action">();
-          return declaration.runtime;
-        case "Node":
-          expectTypeOf(declaration.reuseContext).toEqualTypeOf<false>();
-          expectTypeOf(declaration.functionDeclarations)
-            .items.toHaveProperty("functionType")
-            .toEqualTypeOf<"action">();
-          return declaration.runtime;
-      }
-  }
-  return declaration satisfies never;
-};
+const declarationKind = Match.type<Evaluation.Declaration>().pipe(
+  Match.discriminatorsExhaustive("role")({
+    table: (table) => {
+      expectTypeOf<"runtime">().not.toExtend<keyof typeof table>();
+      return table.role;
+    },
+    spec: (group) =>
+      Match.value(group).pipe(
+        Match.discriminatorsExhaustive("runtime")({
+          Convex: (isolateGroup) => {
+            expectTypeOf(isolateGroup.reuseContext).toEqualTypeOf<boolean>();
+            expectTypeOf(isolateGroup.functionDeclarations)
+              .items.toHaveProperty("functionType")
+              .toEqualTypeOf<"query" | "mutation" | "action">();
+            return isolateGroup.runtime;
+          },
+          Node: (nodeGroup) => {
+            expectTypeOf(nodeGroup.reuseContext).toEqualTypeOf<false>();
+            expectTypeOf(nodeGroup.functionDeclarations)
+              .items.toHaveProperty("functionType")
+              .toEqualTypeOf<"action">();
+            return nodeGroup.runtime;
+          },
+        }),
+      ),
+  }),
+);
 
 it("narrows flat declarations exhaustively by role and then Spec runtime", () => {
   const tableDeclaration = {

@@ -3,6 +3,7 @@ import * as Bytes from "effect/Bytes";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
+import * as Match from "effect/Match";
 import * as Order from "effect/Order";
 import type * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
@@ -74,7 +75,10 @@ export const digest = Effect.fnUntraced(function* (
   const encoder = new TextEncoder();
   const bytes = Bytes.concat([
     encoder.encode(`${logicalModulePath}\0`),
-    typeof contents === "string" ? encoder.encode(contents) : contents,
+    Match.value(contents).pipe(
+      Match.when(Match.string, (sourceText) => encoder.encode(sourceText)),
+      Match.orElse((fileBytes: Uint8Array) => fileBytes),
+    ),
   ]);
   const checksum = yield* Effect.promise(() =>
     crypto.subtle.digest("SHA-256", bytes),

@@ -10,6 +10,7 @@ import * as Bootstrap from "../../src/internal/Bootstrap";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as ProjectFixture from "../ProjectFixture";
 
@@ -338,8 +339,14 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
     "confect/_generated/registeredFunctions/__proto__/metadata",
   );
   NodeAssert.deepEqual(
-    Array.flatMap(registry.imports, (entry) =>
-      entry.kind === "application" ? [[entry.origin.role, entry.typeOnly]] : [],
+    Array.filterMap(registry.imports, (entry) =>
+      Match.value(entry).pipe(
+        Match.discriminator("kind")("application", ({ origin, typeOnly }) => [
+          origin.role,
+          typeOnly,
+        ]),
+        Match.result,
+      ),
     ),
     [
       ["spec", true],

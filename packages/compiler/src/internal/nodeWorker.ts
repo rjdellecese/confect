@@ -3,6 +3,7 @@ import * as NodeUrl from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Queue from "effect/Queue";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -48,30 +49,39 @@ const registerHooks = (
       return resolved;
     },
     load(moduleUrl, loadContext, nextLoad) {
-      if (String.startsWith("file:")(moduleUrl)) {
-        const moduleFilePath = NodeUrl.fileURLToPath(moduleUrl);
-        const installed = ModulePath.isInstalled(moduleFilePath);
-        if (!installed) {
-          observeDependency(moduleFilePath);
-        }
-        const source = Overlay.contents(overlay, moduleFilePath);
-        if (source !== undefined) {
-          return {
-            shortCircuit: true,
-            source,
-            format: String.endsWith(moduleFilePath, ".cjs")
-              ? "commonjs"
-              : "module",
-          };
-        }
-        if (!installed && /\.m?ts$/u.test(moduleFilePath)) {
-          return nextLoad(moduleUrl, {
-            ...loadContext,
-            format: "module-typescript",
-          });
-        }
+      if (!String.startsWith("file:")(moduleUrl)) {
+        return nextLoad(moduleUrl, loadContext);
       }
-      return nextLoad(moduleUrl, loadContext);
+      const moduleFilePath = NodeUrl.fileURLToPath(moduleUrl);
+      const installed = ModulePath.isInstalled(moduleFilePath);
+      if (!installed) {
+        observeDependency(moduleFilePath);
+      }
+      return Match.value({
+        source: Overlay.contents(overlay, moduleFilePath),
+        installed,
+        moduleFilePath,
+      }).pipe(
+        Match.when({ source: Match.defined }, ({ source }) => ({
+          shortCircuit: true as const,
+          source,
+          format: String.endsWith(moduleFilePath, ".cjs")
+            ? "commonjs"
+            : "module",
+        })),
+        Match.when(
+          {
+            installed: false,
+            moduleFilePath: (filePath) => /\.m?ts$/u.test(filePath),
+          },
+          () =>
+            nextLoad(moduleUrl, {
+              ...loadContext,
+              format: "module-typescript",
+            }),
+        ),
+        Match.orElse(() => nextLoad(moduleUrl, loadContext)),
+      );
     },
   });
 };

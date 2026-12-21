@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as String from "effect/String";
 import * as ProjectFixture from "./ProjectFixture";
 
@@ -220,13 +221,17 @@ layer(NodeServices.layer)("Project.discover", (it) => {
     }),
   );
 
-  it.effect.each(["spec", "impl"])(
+  it.effect.each(["spec", "impl"] as const)(
     "retains both watch paths for a missing sibling of a %s",
     (role) =>
       Effect.gen(function* () {
         const { packageRoot, absolutePath, writeFile } =
           yield* ProjectFixture.make;
-        const siblingFilePath = `confect/a/item.${role === "spec" ? "impl" : "spec"}.ts`;
+        const siblingFilePath = Match.value(role).pipe(
+          Match.when("spec", () => "confect/a/item.impl.ts"),
+          Match.when("impl", () => "confect/a/item.spec.ts"),
+          Match.exhaustive,
+        );
         const presentFilePath = `confect/a/item.${role}.ts`;
         yield* writeFile(presentFilePath);
         const discoveryError = yield* Effect.flip(
@@ -285,9 +290,12 @@ layer(NodeServices.layer)("Project.discover", (it) => {
           Project.discover(packageRoot),
         );
         expect(
-          expectedDiscoveryError._tag === "InvalidGroupSegmentError"
-            ? Project.InvalidGroupSegmentError.is(discoveryError)
-            : Project.InvalidTableNameError.is(discoveryError),
+          Match.valueTags(expectedDiscoveryError, {
+            InvalidGroupSegmentError: () =>
+              Project.InvalidGroupSegmentError.is(discoveryError),
+            InvalidTableNameError: () =>
+              Project.InvalidTableNameError.is(discoveryError),
+          }),
         ).toBe(true);
         expect(discoveryError).toMatchObject({
           ...expectedDiscoveryError,

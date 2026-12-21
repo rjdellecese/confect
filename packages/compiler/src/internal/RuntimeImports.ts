@@ -1,6 +1,7 @@
 import * as Array from "effect/Array";
 import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
@@ -65,17 +66,18 @@ export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>
     return Predicate.hasProperty(value, NodeDependencyErrorTypeId);
   }
   override get message() {
-    const reason =
-      this.requirement._tag === "Import"
-        ? `:${this.requirement.line}:${this.requirement.column}: ${this.requirement.moduleSpecifier}`
-        : this.requirement._tag === "Directive"
-          ? ': "use node"'
-          : "";
-    const remedy =
-      this.requirement._tag === "Import" &&
-      isAsyncHooks(this.requirement.moduleSpecifier)
-        ? "Use named imports or re-exports of AsyncLocalStorage or AsyncResource. Move other async_hooks APIs into a Node action or dependencies.nodeAction.ts."
-        : "Move Node-only dependencies into a Node action or dependencies.nodeAction.ts.";
+    const moveDependency =
+      "Move Node-only dependencies into a Node action or dependencies.nodeAction.ts.";
+    const { reason, remedy } = Match.valueTags(this.requirement, {
+      Import: ({ line, column, moduleSpecifier }) => ({
+        reason: `:${line}:${column}: ${moduleSpecifier}`,
+        remedy: isAsyncHooks(moduleSpecifier)
+          ? "Use named imports or re-exports of AsyncLocalStorage or AsyncResource. Move other async_hooks APIs into a Node action or dependencies.nodeAction.ts."
+          : moveDependency,
+      }),
+      Directive: () => ({ reason: ': "use node"', remedy: moveDependency }),
+      NodeSource: () => ({ reason: "", remedy: moveDependency }),
+    });
     return `${this.rootFilePath}: Isolate code reaches ${this.absoluteFilePath}${reason}. ${remedy}`;
   }
 }
