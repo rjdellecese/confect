@@ -351,11 +351,13 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
   const hasWrapper = yield* fileSystem.exists(isolate.absoluteFilePath);
   NodeAssert.equal(hasHelpers, false);
   NodeAssert.equal(hasWrapper, false);
-  for (const { logicalModulePath, sourceText } of [
+  yield* ConvexModules.write(rendered);
+  for (const { absoluteFilePath, sourceText } of [
     ...rendered.helperModules,
     ...rendered.modules,
   ]) {
-    yield* writeFile(logicalModulePath, sourceText);
+    const contents = yield* fileSystem.readFileString(absoluteFilePath);
+    NodeAssert.equal(contents, sourceText);
   }
   yield* writeFile("backend/check.ts", exerciseModules);
   yield* Effect.promise(

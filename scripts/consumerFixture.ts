@@ -202,6 +202,16 @@ export const renderedSchema = (module: ConvexModules.RenderedModule) =>
   module.role === "schema" ? module : undefined;
 export const renderedFunctions = (output: ConvexModules.ConvexModules) =>
   output.modules.filter((module) => module.role === "functions");
+export const writeModules = (output: ConvexModules.ConvexModules) => ConvexModules.write(output);
+export const unmanagedModules = (result: ConvexModules.WriteResult) => result.unmanagedModules;
+export const conflict = (error: ConvexModules.WriteError) =>
+  ConvexModules.ModuleConflictError.is(error) ? error : undefined;
+export const modified = (error: ConvexModules.WriteError) =>
+  ConvexModules.ModifiedOutputError.is(error) ? error : undefined;
+export const unsafePath = (error: ConvexModules.WriteError) =>
+  ConvexModules.UnsafeOutputPathError.is(error) ? error : undefined;
+export const invalidManifest = (error: ConvexModules.WriteError) =>
+  ConvexModules.InvalidManifestError.is(error) ? error : undefined;
 `,
   "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
 import * as NodePath from "node:path";

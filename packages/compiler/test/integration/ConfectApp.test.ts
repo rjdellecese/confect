@@ -129,15 +129,7 @@ layer(NodeServices.layer)("ConfectApp", (it) => {
         expect(convexApp.componentMounts).toMatchObject([{ name: "workpool" }]);
         const rendered = ConvexModules.fromConvexApp(convexApp);
         expect(rendered.helperModules).toEqual(confectApp.helperModules);
-        for (const { absoluteFilePath, sourceText } of [
-          ...rendered.helperModules,
-          ...rendered.modules,
-        ]) {
-          yield* fileSystem.makeDirectory(path.dirname(absoluteFilePath), {
-            recursive: true,
-          });
-          yield* fileSystem.writeFileString(absoluteFilePath, sourceText);
-        }
+        yield* ConvexModules.write(rendered);
         const manifestPath = yield* path.fromFileUrl(
           new URL(import.meta.resolve("@effect/tsgo/package.json")),
         );

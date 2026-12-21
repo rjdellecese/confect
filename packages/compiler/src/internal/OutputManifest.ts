@@ -1,0 +1,132 @@
+import * as Array from "effect/Array";
+import * as Bytes from "effect/Bytes";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as HashMap from "effect/HashMap";
+import * as Order from "effect/Order";
+import type * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
+import { WebCrypto } from "effect/crypto";
+import * as Hex from "effect/encoding/Hex";
+
+const InvalidManifestErrorTypeId =
+  "~@confect/compiler/ConvexModules/InvalidManifestError";
+
+/**
+ * The ownership manifest is not in the compiler's format. Restore it together
+ * with the corresponding generated files before retrying.
+ *
+ * @category Errors
+ */
+export class InvalidManifestError extends Schema.TaggedError<InvalidManifestError>()(
+  "InvalidManifestError",
+  { manifestFilePath: Schema.String },
+) {
+  readonly [InvalidManifestErrorTypeId] = InvalidManifestErrorTypeId;
+  static is(value: unknown): value is InvalidManifestError {
+    return Predicate.hasProperty(value, InvalidManifestErrorTypeId);
+  }
+  override get message() {
+    return `${this.manifestFilePath}: Restore the Confect ownership manifest with its generated files.`;
+  }
+}
+
+const ModulePath = Schema.String.check(
+  Schema.isPattern(/^(?!\/|[A-Za-z]:|.*\\|(?:.*\/)?\.\.?(?:\/|$)).+\.ts$/u),
+);
+
+/**
+ * @internal
+ */
+export const isModulePath = Schema.is(ModulePath);
+
+const Manifest = Schema.fromJsonString(
+  Schema.Struct({
+    format: Schema.Literal("@confect/compiler/2"),
+    files: Schema.Record(
+      ModulePath,
+      Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
+    ),
+  }),
+);
+
+interface OutputManifest {
+  readonly sourceText: string;
+  readonly files: (typeof Manifest.Type)["files"];
+}
+
+/**
+ * @internal
+ */
+export type InstalledFiles = HashMap.HashMap<string, string>;
+
+/**
+ * @internal
+ */
+export const digest = Effect.fnUntraced(function* (
+  logicalModulePath: string,
+  contents: Uint8Array | string,
+) {
+  const crypto = yield* WebCrypto.WebCrypto;
+  const encoder = new TextEncoder();
+  const bytes = Bytes.concat([
+    encoder.encode(`${logicalModulePath}\0`),
+    typeof contents === "string" ? encoder.encode(contents) : contents,
+  ]);
+  const checksum = yield* Effect.promise(() =>
+    crypto.subtle.digest("SHA-256", bytes),
+  );
+  return Hex.encode(new Uint8Array(checksum));
+});
+
+/**
+ * @internal
+ */
+export const encode = (manifestFilePath: string, files: InstalledFiles) =>
+  Schema.encodeEffect(Manifest)({
+    format: "@confect/compiler/2",
+    files: files.pipe(
+      HashMap.toEntries,
+      Array.sort(
+        Order.mapInput(
+          String.Order,
+          ([logicalModulePath]: readonly [string, string]) => logicalModulePath,
+        ),
+      ),
+      Record.fromEntries,
+    ),
+  }).pipe(
+    Effect.mapBoth({
+      onFailure: () => InvalidManifestError.make({ manifestFilePath }),
+      onSuccess: (text) => `${text}\n`,
+    }),
+  );
+
+/**
+ * @internal
+ */
+export const read = Effect.fn("OutputManifest.read")(function* (
+  manifestFilePath: string,
+): Effect.fn.Return<
+  OutputManifest,
+  InvalidManifestError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const contents = yield* fileSystem.readFile(manifestFilePath);
+  const sourceText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+    contents,
+  );
+  const invalid = () => InvalidManifestError.make({ manifestFilePath });
+  const { files } = yield* Schema.decodeEffect(Manifest)(sourceText).pipe(
+    Effect.mapError(invalid),
+  );
+  const installed = HashMap.fromIterable(Record.toEntries(files));
+  if ((yield* encode(manifestFilePath, installed)) !== sourceText) {
+    return yield* invalid();
+  }
+  return { sourceText, files };
+});

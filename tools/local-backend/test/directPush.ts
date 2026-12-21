@@ -3,17 +3,12 @@ import * as Convex from "@distilled.cloud/convex";
 import * as Functions from "@distilled.cloud/convex/functions";
 import * as Push from "@distilled.cloud/convex/unstable/functions";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Console from "effect/Console";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
 import { FileSystem } from "effect/FileSystem";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { Path } from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -25,6 +20,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import { build } from "esbuild";
+import * as DisposableBackend from "./DisposableBackend.ts";
 
 const version = "1.51.2";
 const fixture = {
@@ -161,14 +157,6 @@ const Capture = Schema.fromJsonString(
   }),
 );
 
-const isolated = (cwd: string, path: Path) =>
-  ({
-    cwd,
-    env: { HOME: cwd, PATH: `${path.dirname(process.execPath)}:/usr/bin:/bin` },
-    stdin: "ignore",
-    forceKillAfter: "2 seconds",
-  }) as const;
-
 const capture = Effect.gen(function* () {
   const fs = yield* FileSystem;
   const path = yield* Path;
@@ -205,7 +193,10 @@ const capture = Effect.gen(function* () {
       "--write-push-request",
       "request",
     ],
-    { ...isolated(cwd, path), stdout: "ignore" },
+    {
+      ...DisposableBackend.isolatedProcessOptions(cwd, path),
+      stdout: "ignore",
+    },
   );
   const run = Effect.gen(function* () {
     const handle = yield* spawner.spawn(command);
@@ -288,8 +279,6 @@ const capture = Effect.gen(function* () {
     },
   };
 }).pipe(Effect.scoped);
-
-const url = "http://127.0.0.1:3210";
 
 function success(response: Functions.UdfResponse) {
   assert.equal(response.status, "success");
@@ -377,9 +366,12 @@ const exercise = Effect.fn("exercise")(function* (
       schedule: Schedule.spaced("250 millis"),
     }),
   );
-  yield* HttpClient.get(`${url}/api/stream_function_logs?cursor=0`, {
-    headers: { Authorization: `Convex ${Redacted.value(adminKey)}` },
-  }).pipe(
+  yield* HttpClient.get(
+    `${DisposableBackend.url}/api/stream_function_logs?cursor=0`,
+    {
+      headers: { Authorization: `Convex ${Redacted.value(adminKey)}` },
+    },
+  ).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
     Effect.flatMap(
       HttpClientResponse.schemaBodyJson(
@@ -404,10 +396,6 @@ const exercise = Effect.fn("exercise")(function* (
 });
 
 const proof = Effect.gen(function* () {
-  const fs = yield* FileSystem;
-  const path = yield* Path;
-  const spawner = yield* ChildProcessSpawner;
-  const random = yield* SecureRandom.SecureRandom;
   const target = process.argv[2];
   assert(target, "Pass --offline or the path to convex-local-backend");
   const modules = yield* capture;
@@ -417,42 +405,7 @@ const proof = Effect.gen(function* () {
   if (target === "--offline") {
     return;
   }
-  const binary = path.resolve(target);
-  const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "confect-backend-" });
-  const suffix = yield* random.randomBytes(8);
-  const instance = `proof-${Hex.encode(suffix)}`;
-  const secret = yield* random.randomBytes(32);
-  const credentials = [
-    "--instance-name",
-    instance,
-    "--instance-secret",
-    Redacted.make(Hex.encode(secret)),
-  ];
-  const options = { ...isolated(cwd, path), stderr: "ignore" } as const;
-  const keygen = yield* spawner.spawn(
-    ChildProcess.make(binary, ["keygen", "admin-key", ...credentials], options),
-  );
-  const adminKey = yield* keygen.stdout.pipe(
-    Stream.decodeText(),
-    Stream.mkString,
-    Effect.map(String.trim),
-    Effect.map(Redacted.make),
-  );
-  const code = yield* keygen.exitCode;
-  assert.equal(code, 0, "Local key generation failed");
-  yield* spawner.spawn(
-    ChildProcess.make(
-      binary,
-      ["--interface", "127.0.0.1", "--disable-beacon", ...credentials],
-      { ...options, stdout: "ignore" },
-    ),
-  );
-  const name = yield* HttpClient.get(`${url}/instance_name`).pipe(
-    Effect.flatMap((response) => response.text),
-    Effect.retry(Schedule.spaced("100 millis")),
-    Effect.timeout("20 seconds"),
-  );
-  assert(name === instance, "Port 3210 is not our backend");
+  const adminKey = yield* DisposableBackend.start(target);
   yield* exercise({ ...modules, adminKey, dryRun: false }).pipe(
     Effect.timeout("90 seconds"),
   );
@@ -464,14 +417,8 @@ proof.pipe(
   Effect.timeout("3 minutes"),
   Effect.mapError((error) => error._tag),
   Effect.provide([
-    NodeServices.layer,
-    SecureRandom.layerWebCrypto,
-    Convex.fromDeployment({ url }),
-    FetchHttpClient.layer.pipe(
-      Layer.provide(
-        Layer.succeed(FetchHttpClient.RequestInit, { redirect: "error" }),
-      ),
-    ),
+    DisposableBackend.layer,
+    Convex.fromDeployment({ url: DisposableBackend.url }),
   ]),
   NodeRuntime.runMain,
 );
