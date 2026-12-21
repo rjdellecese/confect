@@ -83,6 +83,19 @@ export default defineComponent("grandchild");`,
     `export * from "@confect/server";`,
   );
   yield* writeFile(
+    "node_modules/conditioned/bridge.cjs",
+    `module.exports = require("./server");`,
+  );
+  yield* writeFile("node_modules/conditioned/server.ts", `export {};`);
+  yield* writeFile(
+    "node_modules/conditioned/server.js",
+    `module.exports = require("@confect/server");`,
+  );
+  yield* writeFile(
+    "backend/confect/ordinary.js",
+    `throw new Error("loaded a different file from the checked TypeScript module");`,
+  );
+  yield* writeFile(
     "backend/confect/ordinary.ts",
     `import type { PathLike } from "node:fs";
 import * as NodeModule from "node:module";
@@ -102,7 +115,9 @@ export const configuration = new Config(key({ ".": info.createRequire }));`,
 import { name } from "conditioned";
 import jobName from "conditioned/value";
 import { configuration } from "@app/ordinary";
+import { configuration as relative } from "../../ordinary";
 import { Id } from "../../_generated/id";
+if (relative !== configuration) throw new Error("duplicate module identity");
 if (!Id(name) || jobName !== "jobs" || configuration.queue !== jobName) throw new Error("missing ID or config");
 export default Table.make(() => { throw new Error("forced fields"); });`,
   );
@@ -227,6 +242,19 @@ export default { refs };`,
   const unsafe = yield* Effect.flip(Helpers.validate(helpers));
   NodeAssert.ok(Helpers.ServerImportError.is(unsafe), unsafe.message);
   NodeAssert.equal(unsafe.moduleSpecifier, "@confect/server");
+  yield* writeFile(
+    "node_modules/conditioned/server.mjs",
+    `import "./bridge.cjs";`,
+  );
+  const unsafeCommonJs = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(
+    Helpers.ServerImportError.is(unsafeCommonJs),
+    unsafeCommonJs.message,
+  );
+  NodeAssert.equal(
+    unsafeCommonJs.importerFilePath,
+    absolutePath("node_modules/conditioned/server.js"),
+  );
   for (const [moduleSource, tag] of [
     [`import "./local.cjs";`, "CommonJsError"],
     [`import "./local.cts";`, "CommonJsError"],
@@ -234,22 +262,9 @@ export default { refs };`,
     [`module.exports = {};`, "CommonJsError"],
     [`module.exports.name = "jobs";`, "CommonJsError"],
     [`exports.name = "jobs";`, "CommonJsError"],
-    [
-      `import * as NodeModule from "node:module"; const makeRequire = NodeModule.createRequire; const load = makeRequire(import.meta.url); load("../../legacy.cjs");`,
-      "CommonJsError",
-    ],
-    [
-      `import NodeModule from "module"; const makeRequire = NodeModule["createRequire"];`,
-      "CommonJsError",
-    ],
-    [
-      `import * as NodeModule from "node:module"; const {createRequire: makeRequire} = NodeModule;`,
-      "CommonJsError",
-    ],
-    [
-      `import * as NodeModule from "node:module"; const { ["createRequire"]: makeRequire } = NodeModule;`,
-      "CommonJsError",
-    ],
+    [`import value = require("./local");`, "CommonJsError"],
+    [`export = {};`, "CommonJsError"],
+    [`const load = (path: string) => require(path);`, "CommonJsError"],
     [
       `export const lazy = (path: string) => import(path);`,
       "ComputedImportError",

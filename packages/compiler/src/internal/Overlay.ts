@@ -57,5 +57,5 @@ export const contents = (overlay: Overlay, absoluteFilePath: string) =>
  */
 export const fileFilter = (overlay: Overlay) =>
   new globalThis.RegExp(
-    `^(?:${Array.join(Array.map(Record.keys(overlay), RegExp.escape), "|")})$`,
+    `^(?:${Array.join(Array.map(Record.keys(overlay), RegExp.escape), "|")})(?:\\?.*)?$`,
   );

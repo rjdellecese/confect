@@ -24,6 +24,8 @@ description: "Understand the packages that make up the Confect ecosystem."
 3. Import another workspace package by name, not by a relative path or an alias into its sources. Build it first and expose runnable ESM through its `package.json` `exports`, for example `{ "name": "@app/shared", "type": "module", "exports": "./dist/index.js" }`. Installed third-party packages can still use CommonJS through the runtime's native interop.
 4. Use static value imports for declarations and a direct value import of the sibling Spec in each Impl. Import Confect helpers by their existing relative paths, not via aliases, package exports or re-export barrels. Keep server types in `import type` statements so they don't enter client code.
 
+Local CommonJS is unsupported. The compiler flags common cases such as direct `require()` calls and assignments to `module.exports`. Indirect uses, such as calling an alias of `createRequire`, may fail later or go undetected. A successful check doesn't guarantee that your code uses only ESM.
+
 For example, in `confect/jobs.impl.ts`:
 
 ```ts

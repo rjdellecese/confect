@@ -10,7 +10,6 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Evaluation from "./Evaluation";
-import type * as Source from "../Source";
 import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
 
@@ -34,6 +33,8 @@ declare const Bun: {
     }) => void;
   }) => void;
 };
+
+const withoutQuery = String.replace(/\?.*$/u, "");
 
 const failedImportPaths = (importCause: unknown) => {
   if (
@@ -96,10 +97,13 @@ await Effect.runPromise(
             });
             build.onLoad(
               { filter: Overlay.fileFilter(overlay) },
-              ({ path }) => ({
-                contents: overlay[path],
-                loader: /\.[mc]?js$/u.test(path) ? "js" : "ts",
-              }),
+              ({ path }) => {
+                const filePath = withoutQuery(path);
+                return {
+                  contents: overlay[filePath],
+                  loader: /\.[mc]?js$/u.test(filePath) ? "js" : "ts",
+                };
+              },
             );
           },
         }),
@@ -110,12 +114,7 @@ await Effect.runPromise(
       const initialModulePaths = HashSet.fromIterable(
         Record.keys<string, unknown>(requireModule.cache),
       );
-      const observeDependencies = (
-        requestedFilePaths: Array.NonEmptyReadonlyArray<
-          Source.Inspectable["absoluteFilePath"]
-        >,
-        importFailure?: Cause.UnknownError,
-      ) =>
+      const observeDependencies = (importFailure?: Cause.UnknownError) =>
         Effect.sync(() => {
           const loadedModulePaths = Array.filter(
             Record.keys<string, unknown>(requireModule.cache),
@@ -131,8 +130,7 @@ await Effect.runPromise(
                 ModulePath.isAbsolute(modulePath) &&
                 !ModulePath.isInstalled(modulePath),
             ),
-            (modulePath) =>
-              ModulePath.normalize(String.replace(/\?.*$/u, "")(modulePath)),
+            (modulePath) => ModulePath.normalize(withoutQuery(modulePath)),
           );
           return dependencyFilePaths;
         });

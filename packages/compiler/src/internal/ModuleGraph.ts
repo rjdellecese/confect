@@ -266,12 +266,11 @@ interface ResolvedImport {
   readonly absoluteFilePath: string;
   readonly moduleImport: ModuleImport.ModuleImport;
   readonly appSource: boolean;
+  readonly workerSpecifier: string | undefined;
 }
 type Dependency = ResolvedImport &
   (
-    | { readonly kind: "source" }
-    | { readonly kind: "alias" | "external" }
-    | { readonly kind: "helper" }
+    | { readonly kind: "source" | "external" | "helper" }
     | {
         readonly kind: "component";
         readonly wrapperPath: string;
@@ -374,8 +373,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   const sdkDirectory = path.join(project.functionsDirectory, "_generated");
   const helperText = Overlay.contents(helpers, absoluteFilePath);
   if (
-    appSource &&
-    helperText === undefined &&
+    absoluteFilePath === physicalPath(source.absoluteFilePath) &&
     (yield* packageRoot(absoluteFilePath)) !== project.packageRoot
   ) {
     return yield* ModuleImport.PackageBoundaryError.make({
@@ -401,6 +399,9 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     catch: readError,
   });
   const importerUrl = NodeUrl.pathToFileURL(absoluteFilePath);
+  const clientSource = Schema.is(Source.Inspectable)(source)
+    ? source
+    : undefined;
   const dependencies = yield* Effect.forEach(
     imports,
     Effect.fn("ModuleGraph.resolveImport")(function* (
@@ -420,9 +421,6 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         line,
         column,
       };
-      const clientSource = Schema.is(Source.Inspectable)(source)
-        ? source
-        : undefined;
       const relative = ModulePath.isRelative(moduleSpecifier);
       const dynamic = appSource && moduleImport.kind === "dynamic";
       if (
@@ -455,19 +453,6 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         });
       }
       if (NodeModule.isBuiltin(moduleSpecifier)) {
-        if (
-          appSource &&
-          /^(?:node:)?module$/u.test(moduleSpecifier) &&
-          moduleImport.kind === "static" &&
-          Array.contains(moduleImport.importedNames, "createRequire")
-        ) {
-          return yield* ModuleImport.CommonJsError.make({
-            importerFilePath: absoluteFilePath,
-            line,
-            column,
-            syntax: "createRequire",
-          });
-        }
         return undefined;
       }
       const candidates = yield* Effect.try({
@@ -488,11 +473,16 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         candidates.candidateFilePaths,
         physicalPath,
       );
-      const helperCandidate = Array.findFirst(candidateFilePaths, (filePath) =>
-        String.startsWith(filePath, generatedDirectory),
+      const helperCandidate = Array.findFirst(
+        candidateFilePaths,
+        String.startsWith(generatedDirectory),
       );
       if (Option.isSome(helperCandidate)) {
-        if (!relative || !appSource) {
+        if (
+          !relative ||
+          !appSource ||
+          (moduleImport.kind === "static" && moduleImport.form === "reexport")
+        ) {
           return yield* ModuleImport.HelperPathError.make({
             ...diagnostic,
             helperFilePath: helperCandidate.value,
@@ -501,34 +491,35 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         if (dynamic) {
           return yield* ModuleImport.StaticImportError.make(diagnostic);
         }
-        if (
-          moduleImport.kind === "static" &&
-          moduleImport.form === "reexport"
-        ) {
-          return yield* ModuleImport.HelperPathError.make({
+        const target = Array.findFirst(candidateFilePaths, (filePath) =>
+          Record.has(helpers, filePath),
+        );
+        if (Option.isNone(target)) {
+          return yield* UnresolvedImportError.make({
             ...diagnostic,
-            helperFilePath: helperCandidate.value,
+            candidateFilePaths,
           });
         }
+        return {
+          kind: "helper",
+          absoluteFilePath: target.value,
+          moduleImport,
+          appSource: true,
+          workerSpecifier: Overlay.specifier(target.value),
+        };
       }
-      const candidate = yield* Effect.findFirst(
-        candidateFilePaths,
-        (candidatePath) =>
-          String.startsWith(candidatePath, generatedDirectory)
-            ? Effect.succeed(Record.has(helpers, candidatePath))
-            : fileSystem.stat(candidatePath).pipe(
+      const candidate =
+        moduleImport.kind === "require"
+          ? requireFilePath(moduleSpecifier, importerUrl)
+          : yield* Effect.findFirst(candidateFilePaths, (candidatePath) =>
+              fileSystem.stat(candidatePath).pipe(
                 Effect.map(({ type }) => type === "File"),
                 Effect.orElseSucceed(() => false),
               ),
-      );
+            );
       const resolved = Option.getOrElse(candidate, () => {
-        if (relative) {
+        if (relative || moduleImport.kind === "require") {
           return undefined;
-        }
-        if (moduleImport.kind === "require") {
-          return Option.getOrUndefined(
-            requireFilePath(moduleSpecifier, importerUrl),
-          );
         }
         return nodeConditions === undefined
           ? Option.getOrUndefined(
@@ -554,13 +545,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ) {
           return yield* MissingSdkError.make({ ...diagnostic, sdkDirectory });
         }
-        if (
-          !appSource &&
-          moduleImport.kind !== "static" &&
-          !Array.some(candidateFilePaths, (candidatePath) =>
-            String.startsWith(candidatePath, generatedDirectory),
-          )
-        ) {
+        if (!appSource && moduleImport.kind !== "static") {
           return undefined;
         }
         return yield* UnresolvedImportError.make({
@@ -568,17 +553,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           candidateFilePaths,
         });
       }
-      const resolvedFilePath = Record.has(helpers, resolved)
+      const resolvedFilePath = String.startsWith(resolved, generatedDirectory)
         ? resolved
         : yield* fileSystem.realPath(resolved).pipe(Effect.mapError(readError));
-      const helper = String.startsWith(resolvedFilePath, generatedDirectory);
-      if (
-        helper &&
-        (!relative ||
-          !appSource ||
-          !Record.has(helpers, resolvedFilePath) ||
-          resolved !== resolvedFilePath)
-      ) {
+      if (String.startsWith(resolvedFilePath, generatedDirectory)) {
         return yield* ModuleImport.HelperPathError.make({
           ...diagnostic,
           helperFilePath: resolvedFilePath,
@@ -586,8 +564,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       }
       if (
         dynamic &&
-        (helper ||
-          /\.(?:spec|impl)\.ts$/u.test(resolvedFilePath) ||
+        (/\.(?:spec|impl)\.ts$/u.test(resolvedFilePath) ||
           Array.some(
             project.tables,
             ({ tableSource }) =>
@@ -597,9 +574,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         return yield* ModuleImport.StaticImportError.make(diagnostic);
       }
       const installed = ModulePath.isInstalled(resolvedFilePath);
-      const owner =
-        helper || installed ? undefined : yield* packageRoot(resolvedFilePath);
-      const local = helper || owner === project.packageRoot;
+      const owner = installed
+        ? undefined
+        : yield* packageRoot(resolvedFilePath);
+      const local = owner === project.packageRoot;
       if (appSource && !local) {
         const boundaryError = ModuleImport.PackageBoundaryError.make({
           ...diagnostic,
@@ -660,6 +638,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           moduleImport,
           appSource: local,
           wrapperPath,
+          workerSpecifier: Overlay.specifier(wrapperPath),
           typeSpecifier,
         };
       }
@@ -674,39 +653,34 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         });
       }
       const useResolvedTarget =
-        appSource &&
-        !relative &&
-        (Option.isSome(candidate) ||
-          (nodeConditions === undefined &&
-            Option.getOrUndefined(bunFilePath(moduleSpecifier, importerUrl)) !==
-              resolved));
-      if (
+        (appSource &&
+          (Option.isSome(candidate) ||
+            (nodeConditions === undefined &&
+              !String.startsWith(moduleSpecifier, "file:")))) ||
+        (source.role === "config" &&
+          relative &&
+          moduleImport.kind === "static");
+      const external =
         (!local &&
           /^(?:@confect\/(?:core|server)|effect|convex)(?:\/|$)/u.test(
             moduleSpecifier,
           )) ||
-        (clientSource === undefined &&
-          ModulePath.isInstalled(resolvedFilePath)) ||
-        !/\.[mc]?[jt]s$/u.test(resolvedFilePath)
-      ) {
-        return useResolvedTarget
-          ? {
-              kind: "external",
-              absoluteFilePath: resolvedFilePath,
-              appSource: local,
-              moduleImport,
-            }
-          : undefined;
+        (clientSource === undefined && installed) ||
+        !/\.[mc]?[jt]s$/u.test(resolvedFilePath);
+      if (external && !useResolvedTarget) {
+        return undefined;
       }
       return {
+        kind: external ? "external" : "source",
         absoluteFilePath: resolvedFilePath,
         moduleImport,
         appSource: local,
-        ...(helper
-          ? { kind: "helper" as const }
-          : useResolvedTarget
-            ? { kind: "alias" as const }
-            : { kind: "source" as const }),
+        workerSpecifier: useResolvedTarget
+          ? (nodeConditions === undefined
+              ? resolvedFilePath
+              : NodeUrl.pathToFileURL(resolvedFilePath).href) +
+            candidates.urlSuffix
+          : undefined,
       };
     }),
     { concurrency: 1 },
@@ -718,20 +692,12 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   const rewrittenText = Array.reduceRight(
     resolvedDependencies,
     sourceText,
-    (current, dependency) =>
-      dependency.kind === "source"
+    (current, { workerSpecifier, moduleImport }) =>
+      workerSpecifier === undefined
         ? current
-        : String.slice(current, 0, dependency.moduleImport.start) +
-          ModulePath.literal(
-            dependency.kind === "alias" || dependency.kind === "external"
-              ? NodeUrl.pathToFileURL(dependency.absoluteFilePath).href
-              : Overlay.specifier(
-                  dependency.kind === "component"
-                    ? dependency.wrapperPath
-                    : dependency.absoluteFilePath,
-                ),
-          ) +
-          String.slice(current, dependency.moduleImport.end),
+        : String.slice(current, 0, moduleImport.start) +
+          ModulePath.literal(workerSpecifier) +
+          String.slice(current, moduleImport.end),
   );
   return {
     source,
@@ -739,17 +705,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
     sourceText:
-      helperText !== undefined ||
-      rewrittenText !== sourceText ||
-      (source.role === "config" &&
-        ModulePath.isInstalled(absoluteFilePath) &&
-        Array.some(
-          imports,
-          (entry) =>
-            !("_tag" in entry) &&
-            entry.kind === "static" &&
-            ModulePath.isRelative(entry.moduleSpecifier),
-        ))
+      helperText !== undefined || rewrittenText !== sourceText
         ? rewrittenText
         : undefined,
   };
@@ -816,15 +772,8 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         catch: readConfigurationError,
       })
     : undefined;
-  const nodeConditions =
-    process.versions.bun === undefined && Array.isReadonlyArrayNonEmpty(sources)
-      ? (yield* Evaluation.nodeLoader((cause) =>
-          Evaluation.WorkerError.make({
-            cause,
-            dependencyPaths: [sources[0].absoluteFilePath],
-          }),
-        )).activeConditions
-      : undefined;
+  const { activeConditions, execArgv } =
+    yield* Evaluation.workerOptions(sources);
   const visit = (
     modules: Modules,
     source: Source.Source,
@@ -841,7 +790,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         helpers,
         physicalPath,
         absoluteFilePath,
-        nodeConditions,
+        activeConditions,
         configuration,
         appSource,
       ).pipe(Effect.mapError((cause) => SourceError.make({ source, cause })));
@@ -942,6 +891,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
   );
   return {
+    execArgv,
     refsFilePath,
     helpers,
     overlay: Record.fromEntries([

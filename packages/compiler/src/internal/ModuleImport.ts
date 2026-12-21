@@ -273,247 +273,113 @@ export type ModuleImport = (
   readonly end: number;
 };
 
-const ImportCall = Schema.Struct({
-  type: Schema.Literal("CallExpression"),
-  callee: Schema.Union([
-    Schema.Struct({ type: Schema.Literal("Import") }),
-    Schema.Struct({
-      type: Schema.Literal("Identifier"),
-      name: Schema.Literal("require"),
-    }),
-  ]),
-  arguments: Schema.TupleWithRest(
-    Schema.Tuple([
-      Schema.Struct({
-        type: Schema.Literal("StringLiteral"),
-        value: Schema.String,
-        start: Schema.Int,
-        end: Schema.Int,
-        loc: Schema.Struct({
-          start: Schema.Struct({ line: Schema.Int, column: Schema.Int }),
-        }),
-      }),
-    ]),
-    [Schema.Unknown],
-  ),
+type Expression = Extract<
+  Statement,
+  { type: "ExpressionStatement" }
+>["expression"];
+type Syntax = Expression | Statement;
+
+const isSyntax = <Kind extends Syntax["type"]>(
+  node: unknown,
+  kind: Kind,
+): node is Extract<Syntax, { type: Kind }> =>
+  Predicate.hasProperty(node, "type") && node.type === kind;
+
+const position = (node: Pick<Statement, "loc">) => ({
+  line: node.loc?.start.line ?? 1,
+  column: (node.loc?.start.column ?? 0) + 1,
+});
+const fromLiteral = (
+  literal: Extract<Expression, { type: "StringLiteral" }>,
+) => ({
+  ...position(literal),
+  moduleSpecifier: literal.value,
+  start: literal.start ?? 0,
+  end: literal.end ?? 0,
 });
 
-const Identifier = (name: string) =>
-  Schema.Struct({
-    type: Schema.Literal("Identifier"),
-    name: Schema.Literal(name),
-  });
-const Member = (object: string, property: string) =>
-  Schema.Struct({
-    type: Schema.Literal("MemberExpression"),
-    object: Identifier(object),
-    property: Schema.Union([
-      Identifier(property),
-      Schema.Struct({
-        type: Schema.Literal("StringLiteral"),
-        value: Schema.Literal(property),
-      }),
-    ]),
-  });
-const isCommonJs = Schema.is(
-  Schema.Union([
-    Schema.Struct({
-      type: Schema.Literals([
-        "TSExportAssignment",
-        "TSImportEqualsDeclaration",
-      ]),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("AssignmentExpression"),
-      left: Schema.Union([
-        Member("module", "exports"),
-        Schema.Struct({
-          type: Schema.Literal("MemberExpression"),
-          object: Schema.Union([
-            Identifier("exports"),
-            Member("module", "exports"),
-          ]),
-        }),
-      ]),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("MemberExpression"),
-      object: Schema.Struct({ type: Schema.Literal("MetaProperty") }),
-      property: Identifier("require"),
-    }),
-    Schema.Struct({
-      type: Schema.Literal("CallExpression"),
-      callee: Schema.Union([
-        Identifier("require"),
-        Member("module", "require"),
-      ]),
-    }),
-  ]),
-);
-const moduleBindings = (statement: Statement): ReadonlyArray<string> => {
-  if (
-    statement.type !== "ImportDeclaration" ||
-    statement.importKind === "type" ||
-    !/^(?:node:)?module$/u.test(statement.source.value)
-  ) {
-    return [];
-  }
-  return Array.flatMap(statement.specifiers, (specifier) => {
-    if (specifier.type !== "ImportSpecifier") {
-      return [specifier.local.name];
-    }
-    const name =
-      specifier.imported.type === "Identifier"
-        ? specifier.imported.name
-        : specifier.imported.value;
-    return specifier.importKind !== "type" &&
-      (name === "default" || name === "Module")
-      ? [specifier.local.name]
-      : [];
-  });
-};
-const IdentifierReference = Schema.Struct({
-  type: Schema.Literal("Identifier"),
-  name: Schema.String,
-});
-const CreateRequireKey = Schema.Union([
-  Identifier("createRequire"),
-  Schema.Struct({
-    type: Schema.Literal("StringLiteral"),
-    value: Schema.Literal("createRequire"),
-  }),
-]);
-const isStaticKey = (key: typeof CreateRequireKey.Type, computed: boolean) =>
-  !computed || key.type === "StringLiteral";
-const isCreateRequireMember = Schema.is(
-  Schema.Struct({
-    type: Schema.Literals(["MemberExpression", "OptionalMemberExpression"]),
-    object: IdentifierReference,
-    computed: Schema.Boolean,
-    property: CreateRequireKey,
-  }),
-);
-const isDestructuring = Schema.is(
-  Schema.Struct({
-    type: Schema.Literal("VariableDeclarator"),
-    init: IdentifierReference,
-    id: Schema.Struct({
-      type: Schema.Literal("ObjectPattern"),
-      properties: Schema.Array(Schema.Unknown),
-    }),
-  }),
-);
-const isCreateRequireProperty = Schema.is(
-  Schema.Struct({
-    type: Schema.Literal("ObjectProperty"),
-    computed: Schema.Boolean,
-    key: CreateRequireKey,
-  }),
-);
-const readsCreateRequire = (node: unknown, bindings: ReadonlyArray<string>) =>
-  isCreateRequireMember(node)
-    ? isStaticKey(node.property, node.computed) &&
-      Array.contains(bindings, node.object.name)
-    : isDestructuring(node) &&
-      Array.contains(bindings, node.init.name) &&
-      Array.some(
-        node.id.properties,
-        (property) =>
-          isCreateRequireProperty(property) &&
-          isStaticKey(property.key, property.computed),
-      );
-const isDynamic = Schema.is(
-  Schema.Struct({
-    type: Schema.Literal("CallExpression"),
-    callee: Schema.Struct({ type: Schema.Literal("Import") }),
-  }),
-);
-const hasLocation = Schema.is(
-  Schema.Struct({
-    loc: Schema.Struct({
-      start: Schema.Struct({ line: Schema.Int, column: Schema.Int }),
-    }),
-  }),
-);
+const isModuleExports = (node: unknown) =>
+  isSyntax(node, "MemberExpression") &&
+  node.object.type === "Identifier" &&
+  node.object.name === "module" &&
+  (node.computed
+    ? node.property.type === "StringLiteral" &&
+      node.property.value === "exports"
+    : node.property.type === "Identifier" && node.property.name === "exports");
+
+const isExportTarget = (target: unknown) =>
+  isModuleExports(target) ||
+  (isSyntax(target, "MemberExpression") &&
+    (isModuleExports(target.object) ||
+      (target.object.type === "Identifier" &&
+        target.object.name === "exports")));
+
 const importCalls = (
   node: unknown,
   importerFilePath: string,
   appSource: boolean,
-  nodeModuleBindings: ReadonlyArray<string>,
   deferred = false,
 ): ReadonlyArray<ModuleImport | CommonJsError | ComputedImportError> => {
   if (Array.isArray(node)) {
     return Array.flatMap(node, (child) =>
-      importCalls(
-        child,
-        importerFilePath,
-        appSource,
-        nodeModuleBindings,
-        deferred,
-      ),
+      importCalls(child, importerFilePath, appSource, deferred),
     );
   }
-  if (
-    !Predicate.isObject(node) ||
-    !("type" in node) ||
-    typeof node.type !== "string"
-  ) {
+  if (!Predicate.hasProperty(node, "type") || typeof node.type !== "string") {
     return [];
   }
   if ("importKind" in node && node.importKind === "type") {
     return [];
   }
-  const createsRequire =
-    nodeModuleBindings.length > 0 &&
-    readsCreateRequire(node, nodeModuleBindings);
-  if (appSource && (isCommonJs(node) || createsRequire) && hasLocation(node)) {
+  if (
+    appSource &&
+    (isSyntax(node, "TSExportAssignment") ||
+      (isSyntax(node, "TSImportEqualsDeclaration") &&
+        node.moduleReference.type === "TSExternalModuleReference") ||
+      (isSyntax(node, "AssignmentExpression") && isExportTarget(node.left)))
+  ) {
     return [
       CommonJsError.make({
         importerFilePath,
-        line: node.loc.start.line,
-        column: node.loc.start.column + 1,
-        syntax: createsRequire
-          ? "node:module.createRequire"
-          : node.type === "CallExpression"
-            ? "require()"
-            : "CommonJS import or export",
+        ...position(node),
+        syntax: "CommonJS import or export",
       }),
     ];
   }
-  if (node.type === "CallExpression" && Schema.is(ImportCall)(node)) {
-    const [literal] = node.arguments;
-    return [
-      {
-        ...(node.callee.type === "Import"
-          ? { kind: "dynamic" as const, deferred }
-          : { kind: "require" as const }),
-        moduleSpecifier: literal.value,
-        line: literal.loc.start.line,
-        column: literal.loc.start.column + 1,
-        start: literal.start,
-        end: literal.end,
-      },
-    ];
-  }
-  if (appSource && isDynamic(node) && hasLocation(node)) {
-    return [
-      ComputedImportError.make({
-        importerFilePath,
-        line: node.loc.start.line,
-        column: node.loc.start.column + 1,
-      }),
-    ];
+  if (isSyntax(node, "CallExpression")) {
+    const dynamic = node.callee.type === "Import";
+    const requireCall =
+      node.callee.type === "Identifier" && node.callee.name === "require";
+    if (appSource && requireCall) {
+      return [
+        CommonJsError.make({
+          importerFilePath,
+          ...position(node),
+          syntax: "require()",
+        }),
+      ];
+    }
+    const [target] = node.arguments;
+    if ((dynamic || requireCall) && target?.type === "StringLiteral") {
+      return [
+        {
+          ...fromLiteral(target),
+          ...(dynamic
+            ? { kind: "dynamic" as const, deferred }
+            : { kind: "require" as const }),
+        },
+      ];
+    }
+    if (appSource && dynamic) {
+      return [
+        ComputedImportError.make({ importerFilePath, ...position(node) }),
+      ];
+    }
   }
   const insideFunction =
     deferred || /Function(?:Declaration|Expression)$|Method$/u.test(node.type);
   return Array.flatMap(Record.values(node), (child) =>
-    importCalls(
-      child,
-      importerFilePath,
-      appSource,
-      nodeModuleBindings,
-      insideFunction,
-    ),
+    importCalls(child, importerFilePath, appSource, insideFunction),
   );
 };
 
@@ -533,9 +399,9 @@ export const fromSourceText = (
     attachComment: false,
   }).program;
   const forwarded = Array.flatMap(body, exportedBindings);
-  const nodeModuleBindings = Array.flatMap(body, moduleBindings);
   const imports = Array.flatMap(body, (statement) => [
     ...Array.map(staticImports(statement), (literal): ModuleImport => ({
+      ...fromLiteral(literal),
       kind: "static",
       form:
         statement.type !== "ImportDeclaration"
@@ -553,13 +419,8 @@ export const fromSourceText = (
               specifier.importKind !== "type") &&
             Array.contains(forwarded, specifier.local.name),
         ),
-      start: literal.start ?? 0,
-      end: literal.end ?? 0,
-      line: literal.loc?.start.line ?? 1,
-      column: (literal.loc?.start.column ?? 0) + 1,
-      moduleSpecifier: literal.value,
     })),
-    ...importCalls(statement, absoluteFilePath, appSource, nodeModuleBindings),
+    ...importCalls(statement, absoluteFilePath, appSource),
   ]);
   return {
     imports,

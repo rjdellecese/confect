@@ -3,7 +3,7 @@ import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import * as Source from "../Source";
+import * as Source from "../Source.ts";
 
 const Application = Schema.Struct({
   _isRoot: Schema.Literal(true),

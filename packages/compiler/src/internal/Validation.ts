@@ -11,8 +11,8 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Source from "../Source";
-import * as Overlay from "./Overlay";
+import * as Source from "../Source.ts";
+import * as Overlay from "./Overlay.ts";
 
 const RefsLoadErrorTypeId = "~@confect/compiler/Helpers/RefsLoadError";
 /**

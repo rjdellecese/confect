@@ -148,7 +148,7 @@ export const inspect: (
   );
   const workerMessage = yield* InternalEvaluation.exchange(
     request,
-    graph.overlay,
+    graph,
     requestedPaths,
   );
   const evaluation = yield* InternalEvaluation.fromWorkerMessage(

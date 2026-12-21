@@ -160,7 +160,7 @@ export const fromProject: (
         ? []
         : yield* Evaluation.exchange(
             { _tag: "Application", applicationDefinitionSource: application },
-            graph.overlay,
+            graph,
             [application.absoluteFilePath],
           ).pipe(
             Effect.flatMap((message) =>
@@ -240,10 +240,11 @@ export interface Validated extends ValidatedProto {
  * **Gotchas**
  *
  * Imports application code and builds group layers, not handlers. Optional
- * entries are checked statically, not invoked. Use ESM in app sources and
- * import generated helpers statically by relative path. Lazy handler imports
- * must use literal paths. Runtime imports of the Convex-owned SDK require that
- * SDK to exist; run `convex codegen` first.
+ * entries are checked statically, not invoked. App sources must use ESM.
+ * Indirect CommonJS uses may go undetected. Import generated helpers statically
+ * by relative path. Lazy handler imports must use literal paths. Runtime
+ * imports of the Convex-owned SDK require that SDK to exist; run `convex
+ * codegen` first.
  *
  * @category Running
  */
@@ -273,11 +274,7 @@ export const validate: (
     helperSources,
     true,
   );
-  const evaluation = yield* Evaluation.validate(
-    project,
-    graph.overlay,
-    graph.refsFilePath,
-  );
+  const evaluation = yield* Evaluation.validate(project, graph);
   return Object.assign(new ValidatedProto(), {
     helpers,
     evaluation,

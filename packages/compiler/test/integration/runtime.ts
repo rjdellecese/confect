@@ -30,13 +30,20 @@ export default Table.make(() => { throw new Error("eager table") });`,
     "shared/jobs.ts",
     `import {GroupSpec, FunctionSpec} from "@confect/core";
 import { functionName } from "workspace";
-import "./extra.ts?v=1";
+import first from "./extra.ts?v=1#first";
+import second from "./extra.ts?v=2#second";
+if (first !== "?v=1#first" || second !== "?v=2#second") throw new Error("lost URL identity");
 if ((process.versions.bun === undefined ? "node" : "bun") !== "${runtime}") throw new Error("runtime handoff");
 if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");
 if (process.execArgv.includes("--trace-warnings")) throw new Error("inherited unrelated flag");
 export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(functionName));`,
   );
-  yield* writeFile("shared/extra.ts", `export {};`);
+  yield* writeFile(
+    "shared/extra.ts",
+    `import { Id } from "../confect/_generated/id";
+const url = new URL(import.meta.url);
+export default Id("jobs") && url.search + url.hash;`,
+  );
   yield* writeFile(
     "linked/package.json",
     `{"name":"workspace","type":"module","exports":{

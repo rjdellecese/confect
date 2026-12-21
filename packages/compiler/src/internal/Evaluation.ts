@@ -15,11 +15,11 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import type * as Project from "../Project";
-import * as Source from "../Source";
-import * as Component from "./Component";
-import * as ModulePath from "./ModulePath";
+import * as Source from "../Source.ts";
+import * as Component from "./Component.ts";
+import * as ModulePath from "./ModulePath.ts";
 import type * as Overlay from "./Overlay";
-import * as Validation from "./Validation";
+import * as Validation from "./Validation.ts";
 
 const functionDeclarationFields = {
   functionName: Schema.NonEmptyString,
@@ -406,9 +406,15 @@ export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
 /**
  * @internal
  */
-export const nodeLoader = Effect.fn("Evaluation.nodeLoader")(function* (
-  workerErrorFromCause: (cause: unknown) => WorkerError,
+export const workerOptions = Effect.fn("Evaluation.workerOptions")(function* (
+  sources: ReadonlyArray<Source.Source>,
 ) {
+  if (
+    process.versions.bun !== undefined ||
+    !Array.isReadonlyArrayNonEmpty(sources)
+  ) {
+    return { activeConditions: undefined, execArgv: [] };
+  }
   const conditionQueue = yield* Queue.unbounded<string>();
   const loaderUrl = yield* Effect.try({
     try: () => {
@@ -431,23 +437,22 @@ export const nodeLoader = Effect.fn("Evaluation.nodeLoader")(function* (
         resolutionHooks.deregister();
       }
     },
-    catch: workerErrorFromCause,
+    catch: (cause) =>
+      WorkerError.make({
+        cause,
+        dependencyPaths: [sources[0].absoluteFilePath],
+      }),
   });
   const activeConditions = yield* Queue.clear(conditionQueue);
-  return { activeConditions, loaderUrl };
-});
-
-const nodeWorkerArguments = Effect.fn("Evaluation.nodeWorkerArguments")(
-  function* (workerErrorFromCause: (cause: unknown) => WorkerError) {
-    const { activeConditions, loaderUrl } =
-      yield* nodeLoader(workerErrorFromCause);
-    const customConditions = Array.difference(activeConditions, [
-      "node",
-      "import",
-      "module-sync",
-      "node-addons",
-    ]);
-    return [
+  const customConditions = Array.difference(activeConditions, [
+    "node",
+    "import",
+    "module-sync",
+    "node-addons",
+  ]);
+  return {
+    activeConditions,
+    execArgv: [
       ...Array.map(
         customConditions,
         (conditionName) => `--conditions=${conditionName}`,
@@ -461,9 +466,9 @@ const nodeWorkerArguments = Effect.fn("Evaluation.nodeWorkerArguments")(
       "--enable-source-maps",
       "--import",
       loaderUrl,
-    ];
-  },
-);
+    ],
+  };
+});
 
 const matchesSource = (left: Source.Source, right: Source.Source) =>
   left.absoluteFilePath === right.absoluteFilePath &&
@@ -509,43 +514,45 @@ type WorkerInput =
   | typeof ValidationRequest.Type
   | typeof Component.Request.Type;
 
-const startWorker = Effect.fn("Evaluation.startWorker")(function* (
+interface WorkerLoader {
+  readonly overlay: Overlay.Overlay;
+  readonly execArgv: Array<string>;
+}
+
+const startWorker = (
   request: WorkerInput,
-  overlay: Overlay.Overlay,
+  { overlay, execArgv }: WorkerLoader,
   workerErrorFromCause: (cause: unknown) => WorkerError,
-) {
-  const isBun = process.versions.bun !== undefined;
-  const workerModuleName = isBun ? "bunWorker" : "nodeWorker";
+) => {
+  const workerModuleName =
+    process.versions.bun === undefined ? "nodeWorker" : "bunWorker";
   const workerExtension = String.endsWith(".ts")(import.meta.url) ? "ts" : "js";
-  const workerArguments = isBun
-    ? []
-    : yield* nodeWorkerArguments(workerErrorFromCause);
-  return yield* Effect.try({
+  return Effect.try({
     try: () =>
       new NodeWorkerThreads.Worker(
         new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
         {
           workerData: { request, overlay },
           env: {},
-          execArgv: workerArguments,
+          execArgv,
         },
       ),
     catch: workerErrorFromCause,
   });
-});
+};
 
 /**
  * @internal
  */
 export const exchange = Effect.fn("Evaluation.exchange")(function* (
   request: WorkerInput,
-  overlay: Overlay.Overlay,
+  loader: WorkerLoader,
   dependencyPaths: Array.NonEmptyReadonlyArray<string>,
 ) {
   const workerErrorFromCause = (cause: unknown) =>
     WorkerError.make({ cause, dependencyPaths });
   return yield* Effect.acquireUseRelease(
-    startWorker(request, overlay, workerErrorFromCause),
+    startWorker(request, loader, workerErrorFromCause),
     (evaluationWorker) =>
       Effect.callback<unknown, WorkerError | WorkerExitError>((resume) => {
         evaluationWorker.once("message", (message: unknown) =>
@@ -569,9 +576,9 @@ export const exchange = Effect.fn("Evaluation.exchange")(function* (
  */
 export const validate = Effect.fn("Evaluation.validate")(function* (
   project: Project.Project,
-  overlay: Overlay.Overlay,
-  refsFilePath: string,
+  loader: WorkerLoader & { readonly refsFilePath: string },
 ) {
+  const { refsFilePath } = loader;
   const sources = [
     ...Array.map(project.tables, ({ tableSource }) => tableSource),
     ...Array.map(project.groups, ({ groupSpec, groupImpl }) => ({
@@ -590,7 +597,7 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
   ]);
   const workerMessage = yield* exchange(
     { _tag: "Validate", sources, refsFilePath },
-    overlay,
+    loader,
     dependencyPaths,
   );
   const validationResponse = yield* Schema.decodeUnknownEffect(
@@ -702,22 +709,9 @@ const importLocationFromError = (
   }));
 };
 
-/**
- * Carries loader events inside a worker. Read `evaluation.dependencyPaths` for
- * the validated watch list.
- *
- * @internal
- */
-export type Observation =
-  | string
-  | { readonly cause: unknown; readonly importerFilePath: string };
-
 type ObserveDependencies = (
-  requestedFilePaths: Array.NonEmptyReadonlyArray<
-    Source.Inspectable["absoluteFilePath"]
-  >,
   importFailure?: Cause.UnknownError,
-) => Effect.Effect<ReadonlyArray<Observation>>;
+) => Effect.Effect<ReadonlyArray<string>>;
 
 /**
  * Runs the worker side of `Evaluation.inspect` after runtime-specific setup.
@@ -801,34 +795,10 @@ export const run = Effect.fn("Evaluation.run")(function* (
       : Option.none();
   };
 
-  const requestFilePaths = Array.map(
-    inspectableSources,
-    (inspectableSource) => inspectableSource.absoluteFilePath,
-  );
+  const requestFilePaths = requestedFilePaths(inspectableSources);
   const observedDependencies = (importFailure?: Cause.UnknownError) =>
-    Effect.map(
-      observeDependencies(requestFilePaths, importFailure),
-      (dependencyObservations) => {
-        const observedFilePaths = Array.filter(
-          dependencyObservations,
-          Predicate.isString,
-        );
-        const importerFilePath = Array.findFirst(
-          dependencyObservations,
-          (dependencyObservation) =>
-            typeof dependencyObservation !== "string" &&
-            dependencyObservation.cause === importFailure?.cause
-              ? Option.some(dependencyObservation.importerFilePath)
-              : Option.none(),
-        );
-        return {
-          dependencyPaths: normalizeDependencyPaths([
-            ...requestFilePaths,
-            ...observedFilePaths,
-          ]),
-          importerFilePath: Option.getOrUndefined(importerFilePath),
-        };
-      },
+    Effect.map(observeDependencies(importFailure), (observedFilePaths) =>
+      normalizeDependencyPaths([...requestFilePaths, ...observedFilePaths]),
     );
   const loadDeclaration = Effect.fn("Evaluation.loadDeclaration")(function* (
     inspectableSource: Source.Inspectable,
@@ -855,14 +825,13 @@ export const run = Effect.fn("Evaluation.run")(function* (
       ),
       Effect.catch((error) =>
         Effect.gen(function* () {
-          const { dependencyPaths, importerFilePath } =
-            yield* observedDependencies(error);
+          const dependencyPaths = yield* observedDependencies(error);
           const importCause = error.cause;
           return yield* ImportError.make({
             inspectableSource,
             ...importLocationFromError(
               importCause,
-              importerFilePath ?? inspectableSource.absoluteFilePath,
+              inspectableSource.absoluteFilePath,
               dependencyPaths,
             ),
             cause: globalThis.String(importCause),
@@ -872,7 +841,7 @@ export const run = Effect.fn("Evaluation.run")(function* (
       ),
     );
     if (Option.isNone(optionalDeclaration)) {
-      const { dependencyPaths } = yield* observedDependencies();
+      const dependencyPaths = yield* observedDependencies();
       return yield* InvalidExportError.make({
         inspectableSource,
         dependencyPaths,
@@ -902,7 +871,7 @@ export const run = Effect.fn("Evaluation.run")(function* (
       return yield* Schema.encodeEffect(Validation.Failure)(validation.failure);
     }
   }
-  const { dependencyPaths } = yield* observedDependencies();
+  const dependencyPaths = yield* observedDependencies();
   const response: typeof WorkerResponse.Type =
     declarationResult._tag === "Failure"
       ? declarationResult.failure

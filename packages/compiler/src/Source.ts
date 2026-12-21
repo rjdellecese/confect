@@ -6,7 +6,7 @@ import type * as Path from "effect/Path";
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import * as ModulePath from "./internal/ModulePath";
+import * as ModulePath from "./internal/ModulePath.ts";
 
 /**
  * All roles a module can play in the project inventory, including optional
