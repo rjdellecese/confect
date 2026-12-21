@@ -274,7 +274,7 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
     Registry.Registry,
     registry,
   );
-  const registration = Effect.succeed(implModule.default).pipe(
+  const registrationExit = Effect.succeed(implModule.default).pipe(
     Effect.filterOrFail(Layer.isLayer, () =>
       InvalidImplError.make({ groupImpl }),
     ),
@@ -282,12 +282,12 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
     Effect.scoped,
     Effect.runSyncExitWith(validationContext),
   );
-  if (Exit.isFailure(registration)) {
-    const failure = Cause.findErrorOption(registration.cause);
+  if (Exit.isFailure(registrationExit)) {
+    const failure = Cause.findErrorOption(registrationExit.cause);
     if (Option.isSome(failure) && InvalidImplError.is(failure.value)) {
       return yield* failure.value;
     }
-    for (const reason of registration.cause.reasons) {
+    for (const reason of registrationExit.cause.reasons) {
       if (Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect)) {
         yield* Effect.forkDetach(Fiber.interrupt(reason.defect.fiber), {
           startImmediately: true,
@@ -297,11 +297,11 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
     }
     return yield* ImplLoadError.make({
       groupImpl,
-      cause: Cause.pretty(registration.cause),
+      cause: Cause.pretty(registrationExit.cause),
     });
   }
   const finalized = Context.getOption(
-    registration.value,
+    registrationExit.value,
     GroupImpl.GroupImpl({ finalizationStatus: "Finalized" }),
   );
   if (

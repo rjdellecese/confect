@@ -31,9 +31,9 @@ export {
  * from one discovered app. No app configuration or Impls are evaluated. Repeat
  * the effect after an edit to discard failed imports and reload dependencies.
  *
- * Node.js uses a TypeScript loader and Node resolution hooks. Bun uses its own
- * TypeScript loader and package conditions. Both use the app's tsconfig.json.
- * The runtime that calls `inspect` also evaluates the modules.
+ * Both hosts load JavaScript transformed from app TypeScript by Amaro using the
+ * app's `tsconfig.json`. Package export conditions remain host-specific. The
+ * runtime that calls `inspect` also evaluates the modules.
  *
  * **Example** (Inspect tables before loading specs)
  *

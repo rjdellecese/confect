@@ -28,6 +28,7 @@ export {
   StaticImportRequiredError,
 } from "./internal/ModuleImport";
 export {
+  ImportElisionConflictError,
   MissingDefaultExportError,
   MissingHelperExportError,
   MissingSdkError,
@@ -97,6 +98,7 @@ export interface Helpers extends HelpersProto {
 
 type ModuleError =
   | ModuleImport.Violation
+  | ModuleGraph.ImportElisionConflictError
   | ModuleGraph.UnsupportedJsxError
   | ModuleGraph.ModuleReadError
   | ModuleGraph.UnresolvedImportError

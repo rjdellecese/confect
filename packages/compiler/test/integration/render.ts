@@ -176,8 +176,10 @@ export default Layer.succeed(Runtime, "query");`,
   yield* writeSource(
     "dependencies.nodeAction",
     `import * as NodePath from "node:path";
+import * as NodeAsyncHooks from "node:async_hooks";
 import * as Layer from "effect/Layer";
 import { Runtime, observe } from "./services";
+if (typeof NodeAsyncHooks.createHook !== "function") throw new Error("missing Node API");
 observe("node");
 export default Layer.succeed(Runtime, NodePath.basename("node"));`,
   );

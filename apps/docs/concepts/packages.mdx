@@ -20,7 +20,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 `@confect/compiler` uses one module contract on Node.js and Bun. It applies to your app and its local imports, not every package in the repository. The current CLI hasn't switched to this compiler yet.
 
 1. Set `"type": "module"` in the app's `package.json`. Convert local `.cjs` and `.cts` files, `require()` calls and `module.exports` to ESM. Use `.ts` for Confect declarations. You can keep ordinary TypeScript features such as runtime enums and constructor parameter properties.
-2. Put app aliases in the `tsconfig.json` beside that `package.json`. You can extend a shared config. Don't switch alias maps in subdirectories or put a second package scope around app sources.
+2. Put app aliases and `verbatimModuleSyntax` in the `tsconfig.json` beside that `package.json`. You can extend a shared config. Don't switch alias maps in subdirectories or put a second package scope around app sources. If a nested config changes which imports survive, `Helpers.ImportElisionConflictError` identifies the file and config. Match the app's `verbatimModuleSyntax` or use `import type` and `export type` for types.
 3. Import another workspace package by name, not by a relative path or an alias into its sources. Build it first and expose runnable ESM through its `package.json` `exports`, for example `{ "name": "@app/shared", "type": "module", "exports": "./dist/index.js" }`. Installed third-party packages can still use CommonJS through the runtime's native interop.
 4. Use static value imports for declarations and a direct value import of the sibling Spec in each Impl. Import Confect helpers by their existing relative paths, not via aliases, package exports or re-export barrels. Keep server types in `import type` statements so they don't enter client code.
 
@@ -52,8 +52,8 @@ Both targets must resolve. If you import runtime values from `convex/_generated`
 The optional `convex.config.ts` in the functions directory is separate: `project.applicationDefinitionSource` has the `config` role.
 Use `Project.tableSources(project)` or `Project.groupSpecSources(project)` to select the declarations to inspect.
 Pass them to [`Evaluation.inspect`](/api/reference/compiler/Evaluation) only when you trust the project. Provide the filesystem and path services, for example with `Effect.provide(NodeServices.layer)` from `@effect/platform-node/NodeServices`. Inspection checks the selected graph and supplies Confect helpers in memory without evaluating the app config.
-Each batch runs in a fresh worker on the calling runtime. Node.js uses a TypeScript loader and doesn't require Bun.
-Bun uses its native TypeScript loader and resolver. Packages with different `bun` and `node` export conditions can therefore select different files.
+Each batch runs in a fresh worker on the calling runtime. Both workers load JavaScript that Amaro transforms from your app's TypeScript. Node.js doesn't require Bun.
+Each host selects its own package export conditions, so `bun` and `node` can still resolve to different files.
 
 `evaluation.declarations` follows the request order. Each `logicalModulePath` is relative to the package root.
 Check `declaration.role` for `table` or `spec`. Only a `spec` has a `runtime`: `Convex` or `Node`.
@@ -135,7 +135,9 @@ if (Result.isSuccess(planResult)) {
 
 Group registration must finish synchronously when Convex imports the module. Put asynchronous work in handlers or their invocation-time dependency layers. Use `.ts`, `.mts`, `.js` or `.mjs` for local dependencies, not JSX or TSX.
 
-Planning checks generated path collisions, reserved names, nested component ownership and known Node-only dependencies reachable through local imports. It accounts for TypeScript import elision and `verbatimModuleSyntax`. The Convex runtime supports `AsyncLocalStorage` and `AsyncResource` from `async_hooks` or `node:async_hooks`. The check doesn't analyze arbitrary property access or infer isolate requirements from installed packages selected by the worker.
+Planning checks generated path collisions, reserved names, nested component ownership and known Node-only dependencies reachable through local imports. It accounts for TypeScript import elision and `verbatimModuleSyntax`. The check doesn't infer isolate requirements from installed packages selected by the worker.
+
+In isolate code, use named imports or re-exports of `AsyncLocalStorage` and `AsyncResource` from `async_hooks` or `node:async_hooks`, for example `import { AsyncLocalStorage } from "node:async_hooks"`. Side-effect imports are also allowed. Replace namespace, default, dynamic and star forms with named bindings so the compiler can check each export. Move other `async_hooks` APIs to a Node action or `dependencies.nodeAction.ts`.
 
 Keep the functions directory and `confect` as siblings on disk. If you use a symbolic link, link their common parent. Planning uses the paths and import graph observed when loading the app. Reload after an edit. It doesn't look for conflicts with handwritten output files.
 

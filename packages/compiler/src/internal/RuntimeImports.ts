@@ -6,6 +6,12 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
+/**
+ * @internal
+ */
+export const isAsyncHooks = (moduleSpecifier: string) =>
+  /^(?:node:)?async_hooks$/u.test(moduleSpecifier);
+
 const NodeRequirement = Schema.TaggedUnion({
   Directive: {},
   Import: {
@@ -64,7 +70,12 @@ export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>
         : this.requirement._tag === "Directive"
           ? ': "use node"'
           : "";
-    return `${this.rootFilePath}: Isolate code reaches ${this.absoluteFilePath}${reason}. Move Node-only dependencies into a Node action or dependencies.nodeAction.ts.`;
+    const remedy =
+      this.requirement._tag === "Import" &&
+      isAsyncHooks(this.requirement.moduleSpecifier)
+        ? "Use named imports or re-exports of AsyncLocalStorage or AsyncResource. Move other async_hooks APIs into a Node action or dependencies.nodeAction.ts."
+        : "Move Node-only dependencies into a Node action or dependencies.nodeAction.ts.";
+    return `${this.rootFilePath}: Isolate code reaches ${this.absoluteFilePath}${reason}. ${remedy}`;
   }
 }
 

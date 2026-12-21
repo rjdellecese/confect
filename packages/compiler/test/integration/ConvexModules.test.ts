@@ -66,6 +66,15 @@ export default { Storage, AsyncResource };`,
         yield* plan(packageRoot);
         yield* writeFile(
           "confect/http.ts",
+          `import "${moduleSpecifier}";
+import type * as Hooks from "${moduleSpecifier}";
+export type Hook = typeof Hooks.createHook;
+export { AsyncLocalStorage as Storage, AsyncResource } from "${moduleSpecifier}";
+export default {};`,
+        );
+        yield* plan(packageRoot);
+        yield* writeFile(
+          "confect/http.ts",
           `export { AsyncResource, createHook } from "${moduleSpecifier}";
 export default {};`,
         );
@@ -74,6 +83,89 @@ export default {};`,
           _tag: "NodeDependencyError",
           requirement: { moduleSpecifier },
         });
+      }),
+  );
+
+  it.effect.each([
+    `import * as hooks from "node:async_hooks"; export default () => hooks.createHook({});`,
+    `import hooks from "async_hooks"; export default hooks;`,
+    `export default async () => (await import("node:async_hooks")).createHook({});`,
+    `export * as hooks from "async_hooks"; export default {};`,
+    `import { createHook } from "./hooks"; createHook({}); export default {};`,
+  ])("requires explicit async_hooks bindings in isolates: %s", (source) =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile("confect/hooks.ts", `export * from "node:async_hooks";`);
+      yield* writeFile("confect/dependencies.nodeAction.ts", source);
+      yield* plan(packageRoot);
+      yield* writeFile("confect/http.ts", source);
+      const error = yield* Effect.flip(plan(packageRoot));
+      expect(ConvexApp.NodeDependencyError.is(error)).toBe(true);
+      expect(error.message).toContain("named imports or re-exports");
+    }),
+  );
+
+  it.effect.each([true, false])(
+    "rejects nested verbatimModuleSyntax=%s only when it changes runtime imports",
+    (nestedVerbatim) =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"verbatimModuleSyntax":${!nestedVerbatim}}}`,
+        );
+        yield* writeFile("confect/tsconfig.json", `{"extends":"./base.json"}`);
+        yield* writeFile(
+          "confect/base.json",
+          `{"compilerOptions":{"verbatimModuleSyntax":${nestedVerbatim}}}`,
+        );
+        yield* writeFile(
+          "confect/setup.ts",
+          `import "node:fs"; export class Wire {}`,
+        );
+        yield* writeFile(
+          "confect/http.ts",
+          `import "./api/router"; export default {};`,
+        );
+        for (const source of [
+          `import { Wire } from "../setup"; export type Message = Wire;`,
+          `export { type Wire } from "../setup";`,
+        ]) {
+          yield* writeFile("confect/api/router.ts", source);
+          const error = yield* Effect.flip(plan(packageRoot));
+          expect(error).toMatchObject({
+            _tag: "ImportElisionConflictError",
+            absoluteFilePath: absolutePath("confect/api/router.ts"),
+            configurationFilePath: absolutePath("confect/tsconfig.json"),
+            appVerbatimModuleSyntax: !nestedVerbatim,
+          });
+          expect(error.message).toContain("verbatimModuleSyntax");
+        }
+        yield* writeFile(
+          "confect/api/router.ts",
+          `import type { Wire } from "../setup"; export type Message = Wire;`,
+        );
+        yield* plan(packageRoot);
+        yield* writeFile(
+          "confect/api/router.ts",
+          `import { Wire } from "../setup"; export default Wire;`,
+        );
+        const runtimeError = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.NodeDependencyError.is(runtimeError)).toBe(true);
+        yield* writeFile(
+          "confect/api/router.ts",
+          `import { Wire } from "../setup"; export type Message = Wire;`,
+        );
+        yield* writeFile(
+          "confect/api/tsconfig.json",
+          `{"extends":"../../tsconfig.json"}`,
+        );
+        yield* writeFile("confect/setup.ts", `export class Wire {}`);
+        const app = yield* plan(packageRoot);
+        expect(app.dependencyPaths).toContain(
+          absolutePath("confect/api/tsconfig.json"),
+        );
       }),
   );
 

@@ -423,10 +423,9 @@ export const analyzeSourceText = (
     attachComment: false,
   }).program;
   const forwarded = Array.flatMap(body, exportedBindings);
+  const localTypeScript = appSource && /\.m?ts$/u.test(absoluteFilePath);
   const retainedBindings =
-    appSource &&
-    !verbatimModuleSyntax &&
-    /\.m?ts$/u.test(absoluteFilePath) &&
+    localTypeScript &&
     Array.some(
       body,
       (statement) =>
@@ -436,6 +435,23 @@ export const analyzeSourceText = (
     )
       ? emittedBindingNames(sourceText, absoluteFilePath)
       : undefined;
+  const hasElidableImports =
+    localTypeScript &&
+    Array.some(body, (statement) => {
+      const edge = staticImport(statement);
+      return (
+        edge?.form === "inlineTypes" ||
+        (edge?.form === "value" &&
+          statement.type === "ImportDeclaration" &&
+          retainedBindings !== undefined &&
+          Array.some(
+            statement.specifiers,
+            (specifier) =>
+              isValueBinding(specifier) &&
+              !HashSet.has(retainedBindings, specifier.local.name),
+          ))
+      );
+    });
   const imports = Array.flatMap(body, (original) => {
     const calls = importCalls(original, absoluteFilePath, appSource);
     const edge = staticImport(original);
@@ -446,6 +462,7 @@ export const analyzeSourceText = (
       return calls;
     }
     const statement =
+      !verbatimModuleSyntax &&
       retainedBindings !== undefined &&
       original.type === "ImportDeclaration" &&
       edge.form === "value"
@@ -481,6 +498,7 @@ export const analyzeSourceText = (
   });
   return {
     imports,
+    hasElidableImports,
     usesNode: Array.some(directives, ({ value }) => value.value === "use node"),
     hasDefaultExport: Array.some(body, hasDefaultExport),
     helperExportNames: Array.flatMap(body, helperExportNames),
