@@ -48,7 +48,7 @@ type GroupContract = Pick<
           ReturnType<typeof isolateFunction>
         >;
         readonly dependencyProviders: ReadonlyArray<IsolateProvider>;
-        readonly tableNames: FileOrigin | undefined;
+        readonly tableNamesModule: FileOrigin | undefined;
       }
     | {
         readonly runtime: "Node";
@@ -222,7 +222,7 @@ const groupContract = (
               source.role === `dependencies.${functionType}`,
           )),
     ),
-    tableNames: needsTableNames
+    tableNamesModule: needsTableNames
       ? generatedFile(app, "tableNames.ts")
       : undefined,
   };

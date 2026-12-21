@@ -141,6 +141,31 @@ export class ComponentOwnershipError extends Schema.TaggedError<ComponentOwnersh
   }
 }
 
+const IncompatibleOutputRootsErrorTypeId =
+  "~@confect/compiler/ConvexApp/IncompatibleOutputRootsError";
+/**
+ * Linked directories change the relative path from Convex entry points to
+ * Confect modules. The same imports cannot serve disk and virtual consumers.
+ *
+ * @category Errors
+ */
+export class IncompatibleOutputRootsError extends Schema.TaggedError<IncompatibleOutputRootsError>()(
+  "IncompatibleOutputRootsError",
+  {
+    physicalFunctionsDirectory: Schema.String,
+    physicalConfectDirectory: Schema.String,
+  },
+) {
+  readonly [IncompatibleOutputRootsErrorTypeId] =
+    IncompatibleOutputRootsErrorTypeId;
+  static is(value: unknown): value is IncompatibleOutputRootsError {
+    return Predicate.hasProperty(value, IncompatibleOutputRootsErrorTypeId);
+  }
+  override get message() {
+    return `Expected ${this.physicalConfectDirectory} to be a sibling named confect next to ${this.physicalFunctionsDirectory}. Link their common parent instead of moving one root.`;
+  }
+}
+
 class ConvexAppProto {
   declare private readonly checkedConvexApp: void;
 }
@@ -180,6 +205,7 @@ export type PlanningError =
   | ContextReuseCollisionError
   | OutputCollisionError
   | ComponentOwnershipError
+  | IncompatibleOutputRootsError
   | RuntimeImports.NodeDependencyError;
 
 const validIdentifier = /^(?!_+$)[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u;
@@ -214,6 +240,18 @@ export const fromConfectApp = (
   app: ConfectApp.ConfectApp,
 ): Result.Result<ConvexApp, PlanningError> =>
   Result.gen(function* () {
+    const { path, physicalFunctionsDirectory, physicalConfectDirectory } = app;
+    if (
+      path.relative(physicalFunctionsDirectory, physicalConfectDirectory) !==
+      path.relative(app.functionsDirectory, app.confectDirectory)
+    ) {
+      return yield* Result.fail(
+        IncompatibleOutputRootsError.make({
+          physicalFunctionsDirectory,
+          physicalConfectDirectory,
+        }),
+      );
+    }
     const modules = [
       ...ConvexModule.schemaModules(app),
       ...ConvexModule.optionalEntryModules(app),

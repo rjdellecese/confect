@@ -35,8 +35,10 @@ export {
   ModuleReadError,
   ServerImportError,
   UnresolvedImportError,
+  UnsupportedJsxError,
 } from "./internal/ModuleGraph";
 export {
+  AsyncRegistrationError,
   ImplLoadError,
   InvalidImplError,
   InvalidMiddlewareError,
@@ -95,6 +97,7 @@ export interface Helpers extends HelpersProto {
 
 type ModuleError =
   | ModuleImport.Violation
+  | ModuleGraph.UnsupportedJsxError
   | ModuleGraph.ModuleReadError
   | ModuleGraph.UnresolvedImportError
   | ModuleGraph.MissingSdkError
@@ -209,6 +212,7 @@ export const fromProject: (
  */
 export type ValidationError =
   | ModuleError
+  | Validation.AsyncRegistrationError
   | Evaluation.InspectionError
   | Validation.ImplLoadError
   | Validation.InvalidImplError

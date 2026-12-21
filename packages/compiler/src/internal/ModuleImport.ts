@@ -1,9 +1,10 @@
 import * as Parser from "@babel/parser";
 import * as Array from "effect/Array";
+import * as HashSet from "effect/HashSet";
 import * as Record from "effect/Record";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import * as String from "effect/String";
+import * as Overlay from "./Overlay";
 
 const location = {
   importerFilePath: Schema.String,
@@ -136,17 +137,34 @@ export type Violation = typeof Violation.Type;
 
 type Statement = ReturnType<typeof Parser.parse>["program"]["body"][number];
 
+const emittedBindingNames = (sourceText: string, absoluteFilePath: string) => {
+  const code = Overlay.transformTypeScript(sourceText, absoluteFilePath, {
+    verbatimModuleSyntax: false,
+    sourceMap: false,
+  });
+  const { body } = Parser.parse(code, { sourceType: "module" }).program;
+  return HashSet.fromIterable(
+    Array.flatMap(body, (statement) =>
+      statement.type === "ImportDeclaration"
+        ? Array.map(statement.specifiers, ({ local }) => local.name)
+        : [],
+    ),
+  );
+};
+
+const isValueBinding = (
+  specifier: Extract<
+    Statement,
+    { type: "ImportDeclaration" }
+  >["specifiers"][number],
+) => specifier.type !== "ImportSpecifier" || specifier.importKind !== "type";
+
 const staticImport = (statement: Statement) => {
   if (statement.type === "ImportDeclaration") {
     if (statement.importKind === "type") {
       return undefined;
     }
-    const hasValueBinding = Array.some(
-      statement.specifiers,
-      (specifier) =>
-        specifier.type !== "ImportSpecifier" || specifier.importKind !== "type",
-    );
-    if (hasValueBinding) {
+    if (Array.some(statement.specifiers, isValueBinding)) {
       return { literal: statement.source, form: "value" as const };
     }
     return statement.specifiers.length === 0
@@ -405,15 +423,43 @@ export const analyzeSourceText = (
     attachComment: false,
   }).program;
   const forwarded = Array.flatMap(body, exportedBindings);
-  const statements = Array.map(body, (statement) => ({
-    statement,
-    edge: staticImport(statement),
-  }));
-  const imports = Array.flatMap(statements, ({ statement, edge }) => {
-    const calls = importCalls(statement, absoluteFilePath, appSource);
+  const retainedBindings =
+    appSource &&
+    !verbatimModuleSyntax &&
+    /\.m?ts$/u.test(absoluteFilePath) &&
+    Array.some(
+      body,
+      (statement) =>
+        statement.type === "ImportDeclaration" &&
+        statement.importKind !== "type" &&
+        Array.some(statement.specifiers, isValueBinding),
+    )
+      ? emittedBindingNames(sourceText, absoluteFilePath)
+      : undefined;
+  const imports = Array.flatMap(body, (original) => {
+    const calls = importCalls(original, absoluteFilePath, appSource);
+    const edge = staticImport(original);
     if (
       edge === undefined ||
       (edge.form === "inlineTypes" && !verbatimModuleSyntax)
+    ) {
+      return calls;
+    }
+    const statement =
+      retainedBindings !== undefined &&
+      original.type === "ImportDeclaration" &&
+      edge.form === "value"
+        ? {
+            ...original,
+            specifiers: Array.filter(original.specifiers, ({ local }) =>
+              HashSet.has(retainedBindings, local.name),
+            ),
+          }
+        : original;
+    if (
+      statement.type === "ImportDeclaration" &&
+      edge.form === "value" &&
+      statement.specifiers.length === 0
     ) {
       return calls;
     }
@@ -427,38 +473,14 @@ export const analyzeSourceText = (
         Array.some(
           statement.specifiers,
           (specifier) =>
-            (specifier.type !== "ImportSpecifier" ||
-              specifier.importKind !== "type") &&
+            isValueBinding(specifier) &&
             Array.contains(forwarded, specifier.local.name),
         ),
     };
     return [moduleImport, ...calls];
   });
-  const workerSourceText = appSource
-    ? Array.reduceRight(statements, sourceText, (text, { statement, edge }) => {
-        if (edge?.form !== "inlineTypes") {
-          return text;
-        }
-        const start = statement.start ?? 0;
-        const end =
-          (verbatimModuleSyntax ? edge.literal.start : statement.end) ?? 0;
-        const replacement = verbatimModuleSyntax ? "import" : ";";
-        const padding = String.replaceAll(
-          String.slice(text, start + replacement.length, end),
-          /[^\r\n\u2028\u2029]/g,
-          " ",
-        );
-        return (
-          String.slice(text, 0, start) +
-          replacement +
-          padding +
-          String.slice(text, end)
-        );
-      })
-    : sourceText;
   return {
     imports,
-    workerSourceText,
     usesNode: Array.some(directives, ({ value }) => value.value === "use node"),
     hasDefaultExport: Array.some(body, hasDefaultExport),
     helperExportNames: Array.flatMap(body, helperExportNames),

@@ -53,6 +53,195 @@ export default GroupImpl.make(groupSpec).pipe(
 );
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
+  it.effect.each(["node:async_hooks", "async_hooks"])(
+    "allows the Convex subset of %s without allowing Node-only exports",
+    (moduleSpecifier) =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/http.ts",
+          `import { AsyncLocalStorage as Storage, AsyncResource } from "${moduleSpecifier}";
+export default { Storage, AsyncResource };`,
+        );
+        yield* plan(packageRoot);
+        yield* writeFile(
+          "confect/http.ts",
+          `export { AsyncResource, createHook } from "${moduleSpecifier}";
+export default {};`,
+        );
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(error).toMatchObject({
+          _tag: "NodeDependencyError",
+          requirement: { moduleSpecifier },
+        });
+      }),
+  );
+
+  it.effect.each(["src/functions", "confect/_generated"])(
+    "rejects a linked functions root at %s that breaks sibling imports or aliases an output",
+    (target) =>
+      Effect.gen(function* () {
+        const { packageRoot, fileSystem, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* fileSystem.makeDirectory(absolutePath(target), {
+          recursive: true,
+        });
+        yield* fileSystem.remove(absolutePath("convex"), { recursive: true });
+        yield* fileSystem.symlink(absolutePath(target), absolutePath("convex"));
+        const app = yield* load(packageRoot);
+        const error = yield* ConvexApp.fromConfectApp(app).pipe(
+          Effect.fromResult,
+          Effect.flip,
+        );
+        expect(error).toMatchObject({
+          _tag: "IncompatibleOutputRootsError",
+          physicalFunctionsDirectory: absolutePath(target),
+          physicalConfectDirectory: absolutePath("confect"),
+        });
+      }),
+  );
+
+  it.effect("keeps logical outputs under a shared linked parent", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile, fileSystem, absolutePath } =
+        yield* ProjectFixture.make;
+      yield* writeFile("convex.json", `{"functions":"backend/functions"}`);
+      yield* fileSystem.makeDirectory(absolutePath("src/functions"), {
+        recursive: true,
+      });
+      yield* fileSystem.makeDirectory(absolutePath("src/confect"));
+      yield* fileSystem.symlink(absolutePath("src"), absolutePath("backend"));
+      const app = yield* plan(packageRoot);
+      const rendered = ConvexModules.fromConvexApp(app);
+      expect(rendered.modules[1]).toMatchObject({
+        logicalModulePath: "backend/functions/schema.ts",
+        imports: [{ moduleSpecifier: "../confect/_generated/convexSchema" }],
+      });
+    }),
+  );
+
+  it.effect.each(["tsx", "jsx"])(
+    "does not silently ignore a local .%s dependency of an optional entry",
+    (extension) =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/http.ts",
+          `import "./shared.${extension}"; export default {};`,
+        );
+        yield* writeFile(`confect/shared.${extension}`, `import "node:fs";`);
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(error).toMatchObject({
+          _tag: "UnsupportedJsxError",
+          absoluteFilePath: absolutePath(`confect/shared.${extension}`),
+        });
+      }),
+  );
+
+  it.effect(
+    "does not infer isolate requirements from a worker-selected package branch",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
+          "node_modules/conditional/package.json",
+          `{"type":"module","exports":{"node":"./native.js","default":"./portable.js"}}`,
+        );
+        yield* writeFile(
+          "node_modules/conditional/native.js",
+          `import "node:fs";`,
+        );
+        yield* writeFile("node_modules/conditional/portable.js", `export {};`);
+        yield* writeFile(
+          "confect/tables/jobs.ts",
+          `import "conditional";
+import { Table } from "@confect/core";
+export default Table.make(() => { throw new Error("forced"); });`,
+        );
+        yield* plan(packageRoot);
+        yield* writeFile(
+          "node_modules/conditional/native.js",
+          `import "@confect/server";`,
+        );
+        const error = yield* Effect.flip(load(packageRoot));
+        expect(Helpers.ServerImportError.is(error)).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "checks emitted TypeScript bindings, not erased types or shadowed names",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"verbatimModuleSyntax":false}}`,
+        );
+        yield* writeFile(
+          "confect/http.ts",
+          `import { Stats } from "node:fs";
+export type FileStats = Stats;
+export default (Stats: string) => Stats;`,
+        );
+        yield* plan(packageRoot);
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"verbatimModuleSyntax":true}}`,
+        );
+        const verbatimError = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.NodeDependencyError.is(verbatimError)).toBe(true);
+        yield* writeFile("tsconfig.json", "{}");
+        for (const source of [
+          `import "node:fs"; export default {};`,
+          `import { Stats } from "node:fs"; export default Stats;`,
+        ]) {
+          yield* writeFile("confect/http.ts", source);
+          const error = yield* Effect.flip(plan(packageRoot));
+          expect(ConvexApp.NodeDependencyError.is(error)).toBe(true);
+        }
+        yield* writeFile(
+          "confect/http.ts",
+          `import "./shared.js"; export default {};`,
+        );
+        yield* writeFile(
+          "confect/shared.js",
+          `import { Stats } from "node:fs";`,
+        );
+        const javascriptError = yield* Effect.flip(plan(packageRoot));
+        expect(ConvexApp.NodeDependencyError.is(javascriptError)).toBe(true);
+      }),
+  );
+
+  it.effect.each([
+    "Effect.promise(async () => finalized)",
+    "Effect.uninterruptible(Effect.never)",
+  ])(
+    "rejects an asynchronous registration layer before rendering: %s",
+    (registration) =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* makeGroupFixture("jobs");
+        yield* writeFile(
+          "confect/jobs.impl.ts",
+          `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import groupSpec from "./jobs.spec";
+const finalized = GroupImpl.make(groupSpec).pipe(
+  Layer.provide(FunctionImpl.make(groupSpec, "run", () => Effect.succeed(null))),
+  GroupImpl.finalize,
+);
+export default Layer.unwrap(${registration});`,
+        );
+        const error = yield* Effect.flip(load(packageRoot));
+        expect(error).toMatchObject({
+          _tag: "AsyncRegistrationError",
+          groupImpl: { absoluteFilePath: absolutePath("confect/jobs.impl.ts") },
+        });
+      }),
+  );
+
   it.effect(
     "plans an action from validated sources without rereading the project",
     () =>
@@ -110,7 +299,7 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
             groupImpl: group.groupImpl,
             runtime: "Convex",
             dependencyProviders: [{ role: "dependencies.action" }],
-            tableNames: undefined,
+            tableNamesModule: undefined,
             exportNames: ["experimental_reuseContext", "run"],
             functionDeclarations: [
               {
@@ -570,7 +759,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
     expectTypeOf<
       NodeRegistration["dependencyProviders"][number]["role"]
     >().toEqualTypeOf<"dependencies" | "dependencies.nodeAction">();
-    expectTypeOf<NodeRegistration>().not.toHaveProperty("tableNames");
+    expectTypeOf<NodeRegistration>().not.toHaveProperty("tableNamesModule");
     expectTypeOf<PlannedModule>().not.toHaveProperty("sourceText");
     expectTypeOf<
       Omit<ConfectApp.ConfectApp, never>

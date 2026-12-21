@@ -133,7 +133,7 @@ const isolateRegistration = (
   providerArgument: string,
 ) => {
   const tableNamesArgument =
-    registry.tableNames === undefined ? "[]" : "tableNames";
+    registry.tableNamesModule === undefined ? "[]" : "tableNames";
   const needsForwarder = Array.some(
     registry.functionDeclarations,
     ({ registration }) => registration === "forward",
@@ -207,8 +207,9 @@ const registration = (
       ...definitions.imports,
       registryImport("groupSpec", registry.groupSpec, true),
       registryImport("groupLayer", registry.groupImpl),
-      ...("tableNames" in registry && registry.tableNames !== undefined
-        ? [registryImport("tableNames", registry.tableNames)]
+      ...("tableNamesModule" in registry &&
+      registry.tableNamesModule !== undefined
+        ? [registryImport("tableNames", registry.tableNamesModule)]
         : []),
       ...Array.map(dependencyProviders, (source) =>
         registryImport(providerKey(source), source),

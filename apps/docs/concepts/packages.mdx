@@ -108,9 +108,9 @@ const confectApp = await Effect.runPromise(
   ),
 );
 
-const plan = ConvexApp.fromConfectApp(confectApp);
-if (Result.isSuccess(plan)) {
-  for (const entry of plan.success.modules) {
+const planResult = ConvexApp.fromConfectApp(confectApp);
+if (Result.isSuccess(planResult)) {
+  for (const entry of planResult.success.modules) {
     if (entry.role !== "functions") continue;
     for (const declaration of entry.functionDeclarations) {
       if (
@@ -124,15 +124,19 @@ if (Result.isSuccess(plan)) {
       }
     }
   }
-  const rendered = ConvexModules.fromConvexApp(plan.success);
+  const rendered = ConvexModules.fromConvexApp(planResult.success);
   for (const source of [...rendered.helperModules, ...rendered.modules]) {
     console.log(source.logicalModulePath);
   }
 } else {
-  console.error(plan.failure.message);
+  console.error(planResult.failure.message);
 }
 ```
 
-Planning checks generated path collisions, reserved names, nested component ownership and known Node-only dependencies reachable from isolate code. It uses the files and import graph observed when loading the app. Reload after an edit. The check doesn't inspect arbitrary installed packages or look for conflicts with handwritten output files.
+Group registration must finish synchronously when Convex imports the module. Put asynchronous work in handlers or their invocation-time dependency layers. Use `.ts`, `.mts`, `.js` or `.mjs` for local dependencies, not JSX or TSX.
+
+Planning checks generated path collisions, reserved names, nested component ownership and known Node-only dependencies reachable through local imports. It accounts for TypeScript import elision and `verbatimModuleSyntax`. The Convex runtime supports `AsyncLocalStorage` and `AsyncResource` from `async_hooks` or `node:async_hooks`. The check doesn't analyze arbitrary property access or infer isolate requirements from installed packages selected by the worker.
+
+Keep the functions directory and `confect` as siblings on disk. If you use a symbolic link, link their common parent. Planning uses the paths and import graph observed when loading the app. Reload after an edit. It doesn't look for conflicts with handwritten output files.
 
 [`ConvexModules.fromConvexApp`](/api/reference/compiler/ConvexModules) prints the checked plan without reading or writing files. Each source has a package-relative `logicalModulePath`, an `absoluteFilePath` and `sourceText`. Disk and virtual consumers can use the same sources. These are root modules, not a bundle or a deployment request.

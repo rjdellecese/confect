@@ -53,6 +53,8 @@ export interface ConfectApp extends ConfectAppProto {
   readonly packageRoot: string;
   readonly confectDirectory: string;
   readonly functionsDirectory: string;
+  readonly physicalFunctionsDirectory: string;
+  readonly physicalConfectDirectory: string;
   readonly tables: Project.Project["tables"];
   readonly groups: ReadonlyArray<Group>;
   readonly optionalEntryModuleSources: ReadonlyArray<OptionalEntryModuleSource>;
@@ -180,6 +182,8 @@ export const fromProject: (
       packageRoot: project.packageRoot,
       confectDirectory: project.confectDirectory,
       functionsDirectory: project.functionsDirectory,
+      physicalFunctionsDirectory: project.physicalFunctionsDirectory,
+      physicalConfectDirectory: project.physicalConfectDirectory,
       tables: project.tables,
       groups,
       optionalEntryModuleSources,

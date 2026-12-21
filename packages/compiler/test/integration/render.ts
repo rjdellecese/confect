@@ -60,6 +60,7 @@ export default GroupSpec.make();`,
   );
   yield* writeFile("confect/input.ts", `export type Input = string;`);
   yield* writeFile("confect/output.ts", `export type Output = number;`);
+  yield* writeFile("confect/event.ts", `export class Event {}`);
   yield* writeFile(
     "confect/jobs.impl.ts",
     `import { type TableNames } from "./_generated/id";
@@ -68,6 +69,8 @@ import {
   type Input
 } from "./input";
 export { type Output } from "./output";
+import { Event } from "./event";
+export type JobEvent = Event;
 import spec from "./jobs.spec";
 import { GroupImpl } from "./_generated/server";
 export default GroupImpl.finalize(GroupImpl.make(spec));`,
@@ -83,7 +86,7 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
       Effect.flatMap(Helpers.fromProject),
       Effect.flatMap(Helpers.validate),
     );
-    for (const source of ["input", "output"]) {
+    for (const source of ["input", "output", "event"]) {
       NodeAssert.equal(
         Array.contains(
           validatedHelpers.evaluation.dependencyPaths,
@@ -93,6 +96,46 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
       );
     }
   }
+  yield* writeFile("tsconfig.json", "{}");
+  yield* writeFile(
+    "confect/input.ts",
+    `throw new Error("erased import was evaluated"); export type Input = string;`,
+  );
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `import { Input } from "./input";
+import {
+  Id,
+  TableNames
+} from "./_generated/id";
+import { GroupImpl } from "./_generated/server";
+import spec from "./jobs.spec";
+export const makeId = Id;
+export type Names = Input | TableNames;
+export default GroupImpl.finalize(GroupImpl.make(spec));`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const helpers = yield* Helpers.fromProject(project);
+  const validatedHelpers = yield* Helpers.validate(helpers);
+  NodeAssert.ok(
+    !Array.contains(
+      validatedHelpers.evaluation.dependencyPaths,
+      absolutePath("confect/input.ts"),
+    ),
+  );
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { GroupImpl } from "./_generated/server";
+import spec from "./jobs.spec";
+const finalized = GroupImpl.finalize(GroupImpl.make(spec));
+export default Layer.unwrap(Effect.promise(async () => finalized));`,
+  );
+  const registrationError = yield* ConfectApp.fromProject(project).pipe(
+    Effect.flip,
+  );
+  NodeAssert.ok(Helpers.AsyncRegistrationError.is(registrationError));
 });
 
 const renderWriteAndExerciseModules = Effect.gen(function* () {
@@ -118,9 +161,10 @@ export const read = () => Effect.gen(function* () { return (yield* Shared) + " "
   );
   yield* writeSource(
     "dependencies",
-    `import * as Layer from "effect/Layer";
+    `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import { Shared } from "./services";
-export default Layer.succeed(Shared, "shared");`,
+export default Layer.effect(Shared, Effect.promise(async () => "shared"));`,
   );
   yield* writeSource(
     "dependencies.query",
@@ -240,7 +284,7 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
     ["forward", "native"],
   );
   NodeAssert.equal(
-    metadata.tableNames?.logicalModulePath,
+    metadata.tableNamesModule?.logicalModulePath,
     "backend/confect/_generated/tableNames.ts",
   );
   NodeAssert.ok(worker.runtime === "Node");

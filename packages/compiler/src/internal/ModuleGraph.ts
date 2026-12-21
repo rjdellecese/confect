@@ -51,6 +51,26 @@ const importFields = {
   line: Schema.Int,
   column: Schema.Int,
 };
+const UnsupportedJsxErrorTypeId =
+  "~@confect/compiler/Helpers/UnsupportedJsxError";
+/**
+ * A local JSX or TSX file cannot be loaded consistently by both workers.
+ *
+ * @category Errors
+ */
+export class UnsupportedJsxError extends Schema.TaggedError<UnsupportedJsxError>()(
+  "UnsupportedJsxError",
+  { ...importFields, absoluteFilePath: Schema.String },
+) {
+  readonly [UnsupportedJsxErrorTypeId] = UnsupportedJsxErrorTypeId;
+  static is(value: unknown): value is UnsupportedJsxError {
+    return Predicate.hasProperty(value, UnsupportedJsxErrorTypeId);
+  }
+  override get message() {
+    return `${this.importerFilePath}:${this.line}:${this.column}: Cannot load ${this.absoluteFilePath} on both hosts. Move shared backend code to a .ts or .js module.`;
+  }
+}
+
 const UnresolvedImportErrorTypeId =
   "~@confect/compiler/Helpers/UnresolvedImportError";
 /**
@@ -291,6 +311,7 @@ interface Module {
 type Modules = HashMap.HashMap<string, Module>;
 const GraphError = Schema.Union([
   ModuleImport.Violation,
+  UnsupportedJsxError,
   ModuleReadError,
   MissingSdkError,
   MissingHelperExportError,
@@ -396,6 +417,27 @@ const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
   );
 });
 
+const requiresNode = (entry: ModuleImport.ModuleImport) => {
+  if (/^(?:node:)?async_hooks$/u.test(entry.moduleSpecifier)) {
+    return (
+      entry.kind === "static" &&
+      Array.some(
+        entry.importedNames,
+        (name) =>
+          name !== "AsyncLocalStorage" &&
+          name !== "AsyncResource" &&
+          name !== "default",
+      )
+    );
+  }
+  return (
+    NodeModule.isBuiltin(entry.moduleSpecifier) ||
+    /^(?:node:|@confect\/server\/(?:node|RegisteredNodeFunction)$|@effect\/platform-node(?:\/|$))/u.test(
+      entry.moduleSpecifier,
+    )
+  );
+};
+
 const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   project: Project.Project,
   rootSource: Source.Source,
@@ -443,9 +485,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     (yield* fileSystem
       .readFileString(absoluteFilePath)
       .pipe(Effect.mapError(readError)));
+  const verbatimModuleSyntax =
+    appSource &&
+    configuration?.config.compilerOptions?.verbatimModuleSyntax === true;
   const {
     imports,
-    workerSourceText,
     usesNode,
     hasDefaultExport,
     helperExportNames: exportNames,
@@ -455,8 +499,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         sourceText,
         absoluteFilePath,
         appSource,
-        appSource &&
-          configuration?.config.compilerOptions?.verbatimModuleSyntax === true,
+        verbatimModuleSyntax,
       ),
     catch: readError,
   });
@@ -665,6 +708,12 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           syntax: moduleSpecifier,
         });
       }
+      if (local && /\.[jt]sx$/iu.test(resolvedFilePath)) {
+        return yield* UnsupportedJsxError.make({
+          ...diagnostic,
+          absoluteFilePath: resolvedFilePath,
+        });
+      }
       if (
         rootSource.role === "config" &&
         (componentPattern.test(moduleSpecifier) ||
@@ -740,15 +789,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   const nodeImport = Array.findFirst(
     imports,
     (entry): entry is ModuleImport.ModuleImport =>
-      !("_tag" in entry) &&
-      (NodeModule.isBuiltin(entry.moduleSpecifier) ||
-        /^(?:node:|@confect\/server\/(?:node|RegisteredNodeFunction)$|@effect\/platform-node(?:\/|$))/u.test(
-          entry.moduleSpecifier,
-        )),
+      !("_tag" in entry) && requiresNode(entry),
   );
   const rewrittenText = Array.reduceRight(
     resolvedDependencies,
-    workerSourceText,
+    sourceText,
     (current, { workerSpecifier, moduleImport }) =>
       workerSpecifier === undefined
         ? current
@@ -756,6 +801,20 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           ModulePath.literal(workerSpecifier) +
           String.slice(current, moduleImport.end),
   );
+  const needsOverlay = helperText !== undefined || rewrittenText !== sourceText;
+  const workerSourceText =
+    (appSource || needsOverlay) && /\.m?ts$/u.test(absoluteFilePath)
+      ? yield* Effect.try({
+          try: () =>
+            Overlay.transformTypeScript(rewrittenText, absoluteFilePath, {
+              verbatimModuleSyntax: !appSource || verbatimModuleSyntax,
+              sourceMap: true,
+            }),
+          catch: readError,
+        })
+      : needsOverlay
+        ? rewrittenText
+        : undefined;
   return {
     rootSource,
     nodeRequirement: usesNode
@@ -772,10 +831,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     hasDefaultExport,
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
-    sourceText:
-      helperText !== undefined || rewrittenText !== sourceText
-        ? rewrittenText
-        : undefined,
+    sourceText: workerSourceText,
   };
 });
 
@@ -790,19 +846,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
-  const physicalDirectory = (directory: string) =>
-    fileSystem.realPath(directory).pipe(
-      Effect.mapError((cause) =>
-        ModuleReadError.make({
-          absoluteFilePath: directory,
-          cause: cause.message,
-        }),
-      ),
-    );
-  const confectDirectory = yield* physicalDirectory(project.confectDirectory);
-  const functionsDirectory = yield* physicalDirectory(
-    project.functionsDirectory,
-  );
+  const {
+    physicalConfectDirectory: confectDirectory,
+    physicalFunctionsDirectory: functionsDirectory,
+  } = project;
   const physicalPath = (filePath: string) =>
     confectDirectory !== project.confectDirectory &&
     String.startsWith(filePath, project.confectDirectory + path.sep)
@@ -989,7 +1036,8 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       modules: HashMap.map(modules, ({ nodeRequirement, dependencies }) => ({
         nodeRequirement,
         importedFilePaths: Array.flatMap(dependencies, (dependency) =>
-          dependency.kind === "source" || dependency.kind === "helper"
+          dependency.appSource &&
+          (dependency.kind === "source" || dependency.kind === "helper")
             ? [dependency.absoluteFilePath]
             : [],
         ),

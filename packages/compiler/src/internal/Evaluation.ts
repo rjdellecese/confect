@@ -18,7 +18,7 @@ import type * as Project from "../Project";
 import * as Source from "../Source.ts";
 import * as ComponentMounts from "./ComponentMounts.ts";
 import * as ModulePath from "./ModulePath.ts";
-import type * as Overlay from "./Overlay";
+import * as Overlay from "./Overlay.ts";
 import * as Validation from "./Validation.ts";
 
 const functionDeclarationFields = {
@@ -749,6 +749,7 @@ type ObserveDependencies = (
 export const run = Effect.fn("Evaluation.run")(function* (
   workerRequest: unknown,
   startObserving: Effect.Effect<ObserveDependencies>,
+  bunOverlay?: Overlay.Overlay,
 ) {
   const request = yield* Schema.decodeUnknownEffect(
     Schema.Union([
@@ -857,13 +858,25 @@ export const run = Effect.fn("Evaluation.run")(function* (
         Effect.gen(function* () {
           const dependencyPaths = yield* observedDependencies(error);
           const importCause = error.cause;
+          const location = importLocationFromError(
+            importCause,
+            inspectableSource.absoluteFilePath,
+            dependencyPaths,
+          );
           return yield* ImportError.make({
             inspectableSource,
-            ...importLocationFromError(
-              importCause,
-              inspectableSource.absoluteFilePath,
-              dependencyPaths,
-            ),
+            ...location,
+            ...(bunOverlay !== undefined &&
+            "position" in location &&
+            location.position !== undefined
+              ? {
+                  position: Overlay.originalPosition(
+                    bunOverlay,
+                    location.absoluteFilePath,
+                    location.position,
+                  ),
+                }
+              : null),
             cause: globalThis.String(importCause),
             dependencyPaths,
           });
