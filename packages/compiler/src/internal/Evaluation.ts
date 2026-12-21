@@ -73,7 +73,7 @@ const SpecDeclaration = Schema.Union([
  * its function types and context reuse policy. Node Specs contain only actions
  * and cannot reuse context.
  *
- * @category Schemas
+ * @internal
  */
 export const Declaration = Schema.Union([TableDeclaration, SpecDeclaration]);
 
@@ -82,7 +82,7 @@ export const Declaration = Schema.Union([TableDeclaration, SpecDeclaration]);
  * before reading `runtime`, `functionDeclarations` or `middlewareKeys`.
  * Middleware keys follow attachment order.
  *
- * @category Models
+ * @internal
  */
 export type Declaration = typeof Declaration.Type;
 
@@ -119,12 +119,12 @@ type EvaluationFields =
  * Declarations in request order and absolute watch paths for their combined
  * runtime imports and inherited TypeScript configuration.
  *
- * @category Models
+ * @internal
  */
 export type Evaluation = EvaluationProto & EvaluationFields;
 
 const InvalidExportErrorTypeId =
-  "~@confect/compiler/Evaluation/InvalidExportError";
+  "~@confect/compiler/ConfectApp/InvalidExportError";
 
 /**
  * The module loaded but its default export did not match the source role.
@@ -151,7 +151,7 @@ export class InvalidExportError extends Schema.TaggedError<InvalidExportError>()
   }
 }
 
-const ImportErrorTypeId = "~@confect/compiler/Evaluation/ImportError";
+const ImportErrorTypeId = "~@confect/compiler/ConfectApp/ImportError";
 const Coordinate = Schema.Int.check(Schema.isGreaterThan(0));
 
 /**
@@ -188,39 +188,12 @@ export class ImportError extends Schema.TaggedError<ImportError>()(
   }
 }
 
-const InvalidRequestErrorTypeId =
-  "~@confect/compiler/Evaluation/InvalidRequestError";
-
-/**
- * The supplied origins are not an array of table definitions and specs. No
- * worker has started.
- *
- * @category Errors
- */
-export class InvalidRequestError extends Schema.TaggedError<InvalidRequestError>()(
-  "InvalidRequestError",
-  {
-    cause: Schema.declare(Schema.isSchemaError),
-  },
-) {
-  readonly [InvalidRequestErrorTypeId] = InvalidRequestErrorTypeId;
-  static is(value: unknown): value is InvalidRequestError {
-    return Predicate.hasProperty(value, InvalidRequestErrorTypeId);
-  }
-  get dependencyPaths() {
-    return [] as const;
-  }
-  override get message() {
-    return `Invalid evaluation inputs: ${this.cause.message}`;
-  }
-}
-
-const WorkerErrorTypeId = "~@confect/compiler/Evaluation/WorkerError";
+const WorkerErrorTypeId = "~@confect/compiler/ConfectApp/WorkerError";
 
 /**
  * The current runtime failed to start or run the evaluation worker.
  *
- * @internal
+ * @category Errors
  */
 export class WorkerError extends Schema.TaggedError<WorkerError>()(
   "WorkerError",
@@ -238,7 +211,7 @@ export class WorkerError extends Schema.TaggedError<WorkerError>()(
   }
 }
 
-const WorkerExitErrorTypeId = "~@confect/compiler/Evaluation/WorkerExitError";
+const WorkerExitErrorTypeId = "~@confect/compiler/ConfectApp/WorkerExitError";
 
 /**
  * The worker exited without reporting declarations, even if its status was
@@ -263,7 +236,7 @@ export class WorkerExitError extends Schema.TaggedError<WorkerExitError>()(
 }
 
 const InvalidResponseErrorTypeId =
-  "~@confect/compiler/Evaluation/InvalidResponseError";
+  "~@confect/compiler/ConfectApp/InvalidResponseError";
 
 /**
  * The worker sent a message that does not match the declaration protocol.
@@ -285,21 +258,6 @@ export class InvalidResponseError extends Schema.TaggedError<InvalidResponseErro
     return `Invalid evaluation response: ${this.cause.message}`;
   }
 }
-
-/**
- * The error channel of `Evaluation.inspect`. Use this union to type an
- * inspection error handler and match on `_tag` to distinguish failures of input
- * validation, application imports or worker transport.
- *
- * @category Errors
- */
-export type InspectionError =
-  | InvalidRequestError
-  | ImportError
-  | InvalidExportError
-  | WorkerError
-  | WorkerExitError
-  | InvalidResponseError;
 
 const InspectionResponse = Schema.Union([
   Schema.TaggedStruct("Success", { evaluation: NonEmptyEvaluation }),
@@ -380,7 +338,7 @@ const matchesRequest = (request: InspectionRequest) =>
 
 /**
  * Checks the private worker response against its request. Use
- * `Evaluation.inspect` for a validated evaluation.
+ * `Inspection.inspect` for a validated evaluation.
  *
  * @internal
  */
@@ -742,7 +700,7 @@ type ObserveDependencies = (
 ) => Effect.Effect<ReadonlyArray<string>>;
 
 /**
- * Runs the worker side of `Evaluation.inspect` after runtime-specific setup.
+ * Runs the worker side of `Inspection.inspect` after runtime-specific setup.
  *
  * @internal
  */

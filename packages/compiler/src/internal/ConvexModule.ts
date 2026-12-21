@@ -2,7 +2,6 @@ import * as Array from "effect/Array";
 import * as String from "effect/String";
 import type * as ConfectApp from "../ConfectApp";
 
-type Group = ConfectApp.ConfectApp["groups"][number];
 type OptionalEntryModuleSource =
   ConfectApp.ConfectApp["optionalEntryModuleSources"][number];
 type Provider = ConfectApp.ConfectApp["dependencyProviders"][number];
@@ -11,7 +10,13 @@ type NodeProvider = Extract<
   { role: "dependencies" | "dependencies.nodeAction" }
 >;
 type IsolateProvider = Exclude<Provider, { role: "dependencies.nodeAction" }>;
-interface FileOrigin {
+/**
+ * The absolute and package-relative paths of a generated module. Planning
+ * records these paths without writing the file or rendering its imports.
+ *
+ * @category Models
+ */
+export interface FileOrigin {
   readonly absoluteFilePath: string;
   readonly logicalModulePath: string;
 }
@@ -19,7 +24,7 @@ type Table = ConfectApp.ConfectApp["tables"][number] & {
   readonly handle: FileOrigin;
 };
 type IsolateFunction = Extract<
-  Group,
+  ConfectApp.Group,
   { runtime: "Convex" }
 >["functionDeclarations"][number];
 
@@ -37,7 +42,7 @@ const isolateFunction = (declaration: IsolateFunction) =>
       } as const);
 
 type GroupContract = Pick<
-  Group,
+  ConfectApp.Group,
   "groupName" | "groupSpec" | "groupImpl" | "middlewareKeys"
 > &
   (
@@ -54,7 +59,10 @@ type GroupContract = Pick<
         readonly runtime: "Node";
         readonly reuseContext: false;
         readonly functionDeclarations: Array.NonEmptyReadonlyArray<
-          Extract<Group, { runtime: "Node" }>["functionDeclarations"][number]
+          Extract<
+            ConfectApp.Group,
+            { runtime: "Node" }
+          >["functionDeclarations"][number]
         >;
         readonly dependencyProviders: ReadonlyArray<NodeProvider>;
       }
@@ -181,7 +189,7 @@ export const optionalEntryModules = (
 
 const groupContract = (
   app: ConfectApp.ConfectApp,
-  group: Group,
+  group: ConfectApp.Group,
 ): GroupContract | undefined => {
   if (group.runtime === "Node") {
     const { functionDeclarations } = group;
@@ -233,7 +241,7 @@ const groupContract = (
  */
 export const groupModules = (
   app: ConfectApp.ConfectApp,
-  group: Group,
+  group: ConfectApp.Group,
 ): ReadonlyArray<ConvexModule> => {
   const contract = groupContract(app, group);
   if (contract === undefined) {

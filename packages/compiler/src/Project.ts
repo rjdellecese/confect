@@ -310,13 +310,23 @@ class GroupProto {
   declare private readonly validatedGroup: void;
 }
 
-interface Group extends GroupProto {
+/**
+ * A group name and its paired Spec and Impl files, before either file runs.
+ *
+ * @category Models
+ */
+export interface Group extends GroupProto {
   readonly groupName: string;
   readonly groupSpec: typeof Source.Spec.Type;
   readonly groupImpl: typeof Source.Impl.Type;
 }
 
-interface Table {
+/**
+ * A table name and its definition file, without the evaluated table schema.
+ *
+ * @category Models
+ */
+export interface Table {
   readonly tableName: string;
   readonly tableSource: typeof Source.Table.Type;
 }

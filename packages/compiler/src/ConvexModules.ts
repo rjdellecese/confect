@@ -9,10 +9,6 @@ import type * as ConvexApp from "./ConvexApp";
 import type * as Source from "./Source";
 import * as ModulePath from "./internal/ModulePath";
 
-type FileOrigin = Pick<
-  ConvexApp.ConvexModule,
-  "absoluteFilePath" | "logicalModulePath"
->;
 type Registry = Extract<ConvexApp.ConvexModule, { role: "registration" }>;
 type Import = {
   readonly moduleSpecifier: string;
@@ -20,7 +16,7 @@ type Import = {
   readonly importClause: string;
 } & (
   | { readonly kind: "package" }
-  | { readonly kind: "generated"; readonly origin: FileOrigin }
+  | { readonly kind: "generated"; readonly origin: ConvexApp.FileOrigin }
   | { readonly kind: "application"; readonly origin: Source.Source }
 );
 
@@ -64,10 +60,10 @@ const packageImport = (
 ): Import => ({ kind: "package", importClause, moduleSpecifier, typeOnly });
 
 const relativeImport =
-  (path: Path.Path, importer: FileOrigin) =>
+  (path: Path.Path, importer: ConvexApp.FileOrigin) =>
   (
     importClause: string,
-    origin: FileOrigin | Source.Source,
+    origin: ConvexApp.FileOrigin | Source.Source,
     typeOnly = false,
   ): Import => {
     const relativePath = Array.join(

@@ -1,81 +1,70 @@
-/**
- * Inspects trusted table and group declarations in a fresh worker on the
- * calling runtime. Worker messages are private to the compiler.
- */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import * as Project from "./Project";
-import * as Source from "./Source";
-import * as InternalEvaluation from "./internal/Evaluation";
-import * as HelperModules from "./internal/HelperModules";
-import * as ModuleGraph from "./internal/ModuleGraph";
+import * as Project from "../Project";
+import * as Source from "../Source";
+import * as Evaluation from "./Evaluation";
+import * as HelperModules from "./HelperModules";
+import * as ModuleGraph from "./ModuleGraph";
 
-export {
-  Declaration,
-  type Evaluation,
-  ImportError,
-  type InspectionError,
-  InvalidExportError,
-  InvalidRequestError,
-  InvalidResponseError,
-  WorkerExitError,
-} from "./internal/Evaluation";
+const InvalidRequestErrorTypeId =
+  "~@confect/compiler/Inspection/InvalidRequestError";
 
 /**
- * Evaluates selected tables or specs together in a fresh worker. Pass inputs
- * from one discovered app. No app configuration or Impls are evaluated. Repeat
- * the effect after an edit to discard failed imports and reload dependencies.
+ * The supplied origins are not an array of table definitions and specs. No
+ * worker has started.
  *
- * Both hosts load JavaScript transformed from app TypeScript by Amaro using the
- * app's `tsconfig.json`. Package export conditions remain host-specific. The
- * runtime that calls `inspect` also evaluates the modules.
- *
- * **Example** (Inspect tables before loading specs)
- *
- * ```ts
- * import { Evaluation, Project } from "@confect/compiler";
- * import * as Effect from "effect/Effect";
- *
- * const tableEvaluation = Effect.gen(function* () {
- *   const project = yield* Project.discover(".");
- *   return yield* Evaluation.inspect(Project.tableSources(project));
- * });
- * ```
- *
- * **Gotchas**
- *
- * Only run this on trusted projects. The worker has an empty environment but is
- * not a security sandbox. It executes imports, not handlers or schema thunks.
- * Dependencies include the checked import graph. On failure, combine the
- * error's `dependencyPaths` with the last successful report. Bun can omit
- * modules whose evaluation did not complete from its module cache.
- *
- * @category Running
+ * @internal
+ */
+export class InvalidRequestError extends Schema.TaggedError<InvalidRequestError>()(
+  "InvalidRequestError",
+  {
+    cause: Schema.declare(Schema.isSchemaError),
+  },
+) {
+  readonly [InvalidRequestErrorTypeId] = InvalidRequestErrorTypeId;
+  static is(value: unknown): value is InvalidRequestError {
+    return Predicate.hasProperty(value, InvalidRequestErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [] as const;
+  }
+  override get message() {
+    return `Invalid evaluation inputs: ${this.cause.message}`;
+  }
+}
+
+type InspectionError =
+  | InvalidRequestError
+  | Evaluation.ImportError
+  | Evaluation.InvalidExportError
+  | Evaluation.WorkerError
+  | Evaluation.WorkerExitError
+  | Evaluation.InvalidResponseError;
+
+/**
+ * @internal
  */
 export const inspect: (
   inspectableSources: ReadonlyArray<Source.Inspectable>,
 ) => Effect.Effect<
-  InternalEvaluation.Evaluation,
-  InternalEvaluation.InspectionError,
+  Evaluation.Evaluation,
+  InspectionError,
   FileSystem.FileSystem | Path.Path
-> = Effect.fn("Evaluation.inspect")(function* (
+> = Effect.fn("Inspection.inspect")(function* (
   inspectableSources: ReadonlyArray<Source.Inspectable>,
 ) {
   const request = yield* Schema.encodeEffect(Schema.Array(Source.Inspectable))(
     inspectableSources,
     { onExcessProperty: "error" },
-  ).pipe(
-    Effect.mapError((cause) =>
-      InternalEvaluation.InvalidRequestError.make({ cause }),
-    ),
-  );
+  ).pipe(Effect.mapError((cause) => InvalidRequestError.make({ cause })));
   if (!Array.isReadonlyArrayNonEmpty(request)) {
-    return InternalEvaluation.fromDeclarations({
+    return Evaluation.fromDeclarations({
       declarations: [],
       dependencyPaths: [],
     });
@@ -90,11 +79,11 @@ export const inspect: (
     path.dirname(first.absoluteFilePath),
   ).pipe(
     Effect.mapError((error) =>
-      InternalEvaluation.ImportError.make({
+      Evaluation.ImportError.make({
         inspectableSource: first,
         absoluteFilePath: first.absoluteFilePath,
         cause: error.message,
-        dependencyPaths: InternalEvaluation.normalizeDependencyPaths([
+        dependencyPaths: Evaluation.normalizeDependencyPaths([
           ...requestedPaths,
           ...error.dependencyPaths,
         ]),
@@ -129,7 +118,7 @@ export const inspect: (
           : "absoluteFilePath" in error
             ? error.absoluteFilePath
             : inspectableSource.absoluteFilePath;
-      return InternalEvaluation.ImportError.make({
+      return Evaluation.ImportError.make({
         inspectableSource,
         absoluteFilePath,
         ...(ModuleGraph.ModuleReadError.is(error)
@@ -142,7 +131,7 @@ export const inspect: (
         cause: ModuleGraph.ModuleReadError.is(error)
           ? error.cause
           : error.message,
-        dependencyPaths: InternalEvaluation.normalizeDependencyPaths([
+        dependencyPaths: Evaluation.normalizeDependencyPaths([
           absoluteFilePath,
           ...requestedPaths,
           ...(ModuleGraph.SourceError.is(failure)
@@ -153,12 +142,12 @@ export const inspect: (
       });
     }),
   );
-  const workerMessage = yield* InternalEvaluation.exchange(
+  const workerMessage = yield* Evaluation.exchange(
     request,
     graph,
     requestedPaths,
   );
-  return yield* InternalEvaluation.fromWorkerMessage(
+  return yield* Evaluation.fromWorkerMessage(
     request,
     workerMessage,
     graph.dependencyPaths,

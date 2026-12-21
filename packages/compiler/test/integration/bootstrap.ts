@@ -1,5 +1,6 @@
 import * as NodeAssert from "node:assert/strict";
-import { Helpers, Project } from "@confect/compiler";
+import { ConfectApp, Project } from "@confect/compiler";
+import * as Bootstrap from "../../src/internal/Bootstrap";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -211,9 +212,9 @@ export default { refs };`,
     );
   }
   const project = yield* Project.discover(packageRoot);
-  const helpers = yield* Helpers.fromProject(project);
+  const bootstrap = yield* Bootstrap.fromProject(project);
   const componentsModule = Array.findFirst(
-    helpers.modules,
+    bootstrap.helperModules,
     ({ logicalModulePath }) =>
       logicalModulePath === "backend/confect/_generated/components.ts",
   );
@@ -238,19 +239,16 @@ export default { refs };`,
     componentsModule.value.sourceText,
     /nestedEsm|nestedPackage/u,
   );
-  const validatedHelpersWithoutFiles = yield* Helpers.validate(helpers);
-  NodeAssert.equal(
-    validatedHelpersWithoutFiles.evaluation.declarations.length,
-    3,
-  );
+  const withoutFiles = yield* Bootstrap.evaluate(bootstrap);
+  NodeAssert.equal(withoutFiles.evaluation.declarations.length, 3);
   NodeAssert.ok(
     Array.contains(
-      validatedHelpersWithoutFiles.dependencyPaths,
+      withoutFiles.dependencyPaths,
       absolutePath("child/convex.config.ts"),
     ),
   );
   NodeAssert.ok(
-    !Array.some(validatedHelpersWithoutFiles.dependencyPaths, (filePath) =>
+    !Array.some(withoutFiles.dependencyPaths, (filePath) =>
       String.includes("_generated")(filePath),
     ),
   );
@@ -262,31 +260,33 @@ export default { refs };`,
   );
   NodeAssert.equal(hasHelpers, false);
   NodeAssert.equal(hasSdk, false);
-  for (const { logicalModulePath } of helpers.modules) {
+  for (const { logicalModulePath } of bootstrap.helperModules) {
     yield* writeFile(logicalModulePath);
   }
-  const validatedHelpersWithStaleFiles = yield* Helpers.validate(helpers);
+  const withStaleFiles = yield* Bootstrap.evaluate(bootstrap);
   NodeAssert.deepEqual(
-    validatedHelpersWithStaleFiles.evaluation.declarations,
-    validatedHelpersWithoutFiles.evaluation.declarations,
+    withStaleFiles.evaluation.declarations,
+    withoutFiles.evaluation.declarations,
   );
   yield* writeFile(
     "backend/confect/http.ts",
     `import "./_generated/obsolete"; export default {};`,
   );
   yield* writeFile("backend/confect/_generated/obsolete.ts", "export {};");
-  const obsoleteHelperError = yield* Effect.flip(Helpers.validate(helpers));
+  const obsoleteHelperError = yield* Effect.flip(
+    ConfectApp.fromProject(project),
+  );
   NodeAssert.ok(
-    Helpers.UnresolvedImportError.is(obsoleteHelperError),
+    ConfectApp.UnresolvedImportError.is(obsoleteHelperError),
     obsoleteHelperError.message,
   );
   yield* writeFile(
     "backend/confect/groups.spec.ts",
     `import "conditioned/bridge"; throw new Error("executed unsafe Spec");`,
   );
-  const serverImportError = yield* Effect.flip(Helpers.validate(helpers));
+  const serverImportError = yield* Effect.flip(ConfectApp.fromProject(project));
   NodeAssert.ok(
-    Helpers.ServerImportError.is(serverImportError),
+    ConfectApp.ServerImportError.is(serverImportError),
     serverImportError.message,
   );
   NodeAssert.equal(serverImportError.moduleSpecifier, "@confect/server");
@@ -295,10 +295,10 @@ export default { refs };`,
     `import "./bridge.cjs";`,
   );
   const commonJsServerImportError = yield* Effect.flip(
-    Helpers.validate(helpers),
+    ConfectApp.fromProject(project),
   );
   NodeAssert.ok(
-    Helpers.ServerImportError.is(commonJsServerImportError),
+    ConfectApp.ServerImportError.is(commonJsServerImportError),
     commonJsServerImportError.message,
   );
   NodeAssert.equal(
@@ -310,10 +310,10 @@ export default { refs };`,
     `module.exports = require("./inner");`,
   );
   const extensionlessImportError = yield* Effect.flip(
-    Helpers.validate(helpers),
+    ConfectApp.fromProject(project),
   );
   NodeAssert.ok(
-    Helpers.ServerImportError.is(extensionlessImportError),
+    ConfectApp.ServerImportError.is(extensionlessImportError),
     extensionlessImportError.message,
   );
   NodeAssert.equal(
@@ -343,7 +343,7 @@ export default { refs };`,
     [`await import("./ordinary");`, "StaticImportRequiredError"],
   ]) {
     yield* writeFile("backend/confect/groups.spec.ts", moduleSource);
-    const rejected = yield* Effect.flip(Helpers.validate(helpers));
+    const rejected = yield* Effect.flip(ConfectApp.fromProject(project));
     NodeAssert.equal(rejected._tag, tag, rejected.message);
     NodeAssert.match(rejected.message, /groups\.spec\.ts/u);
   }
@@ -375,17 +375,13 @@ import { GroupImpl } from "./_generated/server";
 export default GroupImpl.finalize(GroupImpl.make(spec));`,
   );
   const project = yield* Project.discover(packageRoot);
-  const helpers = yield* Helpers.fromProject(project);
-  const validatedHelpers = yield* Helpers.validate(helpers);
+  const app = yield* ConfectApp.fromProject(project);
   NodeAssert.equal(
-    validatedHelpers.evaluation.declarations[0]?.logicalModulePath,
+    app.groups[0]?.groupSpec.logicalModulePath,
     "confect/jobs.spec.ts",
   );
   NodeAssert.ok(
-    !Array.some(
-      validatedHelpers.dependencyPaths,
-      String.includes("_generated"),
-    ),
+    !Array.some(app.dependencyPaths, String.includes("_generated")),
   );
 });
 
@@ -402,9 +398,8 @@ const linkedBackend = Effect.gen(function* () {
     `export default () => import("../functions/_generated/api.js");`,
   );
   const project = yield* Project.discover(packageRoot);
-  const helpers = yield* Helpers.fromProject(project);
-  const missing = yield* Effect.flip(Helpers.validate(helpers));
-  NodeAssert.ok(Helpers.MissingSdkError.is(missing), missing.message);
+  const missing = yield* Effect.flip(ConfectApp.fromProject(project));
+  NodeAssert.ok(ConfectApp.MissingSdkError.is(missing), missing.message);
   NodeAssert.equal(
     missing.sdkDirectory,
     absolutePath("backend/functions/_generated"),
@@ -442,16 +437,16 @@ const workpool = Effect.gen(function* () {
     );
   }
   const project = yield* Project.discover(packageRoot);
-  const helpers = yield* Helpers.fromProject(project);
+  const bootstrap = yield* Bootstrap.fromProject(project);
   NodeAssert.ok(
-    Array.some(helpers.modules, ({ sourceText }) =>
+    Array.some(bootstrap.helperModules, ({ sourceText }) =>
       String.includes(
         `import("@convex-dev/workpool/_generated/component.js").ComponentApi<"workpool">`,
       )(sourceText),
     ),
   );
-  const missingSdk = yield* Effect.flip(Helpers.validate(helpers));
-  NodeAssert.ok(Helpers.MissingSdkError.is(missingSdk), missingSdk.message);
+  const missingSdk = yield* Effect.flip(ConfectApp.fromProject(project));
+  NodeAssert.ok(ConfectApp.MissingSdkError.is(missingSdk), missingSdk.message);
   NodeAssert.equal(missingSdk.moduleSpecifier, "../convex/_generated/api");
   NodeAssert.equal(
     missingSdk.importerFilePath,
@@ -461,9 +456,9 @@ const workpool = Effect.gen(function* () {
     path.join(exampleRoot, "convex/_generated"),
     path.join(packageRoot, "convex/_generated"),
   );
-  const validatedHelpers = yield* Helpers.validate(helpers);
-  const workpoolDeclaration = validatedHelpers.evaluation.declarations[0];
-  NodeAssert.ok(workpoolDeclaration?.role === "spec");
+  const app = yield* ConfectApp.fromProject(project);
+  const workpoolDeclaration = app.groups[0];
+  NodeAssert.ok(workpoolDeclaration?.groupSpec.role === "spec");
   NodeAssert.equal(workpoolDeclaration.functionDeclarations.length, 4);
   const hasHelpers = yield* fileSystem.exists(
     path.join(packageRoot, "confect/_generated"),

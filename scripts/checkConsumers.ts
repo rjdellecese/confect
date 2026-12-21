@@ -529,6 +529,15 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       "installed declaration typecheck",
     );
     if (profile === "ui") {
+      const compilerDeclarations = yield* fs.readFileString(
+        path.join(directory, "types", "compilerConsumer.d.ts"),
+      );
+      if (/\/internal\/|\/dist\/|node_modules/u.test(compilerDeclarations)) {
+        return yield* ConsumerGateFailure.make({
+          phase: "compiler declarations reference private modules",
+          details: compilerDeclarations,
+        });
+      }
       const declarations = yield* fs.readFileString(
         path.join(directory, "types", "queries.d.ts"),
       );

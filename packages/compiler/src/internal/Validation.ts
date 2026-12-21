@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import * as Source from "../Source.ts";
 import * as Overlay from "./Overlay.ts";
 
-const RefsLoadErrorTypeId = "~@confect/compiler/Helpers/RefsLoadError";
+const RefsLoadErrorTypeId = "~@confect/compiler/ConfectApp/RefsLoadError";
 /**
  * The assembled Spec could not produce a refs tree, for example because a
  * function and a nested group occupy the same path.
@@ -40,7 +40,7 @@ export class RefsLoadError extends Schema.TaggedError<RefsLoadError>()(
 }
 
 const InvalidMiddlewareErrorTypeId =
-  "~@confect/compiler/Helpers/InvalidMiddlewareError";
+  "~@confect/compiler/ConfectApp/InvalidMiddlewareError";
 /**
  * A group or function has incompatible middleware attachments.
  *
@@ -63,7 +63,7 @@ export class InvalidMiddlewareError extends Schema.TaggedError<InvalidMiddleware
   }
 }
 
-const ImplLoadErrorTypeId = "~@confect/compiler/Helpers/ImplLoadError";
+const ImplLoadErrorTypeId = "~@confect/compiler/ConfectApp/ImplLoadError";
 /**
  * Importing an Impl or building its layer failed.
  *
@@ -85,7 +85,7 @@ export class ImplLoadError extends Schema.TaggedError<ImplLoadError>()(
   }
 }
 
-const InvalidImplErrorTypeId = "~@confect/compiler/Helpers/InvalidImplError";
+const InvalidImplErrorTypeId = "~@confect/compiler/ConfectApp/InvalidImplError";
 /**
  * An Impl did not default-export a finalized layer for its sibling Spec.
  *
@@ -107,7 +107,7 @@ export class InvalidImplError extends Schema.TaggedError<InvalidImplError>()(
 }
 
 const AsyncRegistrationErrorTypeId =
-  "~@confect/compiler/Helpers/AsyncRegistrationError";
+  "~@confect/compiler/ConfectApp/AsyncRegistrationError";
 /**
  * Building a registration layer suspended. The Convex module must register
  * functions synchronously, even when handlers need asynchronous dependencies.
@@ -127,7 +127,8 @@ export class AsyncRegistrationError extends Schema.TaggedError<AsyncRegistration
   }
 }
 
-const RegistrationErrorTypeId = "~@confect/compiler/Helpers/RegistrationError";
+const RegistrationErrorTypeId =
+  "~@confect/compiler/ConfectApp/RegistrationError";
 /**
  * Function or middleware registrations do not match the sibling Spec.
  *

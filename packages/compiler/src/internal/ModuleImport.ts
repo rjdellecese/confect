@@ -12,7 +12,7 @@ const location = {
   column: Schema.Int,
 };
 
-const CommonJsErrorTypeId = "~@confect/compiler/Helpers/CommonJsError";
+const CommonJsErrorTypeId = "~@confect/compiler/ConfectApp/CommonJsError";
 /**
  * A local application module uses CommonJS syntax or a CommonJS extension.
  *
@@ -32,7 +32,7 @@ export class CommonJsError extends Schema.TaggedError<CommonJsError>()(
 }
 
 const ComputedImportErrorTypeId =
-  "~@confect/compiler/Helpers/ComputedImportError";
+  "~@confect/compiler/ConfectApp/ComputedImportError";
 /**
  * The application computes a module path instead of using a literal.
  *
@@ -52,7 +52,7 @@ export class ComputedImportError extends Schema.TaggedError<ComputedImportError>
 }
 
 const StaticImportRequiredErrorTypeId =
-  "~@confect/compiler/Helpers/StaticImportRequiredError";
+  "~@confect/compiler/ConfectApp/StaticImportRequiredError";
 /**
  * A dynamic import appears where a static value import is required.
  *
@@ -71,7 +71,7 @@ export class StaticImportRequiredError extends Schema.TaggedError<StaticImportRe
   }
 }
 
-const HelperPathErrorTypeId = "~@confect/compiler/Helpers/HelperPathError";
+const HelperPathErrorTypeId = "~@confect/compiler/ConfectApp/HelperPathError";
 /**
  * A generated helper was addressed through an alias or package boundary.
  *
@@ -95,7 +95,7 @@ export class HelperPathError extends Schema.TaggedError<HelperPathError>()(
 }
 
 const PackageBoundaryErrorTypeId =
-  "~@confect/compiler/Helpers/PackageBoundaryError";
+  "~@confect/compiler/ConfectApp/PackageBoundaryError";
 /**
  * An application path crosses package scopes or a workspace dependency doesn't
  * expose runnable ESM through its package exports.

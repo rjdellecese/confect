@@ -13,7 +13,7 @@ import * as Source from "./Source";
 import * as ConvexModule from "./internal/ConvexModule";
 import * as RuntimeImports from "./internal/RuntimeImports";
 
-export type { ConvexModule } from "./internal/ConvexModule";
+export type { ConvexModule, FileOrigin } from "./internal/ConvexModule";
 export { NodeDependencyError } from "./internal/RuntimeImports";
 
 const InvalidModulePathErrorTypeId =

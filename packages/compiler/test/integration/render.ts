@@ -4,9 +4,9 @@ import {
   ConfectApp,
   ConvexApp,
   ConvexModules,
-  Helpers,
   Project,
 } from "@confect/compiler";
+import * as Bootstrap from "../../src/internal/Bootstrap";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -82,14 +82,14 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
         ? "{}"
         : `{"compilerOptions":{"verbatimModuleSyntax":${verbatimModuleSyntax}}}`,
     );
-    const validatedHelpers = yield* Project.discover(packageRoot).pipe(
-      Effect.flatMap(Helpers.fromProject),
-      Effect.flatMap(Helpers.validate),
+    const { evaluation } = yield* Project.discover(packageRoot).pipe(
+      Effect.flatMap(Bootstrap.fromProject),
+      Effect.flatMap(Bootstrap.evaluate),
     );
     for (const source of ["input", "output", "event"]) {
       NodeAssert.equal(
         Array.contains(
-          validatedHelpers.evaluation.dependencyPaths,
+          evaluation.dependencyPaths,
           absolutePath(`confect/${source}.ts`),
         ),
         verbatimModuleSyntax === true,
@@ -115,11 +115,11 @@ export type Names = Input | TableNames;
 export default GroupImpl.finalize(GroupImpl.make(spec));`,
   );
   const project = yield* Project.discover(packageRoot);
-  const helpers = yield* Helpers.fromProject(project);
-  const validatedHelpers = yield* Helpers.validate(helpers);
+  const bootstrap = yield* Bootstrap.fromProject(project);
+  const { evaluation } = yield* Bootstrap.evaluate(bootstrap);
   NodeAssert.ok(
     !Array.contains(
-      validatedHelpers.evaluation.dependencyPaths,
+      evaluation.dependencyPaths,
       absolutePath("confect/input.ts"),
     ),
   );
@@ -135,7 +135,7 @@ export default Layer.unwrap(Effect.promise(async () => finalized));`,
   const registrationError = yield* ConfectApp.fromProject(project).pipe(
     Effect.flip,
   );
-  NodeAssert.ok(Helpers.AsyncRegistrationError.is(registrationError));
+  NodeAssert.ok(ConfectApp.AsyncRegistrationError.is(registrationError));
 });
 
 const renderWriteAndExerciseModules = Effect.gen(function* () {

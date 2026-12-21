@@ -2,8 +2,6 @@ import {
   ConfectApp,
   ConvexApp,
   ConvexModules,
-  Evaluation,
-  Helpers,
   Project,
 } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -257,7 +255,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
           `import "@confect/server";`,
         );
         const error = yield* Effect.flip(load(packageRoot));
-        expect(Helpers.ServerImportError.is(error)).toBe(true);
+        expect(ConfectApp.ServerImportError.is(error)).toBe(true);
       }),
   );
 
@@ -675,7 +673,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("re
   .addFunction(FunctionSpec.publicNodeAction({ name: "run", returns: () => { throw new Error("forced"); } }));`,
       );
       const error = yield* Effect.flip(plan(packageRoot));
-      expect(Evaluation.InvalidExportError.is(error)).toBe(true);
+      expect(ConfectApp.InvalidExportError.is(error)).toBe(true);
       expect(error).toMatchObject({
         inspectableSource: {
           absoluteFilePath: absolutePath("confect/jobs.spec.ts"),
@@ -749,7 +747,7 @@ export { type Job as JobId } from "./dependencies.nodeAction"; export default {}
 export default {};`,
         );
         const error = yield* Effect.flip(plan(packageRoot));
-        expect(Helpers.MissingSpecImportError.is(error)).toBe(true);
+        expect(ConfectApp.MissingSpecImportError.is(error)).toBe(true);
       }),
   );
 

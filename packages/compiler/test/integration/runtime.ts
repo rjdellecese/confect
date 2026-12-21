@@ -1,5 +1,6 @@
 import * as NodeAssert from "node:assert/strict";
-import { Evaluation, Project } from "@confect/compiler";
+import { ConfectApp, Project } from "@confect/compiler";
+import * as Inspection from "../../src/internal/Inspection";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -90,10 +91,10 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   const project = yield* Project.discover(packageRoot);
   const groupSpec = project.groups[0].groupSpec;
   const tableSource = project.tables[0].tableSource;
-  const inspectDeclarations = Evaluation.inspect([tableSource, groupSpec]);
+  const inspectDeclarations = Inspection.inspect([tableSource, groupSpec]);
   const missingAliasTargetError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(
-    Evaluation.ImportError.is(missingAliasTargetError),
+    ConfectApp.ImportError.is(missingAliasTargetError),
     missingAliasTargetError.message,
   );
   for (const dependency of [
@@ -115,7 +116,7 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   );
   const missingDependencyError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(
-    Evaluation.ImportError.is(missingDependencyError),
+    ConfectApp.ImportError.is(missingDependencyError),
     missingDependencyError.message,
   );
   NodeAssert.ok(
@@ -184,7 +185,7 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   );
   yield* writeFile("linked/state.js", "export const functionNamePrefix = ;");
   const syntaxError = yield* Effect.flip(inspectDeclarations);
-  NodeAssert.ok(Evaluation.ImportError.is(syntaxError), syntaxError.message);
+  NodeAssert.ok(ConfectApp.ImportError.is(syntaxError), syntaxError.message);
   NodeAssert.equal(
     syntaxError.absoluteFilePath,
     absolutePath("linked/state.js"),
@@ -196,7 +197,7 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   );
   const failedImportError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(
-    Evaluation.ImportError.is(failedImportError),
+    ConfectApp.ImportError.is(failedImportError),
     failedImportError.message,
   );
   NodeAssert.equal(
@@ -243,7 +244,7 @@ throw new Error("rewritten module");`,
   );
   const rewrittenFailure = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(
-    Evaluation.ImportError.is(rewrittenFailure),
+    ConfectApp.ImportError.is(rewrittenFailure),
     rewrittenFailure.message,
   );
   NodeAssert.deepEqual(rewrittenFailure.inspectableSource, groupSpec);
@@ -261,7 +262,7 @@ throw new Error("rewritten module");`,
   yield* writeFile("confect/jobs.spec.ts", "export default {};");
   const invalidExportError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(
-    Evaluation.InvalidExportError.is(invalidExportError),
+    ConfectApp.InvalidExportError.is(invalidExportError),
     invalidExportError.message,
   );
   NodeAssert.deepEqual(invalidExportError.inspectableSource, groupSpec);
@@ -278,10 +279,10 @@ NodeWorkerThreads.parentPort.postMessage({
 export default {};`,
   );
   const invalidResponseError = yield* Effect.flip(
-    Evaluation.inspect([groupSpec]),
+    Inspection.inspect([groupSpec]),
   );
   NodeAssert.ok(
-    Evaluation.InvalidResponseError.is(invalidResponseError),
+    ConfectApp.InvalidResponseError.is(invalidResponseError),
     invalidResponseError.message,
   );
   NodeAssert.deepEqual(invalidResponseError.dependencyPaths, [

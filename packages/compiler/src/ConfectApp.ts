@@ -8,27 +8,82 @@ import * as FileSystem from "effect/FileSystem";
 import * as Filter from "effect/Filter";
 import * as Path from "effect/Path";
 import * as String from "effect/String";
-import type * as Evaluation from "./Evaluation";
-import * as Helpers from "./Helpers";
+import * as Bootstrap from "./internal/Bootstrap";
+import type * as ComponentMounts from "./internal/ComponentMounts";
+import type * as Evaluation from "./internal/Evaluation";
+import type * as ModuleImport from "./internal/ModuleImport";
+import * as ModuleGraph from "./internal/ModuleGraph";
+import type * as Validation from "./internal/Validation";
 import type * as Project from "./Project";
 import type * as Source from "./Source";
 import type * as RuntimeImports from "./internal/RuntimeImports";
 
+export {
+  type HelperModule,
+  type ComponentMount,
+  DuplicateDocumentAliasError,
+} from "./internal/Bootstrap";
+export { ApplicationDefinitionError } from "./internal/ComponentMounts";
+export {
+  InvalidExportError,
+  ImportError,
+  WorkerError,
+  WorkerExitError,
+  InvalidResponseError,
+} from "./internal/Evaluation";
+export {
+  CommonJsError,
+  ComputedImportError,
+  StaticImportRequiredError,
+  HelperPathError,
+  PackageBoundaryError,
+} from "./internal/ModuleImport";
+export {
+  ModuleReadError,
+  ImportElisionConflictError,
+  UnsupportedJsxError,
+  UnresolvedImportError,
+  MissingSdkError,
+  ServerImportError,
+  MissingHelperExportError,
+  MissingSpecImportError,
+  MissingDefaultExportError,
+} from "./internal/ModuleGraph";
+export {
+  RefsLoadError,
+  InvalidMiddlewareError,
+  ImplLoadError,
+  InvalidImplError,
+  AsyncRegistrationError,
+  RegistrationError,
+} from "./internal/Validation";
+
 type SpecDeclaration = Extract<Evaluation.Declaration, { role: "spec" }>;
 
 const groupFromDeclaration = (
-  { groupName, groupSpec, groupImpl }: Project.Project["groups"][number],
+  { groupName, groupSpec, groupImpl }: Project.Group,
   { role: _role, logicalModulePath: _path, ...contract }: SpecDeclaration,
 ) => ({ groupName, groupSpec, groupImpl, ...contract }) as const;
 
-type Group = ReturnType<typeof groupFromDeclaration>;
+/**
+ * A paired Spec and Impl with its checked runtime and function declarations.
+ *
+ * @category Models
+ */
+export type Group = ReturnType<typeof groupFromDeclaration>;
 type EntrySource = typeof Source.Entry.Type;
 type OptionalEntryModuleSource = Extract<
   EntrySource,
   { role: "auth" | "http" | "crons" }
 >;
 
-interface ComponentBoundary {
+/**
+ * A nested component definition and the first group whose planned entry point
+ * would fall under that component.
+ *
+ * @category Models
+ */
+export interface ComponentBoundary {
   readonly groupSpec: typeof Source.Spec.Type;
   readonly componentDefinitionPath: string;
 }
@@ -55,16 +110,16 @@ export interface ConfectApp extends ConfectAppProto {
   readonly functionsDirectory: string;
   readonly physicalFunctionsDirectory: string;
   readonly physicalConfectDirectory: string;
-  readonly tables: Project.Project["tables"];
+  readonly tables: ReadonlyArray<Project.Table>;
   readonly groups: ReadonlyArray<Group>;
   readonly optionalEntryModuleSources: ReadonlyArray<OptionalEntryModuleSource>;
   readonly dependencyProviders: ReadonlyArray<
     Exclude<EntrySource, OptionalEntryModuleSource>
   >;
   readonly applicationDefinitionSource: Project.Project["applicationDefinitionSource"];
-  readonly componentMounts: Helpers.Helpers["componentMounts"];
+  readonly componentMounts: ReadonlyArray<Bootstrap.ComponentMount>;
   readonly componentBoundaries: ReadonlyArray<ComponentBoundary>;
-  readonly helperModules: Helpers.Helpers["modules"];
+  readonly helperModules: ReadonlyArray<Bootstrap.HelperModule>;
   readonly dependencyPaths: ReadonlyArray<string>;
   /**
    * @internal
@@ -82,7 +137,34 @@ export interface ConfectApp extends ConfectAppProto {
  *
  * @category Errors
  */
-export type LoadError = Helpers.BootstrapError | Helpers.ValidationError;
+export type LoadError =
+  | Bootstrap.DuplicateDocumentAliasError
+  | ComponentMounts.ApplicationDefinitionError
+  | Evaluation.InvalidExportError
+  | Evaluation.ImportError
+  | Evaluation.WorkerError
+  | Evaluation.WorkerExitError
+  | Evaluation.InvalidResponseError
+  | ModuleImport.CommonJsError
+  | ModuleImport.ComputedImportError
+  | ModuleImport.StaticImportRequiredError
+  | ModuleImport.HelperPathError
+  | ModuleImport.PackageBoundaryError
+  | ModuleGraph.ModuleReadError
+  | ModuleGraph.ImportElisionConflictError
+  | ModuleGraph.UnsupportedJsxError
+  | ModuleGraph.UnresolvedImportError
+  | ModuleGraph.MissingSdkError
+  | ModuleGraph.ServerImportError
+  | ModuleGraph.MissingHelperExportError
+  | ModuleGraph.MissingSpecImportError
+  | ModuleGraph.MissingDefaultExportError
+  | Validation.RefsLoadError
+  | Validation.InvalidMiddlewareError
+  | Validation.ImplLoadError
+  | Validation.InvalidImplError
+  | Validation.AsyncRegistrationError
+  | Validation.RegistrationError;
 
 const componentBoundaryCandidates = (
   path: Path.Path,
@@ -114,24 +196,29 @@ const componentBoundaryCandidates = (
  * Bootstraps the project's helpers in memory, validates declarations against
  * them and records nested component definitions without loading those files.
  *
- * **Example** (Inspect group contracts before planning Convex modules)
+ * **Example** (List editor helpers without planning deployment modules)
  *
  * ```ts
  * import { ConfectApp, Project } from "@confect/compiler";
  * import * as Effect from "effect/Effect";
  *
- * const groups = Effect.gen(function* () {
+ * const editorSources = Effect.gen(function* () {
  *   const project = yield* Project.discover(".");
  *   const app = yield* ConfectApp.fromProject(project);
- *   return app.groups;
+ *   return app.helperModules;
  * });
  * ```
  *
  * **Gotchas**
  *
  * Runs trusted application code in a worker, including app configuration and
- * Impl layers. It does not invoke handlers or typecheck. Runtime imports of the
- * Convex SDK still require an existing SDK.
+ * synchronous Impl registration. Both Node.js and Bun evaluate JavaScript
+ * transformed from application TypeScript by Amaro. Package conditions remain
+ * host-specific. A worker is not a sandbox.
+ *
+ * Handlers, invocation-time dependencies and schema thunks are not run. This
+ * operation does not typecheck or write files. Runtime imports of the Convex
+ * SDK require an existing SDK.
  *
  * @category Constructors
  */
@@ -139,12 +226,13 @@ export const fromProject: (
   project: Project.Project,
 ) => Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path> =
   Effect.fn("ConfectApp.fromProject")(function* (project: Project.Project) {
-    const helpers = yield* Helpers.fromProject(project);
-    const validatedHelpers = yield* Helpers.validate(helpers);
+    const bootstrap = yield* Bootstrap.fromProject(project);
+    const { evaluation, runtimeImports, dependencyPaths } =
+      yield* Bootstrap.evaluate(bootstrap);
     const groups = Array.zipWith(
       project.groups,
       Array.filter(
-        validatedHelpers.evaluation.declarations,
+        evaluation.declarations,
         (declaration) => declaration.role === "spec",
       ),
       groupFromDeclaration,
@@ -170,7 +258,7 @@ export const fromProject: (
       ({ componentDefinitionPath }) =>
         fileSystem.exists(componentDefinitionPath).pipe(
           Effect.mapError((cause) =>
-            Helpers.ModuleReadError.make({
+            ModuleGraph.ModuleReadError.make({
               absoluteFilePath: componentDefinitionPath,
               cause: cause.message,
             }),
@@ -189,13 +277,13 @@ export const fromProject: (
       optionalEntryModuleSources,
       dependencyProviders,
       applicationDefinitionSource: project.applicationDefinitionSource,
-      componentMounts: helpers.componentMounts,
+      componentMounts: bootstrap.componentMounts,
       componentBoundaries,
-      helperModules: helpers.modules,
-      runtimeImports: validatedHelpers.runtimeImports,
+      helperModules: bootstrap.helperModules,
+      runtimeImports,
       dependencyPaths: Array.sort(
         Array.dedupe([
-          ...validatedHelpers.dependencyPaths,
+          ...dependencyPaths,
           ...Array.map(
             candidates,
             ({ componentDefinitionPath }) => componentDefinitionPath,

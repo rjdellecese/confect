@@ -122,8 +122,6 @@
                   "api/reference/compiler/ConfectApp",
                   "api/reference/compiler/ConvexApp",
                   "api/reference/compiler/ConvexModules",
-                  "api/reference/compiler/Evaluation",
-                  "api/reference/compiler/Helpers",
                   "api/reference/compiler/Project",
                   "api/reference/compiler/Source"
                 ]

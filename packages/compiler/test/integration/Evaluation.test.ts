@@ -1,4 +1,5 @@
-import { Evaluation, Project } from "@confect/compiler";
+import { ConfectApp, Project } from "@confect/compiler";
+import * as Inspection from "../../src/internal/Inspection";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
@@ -9,7 +10,7 @@ import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ProjectFixture from "../ProjectFixture";
 
-layer(NodeServices.layer)("Evaluation.inspect", (it) => {
+layer(NodeServices.layer)("Inspection.inspect", (it) => {
   it.effect.each(["node", "bun"] as const)(
     "preserves the %s runtime across edits, failures and repairs",
     (runtime) =>
@@ -59,9 +60,9 @@ export default {};`,
       const project = yield* Project.discover(packageRoot);
       const inspectableSource = project.groups[0].groupSpec;
       const inspectionError = yield* Effect.flip(
-        Evaluation.inspect([inspectableSource]),
+        Inspection.inspect([inspectableSource]),
       );
-      expect(Evaluation.InvalidResponseError.is(inspectionError)).toBe(true);
+      expect(ConfectApp.InvalidResponseError.is(inspectionError)).toBe(true);
       expect(inspectionError.dependencyPaths).toEqual([
         inspectableSource.absoluteFilePath,
       ]);
@@ -75,14 +76,14 @@ export default {};`,
         yield* writeFile("confect/tables/notes.ts", "export default {};");
         const project = yield* Project.discover(packageRoot);
         const inspectableSource = project.tables[0].tableSource;
-        const inspectDeclarations = Evaluation.inspect([inspectableSource]);
+        const inspectDeclarations = Inspection.inspect([inspectableSource]);
         const inspectionError = yield* Effect.flip(inspectDeclarations);
-        expect(Evaluation.InvalidExportError.is(inspectionError)).toBe(true);
+        expect(ConfectApp.InvalidExportError.is(inspectionError)).toBe(true);
         expect(inspectionError.message).toContain("Table.make (unnamed)");
         expect(inspectionError).toMatchObject({ inspectableSource });
         yield* writeFile("confect/tables/notes.ts", "process.exit(17);");
         const workerExitError = yield* Effect.flip(inspectDeclarations);
-        expect(Evaluation.WorkerExitError.is(workerExitError)).toBe(true);
+        expect(ConfectApp.WorkerExitError.is(workerExitError)).toBe(true);
         expect(workerExitError).toMatchObject({
           exitStatus: 17,
           dependencyPaths: [inspectableSource.absoluteFilePath],
@@ -101,9 +102,9 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexPublicAction(
       yield* writeFile("confect/jobs.impl.ts");
       const project = yield* Project.discover(packageRoot);
       const inspectionError = yield* Effect.flip(
-        Evaluation.inspect([project.groups[0].groupSpec]),
+        Inspection.inspect([project.groups[0].groupSpec]),
       );
-      expect(Evaluation.InvalidExportError.is(inspectionError)).toBe(true);
+      expect(ConfectApp.InvalidExportError.is(inspectionError)).toBe(true);
     }),
   );
   it.effect(
@@ -132,7 +133,7 @@ export default GroupSpec.make({experimental_reuseContext:true})
         yield* writeFile("confect/dependencies.ts");
         yield* writeFile("convex/convex.config.ts");
         const project = yield* Project.discover(packageRoot);
-        const evaluation = yield* Evaluation.inspect([
+        const evaluation = yield* Inspection.inspect([
           ...Project.tableSources(project),
           ...Project.groupSpecSources(project),
         ]);
@@ -174,7 +175,7 @@ export default GroupSpec.make({experimental_reuseContext:true})
         yield* writeFile("confect/indirect.ts", `\nrequire("./legacy");`);
         const project = yield* Project.discover(packageRoot);
         const failure = yield* Effect.flip(
-          Evaluation.inspect(Project.groupSpecSources(project)),
+          Inspection.inspect(Project.groupSpecSources(project)),
         );
         expect(failure).toMatchObject({
           _tag: "ImportError",
@@ -221,11 +222,11 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
           absolutePath("node_modules/workspace"),
         );
         const project = yield* Project.discover(packageRoot);
-        const inspectDeclarations = Evaluation.inspect([
+        const inspectDeclarations = Inspection.inspect([
           project.groups[0].groupSpec,
         ]);
         const missingDependencyError = yield* Effect.flip(inspectDeclarations);
-        expect(Evaluation.ImportError.is(missingDependencyError)).toBe(true);
+        expect(ConfectApp.ImportError.is(missingDependencyError)).toBe(true);
         expect(missingDependencyError).toMatchObject({
           inspectableSource: project.groups[0].groupSpec,
           absoluteFilePath: absolutePath("linked/entry.js"),
@@ -293,7 +294,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(fu
 export default (moduleUrl.searchParams.get("name") ?? "missing") + moduleUrl.hash.slice(1);`,
         );
         const project = yield* Project.discover(packageRoot);
-        const evaluation = yield* Evaluation.inspect([
+        const evaluation = yield* Inspection.inspect([
           project.groups[0].groupSpec,
         ]);
         expect(evaluation.declarations).toMatchObject([
@@ -324,7 +325,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(fu
         );
         const project = yield* Project.discover(packageRoot);
         const failure = yield* Effect.flip(
-          Evaluation.inspect([project.groups[0].groupSpec]),
+          Inspection.inspect([project.groups[0].groupSpec]),
         );
         expect(failure.message).toContain("package boundary");
         expect(failure.message).toContain("../shared/name.ts");
@@ -364,7 +365,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(fu
           absolutePath("node_modules/workspace"),
         );
         const project = yield* Project.discover(packageRoot);
-        const evaluation = yield* Evaluation.inspect([
+        const evaluation = yield* Inspection.inspect([
           project.groups[0].groupSpec,
         ]);
         expect(evaluation.declarations).toMatchObject([
@@ -409,7 +410,7 @@ if (!import.meta.url.endsWith("/confect/jobs.spec.ts")) throw new Error("wrong m
 export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(functionName + FunctionKind.Query));`,
         );
         const project = yield* Project.discover(packageRoot);
-        const evaluation = yield* Evaluation.inspect([
+        const evaluation = yield* Inspection.inspect([
           project.groups[0].groupSpec,
         ]);
         expect(evaluation.declarations).toMatchObject([
@@ -437,11 +438,11 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(fun
           `throw new Error("invalid state")`,
         );
         const project = yield* Project.discover(packageRoot);
-        const inspectDeclarations = Evaluation.inspect([
+        const inspectDeclarations = Inspection.inspect([
           project.groups[0].groupSpec,
         ]);
         const importError = yield* Effect.flip(inspectDeclarations);
-        expect(Evaluation.ImportError.is(importError)).toBe(true);
+        expect(ConfectApp.ImportError.is(importError)).toBe(true);
         expect(importError.message).toContain("invalid state");
         expect(importError).toMatchObject({
           inspectableSource: project.groups[0].groupSpec,
@@ -456,7 +457,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(fun
           `if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");`,
         );
         const inspectionError = yield* Effect.flip(inspectDeclarations);
-        expect(Evaluation.InvalidExportError.is(inspectionError)).toBe(true);
+        expect(ConfectApp.InvalidExportError.is(inspectionError)).toBe(true);
         expect(inspectionError).toMatchObject({
           inspectableSource: {
             role: "spec",

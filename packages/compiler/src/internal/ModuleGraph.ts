@@ -20,7 +20,7 @@ import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
 import * as RuntimeImports from "./RuntimeImports";
 
-const ModuleReadErrorTypeId = "~@confect/compiler/Helpers/ModuleReadError";
+const ModuleReadErrorTypeId = "~@confect/compiler/ConfectApp/ModuleReadError";
 /**
  * A module or its TypeScript configuration could not be read or parsed.
  *
@@ -46,7 +46,7 @@ export class ModuleReadError extends Schema.TaggedError<ModuleReadError>()(
 }
 
 const ImportElisionConflictErrorTypeId =
-  "~@confect/compiler/Helpers/ImportElisionConflictError";
+  "~@confect/compiler/ConfectApp/ImportElisionConflictError";
 /**
  * A nested TypeScript config changes which imports the target keeps compared
  * with the app's `tsconfig.json`.
@@ -79,7 +79,7 @@ const importFields = {
   column: Schema.Int,
 };
 const UnsupportedJsxErrorTypeId =
-  "~@confect/compiler/Helpers/UnsupportedJsxError";
+  "~@confect/compiler/ConfectApp/UnsupportedJsxError";
 /**
  * A local JSX or TSX file cannot be loaded consistently by both workers.
  *
@@ -99,7 +99,7 @@ export class UnsupportedJsxError extends Schema.TaggedError<UnsupportedJsxError>
 }
 
 const UnresolvedImportErrorTypeId =
-  "~@confect/compiler/Helpers/UnresolvedImportError";
+  "~@confect/compiler/ConfectApp/UnresolvedImportError";
 /**
  * A static value import could not be resolved in the application or its current
  * helpers. `candidateFilePaths` includes missing local files.
@@ -122,7 +122,7 @@ export class UnresolvedImportError extends Schema.TaggedError<UnresolvedImportEr
   }
 }
 
-const MissingSdkErrorTypeId = "~@confect/compiler/Helpers/MissingSdkError";
+const MissingSdkErrorTypeId = "~@confect/compiler/ConfectApp/MissingSdkError";
 /**
  * A value import needs a Convex-generated SDK module. Confect helpers neither
  * supply nor replace that SDK.
@@ -145,7 +145,8 @@ export class MissingSdkError extends Schema.TaggedError<MissingSdkError>()(
   }
 }
 
-const ServerImportErrorTypeId = "~@confect/compiler/Helpers/ServerImportError";
+const ServerImportErrorTypeId =
+  "~@confect/compiler/ConfectApp/ServerImportError";
 /**
  * A client-visible Spec or table reaches a server module at runtime.
  *
@@ -168,7 +169,7 @@ export class ServerImportError extends Schema.TaggedError<ServerImportError>()(
 }
 
 const MissingHelperExportErrorTypeId =
-  "~@confect/compiler/Helpers/MissingHelperExportError";
+  "~@confect/compiler/ConfectApp/MissingHelperExportError";
 
 /**
  * A value import references a missing or type-only helper export.
@@ -192,7 +193,7 @@ export class MissingHelperExportError extends Schema.TaggedError<MissingHelperEx
 }
 
 const MissingSpecImportErrorTypeId =
-  "~@confect/compiler/Helpers/MissingSpecImportError";
+  "~@confect/compiler/ConfectApp/MissingSpecImportError";
 /**
  * An Impl lacks a direct value import of its sibling Spec.
  *
@@ -214,7 +215,7 @@ export class MissingSpecImportError extends Schema.TaggedError<MissingSpecImport
 }
 
 const MissingDefaultExportErrorTypeId =
-  "~@confect/compiler/Helpers/MissingDefaultExportError";
+  "~@confect/compiler/ConfectApp/MissingDefaultExportError";
 /**
  * An optional entry is missing its default value export.
  *
