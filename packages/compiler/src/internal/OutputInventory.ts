@@ -76,7 +76,7 @@ interface OutputInventory {
   readonly hasManifest: boolean;
   readonly modules: ReadonlyArray<Data.TaggedEnum.Value<Entry, "File">>;
   readonly functionsPrefix: string;
-  readonly isObservedModulePath: (logicalModulePath: string) => boolean;
+  readonly coversModulePath: (logicalModulePath: string) => boolean;
 }
 
 const unsafeOutputPathError = (fileSystemPath: string) =>
@@ -121,12 +121,14 @@ const scanDirectory = (
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const entries = yield* fileSystem.readDirectoryEntries(directory);
-    const fileOrigin = (absoluteFilePath: string): ConvexModule.FileOrigin => ({
-      absoluteFilePath,
+    const entryOrigin = (
+      absoluteEntryPath: string,
+    ): ConvexModule.FileOrigin => ({
+      absoluteFilePath: absoluteEntryPath,
       logicalModulePath: logicalPath(
         path,
         outputDirectories.packageRoot,
-        absoluteFilePath,
+        absoluteEntryPath,
       ),
     });
     if (
@@ -136,31 +138,33 @@ const scanDirectory = (
       ) &&
       Array.some(entries, ({ name }) => /^convex\.config\.[jt]s$/iu.test(name))
     ) {
-      return [Entry.Boundary(fileOrigin(directory))];
+      return [Entry.Boundary(entryOrigin(directory))];
     }
     const childEntryGroups = yield* Effect.forEach(
       entries,
       ({ name, type }): DirectoryScan => {
-        const absoluteFilePath = path.join(directory, name);
+        const absoluteEntryPath = path.join(directory, name);
         if (type === "File") {
-          return Effect.succeed([Entry.File(fileOrigin(absoluteFilePath))]);
+          return Effect.succeed([Entry.File(entryOrigin(absoluteEntryPath))]);
         }
         if (type !== "Directory") {
-          return Effect.fail(unsafeOutputPathError(absoluteFilePath));
+          return Effect.fail(unsafeOutputPathError(absoluteEntryPath));
         }
         if (
           String.toLowerCase(name) === "node_modules" ||
           (directory === outputDirectories.functionsDirectory &&
             String.toLowerCase(name) === "_generated")
         ) {
-          return Effect.succeed([Entry.Boundary(fileOrigin(absoluteFilePath))]);
+          return Effect.succeed([
+            Entry.Boundary(entryOrigin(absoluteEntryPath)),
+          ]);
         }
-        return scanDirectory(outputDirectories, absoluteFilePath);
+        return scanDirectory(outputDirectories, absoluteEntryPath);
       },
       { concurrency: 1 },
     );
     return [
-      Entry.Directory(fileOrigin(directory)),
+      Entry.Directory(entryOrigin(directory)),
       ...Array.flatten(childEntryGroups),
     ];
   });
@@ -385,7 +389,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
       entriesByPortablePath,
       String.toLowerCase(manifestFilePath),
     ),
-    isObservedModulePath: (logicalModulePath: string) =>
+    coversModulePath: (logicalModulePath: string) =>
       (String.startsWith(logicalModulePath, functionsPrefix) ||
         String.startsWith(logicalModulePath, helpersPrefix)) &&
       !Array.some(boundaryPrefixes, (prefix) =>

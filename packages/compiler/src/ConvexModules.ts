@@ -589,13 +589,13 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
     existingModules,
     ExistingModule.$is("Owned"),
   );
-  const unobservedManifestEntries = Array.filter(
+  const manifestEntriesOutsideScan = Array.filter(
     Record.toEntries(outputManifest?.files ?? {}),
     ([logicalModulePath]) =>
-      !outputInventory.isObservedModulePath(logicalModulePath),
+      !outputInventory.coversModulePath(logicalModulePath),
   );
   const installedFiles = HashMap.fromIterable([
-    ...unobservedManifestEntries,
+    ...manifestEntriesOutsideScan,
     ...Array.map(
       ownedModules,
       (existingModule) =>
