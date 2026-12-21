@@ -1,11 +1,13 @@
 import type { Source } from "@confect/compiler";
-import { Evaluation } from "@confect/compiler";
+import type * as Compiler from "@confect/compiler";
+import { ConfectApp } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, it, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import * as InternalEvaluation from "../src/internal/Evaluation";
+import * as Evaluation from "../src/internal/Evaluation";
+import * as Inspection from "../src/internal/Inspection";
 
 const groupSpec = {
   role: "spec",
@@ -95,7 +97,7 @@ it("requires Node groups to declare actions without context reuse", () => {
   >().toEqualTypeOf<"action">();
   expectTypeOf<NodeGroup["reuseContext"]>().toEqualTypeOf<false>();
   expectTypeOf<typeof Source.Impl.Type>().not.toExtend<
-    Parameters<typeof Evaluation.inspect>[0][number]
+    Parameters<typeof Inspection.inspect>[0][number]
   >();
   const jobAction = {
     functionName: "job",
@@ -136,13 +138,23 @@ it.effect(
   () =>
     Effect.gen(function* () {
       expectTypeOf<{ line: 1 }>().not.toExtend<
-        Evaluation.ImportError["position"]
+        ConfectApp.ImportError["position"]
       >();
       expectTypeOf<"position">().not.toExtend<
-        keyof Evaluation.InvalidExportError
+        keyof ConfectApp.InvalidExportError
       >();
-      expectTypeOf<"Response" | "run" | "fromWorkerMessage">()
-        .extract<keyof typeof Evaluation>()
+      expectTypeOf<"Evaluation" | "Helpers" | "ValidatedHelpers">()
+        .extract<keyof typeof Compiler>()
+        .toBeNever();
+      expectTypeOf<
+        | "Response"
+        | "run"
+        | "fromWorkerMessage"
+        | "validate"
+        | "inspect"
+        | "InvalidRequestError"
+      >()
+        .extract<keyof typeof ConfectApp>()
         .toBeNever();
       const importDiagnostic = {
         _tag: "ImportError",
@@ -152,11 +164,9 @@ it.effect(
         dependencyPaths: [groupSpec.absoluteFilePath],
       };
       const decodeFailure = (workerMessage: unknown) =>
-        Effect.flip(
-          InternalEvaluation.fromWorkerMessage([groupSpec], workerMessage),
-        );
+        Effect.flip(Evaluation.fromWorkerMessage([groupSpec], workerMessage));
       const importError = yield* decodeFailure(importDiagnostic);
-      expect(Evaluation.ImportError.is(importError)).toBe(true);
+      expect(ConfectApp.ImportError.is(importError)).toBe(true);
       const invalidResponses = [
         {
           _tag: "Success",
@@ -198,7 +208,7 @@ it.effect(
           Effect.gen(function* () {
             const invalidResponseError = yield* decodeFailure(invalidResponse);
             expect(
-              Evaluation.InvalidResponseError.is(invalidResponseError),
+              ConfectApp.InvalidResponseError.is(invalidResponseError),
             ).toBe(true);
             expect(invalidResponseError.dependencyPaths).toEqual([
               groupSpec.absoluteFilePath,
@@ -231,7 +241,7 @@ it.effect(
         tableSource.absoluteFilePath,
       ];
       const decodeEvaluation = (evaluation: unknown) =>
-        InternalEvaluation.fromWorkerMessage([tableSource, groupSpec], {
+        Evaluation.fromWorkerMessage([tableSource, groupSpec], {
           _tag: "Success",
           evaluation,
         });
@@ -280,7 +290,7 @@ it.effect(
               decodeEvaluation(invalidEvaluation),
             );
             expect(
-              Evaluation.InvalidResponseError.is(invalidResponseError),
+              ConfectApp.InvalidResponseError.is(invalidResponseError),
             ).toBe(true);
             expect(invalidResponseError.dependencyPaths).toEqual(
               dependencyPaths,
@@ -310,7 +320,7 @@ it.effect(
       };
       expect(Schema.is(Evaluation.Declaration)(groupDeclaration)).toBe(true);
       const invalidResponseError = yield* Effect.flip(
-        InternalEvaluation.fromWorkerMessage([tableWithSpecSuffix], {
+        Evaluation.fromWorkerMessage([tableWithSpecSuffix], {
           _tag: "Success",
           evaluation: {
             declarations: [groupDeclaration],
@@ -318,13 +328,13 @@ it.effect(
           },
         }),
       );
-      expect(Evaluation.InvalidResponseError.is(invalidResponseError)).toBe(
+      expect(ConfectApp.InvalidResponseError.is(invalidResponseError)).toBe(
         true,
       );
     }),
 );
 
-layer(NodeServices.layer)("Evaluation.inspect", (test) => {
+layer(NodeServices.layer)("Inspection.inspect", (test) => {
   test.effect("validates requests before starting a worker", () =>
     Effect.gen(function* () {
       const invalidGroupSpec = {
@@ -332,11 +342,11 @@ layer(NodeServices.layer)("Evaluation.inspect", (test) => {
         absoluteFilePath: "relative/confect/jobs.spec.ts",
       } as const;
       const invalidRequestError = yield* Effect.flip(
-        Evaluation.inspect([invalidGroupSpec]),
+        Inspection.inspect([invalidGroupSpec]),
       );
-      expect(Evaluation.InvalidRequestError.is(invalidRequestError)).toBe(true);
+      expect(Inspection.InvalidRequestError.is(invalidRequestError)).toBe(true);
       expect(invalidRequestError.dependencyPaths).toEqual([]);
-      const emptyEvaluation = yield* Evaluation.inspect([]);
+      const emptyEvaluation = yield* Inspection.inspect([]);
       expect(emptyEvaluation).toEqual({
         declarations: [],
         dependencyPaths: [],

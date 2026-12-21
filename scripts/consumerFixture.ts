@@ -176,32 +176,64 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 // @ts-expect-error The consumer passes decoded numbers, not encoded strings.
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
-  "compilerConsumer.ts": `import { Evaluation, Helpers, Project } from "@confect/compiler";
+  "compilerConsumer.ts": `import { ConfectApp, ConvexApp, ConvexModules, Project } from "@confect/compiler";
 
 export const discoverProject = Project.discover(".");
-export const inspectGroupSpecs = (project: Project.Project) =>
-  Evaluation.inspect(Project.groupSpecSources(project));
-export const renderHelpers = (project: Project.Project) => Helpers.fromProject(project);
-export const validateHelpers = (helpers: Helpers.Helpers) => Helpers.validate(helpers);
+export const groupFiles = (project: Project.Project) => project.groups;
+export const loadConfectApp = (project: Project.Project) => ConfectApp.fromProject(project);
+export const editorSources = (app: ConfectApp.ConfectApp) => app.helperModules;
+export const groupContracts = (app: ConfectApp.ConfectApp) => app.groups;
+export const tableFiles = (app: ConfectApp.ConfectApp) => app.tables;
+export const componentMounts = (app: ConfectApp.ConfectApp) => app.componentMounts;
+export const componentBoundaries = (app: ConfectApp.ConfectApp) => app.componentBoundaries;
+export const importFailure = (error: ConfectApp.LoadError) =>
+  ConfectApp.ImportError.is(error) ? error : undefined;
+export const workerFailure = (error: unknown) =>
+  ConfectApp.WorkerError.is(error) ? error : undefined;
+export const planConvexApp = (app: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(app);
+export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
+  module.role === "schema" ? module.definition : undefined;
+export const schemaModule = (module: ConvexApp.ConvexModule) =>
+  module.role === "schema" ? module : undefined;
+export const plannedFunctions = (app: ConvexApp.ConvexApp) =>
+  app.modules.filter((module) => module.role === "functions");
+export const renderConvexModules = (app: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(app);
+export const renderedSchema = (module: ConvexModules.RenderedModule) =>
+  module.role === "schema" ? module : undefined;
+export const renderedFunctions = (output: ConvexModules.ConvexModules) =>
+  output.modules.filter((module) => module.role === "functions");
 `,
   "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
 import * as NodePath from "node:path";
-import { Evaluation, Project } from "@confect/compiler";
+import * as Compiler from "@confect/compiler";
+import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as CompilerConsumer from "./compilerConsumer";
 
+NodeAssert.deepEqual(Object.keys(Compiler).sort(), ["ConfectApp", "ConvexApp", "ConvexModules", "Project", "Source"]);
+for (const name of ["Helpers", "Evaluation", "internal/Bootstrap", "internal/Evaluation", "internal/Inspection"]) {
+  await NodeAssert.rejects(import("@confect/compiler/" + name));
+}
+for (const name of ["inspect", "validate", "run", "fromWorkerMessage", "Response", "InvalidRequestError"]) {
+  NodeAssert.ok(!(name in ConfectApp));
+}
+const workerError = ConfectApp.WorkerError.make({ cause: "stopped", dependencyPaths: [process.cwd()] });
+NodeAssert.equal(CompilerConsumer.workerFailure(workerError)?.cause, "stopped");
+NodeAssert.equal(CompilerConsumer.importFailure(workerError), undefined);
 const project = await Effect.runPromise(CompilerConsumer.discoverProject.pipe(Effect.provide(NodeServices.layer)));
-const helpers = await Effect.runPromise(CompilerConsumer.renderHelpers(project).pipe(Effect.provide(NodeServices.layer)));
-const checked = await Effect.runPromise(CompilerConsumer.validateHelpers(helpers).pipe(Effect.provide(NodeServices.layer)));
-NodeAssert.equal(checked.evaluation.declarations.length, 4);
-NodeAssert.ok(helpers.modules.some(({ logicalModulePath }) => logicalModulePath === "confect/_generated/refs.ts"));
-const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project).pipe(Effect.provide(NodeServices.layer)));
-NodeAssert.deepEqual(evaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
-NodeAssert.ok(evaluation.dependencyPaths.some((dependencyFilePath) => dependencyFilePath === NodePath.join(project.confectDirectory, "probes.ts")));
-const tableEvaluation = await Effect.runPromise(Evaluation.inspect(Project.tableSources(project)).pipe(Effect.provide(NodeServices.layer)));
-NodeAssert.deepEqual(tableEvaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/tables/notes.ts", "confect/tables/vectors.ts"]);
-NodeAssert.ok(!("Response" in Evaluation) && !("run" in Evaluation) && !("fromWorkerMessage" in Evaluation));
+const confectApp = await Effect.runPromise(CompilerConsumer.loadConfectApp(project).pipe(Effect.provide(NodeServices.layer)));
+const helpers: ReadonlyArray<ConfectApp.HelperModule> = CompilerConsumer.editorSources(confectApp);
+NodeAssert.ok(helpers.some(({ logicalModulePath, sourceText }) => logicalModulePath === "confect/_generated/refs.ts" && sourceText.length > 0));
+NodeAssert.deepEqual(CompilerConsumer.groupContracts(confectApp).map(({ groupSpec }) => groupSpec.logicalModulePath), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);
+NodeAssert.deepEqual(confectApp.tables.map(({ tableSource }) => tableSource.logicalModulePath), ["confect/tables/notes.ts", "confect/tables/vectors.ts"]);
+NodeAssert.ok(confectApp.dependencyPaths.includes(NodePath.join(project.confectDirectory, "probes.ts")));
+const convexApp = Result.getOrThrow(CompilerConsumer.planConvexApp(confectApp));
+NodeAssert.ok(convexApp.modules.some((module) => module.role === "functions" && module.groupName === "notes"));
+const rendered = CompilerConsumer.renderConvexModules(convexApp);
+NodeAssert.ok(rendered.modules.some(({ logicalModulePath }) => logicalModulePath === "convex/notes.ts"));
+NodeAssert.deepEqual(rendered.helperModules, helpers);
 console.log("Installed compiler smoke passed on", process.versions.bun ? "Bun" : "Node.js");
 `,
   "smoke.ts": `import assert from "node:assert/strict";

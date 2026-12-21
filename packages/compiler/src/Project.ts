@@ -310,13 +310,23 @@ class GroupProto {
   declare private readonly validatedGroup: void;
 }
 
-interface Group extends GroupProto {
+/**
+ * A group name and its paired Spec and Impl files, before either file runs.
+ *
+ * @category Models
+ */
+export interface Group extends GroupProto {
   readonly groupName: string;
   readonly groupSpec: typeof Source.Spec.Type;
   readonly groupImpl: typeof Source.Impl.Type;
 }
 
-interface Table {
+/**
+ * A table name and its definition file, without the evaluated table schema.
+ *
+ * @category Models
+ */
+export interface Table {
   readonly tableName: string;
   readonly tableSource: typeof Source.Table.Type;
 }
@@ -329,6 +339,8 @@ class ProjectProto {
  * A discovered project with paired group Specs and Impls, unique table names
  * and paths to monitor for topology changes. `applicationDefinitionSource`
  * refers to `convex.config.ts`, not the package's optional `convex.json`.
+ * Physical directories resolve links so planning can check relative imports
+ * against the layout on disk.
  *
  * @category Models
  */
@@ -336,6 +348,8 @@ export interface Project extends ProjectProto {
   readonly packageRoot: string;
   readonly functionsDirectory: string;
   readonly confectDirectory: string;
+  readonly physicalFunctionsDirectory: string;
+  readonly physicalConfectDirectory: string;
   readonly groups: ReadonlyArray<Group>;
   readonly tables: ReadonlyArray<Table>;
   readonly optionalEntrySources: ReadonlyArray<typeof Source.Entry.Type>;
@@ -372,7 +386,11 @@ const analyze = (
   path: Path.Path,
   projectDirectories: Pick<
     Project,
-    "packageRoot" | "functionsDirectory" | "confectDirectory"
+    | "packageRoot"
+    | "functionsDirectory"
+    | "confectDirectory"
+    | "physicalFunctionsDirectory"
+    | "physicalConfectDirectory"
   >,
   relativeFilePaths: ReadonlyArray<string>,
   hasApplicationDefinition: boolean,
@@ -426,15 +444,23 @@ const analyze = (
               absoluteFilePath,
             );
             const tableName = tableNameFromSource(tableSource);
+            const invalidTableName = (cause: string) =>
+              InvalidTableNameError.make({
+                absoluteFilePath,
+                tableName,
+                cause,
+                dependencyPaths,
+              });
+            if (tableName.length > 64) {
+              return yield* Result.fail(
+                invalidTableName(
+                  "Convex table names cannot exceed 64 characters.",
+                ),
+              );
+            }
             yield* Result.try({
               try: () => Identifier.validateConfectTableIdentifier(tableName),
-              catch: (cause) =>
-                InvalidTableNameError.make({
-                  absoluteFilePath,
-                  tableName,
-                  cause: globalThis.String(cause),
-                  dependencyPaths,
-                }),
+              catch: (cause) => invalidTableName(globalThis.String(cause)),
             });
             return { tableName, tableSource };
           }
@@ -713,19 +739,24 @@ export const discover: (
       path.dirname(functionsDirectory),
       "confect",
     );
+    const directoryConflict = () =>
+      DirectoryConflictError.make({
+        convexConfigurationFilePath,
+        functionsDirectory,
+      });
+    if (functionsDirectory === confectDirectory) {
+      return yield* directoryConflict();
+    }
     const resolvePhysicalDirectory = (directory: string) =>
       fileSystem
         .realPath(directory)
         .pipe(mapReadError(directory, convexConfigurationFilePath));
-    if (
-      functionsDirectory === confectDirectory ||
-      (yield* resolvePhysicalDirectory(functionsDirectory)) ===
-        (yield* resolvePhysicalDirectory(confectDirectory))
-    ) {
-      return yield* DirectoryConflictError.make({
-        convexConfigurationFilePath,
-        functionsDirectory,
-      });
+    const physicalFunctionsDirectory =
+      yield* resolvePhysicalDirectory(functionsDirectory);
+    const physicalConfectDirectory =
+      yield* resolvePhysicalDirectory(confectDirectory);
+    if (physicalFunctionsDirectory === physicalConfectDirectory) {
+      return yield* directoryConflict();
     }
     const directoryEntries = yield* fileSystem
       .readDirectoryEntries(functionsDirectory)
@@ -743,7 +774,13 @@ export const discover: (
     return yield* Effect.fromResult(
       analyze(
         path,
-        { packageRoot, functionsDirectory, confectDirectory },
+        {
+          packageRoot,
+          functionsDirectory,
+          confectDirectory,
+          physicalFunctionsDirectory,
+          physicalConfectDirectory,
+        },
         Array.sort(relativeFilePaths, String.Order),
         hasApplicationDefinition,
       ),

@@ -1,8 +1,11 @@
 import * as Parser from "@babel/parser";
 import * as Array from "effect/Array";
+import * as HashSet from "effect/HashSet";
 import * as Record from "effect/Record";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as String from "effect/String";
+import * as Overlay from "./Overlay";
 
 const location = {
   importerFilePath: Schema.String,
@@ -10,7 +13,7 @@ const location = {
   column: Schema.Int,
 };
 
-const CommonJsErrorTypeId = "~@confect/compiler/Helpers/CommonJsError";
+const CommonJsErrorTypeId = "~@confect/compiler/ConfectApp/CommonJsError";
 /**
  * A local application module uses CommonJS syntax or a CommonJS extension.
  *
@@ -30,7 +33,7 @@ export class CommonJsError extends Schema.TaggedError<CommonJsError>()(
 }
 
 const ComputedImportErrorTypeId =
-  "~@confect/compiler/Helpers/ComputedImportError";
+  "~@confect/compiler/ConfectApp/ComputedImportError";
 /**
  * The application computes a module path instead of using a literal.
  *
@@ -50,7 +53,7 @@ export class ComputedImportError extends Schema.TaggedError<ComputedImportError>
 }
 
 const StaticImportRequiredErrorTypeId =
-  "~@confect/compiler/Helpers/StaticImportRequiredError";
+  "~@confect/compiler/ConfectApp/StaticImportRequiredError";
 /**
  * A dynamic import appears where a static value import is required.
  *
@@ -69,7 +72,7 @@ export class StaticImportRequiredError extends Schema.TaggedError<StaticImportRe
   }
 }
 
-const HelperPathErrorTypeId = "~@confect/compiler/Helpers/HelperPathError";
+const HelperPathErrorTypeId = "~@confect/compiler/ConfectApp/HelperPathError";
 /**
  * A generated helper was addressed through an alias or package boundary.
  *
@@ -93,7 +96,7 @@ export class HelperPathError extends Schema.TaggedError<HelperPathError>()(
 }
 
 const PackageBoundaryErrorTypeId =
-  "~@confect/compiler/Helpers/PackageBoundaryError";
+  "~@confect/compiler/ConfectApp/PackageBoundaryError";
 /**
  * An application path crosses package scopes or a workspace dependency doesn't
  * expose runnable ESM through its package exports.
@@ -135,21 +138,116 @@ export type Violation = typeof Violation.Type;
 
 type Statement = ReturnType<typeof Parser.parse>["program"]["body"][number];
 
-const staticImports = (statement: Statement) => {
+const emittedBindingNames = (sourceText: string, absoluteFilePath: string) => {
+  const code = Overlay.transformTypeScript(sourceText, absoluteFilePath, {
+    verbatimModuleSyntax: false,
+    sourceMap: false,
+  });
+  const { body } = Parser.parse(code, { sourceType: "module" }).program;
+  return HashSet.fromIterable(
+    Array.flatMap(body, (statement) =>
+      statement.type === "ImportDeclaration"
+        ? Array.map(statement.specifiers, ({ local }) => local.name)
+        : [],
+    ),
+  );
+};
+
+const namespaceAliases = (
+  statement: Statement,
+): {
+  readonly emitsValue: boolean;
+  readonly aliasOffsets: ReadonlyArray<number>;
+} => {
+  if (
+    statement.type === "ExportNamedDeclaration" &&
+    !Predicate.isNullish(statement.declaration)
+  ) {
+    return namespaceAliases(statement.declaration);
+  }
+  if (
+    ("declare" in statement && statement.declare === true) ||
+    statement.type === "TSInterfaceDeclaration" ||
+    statement.type === "TSTypeAliasDeclaration" ||
+    statement.type === "TSDeclareFunction"
+  ) {
+    return { emitsValue: false, aliasOffsets: [] };
+  }
+  if (statement.type === "TSImportEqualsDeclaration") {
+    return {
+      emitsValue: statement.isExport,
+      aliasOffsets:
+        !statement.isExport &&
+        statement.moduleReference.type !== "TSExternalModuleReference" &&
+        !Predicate.isNullish(statement.start)
+          ? [statement.start]
+          : [],
+    };
+  }
+  if (statement.type !== "TSModuleDeclaration") {
+    return { emitsValue: true, aliasOffsets: [] };
+  }
+  if (statement.body.type === "TSModuleDeclaration") {
+    return namespaceAliases(statement.body);
+  }
+  const declarations = Array.map(statement.body.body, namespaceAliases);
+  const emitsValue = Array.some(
+    declarations,
+    (declaration) => declaration.emitsValue,
+  );
+  return {
+    emitsValue,
+    aliasOffsets: emitsValue
+      ? Array.flatMap(declarations, (declaration) => declaration.aliasOffsets)
+      : [],
+  };
+};
+
+const bundleBindingNames = (
+  body: ReadonlyArray<Statement>,
+  sourceText: string,
+  absoluteFilePath: string,
+  emitted: HashSet.HashSet<string>,
+) => {
+  const aliasOffsets = Array.flatMap(
+    body,
+    (statement) => namespaceAliases(statement).aliasOffsets,
+  );
+  if (aliasOffsets.length === 0) {
+    return emitted;
+  }
+  const aliasesAsValues = Array.reduceRight(
+    aliasOffsets,
+    sourceText,
+    (text, offset) =>
+      String.slice(text, 0, offset) +
+      "const " +
+      String.slice(text, offset + "import".length),
+  );
+  return HashSet.union(
+    emitted,
+    emittedBindingNames(aliasesAsValues, absoluteFilePath),
+  );
+};
+
+const isValueBinding = (
+  specifier: Extract<
+    Statement,
+    { type: "ImportDeclaration" }
+  >["specifiers"][number],
+) => specifier.type !== "ImportSpecifier" || specifier.importKind !== "type";
+
+const staticImport = (statement: Statement) => {
   if (statement.type === "ImportDeclaration") {
-    if (
-      statement.importKind === "type" ||
-      (statement.specifiers.length > 0 &&
-        Array.every(
-          statement.specifiers,
-          (specifier) =>
-            specifier.type === "ImportSpecifier" &&
-            specifier.importKind === "type",
-        ))
-    ) {
-      return [];
+    if (statement.importKind === "type") {
+      return undefined;
     }
-    return [statement.source];
+    if (Array.some(statement.specifiers, isValueBinding)) {
+      return { literal: statement.source, form: "value" as const };
+    }
+    return statement.specifiers.length === 0
+      ? { literal: statement.source, form: "sideEffect" as const }
+      : { literal: statement.source, form: "inlineTypeImport" as const };
   }
   if (
     (statement.type === "ExportNamedDeclaration" ||
@@ -168,11 +266,11 @@ const staticImports = (statement: Statement) => {
           specifier.exportKind === "type",
       )
     ) {
-      return [];
+      return { literal: statement.source, form: "inlineTypeReexport" as const };
     }
-    return [statement.source];
+    return { literal: statement.source, form: "reexport" as const };
   }
-  return [];
+  return undefined;
 };
 
 const isErasedDeclaration = Schema.is(
@@ -262,7 +360,7 @@ export type ModuleImport = (
   | {
       readonly kind: "static";
       readonly importedNames: ReadonlyArray<string>;
-      readonly form: "value" | "sideEffect" | "reexport";
+      readonly form: "value" | "sideEffect" | "reexport" | "bundleOnly";
       readonly forwardsBinding: boolean;
     }
   | { readonly kind: "dynamic"; readonly insideFunction: boolean }
@@ -393,8 +491,9 @@ export const analyzeSourceText = (
   sourceText: string,
   absoluteFilePath: string,
   appSource: boolean,
+  verbatimModuleSyntax: boolean,
 ) => {
-  const { body } = Parser.parse(sourceText, {
+  const { body, directives } = Parser.parse(sourceText, {
     sourceType: appSource ? "module" : "unambiguous",
     allowReturnOutsideFunction: !appSource,
     sourceFilename: absoluteFilePath,
@@ -402,31 +501,100 @@ export const analyzeSourceText = (
     attachComment: false,
   }).program;
   const forwarded = Array.flatMap(body, exportedBindings);
-  const imports = Array.flatMap(body, (statement) => [
-    ...Array.map(staticImports(statement), (literal): ModuleImport => ({
-      ...fromLiteral(literal),
+  const localTypeScript = appSource && /\.m?ts$/u.test(absoluteFilePath);
+  const emittedBindings =
+    localTypeScript &&
+    Array.some(
+      body,
+      (statement) =>
+        statement.type === "ImportDeclaration" &&
+        statement.importKind !== "type" &&
+        Array.some(statement.specifiers, isValueBinding),
+    )
+      ? emittedBindingNames(sourceText, absoluteFilePath)
+      : undefined;
+  const bundleBindings =
+    !verbatimModuleSyntax && emittedBindings !== undefined
+      ? bundleBindingNames(body, sourceText, absoluteFilePath, emittedBindings)
+      : undefined;
+  const hasElidableImports =
+    localTypeScript &&
+    Array.some(body, (statement) => {
+      const edge = staticImport(statement);
+      return (
+        edge?.form === "inlineTypeImport" ||
+        edge?.form === "inlineTypeReexport" ||
+        (edge?.form === "value" &&
+          statement.type === "ImportDeclaration" &&
+          emittedBindings !== undefined &&
+          Array.some(
+            statement.specifiers,
+            (specifier) =>
+              isValueBinding(specifier) &&
+              !HashSet.has(emittedBindings, specifier.local.name),
+          ))
+      );
+    });
+  const imports = Array.flatMap(body, (original) => {
+    const calls = importCalls(original, absoluteFilePath, appSource);
+    const edge = staticImport(original);
+    if (
+      edge === undefined ||
+      (edge.form === "inlineTypeImport" && !verbatimModuleSyntax)
+    ) {
+      return calls;
+    }
+    const statement =
+      bundleBindings !== undefined &&
+      original.type === "ImportDeclaration" &&
+      edge.form === "value"
+        ? {
+            ...original,
+            specifiers: Array.filter(original.specifiers, ({ local }) =>
+              HashSet.has(bundleBindings, local.name),
+            ),
+          }
+        : original;
+    if (
+      statement.type === "ImportDeclaration" &&
+      edge.form === "value" &&
+      statement.specifiers.length === 0
+    ) {
+      return calls;
+    }
+    const bundleOnly =
+      edge.form === "value" &&
+      bundleBindings !== undefined &&
+      emittedBindings !== undefined &&
+      statement.type === "ImportDeclaration" &&
+      !Array.some(statement.specifiers, ({ local }) =>
+        HashSet.has(emittedBindings, local.name),
+      );
+    const moduleImport: ModuleImport = {
+      ...fromLiteral(edge.literal),
       kind: "static",
       form:
-        statement.type !== "ImportDeclaration"
-          ? "reexport"
-          : statement.specifiers.length === 0
-            ? "sideEffect"
-            : "value",
+        edge.form === "inlineTypeImport" || edge.form === "inlineTypeReexport"
+          ? "sideEffect"
+          : bundleOnly
+            ? "bundleOnly"
+            : edge.form,
       importedNames: importedNames(statement),
       forwardsBinding:
         statement.type === "ImportDeclaration" &&
         Array.some(
           statement.specifiers,
           (specifier) =>
-            (specifier.type !== "ImportSpecifier" ||
-              specifier.importKind !== "type") &&
+            isValueBinding(specifier) &&
             Array.contains(forwarded, specifier.local.name),
         ),
-    })),
-    ...importCalls(statement, absoluteFilePath, appSource),
-  ]);
+    };
+    return [moduleImport, ...calls];
+  });
   return {
     imports,
+    hasElidableImports,
+    usesNode: Array.some(directives, ({ value }) => value.value === "use node"),
     hasDefaultExport: Array.some(body, hasDefaultExport),
     helperExportNames: Array.flatMap(body, helperExportNames),
   };

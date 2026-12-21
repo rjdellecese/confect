@@ -18,8 +18,9 @@ import * as Evaluation from "./Evaluation";
 import * as ModuleImport from "./ModuleImport";
 import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
+import * as RuntimeImports from "./RuntimeImports";
 
-const ModuleReadErrorTypeId = "~@confect/compiler/Helpers/ModuleReadError";
+const ModuleReadErrorTypeId = "~@confect/compiler/ConfectApp/ModuleReadError";
 /**
  * A module or its TypeScript configuration could not be read or parsed.
  *
@@ -44,14 +45,61 @@ export class ModuleReadError extends Schema.TaggedError<ModuleReadError>()(
   }
 }
 
+const ImportElisionConflictErrorTypeId =
+  "~@confect/compiler/ConfectApp/ImportElisionConflictError";
+/**
+ * A nested TypeScript config changes which imports the target keeps compared
+ * with the app's `tsconfig.json`.
+ *
+ * @category Errors
+ */
+export class ImportElisionConflictError extends Schema.TaggedError<ImportElisionConflictError>()(
+  "ImportElisionConflictError",
+  {
+    absoluteFilePath: Schema.String,
+    configurationFilePath: Schema.String,
+    appVerbatimModuleSyntax: Schema.Boolean,
+    configurationPaths: Schema.Array(Schema.String),
+  },
+) {
+  readonly [ImportElisionConflictErrorTypeId] =
+    ImportElisionConflictErrorTypeId;
+  static is(value: unknown): value is ImportElisionConflictError {
+    return Predicate.hasProperty(value, ImportElisionConflictErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: ${this.configurationFilePath} changes which imports survive. Set verbatimModuleSyntax to ${this.appVerbatimModuleSyntax} there to match the app, or use explicit import type and export type declarations for types.`;
+  }
+}
+
 const importFields = {
   importerFilePath: Schema.String,
   moduleSpecifier: Schema.String,
   line: Schema.Int,
   column: Schema.Int,
 };
+const UnsupportedJsxErrorTypeId =
+  "~@confect/compiler/ConfectApp/UnsupportedJsxError";
+/**
+ * A local JSX or TSX file cannot be loaded consistently by both workers.
+ *
+ * @category Errors
+ */
+export class UnsupportedJsxError extends Schema.TaggedError<UnsupportedJsxError>()(
+  "UnsupportedJsxError",
+  { ...importFields, absoluteFilePath: Schema.String },
+) {
+  readonly [UnsupportedJsxErrorTypeId] = UnsupportedJsxErrorTypeId;
+  static is(value: unknown): value is UnsupportedJsxError {
+    return Predicate.hasProperty(value, UnsupportedJsxErrorTypeId);
+  }
+  override get message() {
+    return `${this.importerFilePath}:${this.line}:${this.column}: Cannot load ${this.absoluteFilePath} on both hosts. Move shared backend code to a .ts or .js module.`;
+  }
+}
+
 const UnresolvedImportErrorTypeId =
-  "~@confect/compiler/Helpers/UnresolvedImportError";
+  "~@confect/compiler/ConfectApp/UnresolvedImportError";
 /**
  * A static value import could not be resolved in the application or its current
  * helpers. `candidateFilePaths` includes missing local files.
@@ -74,7 +122,7 @@ export class UnresolvedImportError extends Schema.TaggedError<UnresolvedImportEr
   }
 }
 
-const MissingSdkErrorTypeId = "~@confect/compiler/Helpers/MissingSdkError";
+const MissingSdkErrorTypeId = "~@confect/compiler/ConfectApp/MissingSdkError";
 /**
  * A value import needs a Convex-generated SDK module. Confect helpers neither
  * supply nor replace that SDK.
@@ -97,7 +145,8 @@ export class MissingSdkError extends Schema.TaggedError<MissingSdkError>()(
   }
 }
 
-const ServerImportErrorTypeId = "~@confect/compiler/Helpers/ServerImportError";
+const ServerImportErrorTypeId =
+  "~@confect/compiler/ConfectApp/ServerImportError";
 /**
  * A client-visible Spec or table reaches a server module at runtime.
  *
@@ -120,7 +169,7 @@ export class ServerImportError extends Schema.TaggedError<ServerImportError>()(
 }
 
 const MissingHelperExportErrorTypeId =
-  "~@confect/compiler/Helpers/MissingHelperExportError";
+  "~@confect/compiler/ConfectApp/MissingHelperExportError";
 
 /**
  * A value import references a missing or type-only helper export.
@@ -144,7 +193,7 @@ export class MissingHelperExportError extends Schema.TaggedError<MissingHelperEx
 }
 
 const MissingSpecImportErrorTypeId =
-  "~@confect/compiler/Helpers/MissingSpecImportError";
+  "~@confect/compiler/ConfectApp/MissingSpecImportError";
 /**
  * An Impl lacks a direct value import of its sibling Spec.
  *
@@ -166,7 +215,7 @@ export class MissingSpecImportError extends Schema.TaggedError<MissingSpecImport
 }
 
 const MissingDefaultExportErrorTypeId =
-  "~@confect/compiler/Helpers/MissingDefaultExportError";
+  "~@confect/compiler/ConfectApp/MissingDefaultExportError";
 /**
  * An optional entry is missing its default value export.
  *
@@ -284,11 +333,15 @@ interface Module {
   readonly hasDefaultExport: boolean;
   readonly helperExportNames: ReadonlyArray<string>;
   readonly sourceText: string | undefined;
+  readonly configurationPaths: ReadonlyArray<string>;
+  readonly nodeRequirement: RuntimeImports.NodeRequirement | undefined;
 }
 
 type Modules = HashMap.HashMap<string, Module>;
 const GraphError = Schema.Union([
   ModuleImport.Violation,
+  ImportElisionConflictError,
+  UnsupportedJsxError,
   ModuleReadError,
   MissingSdkError,
   MissingHelperExportError,
@@ -394,6 +447,83 @@ const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
   );
 });
 
+const requiresNode = (entry: ModuleImport.ModuleImport) => {
+  if (RuntimeImports.isAsyncHooks(entry.moduleSpecifier)) {
+    return (
+      entry.kind !== "static" ||
+      (entry.form !== "sideEffect" &&
+        (entry.importedNames.length === 0 ||
+          Array.some(
+            entry.importedNames,
+            (name) => name !== "AsyncLocalStorage" && name !== "AsyncResource",
+          )))
+    );
+  }
+  return (
+    NodeModule.isBuiltin(entry.moduleSpecifier) ||
+    /^(?:node:|@confect\/server\/(?:node|RegisteredNodeFunction)$|@effect\/platform-node(?:\/|$))/u.test(
+      entry.moduleSpecifier,
+    )
+  );
+};
+
+const configurationReadError = (absoluteFilePath: string) => (cause: unknown) =>
+  ModuleReadError.make({ absoluteFilePath, cause: globalThis.String(cause) });
+
+const readConfiguration = (configurationFilePath: string) =>
+  Effect.try({
+    try: () => TypeScriptConfiguration.readTsconfig(configurationFilePath),
+    catch: configurationReadError(configurationFilePath),
+  });
+
+const checkImportElision = Effect.fn("ModuleGraph.checkImportElision")(
+  function* (
+    appPackageRoot: string,
+    absoluteFilePath: string,
+    appVerbatimModuleSyntax: boolean,
+  ) {
+    const path = yield* Path.Path;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const directories = Array.initNonEmpty(
+      String.split(path.relative(appPackageRoot, absoluteFilePath), path.sep),
+    );
+    const candidates = Array.reverse(
+      Array.map(directories, (_, index) =>
+        path.join(
+          appPackageRoot,
+          ...Array.take(directories, index + 1),
+          "tsconfig.json",
+        ),
+      ),
+    );
+    const nearest = yield* Effect.findFirst(candidates, (candidate) =>
+      fileSystem
+        .exists(candidate)
+        .pipe(Effect.mapError(configurationReadError(candidate))),
+    );
+    if (Option.isNone(nearest)) {
+      return candidates;
+    }
+    const configuration = yield* readConfiguration(nearest.value);
+    const configurationPaths = [
+      ...candidates,
+      ...Array.map(configuration.sources ?? [], ModulePath.normalize),
+    ];
+    if (
+      (configuration.config.compilerOptions?.verbatimModuleSyntax === true) !==
+      appVerbatimModuleSyntax
+    ) {
+      return yield* ImportElisionConflictError.make({
+        absoluteFilePath,
+        configurationFilePath: nearest.value,
+        appVerbatimModuleSyntax,
+        configurationPaths,
+      });
+    }
+    return configurationPaths;
+  },
+);
+
 const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   project: Project.Project,
   rootSource: Source.Source,
@@ -441,15 +571,33 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     (yield* fileSystem
       .readFileString(absoluteFilePath)
       .pipe(Effect.mapError(readError)));
+  const verbatimModuleSyntax =
+    appSource &&
+    configuration?.config.compilerOptions?.verbatimModuleSyntax === true;
   const {
     imports,
+    hasElidableImports,
+    usesNode,
     hasDefaultExport,
     helperExportNames: exportNames,
   } = yield* Effect.try({
     try: () =>
-      ModuleImport.analyzeSourceText(sourceText, absoluteFilePath, appSource),
+      ModuleImport.analyzeSourceText(
+        sourceText,
+        absoluteFilePath,
+        appSource,
+        verbatimModuleSyntax,
+      ),
     catch: readError,
   });
+  const configurationPaths =
+    hasElidableImports && helperText === undefined
+      ? yield* checkImportElision(
+          project.packageRoot,
+          absoluteFilePath,
+          verbatimModuleSyntax,
+        )
+      : [];
   const importerUrl = NodeUrl.pathToFileURL(absoluteFilePath);
   const clientSource = Schema.is(Source.Inspectable)(rootSource)
     ? rootSource
@@ -655,6 +803,12 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           syntax: moduleSpecifier,
         });
       }
+      if (local && /\.[jt]sx$/iu.test(resolvedFilePath)) {
+        return yield* UnsupportedJsxError.make({
+          ...diagnostic,
+          absoluteFilePath: resolvedFilePath,
+        });
+      }
       if (
         rootSource.role === "config" &&
         (componentPattern.test(moduleSpecifier) ||
@@ -727,6 +881,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     dependencies,
     Predicate.isNotUndefined,
   );
+  const nodeImport = Array.findFirst(
+    imports,
+    (entry): entry is ModuleImport.ModuleImport =>
+      !("_tag" in entry) && requiresNode(entry),
+  );
   const rewrittenText = Array.reduceRight(
     resolvedDependencies,
     sourceText,
@@ -737,15 +896,40 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           ModulePath.literal(workerSpecifier) +
           String.slice(current, moduleImport.end),
   );
+  const isHelperOrRewrittenSource =
+    helperText !== undefined || rewrittenText !== sourceText;
+  const workerSourceText =
+    (appSource || isHelperOrRewrittenSource) &&
+    /\.m?ts$/u.test(absoluteFilePath)
+      ? yield* Effect.try({
+          try: () =>
+            Overlay.transformTypeScript(rewrittenText, absoluteFilePath, {
+              verbatimModuleSyntax: !appSource || verbatimModuleSyntax,
+              sourceMap: true,
+            }),
+          catch: readError,
+        })
+      : isHelperOrRewrittenSource
+        ? rewrittenText
+        : undefined;
   return {
     rootSource,
+    nodeRequirement: usesNode
+      ? { _tag: "Directive" as const }
+      : Option.match(nodeImport, {
+          onNone: () => undefined,
+          onSome: ({ moduleSpecifier, line, column }) => ({
+            _tag: "Import" as const,
+            moduleSpecifier,
+            line,
+            column,
+          }),
+        }),
     hasDefaultExport,
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
-    sourceText:
-      helperText !== undefined || rewrittenText !== sourceText
-        ? rewrittenText
-        : undefined,
+    configurationPaths,
+    sourceText: workerSourceText,
   };
 });
 
@@ -760,19 +944,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
-  const physicalDirectory = (directory: string) =>
-    fileSystem.realPath(directory).pipe(
-      Effect.mapError((cause) =>
-        ModuleReadError.make({
-          absoluteFilePath: directory,
-          cause: cause.message,
-        }),
-      ),
-    );
-  const confectDirectory = yield* physicalDirectory(project.confectDirectory);
-  const functionsDirectory = yield* physicalDirectory(
-    project.functionsDirectory,
-  );
+  const {
+    physicalConfectDirectory: confectDirectory,
+    physicalFunctionsDirectory: functionsDirectory,
+  } = project;
   const physicalPath = (filePath: string) =>
     confectDirectory !== project.confectDirectory &&
     String.startsWith(filePath, project.confectDirectory + path.sep)
@@ -797,18 +972,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ),
         );
   const configurationPath = path.join(project.packageRoot, "tsconfig.json");
-  const readConfigurationError = (cause: unknown) =>
-    ModuleReadError.make({
-      absoluteFilePath: configurationPath,
-      cause: globalThis.String(cause),
-    });
   const configuration = (yield* fileSystem
     .exists(configurationPath)
-    .pipe(Effect.mapError(readConfigurationError)))
-    ? yield* Effect.try({
-        try: () => TypeScriptConfiguration.readTsconfig(configurationPath),
-        catch: readConfigurationError,
-      })
+    .pipe(Effect.mapError(configurationReadError(configurationPath))))
+    ? yield* readConfiguration(configurationPath)
     : undefined;
   const { activeConditions, execArgv } =
     yield* Evaluation.workerOptions(sources);
@@ -837,7 +1004,13 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         appSource,
       ).pipe(
         Effect.mapError((cause) =>
-          SourceError.make({ source: rootSource, cause, configurationPaths }),
+          SourceError.make({
+            source: rootSource,
+            cause,
+            configurationPaths: ImportElisionConflictError.is(cause)
+              ? [...configurationPaths, ...cause.configurationPaths]
+              : configurationPaths,
+          }),
         ),
       );
       return yield* Effect.reduce(
@@ -948,6 +1121,24 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
   );
   return {
+    runtimeImports: {
+      physicalPathBySourcePath: Record.fromEntries(
+        Array.map(
+          sources,
+          ({ absoluteFilePath }) =>
+            [absoluteFilePath, physicalPath(absoluteFilePath)] as const,
+        ),
+      ),
+      modules: HashMap.map(modules, ({ nodeRequirement, dependencies }) => ({
+        nodeRequirement,
+        importedFilePaths: Array.flatMap(dependencies, (dependency) =>
+          dependency.appSource &&
+          (dependency.kind === "source" || dependency.kind === "helper")
+            ? [dependency.absoluteFilePath]
+            : [],
+        ),
+      })),
+    } satisfies RuntimeImports.RuntimeImports,
     requireWrapperPathByComponentPath,
     execArgv,
     refsFilePath,
@@ -1001,6 +1192,7 @@ ${moduleImport.kind === "require" ? "export const { componentDefinitionPath, def
     ),
     dependencyPaths: [
       ...configurationPaths,
+      ...Array.flatMap(entries, ([, module]) => module.configurationPaths),
       ...Array.flatMap(entries, ([absoluteFilePath]) =>
         Record.has(helpers, absoluteFilePath) ||
         ModulePath.isInstalled(absoluteFilePath)

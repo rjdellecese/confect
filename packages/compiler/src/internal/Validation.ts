@@ -5,6 +5,8 @@ import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -14,7 +16,7 @@ import * as Schema from "effect/Schema";
 import * as Source from "../Source.ts";
 import * as Overlay from "./Overlay.ts";
 
-const RefsLoadErrorTypeId = "~@confect/compiler/Helpers/RefsLoadError";
+const RefsLoadErrorTypeId = "~@confect/compiler/ConfectApp/RefsLoadError";
 /**
  * The assembled Spec could not produce a refs tree, for example because a
  * function and a nested group occupy the same path.
@@ -38,7 +40,7 @@ export class RefsLoadError extends Schema.TaggedError<RefsLoadError>()(
 }
 
 const InvalidMiddlewareErrorTypeId =
-  "~@confect/compiler/Helpers/InvalidMiddlewareError";
+  "~@confect/compiler/ConfectApp/InvalidMiddlewareError";
 /**
  * A group or function has incompatible middleware attachments.
  *
@@ -61,7 +63,7 @@ export class InvalidMiddlewareError extends Schema.TaggedError<InvalidMiddleware
   }
 }
 
-const ImplLoadErrorTypeId = "~@confect/compiler/Helpers/ImplLoadError";
+const ImplLoadErrorTypeId = "~@confect/compiler/ConfectApp/ImplLoadError";
 /**
  * Importing an Impl or building its layer failed.
  *
@@ -83,7 +85,7 @@ export class ImplLoadError extends Schema.TaggedError<ImplLoadError>()(
   }
 }
 
-const InvalidImplErrorTypeId = "~@confect/compiler/Helpers/InvalidImplError";
+const InvalidImplErrorTypeId = "~@confect/compiler/ConfectApp/InvalidImplError";
 /**
  * An Impl did not default-export a finalized layer for its sibling Spec.
  *
@@ -104,7 +106,29 @@ export class InvalidImplError extends Schema.TaggedError<InvalidImplError>()(
   }
 }
 
-const RegistrationErrorTypeId = "~@confect/compiler/Helpers/RegistrationError";
+const AsyncRegistrationErrorTypeId =
+  "~@confect/compiler/ConfectApp/AsyncRegistrationError";
+/**
+ * Building a registration layer suspended. The Convex module must register
+ * functions synchronously, even when handlers need asynchronous dependencies.
+ *
+ * @category Errors
+ */
+export class AsyncRegistrationError extends Schema.TaggedError<AsyncRegistrationError>()(
+  "AsyncRegistrationError",
+  { groupImpl: Source.Impl },
+) {
+  readonly [AsyncRegistrationErrorTypeId] = AsyncRegistrationErrorTypeId;
+  static is(value: unknown): value is AsyncRegistrationError {
+    return Predicate.hasProperty(value, AsyncRegistrationErrorTypeId);
+  }
+  override get message() {
+    return `${this.groupImpl.absoluteFilePath}: Group registration must be synchronous. Move asynchronous work into a handler or an invocation-time dependency.`;
+  }
+}
+
+const RegistrationErrorTypeId =
+  "~@confect/compiler/ConfectApp/RegistrationError";
 /**
  * Function or middleware registrations do not match the sibling Spec.
  *
@@ -137,6 +161,7 @@ export const Failure = Schema.Union([
   InvalidMiddlewareError,
   ImplLoadError,
   InvalidImplError,
+  AsyncRegistrationError,
   RegistrationError,
 ]);
 
@@ -250,24 +275,34 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
     Registry.Registry,
     registry,
   );
-  const context = yield* Effect.succeed(implModule.default).pipe(
+  const registrationExit = Effect.succeed(implModule.default).pipe(
     Effect.filterOrFail(Layer.isLayer, () =>
       InvalidImplError.make({ groupImpl }),
     ),
     Effect.flatMap(Layer.build),
     Effect.scoped,
-    Effect.provideContext(validationContext),
-    Effect.catchCause((cause) => {
-      const failure = Cause.findErrorOption(cause);
-      return Effect.fail(
-        Option.isSome(failure) && InvalidImplError.is(failure.value)
-          ? failure.value
-          : ImplLoadError.make({ groupImpl, cause: Cause.pretty(cause) }),
-      );
-    }),
+    Effect.runSyncExitWith(validationContext),
   );
+  if (Exit.isFailure(registrationExit)) {
+    const failure = Cause.findErrorOption(registrationExit.cause);
+    if (Option.isSome(failure) && InvalidImplError.is(failure.value)) {
+      return yield* failure.value;
+    }
+    for (const reason of registrationExit.cause.reasons) {
+      if (Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect)) {
+        yield* Effect.forkDetach(Fiber.interrupt(reason.defect.fiber), {
+          startImmediately: true,
+        });
+        return yield* AsyncRegistrationError.make({ groupImpl });
+      }
+    }
+    return yield* ImplLoadError.make({
+      groupImpl,
+      cause: Cause.pretty(registrationExit.cause),
+    });
+  }
   const finalized = Context.getOption(
-    context,
+    registrationExit.value,
     GroupImpl.GroupImpl({ finalizationStatus: "Finalized" }),
   );
   if (

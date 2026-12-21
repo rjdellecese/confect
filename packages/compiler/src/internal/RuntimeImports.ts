@@ -1,0 +1,140 @@
+import * as Array from "effect/Array";
+import * as HashMap from "effect/HashMap";
+import * as HashSet from "effect/HashSet";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+
+/**
+ * @internal
+ */
+export const isAsyncHooks = (moduleSpecifier: string) =>
+  /^(?:node:)?async_hooks$/u.test(moduleSpecifier);
+
+const NodeRequirement = Schema.TaggedUnion({
+  Directive: {},
+  Import: {
+    moduleSpecifier: Schema.String,
+    line: Schema.Int,
+    column: Schema.Int,
+  },
+});
+
+/**
+ * @internal
+ */
+export type NodeRequirement = typeof NodeRequirement.Type;
+
+/**
+ * @internal
+ */
+export interface RuntimeImports {
+  readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
+  readonly modules: HashMap.HashMap<
+    string,
+    {
+      readonly nodeRequirement: NodeRequirement | undefined;
+      readonly importedFilePaths: ReadonlyArray<string>;
+    }
+  >;
+}
+
+const NodeDependencyErrorTypeId =
+  "~@confect/compiler/ConvexApp/NodeDependencyError";
+/**
+ * An isolate entry reaches a Node directive, a Node-only import, a Node group's
+ * Impl or the Node action dependency provider.
+ *
+ * @category Errors
+ */
+export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>()(
+  "NodeDependencyError",
+  {
+    rootFilePath: Schema.String,
+    absoluteFilePath: Schema.String,
+    requirement: Schema.Union([
+      NodeRequirement,
+      Schema.TaggedStruct("NodeSource", {}),
+    ]),
+  },
+) {
+  readonly [NodeDependencyErrorTypeId] = NodeDependencyErrorTypeId;
+  static is(value: unknown): value is NodeDependencyError {
+    return Predicate.hasProperty(value, NodeDependencyErrorTypeId);
+  }
+  override get message() {
+    const reason =
+      this.requirement._tag === "Import"
+        ? `:${this.requirement.line}:${this.requirement.column}: ${this.requirement.moduleSpecifier}`
+        : this.requirement._tag === "Directive"
+          ? ': "use node"'
+          : "";
+    const remedy =
+      this.requirement._tag === "Import" &&
+      isAsyncHooks(this.requirement.moduleSpecifier)
+        ? "Use named imports or re-exports of AsyncLocalStorage or AsyncResource. Move other async_hooks APIs into a Node action or dependencies.nodeAction.ts."
+        : "Move Node-only dependencies into a Node action or dependencies.nodeAction.ts.";
+    return `${this.rootFilePath}: Isolate code reaches ${this.absoluteFilePath}${reason}. ${remedy}`;
+  }
+}
+
+/**
+ * @internal
+ */
+export const checkIsolate = (
+  { modules, physicalPathBySourcePath }: RuntimeImports,
+  isolateRootPaths: ReadonlyArray<string>,
+  nodeOnlySourcePaths: ReadonlyArray<string>,
+) => {
+  const physicalPath = (sourcePath: string) =>
+    physicalPathBySourcePath[sourcePath];
+  const nodeFilePaths = HashSet.fromIterable(
+    Array.map(nodeOnlySourcePaths, physicalPath),
+  );
+  type VisitResult = Result.Result<
+    HashSet.HashSet<string>,
+    NodeDependencyError
+  >;
+  const visit = (
+    visited: HashSet.HashSet<string>,
+    rootFilePath: string,
+    absoluteFilePath: string,
+  ): VisitResult => {
+    if (HashSet.has(visited, absoluteFilePath)) {
+      return Result.succeed(visited);
+    }
+    const module = HashMap.get(modules, absoluteFilePath);
+    if (Option.isNone(module)) {
+      return Result.succeed(visited);
+    }
+    const requirement = HashSet.has(nodeFilePaths, absoluteFilePath)
+      ? { _tag: "NodeSource" as const }
+      : module.value.nodeRequirement;
+    if (requirement !== undefined) {
+      return Result.fail(
+        NodeDependencyError.make({
+          rootFilePath,
+          absoluteFilePath,
+          requirement,
+        }),
+      );
+    }
+    return Array.reduce<string, VisitResult>(
+      module.value.importedFilePaths,
+      visited.pipe(HashSet.add(absoluteFilePath), Result.succeed),
+      (result, importedFilePath) =>
+        Result.flatMap(result, (visitedPaths) =>
+          visit(visitedPaths, rootFilePath, importedFilePath),
+        ),
+    );
+  };
+  return Array.reduce<string, VisitResult>(
+    isolateRootPaths,
+    Result.succeed(HashSet.empty()),
+    (result, rootFilePath) =>
+      Result.flatMap(result, (visited) =>
+        visit(visited, rootFilePath, physicalPath(rootFilePath)),
+      ),
+  );
+};

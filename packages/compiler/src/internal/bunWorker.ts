@@ -27,7 +27,7 @@ declare const Bun: {
         options: { readonly filter: RegExp },
         load: (args: { readonly path: string }) => {
           readonly contents: string;
-          readonly loader: "ts" | "js";
+          readonly loader: "js";
         },
       ) => void;
     }) => void;
@@ -112,13 +112,10 @@ await Effect.runPromise(
             }
             build.onLoad(
               { filter: Overlay.fileFilter(overlay) },
-              ({ path }) => {
-                const filePath = withoutQuery(path);
-                return {
-                  contents: overlay[filePath],
-                  loader: /\.[mc]?js$/u.test(filePath) ? "js" : "ts",
-                };
-              },
+              ({ path }) => ({
+                contents: overlay[withoutQuery(path)],
+                loader: "js",
+              }),
             );
           },
         }),
@@ -151,7 +148,11 @@ await Effect.runPromise(
         });
       return observeDependencies;
     });
-    const workerResponse = yield* Evaluation.run(request, startObserving);
+    const workerResponse = yield* Evaluation.run(
+      request,
+      startObserving,
+      overlay,
+    );
     yield* Effect.sync(() =>
       NodeWorkerThreads.parentPort?.postMessage(workerResponse, []),
     );

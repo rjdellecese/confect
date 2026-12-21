@@ -15,20 +15,12 @@ export const mapLeaves = <T, U>(
   obj: RegistryItems,
   leafRefinement: Predicate.Refinement<unknown, T>,
   f: (value: T) => U,
-): NestedObject<U> => {
-  const result: NestedObject<U> = {};
-  for (const key in obj) {
-    const value = obj[key];
-    result[key] = leafRefinement(value)
+): NestedObject<U> =>
+  Record.map(obj, (value) =>
+    leafRefinement(value)
       ? f(value)
-      : mapLeaves(
-          Predicate.isObject(value) ? value : Object.assign({}, value),
-          leafRefinement,
-          f,
-        );
-  }
-  return result;
-};
+      : mapLeaves(Predicate.isObject(value) ? value : {}, leafRefinement, f),
+  );
 
 const collectBranchLeaves = <T>(
   obj: NestedObject<T>,

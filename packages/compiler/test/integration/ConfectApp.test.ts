@@ -1,29 +1,18 @@
-import { Helpers, Project } from "@confect/compiler";
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Project,
+} from "@confect/compiler";
+import * as Bootstrap from "../../src/internal/Bootstrap";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, layer } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Stream from "effect/Stream";
-import * as ChildProcess from "effect/process/ChildProcess";
 import * as ProjectFixture from "../ProjectFixture";
-
-const checkCommand = Effect.fn("HelpersTest.checkCommand")(function* (
-  executable: string,
-  arguments_: ReadonlyArray<string>,
-) {
-  const childProcess = yield* ChildProcess.make(executable, arguments_);
-  const [output, exitStatus] = yield* Effect.all(
-    [
-      childProcess.all.pipe(Stream.decodeText(), Stream.mkString),
-      childProcess.exitCode,
-    ],
-    { concurrency: "unbounded" },
-  );
-  assert.strictEqual(exitStatus, 0, output);
-});
 
 const consumer = `import type { Ref } from "@confect/core";
 import type { WorkId } from "@convex-dev/workpool";
@@ -38,6 +27,10 @@ import type * as Effect from "effect/Effect";
 import notesTable from "./confect/_generated/tables/notes";
 import { DatabaseReader as Reader } from "./confect/_generated/services";
 import * as RuntimeEffect from "effect/Effect";
+import type { RegisteredMutation, RegisteredQuery } from "convex/server";
+import type * as notes from "./convex/notes_and_random/notes";
+import type * as workpool from "./convex/workpool";
+import type { enqueue } from "./confect/workpool";
 
 type Equal<Left,Right> = (<T>() => T extends Left ? 1 : 2) extends (<T>() => T extends Right ? 1 : 2) ? true : false;
 type Assert<T extends true> = T;
@@ -50,6 +43,9 @@ export type DocumentResult = Assert<Ref.Returns<GetOrFailRef> extends NotesDoc ?
 export type Argument = Assert<Equal<Ref.Args<GetOrFailRef>["noteId"], Id<"notes">>>;
 export type ClearAllIsNotPublic = Assert<Equal<"clearAll" extends keyof typeof refs.public.notes_and_random.notes ? true : false,false>>;
 export type EnqueueReturnsWorkId = Assert<Equal<Ref.Returns<typeof refs.public.workpool.enqueue>, WorkId>>;
+export type EnqueuePreservesNativeType = Assert<Equal<typeof workpool.enqueue, typeof enqueue>>;
+export type ClearAllIsInternal = Assert<typeof notes.clearAll extends RegisteredMutation<"internal", infer Args, infer Returns> ? true : false>;
+export type GetOrFailAcceptsNoteId = Assert<typeof notes.getOrFail extends RegisteredQuery<"public", infer Args, infer Returns> ? Equal<Args["noteId"], Id<"notes">> : false>;
 export type DirectMount = Assert<Equal<typeof components.workpool, ComponentApi<"workpool">>>;
 export const system = Id("_storage");
 export const read: Effect.Effect<ReadonlyArray<NotesDoc>, never, DatabaseReader> =
@@ -58,13 +54,13 @@ export const read: Effect.Effect<ReadonlyArray<NotesDoc>, never, DatabaseReader>
     return yield* reader.table(notesTable).index("by_creation_time").collect().pipe(RuntimeEffect.orDie);
   });`;
 
-layer(NodeServices.layer)("Helpers", (it) => {
+layer(NodeServices.layer)("ConfectApp", (it) => {
   it.effect.each(["node", "bun"] as const)(
     "bootstraps without either generated tree on %s",
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        yield* checkCommand(runtime, [
+        yield* ProjectFixture.checkCommand(runtime, [
           ...(runtime === "node"
             ? ["--import=tsx"]
             : ["--no-env-file", "--no-install"]),
@@ -119,16 +115,24 @@ layer(NodeServices.layer)("Helpers", (it) => {
           absolutePath("tsconfig.json"),
           `{
       "compilerOptions":{"target":"ESNext","module":"ESNext","moduleResolution":"Bundler","strict":true,"skipLibCheck":true,"types":["node"],"rootDir":".","outDir":"types","declaration":true,"emitDeclarationOnly":true},
-      "include":["confect/**/*.ts","consumer.ts"]
+      "include":["confect/**/*.ts","convex/**/*.ts","consumer.ts"]
     }`,
         );
         const project = yield* Project.discover(packageRoot);
-        const helpers = yield* Helpers.fromProject(project);
-        const checked = yield* Helpers.validate(helpers);
-        expect(checked.evaluation.declarations).toHaveLength(
-          project.tables.length + project.groups.length,
+        const confectApp = yield* ConfectApp.fromProject(project);
+        expect(confectApp.groups).toHaveLength(project.groups.length);
+        expect(confectApp.tables).toHaveLength(project.tables.length);
+        expect(confectApp.helperModules).not.toHaveLength(0);
+        const convexApp = yield* Effect.fromResult(
+          ConvexApp.fromConfectApp(confectApp),
         );
-        for (const { absoluteFilePath, sourceText } of helpers.modules) {
+        expect(convexApp.componentMounts).toMatchObject([{ name: "workpool" }]);
+        const rendered = ConvexModules.fromConvexApp(convexApp);
+        expect(rendered.helperModules).toEqual(confectApp.helperModules);
+        for (const { absoluteFilePath, sourceText } of [
+          ...rendered.helperModules,
+          ...rendered.modules,
+        ]) {
           yield* fileSystem.makeDirectory(path.dirname(absoluteFilePath), {
             recursive: true,
           });
@@ -138,7 +142,7 @@ layer(NodeServices.layer)("Helpers", (it) => {
           new URL(import.meta.resolve("@effect/tsgo/package.json")),
         );
         for (const exact of ["true", "false"]) {
-          yield* checkCommand(process.execPath, [
+          yield* ProjectFixture.checkCommand(process.execPath, [
             path.join(path.dirname(manifestPath), "dist/effect-tsgo.cjs"),
             "tsrs",
             "--project",
@@ -192,8 +196,11 @@ export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({
         yield* writeFile("confect/__proto__/jobs.impl.ts");
         yield* writeFile("confect/dependencies.nodeAction.ts");
         const project = yield* Project.discover(packageRoot);
-        const helpers = yield* Helpers.fromProject(project);
-        for (const { logicalModulePath, sourceText } of helpers.modules) {
+        const bootstrap = yield* Bootstrap.fromProject(project);
+        for (const {
+          logicalModulePath,
+          sourceText,
+        } of bootstrap.helperModules) {
           yield* writeFile(logicalModulePath, sourceText);
         }
         yield* writeFile(
@@ -215,7 +222,7 @@ NodeAssert.equal(Ref.getUnsafe(reads),0);
 void list.returns;
 NodeAssert.equal(Ref.getUnsafe(reads),2);`,
         );
-        yield* checkCommand(process.execPath, [
+        yield* ProjectFixture.checkCommand(process.execPath, [
           "--import=tsx",
           absolutePath("client.ts"),
         ]);
@@ -227,7 +234,7 @@ import { FunctionImpl, GroupImpl, MiddlewareImpl } from "./confect/_generated/se
 import { DatabaseReader } from "./confect/_generated/services";
 if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseReader) throw new Error("missing service or builder");`,
         );
-        yield* checkCommand(process.execPath, [
+        yield* ProjectFixture.checkCommand(process.execPath, [
           "--import=tsx",
           absolutePath("server.ts"),
         ]);
@@ -251,9 +258,10 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
         );
         yield* writeFile("confect/jobs.impl.ts");
         const project = yield* Project.discover(packageRoot);
-        const helpers = yield* Helpers.fromProject(project);
-        const serverImportError = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.ServerImportError.is(serverImportError)).toBe(true);
+        const serverImportError = yield* Effect.flip(
+          ConfectApp.fromProject(project),
+        );
+        expect(ConfectApp.ServerImportError.is(serverImportError)).toBe(true);
         expect(serverImportError).toMatchObject({
           importerFilePath: absolutePath("confect/shared.ts"),
           source: project.groups[0].groupSpec,
@@ -262,13 +270,17 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
           "confect/shared.ts",
           `export const lazy = () => import("@confect/server/Auth");`,
         );
-        const lazyImportError = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.StaticImportRequiredError.is(lazyImportError)).toBe(
+        const lazyImportError = yield* Effect.flip(
+          ConfectApp.fromProject(project),
+        );
+        expect(ConfectApp.StaticImportRequiredError.is(lazyImportError)).toBe(
           true,
         );
         yield* writeFile("confect/shared.ts", `require("@confect/server");`);
-        const requireCallError = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.CommonJsError.is(requireCallError)).toBe(true);
+        const requireCallError = yield* Effect.flip(
+          ConfectApp.fromProject(project),
+        );
+        expect(ConfectApp.CommonJsError.is(requireCallError)).toBe(true);
         yield* writeFile(
           "node_modules/bridge/package.json",
           `{"type":"module","exports":"./index.js"}`,
@@ -279,17 +291,21 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
         );
         yield* writeFile("confect/shared.ts", `import "bridge";`);
         const installedImportError = yield* Effect.flip(
-          Helpers.validate(helpers),
+          ConfectApp.fromProject(project),
         );
-        expect(Helpers.ServerImportError.is(installedImportError)).toBe(true);
+        expect(ConfectApp.ServerImportError.is(installedImportError)).toBe(
+          true,
+        );
         yield* writeFile(
           "tsconfig.json",
           `{"compilerOptions":{"paths":{"effect/local":["./confect/local.ts"]}}}`,
         );
         yield* writeFile("confect/local.ts", `import "@confect/server";`);
         yield* writeFile("confect/shared.ts", `export {} from "effect/local";`);
-        const aliasImportError = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.ServerImportError.is(aliasImportError)).toBe(true);
+        const aliasImportError = yield* Effect.flip(
+          ConfectApp.fromProject(project),
+        );
+        expect(ConfectApp.ServerImportError.is(aliasImportError)).toBe(true);
       }),
   );
 
@@ -308,17 +324,16 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("li
           `import type spec from "./jobs.spec"; export default {};`,
         );
         const project = yield* Project.discover(packageRoot);
-        const helpers = yield* Helpers.fromProject(project);
-        const failure = Effect.flip(Helpers.validate(helpers));
+        const failure = Effect.flip(ConfectApp.fromProject(project));
         const missingImport = yield* failure;
-        expect(Helpers.MissingSpecImportError.is(missingImport)).toBe(true);
+        expect(ConfectApp.MissingSpecImportError.is(missingImport)).toBe(true);
         const imports = `import { GroupImpl } from "./_generated/server"; import spec from "./jobs.spec";`;
         yield* writeFile(
           "confect/jobs.impl.ts",
           `${imports} export default GroupImpl.make(spec);`,
         );
         const unfinalized = yield* failure;
-        expect(Helpers.InvalidImplError.is(unfinalized)).toBe(true);
+        expect(ConfectApp.InvalidImplError.is(unfinalized)).toBe(true);
         yield* writeFile(
           "confect/jobs.impl.ts",
           `${imports} export default GroupImpl.finalize(GroupImpl.make(spec));`,
@@ -376,11 +391,9 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
         `{"type":"module","imports":{"#old":"./confect/_generated/obsolete.ts"}}`,
       );
       yield* writeFile("confect/http.ts", `import "#old"; export default {};`);
-      const helpers = yield* Project.discover(packageRoot).pipe(
-        Effect.flatMap(Helpers.fromProject),
-      );
+      const project = yield* Project.discover(packageRoot);
       yield* writeFile("confect/_generated/obsolete.ts", "export {};");
-      const staleImport = yield* Effect.flip(Helpers.validate(helpers));
+      const staleImport = yield* Effect.flip(ConfectApp.fromProject(project));
       expect(staleImport).toMatchObject({
         _tag: "HelperPathError",
         moduleSpecifier: "#old",
@@ -414,10 +427,8 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
           "confect/http.ts",
           `import "neighbor"; export default {};`,
         );
-        const helpers = yield* Project.discover(packageRoot).pipe(
-          Effect.flatMap(Helpers.fromProject),
-        );
-        yield* Helpers.validate(helpers);
+        const project = yield* Project.discover(packageRoot);
+        yield* ConfectApp.fromProject(project);
         for (const moduleSpecifier of [
           "../neighbor/index.js",
           "@neighbor/index",
@@ -428,7 +439,7 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
             "confect/http.ts",
             `import "${moduleSpecifier}"; export default {};`,
           );
-          const failure = yield* Effect.flip(Helpers.validate(helpers));
+          const failure = yield* Effect.flip(ConfectApp.fromProject(project));
           expect(failure).toMatchObject({
             _tag: "PackageBoundaryError",
             moduleSpecifier,
@@ -453,13 +464,9 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
           "confect/lazy.ts",
           `throw new Error("not evaluated");`,
         );
-        const helpers = yield* Project.discover(packageRoot).pipe(
-          Effect.flatMap(Helpers.fromProject),
-        );
-        const checked = yield* Helpers.validate(helpers);
-        expect(checked.dependencyPaths).toContain(
-          absolutePath("confect/lazy.ts"),
-        );
+        const project = yield* Project.discover(packageRoot);
+        const app = yield* ConfectApp.fromProject(project);
+        expect(app.dependencyPaths).toContain(absolutePath("confect/lazy.ts"));
         for (const [sourceText, tag] of [
           [
             `export const load = () => import("./_generated/refs");`,
@@ -483,7 +490,7 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
           [`module["exports"] = {};`, "CommonJsError"],
         ]) {
           yield* writeFile("confect/lazy.ts", sourceText);
-          const failure = yield* Effect.flip(Helpers.validate(helpers));
+          const failure = yield* Effect.flip(ConfectApp.fromProject(project));
           expect(failure).toMatchObject({
             _tag: tag,
             importerFilePath: absolutePath("confect/lazy.ts"),
@@ -500,16 +507,14 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
         "confect/http.ts",
         `export default () => import("optional-library");`,
       );
-      const helpers = yield* Project.discover(packageRoot).pipe(
-        Effect.flatMap(Helpers.fromProject),
-      );
-      const missing = yield* Effect.flip(Helpers.validate(helpers));
-      expect(Helpers.UnresolvedImportError.is(missing)).toBe(true);
+      const project = yield* Project.discover(packageRoot);
+      const missing = yield* Effect.flip(ConfectApp.fromProject(project));
+      expect(ConfectApp.UnresolvedImportError.is(missing)).toBe(true);
       yield* writeFile(
         "confect/http.ts",
         `export default () => import("../convex/_generated/api.js");`,
       );
-      const missingSdk = yield* Effect.flip(Helpers.validate(helpers));
+      const missingSdk = yield* Effect.flip(ConfectApp.fromProject(project));
       expect(missingSdk).toMatchObject({
         _tag: "MissingSdkError",
         moduleSpecifier: "../convex/_generated/api.js",
@@ -549,10 +554,8 @@ export default GroupSpec.make();`,
 import { GroupImpl } from "../_generated/server";
 export default GroupImpl.finalize(GroupImpl.make(spec));`,
         );
-        const helpers = yield* Project.discover(packageRoot).pipe(
-          Effect.flatMap(Helpers.fromProject),
-        );
-        const collision = yield* Effect.flip(Helpers.validate(helpers));
+        const project = yield* Project.discover(packageRoot);
+        const collision = yield* Effect.flip(ConfectApp.fromProject(project));
         expect(collision).toMatchObject({
           _tag: "RefsLoadError",
           cause: expect.stringContaining("notes:list"),
@@ -572,11 +575,10 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
         "confect/providers.ts",
         `throw new Error("unexpected execution"); export const providers = [];`,
       );
-      const checked = yield* Project.discover(packageRoot).pipe(
-        Effect.flatMap(Helpers.fromProject),
-        Effect.flatMap(Helpers.validate),
+      const app = yield* Project.discover(packageRoot).pipe(
+        Effect.flatMap(ConfectApp.fromProject),
       );
-      expect(checked.dependencyPaths).toContain(
+      expect(app.dependencyPaths).toContain(
         absolutePath("confect/providers.ts"),
       );
     }),
@@ -589,22 +591,21 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
         const { packageRoot, writeFile } = yield* ProjectFixture.make;
         yield* writeFile("confect/crons.ts", `export default ;`);
         const project = yield* Project.discover(packageRoot);
-        const helpers = yield* Helpers.fromProject(project);
-        const failure = Effect.flip(Helpers.validate(helpers));
+        const failure = Effect.flip(ConfectApp.fromProject(project));
         const syntax = yield* failure;
-        expect(Helpers.ModuleReadError.is(syntax)).toBe(true);
+        expect(ConfectApp.ModuleReadError.is(syntax)).toBe(true);
         yield* writeFile(
           "confect/crons.ts",
           `throw new Error("not called"); export const jobs = {};`,
         );
         const noDefault = yield* failure;
-        expect(Helpers.MissingDefaultExportError.is(noDefault)).toBe(true);
+        expect(ConfectApp.MissingDefaultExportError.is(noDefault)).toBe(true);
         yield* writeFile(
           "confect/crons.ts",
           `export default interface Jobs {}`,
         );
         const erased = yield* failure;
-        expect(Helpers.MissingDefaultExportError.is(erased)).toBe(true);
+        expect(ConfectApp.MissingDefaultExportError.is(erased)).toBe(true);
         yield* writeFile(
           "confect/crons.ts",
           `export { default } from "./jobs";`,
@@ -635,13 +636,13 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
       const { packageRoot, writeFile } = yield* ProjectFixture.make;
       yield* writeFile("convex/convex.config.ts", `export default {};`);
       const project = yield* Project.discover(packageRoot);
-      const invalid = yield* Effect.flip(Helpers.fromProject(project));
-      expect(Helpers.ApplicationDefinitionError.is(invalid)).toBe(true);
+      const invalid = yield* Effect.flip(ConfectApp.fromProject(project));
+      expect(ConfectApp.ApplicationDefinitionError.is(invalid)).toBe(true);
       for (const name of ["user_profiles", "userProfiles"]) {
         yield* writeFile(`confect/tables/${name}.ts`);
       }
       const duplicate = yield* Project.discover(packageRoot).pipe(
-        Effect.flatMap(Helpers.fromProject),
+        Effect.flatMap(ConfectApp.fromProject),
         Effect.flip,
       );
       expect(duplicate).toMatchObject({
@@ -657,11 +658,11 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
       for (const name of ["httpURL", "user42foo", "user___ID"]) {
         yield* writeFile(`confect/tables/${name}.ts`);
       }
-      const helpers = yield* Project.discover(packageRoot).pipe(
-        Effect.flatMap(Helpers.fromProject),
+      const bootstrap = yield* Project.discover(packageRoot).pipe(
+        Effect.flatMap(Bootstrap.fromProject),
       );
       const docsModule = Array.findFirst(
-        helpers.modules,
+        bootstrap.helperModules,
         ({ logicalModulePath }) =>
           logicalModulePath === "confect/_generated/docs.ts",
       ).pipe(Option.getOrThrow);

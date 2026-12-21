@@ -39,7 +39,7 @@ const Mounts = Schema.Array(
 );
 
 const ApplicationDefinitionErrorTypeId =
-  "~@confect/compiler/Helpers/ApplicationDefinitionError";
+  "~@confect/compiler/ConfectApp/ApplicationDefinitionError";
 /**
  * The Convex configuration failed to load or did not export a root app with
  * valid direct component mounts.

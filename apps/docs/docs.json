@@ -119,8 +119,9 @@
                 "group": "@confect/compiler",
                 "pages": [
                   "api/reference/compiler/index",
-                  "api/reference/compiler/Evaluation",
-                  "api/reference/compiler/Helpers",
+                  "api/reference/compiler/ConfectApp",
+                  "api/reference/compiler/ConvexApp",
+                  "api/reference/compiler/ConvexModules",
                   "api/reference/compiler/Project",
                   "api/reference/compiler/Source"
                 ]

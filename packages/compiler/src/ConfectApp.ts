@@ -1,0 +1,295 @@
+/**
+ * Loads the declarations and source references of a trusted Confect app. This
+ * is the part of compilation that needs a filesystem and a worker.
+ */
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Filter from "effect/Filter";
+import * as Path from "effect/Path";
+import * as String from "effect/String";
+import * as Bootstrap from "./internal/Bootstrap";
+import type * as ComponentMounts from "./internal/ComponentMounts";
+import type * as Evaluation from "./internal/Evaluation";
+import type * as ModuleImport from "./internal/ModuleImport";
+import * as ModuleGraph from "./internal/ModuleGraph";
+import type * as Validation from "./internal/Validation";
+import type * as Project from "./Project";
+import type * as Source from "./Source";
+import type * as RuntimeImports from "./internal/RuntimeImports";
+
+export {
+  type HelperModule,
+  type ComponentMount,
+  DuplicateDocumentAliasError,
+} from "./internal/Bootstrap";
+export { ApplicationDefinitionError } from "./internal/ComponentMounts";
+export {
+  InvalidExportError,
+  ImportError,
+  WorkerError,
+  WorkerExitError,
+  InvalidResponseError,
+} from "./internal/Evaluation";
+export {
+  CommonJsError,
+  ComputedImportError,
+  StaticImportRequiredError,
+  HelperPathError,
+  PackageBoundaryError,
+} from "./internal/ModuleImport";
+export {
+  ModuleReadError,
+  ImportElisionConflictError,
+  UnsupportedJsxError,
+  UnresolvedImportError,
+  MissingSdkError,
+  ServerImportError,
+  MissingHelperExportError,
+  MissingSpecImportError,
+  MissingDefaultExportError,
+} from "./internal/ModuleGraph";
+export {
+  RefsLoadError,
+  InvalidMiddlewareError,
+  ImplLoadError,
+  InvalidImplError,
+  AsyncRegistrationError,
+  RegistrationError,
+} from "./internal/Validation";
+
+type SpecDeclaration = Extract<Evaluation.Declaration, { role: "spec" }>;
+
+const groupFromDeclaration = (
+  { groupName, groupSpec, groupImpl }: Project.Group,
+  { role: _role, logicalModulePath: _path, ...contract }: SpecDeclaration,
+) => ({ groupName, groupSpec, groupImpl, ...contract }) as const;
+
+/**
+ * A paired Spec and Impl with its checked runtime and function declarations.
+ *
+ * @category Models
+ */
+export type Group = ReturnType<typeof groupFromDeclaration>;
+type EntrySource = typeof Source.Entry.Type;
+type OptionalEntryModuleSource = Extract<
+  EntrySource,
+  { role: "auth" | "http" | "crons" }
+>;
+
+/**
+ * A nested component definition and the first group whose planned entry point
+ * would fall under that component.
+ *
+ * @category Models
+ */
+export interface ComponentBoundary {
+  readonly groupSpec: typeof Source.Spec.Type;
+  readonly componentDefinitionPath: string;
+}
+
+class ConfectAppProto {
+  declare private readonly validatedConfectApp: void;
+}
+
+/**
+ * A validated application in declaration order. Each group pairs a Spec and its
+ * finalized Impl with the runtime, middleware keys and functions observed in
+ * the worker. Tables, providers and entries retain default export origins, not
+ * evaluated schemas, layers or handlers.
+ *
+ * `helperModules` are the bootstrap sources used during validation.
+ * `dependencyPaths` includes possible component boundaries to watch, even when
+ * those files do not yet exist.
+ *
+ * @category Models
+ */
+export interface ConfectApp extends ConfectAppProto {
+  readonly packageRoot: string;
+  readonly confectDirectory: string;
+  readonly functionsDirectory: string;
+  readonly physicalFunctionsDirectory: string;
+  readonly physicalConfectDirectory: string;
+  readonly tables: ReadonlyArray<Project.Table>;
+  readonly groups: ReadonlyArray<Group>;
+  readonly optionalEntryModuleSources: ReadonlyArray<OptionalEntryModuleSource>;
+  readonly dependencyProviders: ReadonlyArray<
+    Exclude<EntrySource, OptionalEntryModuleSource>
+  >;
+  readonly applicationDefinitionSource: Project.Project["applicationDefinitionSource"];
+  readonly componentMounts: ReadonlyArray<Bootstrap.ComponentMount>;
+  readonly componentBoundaries: ReadonlyArray<ComponentBoundary>;
+  readonly helperModules: ReadonlyArray<Bootstrap.HelperModule>;
+  readonly dependencyPaths: ReadonlyArray<string>;
+  /**
+   * @internal
+   */
+  readonly path: Path.Path;
+  /**
+   * @internal
+   */
+  readonly runtimeImports: RuntimeImports.RuntimeImports;
+}
+
+/**
+ * Errors from bootstrapping helpers, validating the application or checking the
+ * filesystem for nested component definitions.
+ *
+ * @category Errors
+ */
+export type LoadError =
+  | Bootstrap.DuplicateDocumentAliasError
+  | ComponentMounts.ApplicationDefinitionError
+  | Evaluation.InvalidExportError
+  | Evaluation.ImportError
+  | Evaluation.WorkerError
+  | Evaluation.WorkerExitError
+  | Evaluation.InvalidResponseError
+  | ModuleImport.CommonJsError
+  | ModuleImport.ComputedImportError
+  | ModuleImport.StaticImportRequiredError
+  | ModuleImport.HelperPathError
+  | ModuleImport.PackageBoundaryError
+  | ModuleGraph.ModuleReadError
+  | ModuleGraph.ImportElisionConflictError
+  | ModuleGraph.UnsupportedJsxError
+  | ModuleGraph.UnresolvedImportError
+  | ModuleGraph.MissingSdkError
+  | ModuleGraph.ServerImportError
+  | ModuleGraph.MissingHelperExportError
+  | ModuleGraph.MissingSpecImportError
+  | ModuleGraph.MissingDefaultExportError
+  | Validation.RefsLoadError
+  | Validation.InvalidMiddlewareError
+  | Validation.ImplLoadError
+  | Validation.InvalidImplError
+  | Validation.AsyncRegistrationError
+  | Validation.RegistrationError;
+
+const componentBoundaryCandidates = (
+  path: Path.Path,
+  functionsDirectory: string,
+  groups: ReadonlyArray<Group>,
+) =>
+  Array.dedupeWith(
+    Array.flatMap(groups, ({ groupSpec, groupName, functionDeclarations }) => {
+      if (functionDeclarations.length === 0) {
+        return [];
+      }
+      const segments = Array.initNonEmpty(String.split(groupName, "/"));
+      return Array.flatMap(segments, (_, index) =>
+        Array.map(["convex.config.ts", "convex.config.js"], (fileName) => ({
+          groupSpec,
+          componentDefinitionPath: path.join(
+            functionsDirectory,
+            ...Array.take(segments, index + 1),
+            fileName,
+          ),
+        })),
+      );
+    }),
+    (left: ComponentBoundary, right: ComponentBoundary) =>
+      left.componentDefinitionPath === right.componentDefinitionPath,
+  );
+
+/**
+ * Bootstraps the project's helpers in memory, validates declarations against
+ * them and records nested component definitions without loading those files.
+ *
+ * **Example** (List editor helpers without planning deployment modules)
+ *
+ * ```ts
+ * import { ConfectApp, Project } from "@confect/compiler";
+ * import * as Effect from "effect/Effect";
+ *
+ * const editorSources = Effect.gen(function* () {
+ *   const project = yield* Project.discover(".");
+ *   const app = yield* ConfectApp.fromProject(project);
+ *   return app.helperModules;
+ * });
+ * ```
+ *
+ * **Gotchas**
+ *
+ * Runs trusted application code in a worker, including app configuration and
+ * synchronous Impl registration. Both Node.js and Bun evaluate JavaScript
+ * transformed from application TypeScript by Amaro. Package conditions remain
+ * host-specific. A worker is not a sandbox.
+ *
+ * Handlers, invocation-time dependencies and schema thunks are not run. This
+ * operation does not typecheck or write files. Runtime imports of the Convex
+ * SDK require an existing SDK.
+ *
+ * @category Constructors
+ */
+export const fromProject: (
+  project: Project.Project,
+) => Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path> =
+  Effect.fn("ConfectApp.fromProject")(function* (project: Project.Project) {
+    const bootstrap = yield* Bootstrap.fromProject(project);
+    const { evaluation, runtimeImports, dependencyPaths } =
+      yield* Bootstrap.evaluate(bootstrap);
+    const groups = Array.zipWith(
+      project.groups,
+      Array.filter(
+        evaluation.declarations,
+        (declaration) => declaration.role === "spec",
+      ),
+      groupFromDeclaration,
+    );
+    const [optionalEntryModuleSources, dependencyProviders] = Array.partition(
+      project.optionalEntrySources,
+      Filter.fromPredicate(
+        (source: EntrySource) =>
+          source.role === "auth" ||
+          source.role === "http" ||
+          source.role === "crons",
+      ),
+    );
+    const path = yield* Path.Path;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const candidates = componentBoundaryCandidates(
+      path,
+      project.functionsDirectory,
+      groups,
+    );
+    const componentBoundaries = yield* Effect.filter(
+      candidates,
+      ({ componentDefinitionPath }) =>
+        fileSystem.exists(componentDefinitionPath).pipe(
+          Effect.mapError((cause) =>
+            ModuleGraph.ModuleReadError.make({
+              absoluteFilePath: componentDefinitionPath,
+              cause: cause.message,
+            }),
+          ),
+        ),
+    );
+    return Object.assign(new ConfectAppProto(), {
+      path,
+      packageRoot: project.packageRoot,
+      confectDirectory: project.confectDirectory,
+      functionsDirectory: project.functionsDirectory,
+      physicalFunctionsDirectory: project.physicalFunctionsDirectory,
+      physicalConfectDirectory: project.physicalConfectDirectory,
+      tables: project.tables,
+      groups,
+      optionalEntryModuleSources,
+      dependencyProviders,
+      applicationDefinitionSource: project.applicationDefinitionSource,
+      componentMounts: bootstrap.componentMounts,
+      componentBoundaries,
+      helperModules: bootstrap.helperModules,
+      runtimeImports,
+      dependencyPaths: Array.sort(
+        Array.dedupe([
+          ...dependencyPaths,
+          ...Array.map(
+            candidates,
+            ({ componentDefinitionPath }) => componentDefinitionPath,
+          ),
+        ]),
+        String.Order,
+      ),
+    });
+  });

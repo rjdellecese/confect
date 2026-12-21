@@ -1,3 +1,5 @@
+import * as Array from "effect/Array";
+import { pipe } from "effect/Function";
 import * as Record from "effect/Record";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -35,18 +37,19 @@ export const make = (
 };
 
 const partitionRegistryItems = (registryItems: RegistryItems.RegistryItems) => {
-  const middlewareRegistryItems = new Map<
-    string,
-    MiddlewareRegistryItem.MiddlewareRegistryItem
-  >();
-  const functionRegistryItems: Record<string, unknown> = {};
-  for (const [key, value] of Record.toEntries(registryItems)) {
-    if (MiddlewareRegistryItem.isMiddlewareRegistryItem(value)) {
-      middlewareRegistryItems.set(value.middlewareSpec.key, value);
-    } else if (!DependencyRegistryItem.isDependencyRegistryItem(value)) {
-      functionRegistryItems[key] = value;
-    }
-  }
+  const middlewareRegistryItems = new Map(
+    pipe(
+      Record.values(registryItems),
+      Array.filter(MiddlewareRegistryItem.isMiddlewareRegistryItem),
+      Array.map((item) => [item.middlewareSpec.key, item] as const),
+    ),
+  );
+  const functionRegistryItems = Record.filter(
+    registryItems,
+    (item) =>
+      !MiddlewareRegistryItem.isMiddlewareRegistryItem(item) &&
+      !DependencyRegistryItem.isDependencyRegistryItem(item),
+  );
   const dependencyRegistryItems =
     DependencyRegistryItem.inRegistrationOrder(registryItems);
   return {
