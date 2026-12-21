@@ -135,3 +135,40 @@ In isolate code, use named imports or re-exports of `AsyncLocalStorage` and `Asy
 Keep the functions directory and `confect` as siblings on disk. If you use a symbolic link, link their common parent. Planning uses the paths and import graph observed when loading the app. Reload after an edit. It doesn't look for conflicts with handwritten output files.
 
 [`ConvexModules.fromConvexApp`](/api/reference/compiler/ConvexModules) prints the checked plan without reading or writing files. Each source has a package-relative `logicalModulePath`, an `absoluteFilePath` and `sourceText`. Disk and virtual consumers can use the same sources. These are root modules, not a bundle or a deployment request.
+
+## Write a conventional Convex project
+
+Start with an existing functions directory and its sibling `confect/` inside the app package. Set `functions` in `convex.json` to use a directory other than `convex/`. Run `pnpm exec convex codegen` first if your app imports the Convex SDK at runtime. Apps without those imports can start without either generated tree.
+
+```ts
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Project,
+} from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+
+const result = await Effect.runPromise(
+  Effect.gen(function* () {
+    const project = yield* Project.discover(".");
+    const confectApp = yield* ConfectApp.fromProject(project);
+    const convexApp = yield* Effect.fromResult(
+      ConvexApp.fromConfectApp(confectApp),
+    );
+    return yield* ConvexModules.write(ConvexModules.fromConvexApp(convexApp));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+console.log(
+  result.writtenFilePaths,
+  result.removedFilePaths,
+  result.unmanagedModules,
+);
+```
+
+`ConvexModules.write` writes helpers under `confect/_generated/` and wrappers in the functions directory. It skips unchanged files, preserves handwritten modules and leaves the Convex SDK and configuration alone. It doesn't run the Convex CLI or deploy your app.
+
+Keep `confect/_generated/.confect-outputs.json` with the generated files, including in version control if you commit them. The writer checks this manifest before replacing a file or removing a stale wrapper. It won't adopt existing files, even if they match the new output. When migrating, back up your project and move aside only files you know came from the old generator. If you edited a generated file, save the changes elsewhere and restore or remove the file before retrying.
+
+Run one writer at a time. Keep symbolic links out of the output trees. Each file write is atomic, but an interruption can leave a partially updated project. Rerun from discovery before starting `convex dev`.

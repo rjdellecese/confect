@@ -23,7 +23,7 @@ export * as ConfectApp from "./ConfectApp";
  */
 export * as ConvexApp from "./ConvexApp";
 /**
- * Renders deployment modules from a checked Convex app.
+ * Renders deployment modules and writes owned project files.
  *
  * @category Projects
  */

@@ -25,6 +25,7 @@
   "scripts": {
     "clean": "shx rm -rf node_modules",
     "codegen": "cd fixtures && pnpm confect codegen && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
+    "test:convex-cli": "unshare -rn sh -ec 'ip link set lo up; exec env -i PATH=\"$PATH\" node test/convexCli.ts \"$@\"' --",
     "test:direct-push": "node test/directPush.ts",
     "typecheck": "tsrs --project tsconfig.json",
     "typecheck:inexact": "tsrs --project tsconfig.json --exactOptionalPropertyTypes false"

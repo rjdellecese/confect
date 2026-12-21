@@ -22,6 +22,26 @@ Run these suites sequentially: they use the same fixture deployment and ports
 download a Convex backend binary. Each suite manages its own backend lifetime;
 sharing this package does not share a running process between test invocations.
 
+## Check the emitted project with the Convex CLI
+
+On Linux with Node 24, `ip` and permission to run `unshare -rn`, pass an
+absolute path to the local backend executable. The
+[direct push example](#prove-the-direct-push-protocol) below shows how to
+download and verify the pinned Linux x86-64 binary.
+
+```sh
+pnpm build
+pnpm --filter confect-local-backend test:convex-cli /absolute/path/to/convex-local-backend
+```
+
+The test runs in a loopback-only network namespace with a fresh backend and
+credentials for each ESM project. One project needs no generated Convex SDK.
+The other checks the missing SDK diagnostic, then runs `convex codegen` before
+compiling. For both, the pinned Convex CLI deploys the emitted files and
+reports function paths, visibility and validators. The test checks the
+deployed runtimes and invokes a nested query, an internal Node action and a
+handwritten mutation with `convex run`.
+
 ## Prove the direct push protocol
 
 Run this opt-in experiment on Linux with Node 24, writable `/dev/shm` and

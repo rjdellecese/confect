@@ -1,13 +1,28 @@
 /**
- * Prints a checked Convex app as static TypeScript modules for a filesystem
- * writer or a virtual module loader.
+ * Prints a checked Convex app as static TypeScript modules. Write them to a
+ * conventional project or supply the same sources to a virtual module loader.
  */
 import * as Array from "effect/Array";
-import type * as Path from "effect/Path";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import type * as ConvexApp from "./ConvexApp";
 import type * as Source from "./Source";
 import * as ModulePath from "./internal/ModulePath";
+import * as OutputInventory from "./internal/OutputInventory";
+import * as OutputManifest from "./internal/OutputManifest";
+
+export {
+  ModuleConflictError,
+  UnsafeOutputPathError,
+} from "./internal/OutputInventory";
+export { InvalidManifestError } from "./internal/OutputManifest";
 
 type Registry = Extract<ConvexApp.ConvexModule, { role: "registration" }>;
 type Import = {
@@ -56,6 +71,10 @@ class ConvexModulesProto {
  * @category Models
  */
 export interface ConvexModules extends ConvexModulesProto {
+  /**
+   * @internal
+   */
+  readonly outputDirectories: ConvexApp.ConvexApp["outputDirectories"];
   readonly helperModules: ConvexApp.ConvexApp["helperModules"];
   readonly modules: ReadonlyArray<RenderedModule>;
 }
@@ -309,6 +328,348 @@ const render = (
  */
 export const fromConvexApp = (app: ConvexApp.ConvexApp): ConvexModules =>
   Object.assign(new ConvexModulesProto(), {
+    outputDirectories: app.outputDirectories,
     helperModules: app.helperModules,
     modules: Array.map(app.modules, (module) => render(app.path, module)),
+  });
+
+const ModifiedOutputErrorTypeId =
+  "~@confect/compiler/ConvexModules/ModifiedOutputError";
+
+/**
+ * An owned output no longer matches the last write. This includes edited
+ * wrappers whose source was removed.
+ *
+ * @category Errors
+ */
+export class ModifiedOutputError extends Schema.TaggedError<ModifiedOutputError>()(
+  "ModifiedOutputError",
+  { absoluteFilePath: Schema.String },
+) {
+  readonly [ModifiedOutputErrorTypeId] = ModifiedOutputErrorTypeId;
+  static is(value: unknown): value is ModifiedOutputError {
+    return Predicate.hasProperty(value, ModifiedOutputErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: Generated output was edited. Save your changes elsewhere and restore or remove this file before retrying.`;
+  }
+}
+
+/**
+ * Ownership conflicts, unsafe paths, or platform I/O failures encountered by
+ * `write`. Match `_tag` to distinguish the failures.
+ *
+ * @category Errors
+ */
+export type WriteError =
+  | OutputInventory.ModuleConflictError
+  | OutputInventory.UnsafeOutputPathError
+  | OutputManifest.InvalidManifestError
+  | ModifiedOutputError
+  | PlatformError.PlatformError;
+
+class WriteResultProto {
+  declare private readonly completedWrite: void;
+}
+
+/**
+ * Absolute module paths written and removed, excluding the ownership manifest,
+ * and the unmanaged JavaScript and TypeScript modules in the root functions
+ * tree. The inventory excludes the Convex SDK and nested components.
+ *
+ * @category Models
+ */
+export interface WriteResult extends WriteResultProto {
+  readonly writtenFilePaths: ReadonlyArray<string>;
+  readonly removedFilePaths: ReadonlyArray<string>;
+  readonly unmanagedModules: ReadonlyArray<ConvexApp.FileOrigin>;
+}
+
+type OutputFile = ConvexApp.FileOrigin & { readonly sourceText: string };
+
+const checkPhysicalPath = Effect.fnUntraced(function* (
+  directories: ConvexModules["outputDirectories"],
+  fileSystemPath: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const expectedPath = path.resolve(
+    path.dirname(directories.physicalFunctionsDirectory),
+    path.relative(path.dirname(directories.functionsDirectory), fileSystemPath),
+  );
+  if ((yield* fileSystem.realPath(fileSystemPath)) !== expectedPath) {
+    return yield* OutputInventory.UnsafeOutputPathError.make({
+      fileSystemPath,
+    });
+  }
+});
+
+const ensureDirectory = Effect.fnUntraced(function* (
+  directories: ConvexModules["outputDirectories"],
+  directory: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = path.dirname(directories.functionsDirectory);
+  const segments = String.split(path.relative(root, directory), path.sep);
+  for (const index of Array.range(0, segments.length - 1)) {
+    const ancestor = path.join(root, ...Array.take(segments, index + 1));
+    if (index > 0) {
+      yield* fileSystem.makeDirectory(ancestor).pipe(
+        Effect.catchIf(
+          (error) => error.reason._tag === "AlreadyExists",
+          () => Effect.void,
+        ),
+      );
+    }
+    yield* checkPhysicalPath(directories, ancestor);
+  }
+});
+
+const verifyFile = Effect.fn("ConvexModules.verifyFile")(function* (
+  directories: ConvexModules["outputDirectories"],
+  { absoluteFilePath, logicalModulePath }: ConvexApp.FileOrigin,
+  expectedDigest: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  yield* checkPhysicalPath(directories, absoluteFilePath);
+  const contents = yield* fileSystem.readFile(absoluteFilePath);
+  const { digest } = yield* OutputManifest.fingerprint(
+    logicalModulePath,
+    contents,
+  );
+  if (digest !== expectedDigest) {
+    return yield* ModifiedOutputError.make({ absoluteFilePath });
+  }
+});
+
+const retryBusy = <Value, Error extends WriteError, Requirements>(
+  effect: Effect.Effect<Value, Error, Requirements>,
+) =>
+  Effect.retry(effect, {
+    while: (error) =>
+      error._tag === "PlatformError" && error.reason._tag === "Busy",
+    schedule: Schedule.exponential("10 millis").pipe(
+      Schedule.upTo({ times: 3 }),
+    ),
+  });
+
+const install = Effect.fn("ConvexModules.install")(
+  function* (
+    directories: ConvexModules["outputDirectories"],
+    output: OutputFile,
+    previousDigest: string | undefined,
+  ) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = path.dirname(output.absoluteFilePath);
+    yield* ensureDirectory(directories, directory);
+    const temporaryDirectory = yield* fileSystem.makeTempDirectoryScoped({
+      directory,
+      prefix: ".confect-",
+    });
+    const temporaryFile = path.join(temporaryDirectory, "output");
+    yield* fileSystem.writeFileString(temporaryFile, output.sourceText);
+    if (previousDigest === undefined) {
+      yield* fileSystem.link(temporaryFile, output.absoluteFilePath);
+    } else {
+      yield* verifyFile(directories, output, previousDigest);
+      yield* fileSystem.rename(temporaryFile, output.absoluteFilePath);
+    }
+  },
+  Effect.scoped,
+  retryBusy,
+);
+
+const preflight = Effect.fn("ConvexModules.preflight")(function* (
+  rendered: ConvexModules,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const inventory = yield* OutputInventory.read(rendered.outputDirectories);
+  const outputs = [...rendered.helperModules, ...rendered.modules];
+  for (const output of outputs) {
+    yield* Effect.fromResult(inventory.checkPath(output.absoluteFilePath));
+  }
+  const { manifestFilePath } = inventory;
+  const manifest = inventory.hasManifest
+    ? yield* OutputManifest.read(manifestFilePath)
+    : undefined;
+  const fingerprintsByModulePath = Array.groupBy(
+    manifest?.files ?? [],
+    (file) => file.logicalModulePath,
+  );
+  const outputsByModulePath = Record.fromIterableBy(
+    outputs,
+    (output) => output.logicalModulePath,
+  );
+  const existingModules = yield* Effect.forEach(
+    inventory.modules,
+    Effect.fnUntraced(function* ({ absoluteFilePath, logicalModulePath }) {
+      const previous = fingerprintsByModulePath[logicalModulePath];
+      const origin = { absoluteFilePath, logicalModulePath };
+      if (previous === undefined) {
+        if (Record.has(outputsByModulePath, logicalModulePath)) {
+          return yield* OutputInventory.ModuleConflictError.make({
+            existingFilePath: absoluteFilePath,
+            outputFilePath: absoluteFilePath,
+          });
+        }
+        return { kind: "unmanaged", origin } as const;
+      }
+      const contents = yield* fileSystem.readFile(absoluteFilePath);
+      const fingerprint = yield* OutputManifest.fingerprint(
+        logicalModulePath,
+        contents,
+      );
+      if (
+        !Array.some(previous, ({ digest }) => digest === fingerprint.digest)
+      ) {
+        return yield* ModifiedOutputError.make({ absoluteFilePath });
+      }
+      return { kind: "owned", origin, fingerprint } as const;
+    }),
+    { concurrency: 1 },
+  );
+  const ownedFiles = Array.filter(
+    existingModules,
+    (file) => file.kind === "owned",
+  );
+  const ownedFilesByModulePath = Record.fromIterableBy(
+    ownedFiles,
+    (file) => file.origin.logicalModulePath,
+  );
+  const staleFiles = Array.filter(
+    ownedFiles,
+    (file) => !Record.has(outputsByModulePath, file.origin.logicalModulePath),
+  );
+  const desiredFiles = yield* Effect.forEach(
+    outputs,
+    Effect.fnUntraced(function* (output) {
+      const fingerprint = yield* OutputManifest.fingerprint(
+        output.logicalModulePath,
+        output.sourceText,
+      );
+      return {
+        output,
+        fingerprint,
+        previousDigest:
+          ownedFilesByModulePath[output.logicalModulePath]?.fingerprint.digest,
+      };
+    }),
+    { concurrency: 1 },
+  );
+  const desiredFingerprints = Array.map(
+    desiredFiles,
+    (file) => file.fingerprint,
+  );
+  const preparedManifest = yield* OutputManifest.encode([
+    ...desiredFingerprints,
+    ...Array.map(ownedFiles, (file) => file.fingerprint),
+  ]);
+  const committedManifest = yield* OutputManifest.encode(desiredFingerprints);
+  return {
+    manifestFilePath,
+    previousManifest: manifest?.sourceText,
+    preparedManifest,
+    committedManifest,
+    changedFiles: Array.filter(
+      desiredFiles,
+      ({ previousDigest, fingerprint }) =>
+        previousDigest !== fingerprint.digest,
+    ),
+    staleFiles,
+    unmanagedModules: Array.flatMap(existingModules, (file) =>
+      file.kind === "unmanaged" &&
+      String.startsWith(
+        file.origin.absoluteFilePath,
+        inventory.functionsDirectoryPrefix,
+      )
+        ? [file.origin]
+        : [],
+    ),
+  };
+});
+
+/**
+ * Writes the rendered helpers and Convex entry points without invoking the
+ * Convex CLI. Checks both trees before writing, skips unchanged files and
+ * removes only stale files whose bytes match the ownership manifest.
+ *
+ * **Example** (Write a checked conventional project)
+ *
+ * ```ts
+ * import { ConvexApp, ConvexModules } from "@confect/compiler";
+ * import * as NodeServices from "@effect/platform-node/NodeServices";
+ * import * as Effect from "effect/Effect";
+ *
+ * const emit = (app: ConvexApp.ConvexApp) =>
+ *   Effect.runPromise(
+ *     ConvexModules.write(ConvexModules.fromConvexApp(app)).pipe(
+ *       Effect.provide(NodeServices.layer),
+ *     ),
+ *   );
+ * ```
+ *
+ * **Gotchas**
+ *
+ * Keep `confect/_generated/.confect-outputs.json` with the outputs. Untracked
+ * files are never adopted. Use one writer at a time. Each file is installed
+ * atomically, not the entire project. After an interrupted write, rerun from
+ * discovery to reconcile completed files with the current sources.
+ *
+ * @category File system
+ */
+export const write: (
+  rendered: ConvexModules,
+) => Effect.Effect<WriteResult, WriteError, FileSystem.FileSystem | Path.Path> =
+  Effect.fn("ConvexModules.write")(function* (rendered: ConvexModules) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directories = rendered.outputDirectories;
+    const plan = yield* preflight(rendered);
+    const publishManifest = Effect.fnUntraced(function* (
+      sourceText: string,
+      previous: string | undefined,
+    ) {
+      if (sourceText === previous) {
+        return;
+      }
+      const absoluteFilePath = plan.manifestFilePath;
+      const logicalModulePath = path.relative(
+        directories.packageRoot,
+        absoluteFilePath,
+      );
+      const previousDigest =
+        previous === undefined
+          ? undefined
+          : (yield* OutputManifest.fingerprint(logicalModulePath, previous))
+              .digest;
+      yield* install(
+        directories,
+        { absoluteFilePath, logicalModulePath, sourceText },
+        previousDigest,
+      );
+    });
+    yield* publishManifest(plan.preparedManifest, plan.previousManifest);
+    for (const { output, previousDigest } of plan.changedFiles) {
+      yield* install(directories, output, previousDigest);
+    }
+    for (const { origin, fingerprint } of plan.staleFiles) {
+      yield* verifyFile(directories, origin, fingerprint.digest).pipe(
+        Effect.andThen(fileSystem.remove(origin.absoluteFilePath)),
+        retryBusy,
+      );
+    }
+    yield* publishManifest(plan.committedManifest, plan.preparedManifest);
+    return Object.assign(new WriteResultProto(), {
+      writtenFilePaths: Array.map(
+        plan.changedFiles,
+        ({ output }) => output.absoluteFilePath,
+      ),
+      removedFilePaths: Array.map(
+        plan.staleFiles,
+        ({ origin }) => origin.absoluteFilePath,
+      ),
+      unmanagedModules: plan.unmanagedModules,
+    });
   });
