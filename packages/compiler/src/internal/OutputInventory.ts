@@ -10,7 +10,7 @@ import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import type * as ConvexApp from "../ConvexApp";
+import type * as ConvexModule from "./ConvexModule";
 import * as OutputManifest from "./OutputManifest";
 
 const UnsafeOutputPathErrorTypeId =
@@ -58,11 +58,10 @@ export class ModuleConflictError extends Schema.TaggedError<ModuleConflictError>
   }
 }
 
-type Directories = ConvexApp.ConvexApp["outputDirectories"];
 type Entry = Data.TaggedEnum<{
-  File: ConvexApp.FileOrigin;
-  Directory: ConvexApp.FileOrigin;
-  Boundary: ConvexApp.FileOrigin;
+  File: ConvexModule.FileOrigin;
+  Directory: ConvexModule.FileOrigin;
+  Boundary: ConvexModule.FileOrigin;
 }>;
 const Entry = Data.taggedEnum<Entry>();
 
@@ -111,12 +110,15 @@ const checkRoot = Effect.fn("OutputInventory.checkRoot")(function* (
   }
 });
 
-const scan = (directories: Directories, directory: string): DirectoryScan =>
+const scan = (
+  directories: ConvexModule.OutputDirectories,
+  directory: string,
+): DirectoryScan =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const entries = yield* fileSystem.readDirectoryEntries(directory);
-    const origin = (absoluteFilePath: string): ConvexApp.FileOrigin => ({
+    const origin = (absoluteFilePath: string): ConvexModule.FileOrigin => ({
       absoluteFilePath,
       logicalModulePath: logicalPath(
         path,
@@ -137,18 +139,18 @@ const scan = (directories: Directories, directory: string): DirectoryScan =>
       entries,
       ({ name, type }): DirectoryScan => {
         const absoluteFilePath = path.join(directory, name);
+        if (type === "File") {
+          return Effect.succeed([Entry.File(origin(absoluteFilePath))]);
+        }
+        if (type !== "Directory") {
+          return Effect.fail(unsafe(absoluteFilePath));
+        }
         if (
           String.toLowerCase(name) === "node_modules" ||
           (directory === directories.functionsDirectory &&
             String.toLowerCase(name) === "_generated")
         ) {
           return Effect.succeed([Entry.Boundary(origin(absoluteFilePath))]);
-        }
-        if (type === "File") {
-          return Effect.succeed([Entry.File(origin(absoluteFilePath))]);
-        }
-        if (type !== "Directory") {
-          return Effect.fail(unsafe(absoluteFilePath));
         }
         return scan(directories, absoluteFilePath);
       },
@@ -214,8 +216,8 @@ const checkApplicationImports = Effect.fn(
  * @internal
  */
 export const read = Effect.fn("OutputInventory.read")(function* (
-  directories: Directories,
-  outputs: ReadonlyArray<ConvexApp.FileOrigin>,
+  directories: ConvexModule.OutputDirectories,
+  outputs: ReadonlyArray<ConvexModule.FileOrigin>,
   applicationImports: ReadonlyArray<ApplicationImport>,
 ): Effect.fn.Return<
   OutputInventory,

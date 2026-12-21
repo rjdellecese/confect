@@ -49,7 +49,7 @@ export interface HelperModule {
   /**
    * @internal
    */
-  readonly runtimeApplicationImports?: ReadonlyArray<Source.Inspectable>;
+  readonly runtimeApplicationImports: ReadonlyArray<Source.Inspectable>;
 }
 
 /**

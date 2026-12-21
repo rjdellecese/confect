@@ -15,9 +15,11 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as String from "effect/String";
 import type * as ConvexApp from "./ConvexApp";
 import type * as Source from "./Source";
+import type * as ConvexModule from "./internal/ConvexModule";
 import * as ModulePath from "./internal/ModulePath";
 import * as OutputInventory from "./internal/OutputInventory";
 import * as OutputManifest from "./internal/OutputManifest";
@@ -78,7 +80,7 @@ export interface ConvexModules extends ConvexModulesProto {
   /**
    * @internal
    */
-  readonly outputDirectories: ConvexApp.ConvexApp["outputDirectories"];
+  readonly outputDirectories: ConvexModule.OutputDirectories;
   readonly helperModules: ConvexApp.ConvexApp["helperModules"];
   readonly modules: ReadonlyArray<RenderedModule>;
 }
@@ -420,7 +422,7 @@ interface WritePlan {
 }
 
 const checkPhysicalPath = Effect.fnUntraced(function* (
-  directories: ConvexModules["outputDirectories"],
+  directories: ConvexModule.OutputDirectories,
   fileSystemPath: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -437,7 +439,7 @@ const checkPhysicalPath = Effect.fnUntraced(function* (
 });
 
 const ensureDirectory = Effect.fnUntraced(function* (
-  directories: ConvexModules["outputDirectories"],
+  directories: ConvexModule.OutputDirectories,
   directory: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
@@ -459,7 +461,7 @@ const ensureDirectory = Effect.fnUntraced(function* (
 });
 
 const verifyFile = Effect.fn("ConvexModules.verifyFile")(function* (
-  directories: ConvexModules["outputDirectories"],
+  directories: ConvexModule.OutputDirectories,
   { absoluteFilePath, logicalModulePath }: ConvexApp.FileOrigin,
   expectedDigest: string,
 ) {
@@ -483,32 +485,28 @@ const retryBusy = <Value, Error extends WriteError, Requirements>(
     ),
   });
 
-const install = Effect.fn("ConvexModules.install")(
-  function* (
-    directories: ConvexModules["outputDirectories"],
-    installation: Installation,
-  ) {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const { output } = installation;
-    const directory = path.dirname(output.absoluteFilePath);
-    yield* ensureDirectory(directories, directory);
-    const temporaryDirectory = yield* fileSystem.makeTempDirectoryScoped({
-      directory,
-      prefix: ".confect-",
-    });
-    const temporaryFile = path.join(temporaryDirectory, "output");
-    yield* fileSystem.writeFileString(temporaryFile, output.sourceText);
-    if (installation._tag === "Create") {
-      yield* fileSystem.link(temporaryFile, output.absoluteFilePath);
-    } else {
-      yield* verifyFile(directories, output, installation.previousDigest);
-      yield* fileSystem.rename(temporaryFile, output.absoluteFilePath);
-    }
-  },
-  Effect.scoped,
-  retryBusy,
-);
+const install = Effect.fn("ConvexModules.install")(function* (
+  directories: ConvexModule.OutputDirectories,
+  installation: Installation,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { output } = installation;
+  const directory = path.dirname(output.absoluteFilePath);
+  yield* ensureDirectory(directories, directory);
+  const temporaryDirectory = yield* fileSystem.makeTempDirectoryScoped({
+    directory,
+    prefix: ".confect-",
+  });
+  const temporaryFile = path.join(temporaryDirectory, "output");
+  yield* fileSystem.writeFileString(temporaryFile, output.sourceText);
+  if (installation._tag === "Create") {
+    yield* fileSystem.link(temporaryFile, output.absoluteFilePath);
+  } else {
+    yield* verifyFile(directories, output, installation.previousDigest);
+    yield* fileSystem.rename(temporaryFile, output.absoluteFilePath);
+  }
+}, retryBusy);
 
 const preflight = Effect.fn("ConvexModules.preflight")(function* (
   rendered: ConvexModules,
@@ -526,7 +524,7 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
                 ? [binding.origin]
                 : [],
             )
-          : (output.runtimeApplicationImports ?? []);
+          : output.runtimeApplicationImports;
       return Array.map(sources, (source) => ({
         sourceFilePath: source.absoluteFilePath,
         outputFilePath: output.absoluteFilePath,
@@ -693,7 +691,7 @@ export const write: (
         directories,
         Installation.Replace({ output, previousDigest }),
       );
-    });
+    }, Effect.scoped);
     const changes = [
       ...Array.map(plan.writes, ({ installation, digest }) =>
         install(directories, installation).pipe(
@@ -714,14 +712,23 @@ export const write: (
         () => plan.installed,
         (installed, change) =>
           Effect.gen(function* () {
-            const exit = yield* Effect.exit(
-              restore(Effect.void).pipe(Effect.andThen(change)),
+            const scope = yield* Scope.make();
+            const commit = yield* Effect.exit(
+              restore(Effect.void).pipe(
+                Effect.andThen(change),
+                Scope.provide(scope),
+              ),
             );
-            if (Exit.isFailure(exit)) {
-              yield* publishManifest(installed);
-              return yield* Effect.failCause(exit.cause);
+            const committed = Exit.isSuccess(commit)
+              ? commit.value(installed)
+              : installed;
+            const cleanup = yield* Effect.exit(Scope.close(scope, commit));
+            const completion = Exit.asVoidAll([commit, cleanup]);
+            if (Exit.isFailure(completion)) {
+              yield* publishManifest(committed);
+              return yield* Effect.failCause(completion.cause);
             }
-            return exit.value(installed);
+            return committed;
           }),
       ).pipe(Effect.flatMap(publishManifest)),
     );

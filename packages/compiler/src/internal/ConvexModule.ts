@@ -10,6 +10,19 @@ type NodeProvider = Extract<
   { role: "dependencies" | "dependencies.nodeAction" }
 >;
 type IsolateProvider = Exclude<Provider, { role: "dependencies.nodeAction" }>;
+
+/**
+ * @internal
+ */
+export type OutputDirectories = Pick<
+  ConfectApp.ConfectApp,
+  | "packageRoot"
+  | "confectDirectory"
+  | "functionsDirectory"
+  | "physicalConfectDirectory"
+  | "physicalFunctionsDirectory"
+>;
+
 /**
  * The absolute and package-relative paths of a generated module. Planning
  * records these paths without writing the file or rendering its imports.

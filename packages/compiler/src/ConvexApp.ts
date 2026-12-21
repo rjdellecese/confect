@@ -190,14 +190,7 @@ export interface ConvexApp extends ConvexAppProto {
   /**
    * @internal
    */
-  readonly outputDirectories: Pick<
-    ConfectApp.ConfectApp,
-    | "packageRoot"
-    | "confectDirectory"
-    | "functionsDirectory"
-    | "physicalConfectDirectory"
-    | "physicalFunctionsDirectory"
-  >;
+  readonly outputDirectories: ConvexModule.OutputDirectories;
   readonly modules: ReadonlyArray<ConvexModule.ConvexModule>;
   readonly applicationDefinitionSource: ConfectApp.ConfectApp["applicationDefinitionSource"];
   readonly componentMounts: ConfectApp.ConfectApp["componentMounts"];
