@@ -102,14 +102,18 @@ export const inspect: (
     ),
   );
   const modules = HelperModules.fromProject(project, path, []);
-  const helpers = Record.fromEntries(
+  const helperSources = Record.fromEntries(
     Array.map(
       modules,
       ({ absoluteFilePath, sourceText }) =>
         [absoluteFilePath, sourceText] as const,
     ),
   );
-  const graph = yield* ModuleGraph.traverse(project, request, helpers).pipe(
+  const graph = yield* ModuleGraph.traverse(
+    project,
+    request,
+    helperSources,
+  ).pipe(
     Effect.mapError((failure) => {
       const error = ModuleGraph.SourceError.is(failure)
         ? failure.cause

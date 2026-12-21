@@ -34,6 +34,8 @@ import { FunctionImpl } from "./_generated/server";
 import type { DatabaseReader } from "./_generated/services";
 ```
 
+If you get `Helpers.StaticImportRequiredError`, replace the flagged `import()` call with a static value import like the ones above.
+
 You can still defer code inside a handler. Use literal imports so the compiler can check the dependency without invoking the handler. Replace `import(path)` with explicit choices:
 
 ```ts

@@ -22,7 +22,10 @@ export type Overlay = typeof Overlay.Type;
  */
 export const WorkerData = Schema.Struct({
   overlay: Overlay,
-  requiredComponents: Schema.Record(Schema.String, Schema.String),
+  requireWrapperPathByComponentPath: Schema.Record(
+    Schema.String,
+    Schema.String,
+  ),
   request: Schema.Unknown,
 });
 

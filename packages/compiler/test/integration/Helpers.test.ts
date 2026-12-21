@@ -41,15 +41,15 @@ import * as RuntimeEffect from "effect/Effect";
 
 type Equal<Left,Right> = (<T>() => T extends Left ? 1 : 2) extends (<T>() => T extends Right ? 1 : 2) ? true : false;
 type Assert<T extends true> = T;
-type Query = typeof refs.public.notes_and_random.notes.getOrFail;
+type GetOrFailRef = typeof refs.public.notes_and_random.notes.getOrFail;
 export type Names = Assert<Equal<TableNames,"notes"|"tags"|"users">>;
 export type Note = Assert<Equal<Docs["notes"], NotesDoc>>;
-export type Failure = Assert<Equal<Ref.Error<Query>, NoteNotFound>>;
-export type Result = Assert<Equal<Ref.Returns<Query>, typeof notesTable.Doc.Type>>;
-export type DocumentResult = Assert<Ref.Returns<Query> extends NotesDoc ? NotesDoc extends Ref.Returns<Query> ? true : false : false>;
-export type Argument = Assert<Equal<Ref.Args<Query>["noteId"], Id<"notes">>>;
-export type Private = Assert<Equal<"clearAll" extends keyof typeof refs.public.notes_and_random.notes ? true : false,false>>;
-export type Native = Assert<Equal<Ref.Returns<typeof refs.public.workpool.enqueue>, WorkId>>;
+export type Failure = Assert<Equal<Ref.Error<GetOrFailRef>, NoteNotFound>>;
+export type Result = Assert<Equal<Ref.Returns<GetOrFailRef>, typeof notesTable.Doc.Type>>;
+export type DocumentResult = Assert<Ref.Returns<GetOrFailRef> extends NotesDoc ? NotesDoc extends Ref.Returns<GetOrFailRef> ? true : false : false>;
+export type Argument = Assert<Equal<Ref.Args<GetOrFailRef>["noteId"], Id<"notes">>>;
+export type ClearAllIsNotPublic = Assert<Equal<"clearAll" extends keyof typeof refs.public.notes_and_random.notes ? true : false,false>>;
+export type EnqueueReturnsWorkId = Assert<Equal<Ref.Returns<typeof refs.public.workpool.enqueue>, WorkId>>;
 export type DirectMount = Assert<Equal<typeof components.workpool, ComponentApi<"workpool">>>;
 export const system = Id("_storage");
 export const read: Effect.Effect<ReadonlyArray<NotesDoc>, never, DatabaseReader> =
@@ -252,9 +252,9 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
         yield* writeFile("confect/jobs.impl.ts");
         const project = yield* Project.discover(packageRoot);
         const helpers = yield* Helpers.fromProject(project);
-        const serverImport = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.ServerImportError.is(serverImport)).toBe(true);
-        expect(serverImport).toMatchObject({
+        const serverImportError = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.ServerImportError.is(serverImportError)).toBe(true);
+        expect(serverImportError).toMatchObject({
           importerFilePath: absolutePath("confect/shared.ts"),
           source: project.groups[0].groupSpec,
         });
@@ -262,11 +262,13 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
           "confect/shared.ts",
           `export const lazy = () => import("@confect/server/Auth");`,
         );
-        const lazyImport = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.StaticImportError.is(lazyImport)).toBe(true);
+        const lazyImportError = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.StaticImportRequiredError.is(lazyImportError)).toBe(
+          true,
+        );
         yield* writeFile("confect/shared.ts", `require("@confect/server");`);
-        const requireImport = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.CommonJsError.is(requireImport)).toBe(true);
+        const requireCallError = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.CommonJsError.is(requireCallError)).toBe(true);
         yield* writeFile(
           "node_modules/bridge/package.json",
           `{"type":"module","exports":"./index.js"}`,
@@ -276,16 +278,18 @@ if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseRe
           `export * from "@confect/server";`,
         );
         yield* writeFile("confect/shared.ts", `import "bridge";`);
-        const installedImport = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.ServerImportError.is(installedImport)).toBe(true);
+        const installedImportError = yield* Effect.flip(
+          Helpers.validate(helpers),
+        );
+        expect(Helpers.ServerImportError.is(installedImportError)).toBe(true);
         yield* writeFile(
           "tsconfig.json",
           `{"compilerOptions":{"paths":{"effect/local":["./confect/local.ts"]}}}`,
         );
         yield* writeFile("confect/local.ts", `import "@confect/server";`);
         yield* writeFile("confect/shared.ts", `export {} from "effect/local";`);
-        const aliasImport = yield* Effect.flip(Helpers.validate(helpers));
-        expect(Helpers.ServerImportError.is(aliasImport)).toBe(true);
+        const aliasImportError = yield* Effect.flip(Helpers.validate(helpers));
+        expect(Helpers.ServerImportError.is(aliasImportError)).toBe(true);
       }),
   );
 
@@ -459,7 +463,7 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
         for (const [sourceText, tag] of [
           [
             `export const load = () => import("./_generated/refs");`,
-            "StaticImportError",
+            "StaticImportRequiredError",
           ],
           [`export {Id} from "./_generated/id";`, "HelperPathError"],
           [
@@ -656,14 +660,14 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
       const helpers = yield* Project.discover(packageRoot).pipe(
         Effect.flatMap(Helpers.fromProject),
       );
-      const documents = Array.findFirst(
+      const docsModule = Array.findFirst(
         helpers.modules,
         ({ logicalModulePath }) =>
           logicalModulePath === "confect/_generated/docs.ts",
       ).pipe(Option.getOrThrow);
-      expect(documents.sourceText).toContain("type HttpURLDoc =");
-      expect(documents.sourceText).toContain("type User42fooDoc =");
-      expect(documents.sourceText).toContain("type UserIDDoc =");
+      expect(docsModule.sourceText).toContain("type HttpURLDoc =");
+      expect(docsModule.sourceText).toContain("type User42fooDoc =");
+      expect(docsModule.sourceText).toContain("type UserIDDoc =");
     }),
   );
 });

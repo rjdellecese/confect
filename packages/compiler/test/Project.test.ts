@@ -22,10 +22,10 @@ layer(NodeServices.layer)("Project.discover", (it) => {
       const nested = yield* Project.discover(absolutePath("nested"));
       expect(nested.tables).toHaveLength(1);
       yield* writeFile("nested/confect/tasks.impl.cts");
-      const extension = yield* Effect.flip(
+      const commonJsSourceError = yield* Effect.flip(
         Project.discover(absolutePath("nested")),
       );
-      expect(extension).toMatchObject({
+      expect(commonJsSourceError).toMatchObject({
         _tag: "CommonJsSourceError",
         absoluteFilePath: absolutePath("nested/confect/tasks.impl.cts"),
       });

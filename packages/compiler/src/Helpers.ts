@@ -11,20 +11,20 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Project from "./Project";
-import * as Component from "./internal/Component";
+import * as ComponentMounts from "./internal/ComponentMounts";
 import * as Evaluation from "./internal/Evaluation";
 import * as HelperModules from "./internal/HelperModules";
 import type * as ModuleImport from "./internal/ModuleImport";
 import * as ModuleGraph from "./internal/ModuleGraph";
 import type * as Validation from "./internal/Validation";
 
-export { ApplicationDefinitionError } from "./internal/Component";
+export { ApplicationDefinitionError } from "./internal/ComponentMounts";
 export {
   CommonJsError,
   ComputedImportError,
   HelperPathError,
   PackageBoundaryError,
-  StaticImportError,
+  StaticImportRequiredError,
 } from "./internal/ModuleImport";
 export {
   MissingDefaultExportError,
@@ -106,7 +106,7 @@ type ModuleError =
 export type BootstrapError =
   | ModuleError
   | DuplicateDocumentAliasError
-  | Component.ApplicationDefinitionError
+  | ComponentMounts.ApplicationDefinitionError
   | Evaluation.WorkerError
   | Evaluation.WorkerExitError;
 
@@ -131,10 +131,13 @@ export const fromProject: (
 ) => Effect.Effect<Helpers, BootstrapError, FileSystem.FileSystem | Path.Path> =
   Effect.fn("Helpers.fromProject")(function* (project: Project.Project) {
     const path = yield* Path.Path;
-    const aliases = Array.groupBy(project.tables, ({ tableName }) =>
-      HelperModules.documentAlias(tableName),
+    const tablesByDocumentAlias = Array.groupBy(
+      project.tables,
+      ({ tableName }) => HelperModules.documentAlias(tableName),
     );
-    for (const [documentAlias, tables] of Record.toEntries(aliases)) {
+    for (const [documentAlias, tables] of Record.toEntries(
+      tablesByDocumentAlias,
+    )) {
       if (tables.length > 1) {
         return yield* DuplicateDocumentAliasError.make({
           documentAlias,
@@ -142,13 +145,15 @@ export const fromProject: (
         });
       }
     }
-    const application = project.applicationDefinitionSource;
+    const { applicationDefinitionSource } = project;
     const graph = yield* ModuleGraph.fromSources(
       project,
-      application === undefined ? [] : [application],
+      applicationDefinitionSource === undefined
+        ? []
+        : [applicationDefinitionSource],
       {},
     );
-    const definitions = Record.fromEntries(
+    const typeSpecifierByComponentDefinitionPath = Record.fromEntries(
       Array.map(
         graph.componentOrigins,
         ({ componentDefinitionPath, typeSpecifier }) =>
@@ -156,17 +161,17 @@ export const fromProject: (
       ),
     );
     const mounts =
-      application === undefined
+      applicationDefinitionSource === undefined
         ? []
         : yield* Evaluation.exchange(
-            { _tag: "Application", applicationDefinitionSource: application },
+            { _tag: "Application", applicationDefinitionSource },
             graph,
-            [application.absoluteFilePath],
+            [applicationDefinitionSource.absoluteFilePath],
           ).pipe(
             Effect.flatMap((message) =>
-              Component.fromWorkerMessage(
-                application,
-                Record.keys(definitions),
+              ComponentMounts.fromWorkerMessage(
+                applicationDefinitionSource,
+                Record.keys(typeSpecifierByComponentDefinitionPath),
                 message,
               ),
             ),
@@ -176,7 +181,8 @@ export const fromProject: (
       path,
       Array.map(mounts, ({ name, componentDefinitionPath }) => ({
         name,
-        typeSpecifier: definitions[componentDefinitionPath],
+        typeSpecifier:
+          typeSpecifierByComponentDefinitionPath[componentDefinitionPath],
       })),
     );
     return Object.assign(new HelpersProto(), {
@@ -263,14 +269,14 @@ export const validate: (
         [absoluteFilePath, sourceText] as const,
     ),
   );
-  const declarations = [
+  const inspectableSources = [
     ...Project.tableSources(project),
     ...Project.groupSpecSources(project),
   ];
   const groupImpls = Array.map(project.groups, ({ groupImpl }) => groupImpl);
   const graph = yield* ModuleGraph.fromSources(
     project,
-    [...declarations, ...groupImpls, ...project.optionalEntrySources],
+    [...inspectableSources, ...groupImpls, ...project.optionalEntrySources],
     helperSources,
     true,
   );

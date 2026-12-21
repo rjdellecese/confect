@@ -91,15 +91,21 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   const groupSpec = project.groups[0].groupSpec;
   const tableSource = project.tables[0].tableSource;
   const inspectDeclarations = Evaluation.inspect([tableSource, groupSpec]);
-  const missingAlias = yield* Effect.flip(inspectDeclarations);
-  NodeAssert.ok(Evaluation.ImportError.is(missingAlias), missingAlias.message);
+  const missingAliasTargetError = yield* Effect.flip(inspectDeclarations);
+  NodeAssert.ok(
+    Evaluation.ImportError.is(missingAliasTargetError),
+    missingAliasTargetError.message,
+  );
   for (const dependency of [
     "tsconfig.json",
     "base.json",
     "shared/missing.ts",
   ]) {
     NodeAssert.ok(
-      Array.contains(missingAlias.dependencyPaths, absolutePath(dependency)),
+      Array.contains(
+        missingAliasTargetError.dependencyPaths,
+        absolutePath(dependency),
+      ),
       dependency,
     );
   }

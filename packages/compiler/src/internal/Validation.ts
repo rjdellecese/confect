@@ -143,7 +143,7 @@ export const Failure = Schema.Union([
 /**
  * @internal
  */
-export const validateRefs = (refsFilePath: string) =>
+export const loadRefs = (refsFilePath: string) =>
   Effect.tryPromise({
     try: (): Promise<object> => import(Overlay.specifier(refsFilePath)),
     catch: (cause) =>
@@ -157,7 +157,7 @@ const importModule = (absoluteFilePath: string) =>
     catch: (cause) => new Cause.UnknownError(cause),
   });
 
-const registrations = (
+const checkRegistrations = (
   groupImpl: typeof Source.Impl.Type,
   spec: GroupSpec.AnyWithProps,
   registeredFunctionNames: ReadonlyArray<string>,
@@ -202,7 +202,7 @@ const registrations = (
 /**
  * @internal
  */
-export const validate = Effect.fn("Validation.validate")(function* ({
+export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
   groupImpl,
   groupSpec,
 }: {
@@ -277,7 +277,7 @@ export const validate = Effect.fn("Validation.validate")(function* ({
   ) {
     return yield* InvalidImplError.make({ groupImpl });
   }
-  yield* registrations(
+  yield* checkRegistrations(
     groupImpl,
     spec,
     finalized.value.registeredFunctionNames,

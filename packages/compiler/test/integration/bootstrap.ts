@@ -212,27 +212,30 @@ export default { refs };`,
   }
   const project = yield* Project.discover(packageRoot);
   const helpers = yield* Helpers.fromProject(project);
-  const componentSource = Array.findFirst(
+  const componentsModule = Array.findFirst(
     helpers.modules,
     ({ logicalModulePath }) =>
       logicalModulePath === "backend/confect/_generated/components.ts",
   );
-  NodeAssert.ok(componentSource._tag === "Some");
-  NodeAssert.match(componentSource.value.sourceText, /ComponentApi<"cache">/u);
+  NodeAssert.ok(componentsModule._tag === "Some");
+  NodeAssert.match(componentsModule.value.sourceText, /ComponentApi<"cache">/u);
   NodeAssert.match(
-    componentSource.value.sourceText,
+    componentsModule.value.sourceText,
     /ComponentApi<"otherCache">/u,
   );
   NodeAssert.match(
-    componentSource.value.sourceText,
+    componentsModule.value.sourceText,
     /ComponentApi<"exactCache">/u,
   );
-  NodeAssert.match(componentSource.value.sourceText, /"installed":/u);
-  NodeAssert.match(componentSource.value.sourceText, /"directChild":/u);
-  NodeAssert.doesNotMatch(componentSource.value.sourceText, /grandchild/u);
-  NodeAssert.doesNotMatch(componentSource.value.sourceText, /nestedInstalled/u);
+  NodeAssert.match(componentsModule.value.sourceText, /"installed":/u);
+  NodeAssert.match(componentsModule.value.sourceText, /"directChild":/u);
+  NodeAssert.doesNotMatch(componentsModule.value.sourceText, /grandchild/u);
   NodeAssert.doesNotMatch(
-    componentSource.value.sourceText,
+    componentsModule.value.sourceText,
+    /nestedInstalled/u,
+  );
+  NodeAssert.doesNotMatch(
+    componentsModule.value.sourceText,
     /nestedEsm|nestedPackage/u,
   );
   const clean = yield* Helpers.validate(helpers);
@@ -269,42 +272,55 @@ export default { refs };`,
     `import "./_generated/obsolete"; export default {};`,
   );
   yield* writeFile("backend/confect/_generated/obsolete.ts", "export {};");
-  const obsolete = yield* Effect.flip(Helpers.validate(helpers));
-  NodeAssert.ok(Helpers.UnresolvedImportError.is(obsolete), obsolete.message);
+  const obsoleteHelperError = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(
+    Helpers.UnresolvedImportError.is(obsoleteHelperError),
+    obsoleteHelperError.message,
+  );
   yield* writeFile(
     "backend/confect/groups.spec.ts",
     `import "conditioned/bridge"; throw new Error("executed unsafe Spec");`,
   );
-  const unsafe = yield* Effect.flip(Helpers.validate(helpers));
-  NodeAssert.ok(Helpers.ServerImportError.is(unsafe), unsafe.message);
-  NodeAssert.equal(unsafe.moduleSpecifier, "@confect/server");
+  const serverImportError = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(
+    Helpers.ServerImportError.is(serverImportError),
+    serverImportError.message,
+  );
+  NodeAssert.equal(serverImportError.moduleSpecifier, "@confect/server");
   yield* writeFile(
     "node_modules/conditioned/server.mjs",
     `import "./bridge.cjs";`,
   );
-  const unsafeCommonJs = yield* Effect.flip(Helpers.validate(helpers));
+  const commonJsServerImportError = yield* Effect.flip(
+    Helpers.validate(helpers),
+  );
   NodeAssert.ok(
-    Helpers.ServerImportError.is(unsafeCommonJs),
-    unsafeCommonJs.message,
+    Helpers.ServerImportError.is(commonJsServerImportError),
+    commonJsServerImportError.message,
   );
   NodeAssert.equal(
-    unsafeCommonJs.importerFilePath,
+    commonJsServerImportError.importerFilePath,
     absolutePath("node_modules/conditioned/server.js"),
   );
   yield* writeFile(
     "node_modules/conditioned/bridge.cjs",
     `module.exports = require("./inner");`,
   );
-  const extensionless = yield* Effect.flip(Helpers.validate(helpers));
+  const extensionlessImportError = yield* Effect.flip(
+    Helpers.validate(helpers),
+  );
   NodeAssert.ok(
-    Helpers.ServerImportError.is(extensionless),
-    extensionless.message,
+    Helpers.ServerImportError.is(extensionlessImportError),
+    extensionlessImportError.message,
   );
   NodeAssert.equal(
-    extensionless.importerFilePath,
+    extensionlessImportError.importerFilePath,
     absolutePath("node_modules/conditioned/inner"),
   );
-  NodeAssert.equal(extensionless.moduleSpecifier, "@confect/server/Auth");
+  NodeAssert.equal(
+    extensionlessImportError.moduleSpecifier,
+    "@confect/server/Auth",
+  );
   for (const [moduleSource, tag] of [
     [`import "./local.cjs";`, "CommonJsError"],
     [`import "./local.cts";`, "CommonJsError"],
@@ -321,7 +337,7 @@ export default { refs };`,
     ],
     [`import "@app/_generated/id";`, "HelperPathError"],
     [`import "nested-only";`, "UnresolvedImportError"],
-    [`await import("./ordinary");`, "StaticImportError"],
+    [`await import("./ordinary");`, "StaticImportRequiredError"],
   ]) {
     yield* writeFile("backend/confect/groups.spec.ts", moduleSource);
     const rejected = yield* Effect.flip(Helpers.validate(helpers));

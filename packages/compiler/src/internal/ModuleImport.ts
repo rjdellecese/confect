@@ -49,19 +49,20 @@ export class ComputedImportError extends Schema.TaggedError<ComputedImportError>
   }
 }
 
-const StaticImportErrorTypeId = "~@confect/compiler/Helpers/StaticImportError";
+const StaticImportRequiredErrorTypeId =
+  "~@confect/compiler/Helpers/StaticImportRequiredError";
 /**
- * Declarations and generated helpers must be linked statically.
+ * A dynamic import appears where a static value import is required.
  *
  * @category Errors
  */
-export class StaticImportError extends Schema.TaggedError<StaticImportError>()(
-  "StaticImportError",
+export class StaticImportRequiredError extends Schema.TaggedError<StaticImportRequiredError>()(
+  "StaticImportRequiredError",
   { ...location, moduleSpecifier: Schema.String },
 ) {
-  readonly [StaticImportErrorTypeId] = StaticImportErrorTypeId;
-  static is(value: unknown): value is StaticImportError {
-    return Predicate.hasProperty(value, StaticImportErrorTypeId);
+  readonly [StaticImportRequiredErrorTypeId] = StaticImportRequiredErrorTypeId;
+  static is(value: unknown): value is StaticImportRequiredError {
+    return Predicate.hasProperty(value, StaticImportRequiredErrorTypeId);
   }
   override get message() {
     return `${this.importerFilePath}:${this.line}:${this.column}: Use a static value import for ${this.moduleSpecifier}. Reserve literal import() for lazy handler code, not declarations or Confect helpers.`;
@@ -122,7 +123,7 @@ export class PackageBoundaryError extends Schema.TaggedError<PackageBoundaryErro
 export const Violation = Schema.Union([
   CommonJsError,
   ComputedImportError,
-  StaticImportError,
+  StaticImportRequiredError,
   HelperPathError,
   PackageBoundaryError,
 ]);
@@ -264,7 +265,7 @@ export type ModuleImport = (
       readonly form: "value" | "sideEffect" | "reexport";
       readonly forwardsBinding: boolean;
     }
-  | { readonly kind: "dynamic"; readonly deferred: boolean }
+  | { readonly kind: "dynamic"; readonly insideFunction: boolean }
   | { readonly kind: "require" }
 ) & {
   readonly moduleSpecifier: string;
@@ -319,11 +320,11 @@ const importCalls = (
   node: unknown,
   importerFilePath: string,
   appSource: boolean,
-  deferred = false,
+  insideFunction = false,
 ): ReadonlyArray<ModuleImport | CommonJsError | ComputedImportError> => {
   if (Array.isArray(node)) {
     return Array.flatMap(node, (child) =>
-      importCalls(child, importerFilePath, appSource, deferred),
+      importCalls(child, importerFilePath, appSource, insideFunction),
     );
   }
   if (!Predicate.hasProperty(node, "type") || typeof node.type !== "string") {
@@ -366,7 +367,7 @@ const importCalls = (
         {
           ...fromLiteral(target),
           ...(dynamic
-            ? { kind: "dynamic" as const, deferred }
+            ? { kind: "dynamic" as const, insideFunction }
             : { kind: "require" as const }),
         },
       ];
@@ -377,17 +378,18 @@ const importCalls = (
       ];
     }
   }
-  const insideFunction =
-    deferred || /Function(?:Declaration|Expression)$|Method$/u.test(node.type);
+  const childInsideFunction =
+    insideFunction ||
+    /Function(?:Declaration|Expression)$|Method$/u.test(node.type);
   return Array.flatMap(Record.values(node), (child) =>
-    importCalls(child, importerFilePath, appSource, insideFunction),
+    importCalls(child, importerFilePath, appSource, childInsideFunction),
   );
 };
 
 /**
  * @internal
  */
-export const fromSourceText = (
+export const analyzeSourceText = (
   sourceText: string,
   absoluteFilePath: string,
   appSource: boolean,
@@ -425,7 +427,7 @@ export const fromSourceText = (
   ]);
   return {
     imports,
-    defaultExport: Array.some(body, hasDefaultExport),
+    hasDefaultExport: Array.some(body, hasDefaultExport),
     helperExportNames: Array.flatMap(body, helperExportNames),
   };
 };

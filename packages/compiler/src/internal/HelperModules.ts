@@ -89,7 +89,7 @@ ${Array.join(
 )}
 }`;
 
-const serviceTags = [
+const directServiceTagNames = [
   "Auth",
   "MutationAuth",
   "ExecutionMetadata",
@@ -122,8 +122,9 @@ import type { Docs } from "./docs";
 import type schema from "./schema";
 ${Array.join(
   Array.map(
-    [...serviceTags, ...Record.keys(typeArgumentsByServiceTag)],
-    (name) => `import * as ${name}Module from "@confect/server/${name}";`,
+    [...directServiceTagNames, ...Record.keys(typeArgumentsByServiceTag)],
+    (serviceTagName) =>
+      `import * as ${serviceTagName}Module from "@confect/server/${serviceTagName}";`,
   ),
   "\n",
 )}
@@ -131,21 +132,21 @@ ${Array.join(
 ${Array.join(
   [
     ...Array.map(
-      serviceTags,
-      (name) => `/** Service tag for ${name}. */
-export const ${name} = ${name}Module.${name};
-/** Effect requirement for ${name}. */
-export type ${name} = typeof ${name}.Identifier;`,
+      directServiceTagNames,
+      (serviceTagName) => `/** Service tag for ${serviceTagName}. */
+export const ${serviceTagName} = ${serviceTagName}Module.${serviceTagName};
+/** Effect requirement for ${serviceTagName}. */
+export type ${serviceTagName} = typeof ${serviceTagName}.Identifier;`,
     ),
     ...Array.map(
       Record.toEntries(typeArgumentsByServiceTag),
       ([
-        name,
-        parameters,
-      ]) => `/** Service tag for ${name} specialized to this database. */
-export const ${name}: ${name}Module.${name}Tag<${parameters}> = ${name}Module.${name}<${parameters}>();
-/** Effect requirement for ${name}. */
-export type ${name} = typeof ${name}.Identifier;`,
+        serviceTagName,
+        typeArguments,
+      ]) => `/** Service tag for ${serviceTagName} specialized to this database. */
+export const ${serviceTagName}: ${serviceTagName}Module.${serviceTagName}Tag<${typeArguments}> = ${serviceTagName}Module.${serviceTagName}<${typeArguments}>();
+/** Effect requirement for ${serviceTagName}. */
+export type ${serviceTagName} = typeof ${serviceTagName}.Identifier;`,
     ),
   ],
   "\n",
@@ -154,20 +155,22 @@ export type ${name} = typeof ${name}.Identifier;`,
 const serverSource = (
   entrySources: Project.Project["optionalEntrySources"],
 ) => {
-  const globalDependencies = Array.some(
+  const hasGlobalDependencies = Array.some(
     entrySources,
     ({ role }) => role === "dependencies",
   );
-  const functionDependencies = Array.flatMap(entrySources, ({ role }) =>
+  const functionDependencyKeys = Array.flatMap(entrySources, ({ role }) =>
     String.startsWith(role, "dependencies.")
       ? [String.slice(role, "dependencies.".length)]
       : [],
   );
-  const hasDependencies = globalDependencies || functionDependencies.length > 0;
+  const hasDependencies =
+    hasGlobalDependencies || functionDependencyKeys.length > 0;
   const byFunctionType = `{ ${Array.join(
     Array.map(
-      functionDependencies,
-      (name) => `readonly ${name}: typeof ${name}Dependencies;`,
+      functionDependencyKeys,
+      (dependencyKey) =>
+        `readonly ${dependencyKey}: typeof ${dependencyKey}Dependencies;`,
     ),
     " ",
   )} }`;
@@ -177,20 +180,21 @@ import type schema from "./schema";
 ${
   hasDependencies
     ? `import * as GroupBuilder from "@confect/server/GroupImpl";
-${globalDependencies ? `import type globalDependencies from "../dependencies";` : ""}
+${hasGlobalDependencies ? `import type globalDependencies from "../dependencies";` : ""}
 ${Array.join(
   Array.map(
-    functionDependencies,
-    (name) => `import type ${name}Dependencies from "../dependencies.${name}";`,
+    functionDependencyKeys,
+    (dependencyKey) =>
+      `import type ${dependencyKey}Dependencies from "../dependencies.${dependencyKey}";`,
   ),
   "\n",
 )}
 /** Builds and finalizes a group with its shared root services. */
-export const GroupImpl = GroupBuilder.builder<${globalDependencies ? "typeof globalDependencies" : "never"}, ${byFunctionType}>();`
+export const GroupImpl = GroupBuilder.builder<${hasGlobalDependencies ? "typeof globalDependencies" : "never"}, ${byFunctionType}>();`
     : `export * as GroupImpl from "@confect/server/GroupImpl";`
 }
 /** Builds function layers with services for their function type. */
-export const FunctionImpl = FunctionBuilder.builder<typeof schema${functionDependencies.length === 0 ? "" : `, ${byFunctionType}`}>();
+export const FunctionImpl = FunctionBuilder.builder<typeof schema${functionDependencyKeys.length === 0 ? "" : `, ${byFunctionType}`}>();
 /** Builds middleware layers for this database. */
 export const MiddlewareImpl = MiddlewareBuilder.builder<typeof schema>();`;
 };

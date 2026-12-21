@@ -279,9 +279,9 @@ type Dependency = ResolvedImport &
   );
 
 interface Module {
-  readonly source: Source.Source;
+  readonly rootSource: Source.Source;
   readonly dependencies: ReadonlyArray<Dependency>;
-  readonly defaultExport: boolean;
+  readonly hasDefaultExport: boolean;
   readonly helperExportNames: ReadonlyArray<string>;
   readonly sourceText: string | undefined;
 }
@@ -396,7 +396,7 @@ const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
 
 const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   project: Project.Project,
-  source: Source.Source,
+  rootSource: Source.Source,
   helpers: Overlay.Overlay,
   physicalPath: (filePath: string) => string,
   absoluteFilePath: string,
@@ -425,12 +425,12 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   const sdkDirectory = path.join(project.functionsDirectory, "_generated");
   const helperText = Overlay.contents(helpers, absoluteFilePath);
   if (
-    absoluteFilePath === physicalPath(source.absoluteFilePath) &&
+    absoluteFilePath === physicalPath(rootSource.absoluteFilePath) &&
     (yield* packageRoot(absoluteFilePath)) !== project.packageRoot
   ) {
     return yield* ModuleImport.PackageBoundaryError.make({
       importerFilePath: absoluteFilePath,
-      moduleSpecifier: source.logicalModulePath,
+      moduleSpecifier: rootSource.logicalModulePath,
       absoluteFilePath,
       line: 1,
       column: 1,
@@ -443,16 +443,16 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       .pipe(Effect.mapError(readError)));
   const {
     imports,
-    defaultExport,
+    hasDefaultExport,
     helperExportNames: exportNames,
   } = yield* Effect.try({
     try: () =>
-      ModuleImport.fromSourceText(sourceText, absoluteFilePath, appSource),
+      ModuleImport.analyzeSourceText(sourceText, absoluteFilePath, appSource),
     catch: readError,
   });
   const importerUrl = NodeUrl.pathToFileURL(absoluteFilePath);
-  const clientSource = Schema.is(Source.Inspectable)(source)
-    ? source
+  const clientSource = Schema.is(Source.Inspectable)(rootSource)
+    ? rootSource
     : undefined;
   const dependencies = yield* Effect.forEach(
     imports,
@@ -489,11 +489,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       }
       if (
         dynamic &&
-        (!moduleImport.deferred ||
+        (!moduleImport.insideFunction ||
           clientSource !== undefined ||
-          source.role === "config")
+          rootSource.role === "config")
       ) {
-        return yield* ModuleImport.StaticImportError.make(diagnostic);
+        return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
       }
       if (
         clientSource !== undefined &&
@@ -541,7 +541,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           });
         }
         if (dynamic) {
-          return yield* ModuleImport.StaticImportError.make(diagnostic);
+          return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
         }
         const target = Array.findFirst(candidateFilePaths, (filePath) =>
           Record.has(helpers, filePath),
@@ -623,7 +623,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
               physicalPath(tableSource.absoluteFilePath) === resolvedFilePath,
           ))
       ) {
-        return yield* ModuleImport.StaticImportError.make(diagnostic);
+        return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
       }
       const installed = ModulePath.isInstalled(resolvedFilePath);
       const owner = installed
@@ -656,7 +656,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         });
       }
       if (
-        source.role === "config" &&
+        rootSource.role === "config" &&
         (componentPattern.test(moduleSpecifier) ||
           componentPattern.test(path.basename(resolvedFilePath)))
       ) {
@@ -694,7 +694,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           (Option.isSome(candidate) ||
             (nodeConditions === undefined &&
               !String.startsWith(moduleSpecifier, "file:")))) ||
-        (source.role === "config" &&
+        (rootSource.role === "config" &&
           relative &&
           moduleImport.kind === "static");
       const external =
@@ -738,8 +738,8 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           String.slice(current, moduleImport.end),
   );
   return {
-    source,
-    defaultExport,
+    rootSource,
+    hasDefaultExport,
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
     sourceText:
@@ -756,7 +756,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   project: Project.Project,
   sources: ReadonlyArray<Source.Source>,
   helperSources: Overlay.Overlay,
-  assembleRefs: boolean = false,
+  includeRefsModule: boolean = false,
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -818,7 +818,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   ];
   const visit = (
     modules: Modules,
-    source: Source.Source,
+    rootSource: Source.Source,
     absoluteFilePath: string,
     appSource: boolean,
   ): Effect.Effect<Modules, SourceError, FileSystem.FileSystem | Path.Path> =>
@@ -828,7 +828,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       }
       const module = yield* readModule(
         project,
-        source,
+        rootSource,
         helpers,
         physicalPath,
         absoluteFilePath,
@@ -837,7 +837,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         appSource,
       ).pipe(
         Effect.mapError((cause) =>
-          SourceError.make({ source, cause, configurationPaths }),
+          SourceError.make({ source: rootSource, cause, configurationPaths }),
         ),
       );
       return yield* Effect.reduce(
@@ -848,7 +848,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
             ? Effect.succeed(current)
             : visit(
                 current,
-                source,
+                rootSource,
                 dependency.absoluteFilePath,
                 dependency.appSource,
               ),
@@ -863,7 +863,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   );
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
   const modules =
-    assembleRefs && Option.isSome(firstSpec)
+    includeRefsModule && Option.isSome(firstSpec)
       ? yield* visit(sourceModules, firstSpec.value, refsFilePath, true)
       : sourceModules;
   for (const source of sources) {
@@ -884,7 +884,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ) {
       return yield* MissingSpecImportError.make({ groupImpl: source });
     }
-    if (Schema.is(Source.Entry)(source) && !module.defaultExport) {
+    if (Schema.is(Source.Entry)(source) && !module.hasDefaultExport) {
       return yield* MissingDefaultExportError.make({ entrySource: source });
     }
   }
@@ -906,7 +906,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       if (missing !== undefined) {
         const { moduleSpecifier, line, column } = moduleImport;
         return yield* SourceError.make({
-          source: module.source,
+          source: module.rootSource,
           configurationPaths,
           cause: MissingHelperExportError.make({
             importerFilePath,
@@ -919,7 +919,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       }
       if (moduleImport.forwardsBinding) {
         return yield* SourceError.make({
-          source: module.source,
+          source: module.rootSource,
           configurationPaths,
           cause: ModuleImport.HelperPathError.make({
             importerFilePath,
@@ -932,15 +932,15 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       }
     }
   }
-  const components = Array.flatMap(entries, ([, module]) =>
+  const componentDependencies = Array.flatMap(entries, ([, module]) =>
     Array.filter(
       module.dependencies,
       (dependency) => dependency.kind === "component",
     ),
   );
-  const requiredComponents = Record.fromEntries(
+  const requireWrapperPathByComponentPath = Record.fromEntries(
     Array.flatMap(
-      components,
+      componentDependencies,
       ({ moduleImport, absoluteFilePath, wrapperPath }) =>
         moduleImport.kind === "require"
           ? [[absoluteFilePath, wrapperPath] as const]
@@ -948,7 +948,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
   );
   return {
-    requiredComponents,
+    requireWrapperPathByComponentPath,
     execArgv,
     refsFilePath,
     helpers,
@@ -959,7 +959,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           : [[absoluteFilePath, module.sourceText] as const],
       ),
       ...Array.map(
-        components,
+        componentDependencies,
         ({ wrapperPath, absoluteFilePath, moduleImport }) => {
           const metadata = `{ componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition?._isRoot === false ? definition._name : undefined }`;
           if (
@@ -976,7 +976,7 @@ module.exports = definition === component ? mount : { ...component, default: mou
           }
           const moduleUrl = ModulePath.literal(
             activeConditions === undefined &&
-              Record.has(requiredComponents, absoluteFilePath)
+              Record.has(requireWrapperPathByComponentPath, absoluteFilePath)
               ? `${absoluteFilePath}?confect-native`
               : NodeUrl.pathToFileURL(absoluteFilePath).href,
           );
@@ -993,7 +993,7 @@ ${moduleImport.kind === "require" ? "export const { componentDefinitionPath, def
       ),
     ]),
     componentOrigins: Array.map(
-      components,
+      componentDependencies,
       ({ absoluteFilePath, typeSpecifier }): ComponentOrigin => ({
         componentDefinitionPath: absoluteFilePath,
         typeSpecifier,

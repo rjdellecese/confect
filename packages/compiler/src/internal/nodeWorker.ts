@@ -26,10 +26,12 @@ const transform = (source: string, filename: string) => {
 
 const registerHooks = (
   overlay: Overlay.Overlay,
-  requiredComponents: typeof Overlay.WorkerData.Type.requiredComponents,
+  requireWrapperPathByComponentPath: typeof Overlay.WorkerData.Type.requireWrapperPathByComponentPath,
   observeDependency: (moduleFilePath: string) => void,
 ) => {
-  const hasRequiredComponents = !Record.isEmptyRecord(requiredComponents);
+  const hasRequireWrappers = !Record.isEmptyRecord(
+    requireWrapperPathByComponentPath,
+  );
   return NodeModule.registerHooks({
     resolve(moduleSpecifier, resolutionContext, nextResolve) {
       const overlayFilePath = Overlay.resolve(overlay, moduleSpecifier);
@@ -41,13 +43,16 @@ const registerHooks = (
       }
       const resolved = nextResolve(moduleSpecifier, resolutionContext);
       if (
-        hasRequiredComponents &&
+        hasRequireWrappers &&
         Array.contains(resolutionContext.conditions, "require") &&
         String.startsWith(resolved.url, "file:")
       ) {
-        const wrapper = requiredComponents[NodeUrl.fileURLToPath(resolved.url)];
-        if (wrapper !== undefined) {
-          const url = NodeUrl.pathToFileURL(wrapper).href;
+        const wrapperPath =
+          requireWrapperPathByComponentPath[
+            NodeUrl.fileURLToPath(resolved.url)
+          ];
+        if (wrapperPath !== undefined) {
+          const url = NodeUrl.pathToFileURL(wrapperPath).href;
           if (url !== resolutionContext.parentURL) {
             return { url, shortCircuit: true };
           }
@@ -89,16 +94,20 @@ const registerHooks = (
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    const { request, overlay, requiredComponents } =
+    const { request, overlay, requireWrapperPathByComponentPath } =
       yield* Schema.decodeUnknownEffect(Overlay.WorkerData)(
         NodeWorkerThreads.workerData,
       );
     const dependencyPaths = yield* Queue.unbounded<string>();
     const workerResponse = yield* Effect.acquireUseRelease(
       Effect.sync(() =>
-        registerHooks(overlay, requiredComponents, (filePath) => {
-          Queue.offerUnsafe(dependencyPaths, filePath);
-        }),
+        registerHooks(
+          overlay,
+          requireWrapperPathByComponentPath,
+          (filePath) => {
+            Queue.offerUnsafe(dependencyPaths, filePath);
+          },
+        ),
       ),
       () =>
         Evaluation.run(

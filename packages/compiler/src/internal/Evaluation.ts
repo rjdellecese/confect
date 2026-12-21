@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import type * as Project from "../Project";
 import * as Source from "../Source.ts";
-import * as Component from "./Component.ts";
+import * as ComponentMounts from "./ComponentMounts.ts";
 import * as ModulePath from "./ModulePath.ts";
 import type * as Overlay from "./Overlay";
 import * as Validation from "./Validation.ts";
@@ -301,13 +301,13 @@ export type InspectionError =
   | WorkerExitError
   | InvalidResponseError;
 
-const WorkerResponse = Schema.Union([
+const InspectionResponse = Schema.Union([
   Schema.TaggedStruct("Success", { evaluation: NonEmptyEvaluation }),
   InvalidExportError,
   ImportError,
 ]);
 
-type Request = Array.NonEmptyReadonlyArray<Source.Inspectable>;
+type InspectionRequest = Array.NonEmptyReadonlyArray<Source.Inspectable>;
 
 /**
  * @internal
@@ -316,7 +316,7 @@ export const normalizeDependencyPaths = (
   dependencyPaths: Array.NonEmptyReadonlyArray<string>,
 ) => Array.sort(Array.dedupe(dependencyPaths), String.Order);
 
-const requestedFilePaths = (request: Request) =>
+const requestedFilePaths = (request: InspectionRequest) =>
   normalizeDependencyPaths(
     Array.map(
       request,
@@ -331,12 +331,12 @@ export const fromDeclarations = (
   evaluationFields: EvaluationFields,
 ): Evaluation => Object.assign(new EvaluationProto(), evaluationFields);
 
-const matchesRequest = (request: Request) =>
-  Schema.makeFilter<typeof WorkerResponse.Type>((workerResponse) => {
+const matchesRequest = (request: InspectionRequest) =>
+  Schema.makeFilter<typeof InspectionResponse.Type>((inspectionResponse) => {
     const dependencyPaths =
-      workerResponse._tag === "Success"
-        ? workerResponse.evaluation.dependencyPaths
-        : workerResponse.dependencyPaths;
+      inspectionResponse._tag === "Success"
+        ? inspectionResponse.evaluation.dependencyPaths
+        : inspectionResponse.dependencyPaths;
     if (
       !Array.every(request, (inspectableSource) =>
         Array.contains(dependencyPaths, inspectableSource.absoluteFilePath),
@@ -344,8 +344,8 @@ const matchesRequest = (request: Request) =>
     ) {
       return "Missing requested file in dependency paths";
     }
-    if (workerResponse._tag === "Success") {
-      const { declarations } = workerResponse.evaluation;
+    if (inspectionResponse._tag === "Success") {
+      const { declarations } = inspectionResponse.evaluation;
       return (
         (declarations.length === request.length &&
           Array.every(
@@ -359,12 +359,12 @@ const matchesRequest = (request: Request) =>
       );
     }
     if (
-      workerResponse._tag === "ImportError" &&
-      !Array.contains(dependencyPaths, workerResponse.absoluteFilePath)
+      inspectionResponse._tag === "ImportError" &&
+      !Array.contains(dependencyPaths, inspectionResponse.absoluteFilePath)
     ) {
       return "Missing failing import in dependency paths";
     }
-    const { inspectableSource } = workerResponse;
+    const { inspectableSource } = inspectionResponse;
     return (
       Array.some(
         request,
@@ -386,12 +386,12 @@ const matchesRequest = (request: Request) =>
  */
 export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
   function* (
-    request: Request,
+    request: InspectionRequest,
     workerMessage: unknown,
     checkedPaths: ReadonlyArray<string> = [],
   ) {
-    const workerResponse = yield* Schema.decodeUnknownEffect(
-      WorkerResponse.check(matchesRequest(request)),
+    const inspectionResponse = yield* Schema.decodeUnknownEffect(
+      InspectionResponse.check(matchesRequest(request)),
     )(workerMessage, { onExcessProperty: "error" }).pipe(
       Effect.mapError((cause) =>
         InvalidResponseError.make({
@@ -401,29 +401,29 @@ export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
       ),
     );
     const dependencyPaths = normalizeDependencyPaths([
-      ...(workerResponse._tag === "Success"
-        ? workerResponse.evaluation.dependencyPaths
-        : workerResponse.dependencyPaths),
+      ...(inspectionResponse._tag === "Success"
+        ? inspectionResponse.evaluation.dependencyPaths
+        : inspectionResponse.dependencyPaths),
       ...checkedPaths,
     ]);
-    if (workerResponse._tag === "Success") {
+    if (inspectionResponse._tag === "Success") {
       return fromDeclarations({
-        declarations: workerResponse.evaluation.declarations,
+        declarations: inspectionResponse.evaluation.declarations,
         dependencyPaths,
       });
     }
-    return yield* ImportError.is(workerResponse)
+    return yield* ImportError.is(inspectionResponse)
       ? ImportError.make({
-          inspectableSource: workerResponse.inspectableSource,
-          absoluteFilePath: workerResponse.absoluteFilePath,
-          ...(workerResponse.position === undefined
+          inspectableSource: inspectionResponse.inspectableSource,
+          absoluteFilePath: inspectionResponse.absoluteFilePath,
+          ...(inspectionResponse.position === undefined
             ? null
-            : { position: workerResponse.position }),
-          cause: workerResponse.cause,
+            : { position: inspectionResponse.position }),
+          cause: inspectionResponse.cause,
           dependencyPaths,
         })
       : InvalidExportError.make({
-          inspectableSource: workerResponse.inspectableSource,
+          inspectableSource: inspectionResponse.inspectableSource,
           dependencyPaths,
         });
   },
@@ -519,37 +519,37 @@ const ValidationRequest = Schema.TaggedStruct("Validate", {
   sources: Schema.NonEmptyArray(Schema.Union([Source.Table, Group])),
 });
 
-const validationDeclarations = (
+const inspectableSourcesFromValidationSources = (
   sources: (typeof ValidationRequest.Type)["sources"],
 ) =>
   Array.map(sources, (source) =>
     "groupSpec" in source ? source.groupSpec : source,
   );
 
-const validationResponseSchema = (request: Request) =>
+const validationResponseSchema = (request: InspectionRequest) =>
   Schema.Union([
-    Schema.TaggedStruct("Validated", {
+    Schema.TaggedStruct("ValidationResult", {
       groupImpls: Schema.Array(Source.Impl),
-      response: WorkerResponse.check(matchesRequest(request)),
+      inspectionResponse: InspectionResponse.check(matchesRequest(request)),
     }),
     Validation.Failure,
   ]);
 
 type WorkerInput =
-  | Request
+  | InspectionRequest
   | typeof ValidationRequest.Type
-  | typeof Component.Request.Type;
+  | typeof ComponentMounts.Request.Type;
 
 interface WorkerLoader extends Pick<
   typeof Overlay.WorkerData.Type,
-  "overlay" | "requiredComponents"
+  "overlay" | "requireWrapperPathByComponentPath"
 > {
   readonly execArgv: Array<string>;
 }
 
 const startWorker = (
   request: WorkerInput,
-  { overlay, requiredComponents, execArgv }: WorkerLoader,
+  { overlay, requireWrapperPathByComponentPath, execArgv }: WorkerLoader,
   workerErrorFromCause: (cause: unknown) => WorkerError,
 ) => {
   const workerModuleName =
@@ -560,7 +560,7 @@ const startWorker = (
       new NodeWorkerThreads.Worker(
         new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
         {
-          workerData: { request, overlay, requiredComponents },
+          workerData: { request, overlay, requireWrapperPathByComponentPath },
           env: {},
           execArgv,
         },
@@ -617,7 +617,7 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
   if (!Array.isReadonlyArrayNonEmpty(sources)) {
     return fromDeclarations({ declarations: [], dependencyPaths: [] });
   }
-  const inspectableSources = validationDeclarations(sources);
+  const inspectableSources = inspectableSourcesFromValidationSources(sources);
   const groupImpls = Array.map(project.groups, ({ groupImpl }) => groupImpl);
   const dependencyPaths = normalizeDependencyPaths([
     ...requestedFilePaths(inspectableSources),
@@ -631,7 +631,7 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
   const validationResponse = yield* Schema.decodeUnknownEffect(
     validationResponseSchema(inspectableSources).check(
       Schema.makeFilter((message) => {
-        if (message._tag === "Validated") {
+        if (message._tag === "ValidationResult") {
           return (
             message.groupImpls.length === groupImpls.length &&
             Array.every(message.groupImpls, (source, index) =>
@@ -656,13 +656,13 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
       InvalidResponseError.make({ cause, dependencyPaths }),
     ),
   );
-  if (validationResponse._tag !== "Validated") {
+  if (validationResponse._tag !== "ValidationResult") {
     return yield* validationResponse;
   }
-  if (validationResponse.response._tag !== "Success") {
-    return yield* validationResponse.response;
+  if (validationResponse.inspectionResponse._tag !== "Success") {
+    return yield* validationResponse.inspectionResponse;
   }
-  return fromDeclarations(validationResponse.response.evaluation);
+  return fromDeclarations(validationResponse.inspectionResponse.evaluation);
 });
 
 const LocatedImportError = Schema.Struct({
@@ -754,14 +754,16 @@ export const run = Effect.fn("Evaluation.run")(function* (
     Schema.Union([
       Schema.NonEmptyArray(Source.Inspectable),
       ValidationRequest,
-      Component.Request,
+      ComponentMounts.Request,
     ]),
   )(workerRequest, { onExcessProperty: "error" });
   if ("_tag" in request && request._tag === "Application") {
-    return yield* Component.run(request);
+    return yield* ComponentMounts.run(request);
   }
   const inspectableSources =
-    "_tag" in request ? validationDeclarations(request.sources) : request;
+    "_tag" in request
+      ? inspectableSourcesFromValidationSources(request.sources)
+      : request;
   const groups =
     "_tag" in request ? Array.filter(request.sources, Schema.is(Group)) : [];
   const [FunctionSpec, GroupSpec, Table] = yield* Effect.promise(() =>
@@ -886,9 +888,9 @@ export const run = Effect.fn("Evaluation.run")(function* (
     groups.length > 0
   ) {
     const validation = yield* Effect.result(
-      Validation.validateRefs(request.refsFilePath).pipe(
+      Validation.loadRefs(request.refsFilePath).pipe(
         Effect.andThen(
-          Effect.forEach(groups, Validation.validate, {
+          Effect.forEach(groups, Validation.validateGroup, {
             concurrency: 1,
             discard: true,
           }),
@@ -900,7 +902,7 @@ export const run = Effect.fn("Evaluation.run")(function* (
     }
   }
   const dependencyPaths = yield* observedDependencies();
-  const response: typeof WorkerResponse.Type =
+  const inspectionResponse: typeof InspectionResponse.Type =
     declarationResult._tag === "Failure"
       ? declarationResult.failure
       : {
@@ -912,9 +914,9 @@ export const run = Effect.fn("Evaluation.run")(function* (
         };
   return "_tag" in request
     ? yield* Schema.encodeEffect(validationResponseSchema(inspectableSources))({
-        _tag: "Validated",
+        _tag: "ValidationResult",
         groupImpls: Array.map(groups, ({ groupImpl }) => groupImpl),
-        response,
+        inspectionResponse,
       })
-    : yield* Schema.encodeEffect(WorkerResponse)(response);
+    : yield* Schema.encodeEffect(InspectionResponse)(inspectionResponse);
 });

@@ -81,7 +81,7 @@ const failedImportPaths = (importCause: unknown) => {
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    const { request, overlay, requiredComponents } =
+    const { request, overlay, requireWrapperPathByComponentPath } =
       yield* Schema.decodeUnknownEffect(Overlay.WorkerData)(
         NodeWorkerThreads.workerData,
       );
@@ -96,11 +96,16 @@ await Effect.runPromise(
                 ? undefined
                 : { path: absoluteFilePath, namespace: "file" };
             });
-            if (!Record.isEmptyRecord(requiredComponents)) {
+            if (!Record.isEmptyRecord(requireWrapperPathByComponentPath)) {
               build.onLoad(
-                { filter: Overlay.fileFilter(requiredComponents, true) },
+                {
+                  filter: Overlay.fileFilter(
+                    requireWrapperPathByComponentPath,
+                    true,
+                  ),
+                },
                 ({ path }) => ({
-                  contents: overlay[requiredComponents[path]],
+                  contents: overlay[requireWrapperPathByComponentPath[path]],
                   loader: "js",
                 }),
               );

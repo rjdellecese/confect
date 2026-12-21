@@ -81,10 +81,10 @@ const Response = Schema.Union([
 /**
  * @internal
  */
-export const run = Effect.fn("Component.run")(function* ({
+export const run = Effect.fn("ComponentMounts.run")(function* ({
   applicationDefinitionSource,
 }: typeof Request.Type) {
-  const application = yield* Effect.tryPromise({
+  const mountsResult = yield* Effect.tryPromise({
     try: (): Promise<object> =>
       import(
         NodeUrl.pathToFileURL(applicationDefinitionSource.absoluteFilePath).href
@@ -112,17 +112,17 @@ export const run = Effect.fn("Component.run")(function* ({
     Effect.result,
   );
   return yield* Schema.encodeEffect(Response)(
-    application._tag === "Success"
+    mountsResult._tag === "Success"
       ? {
           _tag: "Mounts",
           applicationDefinitionSource,
-          mounts: application.success,
+          mounts: mountsResult.success,
         }
       : ApplicationDefinitionError.make({
           applicationDefinitionSource,
-          cause: ApplicationDefinitionError.is(application.failure)
-            ? application.failure.cause
-            : application.failure.message,
+          cause: ApplicationDefinitionError.is(mountsResult.failure)
+            ? mountsResult.failure.cause
+            : mountsResult.failure.message,
         }),
   );
 });
@@ -130,7 +130,7 @@ export const run = Effect.fn("Component.run")(function* ({
 /**
  * @internal
  */
-export const fromWorkerMessage = Effect.fn("Component.fromWorkerMessage")(
+export const fromWorkerMessage = Effect.fn("ComponentMounts.fromWorkerMessage")(
   function* (
     applicationDefinitionSource: typeof Source.ApplicationDefinition.Type,
     definitionPaths: ReadonlyArray<string>,
