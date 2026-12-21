@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
 import * as Order from "effect/Order";
+import type * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -52,6 +53,16 @@ const Manifest = Schema.fromJsonString(
   }),
 );
 
+interface OutputManifest {
+  readonly sourceText: string;
+  readonly files: (typeof Manifest.Type)["files"];
+}
+
+/**
+ * @internal
+ */
+export type InstalledFiles = HashMap.HashMap<string, string>;
+
 /**
  * @internal
  */
@@ -74,10 +85,7 @@ export const digest = Effect.fnUntraced(function* (
 /**
  * @internal
  */
-export const encode = (
-  manifestFilePath: string,
-  files: HashMap.HashMap<string, string>,
-) =>
+export const encode = (manifestFilePath: string, files: InstalledFiles) =>
   Schema.encodeEffect(Manifest)({
     format: "@confect/compiler/2",
     files: files.pipe(
@@ -102,7 +110,11 @@ export const encode = (
  */
 export const read = Effect.fn("OutputManifest.read")(function* (
   manifestFilePath: string,
-) {
+): Effect.fn.Return<
+  OutputManifest,
+  InvalidManifestError | PlatformError.PlatformError,
+  FileSystem.FileSystem
+> {
   const fileSystem = yield* FileSystem.FileSystem;
   const contents = yield* fileSystem.readFile(manifestFilePath);
   const sourceText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(

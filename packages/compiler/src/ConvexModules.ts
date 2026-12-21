@@ -3,6 +3,7 @@
  * conventional project or supply the same sources to a virtual module loader.
  */
 import * as Array from "effect/Array";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -390,6 +391,34 @@ export interface WriteResult extends WriteResultProto {
 
 type OutputFile = ConvexApp.FileOrigin & { readonly sourceText: string };
 
+type ExistingModule = Data.TaggedEnum<{
+  Unmanaged: { readonly origin: ConvexApp.FileOrigin };
+  Owned: { readonly origin: ConvexApp.FileOrigin; readonly digest: string };
+}>;
+const ExistingModule = Data.taggedEnum<ExistingModule>();
+
+type Installation = Data.TaggedEnum<{
+  Create: { readonly output: OutputFile };
+  Replace: { readonly output: OutputFile; readonly previousDigest: string };
+}>;
+const Installation = Data.taggedEnum<Installation>();
+
+interface PlannedWrite {
+  readonly installation: Installation;
+  readonly digest: string;
+}
+
+interface WritePlan {
+  readonly manifestFilePath: string;
+  readonly previousManifest: string | undefined;
+  readonly installed: OutputManifest.InstalledFiles;
+  readonly writes: ReadonlyArray<PlannedWrite>;
+  readonly staleFiles: ReadonlyArray<
+    Data.TaggedEnum.Value<ExistingModule, "Owned">
+  >;
+  readonly unmanagedModules: ReadonlyArray<ConvexApp.FileOrigin>;
+}
+
 const checkPhysicalPath = Effect.fnUntraced(function* (
   directories: ConvexModules["outputDirectories"],
   fileSystemPath: string,
@@ -457,11 +486,11 @@ const retryBusy = <Value, Error extends WriteError, Requirements>(
 const install = Effect.fn("ConvexModules.install")(
   function* (
     directories: ConvexModules["outputDirectories"],
-    output: OutputFile,
-    previousDigest: string | undefined,
+    installation: Installation,
   ) {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const { output } = installation;
     const directory = path.dirname(output.absoluteFilePath);
     yield* ensureDirectory(directories, directory);
     const temporaryDirectory = yield* fileSystem.makeTempDirectoryScoped({
@@ -470,10 +499,10 @@ const install = Effect.fn("ConvexModules.install")(
     });
     const temporaryFile = path.join(temporaryDirectory, "output");
     yield* fileSystem.writeFileString(temporaryFile, output.sourceText);
-    if (previousDigest === undefined) {
+    if (installation._tag === "Create") {
       yield* fileSystem.link(temporaryFile, output.absoluteFilePath);
     } else {
-      yield* verifyFile(directories, output, previousDigest);
+      yield* verifyFile(directories, output, installation.previousDigest);
       yield* fileSystem.rename(temporaryFile, output.absoluteFilePath);
     }
   },
@@ -483,7 +512,7 @@ const install = Effect.fn("ConvexModules.install")(
 
 const preflight = Effect.fn("ConvexModules.preflight")(function* (
   rendered: ConvexModules,
-) {
+): Effect.fn.Return<WritePlan, WriteError, FileSystem.FileSystem | Path.Path> {
   const fileSystem = yield* FileSystem.FileSystem;
   const outputs = [...rendered.helperModules, ...rendered.modules];
   const inventory = yield* OutputInventory.read(
@@ -524,21 +553,18 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
             outputFilePath: absoluteFilePath,
           });
         }
-        return { kind: "unmanaged", origin } as const;
+        return ExistingModule.Unmanaged({ origin });
       }
       const contents = yield* fileSystem.readFile(absoluteFilePath);
       const digest = yield* OutputManifest.digest(logicalModulePath, contents);
       if (previous !== digest) {
         return yield* ModifiedOutputError.make({ absoluteFilePath });
       }
-      return { kind: "owned", origin, digest } as const;
+      return ExistingModule.Owned({ origin, digest });
     }),
     { concurrency: 1 },
   );
-  const ownedFiles = Array.filter(
-    existingModules,
-    (file) => file.kind === "owned",
-  );
+  const ownedFiles = Array.filter(existingModules, ExistingModule.$is("Owned"));
   const unobserved = Array.filter(
     Record.toEntries(manifest?.files ?? {}),
     ([logicalModulePath]) => !inventory.isObserved(logicalModulePath),
@@ -554,21 +580,32 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
     ownedFiles,
     (file) => !Record.has(outputsByModulePath, file.origin.logicalModulePath),
   );
-  const desiredFiles = yield* Effect.forEach(
+  const plannedWrites = yield* Effect.forEach(
     outputs,
-    Effect.fnUntraced(function* (output) {
+    Effect.fnUntraced(function* (output): Effect.fn.Return<
+      Option.Option<PlannedWrite>
+    > {
       const digest = yield* OutputManifest.digest(
         output.logicalModulePath,
         output.sourceText,
       );
-      return {
-        output,
+      const previous = HashMap.get(installed, output.logicalModulePath);
+      if (Option.isNone(previous)) {
+        return Option.some({
+          installation: Installation.Create({ output }),
+          digest,
+        });
+      }
+      if (previous.value === digest) {
+        return Option.none();
+      }
+      return Option.some({
+        installation: Installation.Replace({
+          output,
+          previousDigest: previous.value,
+        }),
         digest,
-        previousDigest: installed.pipe(
-          HashMap.get(output.logicalModulePath),
-          Option.getOrUndefined,
-        ),
-      };
+      });
     }),
     { concurrency: 1 },
   );
@@ -576,13 +613,10 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
     manifestFilePath,
     previousManifest: manifest?.sourceText,
     installed,
-    changedFiles: Array.filter(
-      desiredFiles,
-      ({ previousDigest, digest }) => previousDigest !== digest,
-    ),
+    writes: Array.getSomes(plannedWrites),
     staleFiles,
     unmanagedModules: Array.flatMap(existingModules, (file) =>
-      file.kind === "unmanaged" &&
+      file._tag === "Unmanaged" &&
       String.startsWith(
         file.origin.logicalModulePath,
         inventory.functionsPrefix,
@@ -632,7 +666,7 @@ export const write: (
     const directories = rendered.outputDirectories;
     const plan = yield* preflight(rendered);
     const publishManifest = Effect.fnUntraced(function* (
-      installed: HashMap.HashMap<string, string>,
+      installed: OutputManifest.InstalledFiles,
     ) {
       const sourceText = yield* OutputManifest.encode(
         plan.manifestFilePath,
@@ -647,20 +681,23 @@ export const write: (
         directories.packageRoot,
         absoluteFilePath,
       );
-      const previousDigest =
-        previous === undefined
-          ? undefined
-          : yield* OutputManifest.digest(logicalModulePath, previous);
+      const output = { absoluteFilePath, logicalModulePath, sourceText };
+      if (previous === undefined) {
+        return yield* install(directories, Installation.Create({ output }));
+      }
+      const previousDigest = yield* OutputManifest.digest(
+        logicalModulePath,
+        previous,
+      );
       yield* install(
         directories,
-        { absoluteFilePath, logicalModulePath, sourceText },
-        previousDigest,
+        Installation.Replace({ output, previousDigest }),
       );
     });
     const changes = [
-      ...Array.map(plan.changedFiles, ({ output, digest, previousDigest }) =>
-        install(directories, output, previousDigest).pipe(
-          Effect.as(HashMap.set(output.logicalModulePath, digest)),
+      ...Array.map(plan.writes, ({ installation, digest }) =>
+        install(directories, installation).pipe(
+          Effect.as(HashMap.set(installation.output.logicalModulePath, digest)),
         ),
       ),
       ...Array.map(plan.staleFiles, ({ origin, digest }) =>
@@ -690,8 +727,8 @@ export const write: (
     );
     return Object.assign(new WriteResultProto(), {
       writtenFilePaths: Array.map(
-        plan.changedFiles,
-        ({ output }) => output.absoluteFilePath,
+        plan.writes,
+        ({ installation }) => installation.output.absoluteFilePath,
       ),
       removedFilePaths: Array.map(
         plan.staleFiles,
