@@ -1,6 +1,7 @@
 import * as Parser from "@babel/parser";
 import * as Array from "effect/Array";
 import * as HashSet from "effect/HashSet";
+import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -153,55 +154,62 @@ const emittedBindingNames = (sourceText: string, absoluteFilePath: string) => {
   );
 };
 
-const namespaceAliases = (
-  statement: Statement,
-): {
+type NamespaceMember =
+  | Statement
+  | Extract<Statement, { type: "TSModuleDeclaration" }>["body"];
+
+type NamespaceAliases = {
   readonly emitsValue: boolean;
   readonly aliasOffsets: ReadonlyArray<number>;
-} => {
-  if (
-    statement.type === "ExportNamedDeclaration" &&
-    !Predicate.isNullish(statement.declaration)
-  ) {
-    return namespaceAliases(statement.declaration);
-  }
-  if (
-    ("declare" in statement && statement.declare === true) ||
-    statement.type === "TSInterfaceDeclaration" ||
-    statement.type === "TSTypeAliasDeclaration" ||
-    statement.type === "TSDeclareFunction"
-  ) {
-    return { emitsValue: false, aliasOffsets: [] };
-  }
-  if (statement.type === "TSImportEqualsDeclaration") {
-    return {
-      emitsValue: statement.isExport,
-      aliasOffsets:
-        !statement.isExport &&
-        statement.moduleReference.type !== "TSExternalModuleReference" &&
-        !Predicate.isNullish(statement.start)
-          ? [statement.start]
-          : [],
-    };
-  }
-  if (statement.type !== "TSModuleDeclaration") {
-    return { emitsValue: true, aliasOffsets: [] };
-  }
-  if (statement.body.type === "TSModuleDeclaration") {
-    return namespaceAliases(statement.body);
-  }
-  const declarations = Array.map(statement.body.body, namespaceAliases);
-  const emitsValue = Array.some(
-    declarations,
-    (declaration) => declaration.emitsValue,
-  );
-  return {
-    emitsValue,
-    aliasOffsets: emitsValue
-      ? Array.flatMap(declarations, (declaration) => declaration.aliasOffsets)
-      : [],
-  };
 };
+
+const isErasedNamespaceMember = (member: NamespaceMember) =>
+  ("declare" in member && member.declare === true) ||
+  member.type === "TSInterfaceDeclaration" ||
+  member.type === "TSTypeAliasDeclaration" ||
+  member.type === "TSDeclareFunction";
+
+const namespaceAliases: (member: NamespaceMember) => NamespaceAliases =
+  Match.type<NamespaceMember>().pipe(
+    Match.discriminator("type")("ExportNamedDeclaration", ({ declaration }) =>
+      Predicate.isNullish(declaration)
+        ? { emitsValue: true, aliasOffsets: [] }
+        : namespaceAliases(declaration),
+    ),
+    Match.when(isErasedNamespaceMember, () => ({
+      emitsValue: false,
+      aliasOffsets: [],
+    })),
+    Match.discriminators("type")({
+      TSImportEqualsDeclaration: ({ isExport, moduleReference, start }) => ({
+        emitsValue: isExport,
+        aliasOffsets:
+          !isExport &&
+          moduleReference.type !== "TSExternalModuleReference" &&
+          !Predicate.isNullish(start)
+            ? [start]
+            : [],
+      }),
+      TSModuleDeclaration: ({ body }) => namespaceAliases(body),
+      TSModuleBlock: ({ body }) => {
+        const declarations = Array.map(body, namespaceAliases);
+        const emitsValue = Array.some(
+          declarations,
+          (declaration) => declaration.emitsValue,
+        );
+        return {
+          emitsValue,
+          aliasOffsets: emitsValue
+            ? Array.flatMap(
+                declarations,
+                (declaration) => declaration.aliasOffsets,
+              )
+            : [],
+        };
+      },
+    }),
+    Match.orElse(() => ({ emitsValue: true, aliasOffsets: [] })),
+  );
 
 const bundleBindingNames = (
   body: ReadonlyArray<Statement>,
@@ -230,48 +238,71 @@ const bundleBindingNames = (
   );
 };
 
-const isValueBinding = (
-  specifier: Extract<
-    Statement,
-    { type: "ImportDeclaration" }
-  >["specifiers"][number],
-) => specifier.type !== "ImportSpecifier" || specifier.importKind !== "type";
+type ImportDeclaration = Extract<Statement, { type: "ImportDeclaration" }>;
+type ImportSpecifier = ImportDeclaration["specifiers"][number];
+type NamedExport = Extract<Statement, { type: "ExportNamedDeclaration" }>;
 
-const staticImport = (statement: Statement) => {
-  if (statement.type === "ImportDeclaration") {
-    if (statement.importKind === "type") {
-      return undefined;
-    }
-    if (Array.some(statement.specifiers, isValueBinding)) {
-      return { literal: statement.source, form: "value" as const };
-    }
-    return statement.specifiers.length === 0
-      ? { literal: statement.source, form: "sideEffect" as const }
-      : { literal: statement.source, form: "inlineTypeImport" as const };
-  }
-  if (
-    (statement.type === "ExportNamedDeclaration" ||
-      statement.type === "ExportAllDeclaration") &&
-    statement.exportKind !== "type" &&
-    statement.source !== null &&
-    statement.source !== undefined
-  ) {
-    if (
-      statement.type === "ExportNamedDeclaration" &&
-      statement.specifiers.length > 0 &&
-      Array.every(
-        statement.specifiers,
-        (specifier) =>
-          specifier.type === "ExportSpecifier" &&
-          specifier.exportKind === "type",
-      )
-    ) {
-      return { literal: statement.source, form: "inlineTypeReexport" as const };
-    }
-    return { literal: statement.source, form: "reexport" as const };
-  }
-  return undefined;
-};
+const isValueBinding = (specifier: ImportSpecifier) =>
+  specifier.type !== "ImportSpecifier" || specifier.importKind !== "type";
+
+const localExportNames = (statement: NamedExport) =>
+  Array.flatMap(statement.specifiers, (specifier) =>
+    specifier.type === "ExportSpecifier" && specifier.exportKind !== "type"
+      ? [specifier.local.name]
+      : [],
+  );
+
+const declaredImport = Match.type<ImportDeclaration>().pipe(
+  Match.when({ importKind: "type" }, () => undefined),
+  Match.when(
+    ({ specifiers }) => Array.some(specifiers, isValueBinding),
+    ({ source, specifiers }) => ({
+      literal: source,
+      form: "value" as const,
+      specifiers,
+    }),
+  ),
+  Match.when(
+    ({ specifiers }) => specifiers.length === 0,
+    ({ source }) => ({ literal: source, form: "sideEffect" as const }),
+  ),
+  Match.orElse(({ source }) => ({
+    literal: source,
+    form: "inlineTypeImport" as const,
+  })),
+);
+
+const staticImport = Match.type<Statement>().pipe(
+  Match.discriminators("type")({
+    ImportDeclaration: declaredImport,
+    ExportAllDeclaration: ({ source, exportKind }) =>
+      exportKind === "type"
+        ? undefined
+        : { literal: source, form: "reexport" as const, importedNames: [] },
+    ExportNamedDeclaration: (statement) => {
+      const { source, exportKind, specifiers } = statement;
+      if (exportKind === "type" || Predicate.isNullish(source)) {
+        return undefined;
+      }
+      const inlineTypesOnly =
+        specifiers.length > 0 &&
+        Array.every(
+          specifiers,
+          (specifier) =>
+            specifier.type === "ExportSpecifier" &&
+            specifier.exportKind === "type",
+        );
+      return inlineTypesOnly
+        ? { literal: source, form: "inlineTypeReexport" as const }
+        : {
+            literal: source,
+            form: "reexport" as const,
+            importedNames: localExportNames(statement),
+          };
+    },
+  }),
+  Match.orElse(() => undefined),
+);
 
 const isErasedDeclaration = Schema.is(
   Schema.Literals(["TSInterfaceDeclaration", "TSDeclareFunction"]),
@@ -291,67 +322,60 @@ const hasDefaultExport = (statement: Statement) =>
         specifier.exported.name === "default",
     ));
 
-const importedNames = (statement: Statement): ReadonlyArray<string> => {
-  if (statement.type === "ImportDeclaration") {
-    return Array.flatMap(statement.specifiers, (specifier) => {
-      if (specifier.type === "ImportDefaultSpecifier") {
-        return ["default"];
-      }
-      if (
-        specifier.type !== "ImportSpecifier" ||
-        specifier.importKind === "type"
-      ) {
-        return [];
-      }
-      return [
-        specifier.imported.type === "Identifier"
-          ? specifier.imported.name
-          : specifier.imported.value,
-      ];
-    });
-  }
-  if (statement.type === "ExportNamedDeclaration") {
-    return Array.flatMap(statement.specifiers, (specifier) =>
-      specifier.type === "ExportSpecifier" && specifier.exportKind !== "type"
-        ? [specifier.local.name]
+const importedName = Match.type<
+  Extract<ImportSpecifier, { type: "ImportSpecifier" }>["imported"]
+>().pipe(
+  Match.discriminatorsExhaustive("type")({
+    Identifier: ({ name }) => name,
+    StringLiteral: ({ value }) => value,
+  }),
+);
+
+const importedBindingNames = Match.type<ImportSpecifier>().pipe(
+  Match.discriminatorsExhaustive("type")({
+    ImportDefaultSpecifier: () => ["default"],
+    ImportNamespaceSpecifier: () => [],
+    ImportSpecifier: ({ importKind, imported }) =>
+      importKind === "type" ? [] : [importedName(imported)],
+  }),
+);
+
+const exportedBindings = Match.type<Statement>().pipe(
+  Match.discriminators("type")({
+    ExportDefaultDeclaration: ({ declaration }) =>
+      declaration.type === "Identifier" ? [declaration.name] : [],
+    ExportNamedDeclaration: (statement) =>
+      statement.exportKind !== "type" && Predicate.isNullish(statement.source)
+        ? localExportNames(statement)
         : [],
-    );
-  }
-  return [];
-};
+  }),
+  Match.orElse(() => []),
+);
 
-const exportedBindings = (statement: Statement): ReadonlyArray<string> => {
-  if (statement.type === "ExportDefaultDeclaration") {
-    return statement.declaration.type === "Identifier"
-      ? [statement.declaration.name]
-      : [];
-  }
-  return statement.type === "ExportNamedDeclaration" &&
-    statement.exportKind !== "type" &&
-    Predicate.isNullish(statement.source)
-    ? importedNames(statement)
-    : [];
-};
-
-const helperExportNames = (statement: Statement): ReadonlyArray<string> => {
-  if (hasDefaultExport(statement)) {
-    return ["default"];
-  }
-  if (
-    statement.type !== "ExportNamedDeclaration" ||
-    statement.exportKind === "type"
-  ) {
-    return [];
-  }
-  if (statement.declaration?.type === "VariableDeclaration") {
-    return Array.flatMap(statement.declaration.declarations, ({ id }) =>
+const helperNamesFromNamedExport = Match.fn(
+  (statement: NamedExport) => statement.declaration,
+).pipe(
+  Match.discriminator("type")("VariableDeclaration", ({ declarations }) =>
+    Array.flatMap(declarations, ({ id }) =>
       id.type === "Identifier" ? [id.name] : [],
-    );
-  }
-  return Array.flatMap(statement.specifiers, (specifier) =>
-    specifier.exported.type === "Identifier" ? [specifier.exported.name] : [],
-  );
-};
+    ),
+  ),
+  Match.orElse((_, { specifiers }) =>
+    Array.flatMap(specifiers, (specifier) =>
+      specifier.exported.type === "Identifier" ? [specifier.exported.name] : [],
+    ),
+  ),
+);
+
+const helperExportNames = Match.type<Statement>().pipe(
+  Match.when(hasDefaultExport, () => ["default"]),
+  Match.discriminator("type")("ExportNamedDeclaration", (statement) =>
+    statement.exportKind === "type"
+      ? []
+      : helperNamesFromNamedExport(statement),
+  ),
+  Match.orElse(() => []),
+);
 
 /**
  * @internal
@@ -378,12 +402,12 @@ type Expression = Extract<
   { type: "ExpressionStatement" }
 >["expression"];
 type Syntax = Expression | Statement;
+type SyntaxNode = Pick<Statement, "loc"> & { readonly type: string };
 
 const isSyntax = <Kind extends Syntax["type"]>(
-  node: unknown,
+  node: SyntaxNode,
   kind: Kind,
-): node is Extract<Syntax, { type: Kind }> =>
-  Predicate.hasProperty(node, "type") && node.type === kind;
+): node is Extract<Syntax, { type: Kind }> => node.type === kind;
 
 const position = (node: Pick<Statement, "loc">) => ({
   line: node.loc?.start.line ?? 1,
@@ -398,7 +422,7 @@ const fromLiteral = (
   end: literal.end ?? 0,
 });
 
-const isModuleExports = (node: unknown) =>
+const isModuleExports = (node: SyntaxNode) =>
   isSyntax(node, "MemberExpression") &&
   node.object.type === "Identifier" &&
   node.object.name === "module" &&
@@ -407,82 +431,202 @@ const isModuleExports = (node: unknown) =>
       node.property.value === "exports"
     : node.property.type === "Identifier" && node.property.name === "exports");
 
-const isExportTarget = (target: unknown) =>
+const isExportTarget = (target: SyntaxNode) =>
   isModuleExports(target) ||
   (isSyntax(target, "MemberExpression") &&
     (isModuleExports(target.object) ||
       (target.object.type === "Identifier" &&
         target.object.name === "exports")));
 
-const importCalls = (
-  node: unknown,
-  importerFilePath: string,
-  appSource: boolean,
-  insideFunction = false,
-): ReadonlyArray<ModuleImport | CommonJsError | ComputedImportError> => {
-  if (Array.isArray(node)) {
-    return Array.flatMap(node, (child) =>
-      importCalls(child, importerFilePath, appSource, insideFunction),
-    );
-  }
-  if (!Predicate.hasProperty(node, "type") || typeof node.type !== "string") {
-    return [];
-  }
-  if ("importKind" in node && node.importKind === "type") {
-    return [];
-  }
-  if (
-    appSource &&
-    (isSyntax(node, "TSExportAssignment") ||
-      (isSyntax(node, "TSImportEqualsDeclaration") &&
-        node.moduleReference.type === "TSExternalModuleReference") ||
-      (isSyntax(node, "AssignmentExpression") && isExportTarget(node.left)))
-  ) {
-    return [
-      CommonJsError.make({
-        importerFilePath,
-        ...position(node),
-        syntax: "CommonJS import or export",
-      }),
-    ];
-  }
-  if (isSyntax(node, "CallExpression")) {
-    const dynamic = node.callee.type === "Import";
-    const requireCall =
-      node.callee.type === "Identifier" && node.callee.name === "require";
-    if (appSource && requireCall) {
-      return [
-        CommonJsError.make({
-          importerFilePath,
-          ...position(node),
-          syntax: "require()",
-        }),
-      ];
-    }
-    const [target] = node.arguments;
-    if ((dynamic || requireCall) && target?.type === "StringLiteral") {
-      return [
-        {
-          ...fromLiteral(target),
-          ...(dynamic
-            ? { kind: "dynamic" as const, insideFunction }
-            : { kind: "require" as const }),
-        },
-      ];
-    }
-    if (appSource && dynamic) {
-      return [
-        ComputedImportError.make({ importerFilePath, ...position(node) }),
-      ];
-    }
-  }
-  const childInsideFunction =
-    insideFunction ||
-    /Function(?:Declaration|Expression)$|Method$/u.test(node.type);
-  return Array.flatMap(Record.values(node), (child) =>
-    importCalls(child, importerFilePath, appSource, childInsideFunction),
+type ImportContext = {
+  readonly importerFilePath: string;
+  readonly appSource: boolean;
+  readonly insideFunction: boolean;
+};
+
+type CallExpression = Extract<Expression, { type: "CallExpression" }>;
+type ImportFindings = ReadonlyArray<
+  ModuleImport | CommonJsError | ComputedImportError
+>;
+
+const isRuntimeSyntax = (node: unknown): node is SyntaxNode =>
+  typeof node === "object" &&
+  node !== null &&
+  "type" in node &&
+  typeof node.type === "string" &&
+  !("importKind" in node && node.importKind === "type");
+
+const isCommonJsImportOrExport = (node: SyntaxNode) =>
+  isSyntax(node, "TSExportAssignment") ||
+  (isSyntax(node, "TSImportEqualsDeclaration") &&
+    node.moduleReference.type === "TSExternalModuleReference") ||
+  (isSyntax(node, "AssignmentExpression") && isExportTarget(node.left));
+
+const importsInValue = (
+  context: ImportContext,
+  value: unknown,
+): ImportFindings =>
+  Array.isArray(value) || isRuntimeSyntax(value)
+    ? importsInSyntax(context, value)
+    : [];
+
+const importsInChildren = (
+  context: ImportContext,
+  node: SyntaxNode,
+): ImportFindings => {
+  const childContext =
+    !context.insideFunction &&
+    /Function(?:Declaration|Expression)$|Method$/u.test(node.type)
+      ? { ...context, insideFunction: true }
+      : context;
+  const fields: Record.ReadonlyRecord<string, unknown> = node;
+  return Array.flatMap(Record.keys(fields), (key) =>
+    importsInValue(childContext, fields[key]),
   );
 };
+
+const callTarget = (_context: ImportContext, call: CallExpression) =>
+  call.arguments[0];
+
+const importsInDynamicCall = Match.fn(callTarget).pipe(
+  Match.discriminator("type")("StringLiteral", (target, context) => [
+    {
+      ...fromLiteral(target),
+      kind: "dynamic" as const,
+      insideFunction: context.insideFunction,
+    },
+  ]),
+  Match.orElse((_, context, call) =>
+    context.appSource
+      ? [
+          ComputedImportError.make({
+            importerFilePath: context.importerFilePath,
+            ...position(call),
+          }),
+        ]
+      : importsInChildren(context, call),
+  ),
+);
+
+const importsInRequireCall = Match.fn(callTarget).pipe(
+  Match.discriminator("type")("StringLiteral", (target) => [
+    { ...fromLiteral(target), kind: "require" as const },
+  ]),
+  Match.orElse((_, context, call) => importsInChildren(context, call)),
+);
+
+const importsInCall = Match.fn(
+  (_context: ImportContext, call: CallExpression) => call.callee,
+).pipe(
+  Match.discriminator("type")("Import", (_, context, call) =>
+    importsInDynamicCall(context, call),
+  ),
+  Match.when({ type: "Identifier", name: "require" }, (_, context, call) =>
+    context.appSource
+      ? [
+          CommonJsError.make({
+            importerFilePath: context.importerFilePath,
+            ...position(call),
+            syntax: "require()",
+          }),
+        ]
+      : importsInRequireCall(context, call),
+  ),
+  Match.orElse((_, context, call) => importsInChildren(context, call)),
+);
+
+const importsInSyntax = Match.fn(
+  (_context: ImportContext, node: SyntaxNode | ReadonlyArray<unknown>) => node,
+).pipe(
+  Match.when(
+    (node: unknown): node is ReadonlyArray<unknown> => Array.isArray(node),
+    (children, context) =>
+      Array.flatMap(children, (child) => importsInValue(context, child)),
+  ),
+  Match.when(isCommonJsImportOrExport, (node, context) =>
+    context.appSource
+      ? [
+          CommonJsError.make({
+            importerFilePath: context.importerFilePath,
+            ...position(node),
+            syntax: "CommonJS import or export",
+          }),
+        ]
+      : importsInChildren(context, node),
+  ),
+  Match.when(
+    (node) => isSyntax(node, "CallExpression"),
+    (call, context) => importsInCall(context, call),
+  ),
+  Match.orElse((node, context) => importsInChildren(context, node)),
+);
+
+type StaticImport = NonNullable<ReturnType<typeof staticImport>>;
+type ImportBindings = {
+  readonly forwardedBindings: ReadonlyArray<string>;
+  readonly emittedBindings: HashSet.HashSet<string> | undefined;
+  readonly bundleBindings: HashSet.HashSet<string> | undefined;
+  readonly verbatimModuleSyntax: boolean;
+};
+
+const retainedImport = Match.fn(
+  (_bindings: ImportBindings, edge: StaticImport) => edge,
+).pipe(
+  Match.withReturnType<ModuleImport | undefined>(),
+  Match.discriminator("form")(
+    "sideEffect",
+    "inlineTypeImport",
+    "inlineTypeReexport",
+    (edge, bindings) =>
+      edge.form === "inlineTypeImport" && !bindings.verbatimModuleSyntax
+        ? undefined
+        : {
+            ...fromLiteral(edge.literal),
+            kind: "static",
+            form: "sideEffect",
+            importedNames: [],
+            forwardsBinding: false,
+          },
+  ),
+  Match.discriminatorsExhaustive("form")({
+    reexport: ({ literal, importedNames }) => ({
+      ...fromLiteral(literal),
+      kind: "static",
+      form: "reexport",
+      importedNames,
+      forwardsBinding: false,
+    }),
+    value: (edge, { bundleBindings, emittedBindings, forwardedBindings }) => {
+      const specifiers =
+        bundleBindings === undefined
+          ? edge.specifiers
+          : Array.filter(edge.specifiers, ({ local }) =>
+              HashSet.has(bundleBindings, local.name),
+            );
+      if (specifiers.length === 0) {
+        return undefined;
+      }
+      const bundleOnly =
+        bundleBindings !== undefined &&
+        emittedBindings !== undefined &&
+        !Array.some(specifiers, ({ local }) =>
+          HashSet.has(emittedBindings, local.name),
+        );
+      return {
+        ...fromLiteral(edge.literal),
+        kind: "static",
+        form: bundleOnly ? "bundleOnly" : "value",
+        importedNames: Array.flatMap(specifiers, importedBindingNames),
+        forwardsBinding: Array.some(
+          specifiers,
+          (specifier) =>
+            isValueBinding(specifier) &&
+            Array.contains(forwardedBindings, specifier.local.name),
+        ),
+      };
+    },
+  }),
+);
 
 /**
  * @internal
@@ -500,17 +644,14 @@ export const analyzeSourceText = (
     plugins: ["typescript"],
     attachComment: false,
   }).program;
-  const forwarded = Array.flatMap(body, exportedBindings);
+  const statements = Array.map(body, (statement) => ({
+    statement,
+    edge: staticImport(statement),
+  }));
   const localTypeScript = appSource && /\.m?ts$/u.test(absoluteFilePath);
   const emittedBindings =
     localTypeScript &&
-    Array.some(
-      body,
-      (statement) =>
-        statement.type === "ImportDeclaration" &&
-        statement.importKind !== "type" &&
-        Array.some(statement.specifiers, isValueBinding),
-    )
+    Array.some(statements, ({ edge }) => edge?.form === "value")
       ? emittedBindingNames(sourceText, absoluteFilePath)
       : undefined;
   const bundleBindings =
@@ -519,77 +660,36 @@ export const analyzeSourceText = (
       : undefined;
   const hasElidableImports =
     localTypeScript &&
-    Array.some(body, (statement) => {
-      const edge = staticImport(statement);
-      return (
+    Array.some(
+      statements,
+      ({ edge }) =>
         edge?.form === "inlineTypeImport" ||
         edge?.form === "inlineTypeReexport" ||
         (edge?.form === "value" &&
-          statement.type === "ImportDeclaration" &&
           emittedBindings !== undefined &&
           Array.some(
-            statement.specifiers,
+            edge.specifiers,
             (specifier) =>
               isValueBinding(specifier) &&
               !HashSet.has(emittedBindings, specifier.local.name),
-          ))
-      );
-    });
-  const imports = Array.flatMap(body, (original) => {
-    const calls = importCalls(original, absoluteFilePath, appSource);
-    const edge = staticImport(original);
-    if (
-      edge === undefined ||
-      (edge.form === "inlineTypeImport" && !verbatimModuleSyntax)
-    ) {
-      return calls;
-    }
-    const statement =
-      bundleBindings !== undefined &&
-      original.type === "ImportDeclaration" &&
-      edge.form === "value"
-        ? {
-            ...original,
-            specifiers: Array.filter(original.specifiers, ({ local }) =>
-              HashSet.has(bundleBindings, local.name),
-            ),
-          }
-        : original;
-    if (
-      statement.type === "ImportDeclaration" &&
-      edge.form === "value" &&
-      statement.specifiers.length === 0
-    ) {
-      return calls;
-    }
-    const bundleOnly =
-      edge.form === "value" &&
-      bundleBindings !== undefined &&
-      emittedBindings !== undefined &&
-      statement.type === "ImportDeclaration" &&
-      !Array.some(statement.specifiers, ({ local }) =>
-        HashSet.has(emittedBindings, local.name),
-      );
-    const moduleImport: ModuleImport = {
-      ...fromLiteral(edge.literal),
-      kind: "static",
-      form:
-        edge.form === "inlineTypeImport" || edge.form === "inlineTypeReexport"
-          ? "sideEffect"
-          : bundleOnly
-            ? "bundleOnly"
-            : edge.form,
-      importedNames: importedNames(statement),
-      forwardsBinding:
-        statement.type === "ImportDeclaration" &&
-        Array.some(
-          statement.specifiers,
-          (specifier) =>
-            isValueBinding(specifier) &&
-            Array.contains(forwarded, specifier.local.name),
-        ),
-    };
-    return [moduleImport, ...calls];
+          )),
+    );
+  const context = {
+    importerFilePath: absoluteFilePath,
+    appSource,
+    insideFunction: false,
+  };
+  const bindings = {
+    forwardedBindings: Array.flatMap(body, exportedBindings),
+    emittedBindings,
+    bundleBindings,
+    verbatimModuleSyntax,
+  };
+  const imports = Array.flatMap(statements, ({ statement, edge }) => {
+    const calls = importsInValue(context, statement);
+    const moduleImport =
+      edge === undefined ? undefined : retainedImport(bindings, edge);
+    return moduleImport === undefined ? calls : [moduleImport, ...calls];
   });
   return {
     imports,
