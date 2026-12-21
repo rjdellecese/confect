@@ -1,6 +1,7 @@
 import * as NodeUrl from "node:url";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import * as Source from "../Source.ts";
@@ -111,20 +112,28 @@ export const run = Effect.fn("ComponentMounts.run")(function* ({
     ),
     Effect.result,
   );
-  return yield* Schema.encodeEffect(Response)(
-    mountsResult._tag === "Success"
-      ? {
-          _tag: "Mounts",
-          applicationDefinitionSource,
-          mounts: mountsResult.success,
-        }
-      : ApplicationDefinitionError.make({
-          applicationDefinitionSource,
-          cause: ApplicationDefinitionError.is(mountsResult.failure)
-            ? mountsResult.failure.cause
-            : mountsResult.failure.message,
-        }),
-  );
+  const response = Match.valueTags(mountsResult, {
+    Success: ({ success: mounts }) => ({
+      _tag: "Mounts" as const,
+      applicationDefinitionSource,
+      mounts,
+    }),
+    Failure: ({ failure }) =>
+      Match.value(failure).pipe(
+        Match.when(
+          (error) => ApplicationDefinitionError.is(error),
+          (error) => error,
+        ),
+        Match.when(Schema.isSchemaError, (error) =>
+          ApplicationDefinitionError.make({
+            applicationDefinitionSource,
+            cause: error.message,
+          }),
+        ),
+        Match.exhaustive,
+      ),
+  });
+  return yield* Schema.encodeEffect(Response)(response);
 });
 
 /**
@@ -159,9 +168,9 @@ export const fromWorkerMessage = Effect.fn("ComponentMounts.fromWorkerMessage")(
         }),
       ),
     );
-    if (decoded._tag !== "Mounts") {
-      return yield* decoded;
-    }
-    return decoded.mounts;
+    return yield* Match.valueTags(decoded, {
+      Mounts: ({ mounts }) => Effect.succeed(mounts),
+      ApplicationDefinitionError: (error) => Effect.fail(error),
+    });
   },
 );

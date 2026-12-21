@@ -5,7 +5,6 @@ import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
@@ -225,6 +224,39 @@ const checkRegistrations = (
     : Effect.fail(RegistrationError.make({ groupImpl, ...differences }));
 };
 
+const failRegistration = (
+  groupImpl: typeof Source.Impl.Type,
+  cause: Cause.Cause<unknown>,
+) =>
+  cause.pipe(
+    Cause.findErrorOption,
+    Match.value,
+    Match.when(
+      { _tag: "Some", value: (error: unknown) => InvalidImplError.is(error) },
+      ({ value }) => Effect.fail(value),
+    ),
+    Match.orElse(() => {
+      const suspendedFiber = Array.findFirst(cause.reasons, (reason) =>
+        Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect)
+          ? Option.some(reason.defect.fiber)
+          : Option.none(),
+      );
+      return Match.valueTags(suspendedFiber, {
+        Some: ({ value: fiber }) =>
+          Effect.gen(function* () {
+            yield* Effect.forkDetach(Fiber.interrupt(fiber), {
+              startImmediately: true,
+            });
+            return yield* AsyncRegistrationError.make({ groupImpl });
+          }),
+        None: () =>
+          Effect.fail(
+            ImplLoadError.make({ groupImpl, cause: Cause.pretty(cause) }),
+          ),
+      });
+    }),
+  );
+
 /**
  * @internal
  */
@@ -318,26 +350,12 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
     Effect.scoped,
     Effect.runSyncExitWith(validationContext),
   );
-  if (Exit.isFailure(registrationExit)) {
-    const failure = Cause.findErrorOption(registrationExit.cause);
-    if (Option.isSome(failure) && InvalidImplError.is(failure.value)) {
-      return yield* failure.value;
-    }
-    for (const reason of registrationExit.cause.reasons) {
-      if (Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect)) {
-        yield* Effect.forkDetach(Fiber.interrupt(reason.defect.fiber), {
-          startImmediately: true,
-        });
-        return yield* AsyncRegistrationError.make({ groupImpl });
-      }
-    }
-    return yield* ImplLoadError.make({
-      groupImpl,
-      cause: Cause.pretty(registrationExit.cause),
-    });
-  }
+  const registrationContext = yield* Match.valueTags(registrationExit, {
+    Failure: ({ cause }) => failRegistration(groupImpl, cause),
+    Success: ({ value }) => Effect.succeed(value),
+  });
   const finalized = Context.getOption(
-    registrationExit.value,
+    registrationContext,
     GroupImpl.GroupImpl({ finalizationStatus: "Finalized" }),
   );
   if (

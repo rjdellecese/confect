@@ -1,6 +1,7 @@
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
+import * as Match from "effect/Match";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -104,39 +105,74 @@ export const inspect: (
     helperSources,
   ).pipe(
     Effect.mapError((failure) => {
-      const error = ModuleGraph.SourceError.is(failure)
-        ? failure.cause
-        : failure;
-      const inspectableSource =
-        ModuleGraph.SourceError.is(failure) &&
-        Schema.is(Source.Inspectable)(failure.source)
-          ? failure.source
-          : first;
-      const absoluteFilePath =
-        "importerFilePath" in error
-          ? error.importerFilePath
-          : "absoluteFilePath" in error
-            ? error.absoluteFilePath
-            : inspectableSource.absoluteFilePath;
+      const { error, inspectableSource, configurationPaths } = Match.value(
+        failure,
+      ).pipe(
+        Match.when(
+          (graphError) => ModuleGraph.SourceError.is(graphError),
+          (sourceError) => ({
+            error: sourceError.cause,
+            inspectableSource: Schema.is(Source.Inspectable)(sourceError.source)
+              ? sourceError.source
+              : first,
+            configurationPaths: sourceError.configurationPaths,
+          }),
+        ),
+        Match.tag(
+          "ModuleReadError",
+          "WorkerError",
+          "MissingSpecImportError",
+          "MissingDefaultExportError",
+          (graphError) => ({
+            error: graphError,
+            inspectableSource: first,
+            configurationPaths: [],
+          }),
+        ),
+        Match.exhaustive,
+      );
+      const diagnostic = Match.value(error).pipe(
+        Match.when(
+          (graphError) => ModuleGraph.ModuleReadError.is(graphError),
+          ({ absoluteFilePath, cause, position }) => ({
+            absoluteFilePath,
+            cause,
+            ...(position === undefined ? null : { position }),
+          }),
+        ),
+        Match.when(
+          { importerFilePath: Match.any },
+          ({ importerFilePath, line, column, message }) => ({
+            absoluteFilePath: importerFilePath,
+            position: { line, column },
+            cause: message,
+          }),
+        ),
+        Match.when(
+          { absoluteFilePath: Match.any },
+          ({ absoluteFilePath, message }) => ({
+            absoluteFilePath,
+            cause: message,
+          }),
+        ),
+        Match.tag(
+          "WorkerError",
+          "MissingSpecImportError",
+          "MissingDefaultExportError",
+          ({ message }) => ({
+            absoluteFilePath: inspectableSource.absoluteFilePath,
+            cause: message,
+          }),
+        ),
+        Match.exhaustive,
+      );
       return Evaluation.ImportError.make({
         inspectableSource,
-        absoluteFilePath,
-        ...(ModuleGraph.ModuleReadError.is(error)
-          ? error.position === undefined
-            ? {}
-            : { position: error.position }
-          : "line" in error
-            ? { position: { line: error.line, column: error.column } }
-            : {}),
-        cause: ModuleGraph.ModuleReadError.is(error)
-          ? error.cause
-          : error.message,
+        ...diagnostic,
         dependencyPaths: Evaluation.normalizeDependencyPaths([
-          absoluteFilePath,
+          diagnostic.absoluteFilePath,
           ...requestedPaths,
-          ...(ModuleGraph.SourceError.is(failure)
-            ? failure.configurationPaths
-            : []),
+          ...configurationPaths,
           ...("candidateFilePaths" in error ? error.candidateFilePaths : []),
         ]),
       });

@@ -5,6 +5,7 @@ import * as Array from "effect/Array";
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
+import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -36,48 +37,52 @@ declare const Bun: {
 
 const withoutQuery = String.replace(/\?.*$/u, "");
 
-const failedImportPaths = (importCause: unknown) => {
-  if (
-    Predicate.hasProperty(importCause, "referrer") &&
-    typeof importCause.referrer === "string" &&
-    Predicate.hasProperty(importCause, "specifier") &&
-    typeof importCause.specifier === "string"
-  ) {
-    const importerFilePath = importCause.referrer;
-    const moduleSpecifier = importCause.specifier;
-    if (
-      !ModulePath.isAbsolute(importerFilePath) ||
-      ModulePath.isInstalled(importerFilePath)
-    ) {
-      return [];
-    }
-    return [
-      importerFilePath,
-      ...ModulePath.candidates(
-        moduleSpecifier,
-        NodeUrl.pathToFileURL(importerFilePath).href,
-      ).candidateFilePaths,
-    ];
-  }
-  if (
-    Predicate.hasProperty(importCause, "sourceURL") &&
-    typeof importCause.sourceURL === "string"
-  ) {
-    return [
-      String.startsWith("file:")(importCause.sourceURL)
-        ? NodeUrl.fileURLToPath(importCause.sourceURL)
-        : importCause.sourceURL,
-    ];
-  }
-  if (
-    Predicate.hasProperty(importCause, "position") &&
-    Predicate.hasProperty(importCause.position, "file") &&
-    typeof importCause.position.file === "string"
-  ) {
-    return [importCause.position.file];
-  }
-  return [];
-};
+const failedImportPaths = Match.type<unknown>().pipe(
+  Match.when(
+    (
+      cause: unknown,
+    ): cause is { readonly referrer: string; readonly specifier: string } =>
+      Predicate.hasProperty(cause, "referrer") &&
+      typeof cause.referrer === "string" &&
+      Predicate.hasProperty(cause, "specifier") &&
+      typeof cause.specifier === "string",
+    ({ referrer, specifier }) => {
+      if (
+        !ModulePath.isAbsolute(referrer) ||
+        ModulePath.isInstalled(referrer)
+      ) {
+        return [];
+      }
+      return [
+        referrer,
+        ...ModulePath.candidates(
+          specifier,
+          NodeUrl.pathToFileURL(referrer).href,
+        ).candidateFilePaths,
+      ];
+    },
+  ),
+  Match.when(
+    (cause: unknown): cause is { readonly sourceURL: string } =>
+      Predicate.hasProperty(cause, "sourceURL") &&
+      typeof cause.sourceURL === "string",
+    ({ sourceURL }) => [
+      String.startsWith("file:")(sourceURL)
+        ? NodeUrl.fileURLToPath(sourceURL)
+        : sourceURL,
+    ],
+  ),
+  Match.when(
+    (
+      cause: unknown,
+    ): cause is { readonly position: { readonly file: string } } =>
+      Predicate.hasProperty(cause, "position") &&
+      Predicate.hasProperty(cause.position, "file") &&
+      typeof cause.position.file === "string",
+    ({ position }) => [position.file],
+  ),
+  Match.orElse(() => []),
+);
 
 await Effect.runPromise(
   Effect.gen(function* () {

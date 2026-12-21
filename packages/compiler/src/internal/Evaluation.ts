@@ -144,10 +144,15 @@ export class InvalidExportError extends Schema.TaggedError<InvalidExportError>()
     return Predicate.hasProperty(value, InvalidExportErrorTypeId);
   }
   override get message() {
-    const expectedDefaultExport =
-      this.inspectableSource.role === "spec"
-        ? "GroupSpec.make or GroupSpec.makeNode, with all functions targeting the group runtime"
-        : "Table.make (unnamed)";
+    const expectedDefaultExport = Match.value(this.inspectableSource.role).pipe(
+      Match.when(
+        "spec",
+        () =>
+          "GroupSpec.make or GroupSpec.makeNode, with all functions targeting the group runtime",
+      ),
+      Match.when("table", () => "Table.make (unnamed)"),
+      Match.exhaustive,
+    );
     return `${this.inspectableSource.absoluteFilePath}: Expected a default export created with ${expectedDefaultExport}`;
   }
 }
@@ -290,12 +295,21 @@ export const fromDeclarations = (
   evaluationFields: EvaluationFields,
 ): Evaluation => Object.assign(new EvaluationProto(), evaluationFields);
 
+const inspectionDependencyPaths = Match.type<
+  typeof InspectionResponse.Type
+>().pipe(
+  Match.tag("Success", ({ evaluation }) => evaluation.dependencyPaths),
+  Match.tag(
+    "ImportError",
+    "InvalidExportError",
+    ({ dependencyPaths }) => dependencyPaths,
+  ),
+  Match.exhaustive,
+);
+
 const matchesRequest = (request: InspectionRequest) =>
   Schema.makeFilter<typeof InspectionResponse.Type>((inspectionResponse) => {
-    const dependencyPaths =
-      inspectionResponse._tag === "Success"
-        ? inspectionResponse.evaluation.dependencyPaths
-        : inspectionResponse.dependencyPaths;
+    const dependencyPaths = inspectionDependencyPaths(inspectionResponse);
     if (
       !Array.every(request, (inspectableSource) =>
         Array.contains(dependencyPaths, inspectableSource.absoluteFilePath),
@@ -303,28 +317,7 @@ const matchesRequest = (request: InspectionRequest) =>
     ) {
       return "Missing requested file in dependency paths";
     }
-    if (inspectionResponse._tag === "Success") {
-      const { declarations } = inspectionResponse.evaluation;
-      return (
-        (declarations.length === request.length &&
-          Array.every(
-            request,
-            (inspectableSource, index) =>
-              declarations[index].role === inspectableSource.role &&
-              declarations[index].logicalModulePath ===
-                inspectableSource.logicalModulePath,
-          )) ||
-        "Declarations must match the request in order"
-      );
-    }
-    if (
-      inspectionResponse._tag === "ImportError" &&
-      !Array.contains(dependencyPaths, inspectionResponse.absoluteFilePath)
-    ) {
-      return "Missing failing import in dependency paths";
-    }
-    const { inspectableSource } = inspectionResponse;
-    return (
+    const matchesDiagnosticSource = (inspectableSource: Source.Inspectable) =>
       Array.some(
         request,
         (requestedSource) =>
@@ -333,8 +326,25 @@ const matchesRequest = (request: InspectionRequest) =>
             inspectableSource.logicalModulePath &&
           requestedSource.absoluteFilePath ===
             inspectableSource.absoluteFilePath,
-      ) || "Unexpected diagnostic source"
-    );
+      ) || "Unexpected diagnostic source";
+    return Match.valueTags(inspectionResponse, {
+      Success: ({ evaluation: { declarations } }) =>
+        (declarations.length === request.length &&
+          Array.every(
+            request,
+            (inspectableSource, index) =>
+              declarations[index].role === inspectableSource.role &&
+              declarations[index].logicalModulePath ===
+                inspectableSource.logicalModulePath,
+          )) ||
+        "Declarations must match the request in order",
+      ImportError: ({ absoluteFilePath, inspectableSource }) =>
+        Array.contains(dependencyPaths, absoluteFilePath)
+          ? matchesDiagnosticSource(inspectableSource)
+          : "Missing failing import in dependency paths",
+      InvalidExportError: ({ inspectableSource }) =>
+        matchesDiagnosticSource(inspectableSource),
+    });
   });
 
 /**
@@ -360,46 +370,40 @@ export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
       ),
     );
     const dependencyPaths = normalizeDependencyPaths([
-      ...(inspectionResponse._tag === "Success"
-        ? inspectionResponse.evaluation.dependencyPaths
-        : inspectionResponse.dependencyPaths),
+      ...inspectionDependencyPaths(inspectionResponse),
       ...checkedPaths,
     ]);
-    if (inspectionResponse._tag === "Success") {
-      return fromDeclarations({
-        declarations: inspectionResponse.evaluation.declarations,
-        dependencyPaths,
-      });
-    }
-    return yield* ImportError.is(inspectionResponse)
-      ? ImportError.make({
-          inspectableSource: inspectionResponse.inspectableSource,
-          absoluteFilePath: inspectionResponse.absoluteFilePath,
-          ...(inspectionResponse.position === undefined
-            ? null
-            : { position: inspectionResponse.position }),
-          cause: inspectionResponse.cause,
-          dependencyPaths,
-        })
-      : InvalidExportError.make({
-          inspectableSource: inspectionResponse.inspectableSource,
-          dependencyPaths,
-        });
+    return yield* Match.valueTags(inspectionResponse, {
+      Success: ({ evaluation: { declarations } }) =>
+        Effect.succeed(fromDeclarations({ declarations, dependencyPaths })),
+      ImportError: ({ inspectableSource, absoluteFilePath, position, cause }) =>
+        Effect.fail(
+          ImportError.make({
+            inspectableSource,
+            absoluteFilePath,
+            ...(position === undefined ? null : { position }),
+            cause,
+            dependencyPaths,
+          }),
+        ),
+      InvalidExportError: ({ inspectableSource }) =>
+        Effect.fail(
+          InvalidExportError.make({ inspectableSource, dependencyPaths }),
+        ),
+    });
   },
 );
 
-/**
- * @internal
- */
-export const workerOptions = Effect.fn("Evaluation.workerOptions")(function* (
-  sources: ReadonlyArray<Source.Source>,
+const workerModuleName = () =>
+  Match.value<string | undefined>(process.versions.bun).pipe(
+    Match.when(undefined, () => "nodeWorker" as const),
+    Match.when(Match.defined, () => "bunWorker" as const),
+    Match.exhaustive,
+  );
+
+const nodeWorkerOptions = Effect.fnUntraced(function* (
+  firstSource: Source.Source,
 ) {
-  if (
-    process.versions.bun !== undefined ||
-    !Array.isReadonlyArrayNonEmpty(sources)
-  ) {
-    return { activeConditions: undefined, execArgv: [] };
-  }
   const conditionQueue = yield* Queue.unbounded<string>();
   const loaderUrl = yield* Effect.try({
     try: () => {
@@ -425,7 +429,7 @@ export const workerOptions = Effect.fn("Evaluation.workerOptions")(function* (
     catch: (cause) =>
       WorkerError.make({
         cause,
-        dependencyPaths: [sources[0].absoluteFilePath],
+        dependencyPaths: [firstSource.absoluteFilePath],
       }),
   });
   const activeConditions = yield* Queue.clear(conditionQueue);
@@ -453,6 +457,23 @@ export const workerOptions = Effect.fn("Evaluation.workerOptions")(function* (
       loaderUrl,
     ],
   };
+});
+
+/**
+ * @internal
+ */
+export const workerOptions = Effect.fn("Evaluation.workerOptions")(function* (
+  sources: ReadonlyArray<Source.Source>,
+) {
+  const defaults = { activeConditions: undefined, execArgv: [] };
+  if (!Array.isReadonlyArrayNonEmpty(sources)) {
+    return defaults;
+  }
+  return yield* Match.value(workerModuleName()).pipe(
+    Match.when("bunWorker", () => Effect.succeed(defaults)),
+    Match.when("nodeWorker", () => nodeWorkerOptions(sources[0])),
+    Match.exhaustive,
+  );
 });
 
 const matchesSource = (left: Source.Source, right: Source.Source) =>
@@ -524,13 +545,14 @@ const startWorker = (
   { overlay, requireWrapperPathByComponentPath, execArgv }: WorkerLoader,
   workerErrorFromCause: (cause: unknown) => WorkerError,
 ) => {
-  const workerModuleName =
-    process.versions.bun === undefined ? "nodeWorker" : "bunWorker";
-  const workerExtension = String.endsWith(".ts")(import.meta.url) ? "ts" : "js";
+  const workerExtension = Match.value(import.meta.url).pipe(
+    Match.when(String.endsWith(".ts"), () => "ts"),
+    Match.orElse(() => "js"),
+  );
   return Effect.try({
     try: () =>
       new NodeWorkerThreads.Worker(
-        new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
+        new URL(`./${workerModuleName()}.${workerExtension}`, import.meta.url),
         {
           workerData: { request, overlay, requireWrapperPathByComponentPath },
           env: {},
@@ -691,49 +713,13 @@ const LocatedImportError = Schema.Struct({
   }),
 });
 
-const importLocationFromError = (
-  importCause: unknown,
+const importLocationFromStackFrames = (
+  stack: string,
   fallbackFilePath: string,
   dependencyPaths: ReadonlyArray<string>,
 ) => {
-  if (
-    Schema.is(LocatedImportError)(importCause) &&
-    Array.contains(dependencyPaths, importCause.position.file)
-  ) {
-    const { file: absoluteFilePath, line, column } = importCause.position;
-    return { absoluteFilePath, position: { line, column } };
-  }
-  if (
-    Predicate.hasProperty(importCause, "referrer") &&
-    typeof importCause.referrer === "string" &&
-    Array.contains(dependencyPaths, importCause.referrer)
-  ) {
-    return { absoluteFilePath: importCause.referrer };
-  }
-  if (
-    !Predicate.hasProperty(importCause, "stack") ||
-    typeof importCause.stack !== "string"
-  ) {
-    return { absoluteFilePath: fallbackFilePath };
-  }
-  const syntaxErrorMatch =
-    /^((?:\/|[a-zA-Z]:\\).+):([1-9]\d*)\r?\n[^\n]*\n([ \t]*)\^/u.exec(
-      importCause.stack,
-    );
-  if (
-    syntaxErrorMatch !== null &&
-    Array.contains(dependencyPaths, syntaxErrorMatch[1])
-  ) {
-    return {
-      absoluteFilePath: syntaxErrorMatch[1],
-      position: {
-        line: Number(syntaxErrorMatch[2]),
-        column: syntaxErrorMatch[3].length + 1,
-      },
-    };
-  }
   const stackFrames = String.matchAll(
-    importCause.stack,
+    stack,
     /(?:\bat |\()((?:file:\/\/|\/|[a-zA-Z]:\\).+?):([1-9]\d*):([1-9]\d*)\)?$/gmu,
   );
   const importFrame = Array.findFirst(
@@ -754,6 +740,61 @@ const importLocationFromError = (
     absoluteFilePath: fallbackFilePath,
   }));
 };
+
+const importLocationFromError = (
+  importCause: unknown,
+  fallbackFilePath: string,
+  dependencyPaths: ReadonlyArray<string>,
+) =>
+  Match.value(importCause).pipe(
+    Match.when(
+      (cause: unknown): cause is typeof LocatedImportError.Type =>
+        Schema.is(LocatedImportError)(cause) &&
+        Array.contains(dependencyPaths, cause.position.file),
+      ({ position: { file: absoluteFilePath, line, column } }) => ({
+        absoluteFilePath,
+        position: { line, column },
+      }),
+    ),
+    Match.when(
+      (cause: unknown): cause is { readonly referrer: string } =>
+        Predicate.hasProperty(cause, "referrer") &&
+        typeof cause.referrer === "string" &&
+        Array.contains(dependencyPaths, cause.referrer),
+      ({ referrer }) => ({ absoluteFilePath: referrer }),
+    ),
+    Match.when(
+      (cause: unknown): cause is { readonly stack: string } =>
+        Predicate.hasProperty(cause, "stack") &&
+        typeof cause.stack === "string",
+      ({ stack }) => {
+        const syntaxErrorMatch =
+          /^((?:\/|[a-zA-Z]:\\).+):([1-9]\d*)\r?\n[^\n]*\n([ \t]*)\^/u.exec(
+            stack,
+          );
+        return Match.value(syntaxErrorMatch).pipe(
+          Match.when(
+            [
+              Match.any,
+              (filePath: string) => Array.contains(dependencyPaths, filePath),
+            ],
+            ([, absoluteFilePath, line, indentation]) => ({
+              absoluteFilePath,
+              position: { line: Number(line), column: indentation.length + 1 },
+            }),
+          ),
+          Match.orElse(() =>
+            importLocationFromStackFrames(
+              stack,
+              fallbackFilePath,
+              dependencyPaths,
+            ),
+          ),
+        );
+      },
+    ),
+    Match.orElse(() => ({ absoluteFilePath: fallbackFilePath })),
+  );
 
 type ObserveDependencies = (
   importFailure?: Cause.UnknownError,
@@ -811,18 +852,10 @@ const runInspection = Effect.fnUntraced(function* (
     ]),
   );
   const observeDependencies = yield* startObserving;
-  const declarationFromDefaultExport = (
-    inspectableSource: Source.Inspectable,
+  const specDeclarationFromDefaultExport = (
+    groupSpec: typeof Source.Spec.Type,
     defaultExport: unknown,
-  ): Option.Option<Declaration> => {
-    if (inspectableSource.role === "table") {
-      return Table.isUnnamedTable(defaultExport)
-        ? Option.some({
-            role: inspectableSource.role,
-            logicalModulePath: inspectableSource.logicalModulePath,
-          })
-        : Option.none();
-    }
+  ): Option.Option<typeof SpecDeclaration.Type> => {
     if (!GroupSpec.isGroupSpec(defaultExport)) {
       return Option.none();
     }
@@ -838,8 +871,8 @@ const runInspection = Effect.fnUntraced(function* (
       return Option.none();
     }
     const declarationCandidate = {
-      role: inspectableSource.role,
-      logicalModulePath: inspectableSource.logicalModulePath,
+      role: groupSpec.role,
+      logicalModulePath: groupSpec.logicalModulePath,
       runtime: defaultExport.runtime,
       reuseContext: defaultExport.experimental_reuseContext,
       middlewareKeys: Array.map(
@@ -857,10 +890,26 @@ const runInspection = Effect.fnUntraced(function* (
         ),
       })),
     };
-    return Schema.is(Declaration)(declarationCandidate)
-      ? Option.some(declarationCandidate)
-      : Option.none();
+    return Option.liftPredicate(
+      declarationCandidate,
+      Schema.is(SpecDeclaration),
+    );
   };
+
+  const declarationFromDefaultExport = (
+    inspectableSource: Source.Inspectable,
+    defaultExport: unknown,
+  ): Option.Option<Declaration> =>
+    Match.value(inspectableSource).pipe(
+      Match.discriminatorsExhaustive("role")({
+        table: ({ role, logicalModulePath }) =>
+          Table.isUnnamedTable(defaultExport)
+            ? Option.some({ role, logicalModulePath })
+            : Option.none(),
+        spec: (groupSpec) =>
+          specDeclarationFromDefaultExport(groupSpec, defaultExport),
+      }),
+    );
 
   const requestFilePaths = requestedFilePaths(inspectableSources);
   const observedDependencies = (importFailure?: Cause.UnknownError) =>
@@ -919,14 +968,17 @@ const runInspection = Effect.fnUntraced(function* (
         }),
       ),
     );
-    if (Option.isNone(optionalDeclaration)) {
-      const dependencyPaths = yield* observedDependencies();
-      return yield* InvalidExportError.make({
-        inspectableSource,
-        dependencyPaths,
-      });
-    }
-    return optionalDeclaration.value;
+    return yield* Match.valueTags(optionalDeclaration, {
+      Some: ({ value }) => Effect.succeed(value),
+      None: () =>
+        observedDependencies().pipe(
+          Effect.flatMap((dependencyPaths) =>
+            Effect.fail(
+              InvalidExportError.make({ inspectableSource, dependencyPaths }),
+            ),
+          ),
+        ),
+    });
   });
   const declarationResult = yield* Effect.result(
     Effect.forEach(inspectableSources, loadDeclaration, { concurrency: 1 }),
