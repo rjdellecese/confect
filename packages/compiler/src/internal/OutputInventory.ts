@@ -38,8 +38,9 @@ const ModuleConflictErrorTypeId =
   "~@confect/compiler/ConvexModules/ModuleConflictError";
 
 /**
- * An existing file occupies a generated module's path or a portable alias of
- * it. The writer never adopts an untracked file, even with identical contents.
+ * An existing file occupies a generated module's path, aliases it or shadows a
+ * source it imports. The writer never adopts an untracked file, even with
+ * identical contents.
  *
  * @category Errors
  */
@@ -163,12 +164,52 @@ const logicalPath = (
     "/",
   );
 
+type ApplicationImport = {
+  readonly sourceFilePath: string;
+  readonly outputFilePath: string;
+};
+
+const checkApplicationImports = Effect.fn(
+  "OutputInventory.checkApplicationImports",
+)(function* (imports: ReadonlyArray<ApplicationImport>) {
+  const path = yield* Path.Path;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const importsByDirectory = Array.groupBy(imports, ({ sourceFilePath }) =>
+    path.dirname(sourceFilePath),
+  );
+  for (const [directory, bindings] of Record.toEntries(importsByDirectory)) {
+    const outputByShadowName = Record.fromEntries(
+      Array.flatMap(bindings, ({ sourceFilePath, outputFilePath }) => {
+        const stem = String.toLowerCase(path.basename(sourceFilePath, ".ts"));
+        return [
+          [stem, outputFilePath],
+          [`${stem}.tsx`, outputFilePath],
+        ] as const;
+      }),
+    );
+    const entries = yield* fileSystem.readDirectoryEntries(directory);
+    for (const { name, type } of entries) {
+      const portableName = String.toLowerCase(name);
+      if (
+        type !== "Directory" &&
+        Record.has(outputByShadowName, portableName)
+      ) {
+        return yield* ModuleConflictError.make({
+          existingFilePath: path.join(directory, name),
+          outputFilePath: outputByShadowName[portableName],
+        });
+      }
+    }
+  }
+});
+
 /**
  * @internal
  */
 export const read = Effect.fn("OutputInventory.read")(function* (
   directories: Directories,
   outputs: ReadonlyArray<ConvexApp.FileOrigin>,
+  applicationImports: ReadonlyArray<ApplicationImport>,
 ) {
   const { packageRoot, functionsDirectory, confectDirectory } = directories;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -184,6 +225,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
     directories.physicalConfectDirectory,
   );
   const helperDirectory = path.join(confectDirectory, "_generated");
+  yield* checkApplicationImports(applicationImports);
   const confectEntries =
     yield* fileSystem.readDirectoryEntries(confectDirectory);
   const helperEntries = Array.filter(
@@ -305,15 +347,21 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   yield* Effect.fromResult(checkPath(manifestFilePath));
   const functionsPrefix = `${logicalPath(path, packageRoot, functionsDirectory)}/`;
   const helpersPrefix = `${logicalPath(path, packageRoot, helperDirectory)}/`;
+  const boundaryPrefixes = Array.flatMap(entries, (entry) =>
+    entry.kind === "Boundary" ? [`${entry.logicalModulePath}/`] : [],
+  );
   return {
     manifestFilePath,
     hasManifest: Record.has(
       entriesByPortablePath,
       String.toLowerCase(manifestFilePath),
     ),
-    isActive: (logicalModulePath: string) =>
-      String.startsWith(logicalModulePath, functionsPrefix) ||
-      String.startsWith(logicalModulePath, helpersPrefix),
+    isObserved: (logicalModulePath: string) =>
+      (String.startsWith(logicalModulePath, functionsPrefix) ||
+        String.startsWith(logicalModulePath, helpersPrefix)) &&
+      !Array.some(boundaryPrefixes, (prefix) =>
+        String.startsWith(logicalModulePath, prefix),
+      ),
     modules,
     functionsPrefix,
   };

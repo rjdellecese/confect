@@ -489,6 +489,20 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
   const inventory = yield* OutputInventory.read(
     rendered.outputDirectories,
     outputs,
+    Array.flatMap(outputs, (output) => {
+      const sources =
+        "imports" in output
+          ? Array.flatMap(output.imports, (binding) =>
+              binding.kind === "application" && !binding.typeOnly
+                ? [binding.origin]
+                : [],
+            )
+          : (output.runtimeApplicationImports ?? []);
+      return Array.map(sources, (source) => ({
+        sourceFilePath: source.absoluteFilePath,
+        outputFilePath: output.absoluteFilePath,
+      }));
+    }),
   );
   const { manifestFilePath } = inventory;
   const manifest = inventory.hasManifest
@@ -525,12 +539,12 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
     existingModules,
     (file) => file.kind === "owned",
   );
-  const inactive = Array.filter(
+  const unobserved = Array.filter(
     Record.toEntries(manifest?.files ?? {}),
-    ([logicalModulePath]) => !inventory.isActive(logicalModulePath),
+    ([logicalModulePath]) => !inventory.isObserved(logicalModulePath),
   );
   const installed = HashMap.fromIterable([
-    ...inactive,
+    ...unobserved,
     ...Array.map(
       ownedFiles,
       (file) => [file.origin.logicalModulePath, file.digest] as const,
@@ -663,7 +677,9 @@ export const write: (
         () => plan.installed,
         (installed, change) =>
           Effect.gen(function* () {
-            const exit = yield* Effect.exit(restore(change));
+            const exit = yield* Effect.exit(
+              restore(Effect.void).pipe(Effect.andThen(change)),
+            );
             if (Exit.isFailure(exit)) {
               yield* publishManifest(installed);
               return yield* Effect.failCause(exit.cause);

@@ -4,6 +4,7 @@ import type * as Path from "effect/Path";
 import * as Record from "effect/Record";
 import * as String from "effect/String";
 import type * as Project from "../Project";
+import type * as Source from "../Source";
 import * as ModulePath from "./ModulePath";
 
 const idSource = `import * as GenericId from "@confect/core/GenericId";
@@ -319,7 +320,11 @@ export const fromProject = (
   mounts: Parameters<typeof componentsSource>[0],
 ) => {
   const directory = path.join(project.confectDirectory, "_generated");
-  const helper = (fileName: string, sourceText: string) => {
+  const helper = (
+    fileName: string,
+    sourceText: string,
+    runtimeApplicationImports: ReadonlyArray<Source.Inspectable> = [],
+  ) => {
     const absoluteFilePath = path.join(directory, fileName);
     return {
       absoluteFilePath,
@@ -331,6 +336,7 @@ export const fromProject = (
         "/",
       ),
       sourceText: `${sourceText}\n`,
+      runtimeApplicationImports,
     };
   };
   return [
@@ -348,12 +354,17 @@ export const fromProject = (
         `import definition from ${ModulePath.literal(String.slice(Array.join(String.split(path.relative(path.join(directory, "tables"), tableSource.absoluteFilePath), path.sep), "/"), 0, -3))};
 /** Lazy table handle for ${tableName}. */
 export default definition("${tableName}");`,
+        [tableSource],
       ),
     ),
     helper("components.ts", componentsSource(mounts)),
     helper("schema.ts", schemaSource(project.tables)),
     helper("docs.ts", docsSource(project.tables)),
-    helper("spec.ts", specSource(project.groups)),
+    helper(
+      "spec.ts",
+      specSource(project.groups),
+      Array.map(project.groups, (group) => group.groupSpec),
+    ),
     helper("refs.ts", refsSource),
     helper("services.ts", servicesSource),
     helper("server.ts", serverSource(project.optionalEntrySources)),

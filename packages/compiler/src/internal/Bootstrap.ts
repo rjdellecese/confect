@@ -5,6 +5,7 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as Project from "../Project";
+import type * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
 import * as Evaluation from "./Evaluation";
 import * as HelperModules from "./HelperModules";
@@ -45,6 +46,10 @@ export interface HelperModule {
   readonly absoluteFilePath: string;
   readonly logicalModulePath: string;
   readonly sourceText: string;
+  /**
+   * @internal
+   */
+  readonly runtimeApplicationImports?: ReadonlyArray<Source.Inspectable>;
 }
 
 /**
