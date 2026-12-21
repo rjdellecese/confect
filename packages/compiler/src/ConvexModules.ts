@@ -4,7 +4,10 @@
  */
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as HashMap from "effect/HashMap";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
@@ -434,10 +437,7 @@ const verifyFile = Effect.fn("ConvexModules.verifyFile")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   yield* checkPhysicalPath(directories, absoluteFilePath);
   const contents = yield* fileSystem.readFile(absoluteFilePath);
-  const { digest } = yield* OutputManifest.fingerprint(
-    logicalModulePath,
-    contents,
-  );
+  const digest = yield* OutputManifest.digest(logicalModulePath, contents);
   if (digest !== expectedDigest) {
     return yield* ModifiedOutputError.make({ absoluteFilePath });
   }
@@ -485,19 +485,15 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
   rendered: ConvexModules,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
-  const inventory = yield* OutputInventory.read(rendered.outputDirectories);
   const outputs = [...rendered.helperModules, ...rendered.modules];
-  for (const output of outputs) {
-    yield* Effect.fromResult(inventory.checkPath(output.absoluteFilePath));
-  }
+  const inventory = yield* OutputInventory.read(
+    rendered.outputDirectories,
+    outputs,
+  );
   const { manifestFilePath } = inventory;
   const manifest = inventory.hasManifest
     ? yield* OutputManifest.read(manifestFilePath)
     : undefined;
-  const fingerprintsByModulePath = Array.groupBy(
-    manifest?.files ?? [],
-    (file) => file.logicalModulePath,
-  );
   const outputsByModulePath = Record.fromIterableBy(
     outputs,
     (output) => output.logicalModulePath,
@@ -505,7 +501,7 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
   const existingModules = yield* Effect.forEach(
     inventory.modules,
     Effect.fnUntraced(function* ({ absoluteFilePath, logicalModulePath }) {
-      const previous = fingerprintsByModulePath[logicalModulePath];
+      const previous = manifest?.files[logicalModulePath];
       const origin = { absoluteFilePath, logicalModulePath };
       if (previous === undefined) {
         if (Record.has(outputsByModulePath, logicalModulePath)) {
@@ -517,16 +513,11 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
         return { kind: "unmanaged", origin } as const;
       }
       const contents = yield* fileSystem.readFile(absoluteFilePath);
-      const fingerprint = yield* OutputManifest.fingerprint(
-        logicalModulePath,
-        contents,
-      );
-      if (
-        !Array.some(previous, ({ digest }) => digest === fingerprint.digest)
-      ) {
+      const digest = yield* OutputManifest.digest(logicalModulePath, contents);
+      if (previous !== digest) {
         return yield* ModifiedOutputError.make({ absoluteFilePath });
       }
-      return { kind: "owned", origin, fingerprint } as const;
+      return { kind: "owned", origin, digest } as const;
     }),
     { concurrency: 1 },
   );
@@ -534,10 +525,17 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
     existingModules,
     (file) => file.kind === "owned",
   );
-  const ownedFilesByModulePath = Record.fromIterableBy(
-    ownedFiles,
-    (file) => file.origin.logicalModulePath,
+  const inactive = Array.filter(
+    Record.toEntries(manifest?.files ?? {}),
+    ([logicalModulePath]) => !inventory.isActive(logicalModulePath),
   );
+  const installed = HashMap.fromIterable([
+    ...inactive,
+    ...Array.map(
+      ownedFiles,
+      (file) => [file.origin.logicalModulePath, file.digest] as const,
+    ),
+  ]);
   const staleFiles = Array.filter(
     ownedFiles,
     (file) => !Record.has(outputsByModulePath, file.origin.logicalModulePath),
@@ -545,44 +543,35 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
   const desiredFiles = yield* Effect.forEach(
     outputs,
     Effect.fnUntraced(function* (output) {
-      const fingerprint = yield* OutputManifest.fingerprint(
+      const digest = yield* OutputManifest.digest(
         output.logicalModulePath,
         output.sourceText,
       );
       return {
         output,
-        fingerprint,
-        previousDigest:
-          ownedFilesByModulePath[output.logicalModulePath]?.fingerprint.digest,
+        digest,
+        previousDigest: installed.pipe(
+          HashMap.get(output.logicalModulePath),
+          Option.getOrUndefined,
+        ),
       };
     }),
     { concurrency: 1 },
   );
-  const desiredFingerprints = Array.map(
-    desiredFiles,
-    (file) => file.fingerprint,
-  );
-  const preparedManifest = yield* OutputManifest.encode([
-    ...desiredFingerprints,
-    ...Array.map(ownedFiles, (file) => file.fingerprint),
-  ]);
-  const committedManifest = yield* OutputManifest.encode(desiredFingerprints);
   return {
     manifestFilePath,
     previousManifest: manifest?.sourceText,
-    preparedManifest,
-    committedManifest,
+    installed,
     changedFiles: Array.filter(
       desiredFiles,
-      ({ previousDigest, fingerprint }) =>
-        previousDigest !== fingerprint.digest,
+      ({ previousDigest, digest }) => previousDigest !== digest,
     ),
     staleFiles,
     unmanagedModules: Array.flatMap(existingModules, (file) =>
       file.kind === "unmanaged" &&
       String.startsWith(
-        file.origin.absoluteFilePath,
-        inventory.functionsDirectoryPrefix,
+        file.origin.logicalModulePath,
+        inventory.functionsPrefix,
       )
         ? [file.origin]
         : [],
@@ -614,8 +603,9 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* (
  *
  * Keep `confect/_generated/.confect-outputs.json` with the outputs. Untracked
  * files are never adopted. Use one writer at a time. Each file is installed
- * atomically, not the entire project. After an interrupted write, rerun from
- * discovery to reconcile completed files with the current sources.
+ * atomically, not the entire project. After a failure, rerun from discovery. If
+ * the process stopped before it could save the manifest, restore the manifest
+ * and files together or move aside verified generated files first.
  *
  * @category File system
  */
@@ -628,9 +618,13 @@ export const write: (
     const directories = rendered.outputDirectories;
     const plan = yield* preflight(rendered);
     const publishManifest = Effect.fnUntraced(function* (
-      sourceText: string,
-      previous: string | undefined,
+      installed: HashMap.HashMap<string, string>,
     ) {
+      const sourceText = yield* OutputManifest.encode(
+        plan.manifestFilePath,
+        installed,
+      );
+      const previous = plan.previousManifest;
       if (sourceText === previous) {
         return;
       }
@@ -642,25 +636,42 @@ export const write: (
       const previousDigest =
         previous === undefined
           ? undefined
-          : (yield* OutputManifest.fingerprint(logicalModulePath, previous))
-              .digest;
+          : yield* OutputManifest.digest(logicalModulePath, previous);
       yield* install(
         directories,
         { absoluteFilePath, logicalModulePath, sourceText },
         previousDigest,
       );
     });
-    yield* publishManifest(plan.preparedManifest, plan.previousManifest);
-    for (const { output, previousDigest } of plan.changedFiles) {
-      yield* install(directories, output, previousDigest);
-    }
-    for (const { origin, fingerprint } of plan.staleFiles) {
-      yield* verifyFile(directories, origin, fingerprint.digest).pipe(
-        Effect.andThen(fileSystem.remove(origin.absoluteFilePath)),
-        retryBusy,
-      );
-    }
-    yield* publishManifest(plan.committedManifest, plan.preparedManifest);
+    const changes = [
+      ...Array.map(plan.changedFiles, ({ output, digest, previousDigest }) =>
+        install(directories, output, previousDigest).pipe(
+          Effect.as(HashMap.set(output.logicalModulePath, digest)),
+        ),
+      ),
+      ...Array.map(plan.staleFiles, ({ origin, digest }) =>
+        verifyFile(directories, origin, digest).pipe(
+          Effect.andThen(fileSystem.remove(origin.absoluteFilePath)),
+          retryBusy,
+          Effect.as(HashMap.remove(origin.logicalModulePath)),
+        ),
+      ),
+    ];
+    yield* Effect.uninterruptibleMask((restore) =>
+      Effect.reduce(
+        changes,
+        () => plan.installed,
+        (installed, change) =>
+          Effect.gen(function* () {
+            const exit = yield* Effect.exit(restore(change));
+            if (Exit.isFailure(exit)) {
+              yield* publishManifest(installed);
+              return yield* Effect.failCause(exit.cause);
+            }
+            return exit.value(installed);
+          }),
+      ).pipe(Effect.flatMap(publishManifest)),
+    );
     return Object.assign(new WriteResultProto(), {
       writtenFilePaths: Array.map(
         plan.changedFiles,

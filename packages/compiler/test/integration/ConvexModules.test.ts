@@ -30,6 +30,22 @@ const render = (packageRoot: string) =>
 
 const manifestPath = "confect/_generated/.confect-outputs.json";
 
+const failInstallation = (destinationPath: string) =>
+  Effect.updateService(FileSystem.FileSystem, (service) => ({
+    ...service,
+    link: (source, destination) =>
+      destination === destinationPath
+        ? Effect.fail(
+            PlatformError.systemError({
+              _tag: "PermissionDenied",
+              module: "FileSystem",
+              method: "link",
+              pathOrDescriptor: destination,
+            }),
+          )
+        : service.link(source, destination),
+  }));
+
 const makeGroupFixture = Effect.fn("ConvexModulesTest.makeGroupFixture")(
   function* (groupName: string, functionName = "run") {
     const fixture = yield* ProjectFixture.make;
@@ -206,6 +222,7 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
     "convex/groups/jobs.mts",
     "confect/_generated/server.ts",
     "convex/schema.js",
+    "confect/_generated/convexSchema",
   ])("preflights an unmanaged file at %s before writing any output", (file) =>
     Effect.gen(function* () {
       const { fileSystem, packageRoot, absolutePath, writeFile } =
@@ -234,6 +251,161 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
         const exists = yield* fileSystem.exists(absolutePath(other));
         expect(exists).toBe(false);
       }
+    }),
+  );
+
+  it.effect(
+    "does not claim matching wrappers that an interrupted write never installed",
+    () =>
+      Effect.gen(function* () {
+        const { fileSystem, packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/crons.ts",
+          `import * as CronJobs from "@confect/server/CronJobs"; export default CronJobs.make();`,
+        );
+        const rendered = yield* render(packageRoot);
+        const wrapper = Option.getOrThrow(
+          Array.findFirst(
+            rendered.modules,
+            (module) => module.role === "crons",
+          ),
+        );
+        const failure = yield* ConvexModules.write(rendered).pipe(
+          failInstallation(rendered.helperModules[0].absoluteFilePath),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "PlatformError",
+          reason: { _tag: "PermissionDenied" },
+        });
+        yield* writeFile(wrapper.logicalModulePath, wrapper.sourceText);
+        const collision = yield* Effect.flip(ConvexModules.write(rendered));
+        expect(ConvexModules.ModuleConflictError.is(collision)).toBe(true);
+        yield* fileSystem.remove(absolutePath("confect/crons.ts"));
+        const restarted = yield* render(packageRoot);
+        const result = yield* ConvexModules.write(restarted);
+        expect(result.removedFilePaths).toEqual([]);
+        expect(result.unmanagedModules).toContainEqual({
+          absoluteFilePath: wrapper.absoluteFilePath,
+          logicalModulePath: wrapper.logicalModulePath,
+        });
+        const contents = yield* fileSystem.readFileString(
+          wrapper.absoluteFilePath,
+        );
+        expect(contents).toBe(wrapper.sourceText);
+      }),
+  );
+
+  it.effect(
+    "refuses to adopt installed files after the manifest could not be saved",
+    () =>
+      Effect.gen(function* () {
+        const { fileSystem, packageRoot, absolutePath } =
+          yield* ProjectFixture.make;
+        const rendered = yield* render(packageRoot);
+        const failure = yield* ConvexModules.write(rendered).pipe(
+          failInstallation(absolutePath(manifestPath)),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "PlatformError",
+          reason: { _tag: "PermissionDenied" },
+        });
+        const restarted = yield* render(packageRoot);
+        const collision = yield* Effect.flip(ConvexModules.write(restarted));
+        expect(ConvexModules.ModuleConflictError.is(collision)).toBe(true);
+        for (const output of [...rendered.helperModules, ...rendered.modules]) {
+          const contents = yield* fileSystem.readFileString(
+            output.absoluteFilePath,
+          );
+          expect(contents).toBe(output.sourceText);
+        }
+        const saved = yield* fileSystem.exists(absolutePath(manifestPath));
+        expect(saved).toBe(false);
+      }),
+  );
+
+  it.effect("rejects competing ancestor spellings before the first write", () =>
+    Effect.gen(function* () {
+      const { fileSystem, packageRoot, absolutePath, writeFile } =
+        yield* makeGroupFixture("Team/a");
+      const second = yield* makeGroupFixture("team/b");
+      for (const role of ["spec", "impl"]) {
+        const file = `confect/team/b.${role}.ts`;
+        const contents = yield* fileSystem.readFileString(
+          second.absolutePath(file),
+        );
+        yield* writeFile(file, contents);
+      }
+      const rendered = yield* render(packageRoot);
+      const confectEntries = yield* fileSystem.readDirectory(
+        absolutePath("confect"),
+      );
+      const first = yield* Effect.result(ConvexModules.write(rendered));
+      const repeated = yield* Effect.result(ConvexModules.write(rendered));
+      if (!Array.contains(confectEntries, "team")) {
+        expect(Result.isSuccess(first)).toBe(true);
+        expect(repeated).toMatchObject({ success: { writtenFilePaths: [] } });
+        return;
+      }
+      expect([first, repeated]).toMatchObject([
+        { failure: { _tag: "UnsafeOutputPathError" } },
+        { failure: { _tag: "UnsafeOutputPathError" } },
+      ]);
+      const generated = yield* fileSystem.exists(
+        absolutePath("confect/_generated"),
+      );
+      expect(generated).toBe(false);
+    }),
+  );
+
+  it.effect(
+    "retains ownership across sibling functions roots without touching inactive files",
+    () =>
+      Effect.gen(function* () {
+        const { fileSystem, packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* fileSystem.makeDirectory(absolutePath("functions"));
+        yield* writeFile("confect/crons.ts", "export default {};");
+        const write = render(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        yield* write;
+        yield* fileSystem.remove(absolutePath("confect/crons.ts"));
+        yield* writeFile("convex.json", `{"functions":"functions"}`);
+        yield* write;
+        const inactiveCrons = absolutePath("convex/crons.ts");
+        const retained = yield* fileSystem.exists(inactiveCrons);
+        expect(retained).toBe(true);
+        yield* fileSystem.remove(absolutePath("convex.json"));
+        const restored = yield* write;
+        expect(restored.writtenFilePaths).toEqual([]);
+        expect(restored.removedFilePaths).toEqual([inactiveCrons]);
+        yield* writeFile("convex.json", `{"functions":"functions"}`);
+        const repeated = yield* write;
+        expect(repeated.writtenFilePaths).toEqual([]);
+        expect(repeated.removedFilePaths).toEqual([]);
+      }),
+  );
+
+  it.effect("returns a typed error for an unrepresentable manifest path", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      if (path.sep !== "/") {
+        return;
+      }
+      const { fileSystem, packageRoot, absolutePath, writeFile } =
+        yield* ProjectFixture.make;
+      yield* fileSystem.makeDirectory(absolutePath("a:api"));
+      yield* writeFile("convex.json", `{"functions":"a:api"}`);
+      const rendered = yield* render(packageRoot);
+      const error = yield* Effect.flip(ConvexModules.write(rendered));
+      expect(ConvexModules.UnsafeOutputPathError.is(error)).toBe(true);
+      const generated = yield* fileSystem.exists(
+        absolutePath("confect/_generated"),
+      );
+      expect(generated).toBe(false);
     }),
   );
 
@@ -368,20 +540,7 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
         const second = yield* render(packageRoot);
         const nextWrapper = absolutePath("convex/moved/jobs.ts");
         const failure = yield* ConvexModules.write(second).pipe(
-          Effect.updateService(FileSystem.FileSystem, (service) => ({
-            ...service,
-            link: (source, destination) =>
-              destination === nextWrapper
-                ? Effect.fail(
-                    PlatformError.systemError({
-                      _tag: "PermissionDenied",
-                      module: "FileSystem",
-                      method: "link",
-                      pathOrDescriptor: destination,
-                    }),
-                  )
-                : service.link(source, destination),
-          })),
+          failInstallation(nextWrapper),
           Effect.flip,
         );
         expect(failure).toMatchObject({

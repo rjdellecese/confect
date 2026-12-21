@@ -2,8 +2,10 @@ import * as Array from "effect/Array";
 import * as Bytes from "effect/Bytes";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as HashMap from "effect/HashMap";
 import * as Order from "effect/Order";
 import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import { WebCrypto } from "effect/crypto";
@@ -31,24 +33,29 @@ export class InvalidManifestError extends Schema.TaggedError<InvalidManifestErro
   }
 }
 
-const Fingerprint = Schema.Struct({
-  logicalModulePath: Schema.String.check(
-    Schema.isPattern(/^(?!\/|[A-Za-z]:|.*\\|(?:.*\/)?\.\.?(?:\/|$)).+\.ts$/u),
-  ),
-  digest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
-});
+const ModulePath = Schema.String.check(
+  Schema.isPattern(/^(?!\/|[A-Za-z]:|.*\\|(?:.*\/)?\.\.?(?:\/|$)).+\.ts$/u),
+);
+
+/**
+ * @internal
+ */
+export const isModulePath = Schema.is(ModulePath);
 
 const Manifest = Schema.fromJsonString(
   Schema.Struct({
-    format: Schema.Literal("@confect/compiler/1"),
-    files: Schema.Array(Fingerprint),
+    format: Schema.Literal("@confect/compiler/2"),
+    files: Schema.Record(
+      ModulePath,
+      Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)),
+    ),
   }),
 );
 
 /**
  * @internal
  */
-export const fingerprint = Effect.fnUntraced(function* (
+export const digest = Effect.fnUntraced(function* (
   logicalModulePath: string,
   contents: Uint8Array | string,
 ) {
@@ -58,33 +65,36 @@ export const fingerprint = Effect.fnUntraced(function* (
     encoder.encode(`${logicalModulePath}\0`),
     typeof contents === "string" ? encoder.encode(contents) : contents,
   ]);
-  const digest = yield* Effect.promise(() =>
+  const checksum = yield* Effect.promise(() =>
     crypto.subtle.digest("SHA-256", bytes),
   );
-  return { logicalModulePath, digest: Hex.encode(new Uint8Array(digest)) };
+  return Hex.encode(new Uint8Array(checksum));
 });
-
-const fingerprintOrder = Order.combine(
-  Order.mapInput(
-    String.Order,
-    (file: typeof Fingerprint.Type) => file.logicalModulePath,
-  ),
-  Order.mapInput(String.Order, (file: typeof Fingerprint.Type) => file.digest),
-);
 
 /**
  * @internal
  */
-export const encode = (files: ReadonlyArray<typeof Fingerprint.Type>) =>
+export const encode = (
+  manifestFilePath: string,
+  files: HashMap.HashMap<string, string>,
+) =>
   Schema.encodeEffect(Manifest)({
-    format: "@confect/compiler/1",
-    files: Array.dedupeAdjacentWith(
-      Array.sort(files, fingerprintOrder),
-      (left, right) => fingerprintOrder(left, right) === 0,
+    format: "@confect/compiler/2",
+    files: files.pipe(
+      HashMap.toEntries,
+      Array.sort(
+        Order.mapInput(
+          String.Order,
+          ([logicalModulePath]: readonly [string, string]) => logicalModulePath,
+        ),
+      ),
+      Record.fromEntries,
     ),
   }).pipe(
-    Effect.orDie,
-    Effect.map((text) => `${text}\n`),
+    Effect.mapBoth({
+      onFailure: () => InvalidManifestError.make({ manifestFilePath }),
+      onSuccess: (text) => `${text}\n`,
+    }),
   );
 
 /**
@@ -102,7 +112,8 @@ export const read = Effect.fn("OutputManifest.read")(function* (
   const { files } = yield* Schema.decodeEffect(Manifest)(sourceText).pipe(
     Effect.mapError(invalid),
   );
-  if ((yield* encode(files)) !== sourceText) {
+  const installed = HashMap.fromIterable(Record.toEntries(files));
+  if ((yield* encode(manifestFilePath, installed)) !== sourceText) {
     return yield* invalid();
   }
   return { sourceText, files };

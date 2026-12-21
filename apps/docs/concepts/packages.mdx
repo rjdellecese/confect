@@ -171,4 +171,6 @@ console.log(
 
 Keep `confect/_generated/.confect-outputs.json` with the generated files, including in version control if you commit them. The writer checks this manifest before replacing a file or removing a stale wrapper. It won't adopt existing files, even if they match the new output. When migrating, back up your project and move aside only files you know came from the old generator. If you edited a generated file, save the changes elsewhere and restore or remove the file before retrying.
 
-Run one writer at a time. Keep symbolic links out of the output trees. Each file write is atomic, but an interruption can leave a partially updated project. Rerun from discovery before starting `convex dev`.
+Run one writer at a time. Keep symbolic links out of the output trees. Each file write is atomic, but an interruption can leave a partially updated project. If a write fails, the writer tries to record the files it finished. Rerun from discovery before starting `convex dev`.
+
+If the process stops abruptly or can't save the manifest, the next run may report a conflict or an edited file. Restore the generated files and manifest from the same backup, or move aside only files you've verified are generated before retrying.
