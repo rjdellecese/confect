@@ -450,7 +450,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     helperExportNames: exportNames,
   } = yield* Effect.try({
     try: () =>
-      ModuleImport.analyzeSourceText(sourceText, absoluteFilePath, appSource),
+      ModuleImport.analyzeSourceText(
+        sourceText,
+        absoluteFilePath,
+        appSource,
+        appSource &&
+          configuration?.config.compilerOptions?.verbatimModuleSyntax === true,
+      ),
     catch: readError,
   });
   const importerUrl = NodeUrl.pathToFileURL(absoluteFilePath);

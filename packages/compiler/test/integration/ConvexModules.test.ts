@@ -14,25 +14,23 @@ const render = (packageRoot: string) =>
     Effect.flatMap(ConvexModules.fromValidated),
   );
 
-const groupProject = Effect.fn("ConvexModulesTest.groupProject")(function* (
-  groupName: string,
-  functionName = "run",
-) {
-  const fixture = yield* ProjectFixture.make;
-  const segments = String.split(groupName, "/");
-  const groupStem = Array.lastNonEmpty(segments);
-  const prefix =
-    segments.length === 1 ? "./" : String.repeat("../", segments.length - 1);
-  yield* fixture.writeFile(
-    `confect/${groupName}.spec.ts`,
-    `import { FunctionSpec, GroupSpec } from "@confect/core";
+const makeGroupFixture = Effect.fn("ConvexModulesTest.makeGroupFixture")(
+  function* (groupName: string, functionName = "run") {
+    const fixture = yield* ProjectFixture.make;
+    const segments = String.split(groupName, "/");
+    const groupStem = Array.lastNonEmpty(segments);
+    const prefix =
+      segments.length === 1 ? "./" : String.repeat("../", segments.length - 1);
+    yield* fixture.writeFile(
+      `confect/${groupName}.spec.ts`,
+      `import { FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 export default GroupSpec.make({ experimental_reuseContext: true })
   .addFunction(FunctionSpec.publicAction({ name: "${functionName}", returns: () => Schema.Null }));`,
-  );
-  yield* fixture.writeFile(
-    `confect/${groupName}.impl.ts`,
-    `import * as Effect from "effect/Effect";
+    );
+    yield* fixture.writeFile(
+      `confect/${groupName}.impl.ts`,
+      `import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { FunctionImpl, GroupImpl } from "${prefix}_generated/server";
 import groupSpec from "./${groupStem}.spec";
@@ -40,9 +38,10 @@ export default GroupImpl.make(groupSpec).pipe(
   Layer.provide(FunctionImpl.make(groupSpec, "${functionName}", () => Effect.succeed(null))),
   GroupImpl.finalize,
 );`,
-  );
-  return fixture;
-});
+    );
+    return fixture;
+  },
+);
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
   it.effect.each(["node", "bun"] as const)(
@@ -81,6 +80,9 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
           "schema",
         ]);
         expect(rendered.modules[0].imports).toHaveLength(1);
+        expect(rendered.modules[0].imports[0].importClause).toBe(
+          "{ defineSchema }",
+        );
       }),
   );
 
@@ -88,7 +90,8 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
     "reports ineffective reuse and keeps action registries independent of tables",
     () =>
       Effect.gen(function* () {
-        const { packageRoot, absolutePath } = yield* groupProject("a/b/jobs");
+        const { packageRoot, absolutePath } =
+          yield* makeGroupFixture("a/b/jobs");
         const rendered = yield* render(packageRoot);
         expect(rendered.actionOnlySpecsWithContextReuse).toMatchObject([
           { absoluteFilePath: absolutePath("confect/a/b/jobs.spec.ts") },
@@ -98,6 +101,9 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
         );
         expect(rendered.dependencyPaths).toContain(
           absolutePath("convex/a/b/convex.config.ts"),
+        );
+        expect(rendered.dependencyPaths).toContain(
+          absolutePath("convex/a/b/convex.config.js"),
         );
         const registry = Array.findFirst(
           rendered.modules,
@@ -119,7 +125,7 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
     () =>
       Effect.gen(function* () {
         const { packageRoot, writeFile, absolutePath } =
-          yield* groupProject("nested/queue/jobs");
+          yield* makeGroupFixture("nested/queue/jobs");
         yield* writeFile("convex/nested/convex.config.ts");
         const error = yield* Effect.flip(render(packageRoot));
         expect(ConvexModules.ComponentOwnershipError.is(error)).toBe(true);
@@ -132,6 +138,31 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
           ),
         });
       }),
+  );
+
+  it.effect("keeps root groups out of a mounted JavaScript component", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile, absolutePath } =
+        yield* makeGroupFixture("child/jobs");
+      yield* writeFile(
+        "convex/child/convex.config.js",
+        `import { defineComponent } from "convex/server";
+export default defineComponent("child");`,
+      );
+      yield* writeFile(
+        "convex/convex.config.ts",
+        `import { defineApp } from "convex/server";
+import child from "./child/convex.config.js";
+const app = defineApp();
+app.use(child);
+export default app;`,
+      );
+      const error = yield* Effect.flip(render(packageRoot));
+      expect(error).toMatchObject({
+        _tag: "ComponentOwnershipError",
+        componentDefinitionPath: absolutePath("convex/child/convex.config.js"),
+      });
+    }),
   );
 
   it.effect(
@@ -157,6 +188,8 @@ export default Table.make(() => { throw new Error("forced"); });`,
   );
 
   it.effect.each([
+    "_system",
+    "_deps",
     "_system/nested",
     "_deps/queryJobs",
     "actions/jobs",
@@ -166,10 +199,58 @@ export default Table.make(() => { throw new Error("forced"); });`,
     "rejects an unusable Convex path %s rather than changing the identity",
     (groupName) =>
       Effect.gen(function* () {
-        const { packageRoot } = yield* groupProject(groupName);
+        const { packageRoot } = yield* makeGroupFixture(groupName);
         const error = yield* Effect.flip(render(packageRoot));
         expect(ConvexModules.InvalidModulePathError.is(error)).toBe(true);
         expect(error).toMatchObject({ groupName });
+      }),
+  );
+
+  it.effect("rejects the reserved dependency path even for a Node action", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } =
+        yield* makeGroupFixture("actions/_deps");
+      yield* writeFile(
+        "confect/actions/_deps.spec.ts",
+        `import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+export default GroupSpec.makeNode().addFunction(FunctionSpec.publicNodeAction({name: "run", returns: () => Schema.Null}));`,
+      );
+      const error = yield* Effect.flip(render(packageRoot));
+      expect(error).toMatchObject({
+        _tag: "InvalidModulePathError",
+        groupName: "actions/_deps",
+      });
+    }),
+  );
+
+  it.effect(
+    "rejects a callable then export instead of breaking dynamic imports",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/jobs.spec.ts",
+          `import { FunctionSpec, GroupSpec } from "@confect/core";
+export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("then"));`,
+        );
+        yield* writeFile(
+          "confect/jobs.impl.ts",
+          `import { queryGeneric } from "convex/server";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import groupSpec from "./jobs.spec";
+export default GroupImpl.make(groupSpec).pipe(
+  Layer.provide(FunctionImpl.make(groupSpec, "then", queryGeneric(() => 1))),
+  GroupImpl.finalize,
+);`,
+        );
+        const error = yield* Effect.flip(render(packageRoot));
+        expect(error).toMatchObject({
+          _tag: "ThenExportError",
+          groupSpec: { absoluteFilePath: absolutePath("confect/jobs.spec.ts") },
+        });
       }),
   );
 
@@ -177,7 +258,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
     "rejects a function that would overwrite the context reuse flag",
     () =>
       Effect.gen(function* () {
-        const { packageRoot, absolutePath } = yield* groupProject(
+        const { packageRoot, absolutePath } = yield* makeGroupFixture(
           "jobs",
           "experimental_reuseContext",
         );
@@ -193,7 +274,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
     "rejects unusable exports named %s",
     (functionName) =>
       Effect.gen(function* () {
-        const { packageRoot } = yield* groupProject("jobs", functionName);
+        const { packageRoot } = yield* makeGroupFixture("jobs", functionName);
         const error = yield* Effect.flip(render(packageRoot));
         expect(ConvexModules.InvalidFunctionNameError.is(error)).toBe(true);
         expect(error).toMatchObject({ functionName });
@@ -203,7 +284,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
   it.effect("rejects a mixed-runtime Spec before loading its Impl", () =>
     Effect.gen(function* () {
       const { packageRoot, writeFile, absolutePath } =
-        yield* groupProject("jobs");
+        yield* makeGroupFixture("jobs");
       yield* writeFile(
         "confect/jobs.spec.ts",
         `import { FunctionSpec, GroupSpec } from "@confect/core";
@@ -221,11 +302,80 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("re
   );
 
   it.effect(
+    "follows inline type imports and re-exports only when verbatim emit keeps the edge",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/dependencies.nodeAction.ts",
+          `import "node:fs";
+export type Job = string;
+export default {};`,
+        );
+        yield* writeFile("tsconfig.json", `{"extends":"./base.json"}`);
+        yield* writeFile(
+          "base.json",
+          `{"compilerOptions":{"verbatimModuleSyntax":true}}`,
+        );
+        for (const keyword of ["import", "export"]) {
+          yield* writeFile(
+            "confect/http.ts",
+            `${keyword} { type Job } from "./dependencies.nodeAction"; export default {};`,
+          );
+          const error = yield* Effect.flip(render(packageRoot));
+          expect(error).toMatchObject({
+            _tag: "NodeDependencyError",
+            rootFilePath: absolutePath("confect/http.ts"),
+            absoluteFilePath: absolutePath(
+              "confect/dependencies.nodeAction.ts",
+            ),
+          });
+        }
+        yield* writeFile(
+          "confect/http.ts",
+          `import type { Job } from "./dependencies.nodeAction";
+export type { Job as JobId } from "./dependencies.nodeAction"; export default {};`,
+        );
+        yield* render(packageRoot);
+        yield* writeFile(
+          "base.json",
+          `{"compilerOptions":{"verbatimModuleSyntax":false}}`,
+        );
+        yield* writeFile(
+          "confect/http.ts",
+          `import { type Job } from "./dependencies.nodeAction";
+export { type Job as JobId } from "./dependencies.nodeAction"; export default {};`,
+        );
+        yield* render(packageRoot);
+      }),
+  );
+
+  it.effect(
+    "does not treat a surviving type-only clause as a sibling Spec value",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* makeGroupFixture("jobs");
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"verbatimModuleSyntax":true}}`,
+        );
+        yield* writeFile(
+          "confect/jobs.impl.ts",
+          `import { type default as Jobs } from "./jobs.spec";
+export default {};`,
+        );
+        const error = yield* Effect.flip(render(packageRoot));
+        expect(Helpers.MissingSpecImportError.is(error)).toBe(true);
+      }),
+  );
+
+  it.effect(
     "checks shared and deferred value imports even when a Node provider reaches them first",
     () =>
       Effect.gen(function* () {
         const { packageRoot, writeFile, absolutePath } =
-          yield* groupProject("jobs");
+          yield* makeGroupFixture("jobs");
         yield* writeFile(
           "confect/dependencies.nodeAction.ts",
           `import "./shared"; export default {};`,
@@ -257,7 +407,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("re
     () =>
       Effect.gen(function* () {
         const { packageRoot, writeFile, absolutePath } =
-          yield* groupProject("jobs");
+          yield* makeGroupFixture("jobs");
         yield* writeFile(
           "confect/dependencies.ts",
           `import "./dependencies.nodeAction"; export default {};`,

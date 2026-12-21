@@ -22,7 +22,7 @@ type SpecDeclaration = Extract<Evaluation.Declaration, { role: "spec" }>;
 type Import = {
   readonly moduleSpecifier: string;
   readonly typeOnly: boolean;
-  readonly binding: string;
+  readonly importClause: string;
 } & (
   | { readonly kind: "package" }
   | { readonly kind: "generated"; readonly origin: FileOrigin }
@@ -67,15 +67,15 @@ export type ConvexModule = ConvexModuleProto &
   } & ModuleMetadata;
 
 const packageImport = (
-  binding: string,
+  importClause: string,
   moduleSpecifier: string,
   typeOnly = false,
-): Import => ({ kind: "package", binding, moduleSpecifier, typeOnly });
+): Import => ({ kind: "package", importClause, moduleSpecifier, typeOnly });
 
 const relativeImport =
   (path: Path.Path, importer: FileOrigin) =>
   (
-    binding: string,
+    importClause: string,
     origin: FileOrigin | Source.Source,
     typeOnly = false,
   ): Import => {
@@ -92,7 +92,7 @@ const relativeImport =
     const stem = String.slice(relativePath, 0, -3);
     const moduleSpecifier = ModulePath.isRelative(stem) ? stem : `./${stem}`;
     return {
-      binding,
+      importClause,
       typeOnly,
       moduleSpecifier,
       ...("role" in origin
@@ -114,8 +114,8 @@ const render = (
   const importText = Array.join(
     Array.map(
       imports,
-      ({ binding, moduleSpecifier, typeOnly }) =>
-        `import ${typeOnly ? "type " : ""}${binding} from ${ModulePath.literal(moduleSpecifier)};`,
+      ({ importClause, moduleSpecifier, typeOnly }) =>
+        `import ${typeOnly ? "type " : ""}${importClause} from ${ModulePath.literal(moduleSpecifier)};`,
     ),
     "\n",
   );

@@ -45,7 +45,7 @@ NodeAssert.equal(worker.run.isInternal, true);
 NodeAssert.equal(await worker.run._handler(context, {}), "shared node");
 NodeAssert.deepEqual(observed(), ["query", "middleware", "fields", "worker", "node"]);`;
 
-const render = Effect.gen(function* () {
+const renderWriteAndExerciseModules = Effect.gen(function* () {
   const { packageRoot, fileSystem, absolutePath, writeFile } =
     yield* ProjectFixture.make;
   yield* writeFile("convex.json", `{"functions":"backend/functions"}`);
@@ -221,5 +221,8 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
 });
 
 await Effect.runPromise(
-  render.pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  renderWriteAndExerciseModules.pipe(
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  ),
 );

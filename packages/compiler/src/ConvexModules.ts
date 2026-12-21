@@ -60,6 +60,28 @@ export class InvalidFunctionNameError extends Schema.TaggedError<InvalidFunction
   }
 }
 
+const ThenExportErrorTypeId =
+  "~@confect/compiler/ConvexModules/ThenExportError";
+/**
+ * A function named `then` would make the module namespace a thenable. Dynamic
+ * imports would invoke the registered function instead of returning the
+ * module.
+ *
+ * @category Errors
+ */
+export class ThenExportError extends Schema.TaggedError<ThenExportError>()(
+  "ThenExportError",
+  { groupSpec: Source.Spec },
+) {
+  readonly [ThenExportErrorTypeId] = ThenExportErrorTypeId;
+  static is(value: unknown): value is ThenExportError {
+    return Predicate.hasProperty(value, ThenExportErrorTypeId);
+  }
+  override get message() {
+    return `${this.groupSpec.absoluteFilePath}: Rename the function "then". Dynamic imports would call it instead of returning the module.`;
+  }
+}
+
 const ContextReuseCollisionErrorTypeId =
   "~@confect/compiler/ConvexModules/ContextReuseCollisionError";
 /**
@@ -106,8 +128,7 @@ export class OutputCollisionError extends Schema.TaggedError<OutputCollisionErro
 const ComponentOwnershipErrorTypeId =
   "~@confect/compiler/ConvexModules/ComponentOwnershipError";
 /**
- * A nested component owns a directory needed by a root group. Convex would skip
- * the module when building the app.
+ * A nested component owns a directory needed by a root group.
  *
  * @category Errors
  */
@@ -153,6 +174,7 @@ export interface ConvexModules extends ConvexModulesProto {
 export type RenderError =
   | InvalidModulePathError
   | InvalidFunctionNameError
+  | ThenExportError
   | ContextReuseCollisionError
   | OutputCollisionError
   | ComponentOwnershipError
@@ -199,6 +221,7 @@ const render = (validated: Helpers.Validated, path: Path.Path) =>
         );
       }
       if (
+        /^(?:_deps|_system|actions\/_deps)$/u.test(groupName) ||
         /^(?:_deps|_system|_generated|node_modules|actions\/_deps)\//iu.test(
           groupName,
         ) ||
@@ -215,6 +238,9 @@ const render = (validated: Helpers.Validated, path: Path.Path) =>
         );
       }
       for (const { functionName } of specDeclaration.functionDeclarations) {
+        if (functionName === "then") {
+          return yield* Result.fail(ThenExportError.make({ groupSpec }));
+        }
         if (!validIdentifier.test(functionName)) {
           return yield* Result.fail(
             InvalidFunctionNameError.make({ groupSpec, functionName }),
@@ -281,24 +307,26 @@ const render = (validated: Helpers.Validated, path: Path.Path) =>
         ),
       ],
     );
-    const componentBoundaries = Array.flatMap(
+    const componentBoundaryCandidates = Array.flatMap(
       nonEmptyGroups,
       ({ group: { groupSpec, groupName } }) => {
         const segments = Array.initNonEmpty(String.split(groupName, "/"));
-        return Array.map(segments, (_, index) => ({
-          groupSpec,
-          componentDefinitionPath: path.join(
-            project.functionsDirectory,
-            ...Array.take(segments, index + 1),
-            "convex.config.ts",
-          ),
-        }));
+        return Array.flatMap(segments, (_, index) =>
+          Array.map(["convex.config.ts", "convex.config.js"], (fileName) => ({
+            groupSpec,
+            componentDefinitionPath: path.join(
+              project.functionsDirectory,
+              ...Array.take(segments, index + 1),
+              fileName,
+            ),
+          })),
+        );
       },
     );
     return {
       modules,
-      componentBoundaries: Array.dedupeWith(
-        componentBoundaries,
+      componentBoundaryCandidates: Array.dedupeWith(
+        componentBoundaryCandidates,
         (left, right) =>
           left.componentDefinitionPath === right.componentDefinitionPath,
       ),
@@ -355,10 +383,13 @@ export const fromValidated: (
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
-  const { modules, componentBoundaries, actionOnlySpecsWithContextReuse } =
-    yield* Effect.fromResult(render(validated, path));
-  for (const boundary of componentBoundaries) {
-    const { componentDefinitionPath } = boundary;
+  const {
+    modules,
+    componentBoundaryCandidates,
+    actionOnlySpecsWithContextReuse,
+  } = yield* Effect.fromResult(render(validated, path));
+  for (const candidate of componentBoundaryCandidates) {
+    const { componentDefinitionPath } = candidate;
     const exists = yield* fileSystem.exists(componentDefinitionPath).pipe(
       Effect.mapError((cause) =>
         Helpers.ModuleReadError.make({
@@ -368,7 +399,7 @@ export const fromValidated: (
       ),
     );
     if (exists) {
-      return yield* ComponentOwnershipError.make(boundary);
+      return yield* ComponentOwnershipError.make(candidate);
     }
   }
   return Object.assign(new ConvexModulesProto(), {
@@ -379,7 +410,7 @@ export const fromValidated: (
       Array.dedupe([
         ...validated.dependencyPaths,
         ...Array.map(
-          componentBoundaries,
+          componentBoundaryCandidates,
           ({ componentDefinitionPath }) => componentDefinitionPath,
         ),
       ]),

@@ -135,21 +135,22 @@ export type Violation = typeof Violation.Type;
 
 type Statement = ReturnType<typeof Parser.parse>["program"]["body"][number];
 
-const staticImports = (statement: Statement) => {
+const staticImports = (statement: Statement, verbatimModuleSyntax: boolean) => {
   if (statement.type === "ImportDeclaration") {
-    if (
-      statement.importKind === "type" ||
-      (statement.specifiers.length > 0 &&
-        Array.every(
-          statement.specifiers,
-          (specifier) =>
-            specifier.type === "ImportSpecifier" &&
-            specifier.importKind === "type",
-        ))
-    ) {
+    if (statement.importKind === "type") {
       return [];
     }
-    return [statement.source];
+    const hasValueBinding = Array.some(
+      statement.specifiers,
+      (specifier) =>
+        specifier.type !== "ImportSpecifier" || specifier.importKind !== "type",
+    );
+    if (hasValueBinding) {
+      return [{ literal: statement.source, form: "value" as const }];
+    }
+    return statement.specifiers.length === 0 || verbatimModuleSyntax
+      ? [{ literal: statement.source, form: "sideEffect" as const }]
+      : [];
   }
   if (
     (statement.type === "ExportNamedDeclaration" ||
@@ -168,9 +169,11 @@ const staticImports = (statement: Statement) => {
           specifier.exportKind === "type",
       )
     ) {
-      return [];
+      return verbatimModuleSyntax
+        ? [{ literal: statement.source, form: "sideEffect" as const }]
+        : [];
     }
-    return [statement.source];
+    return [{ literal: statement.source, form: "reexport" as const }];
   }
   return [];
 };
@@ -393,6 +396,7 @@ export const analyzeSourceText = (
   sourceText: string,
   absoluteFilePath: string,
   appSource: boolean,
+  verbatimModuleSyntax: boolean,
 ) => {
   const { body, directives } = Parser.parse(sourceText, {
     sourceType: appSource ? "module" : "unambiguous",
@@ -403,26 +407,24 @@ export const analyzeSourceText = (
   }).program;
   const forwarded = Array.flatMap(body, exportedBindings);
   const imports = Array.flatMap(body, (statement) => [
-    ...Array.map(staticImports(statement), (literal): ModuleImport => ({
-      ...fromLiteral(literal),
-      kind: "static",
-      form:
-        statement.type !== "ImportDeclaration"
-          ? "reexport"
-          : statement.specifiers.length === 0
-            ? "sideEffect"
-            : "value",
-      importedNames: importedNames(statement),
-      forwardsBinding:
-        statement.type === "ImportDeclaration" &&
-        Array.some(
-          statement.specifiers,
-          (specifier) =>
-            (specifier.type !== "ImportSpecifier" ||
-              specifier.importKind !== "type") &&
-            Array.contains(forwarded, specifier.local.name),
-        ),
-    })),
+    ...Array.map(
+      staticImports(statement, verbatimModuleSyntax),
+      ({ literal, form }): ModuleImport => ({
+        ...fromLiteral(literal),
+        kind: "static",
+        form,
+        importedNames: importedNames(statement),
+        forwardsBinding:
+          statement.type === "ImportDeclaration" &&
+          Array.some(
+            statement.specifiers,
+            (specifier) =>
+              (specifier.type !== "ImportSpecifier" ||
+                specifier.importKind !== "type") &&
+              Array.contains(forwarded, specifier.local.name),
+          ),
+      }),
+    ),
     ...importCalls(statement, absoluteFilePath, appSource),
   ]);
   return {
