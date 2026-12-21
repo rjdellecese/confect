@@ -25,17 +25,24 @@ class RenderedModuleProto {
 }
 
 /**
- * A checked module with its TypeScript text and concrete imports. An import's
+ * The TypeScript text and concrete imports of a rendered module. An import's
  * `importClause` is the binding text between `import` or `import type` and
  * `from`. Local imports retain their generated or application origins.
  *
  * @category Models
  */
-export type RenderedModule = RenderedModuleProto &
-  ConvexApp.ConvexModule & {
-    readonly imports: ReadonlyArray<Import>;
-    readonly sourceText: string;
-  };
+export interface ModuleSource extends RenderedModuleProto {
+  readonly imports: ReadonlyArray<Import>;
+  readonly sourceText: string;
+}
+
+/**
+ * A checked module paired with its rendered source. Narrow `role` to inspect
+ * the corresponding schema, registration or entry point.
+ *
+ * @category Models
+ */
+export type RenderedModule = ConvexApp.ConvexModule & ModuleSource;
 
 class ConvexModulesProto {
   declare private readonly renderedConvexModules: void;

@@ -683,7 +683,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()("re
   );
 
   it.effect(
-    "follows inline type imports and re-exports only when verbatim emit keeps the edge",
+    "follows inline type re-exports during bundling even without verbatim emit",
     () =>
       Effect.gen(function* () {
         const { packageRoot, writeFile, absolutePath } =
@@ -726,9 +726,71 @@ export type { Job as JobId } from "./dependencies.nodeAction"; export default {}
         yield* writeFile(
           "confect/http.ts",
           `import { type Job } from "./dependencies.nodeAction";
-export { type Job as JobId } from "./dependencies.nodeAction"; export default {};`,
+export type { Job as JobId } from "./dependencies.nodeAction"; export default {};`,
         );
         yield* plan(packageRoot);
+        yield* writeFile(
+          "confect/http.ts",
+          `export { type Job as JobId } from "./dependencies.nodeAction"; export default {};`,
+        );
+        const error = yield* Effect.flip(plan(packageRoot));
+        expect(error).toMatchObject({
+          _tag: "NodeDependencyError",
+          rootFilePath: absolutePath("confect/http.ts"),
+          absoluteFilePath: absolutePath("confect/dependencies.nodeAction.ts"),
+        });
+      }),
+  );
+
+  it.effect(
+    "checks namespace aliases retained by the target without treating type annotations as imports",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/files.ts",
+          `import "node:fs"; export namespace Files { export class Stats {} }`,
+        );
+        for (const [source, nodeImporter] of [
+          [
+            `import * as FS from "node:fs";
+import Stats = FS.Stats;
+export type FileStats = Stats;
+export default {};`,
+            "http",
+          ],
+          [
+            `import * as Source from "./files";
+import Stats = Source.Files.Stats;
+export type FileStats = Stats;
+export default {};`,
+            "files",
+          ],
+          [
+            `import { Files } from "./files";
+namespace App { export const id = 1; import Stats = Files.Stats; }
+export default App;`,
+            "files",
+          ],
+        ] as const) {
+          yield* writeFile("confect/http.ts", source);
+          const error = yield* Effect.flip(plan(packageRoot));
+          expect(error).toMatchObject({
+            _tag: "NodeDependencyError",
+            absoluteFilePath: absolutePath(`confect/${nodeImporter}.ts`),
+          });
+        }
+        for (const source of [
+          `import * as FS from "node:fs"; export type FileStats = FS.Stats;`,
+          `import type * as FS from "node:fs"; export type FileStats = FS.Stats;`,
+          `import * as FS from "node:fs"; namespace App { import Stats = FS.Stats; export type FileStats = Stats; }`,
+          `import * as FS from "node:fs"; namespace App { export namespace FS { export class Stats {} } import Stats = FS.Stats; }`,
+          `import * as FS from "node:fs"; declare namespace App { import Stats = FS.Stats; }`,
+        ]) {
+          yield* writeFile("confect/http.ts", source + " export default {};");
+          yield* plan(packageRoot);
+        }
       }),
   );
 
@@ -748,6 +810,22 @@ export default {};`,
         );
         const error = yield* Effect.flip(plan(packageRoot));
         expect(ConfectApp.MissingSpecImportError.is(error)).toBe(true);
+        yield* writeFile("tsconfig.json", "{}");
+        yield* writeFile(
+          "confect/jobs.spec.ts",
+          `import { GroupSpec } from "@confect/core";
+export class Job {}
+export default GroupSpec.make();`,
+        );
+        yield* writeFile(
+          "confect/jobs.impl.ts",
+          `import * as Jobs from "./jobs.spec";
+import Job = Jobs.Job;
+export type JobInput = Job;
+export default {};`,
+        );
+        const aliasError = yield* Effect.flip(plan(packageRoot));
+        expect(ConfectApp.MissingSpecImportError.is(aliasError)).toBe(true);
       }),
   );
 

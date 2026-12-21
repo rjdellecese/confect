@@ -128,6 +128,8 @@ Group registration must finish synchronously when Convex imports the module. Put
 
 Planning checks generated path collisions, reserved names, nested component ownership and known Node-only dependencies reachable through local imports. It accounts for TypeScript import elision and `verbatimModuleSyntax`. The check doesn't infer isolate requirements from installed packages selected by the worker.
 
+Use `export type { Job } from "./server"` to re-export a type without following its module. The Convex bundler still resolves `export { type Job } from "./server"` even when the JavaScript transform drops it. Similarly, `import Stats = FS.Stats` can keep the import of `FS` in the bundle. If you only need a type, use `import type { Stats } from "node:fs"` instead.
+
 In isolate code, use named imports or re-exports of `AsyncLocalStorage` and `AsyncResource` from `async_hooks` or `node:async_hooks`, for example `import { AsyncLocalStorage } from "node:async_hooks"`. Side-effect imports are also allowed. Replace namespace, default, dynamic and star forms with named bindings so the compiler can check each export. Move other `async_hooks` APIs to a Node action or `dependencies.nodeAction.ts`.
 
 Keep the functions directory and `confect` as siblings on disk. If you use a symbolic link, link their common parent. Planning uses the paths and import graph observed when loading the app. Reload after an edit. It doesn't look for conflicts with handwritten output files.

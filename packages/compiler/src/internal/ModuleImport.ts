@@ -4,6 +4,7 @@ import * as HashSet from "effect/HashSet";
 import * as Record from "effect/Record";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import * as Overlay from "./Overlay";
 
 const location = {
@@ -152,6 +153,83 @@ const emittedBindingNames = (sourceText: string, absoluteFilePath: string) => {
   );
 };
 
+const namespaceAliases = (
+  statement: Statement,
+): {
+  readonly emitsValue: boolean;
+  readonly aliasOffsets: ReadonlyArray<number>;
+} => {
+  if (
+    statement.type === "ExportNamedDeclaration" &&
+    !Predicate.isNullish(statement.declaration)
+  ) {
+    return namespaceAliases(statement.declaration);
+  }
+  if (
+    ("declare" in statement && statement.declare === true) ||
+    statement.type === "TSInterfaceDeclaration" ||
+    statement.type === "TSTypeAliasDeclaration" ||
+    statement.type === "TSDeclareFunction"
+  ) {
+    return { emitsValue: false, aliasOffsets: [] };
+  }
+  if (statement.type === "TSImportEqualsDeclaration") {
+    return {
+      emitsValue: statement.isExport,
+      aliasOffsets:
+        !statement.isExport &&
+        statement.moduleReference.type !== "TSExternalModuleReference" &&
+        !Predicate.isNullish(statement.start)
+          ? [statement.start]
+          : [],
+    };
+  }
+  if (statement.type !== "TSModuleDeclaration") {
+    return { emitsValue: true, aliasOffsets: [] };
+  }
+  if (statement.body.type === "TSModuleDeclaration") {
+    return namespaceAliases(statement.body);
+  }
+  const declarations = Array.map(statement.body.body, namespaceAliases);
+  const emitsValue = Array.some(
+    declarations,
+    (declaration) => declaration.emitsValue,
+  );
+  return {
+    emitsValue,
+    aliasOffsets: emitsValue
+      ? Array.flatMap(declarations, (declaration) => declaration.aliasOffsets)
+      : [],
+  };
+};
+
+const bundleBindingNames = (
+  body: ReadonlyArray<Statement>,
+  sourceText: string,
+  absoluteFilePath: string,
+  emitted: HashSet.HashSet<string>,
+) => {
+  const aliasOffsets = Array.flatMap(
+    body,
+    (statement) => namespaceAliases(statement).aliasOffsets,
+  );
+  if (aliasOffsets.length === 0) {
+    return emitted;
+  }
+  const aliasesAsValues = Array.reduceRight(
+    aliasOffsets,
+    sourceText,
+    (text, offset) =>
+      String.slice(text, 0, offset) +
+      "const " +
+      String.slice(text, offset + "import".length),
+  );
+  return HashSet.union(
+    emitted,
+    emittedBindingNames(aliasesAsValues, absoluteFilePath),
+  );
+};
+
 const isValueBinding = (
   specifier: Extract<
     Statement,
@@ -169,7 +247,7 @@ const staticImport = (statement: Statement) => {
     }
     return statement.specifiers.length === 0
       ? { literal: statement.source, form: "sideEffect" as const }
-      : { literal: statement.source, form: "inlineTypes" as const };
+      : { literal: statement.source, form: "inlineTypeImport" as const };
   }
   if (
     (statement.type === "ExportNamedDeclaration" ||
@@ -188,7 +266,7 @@ const staticImport = (statement: Statement) => {
           specifier.exportKind === "type",
       )
     ) {
-      return { literal: statement.source, form: "inlineTypes" as const };
+      return { literal: statement.source, form: "inlineTypeReexport" as const };
     }
     return { literal: statement.source, form: "reexport" as const };
   }
@@ -282,7 +360,7 @@ export type ModuleImport = (
   | {
       readonly kind: "static";
       readonly importedNames: ReadonlyArray<string>;
-      readonly form: "value" | "sideEffect" | "reexport";
+      readonly form: "value" | "sideEffect" | "reexport" | "bundleOnly";
       readonly forwardsBinding: boolean;
     }
   | { readonly kind: "dynamic"; readonly insideFunction: boolean }
@@ -424,7 +502,7 @@ export const analyzeSourceText = (
   }).program;
   const forwarded = Array.flatMap(body, exportedBindings);
   const localTypeScript = appSource && /\.m?ts$/u.test(absoluteFilePath);
-  const retainedBindings =
+  const emittedBindings =
     localTypeScript &&
     Array.some(
       body,
@@ -435,20 +513,25 @@ export const analyzeSourceText = (
     )
       ? emittedBindingNames(sourceText, absoluteFilePath)
       : undefined;
+  const bundleBindings =
+    !verbatimModuleSyntax && emittedBindings !== undefined
+      ? bundleBindingNames(body, sourceText, absoluteFilePath, emittedBindings)
+      : undefined;
   const hasElidableImports =
     localTypeScript &&
     Array.some(body, (statement) => {
       const edge = staticImport(statement);
       return (
-        edge?.form === "inlineTypes" ||
+        edge?.form === "inlineTypeImport" ||
+        edge?.form === "inlineTypeReexport" ||
         (edge?.form === "value" &&
           statement.type === "ImportDeclaration" &&
-          retainedBindings !== undefined &&
+          emittedBindings !== undefined &&
           Array.some(
             statement.specifiers,
             (specifier) =>
               isValueBinding(specifier) &&
-              !HashSet.has(retainedBindings, specifier.local.name),
+              !HashSet.has(emittedBindings, specifier.local.name),
           ))
       );
     });
@@ -457,19 +540,18 @@ export const analyzeSourceText = (
     const edge = staticImport(original);
     if (
       edge === undefined ||
-      (edge.form === "inlineTypes" && !verbatimModuleSyntax)
+      (edge.form === "inlineTypeImport" && !verbatimModuleSyntax)
     ) {
       return calls;
     }
     const statement =
-      !verbatimModuleSyntax &&
-      retainedBindings !== undefined &&
+      bundleBindings !== undefined &&
       original.type === "ImportDeclaration" &&
       edge.form === "value"
         ? {
             ...original,
             specifiers: Array.filter(original.specifiers, ({ local }) =>
-              HashSet.has(retainedBindings, local.name),
+              HashSet.has(bundleBindings, local.name),
             ),
           }
         : original;
@@ -480,10 +562,23 @@ export const analyzeSourceText = (
     ) {
       return calls;
     }
+    const bundleOnly =
+      edge.form === "value" &&
+      bundleBindings !== undefined &&
+      emittedBindings !== undefined &&
+      statement.type === "ImportDeclaration" &&
+      !Array.some(statement.specifiers, ({ local }) =>
+        HashSet.has(emittedBindings, local.name),
+      );
     const moduleImport: ModuleImport = {
       ...fromLiteral(edge.literal),
       kind: "static",
-      form: edge.form === "inlineTypes" ? "sideEffect" : edge.form,
+      form:
+        edge.form === "inlineTypeImport" || edge.form === "inlineTypeReexport"
+          ? "sideEffect"
+          : bundleOnly
+            ? "bundleOnly"
+            : edge.form,
       importedNames: importedNames(statement),
       forwardsBinding:
         statement.type === "ImportDeclaration" &&

@@ -81,6 +81,14 @@ class ConvexModuleProto {
 }
 
 /**
+ * The owning component and paths of a checked module, shared across all module
+ * roles. A file path alone does not identify a planned module.
+ *
+ * @category Models
+ */
+export interface ModuleOrigin extends ConvexModuleProto, FileOrigin {}
+
+/**
  * A planned module owned by the root component. `logicalModulePath` is relative
  * to the package root. `schema`, `auth`, `http`, `crons` and `functions` are
  * Convex entry points. `convexSchema` describes the table handles used to
@@ -93,7 +101,7 @@ class ConvexModuleProto {
  *
  * @category Models
  */
-export type ConvexModule = ConvexModuleProto & FileOrigin & ModuleContract;
+export type ConvexModule = ModuleOrigin & ModuleContract;
 
 type ModuleContract =
   | ({

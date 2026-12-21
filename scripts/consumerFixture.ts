@@ -193,7 +193,15 @@ export const workerFailure = (error: unknown) =>
 export const planConvexApp = (app: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(app);
 export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
   module.role === "schema" ? module.definition : undefined;
+export const schemaModule = (module: ConvexApp.ConvexModule) =>
+  module.role === "schema" ? module : undefined;
+export const plannedFunctions = (app: ConvexApp.ConvexApp) =>
+  app.modules.filter((module) => module.role === "functions");
 export const renderConvexModules = (app: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(app);
+export const renderedSchema = (module: ConvexModules.RenderedModule) =>
+  module.role === "schema" ? module : undefined;
+export const renderedFunctions = (output: ConvexModules.ConvexModules) =>
+  output.modules.filter((module) => module.role === "functions");
 `,
   "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
 import * as NodePath from "node:path";
