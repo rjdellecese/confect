@@ -28,6 +28,10 @@ type Version = Data.TaggedEnum<{
 const Version = Data.taggedEnum<Version>();
 
 const ObservationRole = Schema.Literals(["Input", "LoaderOnly", "RetryOnly"]);
+interface Probe {
+  readonly absolutePath: string;
+  readonly kind: "File" | "Directory";
+}
 interface Observation {
   readonly role: typeof ObservationRole.Type;
   readonly version: Version;
@@ -37,12 +41,12 @@ interface Observation {
 /**
  * @internal
  */
-export type WatchInputs = HashMap.HashMap<string, Observation>;
+export type WatchInputs = HashMap.HashMap<Probe, Observation>;
 
 /**
  * @internal
  */
-export const empty = HashMap.empty<string, Observation>();
+export const empty = HashMap.empty<Probe, Observation>();
 
 const fileVersion = (information: NodeFileSystem.BigIntStats): Version =>
   information.isFile()
@@ -76,18 +80,18 @@ export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const observations = yield* Ref.make(empty);
   const observe = Effect.fnUntraced(function* (
-    absolutePath: string,
+    probe: Probe,
     readVersion: Effect.Effect<Version>,
     role: typeof ObservationRole.Type,
   ) {
     const observed = yield* Ref.get(observations);
-    if (HashMap.has(observed, absolutePath)) {
+    if (HashMap.has(observed, probe)) {
       return;
     }
     const version = yield* readVersion;
     yield* Ref.update(
       observations,
-      HashMap.set(absolutePath, { version, readVersion, role }),
+      HashMap.set(probe, { version, readVersion, role }),
     );
   });
   const observeFile = (
@@ -97,7 +101,7 @@ export const make = Effect.gen(function* () {
     ModulePath.isInstalled(absolutePath)
       ? Effect.void
       : observe(
-          absolutePath,
+          { absolutePath, kind: "File" },
           Effect.tryPromise({
             try: () =>
               NodeFileSystem.promises.stat(absolutePath, { bigint: true }),
@@ -116,7 +120,7 @@ export const make = Effect.gen(function* () {
         );
   const observeDirectory = (absolutePath: string) =>
     observe(
-      absolutePath,
+      { absolutePath, kind: "Directory" },
       fileSystem.readDirectoryEntries(absolutePath).pipe(
         Effect.match({
           onFailure: (error) =>
@@ -154,10 +158,10 @@ export type Recorder = Effect.Success<typeof make>;
 export const refresh = Effect.fnUntraced(function* (inputs: WatchInputs) {
   const current = yield* Effect.forEach(
     inputs,
-    ([absolutePath, { readVersion, role }]) =>
+    ([probe, { readVersion, role }]) =>
       Effect.map(
         readVersion,
-        (version) => [absolutePath, { readVersion, version, role }] as const,
+        (version) => [probe, { readVersion, version, role }] as const,
       ),
     { concurrency: 16 },
   );
@@ -168,8 +172,8 @@ export const refresh = Effect.fnUntraced(function* (inputs: WatchInputs) {
  * @internal
  */
 export const loaderOnlyPaths = (inputs: WatchInputs) =>
-  Array.flatMap(Array.fromIterable(inputs), ([filePath, { role }]) =>
-    role === "LoaderOnly" ? [filePath] : [],
+  Array.flatMap(Array.fromIterable(inputs), ([probe, { role }]) =>
+    role === "LoaderOnly" ? [probe.absolutePath] : [],
   );
 
 /**
@@ -182,10 +186,12 @@ export const generationInputs = (inputs: WatchInputs) =>
  * @internal
  */
 export const changedPaths = (previous: WatchInputs, current: WatchInputs) =>
-  Array.flatMap(Array.fromIterable(previous), ([absolutePath, { version }]) =>
-    Equal.equals(HashMap.getUnsafe(current, absolutePath).version, version)
-      ? []
-      : [absolutePath],
+  Array.dedupe(
+    Array.flatMap(Array.fromIterable(previous), ([probe, { version }]) =>
+      Equal.equals(HashMap.getUnsafe(current, probe).version, version)
+        ? []
+        : [probe.absolutePath],
+    ),
   );
 
 /**

@@ -532,9 +532,14 @@ const analyze = (
       projectInputs,
       Predicate.isNotUndefined,
     );
-    const tables = Array.filter(
-      projectEntries,
-      (projectEntry): projectEntry is Table => "tableSource" in projectEntry,
+    const isPairedGroup = (
+      entry: (typeof projectEntries)[number],
+    ): entry is Group => Predicate.hasProperty(entry, "groupSpec");
+    const tables = Array.filterMap(projectEntries, (entry) =>
+      Match.value(entry).pipe(
+        Match.when({ tableSource: Match.any }, (table) => table),
+        Match.result,
+      ),
     );
     const duplicateTables = Array.findFirst(
       Record.values(Array.groupBy(tables, (table) => table.tableName)),
@@ -562,38 +567,45 @@ const analyze = (
         : undefined,
       dependencyPaths,
     };
-    const missing = Array.findFirst(
-      projectEntries,
-      (entry): entry is UnpairedGroup => "missingSibling" in entry,
+    const missing = Array.findFirst(projectEntries, (entry) =>
+      Match.value(entry).pipe(
+        Match.when(
+          { missingSibling: Match.any },
+          ({ missingSibling }) => missingSibling,
+        ),
+        Match.option,
+      ),
     );
     return Match.valueTags(missing, {
-      Some: ({ value }) =>
+      Some: ({ value: error }) =>
         Inventory.Unpaired({
           declarations: {
             ...declarations,
-            groups: Array.flatMap(projectEntries, (entry) =>
+            groups: Array.filterMap(projectEntries, (entry) =>
               Match.value(entry).pipe(
-                Match.when({ groupSpec: Match.any }, (group) => [group]),
+                Match.when(isPairedGroup, (group) => group),
                 Match.when(
                   { missingSibling: { presentGroupSource: { role: "spec" } } },
-                  ({ groupName, missingSibling }) => [
-                    { groupName, groupSpec: missingSibling.presentGroupSource },
-                  ],
+                  ({ groupName, missingSibling }) => ({
+                    groupName,
+                    groupSpec: missingSibling.presentGroupSource,
+                  }),
                 ),
-                Match.orElse(() => []),
+                Match.result,
               ),
             ),
           },
-          error: value.missingSibling,
+          error,
         }),
       None: () =>
         Inventory.Complete({
           project: Object.assign(new ProjectProto(), {
             ...declarations,
-            groups: Array.filter(
-              projectEntries,
-              (projectEntry): projectEntry is Group =>
-                "groupSpec" in projectEntry,
+            groups: Array.filterMap(projectEntries, (entry) =>
+              Match.value(entry).pipe(
+                Match.when(isPairedGroup, (group) => group),
+                Match.result,
+              ),
             ),
           }),
         }),

@@ -484,7 +484,11 @@ const inspectableSourcesFromValidationSources = (
   sources: (typeof ValidationRequest.Type)["sources"],
 ) =>
   Array.map(sources, (source) =>
-    "groupSpec" in source ? source.groupSpec : source,
+    Match.value(source).pipe(
+      Match.when({ groupSpec: Match.any }, ({ groupSpec }) => groupSpec),
+      Match.when({ role: "table" }, (table) => table),
+      Match.exhaustive,
+    ),
   );
 
 const validationResponseSchema = (request: InspectionRequest) =>
@@ -503,6 +507,10 @@ type WorkerInput =
   | InspectionRequest
   | typeof ValidationRequest.Type
   | typeof ComponentMounts.Request.Type;
+
+const isInspectionRequest = (
+  request: WorkerInput,
+): request is InspectionRequest => Array.isArray(request);
 
 interface WorkerLoader extends Pick<
   typeof Overlay.WorkerData.Type,
@@ -768,15 +776,33 @@ export const run = Effect.fn("Evaluation.run")(function* (
       ComponentMounts.Request,
     ]),
   )(workerRequest, { onExcessProperty: "error" });
-  if ("_tag" in request && request._tag === "Application") {
-    return yield* ComponentMounts.run(request);
-  }
-  const inspectableSources =
-    "_tag" in request
-      ? inspectableSourcesFromValidationSources(request.sources)
-      : request;
-  const groups =
-    "_tag" in request ? Array.filter(request.sources, Schema.is(Group)) : [];
+  return yield* Match.value(request).pipe(
+    Match.when({ _tag: "Application" }, ComponentMounts.run),
+    Match.whenOr(isInspectionRequest, { _tag: "Validate" }, (input) =>
+      runInspection(input, startObserving, bunOverlay),
+    ),
+    Match.exhaustive,
+  );
+});
+
+const runInspection = Effect.fnUntraced(function* (
+  request: InspectionRequest | typeof ValidationRequest.Type,
+  startObserving: Effect.Effect<ObserveDependencies>,
+  bunOverlay: Overlay.Overlay | undefined,
+) {
+  const { inspectableSources, validationRequest } = Match.value(request).pipe(
+    Match.when(isInspectionRequest, (sources) => ({
+      inspectableSources: sources,
+      validationRequest: undefined,
+    })),
+    Match.when({ _tag: "Validate" }, (input) => ({
+      inspectableSources: inspectableSourcesFromValidationSources(
+        input.sources,
+      ),
+      validationRequest: input,
+    })),
+    Match.exhaustive,
+  );
   const [FunctionSpec, GroupSpec, Table] = yield* Effect.promise(() =>
     Promise.all([
       import("@confect/core/FunctionSpec"),
@@ -905,27 +931,30 @@ export const run = Effect.fn("Evaluation.run")(function* (
   const declarationResult = yield* Effect.result(
     Effect.forEach(inspectableSources, loadDeclaration, { concurrency: 1 }),
   );
-  const respond = Effect.fnUntraced(function* () {
+  const response = Effect.gen(function* () {
     const dependencyPaths = yield* observedDependencies();
-    const inspectionResponse = Match.valueTags(declarationResult, {
+    return Match.valueTags(declarationResult, {
       Failure: ({ failure }) => failure,
       Success: ({ success: declarations }) => ({
         _tag: "Success" as const,
         evaluation: { declarations, dependencyPaths },
       }),
     });
-    return yield* Match.value(request).pipe(
-      Match.when({ _tag: "Validate" }, () =>
-        Schema.encodeEffect(validationResponseSchema(inspectableSources))({
-          _tag: "ValidationResult",
-          groupImpls: Array.map(groups, ({ groupImpl }) => groupImpl),
-          inspectionResponse,
-        }),
-      ),
-      Match.orElse(() =>
-        Schema.encodeEffect(InspectionResponse)(inspectionResponse),
-      ),
+  });
+  if (validationRequest === undefined) {
+    return yield* response.pipe(
+      Effect.flatMap(Schema.encodeEffect(InspectionResponse)),
     );
+  }
+  const groups = Array.filter(validationRequest.sources, Schema.is(Group));
+  const responseSchema = validationResponseSchema(inspectableSources);
+  const respond = Effect.fnUntraced(function* () {
+    const inspectionResponse = yield* response;
+    return yield* Schema.encodeEffect(responseSchema)({
+      _tag: "ValidationResult",
+      groupImpls: Array.map(groups, ({ groupImpl }) => groupImpl),
+      inspectionResponse,
+    });
   });
   const respondWithFailure = Effect.fnUntraced(function* (
     failure: typeof Validation.Failure.Type,
@@ -934,13 +963,13 @@ export const run = Effect.fn("Evaluation.run")(function* (
       ...(yield* observedDependencies()),
       ...Array.map(groups, ({ groupImpl }) => groupImpl.absoluteFilePath),
     ]);
-    return yield* Schema.encodeEffect(
-      validationResponseSchema(inspectableSources),
-    )({ _tag: "ValidationFailure", failure, dependencyPaths });
+    return yield* Schema.encodeEffect(responseSchema)({
+      _tag: "ValidationFailure",
+      failure,
+      dependencyPaths,
+    });
   });
-  const validateGroups = Effect.fnUntraced(function* (
-    validationRequest: typeof ValidationRequest.Type,
-  ) {
+  const validateGroups = Effect.fnUntraced(function* () {
     if (groups.length === 0) {
       return;
     }
@@ -957,14 +986,10 @@ export const run = Effect.fn("Evaluation.run")(function* (
       { concurrency: 1, discard: true },
     );
   });
-  const validation = yield* Match.value({ request, declarationResult }).pipe(
-    Match.when(
-      { request: { _tag: "Validate" }, declarationResult: { _tag: "Success" } },
-      ({ request: validationRequest }) => validateGroups(validationRequest),
-    ),
-    Match.orElse(() => Effect.void),
-    Effect.result,
-  );
+  const validation = yield* Match.valueTags(declarationResult, {
+    Success: validateGroups,
+    Failure: () => Effect.void,
+  }).pipe(Effect.result);
   return yield* Match.valueTags(validation, {
     Success: respond,
     Failure: ({ failure }) => respondWithFailure(failure),

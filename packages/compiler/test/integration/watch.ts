@@ -8,6 +8,7 @@ import {
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -295,6 +296,87 @@ const checkOutputRecovery = Effect.gen(function* () {
   NodeAssert.ok(Array.contains(recovered.writtenFilePaths, wrapperPath));
   const attempts = yield* fileSystem.readFileString(absolutePath("attempts"));
   NodeAssert.equal(attempts, "evaluated\nevaluated\n");
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkSupersededHelperConflict = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile("shared/action.ts", `export const actionName = "send";`);
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  const initial = yield* start(packageRoot);
+  yield* initial.ready;
+  yield* initial.stop;
+  const helperPath = absolutePath("confect/_generated/server.ts");
+  const original = yield* fileSystem.readFile(helperPath);
+  yield* fileSystem.writeFileString(helperPath, "edited helper");
+  yield* writeFile("confect/jobs.impl.ts", "export default {};");
+  const conflictRead = yield* Deferred.make<void>();
+  const resumePreflight = yield* Deferred.make<void>();
+  const { ready, stop } = yield* start(packageRoot).pipe(
+    Effect.updateService(FileSystem.FileSystem, (service) => ({
+      ...service,
+      readFile: (filePath) =>
+        service
+          .readFile(filePath)
+          .pipe(
+            Effect.tap(() =>
+              filePath === helperPath
+                ? Deferred.succeed(conflictRead, undefined).pipe(
+                    Effect.andThen(Deferred.await(resumePreflight)),
+                  )
+                : Effect.void,
+            ),
+          ),
+    })),
+  );
+  yield* Deferred.await(conflictRead).pipe(Effect.timeout("20 seconds"));
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  yield* fileSystem.writeFile(helperPath, original);
+  yield* Deferred.succeed(resumePreflight, undefined);
+  const recovered = yield* ready;
+  NodeAssert.deepEqual(recovered.writtenFilePaths, []);
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkNestedSiblingRecovery = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile("confect/billing.ts", `export const actionName = "send";`);
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    String.replace(groupSpec, "../shared/action.js?name#action", "./billing"),
+  );
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* ready;
+  yield* writeFile(
+    "staged/invoice.spec.ts",
+    String.replace(
+      groupSpec,
+      "../shared/action.js?name#action",
+      "../billing.ts",
+    ),
+  );
+  yield* fileSystem.rename(
+    absolutePath("staged"),
+    absolutePath("confect/billing"),
+  );
+  yield* failed("MissingSiblingError");
+  yield* writeFile(
+    "confect/billing/invoice.impl.ts",
+    String.replace(groupImpl("invoice"), "./_generated/", "../_generated/"),
+  );
+  const recovered = yield* ready;
+  NodeAssert.ok(
+    Array.contains(
+      recovered.writtenFilePaths,
+      absolutePath("convex/billing/invoice.ts"),
+    ),
+  );
   yield* checkFreshOutputs(packageRoot);
   yield* stop;
 });
@@ -670,6 +752,8 @@ await Effect.runPromise(
     yield* Effect.scoped(checkRestoredTimestamp);
     yield* Effect.scoped(checkSelfReference);
     yield* Effect.scoped(checkOutputRecovery);
+    yield* Effect.scoped(checkSupersededHelperConflict);
+    yield* Effect.scoped(checkNestedSiblingRecovery);
     yield* Effect.scoped(checkMounts);
     yield* Effect.scoped(checkMissingSources);
     yield* Effect.scoped(checkRecovery);

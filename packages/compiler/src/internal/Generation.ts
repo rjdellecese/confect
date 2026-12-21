@@ -7,6 +7,7 @@ import * as HashMap from "effect/HashMap";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import * as ConfectApp from "../ConfectApp";
 import * as ConvexApp from "../ConvexApp";
@@ -129,7 +130,17 @@ const recordOutputFailure = (
 type Write<Selection> = (
   selection: Selection,
 ) => ReturnType<typeof ConvexModules.write>;
-type Step = readonly [Option.Option<ConvexModules.WatchEvent>, State];
+type SettledStep<Tag extends ConvexModules.WatchEvent["_tag"]> = readonly [
+  Data.TaggedEnum.Value<ConvexModules.WatchEvent, Tag>,
+  Data.TaggedEnum.Value<State, Tag>,
+];
+type Step =
+  | SettledStep<"Ready">
+  | SettledStep<"Failed">
+  | readonly [
+      undefined,
+      Data.TaggedEnum.Value<State, "Ready" | "Failed" | "Interrupted">,
+    ];
 
 const refreshAfterEdits = (inputs: WatchInputs.WatchInputs) =>
   WatchInputs.refresh(inputs).pipe(Effect.delay("50 millis"));
@@ -152,7 +163,7 @@ export const watch = (
       Effect.map((inputs) => HashMap.union(inputs, previousInputs)),
     );
     const interrupted = Effect.map(snapshot, (inputs): Step => [
-      Option.none(),
+      undefined,
       State.Interrupted({ inputs, notify }),
     ]);
     const build = yield* Effect.raceFirst(
@@ -167,7 +178,7 @@ export const watch = (
       error: ConvexModules.WatchError,
     ): Effect.fn.Return<Step> {
       return [
-        Option.some(WatchEvent.Failed({ error })),
+        WatchEvent.Failed({ error }),
         State.Failed({ inputs: yield* snapshot }),
       ];
     });
@@ -178,7 +189,7 @@ export const watch = (
     const writeChecked = Effect.fnUntraced(function* ({
       confectApp,
       convexApp,
-    }: Extract<Build, { readonly _tag: "Checked" }>) {
+    }: Data.TaggedEnum.Value<Build, "Checked">) {
       const writeAttempt = yield* Effect.result(writeComplete(convexApp));
       if (yield* isStale) {
         return yield* interrupted;
@@ -190,13 +201,11 @@ export const watch = (
           yield* notifyConvex(convexApp, writeResult);
         }
         return [
-          Option.some(
-            WatchEvent.Ready({
-              writeResult,
-              actionOnlySpecsWithContextReuse:
-                convexApp.actionOnlySpecsWithContextReuse,
-            }),
-          ),
+          WatchEvent.Ready({
+            writeResult,
+            actionOnlySpecsWithContextReuse:
+              convexApp.actionOnlySpecsWithContextReuse,
+          }),
           State.Ready({ inputs: yield* batch.inputs.snapshot, confectApp }),
         ] satisfies Step;
       });
@@ -205,20 +214,25 @@ export const watch = (
         Success: ({ success }) => ready(success).pipe(Effect.catch(failed)),
       });
     });
+    const writeEditorHelpers = Effect.fnUntraced(function* ({
+      error,
+      editorBootstrap,
+    }: Data.TaggedEnum.Value<Build, "Rejected">) {
+      const writeAttempt = yield* Match.valueTags(editorBootstrap, {
+        None: () => Effect.void,
+        Some: ({ value }) => Effect.asVoid(writeHelpers(value)),
+      }).pipe(Effect.result);
+      if (yield* isStale) {
+        return yield* interrupted;
+      }
+      return yield* Match.valueTags(writeAttempt, {
+        Failure: ({ failure }) => writeFailed(failure),
+        Success: () => failed(error),
+      });
+    });
     const settle = Match.typeTags<Build>()({
       Checked: writeChecked,
-      Rejected: ({ error, editorBootstrap }) =>
-        Match.valueTags(editorBootstrap, {
-          None: () => Effect.void,
-          Some: ({ value }) => Effect.asVoid(writeHelpers(value)),
-        }).pipe(
-          Effect.andThen(
-            Effect.flatMap(isStale, (stale) =>
-              stale ? interrupted : failed(error),
-            ),
-          ),
-          Effect.catch(writeFailed),
-        ),
+      Rejected: writeEditorHelpers,
     });
     return yield* Match.valueTags(build, {
       None: () => interrupted,
@@ -229,13 +243,13 @@ export const watch = (
     });
   });
   const afterChange = Effect.fnUntraced(function* (
-    state: Extract<State, { readonly _tag: "Ready" | "Failed" }>,
+    state: Data.TaggedEnum.Value<State, "Ready" | "Failed">,
   ): Effect.fn.Return<Step, never, Path.Path | FileSystem.FileSystem> {
     yield* Effect.succeed(state.inputs).pipe(WatchInputs.awaitChange);
     const inputs = yield* refreshAfterEdits(state.inputs);
     const changedPaths = WatchInputs.changedPaths(state.inputs, inputs);
     if (Array.isArrayEmpty(changedPaths)) {
-      return [Option.none(), state];
+      return [undefined, state];
     }
     return yield* Match.valueTags(state, {
       Ready: ({ confectApp }) =>
@@ -259,11 +273,8 @@ export const watch = (
   );
   return Stream.unfold<
     State,
-    Option.Option<ConvexModules.WatchEvent>,
+    ConvexModules.WatchEvent | undefined,
     never,
     FileSystem.FileSystem | Path.Path
-  >(State.Initial(), next).pipe(
-    Stream.filter(Option.isSome),
-    Stream.map((event) => event.value),
-  );
+  >(State.Initial(), next).pipe(Stream.filter(Predicate.isNotUndefined));
 };
