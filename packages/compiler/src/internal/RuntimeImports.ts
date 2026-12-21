@@ -35,7 +35,7 @@ export interface RuntimeImports {
 }
 
 const NodeDependencyErrorTypeId =
-  "~@confect/compiler/ConvexModules/NodeDependencyError";
+  "~@confect/compiler/ConvexApp/NodeDependencyError";
 /**
  * An isolate entry reaches a Node directive, a Node-only import, a Node group's
  * Impl or the Node action dependency provider.

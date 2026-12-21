@@ -17,7 +17,7 @@ export type { ConvexModule } from "./internal/ConvexModule";
 export { NodeDependencyError } from "./internal/RuntimeImports";
 
 const InvalidModulePathErrorTypeId =
-  "~@confect/compiler/ConvexModules/InvalidModulePathError";
+  "~@confect/compiler/ConvexApp/InvalidModulePathError";
 /**
  * A group would create a reserved Convex path, an invalid module name or an
  * isolate module in the Node-only `actions/` directory.
@@ -38,7 +38,7 @@ export class InvalidModulePathError extends Schema.TaggedError<InvalidModulePath
 }
 
 const InvalidFunctionNameErrorTypeId =
-  "~@confect/compiler/ConvexModules/InvalidFunctionNameError";
+  "~@confect/compiler/ConvexApp/InvalidFunctionNameError";
 /**
  * A function name cannot identify a Convex export.
  *
@@ -57,8 +57,7 @@ export class InvalidFunctionNameError extends Schema.TaggedError<InvalidFunction
   }
 }
 
-const ThenExportErrorTypeId =
-  "~@confect/compiler/ConvexModules/ThenExportError";
+const ThenExportErrorTypeId = "~@confect/compiler/ConvexApp/ThenExportError";
 /**
  * A function named `then` would make the module namespace a thenable. Dynamic
  * imports would invoke the registered function instead of returning the
@@ -80,7 +79,7 @@ export class ThenExportError extends Schema.TaggedError<ThenExportError>()(
 }
 
 const ContextReuseCollisionErrorTypeId =
-  "~@confect/compiler/ConvexModules/ContextReuseCollisionError";
+  "~@confect/compiler/ConvexApp/ContextReuseCollisionError";
 /**
  * A group opted into context reuse and also declares a function named
  * `experimental_reuseContext`. Both would use the same export.
@@ -102,7 +101,7 @@ export class ContextReuseCollisionError extends Schema.TaggedError<ContextReuseC
 }
 
 const OutputCollisionErrorTypeId =
-  "~@confect/compiler/ConvexModules/OutputCollisionError";
+  "~@confect/compiler/ConvexApp/OutputCollisionError";
 /**
  * The generated files would overwrite each other on a case-insensitive file
  * system.
@@ -123,7 +122,7 @@ export class OutputCollisionError extends Schema.TaggedError<OutputCollisionErro
 }
 
 const ComponentOwnershipErrorTypeId =
-  "~@confect/compiler/ConvexModules/ComponentOwnershipError";
+  "~@confect/compiler/ConvexApp/ComponentOwnershipError";
 /**
  * A nested component owns a directory needed by a root group.
  *
