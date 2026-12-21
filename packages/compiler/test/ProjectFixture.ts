@@ -1,6 +1,24 @@
+import * as NodeAssert from "node:assert/strict";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Stream from "effect/Stream";
+import * as ChildProcess from "effect/process/ChildProcess";
+
+export const checkCommand = Effect.fn("ProjectFixture.checkCommand")(function* (
+  executable: string,
+  arguments_: ReadonlyArray<string>,
+) {
+  const childProcess = yield* ChildProcess.make(executable, arguments_);
+  const [output, exitStatus] = yield* Effect.all(
+    [
+      childProcess.all.pipe(Stream.decodeText(), Stream.mkString),
+      childProcess.exitCode,
+    ],
+    { concurrency: "unbounded" },
+  );
+  NodeAssert.strictEqual(exitStatus, 0, output);
+});
 
 export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;

@@ -1,29 +1,12 @@
-import { Helpers, Project } from "@confect/compiler";
+import { ConvexModules, Helpers, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, expect, layer } from "@effect/vitest";
+import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Stream from "effect/Stream";
-import * as ChildProcess from "effect/process/ChildProcess";
 import * as ProjectFixture from "../ProjectFixture";
-
-const checkCommand = Effect.fn("HelpersTest.checkCommand")(function* (
-  executable: string,
-  arguments_: ReadonlyArray<string>,
-) {
-  const childProcess = yield* ChildProcess.make(executable, arguments_);
-  const [output, exitStatus] = yield* Effect.all(
-    [
-      childProcess.all.pipe(Stream.decodeText(), Stream.mkString),
-      childProcess.exitCode,
-    ],
-    { concurrency: "unbounded" },
-  );
-  assert.strictEqual(exitStatus, 0, output);
-});
 
 const consumer = `import type { Ref } from "@confect/core";
 import type { WorkId } from "@convex-dev/workpool";
@@ -38,6 +21,10 @@ import type * as Effect from "effect/Effect";
 import notesTable from "./confect/_generated/tables/notes";
 import { DatabaseReader as Reader } from "./confect/_generated/services";
 import * as RuntimeEffect from "effect/Effect";
+import type { RegisteredMutation, RegisteredQuery } from "convex/server";
+import type * as notes from "./convex/notes_and_random/notes";
+import type * as workpool from "./convex/workpool";
+import type { enqueue } from "./confect/workpool";
 
 type Equal<Left,Right> = (<T>() => T extends Left ? 1 : 2) extends (<T>() => T extends Right ? 1 : 2) ? true : false;
 type Assert<T extends true> = T;
@@ -50,6 +37,9 @@ export type DocumentResult = Assert<Ref.Returns<GetOrFailRef> extends NotesDoc ?
 export type Argument = Assert<Equal<Ref.Args<GetOrFailRef>["noteId"], Id<"notes">>>;
 export type ClearAllIsNotPublic = Assert<Equal<"clearAll" extends keyof typeof refs.public.notes_and_random.notes ? true : false,false>>;
 export type EnqueueReturnsWorkId = Assert<Equal<Ref.Returns<typeof refs.public.workpool.enqueue>, WorkId>>;
+export type EnqueuePreservesNativeType = Assert<Equal<typeof workpool.enqueue, typeof enqueue>>;
+export type ClearAllIsInternal = Assert<typeof notes.clearAll extends RegisteredMutation<"internal", infer Args, infer Returns> ? true : false>;
+export type GetOrFailAcceptsNoteId = Assert<typeof notes.getOrFail extends RegisteredQuery<"public", infer Args, infer Returns> ? Equal<Args["noteId"], Id<"notes">> : false>;
 export type DirectMount = Assert<Equal<typeof components.workpool, ComponentApi<"workpool">>>;
 export const system = Id("_storage");
 export const read: Effect.Effect<ReadonlyArray<NotesDoc>, never, DatabaseReader> =
@@ -64,7 +54,7 @@ layer(NodeServices.layer)("Helpers", (it) => {
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        yield* checkCommand(runtime, [
+        yield* ProjectFixture.checkCommand(runtime, [
           ...(runtime === "node"
             ? ["--import=tsx"]
             : ["--no-env-file", "--no-install"]),
@@ -119,7 +109,7 @@ layer(NodeServices.layer)("Helpers", (it) => {
           absolutePath("tsconfig.json"),
           `{
       "compilerOptions":{"target":"ESNext","module":"ESNext","moduleResolution":"Bundler","strict":true,"skipLibCheck":true,"types":["node"],"rootDir":".","outDir":"types","declaration":true,"emitDeclarationOnly":true},
-      "include":["confect/**/*.ts","consumer.ts"]
+      "include":["confect/**/*.ts","convex/**/*.ts","consumer.ts"]
     }`,
         );
         const project = yield* Project.discover(packageRoot);
@@ -128,7 +118,14 @@ layer(NodeServices.layer)("Helpers", (it) => {
         expect(checked.evaluation.declarations).toHaveLength(
           project.tables.length + project.groups.length,
         );
-        for (const { absoluteFilePath, sourceText } of helpers.modules) {
+        const rendered = yield* ConvexModules.fromValidated(checked);
+        expect(rendered.helpers.componentMounts).toMatchObject([
+          { name: "workpool" },
+        ]);
+        for (const { absoluteFilePath, sourceText } of [
+          ...helpers.modules,
+          ...rendered.modules,
+        ]) {
           yield* fileSystem.makeDirectory(path.dirname(absoluteFilePath), {
             recursive: true,
           });
@@ -138,7 +135,7 @@ layer(NodeServices.layer)("Helpers", (it) => {
           new URL(import.meta.resolve("@effect/tsgo/package.json")),
         );
         for (const exact of ["true", "false"]) {
-          yield* checkCommand(process.execPath, [
+          yield* ProjectFixture.checkCommand(process.execPath, [
             path.join(path.dirname(manifestPath), "dist/effect-tsgo.cjs"),
             "tsrs",
             "--project",
@@ -215,7 +212,7 @@ NodeAssert.equal(Ref.getUnsafe(reads),0);
 void list.returns;
 NodeAssert.equal(Ref.getUnsafe(reads),2);`,
         );
-        yield* checkCommand(process.execPath, [
+        yield* ProjectFixture.checkCommand(process.execPath, [
           "--import=tsx",
           absolutePath("client.ts"),
         ]);
@@ -227,7 +224,7 @@ import { FunctionImpl, GroupImpl, MiddlewareImpl } from "./confect/_generated/se
 import { DatabaseReader } from "./confect/_generated/services";
 if (!Id("jobs") || !FunctionImpl || !GroupImpl || !MiddlewareImpl || !DatabaseReader) throw new Error("missing service or builder");`,
         );
-        yield* checkCommand(process.execPath, [
+        yield* ProjectFixture.checkCommand(process.execPath, [
           "--import=tsx",
           absolutePath("server.ts"),
         ]);

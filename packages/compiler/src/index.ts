@@ -22,3 +22,9 @@ export * as Helpers from "./Helpers";
  * @category Projects
  */
 export * as Source from "./Source";
+/**
+ * Renders deployment modules for a validated app.
+ *
+ * @category Projects
+ */
+export * as ConvexModules from "./ConvexModules";

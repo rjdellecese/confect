@@ -176,13 +176,14 @@ export const signedToken: Effect.Effect<string, never, Handler.MutationServices<
 // @ts-expect-error The consumer passes decoded numbers, not encoded strings.
 export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.count> = { count: "41" };
 `,
-  "compilerConsumer.ts": `import { Evaluation, Helpers, Project } from "@confect/compiler";
+  "compilerConsumer.ts": `import { ConvexModules, Evaluation, Helpers, Project } from "@confect/compiler";
 
 export const discoverProject = Project.discover(".");
 export const inspectGroupSpecs = (project: Project.Project) =>
   Evaluation.inspect(Project.groupSpecSources(project));
 export const renderHelpers = (project: Project.Project) => Helpers.fromProject(project);
 export const validateHelpers = (helpers: Helpers.Helpers) => Helpers.validate(helpers);
+export const renderConvexModules = (validated: Helpers.Validated) => ConvexModules.fromValidated(validated);
 `,
   "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
 import * as NodePath from "node:path";
@@ -195,6 +196,8 @@ const project = await Effect.runPromise(CompilerConsumer.discoverProject.pipe(Ef
 const helpers = await Effect.runPromise(CompilerConsumer.renderHelpers(project).pipe(Effect.provide(NodeServices.layer)));
 const checked = await Effect.runPromise(CompilerConsumer.validateHelpers(helpers).pipe(Effect.provide(NodeServices.layer)));
 NodeAssert.equal(checked.evaluation.declarations.length, 4);
+const rendered = await Effect.runPromise(CompilerConsumer.renderConvexModules(checked).pipe(Effect.provide(NodeServices.layer)));
+NodeAssert.ok(rendered.modules.some(({ logicalModulePath }) => logicalModulePath === "convex/notes.ts"));
 NodeAssert.ok(helpers.modules.some(({ logicalModulePath }) => logicalModulePath === "confect/_generated/refs.ts"));
 const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project).pipe(Effect.provide(NodeServices.layer)));
 NodeAssert.deepEqual(evaluation.declarations.map(({ logicalModulePath }) => logicalModulePath), ["confect/notes.spec.ts", "confect/tasks.spec.ts"]);

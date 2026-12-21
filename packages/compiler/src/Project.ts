@@ -426,15 +426,23 @@ const analyze = (
               absoluteFilePath,
             );
             const tableName = tableNameFromSource(tableSource);
+            const invalidTableName = (cause: string) =>
+              InvalidTableNameError.make({
+                absoluteFilePath,
+                tableName,
+                cause,
+                dependencyPaths,
+              });
+            if (tableName.length > 64) {
+              return yield* Result.fail(
+                invalidTableName(
+                  "Convex table names cannot exceed 64 characters.",
+                ),
+              );
+            }
             yield* Result.try({
               try: () => Identifier.validateConfectTableIdentifier(tableName),
-              catch: (cause) =>
-                InvalidTableNameError.make({
-                  absoluteFilePath,
-                  tableName,
-                  cause: globalThis.String(cause),
-                  dependencyPaths,
-                }),
+              catch: (cause) => invalidTableName(globalThis.String(cause)),
             });
             return { tableName, tableSource };
           }

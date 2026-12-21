@@ -394,7 +394,7 @@ export const analyzeSourceText = (
   absoluteFilePath: string,
   appSource: boolean,
 ) => {
-  const { body } = Parser.parse(sourceText, {
+  const { body, directives } = Parser.parse(sourceText, {
     sourceType: appSource ? "module" : "unambiguous",
     allowReturnOutsideFunction: !appSource,
     sourceFilename: absoluteFilePath,
@@ -427,6 +427,7 @@ export const analyzeSourceText = (
   ]);
   return {
     imports,
+    usesNode: Array.some(directives, ({ value }) => value.value === "use node"),
     hasDefaultExport: Array.some(body, hasDefaultExport),
     helperExportNames: Array.flatMap(body, helperExportNames),
   };

@@ -18,6 +18,7 @@ import * as Evaluation from "./Evaluation";
 import * as ModuleImport from "./ModuleImport";
 import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
+import type * as RuntimeImports from "./RuntimeImports";
 
 const ModuleReadErrorTypeId = "~@confect/compiler/Helpers/ModuleReadError";
 /**
@@ -284,6 +285,7 @@ interface Module {
   readonly hasDefaultExport: boolean;
   readonly helperExportNames: ReadonlyArray<string>;
   readonly sourceText: string | undefined;
+  readonly nodeRequirement: RuntimeImports.NodeRequirement | undefined;
 }
 
 type Modules = HashMap.HashMap<string, Module>;
@@ -443,6 +445,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       .pipe(Effect.mapError(readError)));
   const {
     imports,
+    usesNode,
     hasDefaultExport,
     helperExportNames: exportNames,
   } = yield* Effect.try({
@@ -727,6 +730,15 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     dependencies,
     Predicate.isNotUndefined,
   );
+  const nodeImport = Array.findFirst(
+    imports,
+    (entry): entry is ModuleImport.ModuleImport =>
+      !("_tag" in entry) &&
+      (NodeModule.isBuiltin(entry.moduleSpecifier) ||
+        /^(?:node:|@confect\/server\/(?:node|RegisteredNodeFunction)$|@effect\/platform-node(?:\/|$))/u.test(
+          entry.moduleSpecifier,
+        )),
+  );
   const rewrittenText = Array.reduceRight(
     resolvedDependencies,
     sourceText,
@@ -739,6 +751,17 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   );
   return {
     rootSource,
+    nodeRequirement: usesNode
+      ? { _tag: "Directive" as const }
+      : Option.match(nodeImport, {
+          onNone: () => undefined,
+          onSome: ({ moduleSpecifier, line, column }) => ({
+            _tag: "Import" as const,
+            moduleSpecifier,
+            line,
+            column,
+          }),
+        }),
     hasDefaultExport,
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
@@ -948,6 +971,17 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
   );
   return {
+    runtimeImports: {
+      physicalPath,
+      modules: HashMap.map(modules, ({ nodeRequirement, dependencies }) => ({
+        nodeRequirement,
+        importedFilePaths: Array.flatMap(dependencies, (dependency) =>
+          dependency.kind === "source" || dependency.kind === "helper"
+            ? [dependency.absoluteFilePath]
+            : [],
+        ),
+      })),
+    } satisfies RuntimeImports.RuntimeImports,
     requireWrapperPathByComponentPath,
     execArgv,
     refsFilePath,

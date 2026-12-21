@@ -1,0 +1,225 @@
+import * as NodeAssert from "node:assert/strict";
+import * as NodeUrl from "node:url";
+import { ConvexModules, Helpers, Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as ProjectFixture from "../ProjectFixture";
+
+const exerciseModules = `import * as NodeAssert from "node:assert/strict";
+import * as Ref from "effect/Ref";
+import { Ref as FunctionRef } from "@confect/core";
+import { observations } from "./confect/services";
+
+const observed = () => Ref.getUnsafe(observations);
+const group = await import("./functions/__proto__/metadata");
+NodeAssert.deepEqual(observed(), ["query"]);
+NodeAssert.equal(group.experimental_reuseContext, true);
+NodeAssert.equal(group.queryMetadata.isPublic, true);
+NodeAssert.equal(group.queryMetadata.isQuery, true);
+NodeAssert.equal(group.__proto__.isInternal, true);
+NodeAssert.equal(group.__proto__, (await import("./confect/native")).native);
+const unavailable = () => NodeAssert.fail("unexpected backend call");
+const context = { db: {}, meta: {}, auth: {}, storage: {}, scheduler: {},
+  runQuery: unavailable, runMutation: unavailable, runAction: unavailable, vectorSearch: unavailable };
+NodeAssert.equal(await group.queryMetadata._handler(context, {}), "shared query");
+NodeAssert.deepEqual(observed(), ["query", "middleware"]);
+const { default: refs } = await import("./confect/_generated/refs");
+NodeAssert.equal(FunctionRef.getConvexFunctionName(refs.public.__proto__.metadata.queryMetadata), "__proto__/metadata:queryMetadata");
+NodeAssert.equal(FunctionRef.getConvexFunctionName(refs.internal.__proto__.metadata.__proto__), "__proto__/metadata:__proto__");
+NodeAssert.equal(FunctionRef.getConvexFunctionName(refs.internal.__proto__.metadata.worker.run), "__proto__/metadata/worker:run");
+NodeAssert.deepEqual(observed(), ["query", "middleware"]);
+const { default: schema } = await import("./functions/schema");
+NodeAssert.equal(schema, (await import("./confect/_generated/convexSchema")).default);
+NodeAssert.deepEqual(Object.keys(schema.tables), ["jobs"]);
+NodeAssert.deepEqual(observed(), ["query", "middleware", "fields"]);
+NodeAssert.equal((await import("./functions/http")).default, (await import("./confect/http")).default);
+NodeAssert.equal((await import("./functions/auth.config")).default, (await import("./confect/auth")).default);
+NodeAssert.equal((await import("./functions/crons")).default, (await import("./confect/crons")).default.convexCronJobs);
+NodeAssert.deepEqual(observed(), ["query", "middleware", "fields"]);
+const worker = await import("./functions/__proto__/metadata/worker");
+NodeAssert.equal("experimental_reuseContext" in worker, false);
+NodeAssert.equal(worker.run.isAction, true);
+NodeAssert.equal(worker.run.isInternal, true);
+NodeAssert.equal(await worker.run._handler(context, {}), "shared node");
+NodeAssert.deepEqual(observed(), ["query", "middleware", "fields", "worker", "node"]);`;
+
+const render = Effect.gen(function* () {
+  const { packageRoot, fileSystem, absolutePath, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile("convex.json", `{"functions":"backend/functions"}`);
+  yield* writeFile(
+    "backend/functions/convex.config.ts",
+    `import { defineApp } from "convex/server"; export default defineApp();`,
+  );
+  const writeSource = (fileName: string, text: string) =>
+    writeFile(`backend/confect/${fileName}.ts`, text);
+  yield* writeSource(
+    "services",
+    `import * as Context from "effect/Context";
+import * as Ref from "effect/Ref";
+import * as Effect from "effect/Effect";
+export const Shared = Context.Service<string>("Shared");
+export const Runtime = Context.Service<string>("Runtime");
+export const observations = Ref.makeUnsafe<ReadonlyArray<string>>([]);
+export const observe = (name: string) => Effect.runSync(Ref.update(observations, values => [...values, name]));
+export const read = () => Effect.gen(function* () { return (yield* Shared) + " " + (yield* Runtime); });`,
+  );
+  yield* writeSource(
+    "dependencies",
+    `import * as Layer from "effect/Layer";
+import { Shared } from "./services";
+export default Layer.succeed(Shared, "shared");`,
+  );
+  yield* writeSource(
+    "dependencies.query",
+    `import * as Layer from "effect/Layer";
+import { Runtime, observe } from "./services";
+observe("query");
+export default Layer.succeed(Runtime, "query");`,
+  );
+  yield* writeSource(
+    "dependencies.nodeAction",
+    `import * as NodePath from "node:path";
+import * as Layer from "effect/Layer";
+import { Runtime, observe } from "./services";
+observe("node");
+export default Layer.succeed(Runtime, NodePath.basename("node"));`,
+  );
+  for (const role of ["action", "mutation"]) {
+    yield* writeSource(
+      `dependencies.${role}`,
+      `throw new Error("unrelated provider"); export default {};`,
+    );
+  }
+  yield* writeSource(
+    "tables/jobs",
+    `import { Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+import { observe } from "../services";
+export default Table.make(() => { observe("fields"); return Schema.Struct({ value: Schema.String }); });`,
+  );
+  yield* writeSource(
+    "native",
+    `import { internalQueryGeneric } from "convex/server";
+export const native = internalQueryGeneric(() => 1);`,
+  );
+  yield* writeSource(
+    "__proto__/metadata.spec",
+    `import { FunctionSpec, GroupSpec, MiddlewareSpec } from "@confect/core";
+import type { native } from "../native";
+import * as Schema from "effect/Schema";
+export class Audit extends MiddlewareSpec.MiddlewareSpec<Audit>()("Audit",
+  { functionTypes: { query: true, mutation: false, action: false } }) {}
+export default GroupSpec.make({ experimental_reuseContext: true })
+  .addFunction(FunctionSpec.publicQuery({name:"queryMetadata", returns: () => Schema.String}).middleware(Audit))
+  .addFunction(FunctionSpec.convexInternalQuery<typeof native>()("__proto__"));`,
+  );
+  yield* writeSource(
+    "__proto__/metadata.impl",
+    `import * as Layer from "effect/Layer";
+import * as Effect from "effect/Effect";
+import type * as NodePath from "node:path";
+import { FunctionImpl, GroupImpl, MiddlewareImpl } from "../_generated/server";
+import metadataSpec, { Audit } from "./metadata.spec";
+import { observe, read } from "../services";
+import { native } from "../native";
+export default GroupImpl.make(metadataSpec).pipe(
+  Layer.provide(FunctionImpl.make(metadataSpec, "queryMetadata", read)),
+  Layer.provide(FunctionImpl.make(metadataSpec, "__proto__", native)),
+  Layer.provide(MiddlewareImpl.make(Audit, handler => Effect.andThen(Effect.sync(() => observe("middleware")), handler))),
+  GroupImpl.finalize,
+);`,
+  );
+  yield* writeSource(
+    "__proto__/metadata/worker.spec",
+    `import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+export default GroupSpec.makeNode().addFunction(FunctionSpec.internalNodeAction({ name:"run", returns: () => Schema.String }));`,
+  );
+  yield* writeSource(
+    "__proto__/metadata/worker.impl",
+    `import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "../../_generated/server";
+import workerSpec from "./worker.spec";
+import { observe, read } from "../../services";
+observe("worker");
+export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(workerSpec, "run", read)), GroupImpl.finalize);`,
+  );
+  yield* writeSource(
+    "http",
+    `import { httpRouter } from "convex/server"; export default httpRouter();`,
+  );
+  yield* writeSource("auth", `export default { providers: [] };`);
+  yield* writeSource(
+    "crons",
+    `import * as CronJobs from "@confect/server/CronJobs"; export default CronJobs.make();`,
+  );
+  const rendered = yield* Project.discover(packageRoot).pipe(
+    Effect.flatMap(Helpers.fromProject),
+    Effect.flatMap(Helpers.validate),
+    Effect.flatMap(ConvexModules.fromValidated),
+  );
+  const moduleAt = (fileName: string) =>
+    Option.getOrThrow(
+      Array.findFirst(
+        rendered.modules,
+        ({ logicalModulePath }) =>
+          logicalModulePath === `backend/${fileName}.ts`,
+      ),
+    );
+  const isolate = moduleAt("functions/__proto__/metadata");
+  const node = moduleAt("functions/__proto__/metadata/worker");
+  NodeAssert.equal(isolate.runtime, "Convex");
+  NodeAssert.deepEqual(isolate.exportNames, [
+    "experimental_reuseContext",
+    "queryMetadata",
+    "__proto__",
+  ]);
+  NodeAssert.equal(node.runtime, "Node");
+  NodeAssert.match(node.sourceText, /^"use node";/u);
+  NodeAssert.deepEqual(node.exportNames, ["run"]);
+  NodeAssert.equal(rendered.modules.length, 9);
+  NodeAssert.ok(
+    Array.every(rendered.modules, (module) => module.component === "root"),
+  );
+  NodeAssert.deepEqual(
+    Array.map(isolate.imports, (entry) => entry.moduleSpecifier),
+    ["../../confect/_generated/registeredFunctions/__proto__/metadata"],
+  );
+  const registry = moduleAt(
+    "confect/_generated/registeredFunctions/__proto__/metadata",
+  );
+  NodeAssert.deepEqual(
+    Array.flatMap(registry.imports, (entry) =>
+      entry.kind === "application" ? [[entry.origin.role, entry.typeOnly]] : [],
+    ),
+    [
+      ["spec", true],
+      ["impl", false],
+      ["dependencies.query", false],
+      ["dependencies", false],
+    ],
+  );
+  const hasHelpers = yield* fileSystem.exists(
+    absolutePath("backend/confect/_generated"),
+  );
+  const hasWrapper = yield* fileSystem.exists(isolate.absoluteFilePath);
+  NodeAssert.equal(hasHelpers, false);
+  NodeAssert.equal(hasWrapper, false);
+  for (const { logicalModulePath, sourceText } of [
+    ...rendered.helpers.modules,
+    ...rendered.modules,
+  ]) {
+    yield* writeFile(logicalModulePath, sourceText);
+  }
+  yield* writeFile("backend/check.ts", exerciseModules);
+  yield* Effect.promise(
+    () => import(NodeUrl.pathToFileURL(absolutePath("backend/check.ts")).href),
+  );
+});
+
+await Effect.runPromise(
+  render.pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);

@@ -16,6 +16,7 @@ import * as Evaluation from "./internal/Evaluation";
 import * as HelperModules from "./internal/HelperModules";
 import type * as ModuleImport from "./internal/ModuleImport";
 import * as ModuleGraph from "./internal/ModuleGraph";
+import type * as RuntimeImports from "./internal/RuntimeImports";
 import type * as Validation from "./internal/Validation";
 
 export { ApplicationDefinitionError } from "./internal/ComponentMounts";
@@ -80,6 +81,10 @@ class HelpersProto {
  */
 export interface Helpers extends HelpersProto {
   readonly project: Project.Project;
+  readonly componentMounts: ReadonlyArray<{
+    readonly name: string;
+    readonly componentDefinitionPath: string;
+  }>;
   readonly modules: ReadonlyArray<{
     readonly absoluteFilePath: string;
     readonly logicalModulePath: string;
@@ -187,6 +192,7 @@ export const fromProject: (
     );
     return Object.assign(new HelpersProto(), {
       project,
+      componentMounts: mounts,
       modules,
       dependencyPaths: dependencyPaths([
         ...project.dependencyPaths,
@@ -223,6 +229,10 @@ class ValidatedProto {
 export interface Validated extends ValidatedProto {
   readonly helpers: Helpers;
   readonly evaluation: Evaluation.Evaluation;
+  /**
+   * @internal
+   */
+  readonly runtimeImports: RuntimeImports.RuntimeImports;
   readonly dependencyPaths: ReadonlyArray<string>;
 }
 
@@ -284,6 +294,7 @@ export const validate: (
   return Object.assign(new ValidatedProto(), {
     helpers,
     evaluation,
+    runtimeImports: graph.runtimeImports,
     dependencyPaths: dependencyPaths([
       ...helpers.dependencyPaths,
       ...graph.dependencyPaths,

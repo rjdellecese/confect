@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, expectTypeOf, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as String from "effect/String";
 import * as ProjectFixture from "./ProjectFixture";
 
 layer(NodeServices.layer)("Project.discover", (it) => {
@@ -268,6 +269,10 @@ layer(NodeServices.layer)("Project.discover", (it) => {
     [
       "tables/nested/default.ts",
       { _tag: "InvalidTableNameError", tableName: "default" },
+    ],
+    [
+      `tables/${String.repeat("x", 65)}.ts`,
+      { _tag: "InvalidTableNameError", tableName: String.repeat("x", 65) },
     ],
   ] as const)(
     "reports an invalid input at %s",
