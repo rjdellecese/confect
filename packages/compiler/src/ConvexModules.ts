@@ -258,7 +258,7 @@ const render = (validated: Helpers.Validated, path: Path.Path) =>
     }
     const modules = [
       ...ConvexModule.schemaModules(project, path),
-      ...ConvexModule.specialEntries(project, path),
+      ...ConvexModule.optionalEntryModules(project, path),
       ...Array.flatMap(nonEmptyGroups, ({ group, specDeclaration }) =>
         ConvexModule.groupModules(project, path, group, specDeclaration),
       ),

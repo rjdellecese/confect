@@ -11,11 +11,11 @@ interface FileOrigin {
   readonly logicalModulePath: string;
 }
 type EntrySource = typeof Source.Entry.Type;
-type SpecialEntrySource = Extract<
+type OptionalEntryModuleSource = Extract<
   EntrySource,
   { role: "auth" | "http" | "crons" }
 >;
-type DependencySource = Exclude<EntrySource, SpecialEntrySource>;
+type DependencySource = Exclude<EntrySource, OptionalEntryModuleSource>;
 type Group = Project.Project["groups"][number];
 type SpecDeclaration = Extract<Evaluation.Declaration, { role: "spec" }>;
 
@@ -46,7 +46,9 @@ type ModuleMetadata =
       readonly groupSpec: Group["groupSpec"];
       readonly groupImpl: Group["groupImpl"];
     } & GroupContract<SpecDeclaration>)
-  | (ModuleRole<"convexSchema" | "schema" | SpecialEntrySource["role"]> & {
+  | (ModuleRole<
+      "convexSchema" | "schema" | OptionalEntryModuleSource["role"]
+    > & {
       readonly runtime: "Convex";
     });
 
@@ -217,7 +219,10 @@ ${Array.join(
 /**
  * @internal
  */
-export const specialEntries = (project: Project.Project, path: Path.Path) =>
+export const optionalEntryModules = (
+  project: Project.Project,
+  path: Path.Path,
+) =>
   Array.flatMap(project.optionalEntrySources, (source) => {
     if (
       source.role !== "auth" &&

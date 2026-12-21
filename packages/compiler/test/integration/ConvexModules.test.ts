@@ -437,7 +437,7 @@ export default Table.make(() => { throw new Error("forced"); });`,
       }),
   );
 
-  it("keeps Node functions action-only and special entries on the isolate", () => {
+  it("keeps Node functions action-only and optional entry modules on the isolate", () => {
     type Module = ConvexModules.ConvexModule;
     type NodeModule = Extract<Module, { runtime: "Node" }>;
     expectTypeOf<
