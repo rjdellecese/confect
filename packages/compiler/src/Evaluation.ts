@@ -12,7 +12,7 @@ import * as String from "effect/String";
 import * as Project from "./Project";
 import * as Source from "./Source";
 import * as InternalEvaluation from "./internal/Evaluation";
-import * as HelperModule from "./internal/HelperModule";
+import * as HelperModules from "./internal/HelperModules";
 import * as ModuleGraph from "./internal/ModuleGraph";
 
 export {
@@ -101,7 +101,7 @@ export const inspect: (
       }),
     ),
   );
-  const modules = HelperModule.fromProject(project, path, []);
+  const modules = HelperModules.fromProject(project, path, []);
   const helpers = Record.fromEntries(
     Array.map(
       modules,

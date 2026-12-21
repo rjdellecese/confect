@@ -13,7 +13,7 @@ import * as String from "effect/String";
 import * as Project from "./Project";
 import * as Component from "./internal/Component";
 import * as Evaluation from "./internal/Evaluation";
-import * as HelperModule from "./internal/HelperModule";
+import * as HelperModules from "./internal/HelperModules";
 import type * as ModuleImport from "./internal/ModuleImport";
 import * as ModuleGraph from "./internal/ModuleGraph";
 import type * as Validation from "./internal/Validation";
@@ -132,7 +132,7 @@ export const fromProject: (
   Effect.fn("Helpers.fromProject")(function* (project: Project.Project) {
     const path = yield* Path.Path;
     const aliases = Array.groupBy(project.tables, ({ tableName }) =>
-      HelperModule.documentAlias(tableName),
+      HelperModules.documentAlias(tableName),
     );
     for (const [documentAlias, tables] of Record.toEntries(aliases)) {
       if (tables.length > 1) {
@@ -171,7 +171,7 @@ export const fromProject: (
               ),
             ),
           );
-    const modules = HelperModule.fromProject(
+    const modules = HelperModules.fromProject(
       project,
       path,
       Array.map(mounts, ({ name, componentDefinitionPath }) => ({
