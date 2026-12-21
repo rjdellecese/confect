@@ -385,7 +385,11 @@ const matchesRequest = (request: Request) =>
  * @internal
  */
 export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
-  function* (request: Request, workerMessage: unknown) {
+  function* (
+    request: Request,
+    workerMessage: unknown,
+    checkedPaths: ReadonlyArray<string> = [],
+  ) {
     const workerResponse = yield* Schema.decodeUnknownEffect(
       WorkerResponse.check(matchesRequest(request)),
     )(workerMessage, { onExcessProperty: "error" }).pipe(
@@ -396,10 +400,32 @@ export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
         }),
       ),
     );
-    if (workerResponse._tag !== "Success") {
-      return yield* workerResponse;
+    const dependencyPaths = normalizeDependencyPaths([
+      ...(workerResponse._tag === "Success"
+        ? workerResponse.evaluation.dependencyPaths
+        : workerResponse.dependencyPaths),
+      ...checkedPaths,
+    ]);
+    if (workerResponse._tag === "Success") {
+      return fromDeclarations({
+        declarations: workerResponse.evaluation.declarations,
+        dependencyPaths,
+      });
     }
-    return fromDeclarations(workerResponse.evaluation);
+    return yield* ImportError.is(workerResponse)
+      ? ImportError.make({
+          inspectableSource: workerResponse.inspectableSource,
+          absoluteFilePath: workerResponse.absoluteFilePath,
+          ...(workerResponse.position === undefined
+            ? null
+            : { position: workerResponse.position }),
+          cause: workerResponse.cause,
+          dependencyPaths,
+        })
+      : InvalidExportError.make({
+          inspectableSource: workerResponse.inspectableSource,
+          dependencyPaths,
+        });
   },
 );
 

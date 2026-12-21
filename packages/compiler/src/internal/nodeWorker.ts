@@ -25,10 +25,20 @@ const transform = (source: string, filename: string) => {
 const registerHooks = (
   overlay: Overlay.Overlay,
   observeDependency: (moduleFilePath: string) => void,
-) =>
-  NodeModule.registerHooks({
+) => {
+  const hasRequiredComponents = Overlay.hasRequiredComponents(overlay);
+  return NodeModule.registerHooks({
     resolve(moduleSpecifier, resolutionContext, nextResolve) {
-      const overlayFilePath = Overlay.resolve(overlay, moduleSpecifier);
+      const parent = resolutionContext.parentURL;
+      const overlayFilePath = Overlay.resolve(
+        overlay,
+        moduleSpecifier,
+        hasRequiredComponents &&
+          parent !== undefined &&
+          String.startsWith(parent, "file:")
+          ? NodeUrl.fileURLToPath(parent)
+          : undefined,
+      );
       return overlayFilePath === undefined
         ? nextResolve(moduleSpecifier, resolutionContext)
         : {
@@ -51,7 +61,9 @@ const registerHooks = (
           return {
             shortCircuit: true,
             source: javascript,
-            format: "module",
+            format: String.endsWith(moduleFilePath, ".cjs")
+              ? "commonjs"
+              : "module",
           };
         }
         if (!installed && /\.m?ts$/u.test(moduleFilePath)) {
@@ -64,6 +76,7 @@ const registerHooks = (
       return nextLoad(moduleUrl, loadContext);
     },
   });
+};
 
 await Effect.runPromise(
   Effect.gen(function* () {

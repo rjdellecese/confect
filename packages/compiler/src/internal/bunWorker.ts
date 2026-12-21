@@ -21,6 +21,7 @@ declare const Bun: {
         options: { readonly filter: RegExp },
         resolve: (args: {
           readonly path: string;
+          readonly importer: string;
         }) => { readonly path: string; readonly namespace: "file" } | undefined,
       ) => void;
       readonly onLoad: (
@@ -89,8 +90,11 @@ await Effect.runPromise(
         Bun.plugin({
           name: "confect-overlay",
           setup(build) {
-            build.onResolve({ filter: /^confect-overlay-/u }, ({ path }) => {
-              const absoluteFilePath = Overlay.resolve(overlay, path);
+            const filter = Overlay.hasRequiredComponents(overlay)
+              ? /.*/u
+              : /^confect-overlay-/u;
+            build.onResolve({ filter }, ({ path, importer }) => {
+              const absoluteFilePath = Overlay.resolve(overlay, path, importer);
               return absoluteFilePath === undefined
                 ? undefined
                 : { path: absoluteFilePath, namespace: "file" };

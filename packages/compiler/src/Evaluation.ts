@@ -141,6 +141,9 @@ export const inspect: (
         dependencyPaths: InternalEvaluation.normalizeDependencyPaths([
           absoluteFilePath,
           ...requestedPaths,
+          ...(ModuleGraph.SourceError.is(failure)
+            ? failure.configurationPaths
+            : []),
           ...("candidateFilePaths" in error ? error.candidateFilePaths : []),
         ]),
       });
@@ -151,19 +154,9 @@ export const inspect: (
     graph,
     requestedPaths,
   );
-  const evaluation = yield* InternalEvaluation.fromWorkerMessage(
+  return yield* InternalEvaluation.fromWorkerMessage(
     request,
     workerMessage,
+    graph.dependencyPaths,
   );
-  if (!Array.isReadonlyArrayNonEmpty(evaluation.declarations)) {
-    return evaluation;
-  }
-  return InternalEvaluation.fromDeclarations({
-    declarations: evaluation.declarations,
-    dependencyPaths: InternalEvaluation.normalizeDependencyPaths([
-      ...requestedPaths,
-      ...graph.dependencyPaths,
-      ...evaluation.dependencyPaths,
-    ]),
-  });
 });

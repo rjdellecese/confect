@@ -19,7 +19,7 @@ const runtimeContract = Effect.gen(function* () {
   yield* writeFile("confect/jobs.impl.ts");
   yield* writeFile(
     "confect/jobs.spec.ts",
-    `export {default} from "@app/jobs";`,
+    `export {default} from "@app/missing";`,
   );
   yield* writeFile(
     "confect/tables/jobs.ts",
@@ -30,8 +30,10 @@ export default Table.make(() => { throw new Error("eager table") });`,
     "shared/jobs.ts",
     `import {GroupSpec, FunctionSpec} from "@confect/core";
 import { functionName } from "workspace";
+import { suffix } from "mixed";
 import first from "./extra.ts?v=1#first";
 import second from "./extra.ts?v=2#second";
+if (suffix !== "Number") throw new Error("wrong workspace export");
 if (first !== "?v=1#first" || second !== "?v=2#second") throw new Error("lost URL identity");
 if ((process.versions.bun === undefined ? "node" : "bun") !== "${runtime}") throw new Error("runtime handoff");
 if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");
@@ -54,6 +56,15 @@ export default Id("jobs") && url.search + url.hash;`,
   }}`,
   );
   yield* writeFile(
+    "mixed/package.json",
+    `{"name":"mixed","exports":{".":{"import":"./dist/esm/index.js"}}}`,
+  );
+  yield* writeFile("mixed/dist/esm/package.json", `{"type":"module"}`);
+  yield* writeFile(
+    "mixed/dist/esm/index.js",
+    `export const suffix = "Number";`,
+  );
+  yield* writeFile(
     `linked/${runtime}.js`,
     `import {functionNamePrefix} from "./state.js";
 import {functionNameMiddle} from "./middle.mjs";
@@ -72,10 +83,30 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
     absolutePath("linked"),
     absolutePath("node_modules/workspace"),
   );
+  yield* fileSystem.symlink(
+    absolutePath("mixed"),
+    absolutePath("node_modules/mixed"),
+  );
   const project = yield* Project.discover(packageRoot);
   const groupSpec = project.groups[0].groupSpec;
   const tableSource = project.tables[0].tableSource;
   const inspectDeclarations = Evaluation.inspect([tableSource, groupSpec]);
+  const missingAlias = yield* Effect.flip(inspectDeclarations);
+  NodeAssert.ok(Evaluation.ImportError.is(missingAlias), missingAlias.message);
+  for (const dependency of [
+    "tsconfig.json",
+    "base.json",
+    "shared/missing.ts",
+  ]) {
+    NodeAssert.ok(
+      Array.contains(missingAlias.dependencyPaths, absolutePath(dependency)),
+      dependency,
+    );
+  }
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `export {default} from "@app/jobs";`,
+  );
   const missingDependencyError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(
     Evaluation.ImportError.is(missingDependencyError),
@@ -87,6 +118,12 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
       absolutePath("linked/state.js"),
     ),
     missingDependencyError.message,
+  );
+  NodeAssert.ok(
+    Array.contains(
+      missingDependencyError.dependencyPaths,
+      absolutePath("base.json"),
+    ),
   );
   yield* writeFile(
     "linked/state.js",
@@ -122,6 +159,7 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
       "linked/state.js",
       "linked/middle.mjs",
       "linked/suffix.js",
+      "mixed/dist/esm/index.js",
     ],
     absolutePath,
   );
@@ -163,6 +201,18 @@ export const functionName = functionNamePrefix + functionNameMiddle + functionNa
   NodeAssert.equal(failedImportError.position?.line, 1);
   NodeAssert.ok(failedImportError.position.column > 0);
   NodeAssert.match(failedImportError.message, /bad state/u);
+  NodeAssert.ok(
+    Array.contains(
+      failedImportError.dependencyPaths,
+      absolutePath("base.json"),
+    ),
+  );
+  NodeAssert.ok(
+    Array.contains(
+      failedImportError.dependencyPaths,
+      absolutePath("tsconfig.json"),
+    ),
+  );
   yield* writeFile(
     "linked/state.js",
     `export const functionNamePrefix = "redo";`,

@@ -556,6 +556,28 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
       }),
   );
 
+  it.effect("accepts a namespace as an optional entry's default export", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile, absolutePath } =
+        yield* ProjectFixture.make;
+      yield* writeFile(
+        "confect/auth.ts",
+        `export * as default from "./providers";`,
+      );
+      yield* writeFile(
+        "confect/providers.ts",
+        `throw new Error("unexpected execution"); export const providers = [];`,
+      );
+      const checked = yield* Project.discover(packageRoot).pipe(
+        Effect.flatMap(Helpers.fromProject),
+        Effect.flatMap(Helpers.validate),
+      );
+      expect(checked.dependencyPaths).toContain(
+        absolutePath("confect/providers.ts"),
+      );
+    }),
+  );
+
   it.effect(
     "validates optional entry syntax, default exports and transitive imports without running them",
     () =>

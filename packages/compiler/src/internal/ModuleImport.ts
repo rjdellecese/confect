@@ -185,8 +185,9 @@ const hasDefaultExport = (statement: Statement) =>
     Array.some(
       statement.specifiers,
       (specifier) =>
-        specifier.type === "ExportSpecifier" &&
-        specifier.exportKind !== "type" &&
+        (specifier.type === "ExportNamespaceSpecifier" ||
+          (specifier.type === "ExportSpecifier" &&
+            specifier.exportKind !== "type")) &&
         specifier.exported.type === "Identifier" &&
         specifier.exported.name === "default",
     ));

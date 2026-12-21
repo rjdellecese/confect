@@ -311,6 +311,7 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
       Source.ApplicationDefinition,
     ]),
     cause: GraphError,
+    configurationPaths: Schema.Array(Schema.String),
   },
 ) {
   readonly [SourceErrorTypeId] = SourceErrorTypeId;
@@ -321,15 +322,66 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
 
 const workspaceManifest = Schema.fromJsonString(
   Schema.Struct({
-    name: Schema.String,
+    name: Schema.optionalKey(Schema.String),
     type: Schema.optionalKey(Schema.String),
-    exports: Schema.Union([
-      Schema.String,
-      Schema.Record(Schema.String, Schema.Unknown),
-      Schema.Array(Schema.Unknown),
-    ]),
+    exports: Schema.optionalKey(
+      Schema.Union([
+        Schema.String,
+        Schema.Record(Schema.String, Schema.Unknown),
+        Schema.Array(Schema.Unknown),
+      ]),
+    ),
   }),
 );
+
+const checkWorkspaceExport = (
+  scope: string,
+  boundaryError: ModuleImport.PackageBoundaryError,
+  directory = scope,
+): Effect.Effect<
+  void,
+  ModuleImport.PackageBoundaryError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { absoluteFilePath, moduleSpecifier } = boundaryError;
+    const manifest = yield* fileSystem
+      .readFileString(path.join(directory, "package.json"))
+      .pipe(
+        Effect.flatMap(Schema.decodeEffect(workspaceManifest)),
+        Effect.mapError(() => boundaryError),
+      );
+    if (
+      directory === scope &&
+      !String.endsWith(absoluteFilePath, ".mjs") &&
+      !(manifest.type === "module" && String.endsWith(absoluteFilePath, ".js"))
+    ) {
+      return yield* boundaryError;
+    }
+    if (
+      manifest.name === undefined &&
+      manifest.exports === undefined &&
+      manifest.type !== undefined &&
+      path.dirname(directory) !== directory
+    ) {
+      const owner = yield* Project.findPackageRoot(
+        path.dirname(directory),
+      ).pipe(Effect.mapError(() => boundaryError));
+      return yield* checkWorkspaceExport(scope, boundaryError, owner);
+    }
+    if (
+      manifest.name === undefined ||
+      manifest.exports === undefined ||
+      !(
+        moduleSpecifier === manifest.name ||
+        String.startsWith(moduleSpecifier, `${manifest.name}/`)
+      )
+    ) {
+      return yield* boundaryError;
+    }
+  });
 
 const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
   absoluteFilePath: string,
@@ -592,25 +644,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           return yield* boundaryError;
         }
         if (owner !== undefined) {
-          const manifest = yield* fileSystem
-            .readFileString(path.join(owner, "package.json"))
-            .pipe(
-              Effect.flatMap(Schema.decodeEffect(workspaceManifest)),
-              Effect.mapError(() => boundaryError),
-            );
-          if (
-            !(
-              (manifest.type === "module" &&
-                String.endsWith(resolvedFilePath, ".js")) ||
-              String.endsWith(resolvedFilePath, ".mjs")
-            ) ||
-            !(
-              moduleSpecifier === manifest.name ||
-              String.startsWith(moduleSpecifier, `${manifest.name}/`)
-            )
-          ) {
-            return yield* boundaryError;
-          }
+          yield* checkWorkspaceExport(owner, boundaryError);
         }
       }
       if (local && /\.c[jt]s$/u.test(resolvedFilePath)) {
@@ -626,7 +660,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         (componentPattern.test(moduleSpecifier) ||
           componentPattern.test(path.basename(resolvedFilePath)))
       ) {
-        const wrapperPath = `${absoluteFilePath}.component-${moduleImport.start}.ts`;
+        const wrapperPath =
+          moduleImport.kind === "require"
+            ? Overlay.requiredComponentPath(absoluteFilePath, moduleSpecifier)
+            : `${absoluteFilePath}.component-${moduleImport.start}.ts`;
         const typeSpecifier = yield* componentTypeSpecifier(
           project,
           moduleSpecifier,
@@ -638,7 +675,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           moduleImport,
           appSource: local,
           wrapperPath,
-          workerSpecifier: Overlay.specifier(wrapperPath),
+          workerSpecifier:
+            moduleImport.kind === "require"
+              ? undefined
+              : Overlay.specifier(wrapperPath),
           typeSpecifier,
         };
       }
@@ -666,7 +706,8 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
             moduleSpecifier,
           )) ||
         (clientSource === undefined && installed) ||
-        !/\.[mc]?[jt]s$/u.test(resolvedFilePath);
+        (path.extname(resolvedFilePath) !== "" &&
+          !/\.[mc]?[jt]s$/u.test(resolvedFilePath));
       if (external && !useResolvedTarget) {
         return undefined;
       }
@@ -774,6 +815,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     : undefined;
   const { activeConditions, execArgv } =
     yield* Evaluation.workerOptions(sources);
+  const configurationPaths = [
+    configurationPath,
+    ...Array.map(configuration?.sources ?? [], ModulePath.normalize),
+  ];
   const visit = (
     modules: Modules,
     source: Source.Source,
@@ -793,7 +838,11 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         activeConditions,
         configuration,
         appSource,
-      ).pipe(Effect.mapError((cause) => SourceError.make({ source, cause })));
+      ).pipe(
+        Effect.mapError((cause) =>
+          SourceError.make({ source, cause, configurationPaths }),
+        ),
+      );
       return yield* Effect.reduce(
         module.dependencies,
         () => HashMap.set(modules, absoluteFilePath, module),
@@ -861,6 +910,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         const { moduleSpecifier, line, column } = moduleImport;
         return yield* SourceError.make({
           source: module.source,
+          configurationPaths,
           cause: MissingHelperExportError.make({
             importerFilePath,
             moduleSpecifier,
@@ -873,6 +923,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       if (moduleImport.forwardsBinding) {
         return yield* SourceError.make({
           source: module.source,
+          configurationPaths,
           cause: ModuleImport.HelperPathError.make({
             importerFilePath,
             moduleSpecifier: moduleImport.moduleSpecifier,
@@ -900,18 +951,29 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ? []
           : [[absoluteFilePath, module.sourceText] as const],
       ),
-      ...Array.map(components, ({ wrapperPath, absoluteFilePath }) => {
-        const moduleUrl = ModulePath.literal(
-          NodeUrl.pathToFileURL(absoluteFilePath).href,
-        );
-        return [
-          wrapperPath,
-          `import * as component from ${moduleUrl};
+      ...Array.map(
+        components,
+        ({ wrapperPath, absoluteFilePath, moduleImport }) => {
+          const metadata = `{ componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition?._isRoot === false ? definition._name : undefined }`;
+          if (moduleImport.kind === "require") {
+            return [
+              wrapperPath,
+              `const definition = require(${ModulePath.literal(absoluteFilePath)});
+${activeConditions === undefined ? "export const { componentDefinitionPath, defaultName }" : "module.exports"} = ${metadata};`,
+            ] as const;
+          }
+          const moduleUrl = ModulePath.literal(
+            NodeUrl.pathToFileURL(absoluteFilePath).href,
+          );
+          return [
+            wrapperPath,
+            `import * as component from ${moduleUrl};
 export * from ${moduleUrl};
 const definition = component.default;
-export default { componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition?._isRoot === false ? definition._name : undefined };`,
-        ] as const;
-      }),
+export default ${metadata};`,
+          ] as const;
+        },
+      ),
     ]),
     componentOrigins: Array.map(
       components,
@@ -921,8 +983,7 @@ export default { componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)
       }),
     ),
     dependencyPaths: [
-      configurationPath,
-      ...Array.map(configuration?.sources ?? [], ModulePath.normalize),
+      ...configurationPaths,
       ...Array.flatMap(entries, ([absoluteFilePath]) =>
         Record.has(helpers, absoluteFilePath) ||
         ModulePath.isInstalled(absoluteFilePath)

@@ -56,7 +56,13 @@ export default defineComponent("grandchild");`,
   );
   yield* writeFile(
     "node_modules/installed/convex.config.cjs",
-    `module.exports = require("convex/server").defineComponent("installed");`,
+    `const parent = require("convex/server").defineComponent("installed");
+parent.use(require("./child/convex.config.cjs"));
+module.exports = parent;`,
+  );
+  yield* writeFile(
+    "node_modules/installed/child/convex.config.cjs",
+    `module.exports = require("convex/server").defineComponent("nestedInstalled");`,
   );
   yield* writeFile(
     "backend/confect/tsconfig.json",
@@ -90,6 +96,10 @@ export default defineComponent("grandchild");`,
   yield* writeFile(
     "node_modules/conditioned/server.js",
     `module.exports = require("@confect/server");`,
+  );
+  yield* writeFile(
+    "node_modules/conditioned/inner",
+    `module.exports = require("@confect/server/Auth");`,
   );
   yield* writeFile(
     "backend/confect/ordinary.js",
@@ -199,6 +209,7 @@ export default { refs };`,
   );
   NodeAssert.match(componentSource.value.sourceText, /"installed":/u);
   NodeAssert.doesNotMatch(componentSource.value.sourceText, /grandchild/u);
+  NodeAssert.doesNotMatch(componentSource.value.sourceText, /nestedInstalled/u);
   const clean = yield* Helpers.validate(helpers);
   NodeAssert.equal(clean.evaluation.declarations.length, 3);
   NodeAssert.ok(
@@ -255,6 +266,20 @@ export default { refs };`,
     unsafeCommonJs.importerFilePath,
     absolutePath("node_modules/conditioned/server.js"),
   );
+  yield* writeFile(
+    "node_modules/conditioned/bridge.cjs",
+    `module.exports = require("./inner");`,
+  );
+  const extensionless = yield* Effect.flip(Helpers.validate(helpers));
+  NodeAssert.ok(
+    Helpers.ServerImportError.is(extensionless),
+    extensionless.message,
+  );
+  NodeAssert.equal(
+    extensionless.importerFilePath,
+    absolutePath("node_modules/conditioned/inner"),
+  );
+  NodeAssert.equal(extensionless.moduleSpecifier, "@confect/server/Auth");
   for (const [moduleSource, tag] of [
     [`import "./local.cjs";`, "CommonJsError"],
     [`import "./local.cts";`, "CommonJsError"],
