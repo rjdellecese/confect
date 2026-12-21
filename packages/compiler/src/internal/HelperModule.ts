@@ -108,7 +108,7 @@ const serviceTags = [
 ];
 const databaseModel = "DataModel.FromDatabaseSchema<typeof schema>";
 const convexDataModel = `DataModel.ToConvexDataModel<${databaseModel}>`;
-const specializedTags = {
+const typeArgumentsByServiceTag = {
   DatabaseReader: "typeof schema, Docs",
   DatabaseWriter: "typeof schema, Docs",
   DocumentIds: "typeof schema",
@@ -122,7 +122,7 @@ import type { Docs } from "./docs";
 import type schema from "./schema";
 ${Array.join(
   Array.map(
-    [...serviceTags, ...Record.keys(specializedTags)],
+    [...serviceTags, ...Record.keys(typeArgumentsByServiceTag)],
     (name) => `import * as ${name}Module from "@confect/server/${name}";`,
   ),
   "\n",
@@ -138,7 +138,7 @@ export const ${name} = ${name}Module.${name};
 export type ${name} = typeof ${name}.Identifier;`,
     ),
     ...Array.map(
-      Record.toEntries(specializedTags),
+      Record.toEntries(typeArgumentsByServiceTag),
       ([
         name,
         parameters,
