@@ -540,14 +540,16 @@ type WorkerInput =
   | typeof ValidationRequest.Type
   | typeof Component.Request.Type;
 
-interface WorkerLoader {
-  readonly overlay: Overlay.Overlay;
+interface WorkerLoader extends Pick<
+  typeof Overlay.WorkerData.Type,
+  "overlay" | "requiredComponents"
+> {
   readonly execArgv: Array<string>;
 }
 
 const startWorker = (
   request: WorkerInput,
-  { overlay, execArgv }: WorkerLoader,
+  { overlay, requiredComponents, execArgv }: WorkerLoader,
   workerErrorFromCause: (cause: unknown) => WorkerError,
 ) => {
   const workerModuleName =
@@ -558,7 +560,7 @@ const startWorker = (
       new NodeWorkerThreads.Worker(
         new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
         {
-          workerData: { request, overlay },
+          workerData: { request, overlay, requiredComponents },
           env: {},
           execArgv,
         },

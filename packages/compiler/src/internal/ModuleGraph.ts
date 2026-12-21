@@ -660,10 +660,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         (componentPattern.test(moduleSpecifier) ||
           componentPattern.test(path.basename(resolvedFilePath)))
       ) {
-        const wrapperPath =
-          moduleImport.kind === "require"
-            ? Overlay.requiredComponentPath(absoluteFilePath, moduleSpecifier)
-            : `${absoluteFilePath}.component-${moduleImport.start}.ts`;
+        const wrapperPath = `${resolvedFilePath}.confect-component.${moduleImport.kind === "require" ? "cjs" : "ts"}`;
         const typeSpecifier = yield* componentTypeSpecifier(
           project,
           moduleSpecifier,
@@ -941,7 +938,17 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       (dependency) => dependency.kind === "component",
     ),
   );
+  const requiredComponents = Record.fromEntries(
+    Array.flatMap(
+      components,
+      ({ moduleImport, absoluteFilePath, wrapperPath }) =>
+        moduleImport.kind === "require"
+          ? [[absoluteFilePath, wrapperPath] as const]
+          : [],
+    ),
+  );
   return {
+    requiredComponents,
     execArgv,
     refsFilePath,
     helpers,
@@ -955,22 +962,32 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         components,
         ({ wrapperPath, absoluteFilePath, moduleImport }) => {
           const metadata = `{ componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition?._isRoot === false ? definition._name : undefined }`;
-          if (moduleImport.kind === "require") {
+          if (
+            moduleImport.kind === "require" &&
+            activeConditions !== undefined
+          ) {
             return [
               wrapperPath,
-              `const definition = require(${ModulePath.literal(absoluteFilePath)});
-${activeConditions === undefined ? "export const { componentDefinitionPath, defaultName }" : "module.exports"} = ${metadata};`,
+              `const component = require(${ModulePath.literal(absoluteFilePath)});
+const definition = component?._isRoot === false ? component : component?.default;
+const mount = ${metadata};
+module.exports = definition === component ? mount : { ...component, default: mount };`,
             ] as const;
           }
           const moduleUrl = ModulePath.literal(
-            NodeUrl.pathToFileURL(absoluteFilePath).href,
+            activeConditions === undefined &&
+              Record.has(requiredComponents, absoluteFilePath)
+              ? `${absoluteFilePath}?confect-native`
+              : NodeUrl.pathToFileURL(absoluteFilePath).href,
           );
           return [
             wrapperPath,
             `import * as component from ${moduleUrl};
 export * from ${moduleUrl};
 const definition = component.default;
-export default ${metadata};`,
+const mount = ${metadata};
+export default mount;
+${moduleImport.kind === "require" ? "export const { componentDefinitionPath, defaultName } = mount;" : ""}`,
           ] as const;
         },
       ),

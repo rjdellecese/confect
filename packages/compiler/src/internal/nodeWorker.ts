@@ -3,8 +3,10 @@ import * as NodeBuffer from "node:buffer";
 import * as NodeUrl from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
 import * as Amaro from "amaro";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
+import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Evaluation from "./Evaluation.ts";
@@ -24,27 +26,34 @@ const transform = (source: string, filename: string) => {
 
 const registerHooks = (
   overlay: Overlay.Overlay,
+  requiredComponents: typeof Overlay.WorkerData.Type.requiredComponents,
   observeDependency: (moduleFilePath: string) => void,
 ) => {
-  const hasRequiredComponents = Overlay.hasRequiredComponents(overlay);
+  const hasRequiredComponents = !Record.isEmptyRecord(requiredComponents);
   return NodeModule.registerHooks({
     resolve(moduleSpecifier, resolutionContext, nextResolve) {
-      const parent = resolutionContext.parentURL;
-      const overlayFilePath = Overlay.resolve(
-        overlay,
-        moduleSpecifier,
+      const overlayFilePath = Overlay.resolve(overlay, moduleSpecifier);
+      if (overlayFilePath !== undefined) {
+        return {
+          url: NodeUrl.pathToFileURL(overlayFilePath).href,
+          shortCircuit: true,
+        };
+      }
+      const resolved = nextResolve(moduleSpecifier, resolutionContext);
+      if (
         hasRequiredComponents &&
-          parent !== undefined &&
-          String.startsWith(parent, "file:")
-          ? NodeUrl.fileURLToPath(parent)
-          : undefined,
-      );
-      return overlayFilePath === undefined
-        ? nextResolve(moduleSpecifier, resolutionContext)
-        : {
-            url: NodeUrl.pathToFileURL(overlayFilePath).href,
-            shortCircuit: true,
-          };
+        Array.contains(resolutionContext.conditions, "require") &&
+        String.startsWith(resolved.url, "file:")
+      ) {
+        const wrapper = requiredComponents[NodeUrl.fileURLToPath(resolved.url)];
+        if (wrapper !== undefined) {
+          const url = NodeUrl.pathToFileURL(wrapper).href;
+          if (url !== resolutionContext.parentURL) {
+            return { url, shortCircuit: true };
+          }
+        }
+      }
+      return resolved;
     },
     load(moduleUrl, loadContext, nextLoad) {
       if (String.startsWith("file:")(moduleUrl)) {
@@ -80,13 +89,14 @@ const registerHooks = (
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    const { request, overlay } = yield* Schema.decodeUnknownEffect(
-      Overlay.WorkerData,
-    )(NodeWorkerThreads.workerData);
+    const { request, overlay, requiredComponents } =
+      yield* Schema.decodeUnknownEffect(Overlay.WorkerData)(
+        NodeWorkerThreads.workerData,
+      );
     const dependencyPaths = yield* Queue.unbounded<string>();
     const workerResponse = yield* Effect.acquireUseRelease(
       Effect.sync(() =>
-        registerHooks(overlay, (filePath) => {
+        registerHooks(overlay, requiredComponents, (filePath) => {
           Queue.offerUnsafe(dependencyPaths, filePath);
         }),
       ),

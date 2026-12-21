@@ -21,7 +21,6 @@ declare const Bun: {
         options: { readonly filter: RegExp },
         resolve: (args: {
           readonly path: string;
-          readonly importer: string;
         }) => { readonly path: string; readonly namespace: "file" } | undefined,
       ) => void;
       readonly onLoad: (
@@ -82,23 +81,30 @@ const failedImportPaths = (importCause: unknown) => {
 
 await Effect.runPromise(
   Effect.gen(function* () {
-    const { request, overlay } = yield* Schema.decodeUnknownEffect(
-      Overlay.WorkerData,
-    )(NodeWorkerThreads.workerData);
+    const { request, overlay, requiredComponents } =
+      yield* Schema.decodeUnknownEffect(Overlay.WorkerData)(
+        NodeWorkerThreads.workerData,
+      );
     if (!Record.isEmptyRecord(overlay)) {
       yield* Effect.sync(() =>
         Bun.plugin({
           name: "confect-overlay",
           setup(build) {
-            const filter = Overlay.hasRequiredComponents(overlay)
-              ? /.*/u
-              : /^confect-overlay-/u;
-            build.onResolve({ filter }, ({ path, importer }) => {
-              const absoluteFilePath = Overlay.resolve(overlay, path, importer);
+            build.onResolve({ filter: /^confect-overlay-/u }, ({ path }) => {
+              const absoluteFilePath = Overlay.resolve(overlay, path);
               return absoluteFilePath === undefined
                 ? undefined
                 : { path: absoluteFilePath, namespace: "file" };
             });
+            if (!Record.isEmptyRecord(requiredComponents)) {
+              build.onLoad(
+                { filter: Overlay.fileFilter(requiredComponents, true) },
+                ({ path }) => ({
+                  contents: overlay[requiredComponents[path]],
+                  loader: "js",
+                }),
+              );
+            }
             build.onLoad(
               { filter: Overlay.fileFilter(overlay) },
               ({ path }) => {

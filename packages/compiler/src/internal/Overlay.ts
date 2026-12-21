@@ -4,7 +4,6 @@ import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as RegExp from "effect/RegExp";
 import * as Schema from "effect/Schema";
-import * as String from "effect/String";
 
 /**
  * TypeScript sources indexed by their original absolute file paths.
@@ -23,6 +22,7 @@ export type Overlay = typeof Overlay.Type;
  */
 export const WorkerData = Schema.Struct({
   overlay: Overlay,
+  requiredComponents: Schema.Record(Schema.String, Schema.String),
   request: Schema.Unknown,
 });
 
@@ -38,32 +38,10 @@ export const specifier = (absoluteFilePath: string) =>
 /**
  * @internal
  */
-export const requiredComponentPath = (
-  importerFilePath: string,
-  moduleSpecifier: string,
-) => `${importerFilePath}.component-${encodeURIComponent(moduleSpecifier)}.cjs`;
-
-/**
- * @internal
- */
-export const hasRequiredComponents = (overlay: Overlay) =>
-  Array.some(Record.keys(overlay), String.endsWith(".cjs"));
-
-/**
- * @internal
- */
-export const resolve = (
-  overlay: Overlay,
-  moduleSpecifier: string,
-  importerFilePath?: string,
-) => {
+export const resolve = (overlay: Overlay, moduleSpecifier: string) => {
   const match = /^confect-overlay-(.+)\.ts$/u.exec(moduleSpecifier);
   if (match === null) {
-    if (importerFilePath === undefined) {
-      return undefined;
-    }
-    const wrapper = requiredComponentPath(importerFilePath, moduleSpecifier);
-    return Record.has(overlay, wrapper) ? wrapper : undefined;
+    return undefined;
   }
   const absoluteFilePath = NodeUrl.fileURLToPath(decodeURIComponent(match[1]));
   return Record.has(overlay, absoluteFilePath) ? absoluteFilePath : undefined;
@@ -78,7 +56,7 @@ export const contents = (overlay: Overlay, absoluteFilePath: string) =>
 /**
  * @internal
  */
-export const fileFilter = (overlay: Overlay) =>
+export const fileFilter = (overlay: Overlay, exact = false) =>
   new globalThis.RegExp(
-    `^(?:${Array.join(Array.map(Record.keys(overlay), RegExp.escape), "|")})(?:\\?.*)?$`,
+    `^(?:${Array.join(Array.map(Record.keys(overlay), RegExp.escape), "|")})${exact ? "" : String.raw`(?:\?.*)?`}$`,
   );

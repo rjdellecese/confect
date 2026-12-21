@@ -19,11 +19,13 @@ import cache from "@child/convex.config.js";
 import exactCache, { exactName } from "@cache";
 import { mountName } from "@cache";
 import installed from "installed/convex.config";
+import shared from "child-pkg";
 const app = defineApp();
 app.use(cache);
 app.use(cache, { name: mountName });
 app.use(exactCache, { name: exactName });
 app.use(installed);
+app.use(shared, { name: "directChild" });
 export default app;`,
   );
   yield* writeFile(
@@ -58,11 +60,29 @@ export default defineComponent("grandchild");`,
     "node_modules/installed/convex.config.cjs",
     `const parent = require("convex/server").defineComponent("installed");
 parent.use(require("./child/convex.config.cjs"));
+const child = require("./esm/convex.config.mjs");
+if (child.mountName !== "nestedEsm") throw new Error("lost named component export");
+parent.use(child.default);
+parent.use(require("child-pkg"));
 module.exports = parent;`,
   );
   yield* writeFile(
     "node_modules/installed/child/convex.config.cjs",
     `module.exports = require("convex/server").defineComponent("nestedInstalled");`,
+  );
+  yield* writeFile(
+    "node_modules/installed/esm/convex.config.mjs",
+    `import { defineComponent } from "convex/server";
+export const mountName = "nestedEsm";
+export default defineComponent(mountName);`,
+  );
+  yield* writeFile(
+    "node_modules/child-pkg/package.json",
+    `{"name":"child-pkg","exports":"./convex.config.cjs"}`,
+  );
+  yield* writeFile(
+    "node_modules/child-pkg/convex.config.cjs",
+    `module.exports = require("convex/server").defineComponent("nestedPackage");`,
   );
   yield* writeFile(
     "backend/confect/tsconfig.json",
@@ -208,8 +228,13 @@ export default { refs };`,
     /ComponentApi<"exactCache">/u,
   );
   NodeAssert.match(componentSource.value.sourceText, /"installed":/u);
+  NodeAssert.match(componentSource.value.sourceText, /"directChild":/u);
   NodeAssert.doesNotMatch(componentSource.value.sourceText, /grandchild/u);
   NodeAssert.doesNotMatch(componentSource.value.sourceText, /nestedInstalled/u);
+  NodeAssert.doesNotMatch(
+    componentSource.value.sourceText,
+    /nestedEsm|nestedPackage/u,
+  );
   const clean = yield* Helpers.validate(helpers);
   NodeAssert.equal(clean.evaluation.declarations.length, 3);
   NodeAssert.ok(
