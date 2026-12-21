@@ -1,5 +1,6 @@
 import * as NodeUrl from "node:url";
 import * as Array from "effect/Array";
+import * as Match from "effect/Match";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
@@ -69,18 +70,19 @@ export const candidates = (
   moduleSpecifier: string,
   parentUrl: string,
   aliasFilePaths: ReadonlyArray<string> = [],
-) => {
-  if (!isRelative(moduleSpecifier)) {
-    return {
+): { candidateFilePaths: Array<string>; urlSuffix: string } =>
+  Match.value(moduleSpecifier).pipe(
+    Match.when(isRelative, (relativeSpecifier) => {
+      const moduleUrl = new URL(relativeSpecifier, parentUrl);
+      return {
+        candidateFilePaths: alternatives(NodeUrl.fileURLToPath(moduleUrl)),
+        urlSuffix: /[?#].*$/u.exec(moduleUrl.href)?.[0] ?? "",
+      };
+    }),
+    Match.orElse(() => ({
       candidateFilePaths: Array.flatMap(aliasFilePaths, (filePath) =>
         alternatives(normalize(filePath)),
       ),
       urlSuffix: "",
-    };
-  }
-  const moduleUrl = new URL(moduleSpecifier, parentUrl);
-  return {
-    candidateFilePaths: alternatives(NodeUrl.fileURLToPath(moduleUrl)),
-    urlSuffix: /[?#].*$/u.exec(moduleUrl.href)?.[0] ?? "",
-  };
-};
+    })),
+  );

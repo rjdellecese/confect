@@ -375,15 +375,20 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       "_generated",
       "component",
     );
-    const hasTypes = yield* Effect.findFirst([".d.ts", ".ts"], (extension) => {
-      const typeFilePath = componentPath + extension;
-      return (batch?.inputs.observeFile(typeFilePath) ?? Effect.void).pipe(
-        Effect.andThen(fileSystem.exists(typeFilePath)),
-      );
+    const typeExtension = yield* Effect.findFirst(
+      [".d.ts", ".ts"],
+      (extension) => {
+        const typeFilePath = componentPath + extension;
+        return (batch?.inputs.observeFile(typeFilePath) ?? Effect.void).pipe(
+          Effect.andThen(fileSystem.exists(typeFilePath)),
+        );
+      },
+    );
+    return Match.valueTags(typeExtension, {
+      Some: () =>
+        `./${Array.join(String.split(path.relative(generatedDirectory, componentPath), path.sep), "/")}.js`,
+      None: () => undefined,
     });
-    return Option.isSome(hasTypes)
-      ? `./${Array.join(String.split(path.relative(generatedDirectory, componentPath), path.sep), "/")}.js`
-      : undefined;
   },
 );
 
@@ -765,63 +770,91 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         candidateFilePaths,
         String.startsWith(generatedDirectory),
       );
-      if (Option.isSome(helperCandidate)) {
-        if (
-          !relative ||
-          !appSource ||
-          (moduleImport.kind === "static" && moduleImport.form === "reexport")
-        ) {
-          return yield* ModuleImport.HelperPathError.make({
-            ...diagnostic,
-            helperFilePath: helperCandidate.value,
-          });
-        }
-        if (dynamic) {
-          return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
-        }
-        const target = Array.findFirst(candidateFilePaths, (filePath) =>
-          Record.has(helpers, filePath),
-        );
-        if (Option.isNone(target)) {
-          return yield* UnresolvedImportError.make({
-            ...diagnostic,
-            candidateFilePaths,
-          });
-        }
-        return {
-          kind: "helper",
-          absoluteFilePath: target.value,
-          moduleImport,
-          appSource: true,
-          workerSpecifier: Overlay.specifier(target.value),
-        };
-      }
-      const candidate =
-        moduleImport.kind === "require"
-          ? requireFilePath(moduleSpecifier, importerUrl)
-          : yield* Effect.findFirst(candidateFilePaths, (candidatePath) =>
-              (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
-                Effect.andThen(fileSystem.stat(candidatePath)),
-                Effect.map(({ type }) => type === "File"),
-                Effect.orElseSucceed(() => false),
-              ),
+      const helperResolution = Match.valueTags(helperCandidate, {
+        None: () => undefined,
+        Some: ({ value: helperFilePath }) => {
+          if (
+            !relative ||
+            !appSource ||
+            (moduleImport.kind === "static" && moduleImport.form === "reexport")
+          ) {
+            return Effect.fail(
+              ModuleImport.HelperPathError.make({
+                ...diagnostic,
+                helperFilePath,
+              }),
             );
-      const resolvedCandidate = Option.getOrElse(candidate, () => {
-        if (relative || moduleImport.kind === "require") {
-          return undefined;
-        }
-        return nodeConditions === undefined
-          ? Option.getOrUndefined(
-              bunFilePath(
-                moduleSpecifier,
-                appSource
-                  ? NodeUrl.pathToFileURL(
-                      path.join(project.packageRoot, "package.json"),
-                    )
-                  : importerUrl,
+          }
+          if (dynamic) {
+            return Effect.fail(
+              ModuleImport.StaticImportRequiredError.make(diagnostic),
+            );
+          }
+          const helperTarget = Array.findFirst(candidateFilePaths, (filePath) =>
+            Record.has(helpers, filePath),
+          );
+          return Match.valueTags(helperTarget, {
+            Some: ({ value: resolvedHelperFilePath }) =>
+              Effect.succeed<Dependency>({
+                kind: "helper",
+                absoluteFilePath: resolvedHelperFilePath,
+                moduleImport,
+                appSource: true,
+                workerSpecifier: Overlay.specifier(resolvedHelperFilePath),
+              }),
+            None: () =>
+              Effect.fail(
+                UnresolvedImportError.make({
+                  ...diagnostic,
+                  candidateFilePaths,
+                }),
               ),
-            )
-          : packageFilePath(moduleSpecifier, importerUrl, nodeConditions);
+          });
+        },
+      });
+      if (helperResolution !== undefined) {
+        return yield* helperResolution;
+      }
+      const candidate = yield* Match.value(moduleImport.kind).pipe(
+        Match.when("require", () =>
+          Effect.succeed(requireFilePath(moduleSpecifier, importerUrl)),
+        ),
+        Match.whenOr("static", "dynamic", () =>
+          Effect.findFirst(candidateFilePaths, (candidatePath) =>
+            (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
+              Effect.andThen(fileSystem.stat(candidatePath)),
+              Effect.map(({ type }) => type === "File"),
+              Effect.orElseSucceed(() => false),
+            ),
+          ),
+        ),
+        Match.exhaustive,
+      );
+      const resolvedCandidate = Match.valueTags(candidate, {
+        Some: ({ value }) => value,
+        None: () => {
+          if (relative || moduleImport.kind === "require") {
+            return undefined;
+          }
+          return Match.value(nodeConditions).pipe(
+            Match.when(undefined, () =>
+              Option.getOrUndefined(
+                bunFilePath(
+                  moduleSpecifier,
+                  appSource
+                    ? NodeUrl.pathToFileURL(
+                        path.join(project.packageRoot, "package.json"),
+                      )
+                    : importerUrl,
+                ),
+              ),
+            ),
+            Match.when(Match.defined, (conditions) =>
+              packageFilePath(moduleSpecifier, importerUrl, conditions),
+            ),
+            Match.exhaustive,
+          );
+        },
       });
       const resolved =
         resolvedCandidate === undefined &&
@@ -926,22 +959,32 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         (componentPattern.test(moduleSpecifier) ||
           componentPattern.test(path.basename(resolvedFilePath)))
       ) {
-        const wrapperPath = `${resolvedFilePath}.confect-component.${moduleImport.kind === "require" ? "cjs" : "ts"}`;
         const typeSpecifier = yield* componentTypeSpecifier(
           project,
           moduleSpecifier,
           resolvedFilePath,
         ).pipe(Effect.mapError(readError));
+        const wrapperBasePath = `${resolvedFilePath}.confect-component`;
+        const componentWrapper = Match.value(moduleImport.kind).pipe(
+          Match.when("require", () => ({
+            wrapperPath: `${wrapperBasePath}.cjs`,
+            workerSpecifier: undefined,
+          })),
+          Match.whenOr("static", "dynamic", () => {
+            const wrapperPath = `${wrapperBasePath}.ts`;
+            return {
+              wrapperPath,
+              workerSpecifier: Overlay.specifier(wrapperPath),
+            };
+          }),
+          Match.exhaustive,
+        );
         return {
           kind: "component",
           absoluteFilePath: resolvedFilePath,
           moduleImport,
           appSource: local,
-          wrapperPath,
-          workerSpecifier:
-            moduleImport.kind === "require"
-              ? undefined
-              : Overlay.specifier(wrapperPath),
+          ...componentWrapper,
           typeSpecifier,
         };
       }
@@ -1254,9 +1297,13 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     Array.flatMap(
       componentDependencies,
       ({ moduleImport, absoluteFilePath, wrapperPath }) =>
-        moduleImport.kind === "require"
-          ? [[absoluteFilePath, wrapperPath] as const]
-          : [],
+        Match.value(moduleImport.kind).pipe(
+          Match.when("require", () => [
+            [absoluteFilePath, wrapperPath] as const,
+          ]),
+          Match.whenOr("static", "dynamic", () => []),
+          Match.exhaustive,
+        ),
     ),
   );
   return {
@@ -1293,33 +1340,43 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         componentDependencies,
         ({ wrapperPath, absoluteFilePath, moduleImport }) => {
           const metadata = `{ componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition?._isRoot === false ? definition._name : undefined }`;
-          if (
-            moduleImport.kind === "require" &&
-            activeConditions !== undefined
-          ) {
-            return [
-              wrapperPath,
-              `const component = require(${ModulePath.literal(absoluteFilePath)});
-const definition = component?._isRoot === false ? component : component?.default;
-const mount = ${metadata};
-module.exports = definition === component ? mount : { ...component, default: mount };`,
-            ] as const;
-          }
-          const moduleUrl = ModulePath.literal(
-            activeConditions === undefined &&
-              Record.has(requireWrapperPathByComponentPath, absoluteFilePath)
-              ? `${absoluteFilePath}?confect-native`
-              : NodeUrl.pathToFileURL(absoluteFilePath).href,
-          );
-          return [
-            wrapperPath,
-            `import * as component from ${moduleUrl};
+          const renderEsmWrapper = (namedExports: string) => {
+            const moduleUrl = ModulePath.literal(
+              activeConditions === undefined &&
+                Record.has(requireWrapperPathByComponentPath, absoluteFilePath)
+                ? `${absoluteFilePath}?confect-native`
+                : NodeUrl.pathToFileURL(absoluteFilePath).href,
+            );
+            return `import * as component from ${moduleUrl};
 export * from ${moduleUrl};
 const definition = component.default;
 const mount = ${metadata};
 export default mount;
-${moduleImport.kind === "require" ? "export const { componentDefinitionPath, defaultName } = mount;" : ""}`,
-          ] as const;
+${namedExports}`;
+          };
+          const wrapperSourceText = Match.value(moduleImport.kind).pipe(
+            Match.when("require", () =>
+              Match.value(activeConditions).pipe(
+                Match.when(undefined, () =>
+                  renderEsmWrapper(
+                    "export const { componentDefinitionPath, defaultName } = mount;",
+                  ),
+                ),
+                Match.when(
+                  Match.defined,
+                  () =>
+                    `const component = require(${ModulePath.literal(absoluteFilePath)});
+const definition = component?._isRoot === false ? component : component?.default;
+const mount = ${metadata};
+module.exports = definition === component ? mount : { ...component, default: mount };`,
+                ),
+                Match.exhaustive,
+              ),
+            ),
+            Match.whenOr("static", "dynamic", () => renderEsmWrapper("")),
+            Match.exhaustive,
+          );
+          return [wrapperPath, wrapperSourceText] as const;
         },
       ),
     ]),
@@ -1348,5 +1405,20 @@ ${moduleImport.kind === "require" ? "export const { componentDefinitionPath, def
  */
 export const fromSources = (...inputs: Parameters<typeof traverse>) =>
   traverse(...inputs).pipe(
-    Effect.mapError((error) => (SourceError.is(error) ? error.cause : error)),
+    Effect.mapError((error) =>
+      Match.value(error).pipe(
+        Match.when(
+          (failure) => SourceError.is(failure),
+          ({ cause }) => cause,
+        ),
+        Match.tag(
+          "MissingSpecImportError",
+          "MissingDefaultExportError",
+          "ModuleReadError",
+          "WorkerError",
+          (failure) => failure,
+        ),
+        Match.exhaustive,
+      ),
+    ),
   );
