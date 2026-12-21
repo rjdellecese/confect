@@ -192,13 +192,13 @@ export const importFailure = (error: ConfectApp.LoadError) =>
 export const workerFailure = (error: unknown) =>
   ConfectApp.WorkerError.is(error) ? error : undefined;
 export const planConvexApp = (app: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(app);
+export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
+  schemaModule(module)?.definition;
 export const schemaModule = (module: ConvexApp.ConvexModule) =>
   Match.value(module).pipe(
     Match.discriminator("role")("schema", (schema) => schema),
     Match.orElse(() => undefined),
   );
-export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
-  schemaModule(module)?.definition;
 export const plannedFunctions = (app: ConvexApp.ConvexApp) =>
   app.modules.filter((module) => module.role === "functions");
 export const renderConvexModules = (convexApp: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(convexApp);
