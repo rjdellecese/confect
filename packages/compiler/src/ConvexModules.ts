@@ -565,16 +565,16 @@ const install = Effect.fn("ConvexModules.install")(function* (
   });
   const temporaryFilePath = path.join(temporaryDirectory, "output");
   yield* fileSystem.writeFileString(temporaryFilePath, outputFile.sourceText);
-  if (installation._tag === "Create") {
-    yield* fileSystem.link(temporaryFilePath, outputFile.absoluteFilePath);
-  } else {
-    yield* verifyFile(
-      outputDirectories,
-      outputFile,
-      installation.previousDigest,
-    );
-    yield* fileSystem.rename(temporaryFilePath, outputFile.absoluteFilePath);
-  }
+  yield* Match.valueTags(installation, {
+    Create: () =>
+      fileSystem.link(temporaryFilePath, outputFile.absoluteFilePath),
+    Replace: ({ previousDigest }) =>
+      verifyFile(outputDirectories, outputFile, previousDigest).pipe(
+        Effect.andThen(() =>
+          fileSystem.rename(temporaryFilePath, outputFile.absoluteFilePath),
+        ),
+      ),
+  });
 }, retryBusy);
 
 type OutputSelection = Data.TaggedEnum<{
@@ -613,14 +613,20 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* ({
     outputDirectories,
     outputModules,
     Array.flatMap(outputModules, (outputModule) => {
-      const runtimeApplicationImports =
-        "imports" in outputModule
-          ? Array.flatMap(outputModule.imports, (binding) =>
-              binding.kind === "application" && !binding.typeOnly
-                ? [binding.origin]
-                : [],
-            )
-          : outputModule.runtimeApplicationImports;
+      const runtimeApplicationImports = Match.value(outputModule).pipe(
+        Match.when({ imports: Match.any }, ({ imports }) =>
+          Array.flatMap(imports, (binding) =>
+            binding.kind === "application" && !binding.typeOnly
+              ? [binding.origin]
+              : [],
+          ),
+        ),
+        Match.when(
+          { runtimeApplicationImports: Match.any },
+          (helper) => helper.runtimeApplicationImports,
+        ),
+        Match.exhaustive,
+      );
       return Array.map(runtimeApplicationImports, (source) => ({
         sourceFilePath: source.absoluteFilePath,
         outputFilePath: outputModule.absoluteFilePath,
@@ -637,25 +643,37 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* ({
   );
   const existingModules = yield* Effect.forEach(
     outputInventory.modules,
-    Effect.fnUntraced(function* ({ absoluteFilePath, logicalModulePath }) {
+    ({ absoluteFilePath, logicalModulePath }) => {
       const previousDigest = outputManifest?.files[logicalModulePath];
       const origin = { absoluteFilePath, logicalModulePath };
-      if (previousDigest === undefined) {
-        if (Record.has(outputModulesByLogicalPath, logicalModulePath)) {
-          return yield* OutputInventory.ModuleConflictError.make({
-            existingFilePath: absoluteFilePath,
-            outputFilePath: absoluteFilePath,
-          });
-        }
-        return ExistingModule.Unmanaged({ origin });
-      }
-      const contents = yield* fileSystem.readFile(absoluteFilePath);
-      const digest = yield* OutputManifest.digest(logicalModulePath, contents);
-      if (previousDigest !== digest) {
-        return yield* ModifiedOutputError.make({ absoluteFilePath });
-      }
-      return ExistingModule.Owned({ origin, digest });
-    }),
+      return Match.value(previousDigest).pipe(
+        Match.when(undefined, () => {
+          if (Record.has(outputModulesByLogicalPath, logicalModulePath)) {
+            return Effect.fail(
+              OutputInventory.ModuleConflictError.make({
+                existingFilePath: absoluteFilePath,
+                outputFilePath: absoluteFilePath,
+              }),
+            );
+          }
+          return Effect.succeed(ExistingModule.Unmanaged({ origin }));
+        }),
+        Match.when(Match.defined, (expectedDigest) =>
+          Effect.gen(function* () {
+            const contents = yield* fileSystem.readFile(absoluteFilePath);
+            const digest = yield* OutputManifest.digest(
+              logicalModulePath,
+              contents,
+            );
+            if (expectedDigest !== digest) {
+              return yield* ModifiedOutputError.make({ absoluteFilePath });
+            }
+            return ExistingModule.Owned({ origin, digest });
+          }),
+        ),
+        Match.exhaustive,
+      );
+    },
     { concurrency: 1 },
   );
   const ownedModules = Array.filter(
@@ -708,21 +726,22 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* ({
         installedFiles,
         outputFile.logicalModulePath,
       );
-      if (Option.isNone(previousDigest)) {
-        return Option.some({
-          installation: Installation.Create({ outputFile }),
-          digest,
-        });
-      }
-      if (previousDigest.value === digest) {
-        return Option.none();
-      }
-      return Option.some({
-        installation: Installation.Replace({
-          outputFile,
-          previousDigest: previousDigest.value,
-        }),
-        digest,
+      return Match.valueTags(previousDigest, {
+        None: () =>
+          Option.some({
+            installation: Installation.Create({ outputFile }),
+            digest,
+          }),
+        Some: ({ value }) =>
+          value === digest
+            ? Option.none()
+            : Option.some({
+                installation: Installation.Replace({
+                  outputFile,
+                  previousDigest: value,
+                }),
+                digest,
+              }),
       });
     }),
     { concurrency: 1 },
@@ -812,20 +831,20 @@ const reconcile: (
         absoluteFilePath,
       );
       const outputFile = { absoluteFilePath, logicalModulePath, sourceText };
-      if (previousManifestText === undefined) {
-        return yield* install(
-          outputDirectories,
-          Installation.Create({ outputFile }),
-        );
-      }
-      const previousDigest = yield* OutputManifest.digest(
-        logicalModulePath,
-        previousManifestText,
+      const installation = yield* Match.value(previousManifestText).pipe(
+        Match.when(undefined, () =>
+          Effect.succeed(Installation.Create({ outputFile })),
+        ),
+        Match.when(Match.defined, (contents) =>
+          OutputManifest.digest(logicalModulePath, contents).pipe(
+            Effect.map((previousDigest) =>
+              Installation.Replace({ outputFile, previousDigest }),
+            ),
+          ),
+        ),
+        Match.exhaustive,
       );
-      yield* install(
-        outputDirectories,
-        Installation.Replace({ outputFile, previousDigest }),
-      );
+      yield* install(outputDirectories, installation);
     }, Effect.scoped);
     const fileChanges = [
       ...Array.map(writePlan.writes, ({ installation, digest }) =>
@@ -856,9 +875,11 @@ const reconcile: (
                 Scope.provide(scope),
               ),
             );
-            const updatedInstalledFiles = Exit.isSuccess(fileChangeExit)
-              ? fileChangeExit.value(installedFiles)
-              : installedFiles;
+            const updatedInstalledFiles = Match.valueTags(fileChangeExit, {
+              Success: ({ value: updateInstalledFiles }) =>
+                updateInstalledFiles(installedFiles),
+              Failure: () => installedFiles,
+            });
             const cleanupExit = yield* Effect.exit(
               Scope.close(scope, fileChangeExit),
             );
@@ -866,11 +887,13 @@ const reconcile: (
               fileChangeExit,
               cleanupExit,
             ]);
-            if (Exit.isFailure(changeAndCleanupExit)) {
-              yield* publishManifest(updatedInstalledFiles);
-              return yield* Effect.failCause(changeAndCleanupExit.cause);
-            }
-            return updatedInstalledFiles;
+            return yield* Match.valueTags(changeAndCleanupExit, {
+              Success: () => Effect.succeed(updatedInstalledFiles),
+              Failure: ({ cause }) =>
+                publishManifest(updatedInstalledFiles).pipe(
+                  Effect.andThen(() => Effect.failCause(cause)),
+                ),
+            });
           }),
       ).pipe(Effect.flatMap(publishManifest)),
     );
