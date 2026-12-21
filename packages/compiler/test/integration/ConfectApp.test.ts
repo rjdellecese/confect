@@ -127,9 +127,11 @@ layer(NodeServices.layer)("ConfectApp", (it) => {
           ConvexApp.fromConfectApp(confectApp),
         );
         expect(convexApp.componentMounts).toMatchObject([{ name: "workpool" }]);
-        const rendered = ConvexModules.fromConvexApp(convexApp);
-        expect(rendered.helperModules).toEqual(confectApp.helperModules);
-        yield* ConvexModules.write(rendered);
+        const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+        expect(renderedConvexModules.helperModules).toEqual(
+          confectApp.helperModules,
+        );
+        yield* ConvexModules.write(renderedConvexModules);
         const manifestPath = yield* path.fromFileUrl(
           new URL(import.meta.resolve("@effect/tsgo/package.json")),
         );

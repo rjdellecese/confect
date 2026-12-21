@@ -25,7 +25,7 @@ const convexVersion = manifest.devDependencies.convex;
 const sdkModuleSpecifier = "../../functions/_generated/api";
 const SdkMode = Schema.Literals(["independent", "generated"]);
 
-const fixture = (sdkMode: typeof SdkMode.Type) => ({
+const fixtureFiles = (sdkMode: typeof SdkMode.Type) => ({
   "package.json": `{"type":"module","dependencies":{"convex":"${convexVersion}"}}`,
   "tsconfig.json": "{}",
   "convex.json": `{"functions":"backend/functions"}`,
@@ -113,7 +113,7 @@ const expectedFunctions = [
 ] as const;
 
 const exercise = Effect.fn("ConvexCli.exercise")(function* (
-  executablePath: string,
+  backendExecutablePath: string,
   sdkMode: typeof SdkMode.Type,
 ) {
   const fileSystem = yield* FileSystem;
@@ -125,24 +125,24 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
     path.resolve(import.meta.dirname, "../fixtures/node_modules"),
     path.join(packageRoot, "node_modules"),
   );
-  for (const [fileName, contents] of Record.toEntries(fixture(sdkMode))) {
+  for (const [fileName, contents] of Record.toEntries(fixtureFiles(sdkMode))) {
     const filePath = path.join(packageRoot, fileName);
     yield* fileSystem.makeDirectory(path.dirname(filePath), {
       recursive: true,
     });
     yield* fileSystem.writeFileString(filePath, contents);
   }
-  const adminKey = yield* DisposableBackend.start(executablePath);
+  const adminKey = yield* DisposableBackend.start(backendExecutablePath);
   const runConvex = Effect.fn("ConvexCli.run")(function* (
     command: string,
-    ...arguments_: ReadonlyArray<string>
+    ...commandArguments: ReadonlyArray<string>
   ) {
-    const child = yield* ChildProcess.make(
+    const convexProcess = yield* ChildProcess.make(
       process.execPath,
       [
         "node_modules/convex/bin/main.js",
         command,
-        ...arguments_,
+        ...commandArguments,
         "--url",
         DisposableBackend.url,
         "--admin-key",
@@ -153,17 +153,17 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
         stderr: "ignore",
       },
     );
-    const output = yield* child.stdout.pipe(
+    const standardOutput = yield* convexProcess.stdout.pipe(
       Stream.decodeText(),
       Stream.mkString,
     );
-    const status = yield* child.exitCode;
+    const exitCode = yield* convexProcess.exitCode;
     NodeAssert.equal(
-      status,
+      exitCode,
       0,
       `convex ${command} failed (${sdkMode} SDK fixture)`,
     );
-    return String.trim(output);
+    return String.trim(standardOutput);
   });
   const loadConfectApp = Project.discover(packageRoot).pipe(
     Effect.flatMap(ConfectApp.fromProject),
@@ -181,10 +181,13 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),
   );
-  const rendered = ConvexModules.fromConvexApp(convexApp);
-  const written = yield* ConvexModules.write(rendered);
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+  const successfulWrite = yield* ConvexModules.write(renderedConvexModules);
   NodeAssert.deepEqual(
-    Array.map(written.unmanagedModules, (file) => file.logicalModulePath),
+    Array.map(
+      successfulWrite.unmanagedModules,
+      (file) => file.logicalModulePath,
+    ),
     ["backend/functions/manual.ts"],
   );
   const sdkExists = yield* fileSystem.exists(
@@ -197,32 +200,39 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
     "--typecheck=disable",
     "--codegen=disable",
   );
-  const specification = yield* runConvex("function-spec");
+  const functionSpecJson = yield* runConvex("function-spec");
   const { functions } = yield* Schema.decodeEffect(
     Schema.fromJsonString(
       Schema.Struct({ functions: Schema.Array(Schema.Unknown) }),
     ),
-  )(specification);
+  )(functionSpecJson);
   NodeAssert.equal(functions.length, expectedFunctions.length);
-  for (const expected of expectedFunctions) {
-    const matches = Array.filter(
+  for (const expectedFunction of expectedFunctions) {
+    const matchingFunctions = Array.filter(
       functions,
       Schema.is(
-        Schema.Struct({ identifier: Schema.Literal(expected.identifier) }),
+        Schema.Struct({
+          identifier: Schema.Literal(expectedFunction.identifier),
+        }),
       ),
     );
-    NodeAssert.deepEqual(matches, [expected]);
+    NodeAssert.deepEqual(matchingFunctions, [expectedFunction]);
   }
-  const deployment = yield* Deployment.getConfigHashes({ adminKey });
-  NodeAssert.equal(deployment.udfServerVersion, convexVersion);
-  const modulesByPath = Record.fromIterableBy(
-    deployment.moduleHashes,
+  const deploymentConfigHashes = yield* Deployment.getConfigHashes({
+    adminKey,
+  });
+  NodeAssert.equal(deploymentConfigHashes.udfServerVersion, convexVersion);
+  const moduleHashesByPath = Record.fromIterableBy(
+    deploymentConfigHashes.moduleHashes,
     (module) => module.path,
   );
-  NodeAssert.equal(modulesByPath["groups/messages.js"]?.environment, "isolate");
-  NodeAssert.equal(modulesByPath["groups/files.js"]?.environment, "node");
-  NodeAssert.equal(modulesByPath["manual.js"]?.environment, "isolate");
-  for (const [functionName, args, expected] of [
+  NodeAssert.equal(
+    moduleHashesByPath["groups/messages.js"]?.environment,
+    "isolate",
+  );
+  NodeAssert.equal(moduleHashesByPath["groups/files.js"]?.environment, "node");
+  NodeAssert.equal(moduleHashesByPath["manual.js"]?.environment, "isolate");
+  for (const [functionName, functionArgumentsJson, expectedReturnValue] of [
     [
       "groups/messages:describe",
       '{"name":"operation"}',
@@ -231,11 +241,15 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
     ["groups/files:fileName", '{"path":"folder/note.txt"}', "note.txt"],
     ["manual:double", '{"value":21}', 42],
   ] as const) {
-    const output = yield* runConvex("run", functionName, args);
-    const result = yield* Schema.decodeEffect(
+    const returnValueJson = yield* runConvex(
+      "run",
+      functionName,
+      functionArgumentsJson,
+    );
+    const returnValue = yield* Schema.decodeEffect(
       Schema.fromJsonString(Schema.Unknown),
-    )(output);
-    NodeAssert.equal(result, expected, functionName);
+    )(returnValueJson);
+    NodeAssert.equal(returnValue, expectedReturnValue, functionName);
   }
   yield* Console.log(
     `Convex CLI ${convexVersion} passed with ${sdkMode} SDK fixture`,
@@ -243,10 +257,10 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
 });
 
 Effect.gen(function* () {
-  const executablePath = process.argv[2];
-  NodeAssert.ok(executablePath, "Pass the path to convex-local-backend");
+  const backendExecutablePath = process.argv[2];
+  NodeAssert.ok(backendExecutablePath, "Pass the path to convex-local-backend");
   for (const sdkMode of SdkMode.literals) {
-    yield* Effect.scoped(exercise(executablePath, sdkMode));
+    yield* Effect.scoped(exercise(backendExecutablePath, sdkMode));
   }
 }).pipe(
   Effect.timeout("3 minutes"),
