@@ -439,13 +439,13 @@ export const diff = (
   // The output of a build with unstable inputs may predate their reported
   // contents, so a later output change needs no untracked input to explain it.
   const untrackedOutput = recovered
-    ? Option.match(lastSuccessful(previous), {
-        onNone: () => false,
-        onSome: (baseline) =>
+    ? Option.exists(
+        lastSuccessful(previous),
+        (baseline) =>
           HashSet.isEmpty(baseline.unstable) &&
           Equal.equals(baseline.fingerprints, currentFingerprints) &&
           !Equal.equals(Option.some(baseline.outputHash), outputHash(current)),
-      })
+      )
     : changed.length === 0 &&
       !(
         State.$is("Succeeded")(current) && !HashSet.isEmpty(unstable(previous))

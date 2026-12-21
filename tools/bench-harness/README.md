@@ -18,14 +18,14 @@ attest's API process and its compiler subprocesses. Effect diagnostics remain
 disabled for compiler processes in `tsconfig.effect.json`; Effect lint rules
 run through the separate Oxlint integration.
 
-`typescript@7.1.0-beta` is still required by attest's imports and its native/JS
+`typescript@7.1.2` is still required by attest's imports and its native/JS
 API selection. It is not the checker used by these suites. Do not remove it or
 replace it with TypeScript 6, which selects attest's old in-process counting
 algorithm.
 
 ## Compatibility patch
 
-`patches/@ark__attest@0.59.7.patch` changes attest's stale
+`patches/@ark__attest@0.59.12.patch` changes attest's stale
 `tsrs/unstable/{ast,sync,fs}` imports to `tsrs/{ast,sync,fs}`, the exports provided
 by the pinned tsrs release. The patch is registered in `pnpm-workspace.yaml` and
 applied on install. Remove it when an attest release supports these exports,

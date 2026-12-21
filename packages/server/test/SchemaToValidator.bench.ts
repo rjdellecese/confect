@@ -57,7 +57,7 @@ bench("ValueToValidator<1n>", () =>
 
 bench('ValueToValidator<GenericId<"users">>', () =>
   ({}) as unknown as ValueToValidator<GenericId<"users">>).types([
-  108,
+  109,
   "instantiations",
 ]);
 
@@ -109,7 +109,7 @@ bench("large object", () =>
     h: { nested: number };
     i?: string | undefined;
     j: "admin" | "user";
-  }>).types([2916, "instantiations"]);
+  }>).types([2903, "instantiations"]);
 
 // --- Optional fields ---
 
@@ -128,25 +128,25 @@ bench("ValueToValidator<{ foo?: { bar?: number | undefined } | undefined }>", ()
 
 bench("ValueToValidator<string | number>", () =>
   ({}) as unknown as ValueToValidator<string | number>).types([
-  942,
+  929,
   "instantiations",
 ]);
 
 bench('ValueToValidator<"admin" | "user">', () =>
   ({}) as unknown as ValueToValidator<"admin" | "user">).types([
-  949,
+  936,
   "instantiations",
 ]);
 
 bench("ValueToValidator<string | number | boolean[]>", () =>
   ({}) as unknown as ValueToValidator<string | number | Array<boolean>>).types([
-  1415,
+  1402,
   "instantiations",
 ]);
 
 bench("ValueToValidator<{ foo: string } | { bar: number }>", () =>
   ({}) as unknown as ValueToValidator<{ foo: string } | { bar: number }>).types(
-  [1938, "instantiations"],
+  [1925, "instantiations"],
 );
 
 bench("ValueToValidator (64-member literal field)", () => {
@@ -157,7 +157,7 @@ bench("ValueToValidator (64-member literal field)", () => {
     Converted["type"],
     Converted["fieldPaths"],
   ];
-}).types([60_905, "instantiations"]);
+}).types([60_892, "instantiations"]);
 
 bench("ValueToValidator (256-member optional literal field)", () => {
   type Hex =
@@ -183,7 +183,7 @@ bench("ValueToValidator (256-member optional literal field)", () => {
     Converted["type"],
     Converted["fieldPaths"],
   ];
-}).types([781_135, "instantiations"]);
+}).types([781_122, "instantiations"]);
 
 // --- Recursive types ---
 
@@ -191,7 +191,7 @@ type RecursiveObj = { foo: RecursiveObj };
 
 bench("ValueToValidator<RecursiveObj> (recursive object)", () =>
   ({}) as unknown as ValueToValidator<RecursiveObj>).types([
-  262,
+  265,
   "instantiations",
 ]);
 
@@ -199,7 +199,7 @@ type RecursiveArr = Array<RecursiveArr>;
 
 bench("ValueToValidator<RecursiveArr> (recursive array)", () =>
   ({}) as unknown as ValueToValidator<RecursiveArr>).types([
-  228,
+  231,
   "instantiations",
 ]);
 
@@ -214,7 +214,7 @@ type SmallTableSchema = typeof SmallTableSchema;
 
 bench("TableSchemaToTableValidator (small struct)", () =>
   ({}) as unknown as TableSchemaToTableValidator<SmallTableSchema>).types([
-  10_114,
+  9931,
   "instantiations",
 ]);
 
@@ -235,7 +235,7 @@ type MediumTableSchema = typeof MediumTableSchema;
 
 bench("TableSchemaToTableValidator (medium struct with optional)", () =>
   ({}) as unknown as TableSchemaToTableValidator<MediumTableSchema>).types([
-  11_375,
+  11_192,
   "instantiations",
 ]);
 
@@ -260,7 +260,7 @@ type LargeTableSchema = typeof LargeTableSchema;
 
 bench("TableSchemaToTableValidator (large struct)", () =>
   ({}) as unknown as TableSchemaToTableValidator<LargeTableSchema>).types([
-  13_474,
+  13_273,
   "instantiations",
 ]);
 
@@ -275,7 +275,7 @@ bench("ValueToValidator (optional record)", () =>
   ({}) as unknown as ValueToValidator<{
     // oxlint-disable-next-line quality/no-unsafe-dictionary-type -- Measure the validator for an open record of any, not a narrowed dictionary.
     metadata?: Record<string, any>;
-  }>).types([1231, "instantiations"]);
+  }>).types([1234, "instantiations"]);
 
 bench("ValueToValidator (readonly nested output)", () => {
   type Vd = ValueToValidator<{
