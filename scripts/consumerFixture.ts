@@ -192,15 +192,21 @@ export const importFailure = (error: ConfectApp.LoadError) =>
 export const workerFailure = (error: unknown) =>
   ConfectApp.WorkerError.is(error) ? error : undefined;
 export const planConvexApp = (app: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(app);
-export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
-  module.role === "schema" ? module.definition : undefined;
 export const schemaModule = (module: ConvexApp.ConvexModule) =>
-  module.role === "schema" ? module : undefined;
+  Match.value(module).pipe(
+    Match.discriminator("role")("schema", (schema) => schema),
+    Match.orElse(() => undefined),
+  );
+export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
+  schemaModule(module)?.definition;
 export const plannedFunctions = (app: ConvexApp.ConvexApp) =>
   app.modules.filter((module) => module.role === "functions");
 export const renderConvexModules = (convexApp: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(convexApp);
 export const renderedSchema = (module: ConvexModules.RenderedModule) =>
-  module.role === "schema" ? module : undefined;
+  Match.value(module).pipe(
+    Match.discriminator("role")("schema", (schema) => schema),
+    Match.orElse(() => undefined),
+  );
 export const renderedFunctions = (renderedConvexModules: ConvexModules.ConvexModules) =>
   renderedConvexModules.modules.filter((module) => module.role === "functions");
 export const writeModules = (renderedConvexModules: ConvexModules.ConvexModules) => ConvexModules.write(renderedConvexModules);
@@ -231,6 +237,7 @@ import * as Compiler from "@confect/compiler";
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as Result from "effect/Result";
 import * as CompilerConsumer from "./compilerConsumer";
 
@@ -256,7 +263,12 @@ NodeAssert.ok(convexApp.modules.some((module) => module.role === "functions" && 
 const renderedConvexModules = CompilerConsumer.renderConvexModules(convexApp);
 NodeAssert.ok(renderedConvexModules.modules.some(({ logicalModulePath }) => logicalModulePath === "convex/notes.ts"));
 NodeAssert.deepEqual(renderedConvexModules.helperModules, helpers);
-console.log("Installed compiler smoke passed on", process.versions.bun ? "Bun" : "Node.js");
+const host = Match.value<string | undefined>(process.versions.bun).pipe(
+  Match.when(undefined, () => "Node.js"),
+  Match.when(Match.defined, () => "Bun"),
+  Match.exhaustive,
+);
+console.log("Installed compiler smoke passed on", host);
 `,
   "smoke.ts": `import assert from "node:assert/strict";
 import "./compilerSmoke";

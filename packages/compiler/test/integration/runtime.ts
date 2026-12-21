@@ -4,10 +4,15 @@ import * as Inspection from "../../src/internal/Inspection";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Match from "effect/Match";
 import * as String from "effect/String";
 import * as ProjectFixture from "../ProjectFixture";
 
-const runtime = process.versions.bun === undefined ? "node" : "bun";
+const runtime = Match.value<string | undefined>(process.versions.bun).pipe(
+  Match.when(undefined, () => "node"),
+  Match.when(Match.defined, () => "bun"),
+  Match.exhaustive,
+);
 NodeAssert.equal(runtime, process.argv[2]);
 
 const moduleIdentityContract = Effect.gen(function* () {
@@ -66,7 +71,7 @@ import first from "./extra.ts?v=1#first";
 import second from "./extra.ts?v=2#second";
 if (suffix !== "Number") throw new Error("wrong workspace export");
 if (first !== "?v=1#first" || second !== "?v=2#second") throw new Error("lost URL identity");
-if ((process.versions.bun === undefined ? "node" : "bun") !== "${runtime}") throw new Error("runtime handoff");
+if ((process.versions.bun !== undefined) !== ${runtime === "bun"}) throw new Error("runtime handoff");
 if (Object.keys(process.env).length !== 0) throw new Error("inherited environment");
 if (process.execArgv.includes("--trace-warnings")) throw new Error("inherited unrelated flag");
 export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeAction()(functionName));`,

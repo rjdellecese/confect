@@ -44,10 +44,15 @@ const makeCleanupFixture = Effect.fn("ConvexModulesTest.makeCleanupFixture")(
   function* (operation: typeof InstallationOperation.Type) {
     const { fileSystem, packageRoot, absolutePath, writeFile } =
       yield* ProjectFixture.make;
-    if (operation === "rename") {
-      const initialConvexModules = yield* renderConvexModules(packageRoot);
-      yield* ConvexModules.write(initialConvexModules);
-    }
+    yield* Match.value(operation).pipe(
+      Match.when("link", () => Effect.void),
+      Match.when("rename", () =>
+        renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        ),
+      ),
+      Match.exhaustive,
+    );
     yield* writeFile("confect/tables/jobs.ts", jobsTableSource);
     const renderedConvexModules = yield* renderConvexModules(packageRoot);
     const firstHelperModule = renderedConvexModules.helperModules[0];
@@ -145,23 +150,19 @@ export default GroupImpl.make(groupSpec).pipe(
 );
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
-  it.effect.each(["node", "bun"] as const)(
+  it.effect.each(ProjectFixture.Runtime.literals)(
     "watches generation through edits, failures and cancellation on %s",
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         yield* ProjectFixture.checkCommand(runtime, [
-          ...Match.value(runtime).pipe(
-            Match.when("node", () => ["--import=tsx"]),
-            Match.when("bun", () => ["--no-env-file", "--no-install"]),
-            Match.exhaustive,
-          ),
+          ...ProjectFixture.runtimeArguments(runtime),
           path.join(import.meta.dirname, "watch.ts"),
         ]);
       }),
     120_000,
   );
-  it.effect.each(["node", "bun"] as const)(
+  it.effect.each(ProjectFixture.Runtime.literals)(
     "reconciles renamed groups and stale crons across fresh %s processes",
     (runtime) =>
       Effect.gen(function* () {
@@ -182,9 +183,7 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
           absolutePath("backend/confect"),
         );
         const runWriter = ProjectFixture.checkCommand(runtime, [
-          ...(runtime === "node"
-            ? ["--import=tsx"]
-            : ["--no-env-file", "--no-install"]),
+          ...ProjectFixture.runtimeArguments(runtime),
           path.join(import.meta.dirname, "write.ts"),
           absolutePath("backend/confect"),
         ]);
@@ -872,22 +871,28 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
           yield* ProjectFixture.make;
         const externalProject = yield* ProjectFixture.make;
         const path = yield* Path.Path;
-        const relativeProjectPath = Array.join(
-          String.split(
-            path.relative(packageRoot, externalProject.packageRoot),
-            path.sep,
+        const projectPath = yield* Match.value(location).pipe(
+          Match.when("relative", () =>
+            Effect.succeed(
+              Array.join(
+                String.split(
+                  path.relative(packageRoot, externalProject.packageRoot),
+                  path.sep,
+                ),
+                "/",
+              ),
+            ),
           ),
-          "/",
+          Match.when("linked", () =>
+            fileSystem
+              .symlink(externalProject.packageRoot, absolutePath("backend"))
+              .pipe(Effect.as("backend")),
+          ),
+          Match.exhaustive,
         );
-        if (location === "linked") {
-          yield* fileSystem.symlink(
-            externalProject.packageRoot,
-            absolutePath("backend"),
-          );
-        }
         yield* writeFile(
           "convex.json",
-          `{"functions":"${location === "linked" ? "backend" : relativeProjectPath}/convex"}`,
+          `{"functions":"${projectPath}/convex"}`,
         );
         const renderedConvexModules = yield* renderConvexModules(packageRoot);
         const error = yield* Effect.flip(
@@ -1338,15 +1343,13 @@ export default Layer.unwrap(${registration});`,
       }),
   );
 
-  it.effect.each(["node", "bun"] as const)(
+  it.effect.each(ProjectFixture.Runtime.literals)(
     "loads isolated registrations and deployment roots without tree shaking on %s",
     (runtime) =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
         yield* ProjectFixture.checkCommand(runtime, [
-          ...(runtime === "node"
-            ? ["--import=tsx"]
-            : ["--no-env-file", "--no-install"]),
+          ...ProjectFixture.runtimeArguments(runtime),
           path.join(import.meta.dirname, "render.ts"),
         ]);
       }),
