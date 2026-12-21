@@ -7,6 +7,6 @@ Write a conventional Convex project with `ConvexModules.write`. It skips unchang
 ```ts
 import { ConvexApp, ConvexModules } from "@confect/compiler";
 
-const writeProject = (app: ConvexApp.ConvexApp) =>
-  ConvexModules.write(ConvexModules.fromConvexApp(app));
+const writeProject = (convexApp: ConvexApp.ConvexApp) =>
+  ConvexModules.write(ConvexModules.fromConvexApp(convexApp));
 ```

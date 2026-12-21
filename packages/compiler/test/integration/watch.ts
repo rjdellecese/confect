@@ -77,12 +77,14 @@ const checkFreshOutputs = Effect.fn("WatchTest.checkFreshOutputs")(function* (
   );
   const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
   const fileSystem = yield* FileSystem.FileSystem;
-  for (const output of [
+  for (const outputModule of [
     ...renderedConvexModules.modules,
     ...renderedConvexModules.helperModules,
   ]) {
-    const contents = yield* fileSystem.readFileString(output.absoluteFilePath);
-    NodeAssert.equal(contents, output.sourceText);
+    const contents = yield* fileSystem.readFileString(
+      outputModule.absoluteFilePath,
+    );
+    NodeAssert.equal(contents, outputModule.sourceText);
   }
   return renderedConvexModules;
 });

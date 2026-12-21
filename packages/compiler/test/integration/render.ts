@@ -303,11 +303,11 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
     Array.map(worker.dependencyProviders, (provider) => provider.role),
     ["dependencies.nodeAction", "dependencies"],
   );
-  const rendered = ConvexModules.fromConvexApp(convexApp);
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
   const moduleAt = (fileName: string) =>
     Option.getOrThrow(
       Array.findFirst(
-        rendered.modules,
+        renderedConvexModules.modules,
         ({ logicalModulePath }) =>
           logicalModulePath === `backend/${fileName}.ts`,
       ),
@@ -323,9 +323,12 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
   NodeAssert.equal(node.runtime, "Node");
   NodeAssert.match(node.sourceText, /^"use node";/u);
   NodeAssert.deepEqual(node.exportNames, ["run"]);
-  NodeAssert.equal(rendered.modules.length, 9);
+  NodeAssert.equal(renderedConvexModules.modules.length, 9);
   NodeAssert.ok(
-    Array.every(rendered.modules, (module) => module.component === "root"),
+    Array.every(
+      renderedConvexModules.modules,
+      (module) => module.component === "root",
+    ),
   );
   NodeAssert.deepEqual(
     Array.map(isolate.imports, (entry) => entry.moduleSpecifier),
@@ -351,10 +354,10 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
   const hasWrapper = yield* fileSystem.exists(isolate.absoluteFilePath);
   NodeAssert.equal(hasHelpers, false);
   NodeAssert.equal(hasWrapper, false);
-  yield* ConvexModules.write(rendered);
+  yield* ConvexModules.write(renderedConvexModules);
   for (const { absoluteFilePath, sourceText } of [
-    ...rendered.helperModules,
-    ...rendered.modules,
+    ...renderedConvexModules.helperModules,
+    ...renderedConvexModules.modules,
   ]) {
     const contents = yield* fileSystem.readFileString(absoluteFilePath);
     NodeAssert.equal(contents, sourceText);

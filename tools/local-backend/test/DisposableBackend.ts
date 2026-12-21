@@ -35,25 +35,29 @@ export const start = Effect.fn("DisposableBackend.start")(function* (
   const path = yield* Path;
   const childProcessSpawner = yield* ChildProcessSpawner;
   const random = yield* SecureRandom.SecureRandom;
-  const binary = path.resolve(executablePath);
-  const directory = yield* fileSystem.makeTempDirectoryScoped({
+  const backendExecutablePath = path.resolve(executablePath);
+  const backendDirectory = yield* fileSystem.makeTempDirectoryScoped({
     prefix: "confect-backend-",
   });
-  const suffix = yield* random.randomBytes(8);
-  const instanceName = `proof-${Hex.encode(suffix)}`;
-  const secret = yield* random.randomBytes(32);
-  const credentials = [
+  const instanceNameSuffix = yield* random.randomBytes(8);
+  const instanceName = `proof-${Hex.encode(instanceNameSuffix)}`;
+  const instanceSecret = yield* random.randomBytes(32);
+  const credentialArguments = [
     "--instance-name",
     instanceName,
     "--instance-secret",
-    Redacted.make(Hex.encode(secret)),
+    Redacted.make(Hex.encode(instanceSecret)),
   ];
-  const options = {
-    ...isolatedProcessOptions(directory, path),
+  const processOptions = {
+    ...isolatedProcessOptions(backendDirectory, path),
     stderr: "ignore",
   } as const;
   const keyGenerator = yield* childProcessSpawner.spawn(
-    ChildProcess.make(binary, ["keygen", "admin-key", ...credentials], options),
+    ChildProcess.make(
+      backendExecutablePath,
+      ["keygen", "admin-key", ...credentialArguments],
+      processOptions,
+    ),
   );
   const adminKey = yield* keyGenerator.stdout.pipe(
     Stream.decodeText(),
@@ -65,17 +69,22 @@ export const start = Effect.fn("DisposableBackend.start")(function* (
   NodeAssert.equal(exitCode, 0, "Local key generation failed");
   yield* childProcessSpawner.spawn(
     ChildProcess.make(
-      binary,
-      ["--interface", "127.0.0.1", "--disable-beacon", ...credentials],
-      { ...options, stdout: "ignore" },
+      backendExecutablePath,
+      ["--interface", "127.0.0.1", "--disable-beacon", ...credentialArguments],
+      { ...processOptions, stdout: "ignore" },
     ),
   );
-  const name = yield* HttpClient.get(`${url}/instance_name`).pipe(
+  const reportedInstanceName = yield* HttpClient.get(
+    `${url}/instance_name`,
+  ).pipe(
     Effect.flatMap((response) => response.text),
     Effect.retry(Schedule.spaced("100 millis")),
     Effect.timeout("20 seconds"),
   );
-  NodeAssert.ok(name === instanceName, "Port 3210 is not our backend");
+  NodeAssert.ok(
+    reportedInstanceName === instanceName,
+    "Port 3210 is not our backend",
+  );
   return adminKey;
 });
 
