@@ -216,17 +216,17 @@ export type ValidationError =
   | Validation.RefsLoadError
   | Validation.RegistrationError;
 
-class ValidatedProto {
+class ValidatedHelpersProto {
   declare private readonly validatedHelpers: void;
 }
 
 /**
- * The checked helpers, declarations and combined watch paths. These describe
+ * The validated helpers, declarations and combined watch paths. These describe
  * application validation, not a deployment artifact or a TypeScript typecheck.
  *
  * @category Models
  */
-export interface Validated extends ValidatedProto {
+export interface ValidatedHelpers extends ValidatedHelpersProto {
   readonly helpers: Helpers;
   readonly evaluation: Evaluation.Evaluation;
   /**
@@ -246,7 +246,7 @@ export interface Validated extends ValidatedProto {
  * import { Helpers, Project } from "@confect/compiler";
  * import * as Effect from "effect/Effect";
  *
- * const checked = Effect.gen(function* () {
+ * const validateHelpers = Effect.gen(function* () {
  *   const project = yield* Project.discover(".");
  *   const helpers = yield* Helpers.fromProject(project);
  *   return yield* Helpers.validate(helpers);
@@ -267,7 +267,7 @@ export interface Validated extends ValidatedProto {
 export const validate: (
   helpers: Helpers,
 ) => Effect.Effect<
-  Validated,
+  ValidatedHelpers,
   ValidationError,
   FileSystem.FileSystem | Path.Path
 > = Effect.fn("Helpers.validate")(function* (helpers: Helpers) {
@@ -291,7 +291,7 @@ export const validate: (
     true,
   );
   const evaluation = yield* Evaluation.validate(project, graph);
-  return Object.assign(new ValidatedProto(), {
+  return Object.assign(new ValidatedHelpersProto(), {
     helpers,
     evaluation,
     runtimeImports: graph.runtimeImports,

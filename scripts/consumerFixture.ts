@@ -183,7 +183,7 @@ export const inspectGroupSpecs = (project: Project.Project) =>
   Evaluation.inspect(Project.groupSpecSources(project));
 export const renderHelpers = (project: Project.Project) => Helpers.fromProject(project);
 export const validateHelpers = (helpers: Helpers.Helpers) => Helpers.validate(helpers);
-export const renderConvexModules = (validated: Helpers.Validated) => ConvexModules.fromValidated(validated);
+export const renderConvexModules = (validatedHelpers: Helpers.ValidatedHelpers) => ConvexModules.fromValidatedHelpers(validatedHelpers);
 `,
   "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
 import * as NodePath from "node:path";
@@ -194,9 +194,9 @@ import * as CompilerConsumer from "./compilerConsumer";
 
 const project = await Effect.runPromise(CompilerConsumer.discoverProject.pipe(Effect.provide(NodeServices.layer)));
 const helpers = await Effect.runPromise(CompilerConsumer.renderHelpers(project).pipe(Effect.provide(NodeServices.layer)));
-const checked = await Effect.runPromise(CompilerConsumer.validateHelpers(helpers).pipe(Effect.provide(NodeServices.layer)));
-NodeAssert.equal(checked.evaluation.declarations.length, 4);
-const rendered = await Effect.runPromise(CompilerConsumer.renderConvexModules(checked).pipe(Effect.provide(NodeServices.layer)));
+const validatedHelpers = await Effect.runPromise(CompilerConsumer.validateHelpers(helpers).pipe(Effect.provide(NodeServices.layer)));
+NodeAssert.equal(validatedHelpers.evaluation.declarations.length, 4);
+const rendered = await Effect.runPromise(CompilerConsumer.renderConvexModules(validatedHelpers).pipe(Effect.provide(NodeServices.layer)));
 NodeAssert.ok(rendered.modules.some(({ logicalModulePath }) => logicalModulePath === "convex/notes.ts"));
 NodeAssert.ok(helpers.modules.some(({ logicalModulePath }) => logicalModulePath === "confect/_generated/refs.ts"));
 const evaluation = await Effect.runPromise(CompilerConsumer.inspectGroupSpecs(project).pipe(Effect.provide(NodeServices.layer)));

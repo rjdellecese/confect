@@ -23,7 +23,7 @@ export * as Helpers from "./Helpers";
  */
 export * as Source from "./Source";
 /**
- * Renders deployment modules for a validated app.
+ * Renders deployment modules from validated helpers.
  *
  * @category Projects
  */

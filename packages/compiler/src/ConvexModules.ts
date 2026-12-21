@@ -183,9 +183,9 @@ export type RenderError =
 
 const validIdentifier = /^(?!_+$)[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u;
 
-const render = (validated: Helpers.Validated, path: Path.Path) =>
+const render = (validatedHelpers: Helpers.ValidatedHelpers, path: Path.Path) =>
   Result.gen(function* () {
-    const { helpers, evaluation, runtimeImports } = validated;
+    const { helpers, evaluation, runtimeImports } = validatedHelpers;
     const { project } = helpers;
     const specDeclarations = Array.filter(
       evaluation.declarations,
@@ -345,7 +345,7 @@ const render = (validated: Helpers.Validated, path: Path.Path) =>
   });
 
 /**
- * Renders deployment sources from one validated application. Each nonempty
+ * Renders deployment sources from a project's validated helpers. Each nonempty
  * group gets its own registry and named Convex exports. The group's Spec
  * selects its runtime, independent of the build host and parent groups.
  *
@@ -358,8 +358,8 @@ const render = (validated: Helpers.Validated, path: Path.Path) =>
  * const modules = Effect.gen(function* () {
  *   const project = yield* Project.discover(".");
  *   const helpers = yield* Helpers.fromProject(project);
- *   const validated = yield* Helpers.validate(helpers);
- *   return yield* ConvexModules.fromValidated(validated);
+ *   const validatedHelpers = yield* Helpers.validate(helpers);
+ *   return yield* ConvexModules.fromValidatedHelpers(validatedHelpers);
  * });
  * ```
  *
@@ -372,14 +372,14 @@ const render = (validated: Helpers.Validated, path: Path.Path) =>
  *
  * @category Constructors
  */
-export const fromValidated: (
-  validated: Helpers.Validated,
+export const fromValidatedHelpers: (
+  validatedHelpers: Helpers.ValidatedHelpers,
 ) => Effect.Effect<
   ConvexModules,
   RenderError,
   FileSystem.FileSystem | Path.Path
-> = Effect.fn("ConvexModules.fromValidated")(function* (
-  validated: Helpers.Validated,
+> = Effect.fn("ConvexModules.fromValidatedHelpers")(function* (
+  validatedHelpers: Helpers.ValidatedHelpers,
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -387,7 +387,7 @@ export const fromValidated: (
     modules,
     componentBoundaryCandidates,
     actionOnlySpecsWithContextReuse,
-  } = yield* Effect.fromResult(render(validated, path));
+  } = yield* Effect.fromResult(render(validatedHelpers, path));
   for (const candidate of componentBoundaryCandidates) {
     const { componentDefinitionPath } = candidate;
     const exists = yield* fileSystem.exists(componentDefinitionPath).pipe(
@@ -403,12 +403,12 @@ export const fromValidated: (
     }
   }
   return Object.assign(new ConvexModulesProto(), {
-    helpers: validated.helpers,
+    helpers: validatedHelpers.helpers,
     modules,
     actionOnlySpecsWithContextReuse,
     dependencyPaths: Array.sort(
       Array.dedupe([
-        ...validated.dependencyPaths,
+        ...validatedHelpers.dependencyPaths,
         ...Array.map(
           componentBoundaryCandidates,
           ({ componentDefinitionPath }) => componentDefinitionPath,

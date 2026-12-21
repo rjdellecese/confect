@@ -73,14 +73,14 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
         ? "{}"
         : `{"compilerOptions":{"verbatimModuleSyntax":${verbatimModuleSyntax}}}`,
     );
-    const checked = yield* Project.discover(packageRoot).pipe(
+    const validatedHelpers = yield* Project.discover(packageRoot).pipe(
       Effect.flatMap(Helpers.fromProject),
       Effect.flatMap(Helpers.validate),
     );
     for (const source of ["input", "output"]) {
       NodeAssert.equal(
         Array.contains(
-          checked.evaluation.dependencyPaths,
+          validatedHelpers.evaluation.dependencyPaths,
           absolutePath(`confect/${source}.ts`),
         ),
         verbatimModuleSyntax === true,
@@ -203,7 +203,7 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
   const rendered = yield* Project.discover(packageRoot).pipe(
     Effect.flatMap(Helpers.fromProject),
     Effect.flatMap(Helpers.validate),
-    Effect.flatMap(ConvexModules.fromValidated),
+    Effect.flatMap(ConvexModules.fromValidatedHelpers),
   );
   const moduleAt = (fileName: string) =>
     Option.getOrThrow(

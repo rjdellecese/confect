@@ -71,7 +71,7 @@ import { Helpers, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 
-const checked = await Effect.runPromise(
+const validatedHelpers = await Effect.runPromise(
   Effect.gen(function* () {
     const project = yield* Project.discover(".");
     const helpers = yield* Helpers.fromProject(project);
@@ -80,6 +80,6 @@ const checked = await Effect.runPromise(
 );
 ```
 
-Only use this workflow on a trusted project. Rendering evaluates `convex.config.ts` to identify direct component mounts. Validation loads tables and Specs before building Impl layers. It checks optional entries such as `crons.ts` statically, without calling handlers. `checked.evaluation` contains declaration metadata, not executable layers.
+Only use this workflow on a trusted project. Rendering evaluates `convex.config.ts` to identify direct component mounts. Validation loads tables and Specs before building Impl layers. It checks optional entries such as `crons.ts` statically, without calling handlers. `validatedHelpers.evaluation` contains declaration metadata, not executable layers.
 
 Neither operation writes files or runs a TypeScript typecheck. If your code imports runtime values from `convex/_generated`, supply the Convex SDK separately. The [component registry](/server/components) doesn't replace that SDK or bundle child components.

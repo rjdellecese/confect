@@ -11,7 +11,7 @@ const render = (packageRoot: string) =>
   Project.discover(packageRoot).pipe(
     Effect.flatMap(Helpers.fromProject),
     Effect.flatMap(Helpers.validate),
-    Effect.flatMap(ConvexModules.fromValidated),
+    Effect.flatMap(ConvexModules.fromValidatedHelpers),
   );
 
 const makeGroupFixture = Effect.fn("ConvexModulesTest.makeGroupFixture")(

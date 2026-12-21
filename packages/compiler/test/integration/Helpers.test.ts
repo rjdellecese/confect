@@ -114,11 +114,12 @@ layer(NodeServices.layer)("Helpers", (it) => {
         );
         const project = yield* Project.discover(packageRoot);
         const helpers = yield* Helpers.fromProject(project);
-        const checked = yield* Helpers.validate(helpers);
-        expect(checked.evaluation.declarations).toHaveLength(
+        const validatedHelpers = yield* Helpers.validate(helpers);
+        expect(validatedHelpers.evaluation.declarations).toHaveLength(
           project.tables.length + project.groups.length,
         );
-        const rendered = yield* ConvexModules.fromValidated(checked);
+        const rendered =
+          yield* ConvexModules.fromValidatedHelpers(validatedHelpers);
         expect(rendered.helpers.componentMounts).toMatchObject([
           { name: "workpool" },
         ]);
@@ -453,8 +454,8 @@ export default Table.make(() => { throw new Error("forced fields"); });`,
         const helpers = yield* Project.discover(packageRoot).pipe(
           Effect.flatMap(Helpers.fromProject),
         );
-        const checked = yield* Helpers.validate(helpers);
-        expect(checked.dependencyPaths).toContain(
+        const validatedHelpers = yield* Helpers.validate(helpers);
+        expect(validatedHelpers.dependencyPaths).toContain(
           absolutePath("confect/lazy.ts"),
         );
         for (const [sourceText, tag] of [
@@ -569,11 +570,11 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
         "confect/providers.ts",
         `throw new Error("unexpected execution"); export const providers = [];`,
       );
-      const checked = yield* Project.discover(packageRoot).pipe(
+      const validatedHelpers = yield* Project.discover(packageRoot).pipe(
         Effect.flatMap(Helpers.fromProject),
         Effect.flatMap(Helpers.validate),
       );
-      expect(checked.dependencyPaths).toContain(
+      expect(validatedHelpers.dependencyPaths).toContain(
         absolutePath("confect/providers.ts"),
       );
     }),

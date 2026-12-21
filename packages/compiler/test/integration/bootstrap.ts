@@ -238,16 +238,19 @@ export default { refs };`,
     componentsModule.value.sourceText,
     /nestedEsm|nestedPackage/u,
   );
-  const clean = yield* Helpers.validate(helpers);
-  NodeAssert.equal(clean.evaluation.declarations.length, 3);
+  const validatedHelpersWithoutFiles = yield* Helpers.validate(helpers);
+  NodeAssert.equal(
+    validatedHelpersWithoutFiles.evaluation.declarations.length,
+    3,
+  );
   NodeAssert.ok(
     Array.contains(
-      clean.dependencyPaths,
+      validatedHelpersWithoutFiles.dependencyPaths,
       absolutePath("child/convex.config.ts"),
     ),
   );
   NodeAssert.ok(
-    !Array.some(clean.dependencyPaths, (filePath) =>
+    !Array.some(validatedHelpersWithoutFiles.dependencyPaths, (filePath) =>
       String.includes("_generated")(filePath),
     ),
   );
@@ -262,10 +265,10 @@ export default { refs };`,
   for (const { logicalModulePath } of helpers.modules) {
     yield* writeFile(logicalModulePath);
   }
-  const stale = yield* Helpers.validate(helpers);
+  const validatedHelpersWithStaleFiles = yield* Helpers.validate(helpers);
   NodeAssert.deepEqual(
-    stale.evaluation.declarations,
-    clean.evaluation.declarations,
+    validatedHelpersWithStaleFiles.evaluation.declarations,
+    validatedHelpersWithoutFiles.evaluation.declarations,
   );
   yield* writeFile(
     "backend/confect/http.ts",
@@ -373,13 +376,16 @@ export default GroupImpl.finalize(GroupImpl.make(spec));`,
   );
   const project = yield* Project.discover(packageRoot);
   const helpers = yield* Helpers.fromProject(project);
-  const validated = yield* Helpers.validate(helpers);
+  const validatedHelpers = yield* Helpers.validate(helpers);
   NodeAssert.equal(
-    validated.evaluation.declarations[0]?.logicalModulePath,
+    validatedHelpers.evaluation.declarations[0]?.logicalModulePath,
     "confect/jobs.spec.ts",
   );
   NodeAssert.ok(
-    !Array.some(validated.dependencyPaths, String.includes("_generated")),
+    !Array.some(
+      validatedHelpers.dependencyPaths,
+      String.includes("_generated"),
+    ),
   );
 });
 
@@ -455,8 +461,8 @@ const workpool = Effect.gen(function* () {
     path.join(exampleRoot, "convex/_generated"),
     path.join(packageRoot, "convex/_generated"),
   );
-  const validated = yield* Helpers.validate(helpers);
-  const workpoolDeclaration = validated.evaluation.declarations[0];
+  const validatedHelpers = yield* Helpers.validate(helpers);
+  const workpoolDeclaration = validatedHelpers.evaluation.declarations[0];
   NodeAssert.ok(workpoolDeclaration?.role === "spec");
   NodeAssert.equal(workpoolDeclaration.functionDeclarations.length, 4);
   const hasHelpers = yield* fileSystem.exists(
