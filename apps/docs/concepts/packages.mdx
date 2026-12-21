@@ -7,7 +7,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 | Package                                                            | Description                                                      |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages            |
-| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Developer tooling for codegen and sync                           |
+| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Generate and watch local files with the `confect` executable     |
 | [`@confect/compiler`](/api/reference/compiler/index)               | Load Confect apps and render Convex modules on Node.js and Bun   |
 | [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                          |
 | [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                    |
@@ -15,21 +15,79 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/ui`](https://www.npmjs.com/package/@confect/ui)         | Client-side bindings for Effect UI apps                          |
 | [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend |
 
+## Generate files with the CLI
+
+Run the installed `confect` executable from your app package. It executes
+application code, so only run it on trusted projects. It generates helpers
+in `confect/_generated/` and writes Convex
+entry points in `convex/` (or the `functions` directory in `convex.json`).
+It doesn't run the Convex CLI, start a backend, push code or need credentials.
+Run your TypeScript checker separately.
+
+| Command                                           | Result                                   |
+| ------------------------------------------------- | ---------------------------------------- |
+| `pnpm exec confect build --target convex`         | Generate once and exit.                  |
+| `pnpm exec confect codegen`                       | Same one-time build.                     |
+| `pnpm exec confect build --target convex --watch` | Generate now and watch for source edits. |
+| `pnpm exec confect dev`                           | Same local watcher.                      |
+| `pnpm exec confect --help`                        | Show usage and runtime examples.         |
+| `pnpm exec confect --version`                     | Print the CLI version.                   |
+
+Use `pnpm exec confect dev` for Node.js or `bunx --bun --no-install confect dev`
+for Bun. The startup message reports the actual build runtime and version once.
+Both use the same compiler. The build host can affect conditional package exports,
+but doesn't change a group's [Convex runtime](/server/node-actions).
+
+`Generated files are up-to-date` means generation succeeded, even if the
+contents didn't change. It doesn't mean a deployment succeeded. A one-time
+build exits with a nonzero status on failure. The watcher prints the problem
+and keeps running. Fix the source and save again. Restart after changes to
+`tsconfig.json` or its bases, package resolution settings or installed
+dependencies, or if a restore didn't change file metadata.
+
 ## Migrate an app to the compiler
 
-`@confect/compiler` uses one module contract on Node.js and Bun. It applies to your app and its local imports, not every package in the repository. The current CLI hasn't switched to this compiler yet.
+`build`, `codegen` and `dev` all use the same source rules. There is no
+legacy mode. Stop both Confect and Convex watchers before migrating.
+Back up your app, including ignored and untracked files.
 
-1. Set `"type": "module"` in the app's `package.json`. Convert local `.cjs` and `.cts` files, `require()` calls and `module.exports` to ESM. Use `.ts` for Confect declarations. You can keep ordinary TypeScript features such as runtime enums and constructor parameter properties.
+### Identify old generated files
+
+The first build won't overwrite or adopt files that lack an ownership record,
+even if their bytes match the new output. Don't delete `convex/` or assume
+every file with a matching name was generated.
+
+1. Compare against a clean copy of the **same inputs** with known, unedited
+   output from the previous generator. For example, if `HEAD` has those inputs,
+   run `git worktree add --detach ../confect-baseline HEAD` from the repository
+   root. If the old output isn't checked in, reproduce it **in that separate
+   worktree** using the previously pinned dependencies and matching SDK.
+   Compare each candidate with its counterpart there and check its history.
+   A clean Git status alone doesn't establish who wrote a file.
+2. In the app you're migrating, move **only verified old output** to a backup
+   outside the project. Check helpers and registries in `confect/_generated/`,
+   group wrappers such as `convex/notes.ts`, `convex/schema.ts` and any
+   generated `auth.config.ts`, `http.ts` or `crons.ts`. Check for stale
+   wrappers from removed groups, too.
+3. Keep `convex/_generated/` (the Convex SDK), `convex.config.ts`, TypeScript
+   configuration, components and handwritten modules. If a file differs or its
+   origin is uncertain, stop and review it. Move custom logic into source
+   modules before retiring the old wrapper. Don't create or edit an ownership
+   record to resolve a conflict.
+
+### Update app imports
+
+1. Set `"type": "module"` in the owning app's `package.json`, not necessarily the repository root. Convert local `.cjs` and `.cts` files, `require()` calls and `module.exports` to ESM. Use `.ts` for Confect declarations and `.ts`, `.mts`, `.js` or `.mjs` for local dependencies. Runtime enums and constructor parameter properties work without `erasableSyntaxOnly`.
 2. Put app aliases and `verbatimModuleSyntax` in the `tsconfig.json` beside that `package.json`. You can extend a shared config. Don't switch alias maps in subdirectories or put a second package scope around app sources. If a nested config changes which imports survive, `ConfectApp.ImportElisionConflictError` identifies the file and config. Match the app's `verbatimModuleSyntax` or use `import type` and `export type` for types.
 3. Import another workspace package by name, not by a relative path or an alias into its sources. Build it first and expose runnable ESM through its `package.json` `exports`, for example `{ "name": "@app/shared", "type": "module", "exports": "./dist/index.js" }`. Installed third-party packages can still use CommonJS through the runtime's native interop.
-4. Use static value imports for declarations and a direct value import of the sibling Spec in each Impl. Import Confect helpers by their existing relative paths, not via aliases, package exports or re-export barrels. Keep server types in `import type` statements so they don't enter client code.
+4. Use static value imports for declarations and a direct value import of the sibling Spec in each Impl. Import Confect helpers by relative path, not via aliases, package exports or re-export barrels. A Spec and its dependencies must not import values from `@confect/server`. Use `import type` and `export type` for types.
 
 Local CommonJS is unsupported. The compiler flags common cases such as direct `require()` calls and assignments to `module.exports`. Indirect uses, such as calling an alias of `createRequire`, may fail later or go undetected. A successful check doesn't guarantee that your code uses only ESM.
 
 For example, in `confect/jobs.impl.ts`:
 
 ```ts
-import jobs from "./jobs.spec";
+import jobsSpec from "./jobs.spec";
 import { FunctionImpl } from "./_generated/server";
 import type { DatabaseReader } from "./_generated/services";
 ```
@@ -43,7 +101,66 @@ const loadFormatter = (format: "csv" | "json") =>
   format === "csv" ? import("./csv") : import("./json");
 ```
 
-Both targets must resolve. If you import runtime values from `convex/_generated`, run `pnpm exec convex codegen` in the app first. The compiler creates neither SDK stubs nor deployment artifacts.
+Both targets must resolve, even if you only use one format in development.
+
+### Prepare the Convex SDK
+
+If your app doesn't import runtime values from `convex/_generated/`, skip
+this step. Confect can generate its own helpers in memory on the first build.
+
+If you import `api` or `server` at runtime, as in the
+[Workpool example](/server/plain-convex-functions), restore the matching
+`convex/_generated/` directory from version control or a known-good backup.
+With dependencies installed, this lets you build offline. The generated
+`confect/_generated/components.ts` registry isn't an SDK replacement.
+
+If no copy exists, use the **Convex CLI** in a project configured for an
+existing development deployment. Start from a functions directory that
+Convex can bundle without missing Confect helpers. For example, keep the
+component configuration but move aside verified old wrappers first.
+
+<Warning>
+  `convex codegen` contacts the configured deployment and uploads code for
+  analysis. It doesn't deploy the functions. Only the `confect` commands in this
+  sequence are local generation.
+</Warning>
+
+Generate the SDK, build the wrappers, then refresh the SDK types to include
+the new functions:
+
+```bash
+pnpm exec convex codegen --typecheck=disable
+pnpm exec confect build --target convex
+pnpm exec convex codegen --typecheck=disable
+pnpm exec confect codegen
+```
+
+`--typecheck=disable` is a **Convex** option. It defers typechecking while
+you bootstrap; it doesn't fix unresolved runtime imports or configure a
+deployment. Run your app's typecheck after the last step.
+
+### Keep generated files together
+
+If you skipped the SDK commands, run `pnpm exec confect build --target convex`
+in the migrated app, then repeat the build. The second run should have no
+content changes. Review the new files and typecheck before restarting watchers.
+
+Keep `confect/_generated/.confect-outputs.json` with **both** the helpers and
+the Convex wrappers. If you commit the files, commit the manifest with them.
+Confect checks the exact bytes before replacing or deleting an owned file,
+even on a fresh run. Exclude generated files from formatter and lint fixes.
+Use LF on every checkout, including Windows. For example, in the app's
+`.gitattributes`, list each wrapper your project generates:
+
+```text
+confect/_generated/** text eol=lf
+convex/schema.ts text eol=lf
+convex/notes.ts text eol=lf
+```
+
+If generation reports an edited file, save the changes outside the output
+tree and restore the original bytes. If the manifest was lost, restore the
+files and manifest from the same backup or repeat the verified migration.
 
 ## Inspect a project on Node.js or Bun
 
@@ -138,7 +255,7 @@ Keep the functions directory and `confect` as siblings on disk. If you use a sym
 
 ## Write a conventional Convex project
 
-Start with an existing functions directory and its sibling `confect/` inside the app package. Set `functions` in `convex.json` to use a directory other than `convex/`. Run `pnpm exec convex codegen` first if your app imports the Convex SDK at runtime. Apps without those imports can start without either generated tree.
+Start with an existing functions directory and its sibling `confect/` inside the app package. Set `functions` in `convex.json` to use a directory other than `convex/`. [Prepare the Convex SDK](#prepare-the-convex-sdk) if your app imports it at runtime.
 
 ```ts
 import {
@@ -169,11 +286,7 @@ console.log(
 
 `ConvexModules.write` writes helpers under `confect/_generated/` and wrappers in the functions directory. It skips unchanged files, preserves handwritten modules and leaves the Convex SDK and configuration alone. It doesn't run the Convex CLI or deploy your app.
 
-Keep `confect/_generated/.confect-outputs.json` with the generated files, including in version control if you commit them. The writer checks this manifest before replacing a file or removing a stale wrapper. It won't adopt existing files, even if they match the new output. When migrating, back up your project and move aside only files you know came from the old generator. If you edited a generated file, save the changes elsewhere and restore or remove the file before retrying.
-
-Run one writer at a time. Keep symbolic links out of the output trees. Each file write is atomic, but an interruption can leave a partially updated project. If a write fails, the writer tries to record the files it finished. Rerun from discovery before starting `convex dev`.
-
-If the process stops abruptly or can't save the manifest, the next run may report a conflict or an edited file. Restore the generated files and manifest from the same backup, or move aside only files you've verified are generated before retrying.
+Run one writer at a time and [keep the manifest with your output](#keep-generated-files-together). Keep symbolic links out of the output trees. Each file write is atomic, but an interruption can leave a partially updated project. If a write fails, the writer tries to record the files it finished. Rerun from discovery before starting `convex dev`.
 
 ### Follow source edits
 
