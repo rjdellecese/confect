@@ -85,10 +85,13 @@ export const digest = Effect.fnUntraced(function* (
 /**
  * @internal
  */
-export const encode = (manifestFilePath: string, files: InstalledFiles) =>
+export const encode = (
+  manifestFilePath: string,
+  installedFiles: InstalledFiles,
+) =>
   Schema.encodeEffect(Manifest)({
     format: "@confect/compiler/2",
-    files: files.pipe(
+    files: installedFiles.pipe(
       HashMap.toEntries,
       Array.sort(
         Order.mapInput(
@@ -120,13 +123,14 @@ export const read = Effect.fn("OutputManifest.read")(function* (
   const sourceText = new TextDecoder("utf-8", { ignoreBOM: true }).decode(
     contents,
   );
-  const invalid = () => InvalidManifestError.make({ manifestFilePath });
+  const invalidManifestError = () =>
+    InvalidManifestError.make({ manifestFilePath });
   const { files } = yield* Schema.decodeEffect(Manifest)(sourceText).pipe(
-    Effect.mapError(invalid),
+    Effect.mapError(invalidManifestError),
   );
-  const installed = HashMap.fromIterable(Record.toEntries(files));
-  if ((yield* encode(manifestFilePath, installed)) !== sourceText) {
-    return yield* invalid();
+  const installedFiles = HashMap.fromIterable(Record.toEntries(files));
+  if ((yield* encode(manifestFilePath, installedFiles)) !== sourceText) {
+    return yield* invalidManifestError();
   }
   return { sourceText, files };
 });

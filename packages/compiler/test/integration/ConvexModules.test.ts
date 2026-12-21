@@ -26,14 +26,16 @@ const load = (packageRoot: string) =>
 
 const plan = (packageRoot: string) =>
   load(packageRoot).pipe(
-    Effect.flatMap((app) => Effect.fromResult(ConvexApp.fromConfectApp(app))),
+    Effect.flatMap((confectApp) =>
+      Effect.fromResult(ConvexApp.fromConfectApp(confectApp)),
+    ),
   );
 
-const render = (packageRoot: string) =>
+const renderConvexModules = (packageRoot: string) =>
   Effect.map(plan(packageRoot), ConvexModules.fromConvexApp);
 
-const manifestPath = "confect/_generated/.confect-outputs.json";
-const jobsTable = `import { Table } from "@confect/core";
+const relativeManifestPath = "confect/_generated/.confect-outputs.json";
+const jobsTableSource = `import { Table } from "@confect/core";
 export default Table.make(() => { throw new Error("forced"); });`;
 const InstallationOperation = Schema.Literals(["link", "rename"]);
 
@@ -42,43 +44,46 @@ const makeCleanupFixture = Effect.fn("ConvexModulesTest.makeCleanupFixture")(
     const { fileSystem, packageRoot, absolutePath, writeFile } =
       yield* ProjectFixture.make;
     if (operation === "rename") {
-      const initial = yield* render(packageRoot);
-      yield* ConvexModules.write(initial);
+      const initialConvexModules = yield* renderConvexModules(packageRoot);
+      yield* ConvexModules.write(initialConvexModules);
     }
-    yield* writeFile("confect/tables/jobs.ts", jobsTable);
-    const rendered = yield* render(packageRoot);
-    const first = rendered.helperModules[0];
-    const commit = vi.fn<(typeof fileSystem)[typeof operation]>(
+    yield* writeFile("confect/tables/jobs.ts", jobsTableSource);
+    const renderedConvexModules = yield* renderConvexModules(packageRoot);
+    const firstHelperModule = renderedConvexModules.helperModules[0];
+    const installFile = vi.fn<(typeof fileSystem)[typeof operation]>(
       fileSystem[operation],
     );
     const checkRecovery = Effect.gen(function* () {
       expect(
         Array.filter(
-          commit.mock.calls,
-          ([, destination]) => destination === first.absoluteFilePath,
+          installFile.mock.calls,
+          ([, destination]) =>
+            destination === firstHelperModule.absoluteFilePath,
         ),
       ).toHaveLength(1);
-      const installed = yield* fileSystem.readFileString(
-        first.absoluteFilePath,
+      const installedSourceText = yield* fileSystem.readFileString(
+        firstHelperModule.absoluteFilePath,
       );
-      expect(installed).toBe(first.sourceText);
-      const table = absolutePath("confect/_generated/tables/jobs.ts");
-      const continued = yield* fileSystem.exists(table);
-      expect(continued).toBe(false);
-      const restarted = yield* render(packageRoot);
-      const recovered = yield* ConvexModules.write(restarted);
-      expect(recovered.writtenFilePaths).not.toContain(first.absoluteFilePath);
-      expect(recovered.writtenFilePaths).toContain(table);
-      const repeated = yield* ConvexModules.write(restarted);
-      expect(repeated.writtenFilePaths).toEqual([]);
+      expect(installedSourceText).toBe(firstHelperModule.sourceText);
+      const tableFilePath = absolutePath("confect/_generated/tables/jobs.ts");
+      const tableFileExists = yield* fileSystem.exists(tableFilePath);
+      expect(tableFileExists).toBe(false);
+      const reloadedConvexModules = yield* renderConvexModules(packageRoot);
+      const recoveryWrite = yield* ConvexModules.write(reloadedConvexModules);
+      expect(recoveryWrite.writtenFilePaths).not.toContain(
+        firstHelperModule.absoluteFilePath,
+      );
+      expect(recoveryWrite.writtenFilePaths).toContain(tableFilePath);
+      const repeatedWrite = yield* ConvexModules.write(reloadedConvexModules);
+      expect(repeatedWrite.writtenFilePaths).toEqual([]);
     });
     const writeWithCleanup = (
       cleanup: (directory: string) => Effect.Effect<void>,
     ) =>
-      ConvexModules.write(rendered).pipe(
+      ConvexModules.write(renderedConvexModules).pipe(
         Effect.updateService(FileSystem.FileSystem, (service) => ({
           ...service,
-          [operation]: commit,
+          [operation]: installFile,
           makeTempDirectoryScoped: (options) =>
             service
               .makeTempDirectoryScoped(options)
@@ -159,32 +164,42 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
           absolutePath("confect"),
           absolutePath("backend/confect"),
         );
-        const run = ProjectFixture.checkCommand(runtime, [
+        const runWriter = ProjectFixture.checkCommand(runtime, [
           ...(runtime === "node"
             ? ["--import=tsx"]
             : ["--no-env-file", "--no-install"]),
           path.join(import.meta.dirname, "write.ts"),
           absolutePath("backend/confect"),
         ]);
-        yield* run;
-        const wrapper = absolutePath("backend/functions/groups/jobs.ts");
-        const registry = absolutePath(
+        yield* runWriter;
+        const wrapperFilePath = absolutePath(
+          "backend/functions/groups/jobs.ts",
+        );
+        const registryFilePath = absolutePath(
           "backend/confect/_generated/registeredFunctions/groups/jobs.ts",
         );
-        const crons = absolutePath("backend/functions/crons.ts");
-        for (const file of [wrapper, registry, crons]) {
+        const cronsFilePath = absolutePath("backend/functions/crons.ts");
+        for (const file of [wrapperFilePath, registryFilePath, cronsFilePath]) {
           const exists = yield* fileSystem.exists(file);
           expect(exists).toBe(true);
         }
-        const schema = absolutePath("backend/functions/schema.ts");
-        const manifest = absolutePath(`backend/${manifestPath}`);
-        const unchanged = [schema, manifest, wrapper, registry, crons];
+        const schemaFilePath = absolutePath("backend/functions/schema.ts");
+        const manifestFilePath = absolutePath(
+          `backend/${relativeManifestPath}`,
+        );
+        const unchangedFilePaths = [
+          schemaFilePath,
+          manifestFilePath,
+          wrapperFilePath,
+          registryFilePath,
+          cronsFilePath,
+        ];
         const timestamp = 1_577_836_800;
-        for (const file of unchanged) {
+        for (const file of unchangedFilePaths) {
           yield* fileSystem.utimes(file, timestamp, timestamp);
         }
         const modificationTimes = Effect.forEach(
-          unchanged,
+          unchangedFilePaths,
           (file) =>
             Effect.map(
               fileSystem.stat(file),
@@ -192,41 +207,47 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
             ),
           { concurrency: 1 },
         );
-        const before = yield* modificationTimes;
-        yield* run;
-        const after = yield* modificationTimes;
-        expect(after).toEqual(before);
+        const initialModificationTimes = yield* modificationTimes;
+        yield* runWriter;
+        const repeatedModificationTimes = yield* modificationTimes;
+        expect(repeatedModificationTimes).toEqual(initialModificationTimes);
         yield* fileSystem.remove(absolutePath("backend/confect/crons.ts"));
         yield* fileSystem.rename(
           absolutePath("backend/confect/groups"),
           absolutePath("backend/confect/renamed"),
         );
-        yield* run;
+        yield* runWriter;
         for (const file of [
-          wrapper,
-          registry,
-          crons,
+          wrapperFilePath,
+          registryFilePath,
+          cronsFilePath,
           absolutePath("backend/functions/_generated"),
           absolutePath("convex/schema.ts"),
         ]) {
           const exists = yield* fileSystem.exists(file);
           expect(exists).toBe(false);
         }
-        const renamed = absolutePath("backend/functions/renamed/jobs.ts");
-        const contents = yield* fileSystem.readFileString(renamed);
+        const renamedWrapperFilePath = absolutePath(
+          "backend/functions/renamed/jobs.ts",
+        );
+        const contents = yield* fileSystem.readFileString(
+          renamedWrapperFilePath,
+        );
         expect(contents).toContain("registeredFunctions/renamed/jobs");
         yield* fileSystem.remove(absolutePath("backend/confect/renamed"), {
           recursive: true,
         });
-        yield* run;
-        const removed = yield* fileSystem.exists(renamed);
-        expect(removed).toBe(false);
-        const native = yield* fileSystem.readFileString(
+        yield* runWriter;
+        const renamedWrapperExists = yield* fileSystem.exists(
+          renamedWrapperFilePath,
+        );
+        expect(renamedWrapperExists).toBe(false);
+        const nativeModuleText = yield* fileSystem.readFileString(
           absolutePath("backend/functions/native.ts"),
         );
-        expect(native).toBe("export const native = true;");
-        const schemaInformation = yield* fileSystem.stat(schema);
-        expect(schemaInformation.mtime).toEqual(before[0]);
+        expect(nativeModuleText).toBe("export const native = true;");
+        const schemaInformation = yield* fileSystem.stat(schemaFilePath);
+        expect(schemaInformation.mtime).toEqual(initialModificationTimes[0]);
       }),
     60_000,
   );
@@ -253,24 +274,33 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
         for (const [file, contents] of Record.toEntries(files)) {
           yield* writeFile(file, contents);
         }
-        const rendered = yield* render(packageRoot);
-        const result = yield* ConvexModules.write(rendered);
-        expect(result.writtenFilePaths).toEqual(
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const initialWrite = yield* ConvexModules.write(renderedConvexModules);
+        expect(initialWrite.writtenFilePaths).toEqual(
           Array.map(
-            [...rendered.helperModules, ...rendered.modules],
+            [
+              ...renderedConvexModules.helperModules,
+              ...renderedConvexModules.modules,
+            ],
             (file) => file.absoluteFilePath,
           ),
         );
         expect(
-          Array.map(result.unmanagedModules, (file) => file.logicalModulePath),
+          Array.map(
+            initialWrite.unmanagedModules,
+            (file) => file.logicalModulePath,
+          ),
         ).toEqual([
           "convex/auth.config.ts",
           "convex/crons.ts",
           "convex/http.ts",
           "convex/sub/native.mjs",
         ]);
-        const unchanged = yield* ConvexModules.write(rendered);
-        expect(unchanged).toEqual({ ...result, writtenFilePaths: [] });
+        const repeatedWrite = yield* ConvexModules.write(renderedConvexModules);
+        expect(repeatedWrite).toEqual({
+          ...initialWrite,
+          writtenFilePaths: [],
+        });
         for (const [file, contents] of Record.toEntries(files)) {
           const actual = yield* fileSystem.readFileString(absolutePath(file));
           expect(actual).toBe(contents);
@@ -290,16 +320,18 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
     Effect.gen(function* () {
       const { fileSystem, packageRoot, absolutePath, writeFile } =
         yield* makeGroupFixture("groups/jobs");
-      const rendered = yield* render(packageRoot);
-      const wrapper = Option.getOrThrow(
+      const renderedConvexModules = yield* renderConvexModules(packageRoot);
+      const functionsWrapper = Option.getOrThrow(
         Array.findFirst(
-          rendered.modules,
+          renderedConvexModules.modules,
           (module) => module.role === "functions",
         ),
       );
-      const contents = wrapper.sourceText;
+      const contents = functionsWrapper.sourceText;
       yield* writeFile(file, contents);
-      const error = yield* Effect.flip(ConvexModules.write(rendered));
+      const error = yield* Effect.flip(
+        ConvexModules.write(renderedConvexModules),
+      );
       expect(error).toMatchObject({
         _tag: "ModuleConflictError",
         existingFilePath: absolutePath(file),
@@ -307,7 +339,7 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       const untouched = yield* fileSystem.readFileString(absolutePath(file));
       expect(untouched).toBe(contents);
       for (const other of [
-        manifestPath,
+        relativeManifestPath,
         "convex/schema.ts",
         "confect/_generated/id.ts",
       ]) {
@@ -323,12 +355,14 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const { fileSystem, packageRoot, absolutePath, writeFile } =
           yield* ProjectFixture.make;
-        yield* writeFile("confect/tables/node_modules.ts", jobsTable);
+        yield* writeFile("confect/tables/node_modules.ts", jobsTableSource);
         const shadow = "confect/_generated/tables/node_modules";
         yield* writeFile(shadow, "export default null;");
-        const rendered = yield* render(packageRoot);
-        const conflict = yield* Effect.flip(ConvexModules.write(rendered));
-        expect(conflict).toMatchObject({
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const moduleConflictError = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
+        expect(moduleConflictError).toMatchObject({
           _tag: "ModuleConflictError",
           existingFilePath: absolutePath(shadow),
           outputFilePath: absolutePath(`${shadow}.ts`),
@@ -336,22 +370,27 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
         const contents = yield* fileSystem.readFileString(absolutePath(shadow));
         expect(contents).toBe("export default null;");
         yield* fileSystem.remove(absolutePath(shadow));
-        const other = yield* ProjectFixture.make;
-        yield* fileSystem.symlink(other.packageRoot, absolutePath(shadow));
-        const unsafe = yield* Effect.flip(ConvexModules.write(rendered));
-        expect(unsafe).toMatchObject({
+        const symlinkTarget = yield* ProjectFixture.make;
+        yield* fileSystem.symlink(
+          symlinkTarget.packageRoot,
+          absolutePath(shadow),
+        );
+        const unsafeOutputPathError = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
+        expect(unsafeOutputPathError).toMatchObject({
           _tag: "UnsafeOutputPathError",
           fileSystemPath: absolutePath(shadow),
         });
-        const generated = yield* fileSystem.exists(
+        const tableNamesFileExists = yield* fileSystem.exists(
           absolutePath("confect/_generated/tableNames.ts"),
         );
-        expect(generated).toBe(false);
+        expect(tableNamesFileExists).toBe(false);
         yield* fileSystem.remove(absolutePath(shadow));
         yield* fileSystem.makeDirectory(absolutePath(shadow));
-        yield* ConvexModules.write(rendered);
-        const repeated = yield* ConvexModules.write(rendered);
-        expect(repeated.writtenFilePaths).toEqual([]);
+        yield* ConvexModules.write(renderedConvexModules);
+        const repeatedWrite = yield* ConvexModules.write(renderedConvexModules);
+        expect(repeatedWrite.writtenFilePaths).toEqual([]);
       }),
   );
 
@@ -369,21 +408,23 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
           `confect/${shadow}`,
           `export default { providers: [{ domain: "https://example.com", applicationID: "shadow" }] };`,
         );
-        const rendered = yield* render(packageRoot);
-        const error = yield* Effect.flip(ConvexModules.write(rendered));
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const error = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
         expect(error).toMatchObject({
           _tag: "ModuleConflictError",
           existingFilePath: absolutePath(`confect/${shadow}`),
           outputFilePath: absolutePath("convex/auth.config.ts"),
         });
-        const generated = yield* fileSystem.exists(
+        const helperDirectoryExists = yield* fileSystem.exists(
           absolutePath("confect/_generated"),
         );
-        expect(generated).toBe(false);
+        expect(helperDirectoryExists).toBe(false);
         yield* fileSystem.remove(absolutePath(`confect/${shadow}`));
         yield* fileSystem.makeDirectory(absolutePath("confect/auth"));
         yield* writeFile("confect/auth.js");
-        yield* ConvexModules.write(rendered);
+        yield* ConvexModules.write(renderedConvexModules);
       }),
   );
 
@@ -400,10 +441,12 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const { packageRoot, absolutePath, writeFile } =
           yield* makeGroupFixture("groups/jobs");
-        yield* writeFile("confect/tables/jobs.ts", jobsTable);
-        const rendered = yield* render(packageRoot);
+        yield* writeFile("confect/tables/jobs.ts", jobsTableSource);
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
         yield* writeFile(`confect/${shadow}`);
-        const error = yield* Effect.flip(ConvexModules.write(rendered));
+        const error = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
         expect(error).toMatchObject({
           _tag: "ModuleConflictError",
           existingFilePath: absolutePath(`confect/${shadow}`),
@@ -420,19 +463,22 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
           yield* makeCleanupFixture(operation);
         const cleanupStarted = yield* Deferred.make<void>();
         const resumeCleanup = yield* Deferred.make<void>();
-        const writer = yield* writeWithCleanup(() =>
+        const writerFiber = yield* writeWithCleanup(() =>
           Deferred.succeed(cleanupStarted, undefined).pipe(
             Effect.andThen(Deferred.await(resumeCleanup)),
           ),
         ).pipe(Effect.forkChild);
         yield* Deferred.await(cleanupStarted);
-        const cancellation = yield* Effect.forkChild(Fiber.interrupt(writer), {
-          startImmediately: true,
-        });
+        const cancellationFiber = yield* Effect.forkChild(
+          Fiber.interrupt(writerFiber),
+          {
+            startImmediately: true,
+          },
+        );
         yield* Deferred.succeed(resumeCleanup, undefined);
-        yield* Fiber.join(cancellation);
-        const exit = yield* Fiber.await(writer);
-        expect(Exit.hasInterrupts(exit)).toBe(true);
+        yield* Fiber.join(cancellationFiber);
+        const writerExit = yield* Fiber.await(writerFiber);
+        expect(Exit.hasInterrupts(writerExit)).toBe(true);
         yield* checkRecovery;
       }),
   );
@@ -444,7 +490,7 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
         const { writeWithCleanup, checkRecovery } =
           yield* makeCleanupFixture(operation);
         const cleanupAttempted = yield* Deferred.make<void>();
-        const exit = yield* writeWithCleanup((directory) =>
+        const writerExit = yield* writeWithCleanup((directory) =>
           Effect.gen(function* () {
             if (yield* Deferred.succeed(cleanupAttempted, undefined)) {
               return yield* Effect.die(
@@ -458,7 +504,7 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
             }
           }),
         ).pipe(Effect.exit);
-        expect(Exit.findDefect(exit)).toMatchObject({
+        expect(Exit.findDefect(writerExit)).toMatchObject({
           success: { _tag: "PlatformError", reason: { _tag: "Busy" } },
         });
         yield* checkRecovery;
@@ -475,36 +521,47 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
           "confect/crons.ts",
           `import * as CronJobs from "@confect/server/CronJobs"; export default CronJobs.make();`,
         );
-        const rendered = yield* render(packageRoot);
-        const wrapper = Option.getOrThrow(
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const cronsWrapper = Option.getOrThrow(
           Array.findFirst(
-            rendered.modules,
+            renderedConvexModules.modules,
             (module) => module.role === "crons",
           ),
         );
-        const failure = yield* ConvexModules.write(rendered).pipe(
-          failInstallation(rendered.helperModules[0].absoluteFilePath),
+        const installationError = yield* ConvexModules.write(
+          renderedConvexModules,
+        ).pipe(
+          failInstallation(
+            renderedConvexModules.helperModules[0].absoluteFilePath,
+          ),
           Effect.flip,
         );
-        expect(failure).toMatchObject({
+        expect(installationError).toMatchObject({
           _tag: "PlatformError",
           reason: { _tag: "PermissionDenied" },
         });
-        yield* writeFile(wrapper.logicalModulePath, wrapper.sourceText);
-        const collision = yield* Effect.flip(ConvexModules.write(rendered));
-        expect(ConvexModules.ModuleConflictError.is(collision)).toBe(true);
+        yield* writeFile(
+          cronsWrapper.logicalModulePath,
+          cronsWrapper.sourceText,
+        );
+        const moduleConflictError = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
+        expect(ConvexModules.ModuleConflictError.is(moduleConflictError)).toBe(
+          true,
+        );
         yield* fileSystem.remove(absolutePath("confect/crons.ts"));
-        const restarted = yield* render(packageRoot);
-        const result = yield* ConvexModules.write(restarted);
-        expect(result.removedFilePaths).toEqual([]);
-        expect(result.unmanagedModules).toContainEqual({
-          absoluteFilePath: wrapper.absoluteFilePath,
-          logicalModulePath: wrapper.logicalModulePath,
+        const reloadedConvexModules = yield* renderConvexModules(packageRoot);
+        const recoveryWrite = yield* ConvexModules.write(reloadedConvexModules);
+        expect(recoveryWrite.removedFilePaths).toEqual([]);
+        expect(recoveryWrite.unmanagedModules).toContainEqual({
+          absoluteFilePath: cronsWrapper.absoluteFilePath,
+          logicalModulePath: cronsWrapper.logicalModulePath,
         });
         const contents = yield* fileSystem.readFileString(
-          wrapper.absoluteFilePath,
+          cronsWrapper.absoluteFilePath,
         );
-        expect(contents).toBe(wrapper.sourceText);
+        expect(contents).toBe(cronsWrapper.sourceText);
       }),
   );
 
@@ -514,26 +571,37 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const { fileSystem, packageRoot, absolutePath } =
           yield* ProjectFixture.make;
-        const rendered = yield* render(packageRoot);
-        const failure = yield* ConvexModules.write(rendered).pipe(
-          failInstallation(absolutePath(manifestPath)),
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const installationError = yield* ConvexModules.write(
+          renderedConvexModules,
+        ).pipe(
+          failInstallation(absolutePath(relativeManifestPath)),
           Effect.flip,
         );
-        expect(failure).toMatchObject({
+        expect(installationError).toMatchObject({
           _tag: "PlatformError",
           reason: { _tag: "PermissionDenied" },
         });
-        const restarted = yield* render(packageRoot);
-        const collision = yield* Effect.flip(ConvexModules.write(restarted));
-        expect(ConvexModules.ModuleConflictError.is(collision)).toBe(true);
-        for (const output of [...rendered.helperModules, ...rendered.modules]) {
+        const reloadedConvexModules = yield* renderConvexModules(packageRoot);
+        const moduleConflictError = yield* Effect.flip(
+          ConvexModules.write(reloadedConvexModules),
+        );
+        expect(ConvexModules.ModuleConflictError.is(moduleConflictError)).toBe(
+          true,
+        );
+        for (const output of [
+          ...renderedConvexModules.helperModules,
+          ...renderedConvexModules.modules,
+        ]) {
           const contents = yield* fileSystem.readFileString(
             output.absoluteFilePath,
           );
           expect(contents).toBe(output.sourceText);
         }
-        const saved = yield* fileSystem.exists(absolutePath(manifestPath));
-        expect(saved).toBe(false);
+        const manifestExists = yield* fileSystem.exists(
+          absolutePath(relativeManifestPath),
+        );
+        expect(manifestExists).toBe(false);
       }),
   );
 
@@ -541,33 +609,39 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
     Effect.gen(function* () {
       const { fileSystem, packageRoot, absolutePath, writeFile } =
         yield* makeGroupFixture("Team/a");
-      const second = yield* makeGroupFixture("team/b");
+      const lowercaseGroupFixture = yield* makeGroupFixture("team/b");
       for (const role of ["spec", "impl"]) {
         const file = `confect/team/b.${role}.ts`;
         const contents = yield* fileSystem.readFileString(
-          second.absolutePath(file),
+          lowercaseGroupFixture.absolutePath(file),
         );
         yield* writeFile(file, contents);
       }
-      const rendered = yield* render(packageRoot);
+      const renderedConvexModules = yield* renderConvexModules(packageRoot);
       const confectEntries = yield* fileSystem.readDirectory(
         absolutePath("confect"),
       );
-      const first = yield* Effect.result(ConvexModules.write(rendered));
-      const repeated = yield* Effect.result(ConvexModules.write(rendered));
+      const firstWriteResult = yield* Effect.result(
+        ConvexModules.write(renderedConvexModules),
+      );
+      const repeatedWriteResult = yield* Effect.result(
+        ConvexModules.write(renderedConvexModules),
+      );
       if (!Array.contains(confectEntries, "team")) {
-        expect(Result.isSuccess(first)).toBe(true);
-        expect(repeated).toMatchObject({ success: { writtenFilePaths: [] } });
+        expect(Result.isSuccess(firstWriteResult)).toBe(true);
+        expect(repeatedWriteResult).toMatchObject({
+          success: { writtenFilePaths: [] },
+        });
         return;
       }
-      expect([first, repeated]).toMatchObject([
+      expect([firstWriteResult, repeatedWriteResult]).toMatchObject([
         { failure: { _tag: "UnsafeOutputPathError" } },
         { failure: { _tag: "UnsafeOutputPathError" } },
       ]);
-      const generated = yield* fileSystem.exists(
+      const helperDirectoryExists = yield* fileSystem.exists(
         absolutePath("confect/_generated"),
       );
-      expect(generated).toBe(false);
+      expect(helperDirectoryExists).toBe(false);
     }),
   );
 
@@ -579,24 +653,28 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
           yield* ProjectFixture.make;
         yield* fileSystem.makeDirectory(absolutePath("functions"));
         yield* writeFile("confect/crons.ts", "export default {};");
-        const write = render(packageRoot).pipe(
+        const write = renderConvexModules(packageRoot).pipe(
           Effect.flatMap(ConvexModules.write),
         );
         yield* write;
         yield* fileSystem.remove(absolutePath("confect/crons.ts"));
         yield* writeFile("convex.json", `{"functions":"functions"}`);
         yield* write;
-        const inactiveCrons = absolutePath("convex/crons.ts");
-        const retained = yield* fileSystem.exists(inactiveCrons);
-        expect(retained).toBe(true);
+        const inactiveCronsFilePath = absolutePath("convex/crons.ts");
+        const inactiveCronsFileExists = yield* fileSystem.exists(
+          inactiveCronsFilePath,
+        );
+        expect(inactiveCronsFileExists).toBe(true);
         yield* fileSystem.remove(absolutePath("convex.json"));
-        const restored = yield* write;
-        expect(restored.writtenFilePaths).toEqual([]);
-        expect(restored.removedFilePaths).toEqual([inactiveCrons]);
+        const restoredRootWrite = yield* write;
+        expect(restoredRootWrite.writtenFilePaths).toEqual([]);
+        expect(restoredRootWrite.removedFilePaths).toEqual([
+          inactiveCronsFilePath,
+        ]);
         yield* writeFile("convex.json", `{"functions":"functions"}`);
-        const repeated = yield* write;
-        expect(repeated.writtenFilePaths).toEqual([]);
-        expect(repeated.removedFilePaths).toEqual([]);
+        const repeatedWrite = yield* write;
+        expect(repeatedWrite.writtenFilePaths).toEqual([]);
+        expect(repeatedWrite.removedFilePaths).toEqual([]);
       }),
   );
 
@@ -606,37 +684,43 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const { fileSystem, packageRoot, absolutePath, writeFile } =
           yield* makeGroupFixture("child/jobs");
-        const write = render(packageRoot).pipe(
+        const write = renderConvexModules(packageRoot).pipe(
           Effect.flatMap(ConvexModules.write),
         );
         yield* write;
         yield* fileSystem.remove(absolutePath("confect/child"), {
           recursive: true,
         });
-        const wrapper = absolutePath("convex/child/jobs.ts");
-        const contents = yield* fileSystem.readFileString(wrapper);
-        const boundary = "convex/child/convex.config.ts";
-        yield* writeFile(boundary);
-        const hidden = yield* write;
-        expect(hidden.removedFilePaths).not.toContain(wrapper);
-        const retained = yield* fileSystem.readFileString(wrapper);
-        expect(retained).toBe(contents);
-        yield* fileSystem.writeFileString(wrapper, "component edit");
+        const wrapperFilePath = absolutePath("convex/child/jobs.ts");
+        const contents = yield* fileSystem.readFileString(wrapperFilePath);
+        const componentConfigPath = "convex/child/convex.config.ts";
+        yield* writeFile(componentConfigPath);
+        const writeWithComponentBoundary = yield* write;
+        expect(writeWithComponentBoundary.removedFilePaths).not.toContain(
+          wrapperFilePath,
+        );
+        const retainedWrapperText =
+          yield* fileSystem.readFileString(wrapperFilePath);
+        expect(retainedWrapperText).toBe(contents);
+        yield* fileSystem.writeFileString(wrapperFilePath, "component edit");
         yield* write;
-        yield* fileSystem.remove(absolutePath(boundary));
-        const modified = yield* Effect.flip(write);
-        expect(modified).toMatchObject({
+        yield* fileSystem.remove(absolutePath(componentConfigPath));
+        const modifiedOutputError = yield* Effect.flip(write);
+        expect(modifiedOutputError).toMatchObject({
           _tag: "ModifiedOutputError",
-          absoluteFilePath: wrapper,
+          absoluteFilePath: wrapperFilePath,
         });
-        const preserved = yield* fileSystem.readFileString(wrapper);
-        expect(preserved).toBe("component edit");
-        yield* fileSystem.writeFileString(wrapper, contents);
-        const restored = yield* write;
-        expect(restored.removedFilePaths).toEqual([wrapper]);
-        const repeated = yield* write;
-        expect(repeated.removedFilePaths).toEqual([]);
-        expect(repeated.unmanagedModules).toEqual([]);
+        const preservedWrapperText =
+          yield* fileSystem.readFileString(wrapperFilePath);
+        expect(preservedWrapperText).toBe("component edit");
+        yield* fileSystem.writeFileString(wrapperFilePath, contents);
+        const writeWithoutComponentBoundary = yield* write;
+        expect(writeWithoutComponentBoundary.removedFilePaths).toEqual([
+          wrapperFilePath,
+        ]);
+        const repeatedWrite = yield* write;
+        expect(repeatedWrite.removedFilePaths).toEqual([]);
+        expect(repeatedWrite.unmanagedModules).toEqual([]);
       }),
   );
 
@@ -650,13 +734,15 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
         yield* ProjectFixture.make;
       yield* fileSystem.makeDirectory(absolutePath("a:api"));
       yield* writeFile("convex.json", `{"functions":"a:api"}`);
-      const rendered = yield* render(packageRoot);
-      const error = yield* Effect.flip(ConvexModules.write(rendered));
+      const renderedConvexModules = yield* renderConvexModules(packageRoot);
+      const error = yield* Effect.flip(
+        ConvexModules.write(renderedConvexModules),
+      );
       expect(ConvexModules.UnsafeOutputPathError.is(error)).toBe(true);
-      const generated = yield* fileSystem.exists(
+      const helperDirectoryExists = yield* fileSystem.exists(
         absolutePath("confect/_generated"),
       );
-      expect(generated).toBe(false);
+      expect(helperDirectoryExists).toBe(false);
     }),
   );
 
@@ -666,38 +752,46 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const { fileSystem, absolutePath, writeFile, packageRoot } =
           yield* makeGroupFixture("jobs");
-        const rendered = yield* render(packageRoot);
-        yield* ConvexModules.write(rendered);
+        const convexModulesWithJobs = yield* renderConvexModules(packageRoot);
+        yield* ConvexModules.write(convexModulesWithJobs);
         const previousManifest = yield* fileSystem.readFileString(
-          absolutePath(manifestPath),
+          absolutePath(relativeManifestPath),
         );
-        const wrapper = absolutePath("convex/jobs.ts");
+        const wrapperFilePath = absolutePath("convex/jobs.ts");
         yield* writeFile("convex/jobs.ts", "hand edit");
         yield* fileSystem.remove(absolutePath("confect/_generated/id.ts"));
         yield* fileSystem.remove(absolutePath("confect/jobs.spec.ts"));
         yield* fileSystem.remove(absolutePath("confect/jobs.impl.ts"));
-        const empty = yield* render(packageRoot);
-        for (const modules of [rendered, empty]) {
-          const error = yield* Effect.flip(ConvexModules.write(modules));
+        const convexModulesWithoutJobs =
+          yield* renderConvexModules(packageRoot);
+        for (const renderedConvexModules of [
+          convexModulesWithJobs,
+          convexModulesWithoutJobs,
+        ]) {
+          const error = yield* Effect.flip(
+            ConvexModules.write(renderedConvexModules),
+          );
           expect(ConvexModules.ModifiedOutputError.is(error)).toBe(true);
-          expect(error).toMatchObject({ absoluteFilePath: wrapper });
+          expect(error).toMatchObject({ absoluteFilePath: wrapperFilePath });
           const currentManifest = yield* fileSystem.readFileString(
-            absolutePath(manifestPath),
+            absolutePath(relativeManifestPath),
           );
           expect(currentManifest).toBe(previousManifest);
-          const contents = yield* fileSystem.readFileString(wrapper);
+          const contents = yield* fileSystem.readFileString(wrapperFilePath);
           expect(contents).toBe("hand edit");
-          const repaired = yield* fileSystem.exists(
+          const idFileExists = yield* fileSystem.exists(
             absolutePath("confect/_generated/id.ts"),
           );
-          expect(repaired).toBe(false);
+          expect(idFileExists).toBe(false);
         }
-        yield* fileSystem.remove(wrapper);
-        const result = yield* ConvexModules.write(empty);
-        expect(result.removedFilePaths).toEqual([
+        yield* fileSystem.remove(wrapperFilePath);
+        const recoveryWrite = yield* ConvexModules.write(
+          convexModulesWithoutJobs,
+        );
+        expect(recoveryWrite.removedFilePaths).toEqual([
           absolutePath("confect/_generated/registeredFunctions/jobs.ts"),
         ]);
-        expect(result.writtenFilePaths).toContain(
+        expect(recoveryWrite.writtenFilePaths).toContain(
           absolutePath("confect/_generated/id.ts"),
         );
       }),
@@ -707,14 +801,16 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
     Effect.gen(function* () {
       const { fileSystem, absolutePath, packageRoot, writeFile } =
         yield* ProjectFixture.make;
-      yield* writeFile(manifestPath, `{"files":["../package.json"]}`);
-      const rendered = yield* render(packageRoot);
-      const error = yield* Effect.flip(ConvexModules.write(rendered));
+      yield* writeFile(relativeManifestPath, `{"files":["../package.json"]}`);
+      const renderedConvexModules = yield* renderConvexModules(packageRoot);
+      const error = yield* Effect.flip(
+        ConvexModules.write(renderedConvexModules),
+      );
       expect(ConvexModules.InvalidManifestError.is(error)).toBe(true);
-      const generated = yield* fileSystem.exists(
+      const schemaFileExists = yield* fileSystem.exists(
         absolutePath("convex/schema.ts"),
       );
-      expect(generated).toBe(false);
+      expect(schemaFileExists).toBe(false);
     }),
   );
 
@@ -722,28 +818,32 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
     "convex/groups",
     "confect/_generated",
     "convex/schema.ts",
-    manifestPath,
+    relativeManifestPath,
   ])("preflights a link at %s without writing through it", (file) =>
     Effect.gen(function* () {
       const { fileSystem, absolutePath, packageRoot } =
         yield* makeGroupFixture("groups/jobs");
-      const rendered = yield* render(packageRoot);
-      const other = yield* ProjectFixture.make;
-      if (file === manifestPath) {
+      const renderedConvexModules = yield* renderConvexModules(packageRoot);
+      const symlinkTarget = yield* ProjectFixture.make;
+      if (file === relativeManifestPath) {
         yield* fileSystem.makeDirectory(absolutePath("confect/_generated"));
       }
-      yield* fileSystem.symlink(other.packageRoot, absolutePath(file));
-      const error = yield* Effect.flip(ConvexModules.write(rendered));
+      yield* fileSystem.symlink(symlinkTarget.packageRoot, absolutePath(file));
+      const error = yield* Effect.flip(
+        ConvexModules.write(renderedConvexModules),
+      );
       expect(error).toMatchObject({
         _tag: "UnsafeOutputPathError",
         fileSystemPath: absolutePath(file),
       });
-      const escaped = yield* fileSystem.exists(other.absolutePath("jobs.ts"));
-      expect(escaped).toBe(false);
-      const generated = yield* fileSystem.exists(
+      const externalJobsFileExists = yield* fileSystem.exists(
+        symlinkTarget.absolutePath("jobs.ts"),
+      );
+      expect(externalJobsFileExists).toBe(false);
+      const idFileExists = yield* fileSystem.exists(
         absolutePath("confect/_generated/id.ts"),
       );
-      expect(generated).toBe(false);
+      expect(idFileExists).toBe(false);
     }),
   );
 
@@ -753,26 +853,34 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const { fileSystem, absolutePath, packageRoot, writeFile } =
           yield* ProjectFixture.make;
-        const other = yield* ProjectFixture.make;
+        const externalProject = yield* ProjectFixture.make;
         const path = yield* Path.Path;
-        const sibling = Array.join(
-          String.split(path.relative(packageRoot, other.packageRoot), path.sep),
+        const relativeProjectPath = Array.join(
+          String.split(
+            path.relative(packageRoot, externalProject.packageRoot),
+            path.sep,
+          ),
           "/",
         );
         if (location === "linked") {
-          yield* fileSystem.symlink(other.packageRoot, absolutePath("backend"));
+          yield* fileSystem.symlink(
+            externalProject.packageRoot,
+            absolutePath("backend"),
+          );
         }
         yield* writeFile(
           "convex.json",
-          `{"functions":"${location === "linked" ? "backend" : sibling}/convex"}`,
+          `{"functions":"${location === "linked" ? "backend" : relativeProjectPath}/convex"}`,
         );
-        const rendered = yield* render(packageRoot);
-        const error = yield* Effect.flip(ConvexModules.write(rendered));
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const error = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
         expect(ConvexModules.UnsafeOutputPathError.is(error)).toBe(true);
-        const escaped = yield* fileSystem.exists(
-          other.absolutePath("convex/schema.ts"),
+        const externalSchemaFileExists = yield* fileSystem.exists(
+          externalProject.absolutePath("convex/schema.ts"),
         );
-        expect(escaped).toBe(false);
+        expect(externalSchemaFileExists).toBe(false);
       }),
   );
 
@@ -782,44 +890,51 @@ layer(NodeServices.layer)("ConvexModules", (it) => {
       Effect.gen(function* () {
         const { fileSystem, packageRoot, absolutePath } =
           yield* makeGroupFixture("groups/jobs");
-        const first = yield* render(packageRoot);
-        yield* ConvexModules.write(first);
+        const originalConvexModules = yield* renderConvexModules(packageRoot);
+        yield* ConvexModules.write(originalConvexModules);
         yield* fileSystem.rename(
           absolutePath("confect/groups"),
           absolutePath("confect/moved"),
         );
-        const second = yield* render(packageRoot);
-        const nextWrapper = absolutePath("convex/moved/jobs.ts");
-        const failure = yield* ConvexModules.write(second).pipe(
-          failInstallation(nextWrapper),
-          Effect.flip,
-        );
-        expect(failure).toMatchObject({
+        const renamedGroupConvexModules =
+          yield* renderConvexModules(packageRoot);
+        const renamedWrapperFilePath = absolutePath("convex/moved/jobs.ts");
+        const installationError = yield* ConvexModules.write(
+          renamedGroupConvexModules,
+        ).pipe(failInstallation(renamedWrapperFilePath), Effect.flip);
+        expect(installationError).toMatchObject({
           _tag: "PlatformError",
           reason: { _tag: "PermissionDenied" },
         });
-        const directory = yield* fileSystem.readDirectory(
+        const directoryEntries = yield* fileSystem.readDirectory(
           absolutePath("convex/moved"),
         );
-        expect(directory).toEqual([]);
-        const restarted = yield* render(packageRoot);
-        const spec = absolutePath("confect/_generated/spec.ts");
-        const previousContents = yield* fileSystem.readFileString(spec);
-        yield* fileSystem.writeFileString(spec, "\uFEFF" + previousContents);
-        const edited = yield* Effect.flip(ConvexModules.write(restarted));
-        expect(edited).toMatchObject({
+        expect(directoryEntries).toEqual([]);
+        const reloadedConvexModules = yield* renderConvexModules(packageRoot);
+        const specFilePath = absolutePath("confect/_generated/spec.ts");
+        const previousContents = yield* fileSystem.readFileString(specFilePath);
+        yield* fileSystem.writeFileString(
+          specFilePath,
+          "\uFEFF" + previousContents,
+        );
+        const modifiedOutputError = yield* Effect.flip(
+          ConvexModules.write(reloadedConvexModules),
+        );
+        expect(modifiedOutputError).toMatchObject({
           _tag: "ModifiedOutputError",
-          absoluteFilePath: spec,
+          absoluteFilePath: specFilePath,
         });
-        yield* fileSystem.writeFileString(spec, previousContents);
-        const result = yield* ConvexModules.write(restarted);
-        expect(result.writtenFilePaths).toEqual([nextWrapper]);
-        expect(result.removedFilePaths).toContain(
+        yield* fileSystem.writeFileString(specFilePath, previousContents);
+        const recoveryWrite = yield* ConvexModules.write(reloadedConvexModules);
+        expect(recoveryWrite.writtenFilePaths).toEqual([
+          renamedWrapperFilePath,
+        ]);
+        expect(recoveryWrite.removedFilePaths).toContain(
           absolutePath("convex/groups/jobs.ts"),
         );
-        const clean = yield* ConvexModules.write(restarted);
-        expect(clean.writtenFilePaths).toEqual([]);
-        expect(clean.removedFilePaths).toEqual([]);
+        const repeatedWrite = yield* ConvexModules.write(reloadedConvexModules);
+        expect(repeatedWrite.writtenFilePaths).toEqual([]);
+        expect(repeatedWrite.removedFilePaths).toEqual([]);
       }),
   );
 
@@ -973,17 +1088,19 @@ export default {};`,
       });
       yield* fileSystem.makeDirectory(absolutePath("src/confect"));
       yield* fileSystem.symlink(absolutePath("src"), absolutePath("backend"));
-      const app = yield* plan(packageRoot);
-      const rendered = ConvexModules.fromConvexApp(app);
-      expect(rendered.modules[1]).toMatchObject({
+      const convexApp = yield* plan(packageRoot);
+      const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+      expect(renderedConvexModules.modules[1]).toMatchObject({
         logicalModulePath: "backend/functions/schema.ts",
         imports: [{ moduleSpecifier: "../confect/_generated/convexSchema" }],
       });
-      yield* ConvexModules.write(rendered);
-      const schema = yield* fileSystem.readFileString(
+      yield* ConvexModules.write(renderedConvexModules);
+      const schemaSourceText = yield* fileSystem.readFileString(
         absolutePath("src/functions/schema.ts"),
       );
-      expect(schema).toBe(rendered.modules[1].sourceText);
+      expect(schemaSourceText).toBe(
+        renderedConvexModules.modules[1].sourceText,
+      );
     }),
   );
 
@@ -1188,9 +1305,13 @@ export default Layer.unwrap(${registration});`,
         expect(ConvexApp.fromConfectApp(refreshed)).toMatchObject({
           failure: { _tag: "ComponentOwnershipError" },
         });
-        const rendered = ConvexModules.fromConvexApp(convexApp);
-        expect(rendered.helperModules).toBe(confectApp.helperModules);
-        expect(ConvexModules.fromConvexApp(convexApp)).toEqual(rendered);
+        const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+        expect(renderedConvexModules.helperModules).toBe(
+          confectApp.helperModules,
+        );
+        expect(ConvexModules.fromConvexApp(convexApp)).toEqual(
+          renderedConvexModules,
+        );
         expect(group.functionDeclarations[0]).not.toHaveProperty(
           "registration",
         );
@@ -1231,13 +1352,12 @@ import { GroupImpl } from "./_generated/server";
 export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
         );
         const convexApp = yield* plan(packageRoot);
-        const rendered = ConvexModules.fromConvexApp(convexApp);
-        expect(Array.map(rendered.modules, ({ role }) => role)).toEqual([
-          "convexSchema",
-          "schema",
-        ]);
-        expect(rendered.modules[0].imports).toHaveLength(1);
-        expect(rendered.modules[0].imports[0].importClause).toBe(
+        const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+        expect(
+          Array.map(renderedConvexModules.modules, ({ role }) => role),
+        ).toEqual(["convexSchema", "schema"]);
+        expect(renderedConvexModules.modules[0].imports).toHaveLength(1);
+        expect(renderedConvexModules.modules[0].imports[0].importClause).toBe(
           "{ defineSchema }",
         );
       }),
@@ -1250,7 +1370,7 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
         const { packageRoot, absolutePath } =
           yield* makeGroupFixture("a/b/jobs");
         const convexApp = yield* plan(packageRoot);
-        const rendered = ConvexModules.fromConvexApp(convexApp);
+        const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
         expect(convexApp.actionOnlySpecsWithContextReuse).toMatchObject([
           { absoluteFilePath: absolutePath("confect/a/b/jobs.spec.ts") },
         ]);
@@ -1264,14 +1384,14 @@ export default GroupImpl.finalize(GroupImpl.make(groupSpec));`,
           absolutePath("convex/a/b/convex.config.js"),
         );
         const registry = Array.findFirst(
-          rendered.modules,
+          renderedConvexModules.modules,
           ({ role }) => role === "registration",
         );
         expect(registry).toMatchObject({
           value: { functionDeclarations: [{ functionType: "action" }] },
         });
         expect(
-          Array.some(rendered.modules, ({ sourceText }) =>
+          Array.some(renderedConvexModules.modules, ({ sourceText }) =>
             String.includes(sourceText, "tableNames"),
           ),
         ).toBe(false);

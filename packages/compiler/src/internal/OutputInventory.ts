@@ -76,10 +76,10 @@ interface OutputInventory {
   readonly hasManifest: boolean;
   readonly modules: ReadonlyArray<Data.TaggedEnum.Value<Entry, "File">>;
   readonly functionsPrefix: string;
-  readonly isObserved: (logicalModulePath: string) => boolean;
+  readonly isObservedModulePath: (logicalModulePath: string) => boolean;
 }
 
-const unsafe = (fileSystemPath: string) =>
+const unsafeOutputPathError = (fileSystemPath: string) =>
   UnsafeOutputPathError.make({ fileSystemPath });
 
 const checkRoot = Effect.fn("OutputInventory.checkRoot")(function* (
@@ -98,65 +98,71 @@ const checkRoot = Effect.fn("OutputInventory.checkRoot")(function* (
         relativePath,
       )
     ) {
-      return yield* unsafe(root);
+      return yield* unsafeOutputPathError(root);
     }
   }
-  const parent = yield* fileSystem.realPath(path.dirname(directory));
+  const physicalParentDirectory = yield* fileSystem.realPath(
+    path.dirname(directory),
+  );
   if (
-    path.join(parent, path.basename(directory)) !== physicalDirectory ||
+    path.join(physicalParentDirectory, path.basename(directory)) !==
+      physicalDirectory ||
     (yield* fileSystem.realPath(directory)) !== physicalDirectory
   ) {
-    return yield* unsafe(directory);
+    return yield* unsafeOutputPathError(directory);
   }
 });
 
-const scan = (
-  directories: ConvexModule.OutputDirectories,
+const scanDirectory = (
+  outputDirectories: ConvexModule.OutputDirectories,
   directory: string,
 ): DirectoryScan =>
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const entries = yield* fileSystem.readDirectoryEntries(directory);
-    const origin = (absoluteFilePath: string): ConvexModule.FileOrigin => ({
+    const fileOrigin = (absoluteFilePath: string): ConvexModule.FileOrigin => ({
       absoluteFilePath,
       logicalModulePath: logicalPath(
         path,
-        directories.packageRoot,
+        outputDirectories.packageRoot,
         absoluteFilePath,
       ),
     });
     if (
       String.startsWith(
         directory,
-        `${directories.functionsDirectory}${path.sep}`,
+        `${outputDirectories.functionsDirectory}${path.sep}`,
       ) &&
       Array.some(entries, ({ name }) => /^convex\.config\.[jt]s$/iu.test(name))
     ) {
-      return [Entry.Boundary(origin(directory))];
+      return [Entry.Boundary(fileOrigin(directory))];
     }
-    const children = yield* Effect.forEach(
+    const childEntryGroups = yield* Effect.forEach(
       entries,
       ({ name, type }): DirectoryScan => {
         const absoluteFilePath = path.join(directory, name);
         if (type === "File") {
-          return Effect.succeed([Entry.File(origin(absoluteFilePath))]);
+          return Effect.succeed([Entry.File(fileOrigin(absoluteFilePath))]);
         }
         if (type !== "Directory") {
-          return Effect.fail(unsafe(absoluteFilePath));
+          return Effect.fail(unsafeOutputPathError(absoluteFilePath));
         }
         if (
           String.toLowerCase(name) === "node_modules" ||
-          (directory === directories.functionsDirectory &&
+          (directory === outputDirectories.functionsDirectory &&
             String.toLowerCase(name) === "_generated")
         ) {
-          return Effect.succeed([Entry.Boundary(origin(absoluteFilePath))]);
+          return Effect.succeed([Entry.Boundary(fileOrigin(absoluteFilePath))]);
         }
-        return scan(directories, absoluteFilePath);
+        return scanDirectory(outputDirectories, absoluteFilePath);
       },
       { concurrency: 1 },
     );
-    return [Entry.Directory(origin(directory)), ...Array.flatten(children)];
+    return [
+      Entry.Directory(fileOrigin(directory)),
+      ...Array.flatten(childEntryGroups),
+    ];
   });
 
 const moduleExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/iu;
@@ -180,32 +186,38 @@ type ApplicationImport = {
 
 const checkApplicationImports = Effect.fn(
   "OutputInventory.checkApplicationImports",
-)(function* (imports: ReadonlyArray<ApplicationImport>) {
+)(function* (applicationImports: ReadonlyArray<ApplicationImport>) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
-  const importsByDirectory = Array.groupBy(imports, ({ sourceFilePath }) =>
-    path.dirname(sourceFilePath),
+  const applicationImportsBySourceDirectory = Array.groupBy(
+    applicationImports,
+    ({ sourceFilePath }) => path.dirname(sourceFilePath),
   );
-  for (const [directory, bindings] of Record.toEntries(importsByDirectory)) {
-    const outputByShadowName = Record.fromEntries(
-      Array.flatMap(bindings, ({ sourceFilePath, outputFilePath }) => {
-        const stem = String.toLowerCase(path.basename(sourceFilePath, ".ts"));
-        return [
-          [stem, outputFilePath],
-          [`${stem}.tsx`, outputFilePath],
-        ] as const;
-      }),
+  for (const [directory, applicationImportsInDirectory] of Record.toEntries(
+    applicationImportsBySourceDirectory,
+  )) {
+    const outputFilePathByShadowName = Record.fromEntries(
+      Array.flatMap(
+        applicationImportsInDirectory,
+        ({ sourceFilePath, outputFilePath }) => {
+          const stem = String.toLowerCase(path.basename(sourceFilePath, ".ts"));
+          return [
+            [stem, outputFilePath],
+            [`${stem}.tsx`, outputFilePath],
+          ] as const;
+        },
+      ),
     );
     const entries = yield* fileSystem.readDirectoryEntries(directory);
     for (const { name, type } of entries) {
       const portableName = String.toLowerCase(name);
       if (
         type !== "Directory" &&
-        Record.has(outputByShadowName, portableName)
+        Record.has(outputFilePathByShadowName, portableName)
       ) {
         return yield* ModuleConflictError.make({
           existingFilePath: path.join(directory, name),
-          outputFilePath: outputByShadowName[portableName],
+          outputFilePath: outputFilePathByShadowName[portableName],
         });
       }
     }
@@ -216,26 +228,27 @@ const checkApplicationImports = Effect.fn(
  * @internal
  */
 export const read = Effect.fn("OutputInventory.read")(function* (
-  directories: ConvexModule.OutputDirectories,
-  outputs: ReadonlyArray<ConvexModule.FileOrigin>,
+  outputDirectories: ConvexModule.OutputDirectories,
+  outputModules: ReadonlyArray<ConvexModule.FileOrigin>,
   applicationImports: ReadonlyArray<ApplicationImport>,
 ): Effect.fn.Return<
   OutputInventory,
   PlatformError.PlatformError | UnsafeOutputPathError | ModuleConflictError,
   FileSystem.FileSystem | Path.Path
 > {
-  const { packageRoot, functionsDirectory, confectDirectory } = directories;
+  const { packageRoot, functionsDirectory, confectDirectory } =
+    outputDirectories;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   yield* checkRoot(
     packageRoot,
     functionsDirectory,
-    directories.physicalFunctionsDirectory,
+    outputDirectories.physicalFunctionsDirectory,
   );
   yield* checkRoot(
     packageRoot,
     confectDirectory,
-    directories.physicalConfectDirectory,
+    outputDirectories.physicalConfectDirectory,
   );
   const helperDirectory = path.join(confectDirectory, "_generated");
   yield* checkApplicationImports(applicationImports);
@@ -251,13 +264,13 @@ export const read = Effect.fn("OutputInventory.read")(function* (
       ({ name, type }) => name !== "_generated" || type !== "Directory",
     )
   ) {
-    return yield* unsafe(helperDirectory);
+    return yield* unsafeOutputPathError(helperDirectory);
   }
   const entries = [
-    ...(yield* scan(directories, functionsDirectory)),
+    ...(yield* scanDirectory(outputDirectories, functionsDirectory)),
     ...(helperEntries.length === 0
       ? []
-      : yield* scan(directories, helperDirectory)),
+      : yield* scanDirectory(outputDirectories, helperDirectory)),
   ];
   const files = Array.filter(entries, Entry.$is("File"));
   const modules = Array.sort(
@@ -276,7 +289,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   const filesByModuleStem = Array.groupBy(files, ({ absoluteFilePath }) =>
     moduleStem(absoluteFilePath),
   );
-  const checkPath = (outputFilePath: string) =>
+  const checkedPathPrefixes = (outputFilePath: string) =>
     Result.gen(function* () {
       const root = String.startsWith(
         outputFilePath,
@@ -288,7 +301,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
         !String.startsWith(outputFilePath, `${root}${path.sep}`) ||
         path.resolve(outputFilePath) !== outputFilePath
       ) {
-        return yield* Result.fail(unsafe(outputFilePath));
+        return yield* Result.fail(unsafeOutputPathError(outputFilePath));
       }
       const segments = String.split(
         path.relative(root, outputFilePath),
@@ -298,7 +311,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
         root === functionsDirectory &&
         String.toLowerCase(segments[0]) === "_generated"
       ) {
-        return yield* Result.fail(unsafe(outputFilePath));
+        return yield* Result.fail(unsafeOutputPathError(outputFilePath));
       }
       for (const entry of filesByModuleStem[moduleStem(outputFilePath)] ?? []) {
         if (entry.absoluteFilePath !== outputFilePath) {
@@ -310,54 +323,57 @@ export const read = Effect.fn("OutputInventory.read")(function* (
           );
         }
       }
-      const paths = Array.map(segments, (_, index) =>
+      const pathPrefixes = Array.map(segments, (_, index) =>
         path.join(root, ...Array.take(segments, index + 1)),
       );
-      for (const ancestor of paths) {
+      for (const pathPrefix of pathPrefixes) {
         if (
           /^(?:node_modules|(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?)$/iu.test(
-            path.basename(ancestor),
+            path.basename(pathPrefix),
           )
         ) {
-          return yield* Result.fail(unsafe(ancestor));
+          return yield* Result.fail(unsafeOutputPathError(pathPrefix));
         }
-        const expectedTag = ancestor === outputFilePath ? "File" : "Directory";
+        const expectedTag =
+          pathPrefix === outputFilePath ? "File" : "Directory";
         for (const entry of entriesByPortablePath[
-          String.toLowerCase(ancestor)
+          String.toLowerCase(pathPrefix)
         ] ?? []) {
           if (
             entry._tag !== expectedTag ||
-            entry.absoluteFilePath !== ancestor
+            entry.absoluteFilePath !== pathPrefix
           ) {
-            return yield* Result.fail(unsafe(entry.absoluteFilePath));
+            return yield* Result.fail(
+              unsafeOutputPathError(entry.absoluteFilePath),
+            );
           }
         }
       }
-      return paths;
+      return pathPrefixes;
     });
-  const prospectivePaths = yield* Effect.fromResult(
+  const pathPrefixesPerOutput = yield* Effect.fromResult(
     Result.all(
-      Array.map(outputs, (output) =>
-        OutputManifest.isModulePath(output.logicalModulePath) &&
-        logicalPath(path, packageRoot, output.absoluteFilePath) ===
-          output.logicalModulePath
-          ? checkPath(output.absoluteFilePath)
-          : Result.fail(unsafe(output.absoluteFilePath)),
+      Array.map(outputModules, (outputModule) =>
+        OutputManifest.isModulePath(outputModule.logicalModulePath) &&
+        logicalPath(path, packageRoot, outputModule.absoluteFilePath) ===
+          outputModule.logicalModulePath
+          ? checkedPathPrefixes(outputModule.absoluteFilePath)
+          : Result.fail(unsafeOutputPathError(outputModule.absoluteFilePath)),
       ),
     ),
   );
   const spellingsByPortablePath = Array.groupBy(
-    Array.flatten(prospectivePaths),
+    Array.flatten(pathPrefixesPerOutput),
     String.toLowerCase,
   );
   for (const spellings of Record.values(spellingsByPortablePath)) {
-    const [first] = spellings;
-    if (Array.some(spellings, (spelling) => spelling !== first)) {
-      return yield* unsafe(first);
+    const [firstSpelling] = spellings;
+    if (Array.some(spellings, (spelling) => spelling !== firstSpelling)) {
+      return yield* unsafeOutputPathError(firstSpelling);
     }
   }
   const manifestFilePath = path.join(helperDirectory, ".confect-outputs.json");
-  yield* Effect.fromResult(checkPath(manifestFilePath));
+  yield* Effect.fromResult(checkedPathPrefixes(manifestFilePath));
   const functionsPrefix = `${logicalPath(path, packageRoot, functionsDirectory)}/`;
   const helpersPrefix = `${logicalPath(path, packageRoot, helperDirectory)}/`;
   const boundaryPrefixes = Array.flatMap(entries, (entry) =>
@@ -369,7 +385,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
       entriesByPortablePath,
       String.toLowerCase(manifestFilePath),
     ),
-    isObserved: (logicalModulePath: string) =>
+    isObservedModulePath: (logicalModulePath: string) =>
       (String.startsWith(logicalModulePath, functionsPrefix) ||
         String.startsWith(logicalModulePath, helpersPrefix)) &&
       !Array.some(boundaryPrefixes, (prefix) =>

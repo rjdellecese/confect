@@ -230,8 +230,8 @@ const validIdentifier = /^(?!_+$)[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u;
  * import * as Array from "effect/Array";
  * import * as Result from "effect/Result";
  *
- * const functionEntries = (app: ConfectApp.ConfectApp) =>
- *   Result.map(ConvexApp.fromConfectApp(app), ({ modules }) =>
+ * const functionEntries = (confectApp: ConfectApp.ConfectApp) =>
+ *   Result.map(ConvexApp.fromConfectApp(confectApp), ({ modules }) =>
  *     Array.filter(modules, (module) => module.role === "functions"),
  *   );
  * ```
@@ -245,13 +245,14 @@ const validIdentifier = /^(?!_+$)[a-zA-Z_][a-zA-Z0-9_]{0,63}$/u;
  * @category Constructors
  */
 export const fromConfectApp = (
-  app: ConfectApp.ConfectApp,
+  confectApp: ConfectApp.ConfectApp,
 ): Result.Result<ConvexApp, PlanningError> =>
   Result.gen(function* () {
-    const { path, physicalFunctionsDirectory, physicalConfectDirectory } = app;
+    const { path, physicalFunctionsDirectory, physicalConfectDirectory } =
+      confectApp;
     if (
       path.relative(physicalFunctionsDirectory, physicalConfectDirectory) !==
-      path.relative(app.functionsDirectory, app.confectDirectory)
+      path.relative(confectApp.functionsDirectory, confectApp.confectDirectory)
     ) {
       return yield* Result.fail(
         IncompatibleOutputRootsError.make({
@@ -261,10 +262,10 @@ export const fromConfectApp = (
       );
     }
     const modules = [
-      ...ConvexModule.schemaModules(app),
-      ...ConvexModule.optionalEntryModules(app),
-      ...Array.flatMap(app.groups, (group) =>
-        ConvexModule.groupModules(app, group),
+      ...ConvexModule.schemaModules(confectApp),
+      ...ConvexModule.optionalEntryModules(confectApp),
+      ...Array.flatMap(confectApp.groups, (group) =>
+        ConvexModule.groupModules(confectApp, group),
       ),
     ];
     const registrations = Array.filter(
@@ -322,7 +323,7 @@ export const fromConfectApp = (
       }
     }
     const filesByPortablePath = Array.groupBy(
-      [...app.helperModules, ...modules],
+      [...confectApp.helperModules, ...modules],
       ({ logicalModulePath }) => String.toLowerCase(logicalModulePath),
     );
     for (const [first, second] of Record.values(filesByPortablePath)) {
@@ -336,37 +337,37 @@ export const fromConfectApp = (
       }
     }
     yield* RuntimeImports.checkIsolate(
-      app.runtimeImports,
+      confectApp.runtimeImports,
       Array.flatMap(modules, ConvexModule.isolateRootPaths),
       [
-        ...Array.flatMap(app.groups, ({ runtime, groupImpl }) =>
+        ...Array.flatMap(confectApp.groups, ({ runtime, groupImpl }) =>
           runtime === "Node" ? [groupImpl.absoluteFilePath] : [],
         ),
-        ...Array.flatMap(app.dependencyProviders, (source) =>
+        ...Array.flatMap(confectApp.dependencyProviders, (source) =>
           source.role === "dependencies.nodeAction"
             ? [source.absoluteFilePath]
             : [],
         ),
       ],
     );
-    const [boundary] = app.componentBoundaries;
+    const [boundary] = confectApp.componentBoundaries;
     if (boundary !== undefined) {
       return yield* Result.fail(ComponentOwnershipError.make(boundary));
     }
     return Object.assign(new ConvexAppProto(), {
-      path: app.path,
+      path: confectApp.path,
       outputDirectories: {
-        packageRoot: app.packageRoot,
-        confectDirectory: app.confectDirectory,
-        functionsDirectory: app.functionsDirectory,
+        packageRoot: confectApp.packageRoot,
+        confectDirectory: confectApp.confectDirectory,
+        functionsDirectory: confectApp.functionsDirectory,
         physicalConfectDirectory,
         physicalFunctionsDirectory,
       },
       modules,
-      applicationDefinitionSource: app.applicationDefinitionSource,
-      componentMounts: app.componentMounts,
-      helperModules: app.helperModules,
-      dependencyPaths: app.dependencyPaths,
+      applicationDefinitionSource: confectApp.applicationDefinitionSource,
+      componentMounts: confectApp.componentMounts,
+      helperModules: confectApp.helperModules,
+      dependencyPaths: confectApp.dependencyPaths,
       actionOnlySpecsWithContextReuse: Array.flatMap(
         registrations,
         ({ groupSpec, reuseContext, functionDeclarations }) =>

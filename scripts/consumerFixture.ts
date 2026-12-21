@@ -197,21 +197,21 @@ export const schemaModule = (module: ConvexApp.ConvexModule) =>
   module.role === "schema" ? module : undefined;
 export const plannedFunctions = (app: ConvexApp.ConvexApp) =>
   app.modules.filter((module) => module.role === "functions");
-export const renderConvexModules = (app: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(app);
+export const renderConvexModules = (convexApp: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(convexApp);
 export const renderedSchema = (module: ConvexModules.RenderedModule) =>
   module.role === "schema" ? module : undefined;
-export const renderedFunctions = (output: ConvexModules.ConvexModules) =>
-  output.modules.filter((module) => module.role === "functions");
-export const writeModules = (output: ConvexModules.ConvexModules) => ConvexModules.write(output);
-export const unmanagedModules = (result: ConvexModules.WriteResult) => result.unmanagedModules;
-export const conflict = (error: ConvexModules.WriteError) =>
-  ConvexModules.ModuleConflictError.is(error) ? error : undefined;
-export const modified = (error: ConvexModules.WriteError) =>
-  ConvexModules.ModifiedOutputError.is(error) ? error : undefined;
-export const unsafePath = (error: ConvexModules.WriteError) =>
-  ConvexModules.UnsafeOutputPathError.is(error) ? error : undefined;
-export const invalidManifest = (error: ConvexModules.WriteError) =>
-  ConvexModules.InvalidManifestError.is(error) ? error : undefined;
+export const renderedFunctions = (renderedConvexModules: ConvexModules.ConvexModules) =>
+  renderedConvexModules.modules.filter((module) => module.role === "functions");
+export const writeModules = (renderedConvexModules: ConvexModules.ConvexModules) => ConvexModules.write(renderedConvexModules);
+export const unmanagedModules = (successfulWrite: ConvexModules.WriteResult) => successfulWrite.unmanagedModules;
+export const moduleConflictError = (writeError: ConvexModules.WriteError) =>
+  ConvexModules.ModuleConflictError.is(writeError) ? writeError : undefined;
+export const modifiedOutputError = (writeError: ConvexModules.WriteError) =>
+  ConvexModules.ModifiedOutputError.is(writeError) ? writeError : undefined;
+export const unsafeOutputPathError = (writeError: ConvexModules.WriteError) =>
+  ConvexModules.UnsafeOutputPathError.is(writeError) ? writeError : undefined;
+export const invalidManifestError = (writeError: ConvexModules.WriteError) =>
+  ConvexModules.InvalidManifestError.is(writeError) ? writeError : undefined;
 `,
   "compilerSmoke.ts": `import * as NodeAssert from "node:assert/strict";
 import * as NodePath from "node:path";
@@ -241,9 +241,9 @@ NodeAssert.deepEqual(confectApp.tables.map(({ tableSource }) => tableSource.logi
 NodeAssert.ok(confectApp.dependencyPaths.includes(NodePath.join(project.confectDirectory, "probes.ts")));
 const convexApp = Result.getOrThrow(CompilerConsumer.planConvexApp(confectApp));
 NodeAssert.ok(convexApp.modules.some((module) => module.role === "functions" && module.groupName === "notes"));
-const rendered = CompilerConsumer.renderConvexModules(convexApp);
-NodeAssert.ok(rendered.modules.some(({ logicalModulePath }) => logicalModulePath === "convex/notes.ts"));
-NodeAssert.deepEqual(rendered.helperModules, helpers);
+const renderedConvexModules = CompilerConsumer.renderConvexModules(convexApp);
+NodeAssert.ok(renderedConvexModules.modules.some(({ logicalModulePath }) => logicalModulePath === "convex/notes.ts"));
+NodeAssert.deepEqual(renderedConvexModules.helperModules, helpers);
 console.log("Installed compiler smoke passed on", process.versions.bun ? "Bun" : "Node.js");
 `,
   "smoke.ts": `import assert from "node:assert/strict";

@@ -319,13 +319,13 @@ export const fromProject = (
   path: Path.Path,
   mounts: Parameters<typeof componentsSource>[0],
 ) => {
-  const directory = path.join(project.confectDirectory, "_generated");
-  const helper = (
+  const helperDirectory = path.join(project.confectDirectory, "_generated");
+  const helperModule = (
     fileName: string,
     sourceText: string,
     runtimeApplicationImports: ReadonlyArray<Source.Inspectable> = [],
   ) => {
-    const absoluteFilePath = path.join(directory, fileName);
+    const absoluteFilePath = path.join(helperDirectory, fileName);
     return {
       absoluteFilePath,
       logicalModulePath: Array.join(
@@ -340,33 +340,33 @@ export const fromProject = (
     };
   };
   return [
-    helper(
+    helperModule(
       "tableNames.ts",
       `export default [${Array.join(
         Array.map(project.tables, ({ tableName }) => `"${tableName}"`),
         ", ",
       )}] as const;`,
     ),
-    helper("id.ts", idSource),
+    helperModule("id.ts", idSource),
     ...Array.map(project.tables, ({ tableName, tableSource }) =>
-      helper(
+      helperModule(
         `tables/${tableName}.ts`,
-        `import definition from ${ModulePath.literal(String.slice(Array.join(String.split(path.relative(path.join(directory, "tables"), tableSource.absoluteFilePath), path.sep), "/"), 0, -3))};
+        `import definition from ${ModulePath.literal(String.slice(Array.join(String.split(path.relative(path.join(helperDirectory, "tables"), tableSource.absoluteFilePath), path.sep), "/"), 0, -3))};
 /** Lazy table handle for ${tableName}. */
 export default definition("${tableName}");`,
         [tableSource],
       ),
     ),
-    helper("components.ts", componentsSource(mounts)),
-    helper("schema.ts", schemaSource(project.tables)),
-    helper("docs.ts", docsSource(project.tables)),
-    helper(
+    helperModule("components.ts", componentsSource(mounts)),
+    helperModule("schema.ts", schemaSource(project.tables)),
+    helperModule("docs.ts", docsSource(project.tables)),
+    helperModule(
       "spec.ts",
       specSource(project.groups),
       Array.map(project.groups, (group) => group.groupSpec),
     ),
-    helper("refs.ts", refsSource),
-    helper("services.ts", servicesSource),
-    helper("server.ts", serverSource(project.optionalEntrySources)),
+    helperModule("refs.ts", refsSource),
+    helperModule("services.ts", servicesSource),
+    helperModule("server.ts", serverSource(project.optionalEntrySources)),
   ];
 };
