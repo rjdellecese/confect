@@ -2,6 +2,7 @@
  * Import origins known before any application code runs.
  */
 import * as Array from "effect/Array";
+import * as Match from "effect/Match";
 import type * as Path from "effect/Path";
 import type * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -268,6 +269,11 @@ export function fromFile(
 export const siblingFilePath = (
   groupSource: typeof Spec.Type | typeof Impl.Type,
 ) =>
-  groupSource.role === "spec"
-    ? String.replace(/\.spec\.ts$/u, ".impl.ts")(groupSource.absoluteFilePath)
-    : String.replace(/\.impl\.ts$/u, ".spec.ts")(groupSource.absoluteFilePath);
+  Match.value(groupSource).pipe(
+    Match.discriminatorsExhaustive("role")({
+      spec: ({ absoluteFilePath }) =>
+        String.replace(absoluteFilePath, /\.spec\.ts$/u, ".impl.ts"),
+      impl: ({ absoluteFilePath }) =>
+        String.replace(absoluteFilePath, /\.impl\.ts$/u, ".spec.ts"),
+    }),
+  );

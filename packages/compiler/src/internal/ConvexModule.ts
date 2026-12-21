@@ -1,4 +1,5 @@
 import * as Array from "effect/Array";
+import * as Match from "effect/Match";
 import * as String from "effect/String";
 import type * as ConfectApp from "../ConfectApp";
 
@@ -42,17 +43,27 @@ type IsolateFunction = Extract<
 >["functionDeclarations"][number];
 
 const isolateFunction = (declaration: IsolateFunction) =>
-  declaration.functionProvenance === "Convex"
-    ? ({
-        ...declaration,
-        functionProvenance: declaration.functionProvenance,
-        registration: "native",
-      } as const)
-    : ({
-        ...declaration,
-        functionProvenance: declaration.functionProvenance,
-        registration: "forward",
-      } as const);
+  Match.value(declaration.functionProvenance).pipe(
+    Match.when(
+      "Convex",
+      (functionProvenance) =>
+        ({
+          ...declaration,
+          functionProvenance,
+          registration: "native",
+        }) as const,
+    ),
+    Match.when(
+      "Confect",
+      (functionProvenance) =>
+        ({
+          ...declaration,
+          functionProvenance,
+          registration: "forward",
+        }) as const,
+    ),
+    Match.exhaustive,
+  );
 
 type GroupContract = Pick<
   ConfectApp.Group,
@@ -192,70 +203,78 @@ export const schemaModules = (
  */
 export const optionalEntryModules = (
   app: ConfectApp.ConfectApp,
-): ReadonlyArray<ConvexModule> =>
-  Array.map(app.optionalEntryModuleSources, (source): ConvexModule => {
-    const file = entryFile(
-      app,
-      source.role === "auth" ? "auth.config.ts" : `${source.role}.ts`,
-    );
-    switch (source.role) {
-      case "auth":
-        return make(file, { ...isolateDefault, role: source.role, source });
-      case "http":
-        return make(file, { ...isolateDefault, role: source.role, source });
-      case "crons":
-        return make(file, { ...isolateDefault, role: source.role, source });
-    }
-  });
+): ReadonlyArray<ConvexModule> => {
+  const entry = (fileName: string, module: OptionalEntryModule) =>
+    make(entryFile(app, fileName), { ...isolateDefault, ...module });
+  return Array.map(
+    app.optionalEntryModuleSources,
+    Match.type<OptionalEntryModuleSource>().pipe(
+      Match.discriminatorsExhaustive("role")({
+        auth: (source) =>
+          entry("auth.config.ts", { role: source.role, source }),
+        http: (source) => entry("http.ts", { role: source.role, source }),
+        crons: (source) => entry("crons.ts", { role: source.role, source }),
+      }),
+    ),
+  );
+};
 
 const groupContract = (
   app: ConfectApp.ConfectApp,
   group: ConfectApp.Group,
-): GroupContract | undefined => {
-  if (group.runtime === "Node") {
-    const { functionDeclarations } = group;
-    if (!Array.isReadonlyArrayNonEmpty(functionDeclarations)) {
-      return undefined;
-    }
-    return {
-      ...group,
-      functionDeclarations,
-      dependencyProviders: Array.filter(
-        app.dependencyProviders,
-        (source) =>
-          source.role === "dependencies" ||
-          source.role === "dependencies.nodeAction",
-      ),
-    };
-  }
-  const { functionDeclarations } = group;
-  if (!Array.isReadonlyArrayNonEmpty(functionDeclarations)) {
-    return undefined;
-  }
-  const needsTableNames = Array.some(
-    functionDeclarations,
-    ({ functionType, functionProvenance }) =>
-      functionType !== "action" && functionProvenance === "Confect",
-  );
-  return {
-    ...group,
-    functionDeclarations: Array.map(functionDeclarations, isolateFunction),
-    dependencyProviders: Array.filter(
-      app.dependencyProviders,
-      (source): source is IsolateProvider =>
-        source.role === "dependencies" ||
-        (source.role !== "dependencies.nodeAction" &&
-          Array.some(
+): GroupContract | undefined =>
+  Match.value(group).pipe(
+    Match.discriminatorsExhaustive("runtime")({
+      Node: (nodeGroup) => {
+        const { functionDeclarations } = nodeGroup;
+        if (!Array.isReadonlyArrayNonEmpty(functionDeclarations)) {
+          return undefined;
+        }
+        return {
+          ...nodeGroup,
+          functionDeclarations,
+          dependencyProviders: Array.filter(
+            app.dependencyProviders,
+            (source) =>
+              source.role === "dependencies" ||
+              source.role === "dependencies.nodeAction",
+          ),
+        };
+      },
+      Convex: (isolateGroup) => {
+        const { functionDeclarations } = isolateGroup;
+        if (!Array.isReadonlyArrayNonEmpty(functionDeclarations)) {
+          return undefined;
+        }
+        const needsTableNames = Array.some(
+          functionDeclarations,
+          ({ functionType, functionProvenance }) =>
+            functionType !== "action" && functionProvenance === "Confect",
+        );
+        return {
+          ...isolateGroup,
+          functionDeclarations: Array.map(
             functionDeclarations,
-            ({ functionType }) =>
-              source.role === `dependencies.${functionType}`,
-          )),
-    ),
-    tableNamesModule: needsTableNames
-      ? generatedFile(app, "tableNames.ts")
-      : undefined,
-  };
-};
+            isolateFunction,
+          ),
+          dependencyProviders: Array.filter(
+            app.dependencyProviders,
+            (source): source is IsolateProvider =>
+              source.role === "dependencies" ||
+              (source.role !== "dependencies.nodeAction" &&
+                Array.some(
+                  functionDeclarations,
+                  ({ functionType }) =>
+                    source.role === `dependencies.${functionType}`,
+                )),
+          ),
+          tableNamesModule: needsTableNames
+            ? generatedFile(app, "tableNames.ts")
+            : undefined,
+        };
+      },
+    }),
+  );
 
 /**
  * @internal
@@ -296,32 +315,25 @@ export const groupModules = (
 /**
  * @internal
  */
-export const isolateRootPaths = (
-  module: ConvexModule,
-): ReadonlyArray<string> => {
-  if (module.runtime === "Node") {
-    return [];
-  }
-  switch (module.role) {
-    case "convexSchema":
-      return Array.map(
-        module.tables,
-        ({ tableSource }) => tableSource.absoluteFilePath,
-      );
-    case "auth":
-    case "http":
-    case "crons":
-      return [module.source.absoluteFilePath];
-    case "registration":
-      return [
-        module.groupImpl.absoluteFilePath,
+export const isolateRootPaths: (module: ConvexModule) => ReadonlyArray<string> =
+  Match.type<ConvexModule>().pipe(
+    Match.when({ runtime: "Node" }, () => []),
+    Match.discriminator("role")("convexSchema", ({ tables }) =>
+      Array.map(tables, ({ tableSource }) => tableSource.absoluteFilePath),
+    ),
+    Match.discriminator("role")("auth", "http", "crons", ({ source }) => [
+      source.absoluteFilePath,
+    ]),
+    Match.discriminator("role")(
+      "registration",
+      ({ groupImpl, dependencyProviders }) => [
+        groupImpl.absoluteFilePath,
         ...Array.map(
-          module.dependencyProviders,
+          dependencyProviders,
           (provider) => provider.absoluteFilePath,
         ),
-      ];
-    case "schema":
-    case "functions":
-      return [];
-  }
-};
+      ],
+    ),
+    Match.discriminator("role")("schema", "functions", () => []),
+    Match.exhaustive,
+  );

@@ -444,89 +444,103 @@ const analyze = (
         path.join(confectDirectory, relativeFilePath),
       ),
     );
-    const projectInputs = yield* Result.all(
-      Array.map(relativeFilePaths, (relativeFilePath) =>
-        Result.gen(function* () {
-          const absoluteFilePath = path.join(
-            confectDirectory,
-            relativeFilePath,
-          );
-          const fileStem = String.slice(0, -3)(relativeFilePath);
-          if (Schema.is(Source.OptionalRole)(fileStem)) {
-            return yield* validateSource(fileStem, absoluteFilePath);
-          }
-          if (String.startsWith("tables/")(relativeFilePath)) {
-            const tableSource = yield* validateSource(
-              "table",
-              absoluteFilePath,
-            );
-            const tableName = tableNameFromSource(tableSource);
-            const invalidTableName = (cause: string) =>
-              InvalidTableNameError.make({
-                absoluteFilePath,
-                tableName,
-                cause,
-                dependencyPaths,
-              });
-            if (tableName.length > 64) {
-              return yield* Result.fail(
-                invalidTableName(
-                  "Convex table names cannot exceed 64 characters.",
-                ),
-              );
-            }
-            yield* Result.try({
-              try: () => Identifier.validateConfectTableIdentifier(tableName),
-              catch: (cause) => invalidTableName(globalThis.String(cause)),
-            });
-            return { tableName, tableSource };
-          }
-          const groupFileMatch = /^(.*)\.(spec|impl)\.ts$/u.exec(
-            relativeFilePath,
-          );
-          if (groupFileMatch === null) {
-            return undefined;
-          }
-          const groupName = groupFileMatch[1];
-          yield* Result.all(
-            Array.map(String.split(groupName, "/"), (groupSegment) =>
-              Result.try({
-                try: () =>
-                  Identifier.validateConfectFunctionIdentifier(groupSegment),
-                catch: (cause) =>
-                  InvalidGroupSegmentError.make({
-                    absoluteFilePath,
-                    groupSegment,
-                    cause: globalThis.String(cause),
-                    dependencyPaths,
-                  }),
-              }),
-            ),
-          );
-          const presentGroupSource = yield* validateSource(
-            groupFileMatch[2] === "spec" ? "spec" : "impl",
+    const validateTable = (absoluteFilePath: string) =>
+      Result.gen(function* () {
+        const tableSource = yield* validateSource("table", absoluteFilePath);
+        const tableName = tableNameFromSource(tableSource);
+        const invalidTableName = (cause: string) =>
+          InvalidTableNameError.make({
             absoluteFilePath,
+            tableName,
+            cause,
+            dependencyPaths,
+          });
+        if (tableName.length > 64) {
+          return yield* Result.fail(
+            invalidTableName("Convex table names cannot exceed 64 characters."),
           );
-          const siblingFilePath = Source.siblingFilePath(presentGroupSource);
-          if (!HashSet.has(availableFilePaths, siblingFilePath)) {
-            return new UnpairedGroup({
-              groupName,
-              missingSibling: MissingSiblingError.make({
-                presentGroupSource,
-                projectDependencyPaths: dependencyPaths,
-              }),
-            });
-          }
-          if (presentGroupSource.role === "impl") {
-            return undefined;
-          }
-          return Object.assign(new GroupProto(), {
+        }
+        yield* Result.try({
+          try: () => Identifier.validateConfectTableIdentifier(tableName),
+          catch: (cause) => invalidTableName(globalThis.String(cause)),
+        });
+        return { tableName, tableSource };
+      });
+    const validateGroup = (
+      groupName: string,
+      role: typeof Source.Spec.Type.role | typeof Source.Impl.Type.role,
+      absoluteFilePath: string,
+    ) =>
+      Result.gen(function* () {
+        yield* Result.all(
+          Array.map(String.split(groupName, "/"), (groupSegment) =>
+            Result.try({
+              try: () =>
+                Identifier.validateConfectFunctionIdentifier(groupSegment),
+              catch: (cause) =>
+                InvalidGroupSegmentError.make({
+                  absoluteFilePath,
+                  groupSegment,
+                  cause: globalThis.String(cause),
+                  dependencyPaths,
+                }),
+            }),
+          ),
+        );
+        const presentGroupSource = yield* validateSource(
+          role,
+          absoluteFilePath,
+        );
+        const siblingFilePath = Source.siblingFilePath(presentGroupSource);
+        if (!HashSet.has(availableFilePaths, siblingFilePath)) {
+          return new UnpairedGroup({
             groupName,
-            groupSpec: presentGroupSource,
-            groupImpl: yield* validateSource("impl", siblingFilePath),
-          }) satisfies Group;
-        }),
-      ),
+            missingSibling: MissingSiblingError.make({
+              presentGroupSource,
+              projectDependencyPaths: dependencyPaths,
+            }),
+          });
+        }
+        return yield* Match.value(presentGroupSource).pipe(
+          Match.discriminatorsExhaustive("role")({
+            impl: () => Result.succeed(undefined),
+            spec: (groupSpec) =>
+              validateSource("impl", siblingFilePath).pipe(
+                Result.map((groupImpl): Group =>
+                  Object.assign(new GroupProto(), {
+                    groupName,
+                    groupSpec,
+                    groupImpl,
+                  }),
+                ),
+              ),
+          }),
+        );
+      });
+    const projectInputs = yield* Result.all(
+      Array.map(relativeFilePaths, (relativeFilePath) => {
+        const absoluteFilePath = path.join(confectDirectory, relativeFilePath);
+        return Match.value(String.slice(relativeFilePath, 0, -3)).pipe(
+          Match.when(Schema.is(Source.OptionalRole), (role) =>
+            validateSource(role, absoluteFilePath),
+          ),
+          Match.when(String.startsWith("tables/"), () =>
+            validateTable(absoluteFilePath),
+          ),
+          Match.orElse((fileStem) => {
+            const groupFileMatch = /^(.*)\.([^.]+)$/u.exec(fileStem);
+            if (groupFileMatch === null) {
+              return Result.succeed(undefined);
+            }
+            return Match.value(groupFileMatch[2]).pipe(
+              Match.whenOr("spec", "impl", (role) =>
+                validateGroup(groupFileMatch[1], role, absoluteFilePath),
+              ),
+              Match.orElse(() => Result.succeed(undefined)),
+            );
+          }),
+        );
+      }),
     );
     const projectEntries = Array.filter(
       projectInputs,
@@ -701,38 +715,35 @@ const collectFilePaths = (
       .pipe(mapReadError(directory, convexConfigurationFilePath));
     const relativeFilePaths = yield* Effect.forEach(
       directoryEntries,
-      ({ name: entryName, type: entryType }) => {
-        if (
-          entryType === "File" &&
-          /\.c[jt]s$/u.test(entryName) &&
-          !String.endsWith(entryName, ".d.cts")
-        ) {
-          return Effect.fail(
-            CommonJsSourceError.make({
-              absoluteFilePath: path.join(directory, entryName),
-            }),
-          );
-        }
-        if (
-          entryType === "Directory" &&
-          entryName !== "_generated" &&
-          entryName !== "node_modules" &&
-          !(relativeDirectoryPrefix === "" && entryName === "middleware")
-        ) {
-          return collectFilePaths(
-            path.join(directory, entryName),
-            convexConfigurationFilePath,
-            `${relativeDirectoryPrefix}${entryName}/`,
-          );
-        }
-        return Effect.succeed(
-          entryType === "File" &&
-            String.endsWith(".ts")(entryName) &&
-            !String.endsWith(".d.ts")(entryName)
-            ? [`${relativeDirectoryPrefix}${entryName}`]
-            : [],
-        );
-      },
+      ({ name, type }) =>
+        Match.value(type).pipe(
+          Match.when("File", () => {
+            if (/\.c[jt]s$/u.test(name) && !String.endsWith(name, ".d.cts")) {
+              return Effect.fail(
+                CommonJsSourceError.make({
+                  absoluteFilePath: path.join(directory, name),
+                }),
+              );
+            }
+            return Effect.succeed(
+              String.endsWith(name, ".ts") && !String.endsWith(name, ".d.ts")
+                ? [`${relativeDirectoryPrefix}${name}`]
+                : [],
+            );
+          }),
+          Match.when("Directory", () =>
+            name === "_generated" ||
+            name === "node_modules" ||
+            (relativeDirectoryPrefix === "" && name === "middleware")
+              ? Effect.succeed([])
+              : collectFilePaths(
+                  path.join(directory, name),
+                  convexConfigurationFilePath,
+                  `${relativeDirectoryPrefix}${name}/`,
+                ),
+          ),
+          Match.orElse(() => Effect.succeed([])),
+        ),
       { concurrency: 1 },
     );
     return Array.flatten(relativeFilePaths);
