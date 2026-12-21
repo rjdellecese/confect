@@ -114,13 +114,13 @@ const recordOutputFailure = (
 ) => {
   switch (error._tag) {
     case "ModuleConflictError":
-      return inputs.observeFile(error.existingFilePath);
+      return inputs.observeFile(error.existingFilePath, "OutputRepair");
     case "ModifiedOutputError":
-      return inputs.observeFile(error.absoluteFilePath);
+      return inputs.observeFile(error.absoluteFilePath, "OutputRepair");
     case "InvalidManifestError":
-      return inputs.observeFile(error.manifestFilePath);
+      return inputs.observeFile(error.manifestFilePath, "OutputRepair");
     case "UnsafeOutputPathError":
-      return inputs.observeFile(error.fileSystemPath);
+      return inputs.observeFile(error.fileSystemPath, "OutputRepair");
     case "PlatformError":
       return Effect.void;
   }
@@ -169,8 +169,10 @@ export const watch = (
           }
         : undefined,
     );
+    const previousInputs =
+      state._tag === "Failed" ? WatchInputs.generationInputs(before) : before;
     const snapshot = batch.inputs.snapshot.pipe(
-      Effect.map((inputs) => HashMap.union(inputs, before)),
+      Effect.map((inputs) => HashMap.union(inputs, previousInputs)),
     );
     const interrupted = Effect.map(snapshot, (inputs): Step => [
       Option.none(),
@@ -198,12 +200,12 @@ export const watch = (
     });
     if (generation._tag === "Rejected") {
       if (Option.isSome(generation.editorBootstrap)) {
-        const helperWriteResult = yield* Effect.result(
+        const helperWriteAttempt = yield* Effect.result(
           writeHelpers(generation.editorBootstrap.value),
         );
-        if (Result.isFailure(helperWriteResult)) {
-          yield* recordOutputFailure(batch.inputs, helperWriteResult.failure);
-          return yield* failed(helperWriteResult.failure);
+        if (Result.isFailure(helperWriteAttempt)) {
+          yield* recordOutputFailure(batch.inputs, helperWriteAttempt.failure);
+          return yield* failed(helperWriteAttempt.failure);
         }
       }
       if (yield* isStale) {
@@ -211,20 +213,21 @@ export const watch = (
       }
       return yield* failed(generation.error);
     }
-    const writeResult = yield* Effect.result(
+    const writeAttempt = yield* Effect.result(
       writeComplete(generation.convexApp),
     );
     if (yield* isStale) {
       return yield* interrupted;
     }
-    if (Result.isFailure(writeResult)) {
-      yield* recordOutputFailure(batch.inputs, writeResult.failure);
-      return yield* failed(writeResult.failure);
+    if (Result.isFailure(writeAttempt)) {
+      yield* recordOutputFailure(batch.inputs, writeAttempt.failure);
+      return yield* failed(writeAttempt.failure);
     }
+    const writeResult = writeAttempt.success;
     const { confectApp, convexApp } = generation;
     if (notify) {
       const notification = yield* Effect.result(
-        notifyConvex(convexApp, writeResult.success),
+        notifyConvex(convexApp, writeResult),
       );
       if (Result.isFailure(notification)) {
         return yield* failed(notification.failure);
@@ -233,7 +236,7 @@ export const watch = (
     return [
       Option.some(
         WatchEvent.Ready({
-          writeResult: writeResult.success,
+          writeResult,
           actionOnlySpecsWithContextReuse:
             convexApp.actionOnlySpecsWithContextReuse,
         }),

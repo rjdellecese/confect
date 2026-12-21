@@ -82,6 +82,21 @@ export interface Bootstrap<
   readonly dependencyPaths: ReadonlyArray<string>;
 }
 
+const onlyValidationInputsChanged = (
+  revision: WatchBatch.Revision,
+  applicationDefinitionDependencyPaths: ReadonlyArray<string>,
+) =>
+  Array.every(
+    revision.changedPaths,
+    (filePath) =>
+      HashMap.has(revision.confectApp.runtimeImports.modules, filePath) &&
+      !Array.contains(
+        revision.confectApp.applicationDefinitionDependencyPaths,
+        filePath,
+      ) &&
+      !Array.contains(applicationDefinitionDependencyPaths, filePath),
+  );
+
 /**
  * @internal
  */
@@ -124,14 +139,7 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
       : revision !== undefined &&
           revision.confectApp.applicationDefinitionSource?.absoluteFilePath ===
             applicationDefinitionSource.absoluteFilePath &&
-          Array.every(
-            revision.changedPaths,
-            (filePath) =>
-              HashMap.has(
-                revision.confectApp.runtimeImports.modules,
-                filePath,
-              ) && !Array.contains(graph.dependencyPaths, filePath),
-          )
+          onlyValidationInputsChanged(revision, graph.dependencyPaths)
         ? revision.confectApp.componentMounts
         : yield* Evaluation.exchange(
             { _tag: "Application", applicationDefinitionSource },
@@ -219,7 +227,7 @@ const validationSources = (
   project: Project.Project,
   revision: WatchBatch.Revision | undefined,
   refsFilePath: string,
-  applicationDependencies: ReadonlyArray<string>,
+  applicationDefinitionDependencyPaths: ReadonlyArray<string>,
 ): Evaluation.ValidationSources => {
   const complete: Evaluation.ValidationSources = {
     groups: project.groups,
@@ -241,16 +249,11 @@ const validationSources = (
         groupSpec.absoluteFilePath ===
         revision.confectApp.groups[index].groupSpec.absoluteFilePath,
     ) ||
-    !Array.every(
-      revision.changedPaths,
-      (filePath) =>
-        HashMap.has(modules, filePath) &&
-        !Array.contains(applicationDependencies, filePath),
-    )
+    !onlyValidationInputsChanged(revision, applicationDefinitionDependencyPaths)
   ) {
     return complete;
   }
-  const importers = Array.groupBy(
+  const importEdgesByDependencyPath = Array.groupBy(
     Array.flatMap(
       Array.fromIterable(modules),
       ([importer, { importedFilePaths }]) =>
@@ -266,7 +269,7 @@ const validationSources = (
       return visited;
     }
     return Array.reduce(
-      importers[filePath] ?? [],
+      importEdgesByDependencyPath[filePath] ?? [],
       HashSet.add(visited, filePath),
       (paths, { importer }) => visit(paths, importer),
     );
@@ -290,14 +293,16 @@ const validationSources = (
   if (!Array.isArrayNonEmpty(groups)) {
     return complete;
   }
+  if (!Array.some(groups, ({ groupSpec }) => affected(groupSpec))) {
+    return { groups, tables: [], refsFilePath, refsScope: "Unchanged" };
+  }
   const needsApplicationRefs = Array.some(
     groups,
-    ({ groupName, groupSpec }) =>
-      affected(groupSpec) &&
-      (String.includes(groupName, "/") ||
-        Array.some(project.groups, (candidate) =>
-          String.startsWith(candidate.groupName, `${groupName}/`),
-        )),
+    ({ groupName }) =>
+      String.includes(groupName, "/") ||
+      Array.some(project.groups, (candidate) =>
+        String.startsWith(candidate.groupName, `${groupName}/`),
+      ),
   );
   return {
     groups,
@@ -342,7 +347,7 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   );
   if (
     batch?.revision !== undefined &&
-    (selection.refsScope === "Group" ||
+    (selection.refsScope !== "Application" ||
       selection.groups.length < project.groups.length ||
       selection.tables.length < project.tables.length)
   ) {

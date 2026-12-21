@@ -227,6 +227,11 @@ const checkRegistrations = (
 /**
  * @internal
  */
+export const RefsScope = Schema.Literals(["Application", "Group", "Unchanged"]);
+
+/**
+ * @internal
+ */
 export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
   {
     groupName,
@@ -237,7 +242,13 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
     readonly groupImpl: typeof Source.Impl.Type;
     readonly groupSpec: typeof Source.Spec.Type;
   },
-  independentRefsFilePath: string | undefined,
+  {
+    refsScope,
+    refsFilePath,
+  }: {
+    readonly refsScope: typeof RefsScope.Type;
+    readonly refsFilePath: string;
+  },
 ) {
   const [GroupImpl, Registry, GroupSpec, MiddlewareAttachment] =
     yield* Effect.promise(() =>
@@ -260,7 +271,7 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
     return yield* InvalidImplError.make({ groupImpl });
   }
   const spec = specModule.default;
-  if (independentRefsFilePath !== undefined) {
+  if (refsScope === "Group") {
     const [Refs, Spec] = yield* Effect.promise(() =>
       Promise.all([import("@confect/core/Refs"), import("@confect/core/Spec")]),
     );
@@ -268,7 +279,7 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
       try: () => Refs.make(Spec.fromGroups({ [groupName]: spec })),
       catch: (cause) =>
         RefsLoadError.make({
-          refsFilePath: independentRefsFilePath,
+          refsFilePath,
           cause: globalThis.String(cause),
         }),
     });

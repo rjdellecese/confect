@@ -9,6 +9,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as TypeScriptConfiguration from "get-tsconfig";
 import * as ModuleResolution from "import-meta-resolve";
@@ -259,6 +260,60 @@ const packageFilePath = (
     Option.getOrUndefined,
   );
 
+const bunImportConditions = () => [
+  "bun",
+  "node",
+  "import",
+  ...Array.flatMap(process.execArgv, (argument, index) =>
+    String.startsWith(argument, "--conditions=")
+      ? [String.slice(argument, "--conditions=".length)]
+      : process.execArgv[index - 1] === "--conditions"
+        ? [argument]
+        : [],
+  ),
+];
+
+const resolveAppPackageTarget = Effect.fnUntraced(function* (
+  moduleSpecifier: string,
+  importerUrl: URL,
+  nodeConditions: ReadonlyArray<string> | undefined,
+  packagePrefix: string,
+  batch: WatchBatch.WatchBatch | undefined,
+) {
+  const resolution = Result.try({
+    try: () =>
+      ModuleResolution.moduleResolve(
+        moduleSpecifier,
+        importerUrl,
+        new Set(nodeConditions ?? bunImportConditions()),
+      ),
+    catch: (cause) =>
+      Predicate.hasProperty(cause, "url") && Predicate.isString(cause.url)
+        ? cause.url
+        : undefined,
+  });
+  const targetUrl = Result.isSuccess(resolution)
+    ? resolution.success
+    : resolution.failure;
+  if (targetUrl === undefined) {
+    return undefined;
+  }
+  const target = Option.liftThrowable(NodeUrl.fileURLToPath)(targetUrl);
+  if (
+    Option.isNone(target) ||
+    !String.startsWith(target.value, packagePrefix) ||
+    ModulePath.isInstalled(target.value)
+  ) {
+    return undefined;
+  }
+  if (batch !== undefined) {
+    yield* batch.inputs.observeFile(target.value);
+  }
+  return nodeConditions === undefined && Result.isSuccess(resolution)
+    ? target.value
+    : undefined;
+});
+
 const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
 const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   function* (
@@ -298,9 +353,13 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       "_generated",
       "component",
     );
-    const hasTypes = yield* Effect.findFirst([".d.ts", ".ts"], (extension) =>
-      fileSystem.exists(componentPath + extension),
-    );
+    const batch = yield* WatchBatch.current;
+    const hasTypes = yield* Effect.findFirst([".d.ts", ".ts"], (extension) => {
+      const typeFilePath = componentPath + extension;
+      return (batch?.inputs.observeFile(typeFilePath) ?? Effect.void).pipe(
+        Effect.andThen(fileSystem.exists(typeFilePath)),
+      );
+    });
     return Option.isSome(hasTypes)
       ? `./${Array.join(String.split(path.relative(generatedDirectory, componentPath), path.sep), "/")}.js`
       : undefined;
@@ -723,7 +782,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
                 Effect.orElseSucceed(() => false),
               ),
             );
-      const resolved = Option.getOrElse(candidate, () => {
+      const resolvedCandidate = Option.getOrElse(candidate, () => {
         if (relative || moduleImport.kind === "require") {
           return undefined;
         }
@@ -740,6 +799,20 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
             )
           : packageFilePath(moduleSpecifier, importerUrl, nodeConditions);
       });
+      const resolved =
+        resolvedCandidate === undefined &&
+        appSource &&
+        !relative &&
+        moduleImport.kind !== "require" &&
+        (batch !== undefined || nodeConditions === undefined)
+          ? yield* resolveAppPackageTarget(
+              moduleSpecifier,
+              importerUrl,
+              nodeConditions,
+              project.packageRoot + path.sep,
+              batch,
+            )
+          : resolvedCandidate;
       if (resolved === undefined) {
         if (
           Array.some(candidateFilePaths, (candidatePath) =>
@@ -758,6 +831,15 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           ...diagnostic,
           candidateFilePaths,
         });
+      }
+      if (
+        batch !== undefined &&
+        appSource &&
+        !relative &&
+        String.startsWith(resolved, project.packageRoot + path.sep) &&
+        !String.startsWith(resolved, generatedDirectory)
+      ) {
+        yield* batch.inputs.observeFile(resolved);
       }
       const resolvedFilePath = String.startsWith(resolved, generatedDirectory)
         ? resolved

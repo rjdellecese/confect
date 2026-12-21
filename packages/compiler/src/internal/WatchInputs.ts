@@ -7,6 +7,7 @@ import * as HashMap from "effect/HashMap";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as ModulePath from "./ModulePath";
 
@@ -23,8 +24,13 @@ type Version = Data.TaggedEnum<{
 }>;
 const Version = Data.taggedEnum<Version>();
 
+const ObservationRole = Schema.Literals([
+  "Input",
+  "LoaderOnly",
+  "OutputRepair",
+]);
 interface Observation {
-  readonly loaderOnly: boolean;
+  readonly role: typeof ObservationRole.Type;
   readonly version: Version;
   readonly readVersion: Effect.Effect<Version>;
 }
@@ -72,7 +78,7 @@ export const make = Effect.gen(function* () {
   const observe = Effect.fnUntraced(function* (
     absolutePath: string,
     readVersion: Effect.Effect<Version>,
-    loaderOnly: boolean,
+    role: typeof ObservationRole.Type,
   ) {
     const observed = yield* Ref.get(observations);
     if (HashMap.has(observed, absolutePath)) {
@@ -81,10 +87,13 @@ export const make = Effect.gen(function* () {
     const version = yield* readVersion;
     yield* Ref.update(
       observations,
-      HashMap.set(absolutePath, { version, readVersion, loaderOnly }),
+      HashMap.set(absolutePath, { version, readVersion, role }),
     );
   });
-  const observeFile = (absolutePath: string, loaderOnly = false) =>
+  const observeFile = (
+    absolutePath: string,
+    role: typeof ObservationRole.Type = "Input",
+  ) =>
     ModulePath.isInstalled(absolutePath)
       ? Effect.void
       : observe(
@@ -96,7 +105,7 @@ export const make = Effect.gen(function* () {
               onSuccess: fileVersion,
             }),
           ),
-          loaderOnly,
+          role,
         );
   const observeDirectory = (absolutePath: string) =>
     observe(
@@ -108,13 +117,17 @@ export const make = Effect.gen(function* () {
           onSuccess: directoryVersion,
         }),
       ),
-      false,
+      "Input",
     );
   const observeWorkerFiles = (filePaths: ReadonlyArray<string>) =>
-    Effect.forEach(filePaths, (filePath) => observeFile(filePath, true), {
-      concurrency: 1,
-      discard: true,
-    });
+    Effect.forEach(
+      filePaths,
+      (filePath) => observeFile(filePath, "LoaderOnly"),
+      {
+        concurrency: 1,
+        discard: true,
+      },
+    );
   return {
     observeFile,
     observeDirectory,
@@ -134,11 +147,10 @@ export type Recorder = Effect.Success<typeof make>;
 export const refresh = Effect.fnUntraced(function* (inputs: WatchInputs) {
   const current = yield* Effect.forEach(
     inputs,
-    ([absolutePath, { readVersion, loaderOnly }]) =>
+    ([absolutePath, { readVersion, role }]) =>
       Effect.map(
         readVersion,
-        (version) =>
-          [absolutePath, { readVersion, version, loaderOnly }] as const,
+        (version) => [absolutePath, { readVersion, version, role }] as const,
       ),
     { concurrency: 16 },
   );
@@ -149,9 +161,15 @@ export const refresh = Effect.fnUntraced(function* (inputs: WatchInputs) {
  * @internal
  */
 export const loaderOnlyPaths = (inputs: WatchInputs) =>
-  Array.flatMap(Array.fromIterable(inputs), ([filePath, { loaderOnly }]) =>
-    loaderOnly ? [filePath] : [],
+  Array.flatMap(Array.fromIterable(inputs), ([filePath, { role }]) =>
+    role === "LoaderOnly" ? [filePath] : [],
   );
+
+/**
+ * @internal
+ */
+export const generationInputs = (inputs: WatchInputs) =>
+  HashMap.filter(inputs, ({ role }) => role !== "OutputRepair");
 
 /**
  * @internal

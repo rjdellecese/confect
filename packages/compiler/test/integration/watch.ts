@@ -10,6 +10,7 @@ import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Schedule from "effect/Schedule";
@@ -38,9 +39,11 @@ export default GroupImpl.make(spec).pipe(
 const marker = (name: string) => `import * as NodeFileSystem from "node:fs";
 NodeFileSystem.appendFileSync(new URL("../${name}", import.meta.url), "evaluated\\n");`;
 
-const start = Effect.fn("WatchTest.start")(function* (packageRoot: string) {
+const start = Effect.fn("WatchTest.start")(function* (
+  workingDirectory: string,
+) {
   const events = yield* Queue.unbounded<ConvexModules.WatchEvent>();
-  const watcher = yield* ConvexModules.watch(packageRoot).pipe(
+  const watcher = yield* ConvexModules.watch(workingDirectory).pipe(
     Stream.runForEach((event) => Queue.offer(events, event)),
     Effect.forkScoped,
   );
@@ -62,6 +65,134 @@ const start = Effect.fn("WatchTest.start")(function* (packageRoot: string) {
     NodeAssert.equal(event.error._tag, expected, event.error.message);
   });
   return { ready, failed, stop: Fiber.interrupt(watcher) };
+});
+
+const checkFreshOutputs = Effect.fn("WatchTest.checkFreshOutputs")(function* (
+  packageRoot: string,
+) {
+  const project = yield* Project.discover(packageRoot);
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+  const fileSystem = yield* FileSystem.FileSystem;
+  for (const output of [
+    ...renderedConvexModules.modules,
+    ...renderedConvexModules.helperModules,
+  ]) {
+    const contents = yield* fileSystem.readFileString(output.absoluteFilePath);
+    NodeAssert.equal(contents, output.sourceText);
+  }
+  return renderedConvexModules;
+});
+
+const checkMissingWorkingDirectory = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* fileSystem.remove(absolutePath("confect"));
+  const { ready, failed, stop } = yield* start(absolutePath("confect"));
+  yield* failed("ReadError");
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* writeFile("shared/action.ts", `export const actionName = "send";`);
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  yield* ready;
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkSelfReference = Effect.gen(function* () {
+  const { packageRoot, writeFile } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","name":"app","exports":{"./bridge":{"bun":"./bun.js","import":"./bridge.js"}}}`,
+  );
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    String.replace(groupSpec, "../shared/action.js?name#action", "app/bridge"),
+  );
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* failed("UnresolvedImportError");
+  yield* writeFile(
+    process.versions.bun === undefined ? "bridge.js" : "bun.js",
+    `export const actionName = "send";`,
+  );
+  yield* ready;
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkOutputRecovery = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile("shared/action.ts", `export const actionName = "send";`);
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `${groupImpl("jobs")}\n${marker("attempts")}`,
+  );
+  yield* writeFile("convex/jobs.ts", `export const conflict = true;`);
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* failed("ModuleConflictError");
+  const wrapperPath = absolutePath("convex/jobs.ts");
+  yield* fileSystem.remove(wrapperPath);
+  const recovered = yield* ready;
+  NodeAssert.ok(Array.contains(recovered.writtenFilePaths, wrapperPath));
+  const attempts = yield* fileSystem.readFileString(absolutePath("attempts"));
+  NodeAssert.equal(attempts, "evaluated\nevaluated\n");
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkMounts = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile("shared/action.js", `export const actionName = "send";`);
+  yield* writeFile("shared/action.ts", `export const actionName = "retry";`);
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  yield* writeFile(
+    "child/convex.config.ts",
+    `import { defineComponent } from "convex/server";
+export default defineComponent("child");`,
+  );
+  yield* writeFile(
+    "convex/convex.config.ts",
+    `import { defineApp } from "convex/server";
+import child from "../child/convex.config";
+import { actionName } from "../shared/action.js";
+const app = defineApp();
+app.use(child, { name: actionName });
+export default app;`,
+  );
+  const { ready, stop } = yield* start(packageRoot);
+  yield* ready;
+  const componentsPath = absolutePath("confect/_generated/components.ts");
+  const components = fileSystem.readFileString(componentsPath);
+  const initialComponents = yield* components;
+  NodeAssert.match(initialComponents, /"send":/u);
+  yield* fileSystem.remove(absolutePath("shared/action.js"));
+  yield* ready;
+  const fallbackComponents = yield* components;
+  NodeAssert.match(fallbackComponents, /"retry":/u);
+  yield* checkFreshOutputs(packageRoot);
+  for (const extension of ["d.ts", "ts"]) {
+    const componentFile = `child/_generated/component.${extension}`;
+    yield* writeFile(componentFile, `export type ComponentApi<Name> = Name;`);
+    const added = yield* ready;
+    NodeAssert.deepEqual(added.writtenFilePaths, [componentsPath]);
+    const typedComponents = yield* components;
+    NodeAssert.match(typedComponents, /ComponentApi<"retry">/u);
+    yield* checkFreshOutputs(packageRoot);
+    yield* fileSystem.remove(absolutePath(componentFile));
+    const removed = yield* ready;
+    NodeAssert.deepEqual(removed.writtenFilePaths, [componentsPath]);
+    const genericComponents = yield* components;
+    NodeAssert.doesNotMatch(genericComponents, /ComponentApi/u);
+    yield* checkFreshOutputs(packageRoot);
+  }
+  yield* stop;
 });
 
 const checkMissingSources = Effect.gen(function* () {
@@ -97,11 +228,28 @@ const checkMissingSources = Effect.gen(function* () {
     "confect/jobs/retry.spec.ts",
     String.replace(groupSpec, "../shared/", "../../shared/"),
   );
-  yield* writeFile(
-    "confect/jobs/retry.impl.ts",
-    String.replace(groupImpl("retry"), "./_generated/", "../_generated/"),
+  const retryImpl = String.replace(
+    groupImpl("retry"),
+    "./_generated/",
+    "../_generated/",
   );
+  yield* writeFile("confect/jobs/retry.impl.ts", retryImpl);
   yield* ready;
+  yield* writeFile("shared/revision.ts", `export const revision = 1;`);
+  for (const [filePath, sourceText] of [
+    ["confect/jobs/retry.impl.ts", `${retryImpl}\nexport const revision = 1;`],
+    [
+      "confect/jobs/retry.impl.ts",
+      `${retryImpl}\nimport "../../shared/revision";`,
+    ],
+    ["shared/revision.ts", `export const revision = 2;`],
+  ] as const) {
+    yield* writeFile(filePath, sourceText);
+    const nestedEdit = yield* ready;
+    NodeAssert.deepEqual(nestedEdit.writtenFilePaths, []);
+    NodeAssert.deepEqual(nestedEdit.removedFilePaths, []);
+    yield* checkFreshOutputs(packageRoot);
+  }
   yield* writeFile(
     "confect/jobs.spec.ts",
     String.replace(groupSpec, "name: actionName", `name: "retry"`),
@@ -247,19 +395,7 @@ const checkRecovery = Effect.gen(function* () {
   const restartTime = yield* schemaTime;
   NodeAssert.ok(restartTime > 1000);
   yield* restarted.stop;
-  const project = yield* Project.discover(packageRoot);
-  const confectApp = yield* ConfectApp.fromProject(project);
-  const convexApp = yield* Effect.fromResult(
-    ConvexApp.fromConfectApp(confectApp),
-  );
-  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
-  for (const output of [
-    ...renderedConvexModules.modules,
-    ...renderedConvexModules.helperModules,
-  ]) {
-    const contents = yield* fileSystem.readFileString(output.absoluteFilePath);
-    NodeAssert.equal(contents, output.sourceText);
-  }
+  const renderedConvexModules = yield* checkFreshOutputs(packageRoot);
   const fresh = yield* ConvexModules.write(renderedConvexModules);
   NodeAssert.deepEqual(fresh.writtenFilePaths, []);
   NodeAssert.deepEqual(fresh.removedFilePaths, []);
@@ -373,6 +509,10 @@ while (true) {}`;
 
 await Effect.runPromise(
   Effect.gen(function* () {
+    yield* Effect.scoped(checkMissingWorkingDirectory);
+    yield* Effect.scoped(checkSelfReference);
+    yield* Effect.scoped(checkOutputRecovery);
+    yield* Effect.scoped(checkMounts);
     yield* Effect.scoped(checkMissingSources);
     yield* Effect.scoped(checkRecovery);
     for (const count of [1, 8]) {

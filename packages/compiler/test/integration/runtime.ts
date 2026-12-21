@@ -22,11 +22,13 @@ const moduleIdentityContract = Effect.gen(function* () {
 import firstQueryUrl from "../identity.js?first";
 import secondQueryUrl from "../identity.js?second";
 import firstFragmentUrl from "../identity.js#first";
+import emptyQueryFragmentUrl from "../identity.js?#first";
 import secondFragmentUrl from "../identity.js#second";
 import repeatedFragmentUrl from "../identity.ts#first";
 if (firstQueryUrl.search !== "?first" || secondQueryUrl.search !== "?second") throw new Error("lost query");
 if (firstFragmentUrl.hash !== "#first" || secondFragmentUrl.hash !== "#second") throw new Error("lost fragment");
 if (firstFragmentUrl !== repeatedFragmentUrl) throw new Error("duplicate module instance");
+if (firstFragmentUrl !== emptyQueryFragmentUrl) throw new Error("empty query split a module");
 export default Table.make(() => ({}));`,
   );
   const project = yield* Project.discover(packageRoot);

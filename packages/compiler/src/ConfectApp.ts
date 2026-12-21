@@ -131,6 +131,10 @@ export interface ConfectApp extends ConfectAppProto {
    * @internal
    */
   readonly runtimeImports: RuntimeImports.RuntimeImports;
+  /**
+   * @internal
+   */
+  readonly applicationDefinitionDependencyPaths: ReadonlyArray<string>;
 }
 
 /**
@@ -295,6 +299,7 @@ export const fromProject: (
       dependencyProviders,
       applicationDefinitionSource: project.applicationDefinitionSource,
       componentMounts: bootstrap.componentMounts,
+      applicationDefinitionDependencyPaths: bootstrap.dependencyPaths,
       componentBoundaries,
       helperModules: bootstrap.helperModules,
       runtimeImports,

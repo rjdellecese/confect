@@ -644,9 +644,17 @@ export const findPackageRoot = Effect.fn("Project.findPackageRoot")(function* (
       }
       return yield* searchAncestors(parentDirectory);
     });
-  const startingDirectory = yield* fileSystem
-    .realPath(workingDirectory)
-    .pipe(mapReadError(workingDirectory));
+  const startingDirectory = yield* fileSystem.realPath(workingDirectory).pipe(
+    Effect.tapError(() =>
+      Effect.flatMap(
+        WatchBatch.current,
+        (batch) =>
+          batch?.inputs.observeFile(path.resolve(workingDirectory)) ??
+          Effect.void,
+      ),
+    ),
+    mapReadError(workingDirectory),
+  );
   return yield* searchAncestors(startingDirectory);
 });
 

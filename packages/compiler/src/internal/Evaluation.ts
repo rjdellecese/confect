@@ -473,10 +473,9 @@ const Group = Schema.Struct({
       "Expected a paired Spec and Impl",
   ),
 );
-const RefsScope = Schema.Literals(["Application", "Group"]);
 const ValidationRequest = Schema.TaggedStruct("Validate", {
   refsFilePath: Schema.String.check(Schema.makeFilter(ModulePath.isAbsolute)),
-  refsScope: RefsScope,
+  refsScope: Validation.RefsScope,
   sources: Schema.NonEmptyArray(Schema.Union([Source.Table, Group])),
 });
 
@@ -575,7 +574,7 @@ export type ValidationSources =
       readonly tables: readonly [];
       readonly groups: Array.NonEmptyReadonlyArray<Project.Group>;
       readonly refsFilePath: string;
-      readonly refsScope: typeof RefsScope.Type;
+      readonly refsScope: typeof Validation.RefsScope.Type;
     };
 
 /**
@@ -629,7 +628,11 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
         }
         const { failure } = message;
         if (failure._tag === "RefsLoadError") {
-          return groupImpls.length > 0 && failure.refsFilePath === refsFilePath;
+          return (
+            selection.refsScope !== "Unchanged" &&
+            groupImpls.length > 0 &&
+            failure.refsFilePath === refsFilePath
+          );
         }
         return failure._tag === "InvalidMiddlewareError"
           ? Array.some(inspectableSources, (source) =>
@@ -897,20 +900,14 @@ export const run = Effect.fn("Evaluation.run")(function* (
     groups.length > 0
   ) {
     const validation = yield* Effect.result(
-      (request.refsScope === "Group"
-        ? Effect.void
-        : Validation.loadRefs(request.refsFilePath)
+      (request.refsScope === "Application"
+        ? Validation.loadRefs(request.refsFilePath)
+        : Effect.void
       ).pipe(
         Effect.andThen(
           Effect.forEach(
             groups,
-            (group) =>
-              Validation.validateGroup(
-                group,
-                request.refsScope === "Group"
-                  ? request.refsFilePath
-                  : undefined,
-              ),
+            (group) => Validation.validateGroup(group, request),
             {
               concurrency: 1,
               discard: true,
