@@ -294,6 +294,41 @@ throw new Error("rewritten module");`,
       absolutePath("confect/shared.ts"),
     ),
   );
+  for (const { positionFileExpression, expectedSource, expectedPosition } of [
+    {
+      positionFileExpression: "NodeUrl.fileURLToPath(import.meta.url)",
+      expectedSource: groupSpec,
+      expectedPosition: { line: 2, column: 1 },
+    },
+    {
+      positionFileExpression: '"unobserved.ts"',
+      expectedSource: tableSource,
+      expectedPosition: undefined,
+    },
+  ]) {
+    yield* writeFile(
+      "confect/jobs.spec.ts",
+      `import * as NodeUrl from "node:url";
+const referrer = NodeUrl.fileURLToPath(new URL("./tables/jobs.ts", import.meta.url));
+throw {
+  position: { file: ${positionFileExpression}, line: 2, column: 1 },
+  referrer,
+  specifier: "./shared",
+  get stack() { throw new Error("read stack after locating import"); },
+};
+export default {};`,
+    );
+    const locatedFailure = yield* Effect.flip(inspectDeclarations);
+    NodeAssert.ok(
+      ConfectApp.ImportError.is(locatedFailure),
+      locatedFailure.message,
+    );
+    NodeAssert.equal(
+      locatedFailure.absoluteFilePath,
+      expectedSource.absoluteFilePath,
+    );
+    NodeAssert.deepEqual(locatedFailure.position, expectedPosition);
+  }
   yield* writeFile("confect/jobs.spec.ts", "export default {};");
   const invalidExportError = yield* Effect.flip(inspectDeclarations);
   NodeAssert.ok(
