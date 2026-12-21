@@ -445,6 +445,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       .pipe(Effect.mapError(readError)));
   const {
     imports,
+    workerSourceText,
     usesNode,
     hasDefaultExport,
     helperExportNames: exportNames,
@@ -747,7 +748,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   );
   const rewrittenText = Array.reduceRight(
     resolvedDependencies,
-    sourceText,
+    workerSourceText,
     (current, { workerSpecifier, moduleImport }) =>
       workerSpecifier === undefined
         ? current

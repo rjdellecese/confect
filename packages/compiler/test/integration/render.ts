@@ -45,6 +45,50 @@ NodeAssert.equal(worker.run.isInternal, true);
 NodeAssert.equal(await worker.run._handler(context, {}), "shared node");
 NodeAssert.deepEqual(observed(), ["query", "middleware", "fields", "worker", "node"]);`;
 
+const checkEvaluatedTypeClauses = Effect.gen(function* () {
+  const { packageRoot, absolutePath, writeFile } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `import { GroupSpec } from "@confect/core";
+export default GroupSpec.make();`,
+  );
+  yield* writeFile("confect/input.ts", `export type Input = string;`);
+  yield* writeFile("confect/output.ts", `export type Output = number;`);
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `import { type TableNames } from "./_generated/id";
+export { type Docs } from "./_generated/docs";
+import {
+  type Input
+} from "./input";
+export { type Output } from "./output";
+import spec from "./jobs.spec";
+import { GroupImpl } from "./_generated/server";
+export default GroupImpl.finalize(GroupImpl.make(spec));`,
+  );
+  for (const verbatimModuleSyntax of [undefined, false, true]) {
+    yield* writeFile(
+      "tsconfig.json",
+      verbatimModuleSyntax === undefined
+        ? "{}"
+        : `{"compilerOptions":{"verbatimModuleSyntax":${verbatimModuleSyntax}}}`,
+    );
+    const checked = yield* Project.discover(packageRoot).pipe(
+      Effect.flatMap(Helpers.fromProject),
+      Effect.flatMap(Helpers.validate),
+    );
+    for (const source of ["input", "output"]) {
+      NodeAssert.equal(
+        Array.contains(
+          checked.evaluation.dependencyPaths,
+          absolutePath(`confect/${source}.ts`),
+        ),
+        verbatimModuleSyntax === true,
+      );
+    }
+  }
+});
+
 const renderWriteAndExerciseModules = Effect.gen(function* () {
   const { packageRoot, fileSystem, absolutePath, writeFile } =
     yield* ProjectFixture.make;
@@ -221,7 +265,8 @@ export default GroupImpl.make(workerSpec).pipe(Layer.provide(FunctionImpl.make(w
 });
 
 await Effect.runPromise(
-  renderWriteAndExerciseModules.pipe(
+  checkEvaluatedTypeClauses.pipe(
+    Effect.andThen(renderWriteAndExerciseModules),
     Effect.scoped,
     Effect.provide(NodeServices.layer),
   ),

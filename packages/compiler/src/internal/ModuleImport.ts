@@ -3,6 +3,7 @@ import * as Array from "effect/Array";
 import * as Record from "effect/Record";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 
 const location = {
   importerFilePath: Schema.String,
@@ -135,10 +136,10 @@ export type Violation = typeof Violation.Type;
 
 type Statement = ReturnType<typeof Parser.parse>["program"]["body"][number];
 
-const staticImports = (statement: Statement, verbatimModuleSyntax: boolean) => {
+const staticImport = (statement: Statement) => {
   if (statement.type === "ImportDeclaration") {
     if (statement.importKind === "type") {
-      return [];
+      return undefined;
     }
     const hasValueBinding = Array.some(
       statement.specifiers,
@@ -146,11 +147,11 @@ const staticImports = (statement: Statement, verbatimModuleSyntax: boolean) => {
         specifier.type !== "ImportSpecifier" || specifier.importKind !== "type",
     );
     if (hasValueBinding) {
-      return [{ literal: statement.source, form: "value" as const }];
+      return { literal: statement.source, form: "value" as const };
     }
-    return statement.specifiers.length === 0 || verbatimModuleSyntax
-      ? [{ literal: statement.source, form: "sideEffect" as const }]
-      : [];
+    return statement.specifiers.length === 0
+      ? { literal: statement.source, form: "sideEffect" as const }
+      : { literal: statement.source, form: "inlineTypes" as const };
   }
   if (
     (statement.type === "ExportNamedDeclaration" ||
@@ -169,13 +170,11 @@ const staticImports = (statement: Statement, verbatimModuleSyntax: boolean) => {
           specifier.exportKind === "type",
       )
     ) {
-      return verbatimModuleSyntax
-        ? [{ literal: statement.source, form: "sideEffect" as const }]
-        : [];
+      return { literal: statement.source, form: "inlineTypes" as const };
     }
-    return [{ literal: statement.source, form: "reexport" as const }];
+    return { literal: statement.source, form: "reexport" as const };
   }
-  return [];
+  return undefined;
 };
 
 const isErasedDeclaration = Schema.is(
@@ -406,29 +405,60 @@ export const analyzeSourceText = (
     attachComment: false,
   }).program;
   const forwarded = Array.flatMap(body, exportedBindings);
-  const imports = Array.flatMap(body, (statement) => [
-    ...Array.map(
-      staticImports(statement, verbatimModuleSyntax),
-      ({ literal, form }): ModuleImport => ({
-        ...fromLiteral(literal),
-        kind: "static",
-        form,
-        importedNames: importedNames(statement),
-        forwardsBinding:
-          statement.type === "ImportDeclaration" &&
-          Array.some(
-            statement.specifiers,
-            (specifier) =>
-              (specifier.type !== "ImportSpecifier" ||
-                specifier.importKind !== "type") &&
-              Array.contains(forwarded, specifier.local.name),
-          ),
-      }),
-    ),
-    ...importCalls(statement, absoluteFilePath, appSource),
-  ]);
+  const statements = Array.map(body, (statement) => ({
+    statement,
+    edge: staticImport(statement),
+  }));
+  const imports = Array.flatMap(statements, ({ statement, edge }) => {
+    const calls = importCalls(statement, absoluteFilePath, appSource);
+    if (
+      edge === undefined ||
+      (edge.form === "inlineTypes" && !verbatimModuleSyntax)
+    ) {
+      return calls;
+    }
+    const moduleImport: ModuleImport = {
+      ...fromLiteral(edge.literal),
+      kind: "static",
+      form: edge.form === "inlineTypes" ? "sideEffect" : edge.form,
+      importedNames: importedNames(statement),
+      forwardsBinding:
+        statement.type === "ImportDeclaration" &&
+        Array.some(
+          statement.specifiers,
+          (specifier) =>
+            (specifier.type !== "ImportSpecifier" ||
+              specifier.importKind !== "type") &&
+            Array.contains(forwarded, specifier.local.name),
+        ),
+    };
+    return [moduleImport, ...calls];
+  });
+  const workerSourceText = appSource
+    ? Array.reduceRight(statements, sourceText, (text, { statement, edge }) => {
+        if (edge?.form !== "inlineTypes") {
+          return text;
+        }
+        const start = statement.start ?? 0;
+        const end =
+          (verbatimModuleSyntax ? edge.literal.start : statement.end) ?? 0;
+        const replacement = verbatimModuleSyntax ? "import" : ";";
+        const padding = String.replaceAll(
+          String.slice(text, start + replacement.length, end),
+          /[^\r\n\u2028\u2029]/g,
+          " ",
+        );
+        return (
+          String.slice(text, 0, start) +
+          replacement +
+          padding +
+          String.slice(text, end)
+        );
+      })
+    : sourceText;
   return {
     imports,
+    workerSourceText,
     usesNode: Array.some(directives, ({ value }) => value.value === "use node"),
     hasDefaultExport: Array.some(body, hasDefaultExport),
     helperExportNames: Array.flatMap(body, helperExportNames),
