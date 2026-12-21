@@ -1,10 +1,12 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Effect File.Info omits ctime, needed to detect source restores with preserved mtimes.
+import * as NodeFileSystem from "node:fs";
 import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
-import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
@@ -13,22 +15,19 @@ import * as ModulePath from "./ModulePath";
 
 type Version = Data.TaggedEnum<{
   File: {
-    readonly inode: bigint | undefined;
-    readonly modified: number | undefined;
+    readonly inode: bigint;
+    readonly modifiedNanoseconds: bigint;
+    readonly changedNanoseconds: bigint;
     readonly size: bigint;
-    readonly mode: number;
+    readonly mode: bigint;
   };
   Directory: { readonly entries: ReadonlyArray<string> };
-  Other: { readonly type: string };
+  Other: { readonly mode: bigint };
   Unavailable: { readonly reason: string };
 }>;
 const Version = Data.taggedEnum<Version>();
 
-const ObservationRole = Schema.Literals([
-  "Input",
-  "LoaderOnly",
-  "OutputRepair",
-]);
+const ObservationRole = Schema.Literals(["Input", "LoaderOnly", "RetryOnly"]);
 interface Observation {
   readonly role: typeof ObservationRole.Type;
   readonly version: Version;
@@ -45,15 +44,16 @@ export type WatchInputs = HashMap.HashMap<string, Observation>;
  */
 export const empty = HashMap.empty<string, Observation>();
 
-const fileVersion = (information: FileSystem.File.Info): Version =>
-  information.type === "File"
+const fileVersion = (information: NodeFileSystem.BigIntStats): Version =>
+  information.isFile()
     ? Version.File({
-        inode: Option.getOrUndefined(information.ino),
+        inode: information.ino,
         size: information.size,
         mode: information.mode,
-        modified: Option.getOrUndefined(information.mtime)?.getTime(),
+        modifiedNanoseconds: information.mtimeNs,
+        changedNanoseconds: information.ctimeNs,
       })
-    : Version.Other({ type: information.type });
+    : Version.Other({ mode: information.mode });
 
 const directoryVersion = (entries: ReadonlyArray<FileSystem.DirectoryEntry>) =>
   Version.Directory({
@@ -98,10 +98,17 @@ export const make = Effect.gen(function* () {
       ? Effect.void
       : observe(
           absolutePath,
-          fileSystem.stat(absolutePath).pipe(
+          Effect.tryPromise({
+            try: () =>
+              NodeFileSystem.promises.stat(absolutePath, { bigint: true }),
+            catch: (cause) =>
+              Predicate.hasProperty(cause, "code") &&
+              Predicate.isString(cause.code)
+                ? cause.code
+                : "Unknown",
+          }).pipe(
             Effect.match({
-              onFailure: (error) =>
-                Version.Unavailable({ reason: error.reason._tag }),
+              onFailure: (reason) => Version.Unavailable({ reason }),
               onSuccess: fileVersion,
             }),
           ),
@@ -169,7 +176,7 @@ export const loaderOnlyPaths = (inputs: WatchInputs) =>
  * @internal
  */
 export const generationInputs = (inputs: WatchInputs) =>
-  HashMap.filter(inputs, ({ role }) => role !== "OutputRepair");
+  HashMap.filter(inputs, ({ role }) => role !== "RetryOnly");
 
 /**
  * @internal

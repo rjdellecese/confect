@@ -334,7 +334,10 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   const batch = yield* WatchBatch.current;
   const selection = validationSources(
     project,
-    batch?.revision,
+    graph.runtimeImports.hasImportCycle ||
+      batch?.revision?.confectApp.runtimeImports.hasImportCycle === true
+      ? undefined
+      : batch?.revision,
     graph.refsFilePath,
     dependencyPaths,
   );

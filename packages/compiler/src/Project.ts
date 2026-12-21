@@ -649,8 +649,10 @@ export const findPackageRoot = Effect.fn("Project.findPackageRoot")(function* (
       Effect.flatMap(
         WatchBatch.current,
         (batch) =>
-          batch?.inputs.observeFile(path.resolve(workingDirectory)) ??
-          Effect.void,
+          batch?.inputs.observeFile(
+            path.resolve(workingDirectory),
+            "RetryOnly",
+          ) ?? Effect.void,
       ),
     ),
     mapReadError(workingDirectory),

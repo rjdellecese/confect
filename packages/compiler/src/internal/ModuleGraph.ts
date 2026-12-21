@@ -5,6 +5,7 @@ import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
+import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
@@ -264,6 +265,7 @@ const bunImportConditions = () => [
   "bun",
   "node",
   "import",
+  ...(Array.contains(process.execArgv, "--no-addons") ? [] : ["node-addons"]),
   ...Array.flatMap(process.execArgv, (argument, index) =>
     String.startsWith(argument, "--conditions=")
       ? [String.slice(argument, "--conditions=".length)]
@@ -323,6 +325,7 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   ) {
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
+    const batch = yield* WatchBatch.current;
     const generatedDirectory = path.join(
       project.confectDirectory,
       "_generated",
@@ -336,13 +339,29 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       componentPattern.test(moduleSpecifier) &&
       !String.startsWith(moduleSpecifier, ".")
     ) {
+      const importerUrl = NodeUrl.pathToFileURL(
+        path.join(generatedDirectory, "components.ts"),
+      );
+      const typeConditions = ["types", "import"];
       const typeFilePath = packageFilePath(
         typeSpecifier,
-        NodeUrl.pathToFileURL(path.join(generatedDirectory, "components.ts")),
-        ["types", "import"],
+        importerUrl,
+        typeConditions,
       );
       if (typeFilePath !== undefined) {
+        if (batch !== undefined) {
+          yield* batch.inputs.observeFile(typeFilePath);
+        }
         return typeSpecifier;
+      }
+      if (batch !== undefined && !ModulePath.isInstalled(componentFilePath)) {
+        yield* resolveAppPackageTarget(
+          typeSpecifier,
+          importerUrl,
+          typeConditions,
+          project.packageRoot + path.sep,
+          batch,
+        );
       }
     }
     if (ModulePath.isInstalled(componentFilePath)) {
@@ -353,7 +372,6 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       "_generated",
       "component",
     );
-    const batch = yield* WatchBatch.current;
     const hasTypes = yield* Effect.findFirst([".d.ts", ".ts"], (extension) => {
       const typeFilePath = componentPath + extension;
       return (batch?.inputs.observeFile(typeFilePath) ?? Effect.void).pipe(
@@ -397,7 +415,10 @@ interface Module {
   readonly nodeRequirement: RuntimeImports.NodeRequirement | undefined;
 }
 
-type Modules = HashMap.HashMap<string, Module>;
+interface Traversal {
+  readonly modules: HashMap.HashMap<string, Module>;
+  readonly hasImportCycle: boolean;
+}
 const GraphError = Schema.Union([
   ModuleImport.Violation,
   ImportElisionConflictError,
@@ -1073,14 +1094,18 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ...Array.map(configuration?.sources ?? [], ModulePath.normalize),
   ];
   const visit = (
-    modules: Modules,
+    traversal: Traversal,
     rootSource: Source.Source,
     absoluteFilePath: string,
     appSource: boolean,
-  ): Effect.Effect<Modules, SourceError, FileSystem.FileSystem | Path.Path> =>
+    ancestors = HashSet.empty<string>(),
+  ): Effect.Effect<Traversal, SourceError, FileSystem.FileSystem | Path.Path> =>
     Effect.gen(function* () {
-      if (HashMap.has(modules, absoluteFilePath)) {
-        return modules;
+      if (HashMap.has(traversal.modules, absoluteFilePath)) {
+        return !traversal.hasImportCycle &&
+          HashSet.has(ancestors, absoluteFilePath)
+          ? { ...traversal, hasImportCycle: true }
+          : traversal;
       }
       const module = yield* readModule(
         project,
@@ -1102,9 +1127,13 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           }),
         ),
       );
+      const importChain = HashSet.add(ancestors, absoluteFilePath);
       return yield* Effect.reduce(
         module.dependencies,
-        () => HashMap.set(modules, absoluteFilePath, module),
+        (): Traversal => ({
+          modules: HashMap.set(traversal.modules, absoluteFilePath, module),
+          hasImportCycle: traversal.hasImportCycle,
+        }),
         (current, dependency) =>
           dependency.kind === "external"
             ? Effect.succeed(current)
@@ -1113,21 +1142,22 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
                 rootSource,
                 dependency.absoluteFilePath,
                 dependency.appSource,
+                importChain,
               ),
       );
     });
   const refsFilePath = path.join(confectDirectory, "_generated", "refs.ts");
-  const sourceModules = yield* Effect.reduce(
+  const sourceTraversal = yield* Effect.reduce(
     sources,
-    () => HashMap.empty<string, Module>(),
+    (): Traversal => ({ modules: HashMap.empty(), hasImportCycle: false }),
     (current, source) =>
       visit(current, source, physicalPath(source.absoluteFilePath), true),
   );
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
-  const modules =
+  const { modules, hasImportCycle } =
     includeRefsModule && Option.isSome(firstSpec)
-      ? yield* visit(sourceModules, firstSpec.value, refsFilePath, true)
-      : sourceModules;
+      ? yield* visit(sourceTraversal, firstSpec.value, refsFilePath, true)
+      : sourceTraversal;
   for (const source of sources) {
     const module = HashMap.getUnsafe(
       modules,
@@ -1211,6 +1241,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   );
   return {
     runtimeImports: {
+      hasImportCycle,
       physicalPathBySourcePath: Record.fromEntries(
         Array.map(
           sources,

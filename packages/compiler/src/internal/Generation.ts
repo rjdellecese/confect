@@ -114,13 +114,13 @@ const recordOutputFailure = (
 ) => {
   switch (error._tag) {
     case "ModuleConflictError":
-      return inputs.observeFile(error.existingFilePath, "OutputRepair");
+      return inputs.observeFile(error.existingFilePath, "RetryOnly");
     case "ModifiedOutputError":
-      return inputs.observeFile(error.absoluteFilePath, "OutputRepair");
+      return inputs.observeFile(error.absoluteFilePath, "RetryOnly");
     case "InvalidManifestError":
-      return inputs.observeFile(error.manifestFilePath, "OutputRepair");
+      return inputs.observeFile(error.manifestFilePath, "RetryOnly");
     case "UnsafeOutputPathError":
-      return inputs.observeFile(error.fileSystemPath, "OutputRepair");
+      return inputs.observeFile(error.fileSystemPath, "RetryOnly");
     case "PlatformError":
       return Effect.void;
   }

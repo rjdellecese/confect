@@ -93,8 +93,9 @@ const checkMissingWorkingDirectory = Effect.gen(function* () {
   yield* fileSystem.remove(absolutePath("confect"));
   const { ready, failed, stop } = yield* start(absolutePath("confect"));
   yield* failed("ReadError");
-  yield* writeFile("confect/jobs.spec.ts", groupSpec);
   yield* writeFile("shared/action.ts", `export const actionName = "send";`);
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* failed("MissingSiblingError");
   yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
   yield* ready;
   yield* checkFreshOutputs(packageRoot);
@@ -119,6 +120,148 @@ const checkSelfReference = Effect.gen(function* () {
     `export const actionName = "send";`,
   );
   yield* ready;
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkConditionalExports = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","name":"app","exports":{
+      "./addons":{"node-addons":"./addons.js","default":"./fallback.js"},
+      "./sync":{"module-sync":"./sync.js","default":"./fallback.js"}
+    }}`,
+  );
+  yield* writeFile("fallback.js", `export const actionName = "fallback";`);
+  yield* writeFile("sync.js", `export const actionName = "sync";`);
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    String.replace(groupSpec, "../shared/action.js?name#action", "app/addons"),
+  );
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* failed("UnresolvedImportError");
+  yield* writeFile("addons.js", `export const actionName = "addons";`);
+  yield* ready;
+  const wrapper = fileSystem.readFileString(absolutePath("convex/jobs.ts"));
+  const addonsWrapper = yield* wrapper;
+  NodeAssert.match(addonsWrapper, /as addons \}/u);
+  yield* checkFreshOutputs(packageRoot);
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    String.replace(groupSpec, "../shared/action.js?name#action", "app/sync"),
+  );
+  yield* ready;
+  const syncWrapper = yield* wrapper;
+  NodeAssert.match(
+    syncWrapper,
+    process.versions.bun === undefined ? /as sync \}/u : /as fallback \}/u,
+  );
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const cycleSpec = (binding: "x" | "y") =>
+  String.replace(
+    groupSpec,
+    `import { actionName } from "../shared/action.js?name#action"`,
+    `import { ${binding} as actionName } from "../shared/${binding}.js"`,
+  );
+
+const checkImportCycle = Effect.gen(function* () {
+  const { packageRoot, writeFile } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "shared/x.js",
+    `import { y } from "./y.js"; export var x = y ?? "alpha";`,
+  );
+  yield* writeFile(
+    "shared/y.js",
+    `import { x } from "./x.js"; export var y = x ?? "beta";`,
+  );
+  yield* writeFile("confect/a.spec.ts", cycleSpec("x"));
+  yield* writeFile("confect/a.impl.ts", groupImpl("a"));
+  yield* writeFile("confect/b.spec.ts", cycleSpec("y"));
+  yield* writeFile("confect/b.impl.ts", groupImpl("b"));
+  const { ready, stop } = yield* start(packageRoot);
+  yield* ready;
+  yield* writeFile(
+    "confect/b.spec.ts",
+    `${cycleSpec("y")}\nexport const revision = 1;`,
+  );
+  const edit = yield* ready;
+  yield* checkFreshOutputs(packageRoot);
+  NodeAssert.deepEqual(edit.writtenFilePaths, []);
+  yield* stop;
+});
+
+const checkRestoredTimestamp = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  const actionPath = absolutePath("shared/action.ts");
+  const past = DateTime.toDateUtc(DateTime.makeUnsafe(1000));
+  const restoreTimestamp = fileSystem.utimes(actionPath, past, past);
+  const stat = fileSystem.stat(actionPath);
+  yield* writeFile("shared/action.ts", `export const actionName = "send";`);
+  yield* restoreTimestamp;
+  const initial = yield* stat;
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  const { ready, stop } = yield* start(packageRoot);
+  yield* ready;
+  yield* writeFile("shared/action.ts", `export const actionName = "ship";`);
+  yield* restoreTimestamp;
+  const replacement = yield* stat;
+  NodeAssert.deepEqual(initial.mtime, replacement.mtime);
+  NodeAssert.equal(initial.size, replacement.size);
+  NodeAssert.deepEqual(initial.ino, replacement.ino);
+  const edit = yield* ready;
+  NodeAssert.ok(
+    Array.contains(edit.writtenFilePaths, absolutePath("convex/jobs.ts")),
+  );
+  yield* checkFreshOutputs(packageRoot);
+  yield* stop;
+});
+
+const checkExportedComponentTypes = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* writeFile(
+    "package.json",
+    `{"name":"app","type":"module","exports":{
+    "./child/convex.config":"./child/convex.config.js",
+    "./child/_generated/component.js":{"types":"./types/child.d.ts"}
+  }}`,
+  );
+  yield* writeFile(
+    "child/convex.config.js",
+    `import { defineComponent } from "convex/server";
+export default defineComponent("child");`,
+  );
+  yield* writeFile(
+    "convex/convex.config.ts",
+    `import { defineApp } from "convex/server";
+import child from "app/child/convex.config";
+const app = defineApp();
+app.use(child);
+export default app;`,
+  );
+  const typeSource = `export type ComponentApi<Name> = Name;`;
+  yield* writeFile("types/child.d.ts", typeSource);
+  const { ready, stop } = yield* start(packageRoot);
+  yield* ready;
+  const componentsPath = absolutePath("confect/_generated/components.ts");
+  const components = fileSystem.readFileString(componentsPath);
+  const initial = yield* components;
+  NodeAssert.match(initial, /ComponentApi<"child">/u);
+  yield* fileSystem.remove(absolutePath("types/child.d.ts"));
+  const removed = yield* ready;
+  NodeAssert.deepEqual(removed.writtenFilePaths, [componentsPath]);
+  yield* checkFreshOutputs(packageRoot);
+  yield* writeFile("types/child.d.ts", typeSource);
+  const restored = yield* ready;
+  NodeAssert.deepEqual(restored.writtenFilePaths, [componentsPath]);
   yield* checkFreshOutputs(packageRoot);
   yield* stop;
 });
@@ -510,6 +653,10 @@ while (true) {}`;
 await Effect.runPromise(
   Effect.gen(function* () {
     yield* Effect.scoped(checkMissingWorkingDirectory);
+    yield* Effect.scoped(checkConditionalExports);
+    yield* Effect.scoped(checkImportCycle);
+    yield* Effect.scoped(checkExportedComponentTypes);
+    yield* Effect.scoped(checkRestoredTimestamp);
     yield* Effect.scoped(checkSelfReference);
     yield* Effect.scoped(checkOutputRecovery);
     yield* Effect.scoped(checkMounts);
