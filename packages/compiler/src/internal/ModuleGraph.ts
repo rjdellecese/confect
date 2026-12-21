@@ -1064,33 +1064,43 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   );
   const isHelperOrRewrittenSource =
     helperText !== undefined || rewrittenText !== sourceText;
-  const workerSourceText =
-    (appSource || isHelperOrRewrittenSource) &&
-    /\.m?ts$/u.test(absoluteFilePath)
-      ? yield* Effect.try({
+  const workerSourceText = yield* Match.value(absoluteFilePath).pipe(
+    Match.when(
+      (filePath) =>
+        (appSource || isHelperOrRewrittenSource) && /\.m?ts$/u.test(filePath),
+      (filePath) =>
+        Effect.try({
           try: () =>
-            Overlay.transformTypeScript(rewrittenText, absoluteFilePath, {
+            Overlay.transformTypeScript(rewrittenText, filePath, {
               verbatimModuleSyntax: !appSource || verbatimModuleSyntax,
               sourceMap: true,
             }),
           catch: readError,
-        })
-      : isHelperOrRewrittenSource
-        ? rewrittenText
-        : undefined;
+        }),
+    ),
+    Match.when(
+      () => isHelperOrRewrittenSource,
+      () => Effect.succeed(rewrittenText),
+    ),
+    Match.orElse(() => Effect.undefined),
+  );
   return {
     rootSource,
-    nodeRequirement: usesNode
-      ? { _tag: "Directive" as const }
-      : Option.match(nodeImport, {
-          onNone: () => undefined,
-          onSome: ({ moduleSpecifier, line, column }) => ({
-            _tag: "Import" as const,
-            moduleSpecifier,
-            line,
-            column,
-          }),
+    nodeRequirement: Match.value(nodeImport).pipe(
+      Match.when(
+        () => usesNode,
+        () => ({ _tag: "Directive" as const }),
+      ),
+      Match.tagsExhaustive({
+        None: () => undefined,
+        Some: ({ value: { moduleSpecifier, line, column } }) => ({
+          _tag: "Import" as const,
+          moduleSpecifier,
+          line,
+          column,
         }),
+      }),
+    ),
     hasDefaultExport,
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
@@ -1114,20 +1124,29 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     physicalConfectDirectory: confectDirectory,
     physicalFunctionsDirectory: functionsDirectory,
   } = project;
-  const physicalPath = (filePath: string) =>
-    confectDirectory !== project.confectDirectory &&
-    String.startsWith(filePath, project.confectDirectory + path.sep)
-      ? path.join(
+  const physicalPath = Match.type<string>().pipe(
+    Match.when(
+      (filePath) =>
+        confectDirectory !== project.confectDirectory &&
+        String.startsWith(filePath, project.confectDirectory + path.sep),
+      (filePath) =>
+        path.join(
           confectDirectory,
           path.relative(project.confectDirectory, filePath),
-        )
-      : functionsDirectory !== project.functionsDirectory &&
-          String.startsWith(filePath, project.functionsDirectory + path.sep)
-        ? path.join(
-            functionsDirectory,
-            path.relative(project.functionsDirectory, filePath),
-          )
-        : filePath;
+        ),
+    ),
+    Match.when(
+      (filePath) =>
+        functionsDirectory !== project.functionsDirectory &&
+        String.startsWith(filePath, project.functionsDirectory + path.sep),
+      (filePath) =>
+        path.join(
+          functionsDirectory,
+          path.relative(project.functionsDirectory, filePath),
+        ),
+    ),
+    Match.orElse((filePath) => filePath),
+  );
   const helpers =
     confectDirectory === project.confectDirectory
       ? helperSources

@@ -569,26 +569,23 @@ type ImportBindings = {
   readonly verbatimModuleSyntax: boolean;
 };
 
+const sideEffectImport = (literal: StaticImport["literal"]): ModuleImport => ({
+  ...fromLiteral(literal),
+  kind: "static",
+  form: "sideEffect",
+  importedNames: [],
+  forwardsBinding: false,
+});
+
 const retainedImport = Match.fn(
   (_bindings: ImportBindings, edge: StaticImport) => edge,
 ).pipe(
   Match.withReturnType<ModuleImport | undefined>(),
-  Match.discriminator("form")(
-    "sideEffect",
-    "inlineTypeImport",
-    "inlineTypeReexport",
-    (edge, bindings) =>
-      edge.form === "inlineTypeImport" && !bindings.verbatimModuleSyntax
-        ? undefined
-        : {
-            ...fromLiteral(edge.literal),
-            kind: "static",
-            form: "sideEffect",
-            importedNames: [],
-            forwardsBinding: false,
-          },
-  ),
   Match.discriminatorsExhaustive("form")({
+    inlineTypeImport: ({ literal }, { verbatimModuleSyntax }) =>
+      verbatimModuleSyntax ? sideEffectImport(literal) : undefined,
+    inlineTypeReexport: ({ literal }) => sideEffectImport(literal),
+    sideEffect: ({ literal }) => sideEffectImport(literal),
     reexport: ({ literal, importedNames }) => ({
       ...fromLiteral(literal),
       kind: "static",
