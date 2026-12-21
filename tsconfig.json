@@ -12,6 +12,7 @@
     "target": "ESNext",
     "moduleResolution": "Bundler",
     "module": "ESNext",
+    "allowImportingTsExtensions": true,
     "types": ["bun", "node"],
     "jsx": "react-jsx",
     "paths": {

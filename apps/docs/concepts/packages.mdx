@@ -4,16 +4,46 @@ title: "Packages"
 description: "Understand the packages that make up the Confect ecosystem."
 ---
 
-| Package                                                            | Description                                                             |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages                   |
-| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Developer tooling for codegen and sync                                  |
-| [`@confect/compiler`](/api/reference/compiler/index)               | Project discovery and trusted declaration inspection on Node.js and Bun |
-| [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                                 |
-| [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                           |
-| [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                                     |
-| [`@confect/ui`](https://www.npmjs.com/package/@confect/ui)         | Client-side bindings for Effect UI apps                                 |
-| [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend        |
+| Package                                                            | Description                                                        |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------ |
+| [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages              |
+| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Developer tooling for codegen and sync                             |
+| [`@confect/compiler`](/api/reference/compiler/index)               | Project discovery, typed helpers and validation on Node.js and Bun |
+| [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                            |
+| [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                      |
+| [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                                |
+| [`@confect/ui`](https://www.npmjs.com/package/@confect/ui)         | Client-side bindings for Effect UI apps                            |
+| [`@confect/test`](https://www.npmjs.com/package/@confect/test)     | Utilities for testing Confect apps without a live Convex backend   |
+
+## Migrate an app to the compiler
+
+`@confect/compiler` uses one module contract on Node.js and Bun. It applies to your app and its local imports, not every package in the repository. The current CLI hasn't switched to this compiler yet.
+
+1. Set `"type": "module"` in the app's `package.json`. Convert local `.cjs` and `.cts` files, `require()` calls and `module.exports` to ESM. Use `.ts` for Confect declarations. You can keep ordinary TypeScript features such as runtime enums and constructor parameter properties.
+2. Put app aliases in the `tsconfig.json` beside that `package.json`. You can extend a shared config. Don't switch alias maps in subdirectories or put a second package scope around app sources.
+3. Import another workspace package by name, not by a relative path or an alias into its sources. Build it first and expose runnable ESM through its `package.json` `exports`, for example `{ "name": "@app/shared", "type": "module", "exports": "./dist/index.js" }`. Installed third-party packages can still use CommonJS through the runtime's native interop.
+4. Use static value imports for declarations and a direct value import of the sibling Spec in each Impl. Import Confect helpers by their existing relative paths, not via aliases, package exports or re-export barrels. Keep server types in `import type` statements so they don't enter client code.
+
+Local CommonJS is unsupported. The compiler flags common cases such as direct `require()` calls and assignments to `module.exports`. Indirect uses, such as calling an alias of `createRequire`, may fail later or go undetected. A successful check doesn't guarantee that your code uses only ESM.
+
+For example, in `confect/jobs.impl.ts`:
+
+```ts
+import jobs from "./jobs.spec";
+import { FunctionImpl } from "./_generated/server";
+import type { DatabaseReader } from "./_generated/services";
+```
+
+If you get `Helpers.StaticImportRequiredError`, replace the flagged `import()` call with a static value import like the ones above.
+
+You can still defer code inside a handler. Use literal imports so the compiler can check the dependency without invoking the handler. Replace `import(path)` with explicit choices:
+
+```ts
+const loadFormatter = (format: "csv" | "json") =>
+  format === "csv" ? import("./csv") : import("./json");
+```
+
+Both targets must resolve. If you import runtime values from `convex/_generated`, run `pnpm exec convex codegen` in the app first. The compiler creates neither SDK stubs nor deployment artifacts.
 
 ## Inspect a project on Node.js or Bun
 
@@ -21,13 +51,35 @@ description: "Understand the packages that make up the Confect ecosystem."
 `project.optionalEntrySources` contains top-level `confect/` entry points such as `http.ts` and `crons.ts`. Their roles are defined by [`Source.OptionalRole`](/api/reference/compiler/Source).
 The optional `convex.config.ts` in the functions directory is separate: `project.applicationDefinitionSource` has the `config` role.
 Use `Project.tableSources(project)` or `Project.groupSpecSources(project)` to select the declarations to inspect.
-Pass them to [`Evaluation.inspect`](/api/reference/compiler/Evaluation) only when you trust the project and its generated imports are ready.
+Pass them to [`Evaluation.inspect`](/api/reference/compiler/Evaluation) only when you trust the project. Provide the filesystem and path services, for example with `Effect.provide(NodeServices.layer)` from `@effect/platform-node/NodeServices`. Inspection checks the selected graph and supplies Confect helpers in memory without evaluating the app config.
 Each batch runs in a fresh worker on the calling runtime. Node.js uses a TypeScript loader and doesn't require Bun.
 Bun uses its native TypeScript loader and resolver. Packages with different `bun` and `node` export conditions can therefore select different files.
 
 `evaluation.declarations` follows the request order. Each `logicalModulePath` is relative to the package root.
 Check `declaration.role` for `table` or `spec`. Only a `spec` has a `runtime`: `Convex` or `Node`.
-`evaluation.dependencyPaths` lists the absolute paths observed in that batch, not imports deferred until a handler runs.
+`evaluation.dependencyPaths` includes the checked graph and paths observed in that batch.
 On failure, keep the last successful watch list and add the error's `dependencyPaths`.
 In particular, Bun can discard modules from a failed import before they enter its module cache.
 Run `inspect` again after a change to load the new files.
+
+## Check a project without generated Confect files
+
+Use [`Helpers.fromProject`](/api/reference/compiler/Helpers) to render TypeScript sources in memory. `helpers.modules` contains each helper's `logicalModulePath`, `absoluteFilePath` and `sourceText`. You can access these sources even if an Impl is incomplete.
+
+```ts
+import { Helpers, Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+
+const checked = await Effect.runPromise(
+  Effect.gen(function* () {
+    const project = yield* Project.discover(".");
+    const helpers = yield* Helpers.fromProject(project);
+    return yield* Helpers.validate(helpers);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+```
+
+Only use this workflow on a trusted project. Rendering evaluates `convex.config.ts` to identify direct component mounts. Validation loads tables and Specs before building Impl layers. It checks optional entries such as `crons.ts` statically, without calling handlers. `checked.evaluation` contains declaration metadata, not executable layers.
+
+Neither operation writes files or runs a TypeScript typecheck. If your code imports runtime values from `convex/_generated`, supply the Convex SDK separately. The [component registry](/server/components) doesn't replace that SDK or bundle child components.

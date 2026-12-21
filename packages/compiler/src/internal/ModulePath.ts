@@ -1,6 +1,22 @@
 import * as NodeUrl from "node:url";
 import * as Array from "effect/Array";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+
+/**
+ * @internal
+ */
+export const literal = (moduleSpecifier: string) => {
+  const encoded = Result.getOrThrow(
+    Schema.encodeResult(Schema.fromJsonString(Schema.String))(moduleSpecifier),
+  );
+  return String.replaceAll(
+    String.replaceAll(encoded, "\u2028", globalThis.String.raw`\u2028`),
+    "\u2029",
+    globalThis.String.raw`\u2029`,
+  );
+};
 
 /**
  * Checks source and worker paths across supported platforms.
@@ -26,7 +42,7 @@ export const isInstalled = (modulePath: string) =>
 export const normalize = (modulePath: string) =>
   NodeUrl.fileURLToPath(NodeUrl.pathToFileURL(modulePath));
 
-const extensions = [".ts", ".mts", ".cts", ".js", ".mjs", ".cjs"] as const;
+const extensions = [".ts", ".mts", ".js", ".mjs"] as const;
 const alternatives = (modulePath: string) => [
   modulePath,
   ...(/\.[mc]?js$/u.test(modulePath)
@@ -41,31 +57,28 @@ const alternatives = (modulePath: string) => [
 ];
 
 /**
- * Resolves candidate watch paths for both worker adapters.
- *
+ * @internal
+ */
+export const isRelative = (moduleSpecifier: string) =>
+  /^\.\.?\//u.test(moduleSpecifier);
+
+/**
  * @internal
  */
 export const candidates = (
   moduleSpecifier: string,
   parentUrl: string,
-  resolveAliasFilePaths: () => ReadonlyArray<string>,
-  resolutionMode: "import" | "require" = "import",
+  aliasFilePaths: ReadonlyArray<string> = [],
 ) => {
-  if (!/^\.\.?\//u.test(moduleSpecifier)) {
+  if (!isRelative(moduleSpecifier)) {
     return {
-      candidateFilePaths: Array.flatMap(resolveAliasFilePaths(), alternatives),
+      candidateFilePaths: Array.flatMap(aliasFilePaths, (filePath) =>
+        alternatives(normalize(filePath)),
+      ),
       urlSuffix: "",
     };
   }
-  const moduleUrl = new URL(
-    resolutionMode === "require"
-      ? Array.join(
-          Array.map(String.split("/")(moduleSpecifier), encodeURIComponent),
-          "/",
-        )
-      : moduleSpecifier,
-    parentUrl,
-  );
+  const moduleUrl = new URL(moduleSpecifier, parentUrl);
   return {
     candidateFilePaths: alternatives(NodeUrl.fileURLToPath(moduleUrl)),
     urlSuffix: /[?#].*$/u.exec(moduleUrl.href)?.[0] ?? "",

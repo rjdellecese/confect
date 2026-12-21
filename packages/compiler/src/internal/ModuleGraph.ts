@@ -1,0 +1,1020 @@
+import * as String from "effect/String";
+import * as NodeModule from "node:module";
+import * as NodeUrl from "node:url";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as HashMap from "effect/HashMap";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
+import * as TypeScriptConfiguration from "get-tsconfig";
+import * as ModuleResolution from "import-meta-resolve";
+import * as Project from "../Project";
+import * as Source from "../Source";
+import * as Evaluation from "./Evaluation";
+import * as ModuleImport from "./ModuleImport";
+import * as ModulePath from "./ModulePath";
+import * as Overlay from "./Overlay";
+
+const ModuleReadErrorTypeId = "~@confect/compiler/Helpers/ModuleReadError";
+/**
+ * A module or its TypeScript configuration could not be read or parsed.
+ *
+ * @category Errors
+ */
+export class ModuleReadError extends Schema.TaggedError<ModuleReadError>()(
+  "ModuleReadError",
+  {
+    absoluteFilePath: Schema.String,
+    cause: Schema.String,
+    position: Schema.optionalKey(
+      Schema.Struct({ line: Schema.Int, column: Schema.Int }),
+    ),
+  },
+) {
+  readonly [ModuleReadErrorTypeId] = ModuleReadErrorTypeId;
+  static is(value: unknown): value is ModuleReadError {
+    return Predicate.hasProperty(value, ModuleReadErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: ${this.cause}`;
+  }
+}
+
+const importFields = {
+  importerFilePath: Schema.String,
+  moduleSpecifier: Schema.String,
+  line: Schema.Int,
+  column: Schema.Int,
+};
+const UnresolvedImportErrorTypeId =
+  "~@confect/compiler/Helpers/UnresolvedImportError";
+/**
+ * A static value import could not be resolved in the application or its current
+ * helpers. `candidateFilePaths` includes missing local files.
+ *
+ * @category Errors
+ */
+export class UnresolvedImportError extends Schema.TaggedError<UnresolvedImportError>()(
+  "UnresolvedImportError",
+  {
+    ...importFields,
+    candidateFilePaths: Schema.Array(Schema.String),
+  },
+) {
+  readonly [UnresolvedImportErrorTypeId] = UnresolvedImportErrorTypeId;
+  static is(value: unknown): value is UnresolvedImportError {
+    return Predicate.hasProperty(value, UnresolvedImportErrorTypeId);
+  }
+  override get message() {
+    return `${this.importerFilePath}:${this.line}:${this.column}: Cannot resolve ${this.moduleSpecifier}. Check the file, installed package exports and the app's tsconfig.json.`;
+  }
+}
+
+const MissingSdkErrorTypeId = "~@confect/compiler/Helpers/MissingSdkError";
+/**
+ * A value import needs a Convex-generated SDK module. Confect helpers neither
+ * supply nor replace that SDK.
+ *
+ * @category Errors
+ */
+export class MissingSdkError extends Schema.TaggedError<MissingSdkError>()(
+  "MissingSdkError",
+  {
+    ...importFields,
+    sdkDirectory: Schema.String,
+  },
+) {
+  readonly [MissingSdkErrorTypeId] = MissingSdkErrorTypeId;
+  static is(value: unknown): value is MissingSdkError {
+    return Predicate.hasProperty(value, MissingSdkErrorTypeId);
+  }
+  override get message() {
+    return `${this.importerFilePath}:${this.line}:${this.column}: ${this.moduleSpecifier} requires the Convex SDK in ${this.sdkDirectory}. Run convex codegen in the app package before validating runtime SDK imports.`;
+  }
+}
+
+const ServerImportErrorTypeId = "~@confect/compiler/Helpers/ServerImportError";
+/**
+ * A client-visible Spec or table reaches a server module at runtime.
+ *
+ * @category Errors
+ */
+export class ServerImportError extends Schema.TaggedError<ServerImportError>()(
+  "ServerImportError",
+  {
+    ...importFields,
+    source: Source.Inspectable,
+  },
+) {
+  readonly [ServerImportErrorTypeId] = ServerImportErrorTypeId;
+  static is(value: unknown): value is ServerImportError {
+    return Predicate.hasProperty(value, ServerImportErrorTypeId);
+  }
+  override get message() {
+    return `${this.importerFilePath}:${this.line}:${this.column}: ${this.source.logicalModulePath} reaches ${this.moduleSpecifier}; use a type-only import for server types`;
+  }
+}
+
+const MissingHelperExportErrorTypeId =
+  "~@confect/compiler/Helpers/MissingHelperExportError";
+
+/**
+ * A value import references a missing or type-only helper export.
+ *
+ * @category Errors
+ */
+export class MissingHelperExportError extends Schema.TaggedError<MissingHelperExportError>()(
+  "MissingHelperExportError",
+  {
+    ...importFields,
+    exportName: Schema.String,
+  },
+) {
+  readonly [MissingHelperExportErrorTypeId] = MissingHelperExportErrorTypeId;
+  static is(value: unknown): value is MissingHelperExportError {
+    return Predicate.hasProperty(value, MissingHelperExportErrorTypeId);
+  }
+  override get message() {
+    return `${this.importerFilePath}:${this.line}:${this.column}: ${this.moduleSpecifier} has no value export ${this.exportName}`;
+  }
+}
+
+const MissingSpecImportErrorTypeId =
+  "~@confect/compiler/Helpers/MissingSpecImportError";
+/**
+ * An Impl lacks a direct value import of its sibling Spec.
+ *
+ * @category Errors
+ */
+export class MissingSpecImportError extends Schema.TaggedError<MissingSpecImportError>()(
+  "MissingSpecImportError",
+  {
+    groupImpl: Source.Impl,
+  },
+) {
+  readonly [MissingSpecImportErrorTypeId] = MissingSpecImportErrorTypeId;
+  static is(value: unknown): value is MissingSpecImportError {
+    return Predicate.hasProperty(value, MissingSpecImportErrorTypeId);
+  }
+  override get message() {
+    return `${this.groupImpl.absoluteFilePath}: Import ${Source.siblingFilePath(this.groupImpl)} directly as a value`;
+  }
+}
+
+const MissingDefaultExportErrorTypeId =
+  "~@confect/compiler/Helpers/MissingDefaultExportError";
+/**
+ * An optional entry is missing its default value export.
+ *
+ * @category Errors
+ */
+export class MissingDefaultExportError extends Schema.TaggedError<MissingDefaultExportError>()(
+  "MissingDefaultExportError",
+  {
+    entrySource: Source.Entry,
+  },
+) {
+  readonly [MissingDefaultExportErrorTypeId] = MissingDefaultExportErrorTypeId;
+  static is(value: unknown): value is MissingDefaultExportError {
+    return Predicate.hasProperty(value, MissingDefaultExportErrorTypeId);
+  }
+  override get message() {
+    return `${this.entrySource.absoluteFilePath}: Expected a default export`;
+  }
+}
+
+const moduleResolution = Option.liftThrowable(ModuleResolution.moduleResolve);
+const requireFilePath = Option.liftThrowable(
+  (moduleSpecifier: string, importerUrl: URL) =>
+    NodeModule.createRequire(importerUrl).resolve(moduleSpecifier),
+);
+const bunFilePath = Option.liftThrowable(
+  (moduleSpecifier: string, importerUrl: URL) =>
+    NodeUrl.fileURLToPath(
+      import.meta.resolve(moduleSpecifier, NodeUrl.fileURLToPath(importerUrl)),
+    ),
+);
+const packageFilePath = (
+  moduleSpecifier: string,
+  importerUrl: URL,
+  conditions: ReadonlyArray<string>,
+) =>
+  moduleResolution(moduleSpecifier, importerUrl, new Set(conditions)).pipe(
+    Option.filter((moduleUrl) => moduleUrl.protocol === "file:"),
+    Option.map((moduleUrl) => NodeUrl.fileURLToPath(moduleUrl)),
+    Option.getOrUndefined,
+  );
+
+const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
+const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
+  function* (
+    project: Project.Project,
+    moduleSpecifier: string,
+    componentFilePath: string,
+  ) {
+    const path = yield* Path.Path;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const generatedDirectory = path.join(
+      project.confectDirectory,
+      "_generated",
+    );
+    const typeSpecifier = String.replace(
+      moduleSpecifier,
+      /convex\.config(?:\.[mc]?[jt]s)?$/u,
+      "_generated/component.js",
+    );
+    if (
+      componentPattern.test(moduleSpecifier) &&
+      !String.startsWith(moduleSpecifier, ".")
+    ) {
+      const typeFilePath = packageFilePath(
+        typeSpecifier,
+        NodeUrl.pathToFileURL(path.join(generatedDirectory, "components.ts")),
+        ["types", "import"],
+      );
+      if (typeFilePath !== undefined) {
+        return typeSpecifier;
+      }
+    }
+    if (ModulePath.isInstalled(componentFilePath)) {
+      return undefined;
+    }
+    const componentPath = path.join(
+      path.dirname(componentFilePath),
+      "_generated",
+      "component",
+    );
+    const hasTypes = yield* Effect.findFirst([".d.ts", ".ts"], (extension) =>
+      fileSystem.exists(componentPath + extension),
+    );
+    return Option.isSome(hasTypes)
+      ? `./${Array.join(String.split(path.relative(generatedDirectory, componentPath), path.sep), "/")}.js`
+      : undefined;
+  },
+);
+
+interface ComponentOrigin {
+  readonly componentDefinitionPath: string;
+  readonly typeSpecifier: string | undefined;
+}
+
+interface ResolvedImport {
+  readonly absoluteFilePath: string;
+  readonly moduleImport: ModuleImport.ModuleImport;
+  readonly appSource: boolean;
+  readonly workerSpecifier: string | undefined;
+}
+type Dependency = ResolvedImport &
+  (
+    | { readonly kind: "source" | "external" | "helper" }
+    | {
+        readonly kind: "component";
+        readonly wrapperPath: string;
+        readonly typeSpecifier: string | undefined;
+      }
+  );
+
+interface Module {
+  readonly rootSource: Source.Source;
+  readonly dependencies: ReadonlyArray<Dependency>;
+  readonly hasDefaultExport: boolean;
+  readonly helperExportNames: ReadonlyArray<string>;
+  readonly sourceText: string | undefined;
+}
+
+type Modules = HashMap.HashMap<string, Module>;
+const GraphError = Schema.Union([
+  ModuleImport.Violation,
+  ModuleReadError,
+  MissingSdkError,
+  MissingHelperExportError,
+  UnresolvedImportError,
+  ServerImportError,
+]);
+
+const SourceErrorTypeId = "~@confect/compiler/ModuleGraph/SourceError";
+
+/**
+ * @internal
+ */
+export class SourceError extends Schema.TaggedError<SourceError>()(
+  "SourceError",
+  {
+    source: Schema.Union([
+      Source.Inspectable,
+      Source.Impl,
+      Source.Entry,
+      Source.ApplicationDefinition,
+    ]),
+    cause: GraphError,
+    configurationPaths: Schema.Array(Schema.String),
+  },
+) {
+  readonly [SourceErrorTypeId] = SourceErrorTypeId;
+  static is(value: unknown): value is SourceError {
+    return Predicate.hasProperty(value, SourceErrorTypeId);
+  }
+}
+
+const workspaceManifest = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.optionalKey(Schema.String),
+    type: Schema.optionalKey(Schema.String),
+    exports: Schema.optionalKey(
+      Schema.Union([
+        Schema.String,
+        Schema.Record(Schema.String, Schema.Unknown),
+        Schema.Array(Schema.Unknown),
+      ]),
+    ),
+  }),
+);
+
+const checkWorkspaceExport = (
+  scope: string,
+  boundaryError: ModuleImport.PackageBoundaryError,
+  directory = scope,
+): Effect.Effect<
+  void,
+  ModuleImport.PackageBoundaryError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { absoluteFilePath, moduleSpecifier } = boundaryError;
+    const manifest = yield* fileSystem
+      .readFileString(path.join(directory, "package.json"))
+      .pipe(
+        Effect.flatMap(Schema.decodeEffect(workspaceManifest)),
+        Effect.mapError(() => boundaryError),
+      );
+    if (
+      directory === scope &&
+      !String.endsWith(absoluteFilePath, ".mjs") &&
+      !(manifest.type === "module" && String.endsWith(absoluteFilePath, ".js"))
+    ) {
+      return yield* boundaryError;
+    }
+    if (
+      manifest.name === undefined &&
+      manifest.exports === undefined &&
+      manifest.type !== undefined &&
+      path.dirname(directory) !== directory
+    ) {
+      const owner = yield* Project.findPackageRoot(
+        path.dirname(directory),
+      ).pipe(Effect.mapError(() => boundaryError));
+      return yield* checkWorkspaceExport(scope, boundaryError, owner);
+    }
+    if (
+      manifest.name === undefined ||
+      manifest.exports === undefined ||
+      !(
+        moduleSpecifier === manifest.name ||
+        String.startsWith(moduleSpecifier, `${manifest.name}/`)
+      )
+    ) {
+      return yield* boundaryError;
+    }
+  });
+
+const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
+  absoluteFilePath: string,
+) {
+  const path = yield* Path.Path;
+  return yield* Project.findPackageRoot(path.dirname(absoluteFilePath)).pipe(
+    Effect.mapError((cause) =>
+      ModuleReadError.make({ absoluteFilePath, cause: cause.message }),
+    ),
+  );
+});
+
+const readModule = Effect.fn("ModuleGraph.readModule")(function* (
+  project: Project.Project,
+  rootSource: Source.Source,
+  helpers: Overlay.Overlay,
+  physicalPath: (filePath: string) => string,
+  absoluteFilePath: string,
+  nodeConditions: ReadonlyArray<string> | undefined,
+  configuration:
+    | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
+    | undefined,
+  appSource: boolean,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const readError = (cause: unknown) =>
+    ModuleReadError.make({
+      absoluteFilePath,
+      cause: globalThis.String(cause),
+      ...(Schema.is(
+        Schema.Struct({
+          loc: Schema.Struct({ line: Schema.Int, column: Schema.Int }),
+        }),
+      )(cause)
+        ? { position: { line: cause.loc.line, column: cause.loc.column + 1 } }
+        : null),
+    });
+  const generatedDirectory =
+    physicalPath(path.join(project.confectDirectory, "_generated")) + path.sep;
+  const sdkDirectory = path.join(project.functionsDirectory, "_generated");
+  const helperText = Overlay.contents(helpers, absoluteFilePath);
+  if (
+    absoluteFilePath === physicalPath(rootSource.absoluteFilePath) &&
+    (yield* packageRoot(absoluteFilePath)) !== project.packageRoot
+  ) {
+    return yield* ModuleImport.PackageBoundaryError.make({
+      importerFilePath: absoluteFilePath,
+      moduleSpecifier: rootSource.logicalModulePath,
+      absoluteFilePath,
+      line: 1,
+      column: 1,
+    });
+  }
+  const sourceText =
+    helperText ??
+    (yield* fileSystem
+      .readFileString(absoluteFilePath)
+      .pipe(Effect.mapError(readError)));
+  const {
+    imports,
+    hasDefaultExport,
+    helperExportNames: exportNames,
+  } = yield* Effect.try({
+    try: () =>
+      ModuleImport.analyzeSourceText(sourceText, absoluteFilePath, appSource),
+    catch: readError,
+  });
+  const importerUrl = NodeUrl.pathToFileURL(absoluteFilePath);
+  const clientSource = Schema.is(Source.Inspectable)(rootSource)
+    ? rootSource
+    : undefined;
+  const dependencies = yield* Effect.forEach(
+    imports,
+    Effect.fn("ModuleGraph.resolveImport")(function* (
+      moduleImport: (typeof imports)[number],
+    ): Effect.fn.Return<
+      Dependency | undefined,
+      typeof GraphError.Type,
+      FileSystem.FileSystem | Path.Path
+    > {
+      if ("_tag" in moduleImport) {
+        return yield* moduleImport;
+      }
+      const { moduleSpecifier, line, column } = moduleImport;
+      const diagnostic = {
+        importerFilePath: absoluteFilePath,
+        moduleSpecifier,
+        line,
+        column,
+      };
+      const relative = ModulePath.isRelative(moduleSpecifier);
+      const dynamic = appSource && moduleImport.kind === "dynamic";
+      if (
+        appSource &&
+        /\.c[jt]s(?:[?#]|$)/u.test(moduleSpecifier) &&
+        relative
+      ) {
+        return yield* ModuleImport.CommonJsError.make({
+          importerFilePath: absoluteFilePath,
+          line,
+          column,
+          syntax: moduleSpecifier,
+        });
+      }
+      if (
+        dynamic &&
+        (!moduleImport.insideFunction ||
+          clientSource !== undefined ||
+          rootSource.role === "config")
+      ) {
+        return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
+      }
+      if (
+        clientSource !== undefined &&
+        /^@confect\/server(?:\/|$)/u.test(moduleSpecifier)
+      ) {
+        return yield* ServerImportError.make({
+          ...diagnostic,
+          source: clientSource,
+        });
+      }
+      if (NodeModule.isBuiltin(moduleSpecifier)) {
+        return undefined;
+      }
+      const candidates = yield* Effect.try({
+        try: () =>
+          ModulePath.candidates(
+            moduleSpecifier,
+            importerUrl.href,
+            configuration === undefined || !appSource || relative
+              ? []
+              : TypeScriptConfiguration.resolvePathAlias(
+                  configuration,
+                  moduleSpecifier,
+                ),
+          ),
+        catch: readError,
+      });
+      const candidateFilePaths = Array.map(
+        candidates.candidateFilePaths,
+        physicalPath,
+      );
+      const helperCandidate = Array.findFirst(
+        candidateFilePaths,
+        String.startsWith(generatedDirectory),
+      );
+      if (Option.isSome(helperCandidate)) {
+        if (
+          !relative ||
+          !appSource ||
+          (moduleImport.kind === "static" && moduleImport.form === "reexport")
+        ) {
+          return yield* ModuleImport.HelperPathError.make({
+            ...diagnostic,
+            helperFilePath: helperCandidate.value,
+          });
+        }
+        if (dynamic) {
+          return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
+        }
+        const target = Array.findFirst(candidateFilePaths, (filePath) =>
+          Record.has(helpers, filePath),
+        );
+        if (Option.isNone(target)) {
+          return yield* UnresolvedImportError.make({
+            ...diagnostic,
+            candidateFilePaths,
+          });
+        }
+        return {
+          kind: "helper",
+          absoluteFilePath: target.value,
+          moduleImport,
+          appSource: true,
+          workerSpecifier: Overlay.specifier(target.value),
+        };
+      }
+      const candidate =
+        moduleImport.kind === "require"
+          ? requireFilePath(moduleSpecifier, importerUrl)
+          : yield* Effect.findFirst(candidateFilePaths, (candidatePath) =>
+              fileSystem.stat(candidatePath).pipe(
+                Effect.map(({ type }) => type === "File"),
+                Effect.orElseSucceed(() => false),
+              ),
+            );
+      const resolved = Option.getOrElse(candidate, () => {
+        if (relative || moduleImport.kind === "require") {
+          return undefined;
+        }
+        return nodeConditions === undefined
+          ? Option.getOrUndefined(
+              bunFilePath(
+                moduleSpecifier,
+                appSource
+                  ? NodeUrl.pathToFileURL(
+                      path.join(project.packageRoot, "package.json"),
+                    )
+                  : importerUrl,
+              ),
+            )
+          : packageFilePath(moduleSpecifier, importerUrl, nodeConditions);
+      });
+      if (resolved === undefined) {
+        if (
+          Array.some(candidateFilePaths, (candidatePath) =>
+            String.startsWith(
+              candidatePath,
+              physicalPath(sdkDirectory) + path.sep,
+            ),
+          )
+        ) {
+          return yield* MissingSdkError.make({ ...diagnostic, sdkDirectory });
+        }
+        if (!appSource && moduleImport.kind !== "static") {
+          return undefined;
+        }
+        return yield* UnresolvedImportError.make({
+          ...diagnostic,
+          candidateFilePaths,
+        });
+      }
+      const resolvedFilePath = String.startsWith(resolved, generatedDirectory)
+        ? resolved
+        : yield* fileSystem.realPath(resolved).pipe(Effect.mapError(readError));
+      if (String.startsWith(resolvedFilePath, generatedDirectory)) {
+        return yield* ModuleImport.HelperPathError.make({
+          ...diagnostic,
+          helperFilePath: resolvedFilePath,
+        });
+      }
+      if (
+        dynamic &&
+        (/\.(?:spec|impl)\.ts$/u.test(resolvedFilePath) ||
+          Array.some(
+            project.tables,
+            ({ tableSource }) =>
+              physicalPath(tableSource.absoluteFilePath) === resolvedFilePath,
+          ))
+      ) {
+        return yield* ModuleImport.StaticImportRequiredError.make(diagnostic);
+      }
+      const installed = ModulePath.isInstalled(resolvedFilePath);
+      const owner = installed
+        ? undefined
+        : yield* packageRoot(resolvedFilePath);
+      const local = owner === project.packageRoot;
+      if (appSource && !local) {
+        const boundaryError = ModuleImport.PackageBoundaryError.make({
+          ...diagnostic,
+          absoluteFilePath: resolvedFilePath,
+        });
+        if (
+          relative ||
+          Option.isSome(candidate) ||
+          ModulePath.isAbsolute(moduleSpecifier) ||
+          String.startsWith(moduleSpecifier, "file:")
+        ) {
+          return yield* boundaryError;
+        }
+        if (owner !== undefined) {
+          yield* checkWorkspaceExport(owner, boundaryError);
+        }
+      }
+      if (local && /\.c[jt]s$/u.test(resolvedFilePath)) {
+        return yield* ModuleImport.CommonJsError.make({
+          importerFilePath: absoluteFilePath,
+          line,
+          column,
+          syntax: moduleSpecifier,
+        });
+      }
+      if (
+        rootSource.role === "config" &&
+        (componentPattern.test(moduleSpecifier) ||
+          componentPattern.test(path.basename(resolvedFilePath)))
+      ) {
+        const wrapperPath = `${resolvedFilePath}.confect-component.${moduleImport.kind === "require" ? "cjs" : "ts"}`;
+        const typeSpecifier = yield* componentTypeSpecifier(
+          project,
+          moduleSpecifier,
+          resolvedFilePath,
+        ).pipe(Effect.mapError(readError));
+        return {
+          kind: "component",
+          absoluteFilePath: resolvedFilePath,
+          moduleImport,
+          appSource: local,
+          wrapperPath,
+          workerSpecifier:
+            moduleImport.kind === "require"
+              ? undefined
+              : Overlay.specifier(wrapperPath),
+          typeSpecifier,
+        };
+      }
+      if (
+        clientSource !== undefined &&
+        (String.endsWith(resolvedFilePath, ".impl.ts") ||
+          /[/\\]@confect[/\\]server[/\\]/u.test(resolvedFilePath))
+      ) {
+        return yield* ServerImportError.make({
+          ...diagnostic,
+          source: clientSource,
+        });
+      }
+      const useResolvedTarget =
+        (appSource &&
+          (Option.isSome(candidate) ||
+            (nodeConditions === undefined &&
+              !String.startsWith(moduleSpecifier, "file:")))) ||
+        (rootSource.role === "config" &&
+          relative &&
+          moduleImport.kind === "static");
+      const external =
+        (!local &&
+          /^(?:@confect\/(?:core|server)|effect|convex)(?:\/|$)/u.test(
+            moduleSpecifier,
+          )) ||
+        (clientSource === undefined && installed) ||
+        (path.extname(resolvedFilePath) !== "" &&
+          !/\.[mc]?[jt]s$/u.test(resolvedFilePath));
+      if (external && !useResolvedTarget) {
+        return undefined;
+      }
+      return {
+        kind: external ? "external" : "source",
+        absoluteFilePath: resolvedFilePath,
+        moduleImport,
+        appSource: local,
+        workerSpecifier: useResolvedTarget
+          ? (nodeConditions === undefined
+              ? resolvedFilePath
+              : NodeUrl.pathToFileURL(resolvedFilePath).href) +
+            candidates.urlSuffix
+          : undefined,
+      };
+    }),
+    { concurrency: 1 },
+  );
+  const resolvedDependencies = Array.filter(
+    dependencies,
+    Predicate.isNotUndefined,
+  );
+  const rewrittenText = Array.reduceRight(
+    resolvedDependencies,
+    sourceText,
+    (current, { workerSpecifier, moduleImport }) =>
+      workerSpecifier === undefined
+        ? current
+        : String.slice(current, 0, moduleImport.start) +
+          ModulePath.literal(workerSpecifier) +
+          String.slice(current, moduleImport.end),
+  );
+  return {
+    rootSource,
+    hasDefaultExport,
+    helperExportNames: exportNames,
+    dependencies: resolvedDependencies,
+    sourceText:
+      helperText !== undefined || rewrittenText !== sourceText
+        ? rewrittenText
+        : undefined,
+  };
+});
+
+/**
+ * @internal
+ */
+export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
+  project: Project.Project,
+  sources: ReadonlyArray<Source.Source>,
+  helperSources: Overlay.Overlay,
+  includeRefsModule: boolean = false,
+) {
+  const path = yield* Path.Path;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const physicalDirectory = (directory: string) =>
+    fileSystem.realPath(directory).pipe(
+      Effect.mapError((cause) =>
+        ModuleReadError.make({
+          absoluteFilePath: directory,
+          cause: cause.message,
+        }),
+      ),
+    );
+  const confectDirectory = yield* physicalDirectory(project.confectDirectory);
+  const functionsDirectory = yield* physicalDirectory(
+    project.functionsDirectory,
+  );
+  const physicalPath = (filePath: string) =>
+    confectDirectory !== project.confectDirectory &&
+    String.startsWith(filePath, project.confectDirectory + path.sep)
+      ? path.join(
+          confectDirectory,
+          path.relative(project.confectDirectory, filePath),
+        )
+      : functionsDirectory !== project.functionsDirectory &&
+          String.startsWith(filePath, project.functionsDirectory + path.sep)
+        ? path.join(
+            functionsDirectory,
+            path.relative(project.functionsDirectory, filePath),
+          )
+        : filePath;
+  const helpers =
+    confectDirectory === project.confectDirectory
+      ? helperSources
+      : Record.fromEntries(
+          Array.map(
+            Record.toEntries(helperSources),
+            ([filePath, text]) => [physicalPath(filePath), text] as const,
+          ),
+        );
+  const configurationPath = path.join(project.packageRoot, "tsconfig.json");
+  const readConfigurationError = (cause: unknown) =>
+    ModuleReadError.make({
+      absoluteFilePath: configurationPath,
+      cause: globalThis.String(cause),
+    });
+  const configuration = (yield* fileSystem
+    .exists(configurationPath)
+    .pipe(Effect.mapError(readConfigurationError)))
+    ? yield* Effect.try({
+        try: () => TypeScriptConfiguration.readTsconfig(configurationPath),
+        catch: readConfigurationError,
+      })
+    : undefined;
+  const { activeConditions, execArgv } =
+    yield* Evaluation.workerOptions(sources);
+  const configurationPaths = [
+    configurationPath,
+    ...Array.map(configuration?.sources ?? [], ModulePath.normalize),
+  ];
+  const visit = (
+    modules: Modules,
+    rootSource: Source.Source,
+    absoluteFilePath: string,
+    appSource: boolean,
+  ): Effect.Effect<Modules, SourceError, FileSystem.FileSystem | Path.Path> =>
+    Effect.gen(function* () {
+      if (HashMap.has(modules, absoluteFilePath)) {
+        return modules;
+      }
+      const module = yield* readModule(
+        project,
+        rootSource,
+        helpers,
+        physicalPath,
+        absoluteFilePath,
+        activeConditions,
+        configuration,
+        appSource,
+      ).pipe(
+        Effect.mapError((cause) =>
+          SourceError.make({ source: rootSource, cause, configurationPaths }),
+        ),
+      );
+      return yield* Effect.reduce(
+        module.dependencies,
+        () => HashMap.set(modules, absoluteFilePath, module),
+        (current, dependency) =>
+          dependency.kind === "external"
+            ? Effect.succeed(current)
+            : visit(
+                current,
+                rootSource,
+                dependency.absoluteFilePath,
+                dependency.appSource,
+              ),
+      );
+    });
+  const refsFilePath = path.join(confectDirectory, "_generated", "refs.ts");
+  const sourceModules = yield* Effect.reduce(
+    sources,
+    () => HashMap.empty<string, Module>(),
+    (current, source) =>
+      visit(current, source, physicalPath(source.absoluteFilePath), true),
+  );
+  const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
+  const modules =
+    includeRefsModule && Option.isSome(firstSpec)
+      ? yield* visit(sourceModules, firstSpec.value, refsFilePath, true)
+      : sourceModules;
+  for (const source of sources) {
+    const module = HashMap.getUnsafe(
+      modules,
+      physicalPath(source.absoluteFilePath),
+    );
+    if (
+      source.role === "impl" &&
+      !Array.some(
+        module.dependencies,
+        (dependency) =>
+          dependency.moduleImport.kind === "static" &&
+          dependency.moduleImport.form === "value" &&
+          dependency.absoluteFilePath ===
+            physicalPath(Source.siblingFilePath(source)),
+      )
+    ) {
+      return yield* MissingSpecImportError.make({ groupImpl: source });
+    }
+    if (Schema.is(Source.Entry)(source) && !module.hasDefaultExport) {
+      return yield* MissingDefaultExportError.make({ entrySource: source });
+    }
+  }
+  const entries = Array.fromIterable(modules);
+  for (const [importerFilePath, module] of entries) {
+    for (const {
+      kind,
+      absoluteFilePath,
+      moduleImport,
+    } of module.dependencies) {
+      if (kind !== "helper" || moduleImport.kind !== "static") {
+        continue;
+      }
+      const target = HashMap.getUnsafe(modules, absoluteFilePath);
+      const [missing] = Array.difference(
+        moduleImport.importedNames,
+        target.helperExportNames,
+      );
+      if (missing !== undefined) {
+        const { moduleSpecifier, line, column } = moduleImport;
+        return yield* SourceError.make({
+          source: module.rootSource,
+          configurationPaths,
+          cause: MissingHelperExportError.make({
+            importerFilePath,
+            moduleSpecifier,
+            line,
+            column,
+            exportName: missing,
+          }),
+        });
+      }
+      if (moduleImport.forwardsBinding) {
+        return yield* SourceError.make({
+          source: module.rootSource,
+          configurationPaths,
+          cause: ModuleImport.HelperPathError.make({
+            importerFilePath,
+            moduleSpecifier: moduleImport.moduleSpecifier,
+            line: moduleImport.line,
+            column: moduleImport.column,
+            helperFilePath: absoluteFilePath,
+          }),
+        });
+      }
+    }
+  }
+  const componentDependencies = Array.flatMap(entries, ([, module]) =>
+    Array.filter(
+      module.dependencies,
+      (dependency) => dependency.kind === "component",
+    ),
+  );
+  const requireWrapperPathByComponentPath = Record.fromEntries(
+    Array.flatMap(
+      componentDependencies,
+      ({ moduleImport, absoluteFilePath, wrapperPath }) =>
+        moduleImport.kind === "require"
+          ? [[absoluteFilePath, wrapperPath] as const]
+          : [],
+    ),
+  );
+  return {
+    requireWrapperPathByComponentPath,
+    execArgv,
+    refsFilePath,
+    helpers,
+    overlay: Record.fromEntries([
+      ...Array.flatMap(entries, ([absoluteFilePath, module]) =>
+        module.sourceText === undefined
+          ? []
+          : [[absoluteFilePath, module.sourceText] as const],
+      ),
+      ...Array.map(
+        componentDependencies,
+        ({ wrapperPath, absoluteFilePath, moduleImport }) => {
+          const metadata = `{ componentDefinitionPath: ${ModulePath.literal(absoluteFilePath)}, defaultName: definition?._isRoot === false ? definition._name : undefined }`;
+          if (
+            moduleImport.kind === "require" &&
+            activeConditions !== undefined
+          ) {
+            return [
+              wrapperPath,
+              `const component = require(${ModulePath.literal(absoluteFilePath)});
+const definition = component?._isRoot === false ? component : component?.default;
+const mount = ${metadata};
+module.exports = definition === component ? mount : { ...component, default: mount };`,
+            ] as const;
+          }
+          const moduleUrl = ModulePath.literal(
+            activeConditions === undefined &&
+              Record.has(requireWrapperPathByComponentPath, absoluteFilePath)
+              ? `${absoluteFilePath}?confect-native`
+              : NodeUrl.pathToFileURL(absoluteFilePath).href,
+          );
+          return [
+            wrapperPath,
+            `import * as component from ${moduleUrl};
+export * from ${moduleUrl};
+const definition = component.default;
+const mount = ${metadata};
+export default mount;
+${moduleImport.kind === "require" ? "export const { componentDefinitionPath, defaultName } = mount;" : ""}`,
+          ] as const;
+        },
+      ),
+    ]),
+    componentOrigins: Array.map(
+      componentDependencies,
+      ({ absoluteFilePath, typeSpecifier }): ComponentOrigin => ({
+        componentDefinitionPath: absoluteFilePath,
+        typeSpecifier,
+      }),
+    ),
+    dependencyPaths: [
+      ...configurationPaths,
+      ...Array.flatMap(entries, ([absoluteFilePath]) =>
+        Record.has(helpers, absoluteFilePath) ||
+        ModulePath.isInstalled(absoluteFilePath)
+          ? []
+          : [absoluteFilePath],
+      ),
+    ],
+  };
+});
+
+/**
+ * @internal
+ */
+export const fromSources = (...inputs: Parameters<typeof traverse>) =>
+  traverse(...inputs).pipe(
+    Effect.mapError((error) => (SourceError.is(error) ? error.cause : error)),
+  );

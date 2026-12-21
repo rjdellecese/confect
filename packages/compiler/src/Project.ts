@@ -17,6 +17,53 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Source from "./Source";
 
+const PackageTypeErrorTypeId = "~@confect/compiler/Project/PackageTypeError";
+
+/**
+ * The owning package must explicitly select ESM for the application.
+ *
+ * @category Errors
+ */
+export class PackageTypeError extends Schema.TaggedError<PackageTypeError>()(
+  "PackageTypeError",
+  { manifestFilePath: Schema.String },
+) {
+  readonly [PackageTypeErrorTypeId] = PackageTypeErrorTypeId;
+  static is(value: unknown): value is PackageTypeError {
+    return Predicate.hasProperty(value, PackageTypeErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [this.manifestFilePath] as const;
+  }
+  override get message() {
+    return `${this.manifestFilePath}: Set "type": "module" in the Confect app package and use ESM imports and exports.`;
+  }
+}
+
+const CommonJsSourceErrorTypeId =
+  "~@confect/compiler/Project/CommonJsSourceError";
+
+/**
+ * A CommonJS file would otherwise be silently skipped by source discovery.
+ *
+ * @category Errors
+ */
+export class CommonJsSourceError extends Schema.TaggedError<CommonJsSourceError>()(
+  "CommonJsSourceError",
+  { absoluteFilePath: Schema.String },
+) {
+  readonly [CommonJsSourceErrorTypeId] = CommonJsSourceErrorTypeId;
+  static is(value: unknown): value is CommonJsSourceError {
+    return Predicate.hasProperty(value, CommonJsSourceErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [this.absoluteFilePath] as const;
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: Convert this CommonJS source to ESM. Use .ts for Confect declarations.`;
+  }
+}
+
 const MissingRootErrorTypeId = "~@confect/compiler/Project/MissingRootError";
 
 /**
@@ -498,7 +545,10 @@ const readOptional = <A>(
     () => Effect.undefined,
   );
 
-const findPackageRoot = Effect.fn("Project.findPackageRoot")(function* (
+/**
+ * @internal
+ */
+export const findPackageRoot = Effect.fn("Project.findPackageRoot")(function* (
   workingDirectory: string,
 ) {
   const path = yield* Path.Path;
@@ -538,7 +588,7 @@ const collectFilePaths = (
   relativeDirectoryPrefix = "",
 ): Effect.Effect<
   ReadonlyArray<string>,
-  ReadError,
+  ReadError | CommonJsSourceError,
   FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
@@ -550,6 +600,17 @@ const collectFilePaths = (
     const relativeFilePaths = yield* Effect.forEach(
       directoryEntries,
       ({ name: entryName, type: entryType }) => {
+        if (
+          entryType === "File" &&
+          /\.c[jt]s$/u.test(entryName) &&
+          !String.endsWith(entryName, ".d.cts")
+        ) {
+          return Effect.fail(
+            CommonJsSourceError.make({
+              absoluteFilePath: path.join(directory, entryName),
+            }),
+          );
+        }
         if (
           entryType === "Directory" &&
           entryName !== "_generated" &&
@@ -584,6 +645,8 @@ const collectFilePaths = (
  */
 export type DiscoveryError =
   | MissingRootError
+  | PackageTypeError
+  | CommonJsSourceError
   | ReadError
   | InvalidConfigurationError
   | DirectoryConflictError
@@ -596,7 +659,9 @@ export type DiscoveryError =
 /**
  * Finds the nearest package from `workingDirectory`, reads its `convex.json` if
  * present and pairs the declarations in the functions directory's sibling
- * `confect/`. Neither generated tree is required. No application code runs.
+ * `confect/`. Set `"type": "module"` in this package, not necessarily at the
+ * workspace root. Neither generated tree is required. No application code
+ * runs.
  *
  * **Example** (List Convex group names from a nested directory)
  *
@@ -620,6 +685,15 @@ export const discover: (
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
     const packageRoot = yield* findPackageRoot(workingDirectory);
+    const manifestFilePath = path.join(packageRoot, "package.json");
+    const manifest = yield* fileSystem
+      .readFileString(manifestFilePath)
+      .pipe(mapReadError(manifestFilePath));
+    yield* Schema.decodeEffect(
+      Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("module") })),
+    )(manifest).pipe(
+      Effect.mapError(() => PackageTypeError.make({ manifestFilePath })),
+    );
     const convexConfigurationFilePath = path.join(packageRoot, "convex.json");
     const configurationText = yield* readOptional(
       fileSystem.readFileString(convexConfigurationFilePath),

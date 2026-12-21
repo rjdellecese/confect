@@ -7,8 +7,10 @@
     "url": "https://github.com/rjdellecese/confect/issues"
   },
   "dependencies": {
+    "@babel/parser": "7.29.7",
     "amaro": "1.3.0",
-    "get-tsconfig": "5.0.0-beta.7"
+    "get-tsconfig": "5.0.0-beta.7",
+    "import-meta-resolve": "4.2.0"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.0",

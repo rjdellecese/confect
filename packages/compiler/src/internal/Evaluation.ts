@@ -14,8 +14,12 @@ import * as Queue from "effect/Queue";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import * as Source from "../Source";
-import * as ModulePath from "./ModulePath";
+import type * as Project from "../Project";
+import * as Source from "../Source.ts";
+import * as ComponentMounts from "./ComponentMounts.ts";
+import * as ModulePath from "./ModulePath.ts";
+import type * as Overlay from "./Overlay";
+import * as Validation from "./Validation.ts";
 
 const functionDeclarationFields = {
   functionName: Schema.NonEmptyString,
@@ -178,7 +182,9 @@ export class ImportError extends Schema.TaggedError<ImportError>()(
       this.position === undefined
         ? this.absoluteFilePath
         : `${this.absoluteFilePath}:${this.position.line}:${this.position.column}`;
-    return `${importLocation}: ${this.cause}`;
+    return String.startsWith(this.cause, importLocation)
+      ? this.cause
+      : `${importLocation}: ${this.cause}`;
   }
 }
 
@@ -214,12 +220,15 @@ const WorkerErrorTypeId = "~@confect/compiler/Evaluation/WorkerError";
 /**
  * The current runtime failed to start or run the evaluation worker.
  *
- * @category Errors
+ * @internal
  */
-class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError", {
-  cause: Schema.Unknown,
-  dependencyPaths: DependencyPaths,
-}) {
+export class WorkerError extends Schema.TaggedError<WorkerError>()(
+  "WorkerError",
+  {
+    cause: Schema.Unknown,
+    dependencyPaths: DependencyPaths,
+  },
+) {
   readonly [WorkerErrorTypeId] = WorkerErrorTypeId;
   static is(value: unknown): value is WorkerError {
     return Predicate.hasProperty(value, WorkerErrorTypeId);
@@ -292,19 +301,22 @@ export type InspectionError =
   | WorkerExitError
   | InvalidResponseError;
 
-const WorkerResponse = Schema.Union([
+const InspectionResponse = Schema.Union([
   Schema.TaggedStruct("Success", { evaluation: NonEmptyEvaluation }),
   InvalidExportError,
   ImportError,
 ]);
 
-type Request = Array.NonEmptyReadonlyArray<Source.Inspectable>;
+type InspectionRequest = Array.NonEmptyReadonlyArray<Source.Inspectable>;
 
-const normalizeDependencyPaths = (
+/**
+ * @internal
+ */
+export const normalizeDependencyPaths = (
   dependencyPaths: Array.NonEmptyReadonlyArray<string>,
 ) => Array.sort(Array.dedupe(dependencyPaths), String.Order);
 
-const requestedFilePaths = (request: Request) =>
+const requestedFilePaths = (request: InspectionRequest) =>
   normalizeDependencyPaths(
     Array.map(
       request,
@@ -312,15 +324,19 @@ const requestedFilePaths = (request: Request) =>
     ),
   );
 
-const fromDeclarations = (evaluationFields: EvaluationFields): Evaluation =>
-  Object.assign(new EvaluationProto(), evaluationFields);
+/**
+ * @internal
+ */
+export const fromDeclarations = (
+  evaluationFields: EvaluationFields,
+): Evaluation => Object.assign(new EvaluationProto(), evaluationFields);
 
-const matchesRequest = (request: Request) =>
-  Schema.makeFilter<typeof WorkerResponse.Type>((workerResponse) => {
+const matchesRequest = (request: InspectionRequest) =>
+  Schema.makeFilter<typeof InspectionResponse.Type>((inspectionResponse) => {
     const dependencyPaths =
-      workerResponse._tag === "Success"
-        ? workerResponse.evaluation.dependencyPaths
-        : workerResponse.dependencyPaths;
+      inspectionResponse._tag === "Success"
+        ? inspectionResponse.evaluation.dependencyPaths
+        : inspectionResponse.dependencyPaths;
     if (
       !Array.every(request, (inspectableSource) =>
         Array.contains(dependencyPaths, inspectableSource.absoluteFilePath),
@@ -328,8 +344,8 @@ const matchesRequest = (request: Request) =>
     ) {
       return "Missing requested file in dependency paths";
     }
-    if (workerResponse._tag === "Success") {
-      const { declarations } = workerResponse.evaluation;
+    if (inspectionResponse._tag === "Success") {
+      const { declarations } = inspectionResponse.evaluation;
       return (
         (declarations.length === request.length &&
           Array.every(
@@ -343,12 +359,12 @@ const matchesRequest = (request: Request) =>
       );
     }
     if (
-      workerResponse._tag === "ImportError" &&
-      !Array.contains(dependencyPaths, workerResponse.absoluteFilePath)
+      inspectionResponse._tag === "ImportError" &&
+      !Array.contains(dependencyPaths, inspectionResponse.absoluteFilePath)
     ) {
       return "Missing failing import in dependency paths";
     }
-    const { inspectableSource } = workerResponse;
+    const { inspectableSource } = inspectionResponse;
     return (
       Array.some(
         request,
@@ -369,9 +385,13 @@ const matchesRequest = (request: Request) =>
  * @internal
  */
 export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
-  function* (request: Request, workerMessage: unknown) {
-    const workerResponse = yield* Schema.decodeUnknownEffect(
-      WorkerResponse.check(matchesRequest(request)),
+  function* (
+    request: InspectionRequest,
+    workerMessage: unknown,
+    checkedPaths: ReadonlyArray<string> = [],
+  ) {
+    const inspectionResponse = yield* Schema.decodeUnknownEffect(
+      InspectionResponse.check(matchesRequest(request)),
     )(workerMessage, { onExcessProperty: "error" }).pipe(
       Effect.mapError((cause) =>
         InvalidResponseError.make({
@@ -380,47 +400,85 @@ export const fromWorkerMessage = Effect.fn("Evaluation.fromWorkerMessage")(
         }),
       ),
     );
-    if (workerResponse._tag !== "Success") {
-      return yield* workerResponse;
+    const dependencyPaths = normalizeDependencyPaths([
+      ...(inspectionResponse._tag === "Success"
+        ? inspectionResponse.evaluation.dependencyPaths
+        : inspectionResponse.dependencyPaths),
+      ...checkedPaths,
+    ]);
+    if (inspectionResponse._tag === "Success") {
+      return fromDeclarations({
+        declarations: inspectionResponse.evaluation.declarations,
+        dependencyPaths,
+      });
     }
-    return fromDeclarations(workerResponse.evaluation);
+    return yield* ImportError.is(inspectionResponse)
+      ? ImportError.make({
+          inspectableSource: inspectionResponse.inspectableSource,
+          absoluteFilePath: inspectionResponse.absoluteFilePath,
+          ...(inspectionResponse.position === undefined
+            ? null
+            : { position: inspectionResponse.position }),
+          cause: inspectionResponse.cause,
+          dependencyPaths,
+        })
+      : InvalidExportError.make({
+          inspectableSource: inspectionResponse.inspectableSource,
+          dependencyPaths,
+        });
   },
 );
 
-const nodeWorkerArguments = Effect.fn("Evaluation.nodeWorkerArguments")(
-  function* (workerErrorFromCause: (cause: unknown) => WorkerError) {
-    const conditionQueue = yield* Queue.unbounded<string>();
-    const loaderUrl = yield* Effect.try({
-      try: () => {
-        const resolutionHooks = process
-          .getBuiltinModule("node:module")
-          .registerHooks({
-            resolve(moduleSpecifier, resolutionContext, nextResolve) {
-              if (moduleSpecifier === "amaro/transform") {
-                Queue.offerAllUnsafe(
-                  conditionQueue,
-                  resolutionContext.conditions,
-                );
-              }
-              return nextResolve(moduleSpecifier, resolutionContext);
-            },
-          });
-        try {
-          return import.meta.resolve("amaro/transform");
-        } finally {
-          resolutionHooks.deregister();
-        }
-      },
-      catch: workerErrorFromCause,
-    });
-    const activeConditions = yield* Queue.clear(conditionQueue);
-    const customConditions = Array.difference(activeConditions, [
-      "node",
-      "import",
-      "module-sync",
-      "node-addons",
-    ]);
-    return [
+/**
+ * @internal
+ */
+export const workerOptions = Effect.fn("Evaluation.workerOptions")(function* (
+  sources: ReadonlyArray<Source.Source>,
+) {
+  if (
+    process.versions.bun !== undefined ||
+    !Array.isReadonlyArrayNonEmpty(sources)
+  ) {
+    return { activeConditions: undefined, execArgv: [] };
+  }
+  const conditionQueue = yield* Queue.unbounded<string>();
+  const loaderUrl = yield* Effect.try({
+    try: () => {
+      const resolutionHooks = process
+        .getBuiltinModule("node:module")
+        .registerHooks({
+          resolve(moduleSpecifier, resolutionContext, nextResolve) {
+            if (moduleSpecifier === "amaro/transform") {
+              Queue.offerAllUnsafe(
+                conditionQueue,
+                resolutionContext.conditions,
+              );
+            }
+            return nextResolve(moduleSpecifier, resolutionContext);
+          },
+        });
+      try {
+        return import.meta.resolve("amaro/transform");
+      } finally {
+        resolutionHooks.deregister();
+      }
+    },
+    catch: (cause) =>
+      WorkerError.make({
+        cause,
+        dependencyPaths: [sources[0].absoluteFilePath],
+      }),
+  });
+  const activeConditions = yield* Queue.clear(conditionQueue);
+  const customConditions = Array.difference(activeConditions, [
+    "node",
+    "import",
+    "module-sync",
+    "node-addons",
+  ]);
+  return {
+    activeConditions,
+    execArgv: [
       ...Array.map(
         customConditions,
         (conditionName) => `--conditions=${conditionName}`,
@@ -434,83 +492,95 @@ const nodeWorkerArguments = Effect.fn("Evaluation.nodeWorkerArguments")(
       "--enable-source-maps",
       "--import",
       loaderUrl,
-    ];
-  },
-);
+    ],
+  };
+});
 
-const startWorker = Effect.fn("Evaluation.startWorker")(function* (
-  request: Request,
+const matchesSource = (left: Source.Source, right: Source.Source) =>
+  left.absoluteFilePath === right.absoluteFilePath &&
+  left.logicalModulePath === right.logicalModulePath;
+
+const Group = Schema.Struct({
+  groupSpec: Source.Spec,
+  groupImpl: Source.Impl,
+}).check(
+  Schema.makeFilter(
+    ({ groupSpec, groupImpl }) =>
+      (Source.siblingFilePath(groupSpec) === groupImpl.absoluteFilePath &&
+        String.replace(
+          /\.spec\.ts$/u,
+          ".impl.ts",
+        )(groupSpec.logicalModulePath) === groupImpl.logicalModulePath) ||
+      "Expected a paired Spec and Impl",
+  ),
+);
+const ValidationRequest = Schema.TaggedStruct("Validate", {
+  refsFilePath: Schema.String.check(Schema.makeFilter(ModulePath.isAbsolute)),
+  sources: Schema.NonEmptyArray(Schema.Union([Source.Table, Group])),
+});
+
+const inspectableSourcesFromValidationSources = (
+  sources: (typeof ValidationRequest.Type)["sources"],
+) =>
+  Array.map(sources, (source) =>
+    "groupSpec" in source ? source.groupSpec : source,
+  );
+
+const validationResponseSchema = (request: InspectionRequest) =>
+  Schema.Union([
+    Schema.TaggedStruct("ValidationResult", {
+      groupImpls: Schema.Array(Source.Impl),
+      inspectionResponse: InspectionResponse.check(matchesRequest(request)),
+    }),
+    Validation.Failure,
+  ]);
+
+type WorkerInput =
+  | InspectionRequest
+  | typeof ValidationRequest.Type
+  | typeof ComponentMounts.Request.Type;
+
+interface WorkerLoader extends Pick<
+  typeof Overlay.WorkerData.Type,
+  "overlay" | "requireWrapperPathByComponentPath"
+> {
+  readonly execArgv: Array<string>;
+}
+
+const startWorker = (
+  request: WorkerInput,
+  { overlay, requireWrapperPathByComponentPath, execArgv }: WorkerLoader,
   workerErrorFromCause: (cause: unknown) => WorkerError,
-) {
-  const isBun = process.versions.bun !== undefined;
-  const workerModuleName = isBun ? "bunWorker" : "nodeWorker";
+) => {
+  const workerModuleName =
+    process.versions.bun === undefined ? "nodeWorker" : "bunWorker";
   const workerExtension = String.endsWith(".ts")(import.meta.url) ? "ts" : "js";
-  const workerArguments = isBun
-    ? []
-    : yield* nodeWorkerArguments(workerErrorFromCause);
-  return yield* Effect.try({
+  return Effect.try({
     try: () =>
       new NodeWorkerThreads.Worker(
         new URL(`./${workerModuleName}.${workerExtension}`, import.meta.url),
         {
-          workerData: request,
+          workerData: { request, overlay, requireWrapperPathByComponentPath },
           env: {},
-          execArgv: workerArguments,
+          execArgv,
         },
       ),
     catch: workerErrorFromCause,
   });
-});
+};
 
 /**
- * Evaluates selected tables or specs together in a fresh worker. Pass only the
- * inputs whose generated imports are already available. Repeat the effect after
- * an edit to discard failed imports and reload dependencies.
- *
- * Node.js uses a TypeScript loader and Node resolution hooks. Bun uses its own
- * TypeScript loader, package conditions and tsconfig resolution. The runtime
- * that calls `inspect` also evaluates the modules.
- *
- * **Example** (Inspect tables before loading specs)
- *
- * ```ts
- * import { Evaluation, Project } from "@confect/compiler";
- * import * as Effect from "effect/Effect";
- *
- * const tableEvaluation = Effect.gen(function* () {
- *   const project = yield* Project.discover(".");
- *   return yield* Evaluation.inspect(Project.tableSources(project));
- * });
- * ```
- *
- * **Gotchas**
- *
- * Only run this on trusted projects. The worker has an empty environment but is
- * not a security sandbox. It executes imports, not handlers or schema thunks.
- * Dependencies describe imports observed during evaluation, not deferred
- * imports in function bodies. On failure, combine the error's `dependencyPaths`
- * with the last successful report. Bun can omit modules whose evaluation did
- * not complete from its module cache.
- *
- * @category Running
+ * @internal
  */
-export const inspect: (
-  inspectableSources: ReadonlyArray<Source.Inspectable>,
-) => Effect.Effect<Evaluation, InspectionError> = Effect.fn(
-  "Evaluation.inspect",
-)(function* (inspectableSources: ReadonlyArray<Source.Inspectable>) {
-  const request = yield* Schema.encodeEffect(Schema.Array(Source.Inspectable))(
-    inspectableSources,
-    { onExcessProperty: "error" },
-  ).pipe(Effect.mapError((cause) => InvalidRequestError.make({ cause })));
-  if (!Array.isReadonlyArrayNonEmpty(request)) {
-    return fromDeclarations({ declarations: [], dependencyPaths: [] });
-  }
-  const dependencyPaths = requestedFilePaths(request);
+export const exchange = Effect.fn("Evaluation.exchange")(function* (
+  request: WorkerInput,
+  loader: WorkerLoader,
+  dependencyPaths: Array.NonEmptyReadonlyArray<string>,
+) {
   const workerErrorFromCause = (cause: unknown) =>
     WorkerError.make({ cause, dependencyPaths });
-  const workerMessage = yield* Effect.acquireUseRelease(
-    startWorker(request, workerErrorFromCause),
+  return yield* Effect.acquireUseRelease(
+    startWorker(request, loader, workerErrorFromCause),
     (evaluationWorker) =>
       Effect.callback<unknown, WorkerError | WorkerExitError>((resume) => {
         evaluationWorker.once("message", (message: unknown) =>
@@ -527,7 +597,72 @@ export const inspect: (
       }),
     (evaluationWorker) => Effect.promise(() => evaluationWorker.terminate()),
   );
-  return yield* fromWorkerMessage(request, workerMessage);
+});
+
+/**
+ * @internal
+ */
+export const validate = Effect.fn("Evaluation.validate")(function* (
+  project: Project.Project,
+  loader: WorkerLoader & { readonly refsFilePath: string },
+) {
+  const { refsFilePath } = loader;
+  const sources = [
+    ...Array.map(project.tables, ({ tableSource }) => tableSource),
+    ...Array.map(project.groups, ({ groupSpec, groupImpl }) => ({
+      groupSpec,
+      groupImpl,
+    })),
+  ];
+  if (!Array.isReadonlyArrayNonEmpty(sources)) {
+    return fromDeclarations({ declarations: [], dependencyPaths: [] });
+  }
+  const inspectableSources = inspectableSourcesFromValidationSources(sources);
+  const groupImpls = Array.map(project.groups, ({ groupImpl }) => groupImpl);
+  const dependencyPaths = normalizeDependencyPaths([
+    ...requestedFilePaths(inspectableSources),
+    ...Array.map(groupImpls, ({ absoluteFilePath }) => absoluteFilePath),
+  ]);
+  const workerMessage = yield* exchange(
+    { _tag: "Validate", sources, refsFilePath },
+    loader,
+    dependencyPaths,
+  );
+  const validationResponse = yield* Schema.decodeUnknownEffect(
+    validationResponseSchema(inspectableSources).check(
+      Schema.makeFilter((message) => {
+        if (message._tag === "ValidationResult") {
+          return (
+            message.groupImpls.length === groupImpls.length &&
+            Array.every(message.groupImpls, (source, index) =>
+              matchesSource(source, groupImpls[index]),
+            )
+          );
+        }
+        if (message._tag === "RefsLoadError") {
+          return groupImpls.length > 0 && message.refsFilePath === refsFilePath;
+        }
+        return message._tag === "InvalidMiddlewareError"
+          ? Array.some(inspectableSources, (source) =>
+              matchesSource(source, message.groupSpec),
+            )
+          : Array.some(groupImpls, (source) =>
+              matchesSource(source, message.groupImpl),
+            );
+      }),
+    ),
+  )(workerMessage, { onExcessProperty: "error" }).pipe(
+    Effect.mapError((cause) =>
+      InvalidResponseError.make({ cause, dependencyPaths }),
+    ),
+  );
+  if (validationResponse._tag !== "ValidationResult") {
+    return yield* validationResponse;
+  }
+  if (validationResponse.inspectionResponse._tag !== "Success") {
+    return yield* validationResponse.inspectionResponse;
+  }
+  return fromDeclarations(validationResponse.inspectionResponse.evaluation);
 });
 
 const LocatedImportError = Schema.Struct({
@@ -602,22 +737,9 @@ const importLocationFromError = (
   }));
 };
 
-/**
- * Carries loader events inside a worker. Read `evaluation.dependencyPaths` for
- * the validated watch list.
- *
- * @internal
- */
-export type Observation =
-  | string
-  | { readonly cause: unknown; readonly importerFilePath: string };
-
 type ObserveDependencies = (
-  requestedFilePaths: Array.NonEmptyReadonlyArray<
-    Source.Inspectable["absoluteFilePath"]
-  >,
   importFailure?: Cause.UnknownError,
-) => Effect.Effect<ReadonlyArray<Observation>>;
+) => Effect.Effect<ReadonlyArray<string>>;
 
 /**
  * Runs the worker side of `Evaluation.inspect` after runtime-specific setup.
@@ -628,9 +750,22 @@ export const run = Effect.fn("Evaluation.run")(function* (
   workerRequest: unknown,
   startObserving: Effect.Effect<ObserveDependencies>,
 ) {
-  const inspectableSources = yield* Schema.decodeUnknownEffect(
-    Schema.NonEmptyArray(Source.Inspectable),
+  const request = yield* Schema.decodeUnknownEffect(
+    Schema.Union([
+      Schema.NonEmptyArray(Source.Inspectable),
+      ValidationRequest,
+      ComponentMounts.Request,
+    ]),
   )(workerRequest, { onExcessProperty: "error" });
+  if ("_tag" in request && request._tag === "Application") {
+    return yield* ComponentMounts.run(request);
+  }
+  const inspectableSources =
+    "_tag" in request
+      ? inspectableSourcesFromValidationSources(request.sources)
+      : request;
+  const groups =
+    "_tag" in request ? Array.filter(request.sources, Schema.is(Group)) : [];
   const [FunctionSpec, GroupSpec, Table] = yield* Effect.promise(() =>
     Promise.all([
       import("@confect/core/FunctionSpec"),
@@ -690,34 +825,10 @@ export const run = Effect.fn("Evaluation.run")(function* (
       : Option.none();
   };
 
-  const requestFilePaths = Array.map(
-    inspectableSources,
-    (inspectableSource) => inspectableSource.absoluteFilePath,
-  );
+  const requestFilePaths = requestedFilePaths(inspectableSources);
   const observedDependencies = (importFailure?: Cause.UnknownError) =>
-    Effect.map(
-      observeDependencies(requestFilePaths, importFailure),
-      (dependencyObservations) => {
-        const observedFilePaths = Array.filter(
-          dependencyObservations,
-          Predicate.isString,
-        );
-        const importerFilePath = Array.findFirst(
-          dependencyObservations,
-          (dependencyObservation) =>
-            typeof dependencyObservation !== "string" &&
-            dependencyObservation.cause === importFailure?.cause
-              ? Option.some(dependencyObservation.importerFilePath)
-              : Option.none(),
-        );
-        return {
-          dependencyPaths: normalizeDependencyPaths([
-            ...requestFilePaths,
-            ...observedFilePaths,
-          ]),
-          importerFilePath: Option.getOrUndefined(importerFilePath),
-        };
-      },
+    Effect.map(observeDependencies(importFailure), (observedFilePaths) =>
+      normalizeDependencyPaths([...requestFilePaths, ...observedFilePaths]),
     );
   const loadDeclaration = Effect.fn("Evaluation.loadDeclaration")(function* (
     inspectableSource: Source.Inspectable,
@@ -744,14 +855,13 @@ export const run = Effect.fn("Evaluation.run")(function* (
       ),
       Effect.catch((error) =>
         Effect.gen(function* () {
-          const { dependencyPaths, importerFilePath } =
-            yield* observedDependencies(error);
+          const dependencyPaths = yield* observedDependencies(error);
           const importCause = error.cause;
           return yield* ImportError.make({
             inspectableSource,
             ...importLocationFromError(
               importCause,
-              importerFilePath ?? inspectableSource.absoluteFilePath,
+              inspectableSource.absoluteFilePath,
               dependencyPaths,
             ),
             cause: globalThis.String(importCause),
@@ -761,7 +871,7 @@ export const run = Effect.fn("Evaluation.run")(function* (
       ),
     );
     if (Option.isNone(optionalDeclaration)) {
-      const { dependencyPaths } = yield* observedDependencies();
+      const dependencyPaths = yield* observedDependencies();
       return yield* InvalidExportError.make({
         inspectableSource,
         dependencyPaths,
@@ -772,14 +882,41 @@ export const run = Effect.fn("Evaluation.run")(function* (
   const declarationResult = yield* Effect.result(
     Effect.forEach(inspectableSources, loadDeclaration, { concurrency: 1 }),
   );
-  if (declarationResult._tag === "Failure") {
-    return yield* Schema.encodeEffect(WorkerResponse)(
-      declarationResult.failure,
+  if (
+    "_tag" in request &&
+    declarationResult._tag === "Success" &&
+    groups.length > 0
+  ) {
+    const validation = yield* Effect.result(
+      Validation.loadRefs(request.refsFilePath).pipe(
+        Effect.andThen(
+          Effect.forEach(groups, Validation.validateGroup, {
+            concurrency: 1,
+            discard: true,
+          }),
+        ),
+      ),
     );
+    if (validation._tag === "Failure") {
+      return yield* Schema.encodeEffect(Validation.Failure)(validation.failure);
+    }
   }
-  const { dependencyPaths } = yield* observedDependencies();
-  return yield* Schema.encodeEffect(WorkerResponse)({
-    _tag: "Success",
-    evaluation: { declarations: declarationResult.success, dependencyPaths },
-  });
+  const dependencyPaths = yield* observedDependencies();
+  const inspectionResponse: typeof InspectionResponse.Type =
+    declarationResult._tag === "Failure"
+      ? declarationResult.failure
+      : {
+          _tag: "Success",
+          evaluation: {
+            declarations: declarationResult.success,
+            dependencyPaths,
+          },
+        };
+  return "_tag" in request
+    ? yield* Schema.encodeEffect(validationResponseSchema(inspectableSources))({
+        _tag: "ValidationResult",
+        groupImpls: Array.map(groups, ({ groupImpl }) => groupImpl),
+        inspectionResponse,
+      })
+    : yield* Schema.encodeEffect(InspectionResponse)(inspectionResponse);
 });

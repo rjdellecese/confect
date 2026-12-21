@@ -5,27 +5,36 @@ import * as Array from "effect/Array";
 import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import * as TypeScriptConfiguration from "get-tsconfig";
 import * as Evaluation from "./Evaluation";
-import type * as Source from "../Source";
 import * as ModulePath from "./ModulePath";
+import * as Overlay from "./Overlay";
 
-const readTypeScriptConfiguration = Option.liftThrowable(
-  TypeScriptConfiguration.readTsconfig,
-);
-const configurationFilePaths = (typeScriptConfigurationPath: string) => {
-  const typeScriptConfiguration = Option.getOrUndefined(
-    readTypeScriptConfiguration(typeScriptConfigurationPath),
-  );
-  return [
-    ModulePath.normalize(typeScriptConfigurationPath),
-    ...Array.map(typeScriptConfiguration?.sources ?? [], ModulePath.normalize),
-  ];
+declare const Bun: {
+  readonly plugin: (plugin: {
+    readonly name: string;
+    readonly setup: (build: {
+      readonly onResolve: (
+        options: { readonly filter: RegExp },
+        resolve: (args: {
+          readonly path: string;
+        }) => { readonly path: string; readonly namespace: "file" } | undefined,
+      ) => void;
+      readonly onLoad: (
+        options: { readonly filter: RegExp },
+        load: (args: { readonly path: string }) => {
+          readonly contents: string;
+          readonly loader: "ts" | "js";
+        },
+      ) => void;
+    }) => void;
+  }) => void;
 };
+
+const withoutQuery = String.replace(/\?.*$/u, "");
 
 const failedImportPaths = (importCause: unknown) => {
   if (
@@ -42,30 +51,12 @@ const failedImportPaths = (importCause: unknown) => {
     ) {
       return [];
     }
-    const typeScriptConfigurationPath =
-      TypeScriptConfiguration.findTsconfig(importerFilePath);
-    const typeScriptConfiguration =
-      typeScriptConfigurationPath === undefined
-        ? undefined
-        : Option.getOrUndefined(
-            readTypeScriptConfiguration(typeScriptConfigurationPath),
-          );
     return [
       importerFilePath,
-      ...Array.map(
-        ModulePath.candidates(
-          moduleSpecifier,
-          NodeUrl.pathToFileURL(importerFilePath).href,
-          () =>
-            typeScriptConfiguration === undefined
-              ? []
-              : TypeScriptConfiguration.resolvePathAlias(
-                  typeScriptConfiguration,
-                  moduleSpecifier,
-                ),
-        ).candidateFilePaths,
-        ModulePath.normalize,
-      ),
+      ...ModulePath.candidates(
+        moduleSpecifier,
+        NodeUrl.pathToFileURL(importerFilePath).href,
+      ).candidateFilePaths,
     ];
   }
   if (
@@ -90,17 +81,55 @@ const failedImportPaths = (importCause: unknown) => {
 
 await Effect.runPromise(
   Effect.gen(function* () {
+    const { request, overlay, requireWrapperPathByComponentPath } =
+      yield* Schema.decodeUnknownEffect(Overlay.WorkerData)(
+        NodeWorkerThreads.workerData,
+      );
+    if (!Record.isEmptyRecord(overlay)) {
+      yield* Effect.sync(() =>
+        Bun.plugin({
+          name: "confect-overlay",
+          setup(build) {
+            build.onResolve({ filter: /^confect-overlay-/u }, ({ path }) => {
+              const absoluteFilePath = Overlay.resolve(overlay, path);
+              return absoluteFilePath === undefined
+                ? undefined
+                : { path: absoluteFilePath, namespace: "file" };
+            });
+            if (!Record.isEmptyRecord(requireWrapperPathByComponentPath)) {
+              build.onLoad(
+                {
+                  filter: Overlay.fileFilter(
+                    requireWrapperPathByComponentPath,
+                    true,
+                  ),
+                },
+                ({ path }) => ({
+                  contents: overlay[requireWrapperPathByComponentPath[path]],
+                  loader: "js",
+                }),
+              );
+            }
+            build.onLoad(
+              { filter: Overlay.fileFilter(overlay) },
+              ({ path }) => {
+                const filePath = withoutQuery(path);
+                return {
+                  contents: overlay[filePath],
+                  loader: /\.[mc]?js$/u.test(filePath) ? "js" : "ts",
+                };
+              },
+            );
+          },
+        }),
+      );
+    }
     const startObserving = Effect.sync(() => {
       const requireModule = NodeModule.createRequire(import.meta.url);
       const initialModulePaths = HashSet.fromIterable(
         Record.keys<string, unknown>(requireModule.cache),
       );
-      const observeDependencies = (
-        requestedFilePaths: Array.NonEmptyReadonlyArray<
-          Source.Inspectable["absoluteFilePath"]
-        >,
-        importFailure?: Cause.UnknownError,
-      ) =>
+      const observeDependencies = (importFailure?: Cause.UnknownError) =>
         Effect.sync(() => {
           const loadedModulePaths = Array.filter(
             Record.keys<string, unknown>(requireModule.cache),
@@ -116,33 +145,13 @@ await Effect.runPromise(
                 ModulePath.isAbsolute(modulePath) &&
                 !ModulePath.isInstalled(modulePath),
             ),
-            (modulePath) =>
-              ModulePath.normalize(String.replace(/\?.*$/u, "")(modulePath)),
+            (modulePath) => ModulePath.normalize(withoutQuery(modulePath)),
           );
-          const typeScriptConfigurationPaths = Array.dedupe(
-            Array.filter(
-              Array.map(
-                [...requestedFilePaths, ...dependencyFilePaths],
-                (moduleFilePath) =>
-                  TypeScriptConfiguration.findTsconfig(moduleFilePath),
-              ),
-              Predicate.isNotUndefined,
-            ),
-          );
-          return [
-            ...dependencyFilePaths,
-            ...Array.flatMap(
-              typeScriptConfigurationPaths,
-              configurationFilePaths,
-            ),
-          ];
+          return dependencyFilePaths;
         });
       return observeDependencies;
     });
-    const workerResponse = yield* Evaluation.run(
-      NodeWorkerThreads.workerData,
-      startObserving,
-    );
+    const workerResponse = yield* Evaluation.run(request, startObserving);
     yield* Effect.sync(() =>
       NodeWorkerThreads.parentPort?.postMessage(workerResponse, []),
     );

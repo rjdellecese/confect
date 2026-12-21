@@ -162,6 +162,30 @@ export default GroupSpec.make({experimental_reuseContext:true})
   );
 
   it.effect(
+    "attributes a transitive import failure to its requested declaration",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile("confect/first.spec.ts", `export default {};`);
+        yield* writeFile("confect/first.impl.ts");
+        yield* writeFile("confect/second.spec.ts", `import "./indirect";`);
+        yield* writeFile("confect/second.impl.ts");
+        yield* writeFile("confect/indirect.ts", `\nrequire("./legacy");`);
+        const project = yield* Project.discover(packageRoot);
+        const failure = yield* Effect.flip(
+          Evaluation.inspect(Project.groupSpecSources(project)),
+        );
+        expect(failure).toMatchObject({
+          _tag: "ImportError",
+          inspectableSource: project.groups[1].groupSpec,
+          absoluteFilePath: absolutePath("confect/indirect.ts"),
+          position: { line: 2, column: 1 },
+        });
+      }),
+  );
+
+  it.effect(
     "resolves inherited aliases and linked packages, then reloads a repaired transitive dependency",
     () =>
       Effect.gen(function* () {
@@ -171,7 +195,7 @@ export default GroupSpec.make({experimental_reuseContext:true})
           "base.json",
           `{"compilerOptions":{"paths":{"@app/*":["./shared/*"]}}}`,
         );
-        yield* writeFile("confect/tsconfig.json", `{"extends":"../base.json"}`);
+        yield* writeFile("tsconfig.json", `{"extends":"./base.json"}`);
         yield* writeFile(
           "confect/jobs.spec.ts",
           `export {default} from "@app/jobs"`,
@@ -185,10 +209,10 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
         );
         yield* writeFile(
           "linked/package.json",
-          `{"name":"workspace","type":"module","exports":{"import":"./entry.ts","require":"./missing.cjs"}}`,
+          `{"name":"workspace","type":"module","exports":{"import":"./entry.js","require":"./missing.cjs"}}`,
         );
         yield* writeFile(
-          "linked/entry.ts",
+          "linked/entry.js",
           `export { functionName } from "./value.js";`,
         );
         yield* fileSystem.makeDirectory(absolutePath("node_modules"));
@@ -204,17 +228,17 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
         expect(Evaluation.ImportError.is(missingDependencyError)).toBe(true);
         expect(missingDependencyError).toMatchObject({
           inspectableSource: project.groups[0].groupSpec,
-          absoluteFilePath: absolutePath("linked/entry.ts"),
+          absoluteFilePath: absolutePath("linked/entry.js"),
         });
         expect(missingDependencyError.message).toContain(
-          "ERR_MODULE_NOT_FOUND",
+          "Cannot resolve ./value.js",
         );
         expect(missingDependencyError.dependencyPaths).toContain(
-          absolutePath("linked/value.ts"),
+          absolutePath("linked/value.js"),
         );
         yield* writeFile(
-          "linked/value.ts",
-          `export const functionName: string = "deliver"`,
+          "linked/value.js",
+          `export const functionName = "deliver"`,
         );
         const evaluation = yield* inspectDeclarations;
         expect(evaluation.declarations).toMatchObject([
@@ -233,14 +257,14 @@ export default GroupSpec.makeNode().addFunction(FunctionSpec.convexInternalNodeA
         expect(evaluation.dependencyPaths).toEqual(
           expect.arrayContaining([
             absolutePath("base.json"),
-            absolutePath("confect/tsconfig.json"),
+            absolutePath("tsconfig.json"),
             absolutePath("shared/jobs.ts"),
-            absolutePath("linked/entry.ts"),
-            absolutePath("linked/value.ts"),
+            absolutePath("linked/entry.js"),
+            absolutePath("linked/value.js"),
           ]),
         );
         yield* writeFile(
-          "linked/value.ts",
+          "linked/value.js",
           `export const functionName = "send"`,
         );
         expect((yield* inspectDeclarations).declarations).toMatchObject([
@@ -281,33 +305,34 @@ export default (moduleUrl.searchParams.get("name") ?? "missing") + moduleUrl.has
       }),
   );
 
-  it.effect("honors a CommonJS package type for a .ts helper", () =>
-    Effect.gen(function* () {
-      const { packageRoot, writeFile } = yield* ProjectFixture.make;
-      yield* writeFile("confect/jobs.impl.ts");
-      yield* writeFile(
-        "confect/jobs.spec.ts",
-        `import { GroupSpec, FunctionSpec } from "@confect/core";
+  it.effect(
+    "rejects a conflicting CommonJS package scope for a .ts helper",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile("confect/jobs.impl.ts");
+        yield* writeFile(
+          "confect/jobs.spec.ts",
+          `import { GroupSpec, FunctionSpec } from "@confect/core";
 import functionName from "../shared/name.ts";
 export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(functionName));`,
-      );
-      yield* writeFile("shared/package.json", '{"type":"commonjs"}');
-      yield* writeFile(
-        "shared/name.ts",
-        `const functionName: string = "send"; module.exports = functionName;`,
-      );
-      const project = yield* Project.discover(packageRoot);
-      const evaluation = yield* Evaluation.inspect([
-        project.groups[0].groupSpec,
-      ]);
-      expect(evaluation.declarations).toMatchObject([
-        { functionDeclarations: [{ functionName: "send" }] },
-      ]);
-    }),
+        );
+        yield* writeFile("shared/package.json", '{"type":"commonjs"}');
+        yield* writeFile(
+          "shared/name.ts",
+          `const functionName: string = "send"; module.exports = functionName;`,
+        );
+        const project = yield* Project.discover(packageRoot);
+        const failure = yield* Effect.flip(
+          Evaluation.inspect([project.groups[0].groupSpec]),
+        );
+        expect(failure.message).toContain("package boundary");
+        expect(failure.message).toContain("../shared/name.ts");
+      }),
   );
 
   it.effect(
-    "selects conditioned workspace sources and follows emitted ESM and CommonJS extensions",
+    "selects conditioned workspace exports and follows runnable ESM files",
     () =>
       Effect.gen(function* () {
         const { packageRoot, writeFile, fileSystem, absolutePath } =
@@ -319,23 +344,20 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(fu
         );
         yield* writeFile(
           "linked/package.json",
-          `{"name":"workspace","exports":{"compiler-test":{"linked-source":"./entry.ts"},"default":"./absent.js"}}`,
+          `{"name":"workspace","type":"module","exports":{"compiler-test":{"linked-source":"./entry.js"},"default":"./absent.js"}}`,
         );
         yield* writeFile(
-          "linked/entry.ts",
+          "linked/entry.js",
           `import { GroupSpec, FunctionSpec } from "@confect/core";
 import { functionNamePrefix } from "./prefix.mjs";
-import functionNameSuffix from "./suffix.cjs";
+import functionNameSuffix from "./suffix.js";
 export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(functionNamePrefix + functionNameSuffix));`,
         );
         yield* writeFile(
-          "linked/prefix.mts",
-          `export const functionNamePrefix: string = "do"`,
+          "linked/prefix.mjs",
+          `export const functionNamePrefix = "do"`,
         );
-        yield* writeFile(
-          "linked/suffix.cts",
-          `const functionNameSuffix: string = "Work"; module.exports = functionNameSuffix`,
-        );
+        yield* writeFile("linked/suffix.js", `export default "Work";`);
         yield* fileSystem.makeDirectory(absolutePath("node_modules"));
         yield* fileSystem.symlink(
           absolutePath("linked"),
@@ -349,34 +371,34 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicAction()(fu
           { functionDeclarations: [{ functionName: "doWork" }] },
         ]);
         expect(evaluation.dependencyPaths).toContain(
-          absolutePath("linked/prefix.mts"),
+          absolutePath("linked/prefix.mjs"),
         );
         expect(evaluation.dependencyPaths).toContain(
-          absolutePath("linked/suffix.cts"),
+          absolutePath("linked/suffix.js"),
         );
       }),
   );
 
   it.effect(
-    "preserves self-references, CommonJS conditions, aliases and original import URLs",
+    "preserves ESM self-references, aliases and original import URLs",
     () =>
       Effect.gen(function* () {
         const { packageRoot, writeFile, absolutePath } =
           yield* ProjectFixture.make;
         yield* writeFile(
           "package.json",
-          `{"name":"app","type":"module","exports":{"./bridge":"./bridge.cjs","./value":{"import":"./unexpected.js","require":"./value.cjs"}}}`,
+          `{"name":"app","type":"module","exports":{"./bridge":"./bridge.js","./value":{"import":"./value.js","require":"./unexpected.cjs"}}}`,
         );
         yield* writeFile(
           "tsconfig.json",
           `{"compilerOptions":{"paths":{"@local/*":["./shared/*"]}}}`,
         );
         yield* writeFile(
-          "bridge.cjs",
-          `module.exports = require("@local/name") + require("app/value")`,
+          "bridge.js",
+          `import name from "@local/name"; import value from "app/value"; export default name + value;`,
         );
-        yield* writeFile("value.cjs", `module.exports = "Name"`);
-        yield* writeFile("shared/name.cjs", `module.exports = "user"`);
+        yield* writeFile("value.js", `export default "Name"`);
+        yield* writeFile("shared/name.js", `export default "user"`);
         yield* writeFile("confect/jobs.impl.ts");
         yield* writeFile(
           "confect/jobs.spec.ts",
@@ -394,7 +416,7 @@ export default GroupSpec.make().addFunction(FunctionSpec.convexPublicQuery()(fun
           { functionDeclarations: [{ functionName: "userName0" }] },
         ]);
         expect(evaluation.dependencyPaths).toContain(
-          absolutePath("shared/name.cjs"),
+          absolutePath("shared/name.js"),
         );
       }),
   );
