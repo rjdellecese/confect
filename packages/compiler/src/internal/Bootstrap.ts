@@ -1,15 +1,19 @@
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as HashMap from "effect/HashMap";
+import * as HashSet from "effect/HashSet";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
+import * as String from "effect/String";
 import * as Project from "../Project";
 import type * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
 import * as Evaluation from "./Evaluation";
 import * as HelperModules from "./HelperModules";
 import * as ModuleGraph from "./ModuleGraph";
+import * as WatchBatch from "./WatchBatch";
 
 const DuplicateDocumentAliasErrorTypeId =
   "~@confect/compiler/ConfectApp/DuplicateDocumentAliasError";
@@ -66,8 +70,13 @@ class BootstrapProto {
   declare private readonly bootstrappedProject: void;
 }
 
-interface Bootstrap extends BootstrapProto {
-  readonly project: Project.Project;
+/**
+ * @internal
+ */
+export interface Bootstrap<
+  Inventory extends WatchBatch.Declarations,
+> extends BootstrapProto {
+  readonly project: Inventory;
   readonly componentMounts: ReadonlyArray<ComponentMount>;
   readonly helperModules: ReadonlyArray<HelperModule>;
   readonly dependencyPaths: ReadonlyArray<string>;
@@ -76,9 +85,9 @@ interface Bootstrap extends BootstrapProto {
 /**
  * @internal
  */
-export const fromProject = Effect.fn("Bootstrap.fromProject")(function* (
-  project: Project.Project,
-) {
+export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
+  Inventory extends WatchBatch.Declarations,
+>(project: Inventory) {
   const path = yield* Path.Path;
   const tablesByDocumentAlias = Array.groupBy(project.tables, ({ tableName }) =>
     HelperModules.documentAlias(tableName),
@@ -108,22 +117,35 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* (
         [componentDefinitionPath, typeSpecifier] as const,
     ),
   );
+  const revision = (yield* WatchBatch.current)?.revision;
   const mounts =
     applicationDefinitionSource === undefined
       ? []
-      : yield* Evaluation.exchange(
-          { _tag: "Application", applicationDefinitionSource },
-          graph,
-          [applicationDefinitionSource.absoluteFilePath],
-        ).pipe(
-          Effect.flatMap((message) =>
-            ComponentMounts.fromWorkerMessage(
-              applicationDefinitionSource,
-              Record.keys(typeSpecifierByComponentDefinitionPath),
-              message,
+      : revision !== undefined &&
+          revision.confectApp.applicationDefinitionSource?.absoluteFilePath ===
+            applicationDefinitionSource.absoluteFilePath &&
+          Array.every(
+            revision.changedPaths,
+            (filePath) =>
+              HashMap.has(
+                revision.confectApp.runtimeImports.modules,
+                filePath,
+              ) && !Array.contains(graph.dependencyPaths, filePath),
+          )
+        ? revision.confectApp.componentMounts
+        : yield* Evaluation.exchange(
+            { _tag: "Application", applicationDefinitionSource },
+            graph,
+            [applicationDefinitionSource.absoluteFilePath],
+          ).pipe(
+            Effect.flatMap((message) =>
+              ComponentMounts.fromWorkerMessage(
+                applicationDefinitionSource,
+                Record.keys(typeSpecifierByComponentDefinitionPath),
+                message,
+              ),
             ),
-          ),
-        );
+          );
   const modules = HelperModules.fromProject(
     project,
     path,
@@ -139,8 +161,151 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* (
     componentMounts: mounts,
     helperModules: modules,
     dependencyPaths: graph.dependencyPaths,
-  });
+  }) satisfies Bootstrap<Inventory>;
 });
+
+const helperSources = (helperModules: ReadonlyArray<HelperModule>) =>
+  Record.fromEntries(
+    Array.map(
+      helperModules,
+      ({ absoluteFilePath, sourceText }) =>
+        [absoluteFilePath, sourceText] as const,
+    ),
+  );
+
+/**
+ * @internal
+ */
+export const inspectDeclarations = Effect.fn("Bootstrap.inspectDeclarations")(
+  function* ({ project, helperModules }: Bootstrap<WatchBatch.Declarations>) {
+    const sources = [
+      ...Array.map(project.tables, ({ tableSource }) => tableSource),
+      ...Array.map(project.groups, ({ groupSpec }) => groupSpec),
+    ];
+    if (!Array.isReadonlyArrayNonEmpty(sources)) {
+      return;
+    }
+    const graph = yield* ModuleGraph.fromSources(
+      project,
+      sources,
+      helperSources(helperModules),
+    );
+    const message = yield* Evaluation.exchange(
+      sources,
+      graph,
+      Evaluation.normalizeDependencyPaths(
+        Array.map(sources, ({ absoluteFilePath }) => absoluteFilePath),
+      ),
+    );
+    const inspection = yield* Effect.result(
+      Evaluation.fromWorkerMessage(sources, message),
+    );
+    const batch = yield* WatchBatch.current;
+    if (batch !== undefined) {
+      const observed =
+        inspection._tag === "Success" ? inspection.success : inspection.failure;
+      yield* batch.inputs.observeWorkerFiles(
+        Array.filter(
+          observed.dependencyPaths,
+          (filePath) => !Record.has(graph.helpers, filePath),
+        ),
+      );
+    }
+    yield* Effect.fromResult(inspection);
+  },
+);
+
+const validationSources = (
+  project: Project.Project,
+  revision: WatchBatch.Revision | undefined,
+  refsFilePath: string,
+  applicationDependencies: ReadonlyArray<string>,
+): Evaluation.ValidationSources => {
+  const complete: Evaluation.ValidationSources = {
+    groups: project.groups,
+    tables: project.tables,
+    refsFilePath,
+    refsScope: "Application",
+  };
+  if (revision === undefined) {
+    return complete;
+  }
+  const { modules, physicalPathBySourcePath } =
+    revision.confectApp.runtimeImports;
+  if (
+    revision.changedPaths.length !== 1 ||
+    revision.confectApp.groups.length !== project.groups.length ||
+    !Array.every(
+      project.groups,
+      ({ groupSpec }, index) =>
+        groupSpec.absoluteFilePath ===
+        revision.confectApp.groups[index].groupSpec.absoluteFilePath,
+    ) ||
+    !Array.every(
+      revision.changedPaths,
+      (filePath) =>
+        HashMap.has(modules, filePath) &&
+        !Array.contains(applicationDependencies, filePath),
+    )
+  ) {
+    return complete;
+  }
+  const importers = Array.groupBy(
+    Array.flatMap(
+      Array.fromIterable(modules),
+      ([importer, { importedFilePaths }]) =>
+        Array.map(importedFilePaths, (imported) => ({ importer, imported })),
+    ),
+    ({ imported }) => imported,
+  );
+  const visit = (
+    visited: HashSet.HashSet<string>,
+    filePath: string,
+  ): HashSet.HashSet<string> => {
+    if (HashSet.has(visited, filePath)) {
+      return visited;
+    }
+    return Array.reduce(
+      importers[filePath] ?? [],
+      HashSet.add(visited, filePath),
+      (paths, { importer }) => visit(paths, importer),
+    );
+  };
+  const affectedPaths = Array.reduce(
+    revision.changedPaths,
+    HashSet.empty<string>(),
+    visit,
+  );
+  const affected = (source: Source.Source) =>
+    HashSet.has(
+      affectedPaths,
+      physicalPathBySourcePath[source.absoluteFilePath],
+    );
+  if (Array.some(Project.tableSources(project), affected)) {
+    return complete;
+  }
+  const groups = Array.filter(project.groups, ({ groupImpl }) =>
+    affected(groupImpl),
+  );
+  if (!Array.isArrayNonEmpty(groups)) {
+    return complete;
+  }
+  const needsApplicationRefs = Array.some(
+    groups,
+    ({ groupName, groupSpec }) =>
+      affected(groupSpec) &&
+      (String.includes(groupName, "/") ||
+        Array.some(project.groups, (candidate) =>
+          String.startsWith(candidate.groupName, `${groupName}/`),
+        )),
+  );
+  return {
+    groups,
+    tables: [],
+    refsFilePath,
+    refsScope: needsApplicationRefs ? "Application" : "Group",
+  };
+};
 
 /**
  * @internal
@@ -149,14 +314,7 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   project,
   helperModules,
   dependencyPaths,
-}: Bootstrap) {
-  const helperSources = Record.fromEntries(
-    Array.map(
-      helperModules,
-      ({ absoluteFilePath, sourceText }) =>
-        [absoluteFilePath, sourceText] as const,
-    ),
-  );
+}: Bootstrap<Project.Project>) {
   const inspectableSources = [
     ...Project.tableSources(project),
     ...Project.groupSpecSources(project),
@@ -165,22 +323,41 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   const graph = yield* ModuleGraph.fromSources(
     project,
     [...inspectableSources, ...groupImpls, ...project.optionalEntrySources],
-    helperSources,
+    helperSources(helperModules),
     true,
   );
-  const evaluation = yield* Evaluation.validate(project, graph);
+  const batch = yield* WatchBatch.current;
+  const selection = validationSources(
+    project,
+    batch?.revision,
+    graph.refsFilePath,
+    dependencyPaths,
+  );
+  const applicationPaths = (paths: ReadonlyArray<string>) =>
+    Array.filter(paths, (filePath) => !Record.has(graph.helpers, filePath));
+  const evaluation = yield* Evaluation.validate(selection, graph, (paths) =>
+    batch === undefined
+      ? Effect.void
+      : batch.inputs.observeWorkerFiles(applicationPaths(paths)),
+  );
+  if (
+    batch?.revision !== undefined &&
+    (selection.refsScope === "Group" ||
+      selection.groups.length < project.groups.length ||
+      selection.tables.length < project.tables.length)
+  ) {
+    yield* batch.inputs.observeWorkerFiles(batch.revision.loaderOnlyPaths);
+  }
 
   return {
     evaluation,
+    validationGroups: selection.groups,
     runtimeImports: graph.runtimeImports,
     dependencyPaths: [
       ...project.dependencyPaths,
       ...dependencyPaths,
       ...graph.dependencyPaths,
-      ...Array.filter(
-        evaluation.dependencyPaths,
-        (filePath) => !Record.has(graph.helpers, filePath),
-      ),
+      ...applicationPaths(evaluation.dependencyPaths),
     ],
   };
 });

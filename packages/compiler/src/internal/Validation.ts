@@ -227,13 +227,18 @@ const checkRegistrations = (
 /**
  * @internal
  */
-export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
-  groupImpl,
-  groupSpec,
-}: {
-  readonly groupImpl: typeof Source.Impl.Type;
-  readonly groupSpec: typeof Source.Spec.Type;
-}) {
+export const validateGroup = Effect.fn("Validation.validateGroup")(function* (
+  {
+    groupName,
+    groupImpl,
+    groupSpec,
+  }: {
+    readonly groupName: string;
+    readonly groupImpl: typeof Source.Impl.Type;
+    readonly groupSpec: typeof Source.Spec.Type;
+  },
+  independentRefsFilePath: string | undefined,
+) {
   const [GroupImpl, Registry, GroupSpec, MiddlewareAttachment] =
     yield* Effect.promise(() =>
       Promise.all([
@@ -255,6 +260,19 @@ export const validateGroup = Effect.fn("Validation.validateGroup")(function* ({
     return yield* InvalidImplError.make({ groupImpl });
   }
   const spec = specModule.default;
+  if (independentRefsFilePath !== undefined) {
+    const [Refs, Spec] = yield* Effect.promise(() =>
+      Promise.all([import("@confect/core/Refs"), import("@confect/core/Spec")]),
+    );
+    yield* Effect.try({
+      try: () => Refs.make(Spec.fromGroups({ [groupName]: spec })),
+      catch: (cause) =>
+        RefsLoadError.make({
+          refsFilePath: independentRefsFilePath,
+          cause: globalThis.String(cause),
+        }),
+    });
+  }
   yield* Effect.fromResult(GroupSpec.validateMiddleware(spec)).pipe(
     Effect.mapError((failure) =>
       InvalidMiddlewareError.make({

@@ -7,12 +7,14 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Filter from "effect/Filter";
 import * as Path from "effect/Path";
+import * as Record from "effect/Record";
 import * as String from "effect/String";
 import * as Bootstrap from "./internal/Bootstrap";
 import type * as ComponentMounts from "./internal/ComponentMounts";
 import type * as Evaluation from "./internal/Evaluation";
 import type * as ModuleImport from "./internal/ModuleImport";
 import * as ModuleGraph from "./internal/ModuleGraph";
+import * as WatchBatch from "./internal/WatchBatch";
 import type * as Validation from "./internal/Validation";
 import type * as Project from "./Project";
 import type * as Source from "./Source";
@@ -227,15 +229,27 @@ export const fromProject: (
 ) => Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path> =
   Effect.fn("ConfectApp.fromProject")(function* (project: Project.Project) {
     const bootstrap = yield* Bootstrap.fromProject(project);
-    const { evaluation, runtimeImports, dependencyPaths } =
+    const batch = yield* WatchBatch.current;
+    if (batch !== undefined) {
+      yield* batch.recordBootstrap(bootstrap);
+    }
+    const { evaluation, validationGroups, runtimeImports, dependencyPaths } =
       yield* Bootstrap.evaluate(bootstrap);
-    const groups = Array.zipWith(
-      project.groups,
+    const validatedGroups = Array.zipWith(
+      validationGroups,
       Array.filter(
         evaluation.declarations,
         (declaration) => declaration.role === "spec",
       ),
       groupFromDeclaration,
+    );
+    const groupsByName = Record.fromIterableBy(
+      [...(batch?.revision?.confectApp.groups ?? []), ...validatedGroups],
+      (group) => group.groupName,
+    );
+    const groups = Array.map(
+      project.groups,
+      ({ groupName }) => groupsByName[groupName],
     );
     const [optionalEntryModuleSources, dependencyProviders] = Array.partition(
       project.optionalEntrySources,
@@ -256,7 +270,10 @@ export const fromProject: (
     const componentBoundaries = yield* Effect.filter(
       candidates,
       ({ componentDefinitionPath }) =>
-        fileSystem.exists(componentDefinitionPath).pipe(
+        (
+          batch?.inputs.observeFile(componentDefinitionPath) ?? Effect.void
+        ).pipe(
+          Effect.andThen(fileSystem.exists(componentDefinitionPath)),
           Effect.mapError((cause) =>
             ModuleGraph.ModuleReadError.make({
               absoluteFilePath: componentDefinitionPath,

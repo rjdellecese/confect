@@ -6,6 +6,7 @@ import * as String from "effect/String";
 import type * as Project from "../Project";
 import type * as Source from "../Source";
 import * as ModulePath from "./ModulePath";
+import type * as WatchBatch from "./WatchBatch";
 
 const idSource = `import * as GenericId from "@confect/core/GenericId";
 import type { SystemTableNames } from "convex/server";
@@ -257,7 +258,7 @@ const namedGroups = (
     },
   );
 
-const specSource = (groups: Project.Project["groups"]) => {
+const specSource = (groups: WatchBatch.Declarations["groups"]) => {
   const branches = Array.map(groups, ({ groupName }, index) => ({
     groupName,
     binding: `group${index}`,
@@ -315,7 +316,7 @@ export const components = references as Components;`;
  * @internal
  */
 export const fromProject = (
-  project: Project.Project,
+  project: WatchBatch.Declarations,
   path: Path.Path,
   mounts: Parameters<typeof componentsSource>[0],
 ) => {

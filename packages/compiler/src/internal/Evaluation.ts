@@ -459,6 +459,7 @@ const matchesSource = (left: Source.Source, right: Source.Source) =>
   left.logicalModulePath === right.logicalModulePath;
 
 const Group = Schema.Struct({
+  groupName: Schema.NonEmptyString,
   groupSpec: Source.Spec,
   groupImpl: Source.Impl,
 }).check(
@@ -472,8 +473,10 @@ const Group = Schema.Struct({
       "Expected a paired Spec and Impl",
   ),
 );
+const RefsScope = Schema.Literals(["Application", "Group"]);
 const ValidationRequest = Schema.TaggedStruct("Validate", {
   refsFilePath: Schema.String.check(Schema.makeFilter(ModulePath.isAbsolute)),
+  refsScope: RefsScope,
   sources: Schema.NonEmptyArray(Schema.Union([Source.Table, Group])),
 });
 
@@ -490,7 +493,10 @@ const validationResponseSchema = (request: InspectionRequest) =>
       groupImpls: Schema.Array(Source.Impl),
       inspectionResponse: InspectionResponse.check(matchesRequest(request)),
     }),
-    Validation.Failure,
+    Schema.TaggedStruct("ValidationFailure", {
+      failure: Validation.Failure,
+      dependencyPaths: DependencyPaths,
+    }),
   ]);
 
 type WorkerInput =
@@ -560,14 +566,31 @@ export const exchange = Effect.fn("Evaluation.exchange")(function* (
 /**
  * @internal
  */
+export type ValidationSources =
+  | (Pick<Project.Project, "tables" | "groups"> & {
+      readonly refsFilePath: string;
+      readonly refsScope: "Application";
+    })
+  | {
+      readonly tables: readonly [];
+      readonly groups: Array.NonEmptyReadonlyArray<Project.Group>;
+      readonly refsFilePath: string;
+      readonly refsScope: typeof RefsScope.Type;
+    };
+
+/**
+ * @internal
+ */
 export const validate = Effect.fn("Evaluation.validate")(function* (
-  project: Project.Project,
-  loader: WorkerLoader & { readonly refsFilePath: string },
+  selection: ValidationSources,
+  loader: WorkerLoader,
+  observeDependencies: (paths: ReadonlyArray<string>) => Effect.Effect<void>,
 ) {
-  const { refsFilePath } = loader;
+  const { refsFilePath } = selection;
   const sources = [
-    ...Array.map(project.tables, ({ tableSource }) => tableSource),
-    ...Array.map(project.groups, ({ groupSpec, groupImpl }) => ({
+    ...Array.map(selection.tables, ({ tableSource }) => tableSource),
+    ...Array.map(selection.groups, ({ groupName, groupSpec, groupImpl }) => ({
+      groupName,
       groupSpec,
       groupImpl,
     })),
@@ -576,13 +599,13 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
     return fromDeclarations({ declarations: [], dependencyPaths: [] });
   }
   const inspectableSources = inspectableSourcesFromValidationSources(sources);
-  const groupImpls = Array.map(project.groups, ({ groupImpl }) => groupImpl);
+  const groupImpls = Array.map(selection.groups, ({ groupImpl }) => groupImpl);
   const dependencyPaths = normalizeDependencyPaths([
     ...requestedFilePaths(inspectableSources),
     ...Array.map(groupImpls, ({ absoluteFilePath }) => absoluteFilePath),
   ]);
   const workerMessage = yield* exchange(
-    { _tag: "Validate", sources, refsFilePath },
+    { _tag: "Validate", sources, refsFilePath, refsScope: selection.refsScope },
     loader,
     dependencyPaths,
   );
@@ -597,15 +620,23 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
             )
           );
         }
-        if (message._tag === "RefsLoadError") {
-          return groupImpls.length > 0 && message.refsFilePath === refsFilePath;
+        if (
+          !Array.every(dependencyPaths, (filePath) =>
+            Array.contains(message.dependencyPaths, filePath),
+          )
+        ) {
+          return false;
         }
-        return message._tag === "InvalidMiddlewareError"
+        const { failure } = message;
+        if (failure._tag === "RefsLoadError") {
+          return groupImpls.length > 0 && failure.refsFilePath === refsFilePath;
+        }
+        return failure._tag === "InvalidMiddlewareError"
           ? Array.some(inspectableSources, (source) =>
-              matchesSource(source, message.groupSpec),
+              matchesSource(source, failure.groupSpec),
             )
           : Array.some(groupImpls, (source) =>
-              matchesSource(source, message.groupImpl),
+              matchesSource(source, failure.groupImpl),
             );
       }),
     ),
@@ -614,12 +645,19 @@ export const validate = Effect.fn("Evaluation.validate")(function* (
       InvalidResponseError.make({ cause, dependencyPaths }),
     ),
   );
-  if (validationResponse._tag !== "ValidationResult") {
-    return yield* validationResponse;
+  if (validationResponse._tag === "ValidationFailure") {
+    yield* observeDependencies(validationResponse.dependencyPaths);
+    return yield* validationResponse.failure;
   }
   if (validationResponse.inspectionResponse._tag !== "Success") {
+    yield* observeDependencies(
+      validationResponse.inspectionResponse.dependencyPaths,
+    );
     return yield* validationResponse.inspectionResponse;
   }
+  yield* observeDependencies(
+    validationResponse.inspectionResponse.evaluation.dependencyPaths,
+  );
   return fromDeclarations(validationResponse.inspectionResponse.evaluation);
 });
 
@@ -859,17 +897,40 @@ export const run = Effect.fn("Evaluation.run")(function* (
     groups.length > 0
   ) {
     const validation = yield* Effect.result(
-      Validation.loadRefs(request.refsFilePath).pipe(
+      (request.refsScope === "Group"
+        ? Effect.void
+        : Validation.loadRefs(request.refsFilePath)
+      ).pipe(
         Effect.andThen(
-          Effect.forEach(groups, Validation.validateGroup, {
-            concurrency: 1,
-            discard: true,
-          }),
+          Effect.forEach(
+            groups,
+            (group) =>
+              Validation.validateGroup(
+                group,
+                request.refsScope === "Group"
+                  ? request.refsFilePath
+                  : undefined,
+              ),
+            {
+              concurrency: 1,
+              discard: true,
+            },
+          ),
         ),
       ),
     );
     if (validation._tag === "Failure") {
-      return yield* Schema.encodeEffect(Validation.Failure)(validation.failure);
+      const dependencyPaths = normalizeDependencyPaths([
+        ...(yield* observedDependencies()),
+        ...Array.map(groups, ({ groupImpl }) => groupImpl.absoluteFilePath),
+      ]);
+      return yield* Schema.encodeEffect(
+        validationResponseSchema(inspectableSources),
+      )({
+        _tag: "ValidationFailure",
+        failure: validation.failure,
+        dependencyPaths,
+      });
     }
   }
   const dependencyPaths = yield* observedDependencies();

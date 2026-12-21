@@ -174,3 +174,9 @@ Keep `confect/_generated/.confect-outputs.json` with the generated files, includ
 Run one writer at a time. Keep symbolic links out of the output trees. Each file write is atomic, but an interruption can leave a partially updated project. If a write fails, the writer tries to record the files it finished. Rerun from discovery before starting `convex dev`.
 
 If the process stops abruptly or can't save the manifest, the next run may report a conflict or an edited file. Restore the generated files and manifest from the same backup, or move aside only files you've verified are generated before retrying.
+
+### Follow source edits
+
+Consume the stream from [`ConvexModules.watch(".")`](/api/reference/compiler/ConvexModules) instead of running a separate writer. On Node.js and Bun, a `Ready` event means generation finished, even if `event.writeResult` lists no changes. Startup and recovery update the schema modification time to notify Convex. Ordinary saves don't touch an unchanged schema.
+
+On `Failed`, report `event.error.message` and keep consuming the stream. Fix the source and save it to retry. Editor helpers can update while an Impl is missing or invalid, but the watcher won't generate deployment wrappers from an incomplete app. Interrupt the stream to stop. Restart after changing `tsconfig.json` or its bases, package resolution settings or installed dependencies.

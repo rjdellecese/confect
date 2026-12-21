@@ -140,6 +140,20 @@ export default GroupImpl.make(groupSpec).pipe(
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
   it.effect.each(["node", "bun"] as const)(
+    "watches generation through edits, failures and cancellation on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        yield* ProjectFixture.checkCommand(runtime, [
+          ...(runtime === "node"
+            ? ["--import=tsx"]
+            : ["--no-env-file", "--no-install"]),
+          path.join(import.meta.dirname, "watch.ts"),
+        ]);
+      }),
+    120_000,
+  );
+  it.effect.each(["node", "bun"] as const)(
     "reconciles renamed groups and stale crons across fresh %s processes",
     (runtime) =>
       Effect.gen(function* () {

@@ -19,6 +19,7 @@ import * as ModuleImport from "./ModuleImport";
 import * as ModulePath from "./ModulePath";
 import * as Overlay from "./Overlay";
 import * as RuntimeImports from "./RuntimeImports";
+import * as WatchBatch from "./WatchBatch";
 
 const ModuleReadErrorTypeId = "~@confect/compiler/ConfectApp/ModuleReadError";
 /**
@@ -261,7 +262,7 @@ const packageFilePath = (
 const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
 const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   function* (
-    project: Project.Project,
+    project: WatchBatch.Declarations,
     moduleSpecifier: string,
     componentFilePath: string,
   ) {
@@ -525,7 +526,7 @@ const checkImportElision = Effect.fn("ModuleGraph.checkImportElision")(
 );
 
 const readModule = Effect.fn("ModuleGraph.readModule")(function* (
-  project: Project.Project,
+  project: WatchBatch.Declarations,
   rootSource: Source.Source,
   helpers: Overlay.Overlay,
   physicalPath: (filePath: string) => string,
@@ -554,6 +555,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     physicalPath(path.join(project.confectDirectory, "_generated")) + path.sep;
   const sdkDirectory = path.join(project.functionsDirectory, "_generated");
   const helperText = Overlay.contents(helpers, absoluteFilePath);
+  const batch = yield* WatchBatch.current;
+  if (batch !== undefined && helperText === undefined) {
+    yield* batch.inputs.observeFile(absoluteFilePath);
+  }
   if (
     absoluteFilePath === physicalPath(rootSource.absoluteFilePath) &&
     (yield* packageRoot(absoluteFilePath)) !== project.packageRoot
@@ -712,7 +717,8 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         moduleImport.kind === "require"
           ? requireFilePath(moduleSpecifier, importerUrl)
           : yield* Effect.findFirst(candidateFilePaths, (candidatePath) =>
-              fileSystem.stat(candidatePath).pipe(
+              (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
+                Effect.andThen(fileSystem.stat(candidatePath)),
                 Effect.map(({ type }) => type === "File"),
                 Effect.orElseSucceed(() => false),
               ),
@@ -868,10 +874,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         moduleImport,
         appSource: local,
         workerSpecifier: useResolvedTarget
-          ? (nodeConditions === undefined
-              ? resolvedFilePath
-              : NodeUrl.pathToFileURL(resolvedFilePath).href) +
-            candidates.urlSuffix
+          ? nodeConditions === undefined
+            ? resolvedFilePath +
+              String.replace(candidates.urlSuffix, /^#/u, "?#")
+            : NodeUrl.pathToFileURL(resolvedFilePath).href +
+              candidates.urlSuffix
           : undefined,
       };
     }),
@@ -937,7 +944,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
  * @internal
  */
 export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
-  project: Project.Project,
+  project: WatchBatch.Declarations,
   sources: ReadonlyArray<Source.Source>,
   helperSources: Overlay.Overlay,
   includeRefsModule: boolean = false,

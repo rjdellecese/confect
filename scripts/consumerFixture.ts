@@ -203,6 +203,11 @@ export const renderedSchema = (module: ConvexModules.RenderedModule) =>
 export const renderedFunctions = (output: ConvexModules.ConvexModules) =>
   output.modules.filter((module) => module.role === "functions");
 export const writeModules = (output: ConvexModules.ConvexModules) => ConvexModules.write(output);
+export const watchModules = ConvexModules.watch(".");
+export const watchFailure = (event: ConvexModules.WatchEvent) =>
+  event._tag === "Failed" ? event.error : undefined;
+export const watchChanges = (event: ConvexModules.WatchEvent) =>
+  event._tag === "Ready" ? event.writeResult : undefined;
 export const unmanagedModules = (result: ConvexModules.WriteResult) => result.unmanagedModules;
 export const conflict = (error: ConvexModules.WriteError) =>
   ConvexModules.ModuleConflictError.is(error) ? error : undefined;

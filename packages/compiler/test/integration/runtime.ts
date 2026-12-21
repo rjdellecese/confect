@@ -4,10 +4,38 @@ import * as Inspection from "../../src/internal/Inspection";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as String from "effect/String";
 import * as ProjectFixture from "../ProjectFixture";
 
 const runtime = process.versions.bun === undefined ? "node" : "bun";
 NodeAssert.equal(runtime, process.argv[2]);
+
+const moduleIdentityContract = Effect.gen(function* () {
+  const { packageRoot, absolutePath, writeFile } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "confect/identity.ts",
+    `export default new URL(import.meta.url);`,
+  );
+  yield* writeFile(
+    "confect/tables/jobs.ts",
+    `import { Table } from "@confect/core";
+import firstQueryUrl from "../identity.js?first";
+import secondQueryUrl from "../identity.js?second";
+import firstFragmentUrl from "../identity.js#first";
+import secondFragmentUrl from "../identity.js#second";
+import repeatedFragmentUrl from "../identity.ts#first";
+if (firstQueryUrl.search !== "?first" || secondQueryUrl.search !== "?second") throw new Error("lost query");
+if (firstFragmentUrl.hash !== "#first" || secondFragmentUrl.hash !== "#second") throw new Error("lost fragment");
+if (firstFragmentUrl !== repeatedFragmentUrl) throw new Error("duplicate module instance");
+export default Table.make(() => ({}));`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const confectApp = yield* ConfectApp.fromProject(project);
+  NodeAssert.deepEqual(
+    Array.filter(confectApp.dependencyPaths, String.includes("identity.ts")),
+    [absolutePath("confect/identity.ts")],
+  );
+});
 
 const runtimeContract = Effect.gen(function* () {
   const { packageRoot, absolutePath, fileSystem, writeFile } =
@@ -291,5 +319,9 @@ export default {};`,
 });
 
 await Effect.runPromise(
-  runtimeContract.pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  moduleIdentityContract.pipe(
+    Effect.andThen(runtimeContract),
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  ),
 );

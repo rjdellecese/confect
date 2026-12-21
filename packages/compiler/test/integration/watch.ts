@@ -1,0 +1,382 @@
+import * as NodeAssert from "node:assert/strict";
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Project,
+} from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Array from "effect/Array";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
+import * as Stream from "effect/Stream";
+import * as String from "effect/String";
+import * as ProjectFixture from "../ProjectFixture";
+
+const groupSpec = `import { FunctionSpec, GroupSpec } from "@confect/core";
+import * as Schema from "effect/Schema";
+import { actionName } from "../shared/action.js?name#action";
+export default GroupSpec.makeNode().addFunction(FunctionSpec.internalNodeAction({
+  name: actionName, returns: () => Schema.Null
+}));`;
+
+const groupImpl = (
+  groupName: string,
+) => `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import spec from "./${groupName}.spec";
+export default GroupImpl.make(spec).pipe(
+  Layer.provide(FunctionImpl.make(spec, Object.keys(spec.functions)[0], () => Effect.succeed(null))),
+  GroupImpl.finalize,
+);`;
+
+const marker = (name: string) => `import * as NodeFileSystem from "node:fs";
+NodeFileSystem.appendFileSync(new URL("../${name}", import.meta.url), "evaluated\\n");`;
+
+const start = Effect.fn("WatchTest.start")(function* (packageRoot: string) {
+  const events = yield* Queue.unbounded<ConvexModules.WatchEvent>();
+  const watcher = yield* ConvexModules.watch(packageRoot).pipe(
+    Stream.runForEach((event) => Queue.offer(events, event)),
+    Effect.forkScoped,
+  );
+  const next = Queue.take(events).pipe(Effect.timeout("20 seconds"));
+  const ready = Effect.gen(function* () {
+    const event = yield* next;
+    NodeAssert.equal(
+      event._tag,
+      "Ready",
+      event._tag === "Failed" ? event.error.message : undefined,
+    );
+    return event.writeResult;
+  });
+  const failed = Effect.fnUntraced(function* (
+    expected: ConvexModules.WatchError["_tag"],
+  ) {
+    const event = yield* next;
+    NodeAssert.equal(event._tag, "Failed");
+    NodeAssert.equal(event.error._tag, expected, event.error.message);
+  });
+  return { ready, failed, stop: Fiber.interrupt(watcher) };
+});
+
+const checkMissingSources = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* fileSystem.remove(absolutePath("confect"));
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* failed("ReadError");
+  yield* writeFile("shared/action.ts", `export const actionName = "dispatch";`);
+  yield* writeFile("shared/declaration.ts", `export default {};`);
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `export {default} from "../shared/declaration";`,
+  );
+  yield* failed("InvalidExportError");
+  yield* writeFile("shared/declaration.ts", groupSpec);
+  yield* failed("MissingSiblingError");
+  const hasRefs = yield* fileSystem.exists(
+    absolutePath("confect/_generated/refs.ts"),
+  );
+  const hasDeploymentSchema = yield* fileSystem.exists(
+    absolutePath("confect/_generated/convexSchema.ts"),
+  );
+  NodeAssert.ok(hasRefs);
+  NodeAssert.equal(hasDeploymentSchema, false);
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  yield* ready;
+  const wrapper = yield* fileSystem.readFileString(
+    absolutePath("convex/jobs.ts"),
+  );
+  NodeAssert.match(wrapper, /as dispatch \}/u);
+  yield* writeFile(
+    "confect/jobs/retry.spec.ts",
+    String.replace(groupSpec, "../shared/", "../../shared/"),
+  );
+  yield* writeFile(
+    "confect/jobs/retry.impl.ts",
+    String.replace(groupImpl("retry"), "./_generated/", "../_generated/"),
+  );
+  yield* ready;
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    String.replace(groupSpec, "name: actionName", `name: "retry"`),
+  );
+  yield* failed("RefsLoadError");
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* ready;
+  yield* stop;
+});
+
+const checkRecovery = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  const schemaPath = absolutePath("functions/schema.ts");
+  const wrapperPath = absolutePath("functions/jobs.ts");
+  const schemaTime = fileSystem
+    .stat(schemaPath)
+    .pipe(Effect.map(({ mtime }) => Option.getOrThrow(mtime).getTime()));
+  const past = DateTime.toDateUtc(DateTime.makeUnsafe(1000));
+  const resetSchemaTime = fileSystem.utimes(schemaPath, past, past);
+  yield* writeFile("convex.json", '{"functions":"functions"}');
+  yield* writeFile("functions/manual.ts", "export const manual = true;");
+  yield* writeFile("functions/_generated/api.js", "export const api = {};");
+  yield* writeFile("shared/action.ts", `export { actionName } from "./value";`);
+  yield* writeFile("shared/value.ts", `export const actionName = "send";`);
+  yield* writeFile("confect/jobs.spec.ts", groupSpec);
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `import spec from "./jobs.spec"; export default spec;`,
+  );
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* failed("InvalidImplError");
+  const hasServer = yield* fileSystem.exists(
+    absolutePath("confect/_generated/server.ts"),
+  );
+  const hasSchema = yield* fileSystem.exists(schemaPath);
+  const hasWrapper = yield* fileSystem.exists(wrapperPath);
+  NodeAssert.ok(hasServer);
+  NodeAssert.equal(hasSchema, false);
+  NodeAssert.equal(hasWrapper, false);
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  const initial = yield* ready;
+  NodeAssert.ok(Array.contains(initial.writtenFilePaths, schemaPath));
+  NodeAssert.ok(
+    !Array.contains(
+      initial.writtenFilePaths,
+      absolutePath("confect/_generated/server.ts"),
+    ),
+  );
+  yield* resetSchemaTime;
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `${groupImpl("jobs")}\nexport const revision = 1;`,
+  );
+  const ordinary = yield* ready;
+  NodeAssert.deepEqual(ordinary.writtenFilePaths, []);
+  NodeAssert.deepEqual(ordinary.removedFilePaths, []);
+  const ordinaryTime = yield* schemaTime;
+  NodeAssert.equal(ordinaryTime, 1000);
+  yield* writeFile("shared/value.ts", "export const actionName = ;");
+  yield* failed("ModuleReadError");
+  const failedTime = yield* schemaTime;
+  NodeAssert.equal(failedTime, 1000);
+  yield* writeFile(
+    "shared/value.ts",
+    `export { actionName } from "./missing";`,
+  );
+  yield* failed("UnresolvedImportError");
+  yield* writeFile("shared/missing.ts", `export const actionName = "send";`);
+  const repaired = yield* ready;
+  NodeAssert.deepEqual(repaired.writtenFilePaths, []);
+  const recoveryTime = yield* schemaTime;
+  NodeAssert.ok(recoveryTime > 1000);
+  yield* resetSchemaTime;
+  yield* writeFile(
+    "shared/missing.ts",
+    `throw new Error("failed import"); export const actionName = "bad";`,
+  );
+  yield* failed("ImportError");
+  yield* writeFile("shared/missing.ts", `export const actionName = "deliver";`);
+  yield* ready;
+  const repairedWrapper = yield* fileSystem.readFileString(wrapperPath);
+  NodeAssert.match(repairedWrapper, /as deliver \}/u);
+  yield* resetSchemaTime;
+  for (const name of ["first", "second"]) {
+    yield* writeFile(
+      "shared/replacement.tmp",
+      `export const actionName = "${name}";`,
+    );
+    yield* fileSystem.rename(
+      absolutePath("shared/replacement.tmp"),
+      absolutePath("shared/missing.ts"),
+    );
+    const changes = yield* ready;
+    NodeAssert.ok(Array.contains(changes.writtenFilePaths, wrapperPath));
+    const wrapper = yield* fileSystem.readFileString(wrapperPath);
+    const replacementTime = yield* schemaTime;
+    NodeAssert.ok(String.includes(wrapper, `as ${name} }`));
+    NodeAssert.equal(replacementTime, 1000);
+  }
+  yield* writeFile("confect/crons.ts", "export default {};");
+  yield* ready;
+  yield* fileSystem.remove(absolutePath("confect/jobs.impl.ts"));
+  yield* failed("MissingSiblingError");
+  yield* fileSystem.remove(absolutePath("confect/crons.ts"));
+  yield* writeFile(
+    "confect/tables/messages.ts",
+    `import { Table } from "@confect/core"; export default Table.make(() => ({}));`,
+  );
+  yield* failed("MissingSiblingError");
+  const hasTable = yield* fileSystem.exists(
+    absolutePath("confect/_generated/tables/messages.ts"),
+  );
+  const hasCrons = yield* fileSystem.exists(absolutePath("functions/crons.ts"));
+  NodeAssert.ok(hasTable);
+  NodeAssert.ok(hasCrons);
+  yield* fileSystem.remove(absolutePath("confect/tables/messages.ts"));
+  yield* failed("MissingSiblingError");
+  const hasStaleTable = yield* fileSystem.exists(
+    absolutePath("confect/_generated/tables/messages.ts"),
+  );
+  NodeAssert.equal(hasStaleTable, false);
+  yield* fileSystem.rename(
+    absolutePath("confect/jobs.spec.ts"),
+    absolutePath("confect/tasks.spec.ts"),
+  );
+  yield* writeFile("confect/tasks.impl.ts", groupImpl("tasks"));
+  const renamed = yield* ready;
+  NodeAssert.ok(Array.contains(renamed.removedFilePaths, wrapperPath));
+  NodeAssert.ok(
+    Array.contains(
+      renamed.removedFilePaths,
+      absolutePath("functions/crons.ts"),
+    ),
+  );
+  const hasTasks = yield* fileSystem.exists(absolutePath("functions/tasks.ts"));
+  NodeAssert.ok(hasTasks);
+  yield* stop;
+  yield* resetSchemaTime;
+  const restarted = yield* start(packageRoot);
+  const unchanged = yield* restarted.ready;
+  NodeAssert.deepEqual(unchanged.writtenFilePaths, []);
+  const restartTime = yield* schemaTime;
+  NodeAssert.ok(restartTime > 1000);
+  yield* restarted.stop;
+  const project = yield* Project.discover(packageRoot);
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+  for (const output of [
+    ...renderedConvexModules.modules,
+    ...renderedConvexModules.helperModules,
+  ]) {
+    const contents = yield* fileSystem.readFileString(output.absoluteFilePath);
+    NodeAssert.equal(contents, output.sourceText);
+  }
+  const fresh = yield* ConvexModules.write(renderedConvexModules);
+  NodeAssert.deepEqual(fresh.writtenFilePaths, []);
+  NodeAssert.deepEqual(fresh.removedFilePaths, []);
+  const manual = yield* fileSystem.readFileString(
+    absolutePath("functions/manual.ts"),
+  );
+  const sdk = yield* fileSystem.readFileString(
+    absolutePath("functions/_generated/api.js"),
+  );
+  NodeAssert.equal(manual, "export const manual = true;");
+  NodeAssert.equal(sdk, "export const api = {};");
+});
+
+const checkEvaluationLifetime = Effect.fn("WatchTest.checkEvaluationLifetime")(
+  function* (unrelatedGroups: number) {
+    const { packageRoot, absolutePath, fileSystem, writeFile } =
+      yield* ProjectFixture.make;
+    yield* writeFile(
+      "convex/convex.config.ts",
+      `import {defineApp} from "convex/server";
+${marker("configurations")}
+export default defineApp();`,
+    );
+    yield* writeFile("shared/action.ts", `export const actionName = "send";`);
+    yield* writeFile("confect/jobs.spec.ts", groupSpec);
+    const blocked = (name: string) => `${groupImpl("jobs")}\n${marker(name)}
+while (true) {}`;
+    const awaitMarker = (name: string) =>
+      fileSystem.exists(absolutePath(name)).pipe(
+        Effect.repeat({
+          schedule: Schedule.spaced("20 millis"),
+          until: Boolean,
+        }),
+        Effect.timeout("20 seconds"),
+      );
+    yield* writeFile("confect/jobs.impl.ts", blocked("blocked"));
+    for (const index of Array.range(1, unrelatedGroups)) {
+      const name = `other${index}`;
+      yield* writeFile(
+        `confect/${name}.spec.ts`,
+        `${groupSpec}\n${marker("unrelatedSpecs")}`,
+      );
+      yield* writeFile(
+        `confect/${name}.impl.ts`,
+        `${groupImpl(name)}\n${marker("unrelated")}`,
+      );
+    }
+    const { ready, stop } = yield* start(packageRoot);
+    yield* awaitMarker("blocked");
+    yield* writeFile("shared/action.ts", `export const actionName = "latest";`);
+    yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+    yield* ready;
+    const wrapper = yield* fileSystem.readFileString(
+      absolutePath("convex/jobs.ts"),
+    );
+    NodeAssert.match(wrapper, /as latest \}/u);
+    const startupDeclarations = yield* fileSystem.readFileString(
+      absolutePath("unrelatedSpecs"),
+    );
+    const startupConfigurations = yield* fileSystem.readFileString(
+      absolutePath("configurations"),
+    );
+    for (const revision of [1, 2, 3]) {
+      yield* writeFile(
+        "confect/jobs.impl.ts",
+        `${groupImpl("jobs")}\n${marker(`revision${revision}`)}`,
+      );
+      const changes = yield* ready;
+      NodeAssert.deepEqual(changes.writtenFilePaths, []);
+      const evaluations = yield* fileSystem.readFileString(
+        absolutePath(`revision${revision}`),
+      );
+      NodeAssert.equal(evaluations, "evaluated\n");
+    }
+    for (const revision of [1, 2]) {
+      const actionName = `changed${revision}`;
+      yield* writeFile(
+        "confect/jobs.spec.ts.tmp",
+        String.replace(groupSpec, "name: actionName", `name: "${actionName}"`),
+      );
+      yield* fileSystem.rename(
+        absolutePath("confect/jobs.spec.ts.tmp"),
+        absolutePath("confect/jobs.spec.ts"),
+      );
+      const changes = yield* ready;
+      NodeAssert.deepEqual(changes.writtenFilePaths, [
+        absolutePath("convex/jobs.ts"),
+      ]);
+      const changedWrapper = yield* fileSystem.readFileString(
+        absolutePath("convex/jobs.ts"),
+      );
+      NodeAssert.ok(String.includes(changedWrapper, `as ${actionName} }`));
+    }
+    const unrelated = yield* fileSystem.readFileString(
+      absolutePath("unrelated"),
+    );
+    NodeAssert.equal(unrelated, String.repeat("evaluated\n", unrelatedGroups));
+    const declarations = yield* fileSystem.readFileString(
+      absolutePath("unrelatedSpecs"),
+    );
+    const configurations = yield* fileSystem.readFileString(
+      absolutePath("configurations"),
+    );
+    NodeAssert.equal(declarations, startupDeclarations);
+    NodeAssert.equal(configurations, startupConfigurations);
+    yield* writeFile("confect/jobs.impl.ts", blocked("shutdown"));
+    yield* awaitMarker("shutdown");
+    yield* stop;
+  },
+);
+
+await Effect.runPromise(
+  Effect.gen(function* () {
+    yield* Effect.scoped(checkMissingSources);
+    yield* Effect.scoped(checkRecovery);
+    for (const count of [1, 8]) {
+      yield* Effect.scoped(checkEvaluationLifetime(count));
+    }
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
