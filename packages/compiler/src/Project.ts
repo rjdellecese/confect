@@ -719,6 +719,7 @@ const PackageManifest = Schema.fromJsonString(
 export const readPackageOwner = Effect.fn("Project.readPackageOwner")(
   function* (
     scope: string,
+    appPackageRoot: string,
     observeDependency?: (manifestPath: string) => void,
   ) {
     const fileSystem = yield* FileSystem.FileSystem;
@@ -747,6 +748,7 @@ export const readPackageOwner = Effect.fn("Project.readPackageOwner")(
     > =>
       Effect.gen(function* () {
         if (
+          directory !== appPackageRoot &&
           manifest.name === undefined &&
           manifest.exports === undefined &&
           manifest.type !== undefined &&

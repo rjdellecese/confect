@@ -607,6 +607,7 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
 
 const checkWorkspaceExport = (
   scope: string,
+  appPackageRoot: string,
   boundaryError: ModuleImport.PackageBoundaryError,
 ): Effect.Effect<
   void,
@@ -615,9 +616,10 @@ const checkWorkspaceExport = (
 > =>
   Effect.gen(function* () {
     const { absoluteFilePath, moduleSpecifier } = boundaryError;
-    const { scopeType, manifest } = yield* Project.readPackageOwner(scope).pipe(
-      Effect.mapError(() => boundaryError),
-    );
+    const { scopeType, manifest } = yield* Project.readPackageOwner(
+      scope,
+      appPackageRoot,
+    ).pipe(Effect.mapError(() => boundaryError));
     if (
       !String.endsWith(absoluteFilePath, ".mjs") &&
       !(scopeType === "module" && String.endsWith(absoluteFilePath, ".js"))
@@ -1195,7 +1197,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           return yield* boundaryError;
         }
         if (owner !== undefined) {
-          yield* checkWorkspaceExport(owner, boundaryError);
+          yield* checkWorkspaceExport(
+            owner,
+            project.packageRoot,
+            boundaryError,
+          );
         }
       }
       if (local && /\.c[jt]s$/u.test(resolvedFilePath)) {

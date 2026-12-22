@@ -167,13 +167,15 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
   const scope = yield* Project.findPackageRoot(functionsDirectory).pipe(
     Effect.mapError((cause) => originError(cause.message)),
   );
-  const installed =
+  const scopeOwner =
     scope === packageRoot
       ? undefined
-      : yield* Project.readPackageOwner(scope, observeDependency).pipe(
-          Effect.mapError((cause) => originError(cause.message)),
-        );
-  const owner = installed?.directory ?? packageRoot;
+      : yield* Project.readPackageOwner(
+          scope,
+          packageRoot,
+          observeDependency,
+        ).pipe(Effect.mapError((cause) => originError(cause.message)));
+  const owner = scopeOwner?.directory ?? packageRoot;
   const relativeDirectory = Array.join(
     Array.map(
       String.split(path.relative(owner, functionsDirectory), path.sep),
@@ -189,11 +191,11 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
     definitionPath:
       relativeDirectory === "" ? prefix : `${prefix}/${relativeDirectory}`,
   });
-  if (installed === undefined) {
+  if (scopeOwner === undefined || scopeOwner.directory === packageRoot) {
     return source("local");
   }
   const manifest = yield* Schema.decodeUnknownEffect(Package)(
-    installed.manifest,
+    scopeOwner.manifest,
   ).pipe(Effect.mapError((cause) => originError(cause.message)));
   const version =
     manifest.version === undefined

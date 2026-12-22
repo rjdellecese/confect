@@ -119,6 +119,44 @@ const siblingWorkspace = Effect.gen(function* () {
   NodeAssert.ok(ConfectApp.PackageBoundaryError.is(failure), failure.message);
 });
 
+const localPackageOwner = Effect.gen(function* () {
+  for (const named of [true, false]) {
+    const { packageRoot, writeFile } = yield* ProjectFixture.make;
+    yield* writeFile(
+      "package.json",
+      named
+        ? `{"name":"local-app","type":"module","exports":{"./convex.config":"./dist/esm/convex.config.js"}}`
+        : `{"type":"module"}`,
+    );
+    yield* writeFile("dist/esm/package.json", `{"type":"module"}`);
+    yield* writeFile("dist/esm/convex.config.js", localConfig);
+    if (!named) {
+      yield* writeFile(
+        "node_modules/queue/package.json",
+        `{"name":"queue","type":"module","exports":{"./convex.config":"./convex.config.js"}}`,
+      );
+      yield* writeFile(
+        "node_modules/queue/convex.config.js",
+        `import { defineComponent } from "convex/server";
+        import cache from "../../dist/esm/convex.config.js";
+        const queue = defineComponent("queue"); queue.use(cache); export default queue;`,
+      );
+    }
+    yield* writeFile(
+      "convex/convex.config.ts",
+      `import {defineApp} from "convex/server";
+      import child from "${named ? "local-app" : "queue"}/convex.config";
+      const app = defineApp(); app.use(child); export default app;`,
+    );
+    const project = yield* Project.discover(packageRoot);
+    const { components } = yield* Bundle.fromProject(project);
+    NodeAssert.deepEqual(
+      Array.map(components, ({ definitionPath }) => definitionPath),
+      named ? ["local/dist/esm"] : ["local/dist/esm", "npm/queue"],
+    );
+  }
+});
+
 const sharedNodeDependency = Effect.gen(function* () {
   const { writeFile, packageRoot } = yield* ProjectFixture.make;
   yield* writeFile(
@@ -652,6 +690,7 @@ const rootEntries = Effect.gen(function* () {
 await Effect.gen(function* () {
   yield* definitionIdentity;
   yield* siblingWorkspace;
+  yield* localPackageOwner;
   yield* sharedNodeDependency;
   yield* nodeSourceRoles;
   yield* sdkFallback;
