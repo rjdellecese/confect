@@ -56,12 +56,12 @@ const sourceRuntime = (
   source: Source,
 ) =>
   Result.gen(function* () {
-    const { imports, usesNode } = yield* analyze(
+    const analysis = yield* analyze(
       source,
       runtimeImports.emitOptions.verbatimModuleSyntax === true,
     );
     const importerFilePath = source.absoluteFilePath;
-    for (const edge of imports) {
+    for (const edge of analysis.imports) {
       if (ConfectApp.isImportError(edge)) {
         return yield* Result.fail(edge);
       }
@@ -115,8 +115,18 @@ const sourceRuntime = (
         );
       }
     }
-    return usesNode;
+    return {
+      ...source,
+      nodeRequirement: ConfectApp.nodeRequirementFromAnalysis(analysis),
+    };
   });
+
+/**
+ * @internal
+ */
+export interface CheckedSource extends Source {
+  readonly nodeRequirement: ConfectApp.NodeRequirement | undefined;
+}
 
 /**
  * @internal
@@ -125,7 +135,7 @@ export interface SdkRuntime {
   readonly plugin: Esbuild.Plugin;
   readonly checkSource: (
     source: Source,
-  ) => Result.Result<boolean, ConfectApp.LoadError>;
+  ) => Result.Result<CheckedSource, ConfectApp.LoadError>;
 }
 
 /**

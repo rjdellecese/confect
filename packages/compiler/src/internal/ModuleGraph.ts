@@ -692,6 +692,32 @@ const requiresNode = (entry: ModuleImport.ModuleImport) => {
   );
 };
 
+/**
+ * @internal
+ */
+export const nodeRequirementFromAnalysis = ({
+  imports,
+  usesNode,
+}: Pick<
+  ReturnType<typeof ModuleImport.analyzeSourceText>,
+  "imports" | "usesNode"
+>): RuntimeImports.NodeRequirement | undefined =>
+  usesNode
+    ? { _tag: "Directive" }
+    : Array.findFirst(
+        imports,
+        (entry): entry is ModuleImport.ModuleImport =>
+          !ModuleImport.isError(entry) && requiresNode(entry),
+      ).pipe(
+        Option.map(({ moduleSpecifier, line, column }) => ({
+          _tag: "Import" as const,
+          moduleSpecifier,
+          line,
+          column,
+        })),
+        Option.getOrUndefined,
+      );
+
 const configurationReadError = (absoluteFilePath: string) => (cause: unknown) =>
   ModuleReadError.make({ absoluteFilePath, cause: globalThis.String(cause) });
 
@@ -1318,11 +1344,6 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     dependencies,
     Predicate.isNotUndefined,
   );
-  const nodeImport = Array.findFirst(
-    imports,
-    (entry): entry is ModuleImport.ModuleImport =>
-      !ModuleImport.isError(entry) && requiresNode(entry),
-  );
   const rewrittenText = Array.reduceRight(
     resolvedDependencies,
     sourceText,
@@ -1376,21 +1397,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
             (dependency.appSource ||
               String.startsWith(dependency.moduleImport.moduleSpecifier, "#")),
         )),
-    nodeRequirement: Match.value(nodeImport).pipe(
-      Match.when(
-        () => usesNode,
-        () => ({ _tag: "Directive" as const }),
-      ),
-      Match.tagsExhaustive({
-        None: () => undefined,
-        Some: ({ value: { moduleSpecifier, line, column } }) => ({
-          _tag: "Import" as const,
-          moduleSpecifier,
-          line,
-          column,
-        }),
-      }),
-    ),
+    nodeRequirement: nodeRequirementFromAnalysis({ imports, usesNode }),
     hasDefaultExport,
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,

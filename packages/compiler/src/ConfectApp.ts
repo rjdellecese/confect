@@ -26,6 +26,7 @@ export {
   DuplicateDocumentAliasError,
 } from "./internal/Bootstrap";
 export { ApplicationDefinitionError } from "./internal/ComponentMounts";
+export type { NodeRequirement } from "./internal/RuntimeImports";
 export {
   analyzeSourceText,
   isError as isImportError,
@@ -45,6 +46,7 @@ export {
   PackageBoundaryError,
 } from "./internal/ModuleImport";
 export {
+  nodeRequirementFromAnalysis,
   ModuleReadError,
   ImportElisionConflictError,
   UnsupportedJsxError,

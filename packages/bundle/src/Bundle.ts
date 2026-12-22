@@ -612,7 +612,7 @@ export const fromProject: (
         source,
         NativeModules.Owner.Component({
           functionsDirectory: source.functionsDirectory,
-          packaged: source.packaged,
+          packageRoot: source.packageRoot,
         }),
         observeDependency,
       ),

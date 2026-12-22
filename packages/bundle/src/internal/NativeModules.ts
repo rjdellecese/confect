@@ -70,7 +70,7 @@ export type Owner = Data.TaggedEnum<{
   };
   Component: {
     readonly functionsDirectory: string;
-    readonly packaged: boolean;
+    readonly packageRoot: string;
   };
 }>;
 /**
@@ -173,7 +173,11 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
       ? owner.virtualModules.physicalPath
       : (filePath: string) => filePath;
   const physicalFunctionsDirectory = physicalPath(functionsDirectory);
-  const packaged = owner._tag === "Component" && owner.packaged;
+  const sourceRoot =
+    owner._tag === "Component"
+      ? owner.packageRoot
+      : convexApp.outputDirectories.packageRoot;
+  const packaged = sourceRoot !== convexApp.outputDirectories.packageRoot;
   const sdkRuntime = SdkRuntime.make(
     convexApp,
     physicalFunctionsDirectory,
@@ -182,9 +186,6 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
       ? convexApp.outputDirectories.physicalConfectDirectory
       : physicalFunctionsDirectory,
   );
-  const sourceRoot = packaged
-    ? physicalFunctionsDirectory
-    : convexApp.outputDirectories.packageRoot;
   const origins = yield* Match.valueTags(owner, {
     Root: ({ renderedConvexModules }) =>
       ConvexModules.readUnmanagedModules(renderedConvexModules),
@@ -210,33 +211,55 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
       })),
     { concurrency: 1 },
   );
-  const entries = yield* Effect.fromResult(
+  const checkedSources = yield* Effect.fromResult(
     Result.all(
       Array.map(sources, (source) =>
-        Result.flatMap(
-          sdkRuntime.checkSource({
-            ...source,
-            absoluteFilePath: physicalPath(source.absoluteFilePath),
-          }),
-          (usesNode) =>
-            entryFromSource(
-              convexApp,
-              owner,
-              functionsDirectory,
-              usesNode,
-              source,
-            ),
+        sdkRuntime.checkSource({
+          ...source,
+          absoluteFilePath: physicalPath(source.absoluteFilePath),
+        }),
+      ),
+    ),
+  );
+  const entries = yield* Effect.fromResult(
+    Result.all(
+      Array.zipWith(sources, checkedSources, (source, { nodeRequirement }) =>
+        entryFromSource(
+          convexApp,
+          owner,
+          functionsDirectory,
+          nodeRequirement?._tag === "Directive",
+          source,
         ),
       ),
     ),
   );
   const sourcesByPath = Record.fromIterableBy(
-    Array.zipWith(sources, entries, (source, entry) => ({
-      ...source,
-      runtime: entry.runtime,
-    })),
-    (source) => physicalPath(source.absoluteFilePath),
+    checkedSources,
+    (source) => source.absoluteFilePath,
   );
+  const loadSource =
+    (runtime: EntryBatch.Entry["runtime"]) =>
+    ({
+      absoluteFilePath,
+      sourceText,
+      nodeRequirement,
+    }: SdkRuntime.CheckedSource): Esbuild.OnLoadResult => {
+      if (runtime === "Convex" && nodeRequirement !== undefined) {
+        const error = ConvexApp.NodeDependencyError.make({
+          rootFilePath: absoluteFilePath,
+          absoluteFilePath,
+          requirement: nodeRequirement,
+        });
+        return { errors: [{ text: error.message }] };
+      }
+      return {
+        contents: sourceText,
+        pluginData: handwritten,
+        resolveDir: path.dirname(absoluteFilePath),
+        loader: "default",
+      };
+    };
   const nativeModules: NativeModules = {
     convexApp,
     functionsDirectory,
@@ -290,20 +313,7 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
               if (!Record.has(sourcesByPath, filePath)) {
                 return undefined;
               }
-              const source = sourcesByPath[filePath];
-              if (source.runtime === "Node" && runtime === "Convex") {
-                return {
-                  errors: [
-                    { text: `${filePath}: Isolate module imports Node code.` },
-                  ],
-                };
-              }
-              return {
-                contents: source.sourceText,
-                pluginData: handwritten,
-                resolveDir: path.dirname(filePath),
-                loader: "default",
-              };
+              return loadSource(runtime)(sourcesByPath[filePath]);
             },
           );
         },
@@ -327,24 +337,7 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
                 Effect.flatMap((sourceText) =>
                   Effect.fromResult(
                     sdkRuntime.checkSource({ sourceText, absoluteFilePath }),
-                  ).pipe(
-                    Effect.map((usesNode): Esbuild.OnLoadResult =>
-                      usesNode && runtime === "Convex"
-                        ? {
-                            errors: [
-                              {
-                                text: `${absoluteFilePath}: Isolate module imports Node code.`,
-                              },
-                            ],
-                          }
-                        : {
-                            contents: sourceText,
-                            pluginData: handwritten,
-                            loader: "default",
-                            resolveDir: path.dirname(absoluteFilePath),
-                          },
-                    ),
-                  ),
+                  ).pipe(Effect.map(loadSource(runtime))),
                 ),
                 Effect.catch((error) =>
                   Effect.succeed({ errors: [{ text: error.message }] }),

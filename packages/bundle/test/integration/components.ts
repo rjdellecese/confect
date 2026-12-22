@@ -275,6 +275,14 @@ const rejectedChildren = Effect.gen(function* () {
       `import { readFile } from "node:fs"; export { readFile };`,
       "ModuleBuildError",
     ],
+    [
+      `import hooks from "node:async_hooks"; export const run = () => hooks.createHook({});`,
+      "ModuleBuildError",
+    ],
+    [
+      `import hooks, * as allHooks from "async_hooks"; export const run = () => [hooks.createHook({}), allHooks.createHook({})];`,
+      "ModuleBuildError",
+    ],
   ] as const) {
     yield* writeFile("convex/cache/lib.ts", source);
     const failure = yield* Effect.flip(Bundle.fromProject(project));
@@ -286,6 +294,7 @@ const rejectedChildren = Effect.gen(function* () {
   );
   for (const source of [
     `"use node"; export const read = 1;`,
+    `import * as hooks from "async_hooks"; export const read = () => hooks.createHook({});`,
     `import * as sdk from "./_generated/server"; export const read = sdk.query;`,
   ]) {
     yield* writeFile("convex/cache/lib.extra.ts", source);
@@ -311,6 +320,61 @@ const rejectedChildren = Effect.gen(function* () {
   NodeAssert.ok(
     ConfectApp.ApplicationDefinitionError.is(duplicate),
     duplicate.message,
+  );
+});
+
+const packagedHelpers = Effect.gen(function* () {
+  const { writeFile, packageRoot } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "convex/runtime.ts",
+    `"use node";
+    import hooks from "node:async_hooks";
+    import { action } from "./_generated/server";
+    export const run = action({ handler: () => hooks.createHook({}) });`,
+  );
+  yield* writeFile(
+    "convex/convex.config.ts",
+    `import { defineApp } from "convex/server";
+    import cache from "cache/convex.config";
+    const app = defineApp(); app.use(cache); export default app;`,
+  );
+  yield* writeFile(
+    "node_modules/cache/package.json",
+    `{"type":"module","name":"cache","exports":{"./convex.config":"./dist/component/convex.config.js"}}`,
+  );
+  yield* writeFile(
+    "node_modules/cache/dist/component/convex.config.js",
+    localConfig,
+  );
+  yield* writeFile(
+    "node_modules/cache/dist/component/probe.js",
+    `export { read } from "../shared.js";`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const helperPath = "node_modules/cache/dist/shared.js";
+  for (const source of [
+    `"use node"; export const read = 1;`,
+    `import * as sdk from "./component/_generated/server.js"; export const read = sdk.missing;`,
+    `import hooks from "node:async_hooks"; export const read = () => hooks.createHook({});`,
+  ]) {
+    yield* writeFile(helperPath, source);
+    const failure = yield* Effect.flip(Bundle.fromProject(project));
+    NodeAssert.ok(Bundle.ModuleBuildError.is(failure), failure.message);
+    NodeAssert.match(failure.message, /shared\.js/u);
+  }
+  yield* writeFile(
+    helperPath,
+    `import { AsyncResource } from "async_hooks";
+    import { query } from "./component/_generated/server.js";
+    export const read = query({ handler: () => typeof AsyncResource });`,
+  );
+  const valid = yield* Bundle.fromProject(project);
+  NodeAssert.equal(valid.components.length, 1);
+  NodeAssert.ok(
+    Array.some(
+      valid.modules,
+      (module) => module.path === "runtime.js" && module.runtime === "Node",
+    ),
   );
 });
 
@@ -364,5 +428,6 @@ await Effect.gen(function* () {
   );
   NodeAssert.deepEqual(hoisted, nested);
   yield* rejectedChildren;
+  yield* packagedHelpers;
   yield* rootEntries;
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.runPromise);

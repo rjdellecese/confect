@@ -110,7 +110,7 @@ interface DefinitionSource {
   readonly absoluteFilePath: string;
   readonly functionsDirectory: string;
   readonly definitionPath: string;
-  readonly packaged: boolean;
+  readonly packageRoot: string;
   readonly mounts: ReadonlyArray<ConfectApp.ComponentMount>;
 }
 
@@ -178,7 +178,7 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
   );
   const source = (prefix: string): DefinitionSource => ({
     mounts,
-    packaged: owner !== packageRoot,
+    packageRoot: owner,
     absoluteFilePath,
     functionsDirectory,
     definitionPath:
@@ -221,7 +221,7 @@ export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
     const fileSystem = yield* FileSystem.FileSystem;
     const root: DefinitionSource = {
       mounts: confectApp.componentMounts,
-      packaged: false,
+      packageRoot: confectApp.packageRoot,
       definitionPath: "",
       absoluteFilePath: path.join(
         physicalFunctionsDirectory,
