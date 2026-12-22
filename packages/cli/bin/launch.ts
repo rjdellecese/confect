@@ -1,6 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Config from "effect/Config";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Match from "effect/Match";
@@ -83,7 +84,12 @@ const launch = Effect.gen(function* () {
   if (process.versions.bun !== undefined) {
     return yield* runCommand;
   }
-  const invocation = yield* bunLaunch;
+  const invocation = yield* bunLaunch.pipe(
+    Effect.provideService(
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.fromEnvRecord(process.env),
+    ),
+  );
   if (invocation === undefined) {
     return yield* runCommand;
   }

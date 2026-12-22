@@ -72,8 +72,29 @@ const linkApplication = Effect.gen(function* () {
     ChildProcess.make("bun", ["--version"], options),
   );
   assert.strictEqual(bunVersion.exitCode, 0, bunVersion.stderr);
+  yield* fileSystem.writeFileString(
+    path.join(cwd, "observe-shebang.mjs"),
+    `import * as NodePath from "node:path";
+if (process.versions.bun === undefined && NodePath.basename(process.argv[1] ?? "") === "confect.mjs") {
+  const manager = process.env.npm_execpath ?? "";
+  console.error("Node shebang:", JSON.stringify({
+    keys: Object.keys(process.env).filter((key) => /^npm_(execpath|command|lifecycle_event|lifecycle_script)$/i.test(key)),
+    manager: NodePath.basename(manager),
+    absolute: NodePath.isAbsolute(manager),
+    exec: process.env.npm_command === "exec",
+    bunx: process.env.npm_lifecycle_event === "bunx",
+    confect: process.env.npm_lifecycle_script === "confect"
+  }));
+}`,
+  );
   return {
-    options,
+    options: {
+      ...options,
+      env: {
+        ...launcherEnvironment,
+        NODE_OPTIONS: "--import=./observe-shebang.mjs",
+      },
+    },
     bunRuntime: `Bun ${String.trim(bunVersion.stdout)}`,
     linkedBinary: path.join(cwd, "node_modules/@confect/cli/bin/confect.mjs"),
     fileSystem,
@@ -101,6 +122,34 @@ const expectRuntime = (
 };
 
 layer(NodeServices.layer)("linked confect executable", (it) => {
+  it.effect(
+    "respects the host's case sensitivity for package manager fields",
+    () =>
+      Effect.gen(function* () {
+        const { options, linkedBinary, bunRuntime } = yield* linkApplication;
+        const result = yield* run(
+          ChildProcess.make(process.execPath, [linkedBinary, "codegen"], {
+            ...options,
+            env: {
+              ...options.env,
+              npm_command: undefined,
+              npm_lifecycle_event: undefined,
+              npm_lifecycle_script: undefined,
+              NPM_COMMAND: "exec",
+              NPM_LIFECYCLE_EVENT: "bunx",
+              NPM_LIFECYCLE_SCRIPT: "confect",
+            },
+          }),
+        );
+        expectRuntime(
+          result,
+          process.platform === "win32"
+            ? bunRuntime
+            : `Node.js ${process.versions.node}`,
+        );
+      }),
+    30_000,
+  );
   it.effect(
     "keeps Node-only and pnpm installations on Node even with Bun installed",
     () =>
