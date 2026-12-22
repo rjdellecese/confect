@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import type * as ConfectApp from "../ConfectApp";
 
 /**
  * @internal
@@ -30,15 +31,64 @@ export type NodeRequirement = typeof NodeRequirement.Type;
 /**
  * @internal
  */
+export const packageConditions = ["convex", "module"] as const;
+
+/**
+ * @internal
+ */
+export const platforms = {
+  Convex: "browser",
+  Node: "node",
+} as const satisfies Record<ConfectApp.Group["runtime"], string>;
+
+/**
+ * @internal
+ */
+export const Resolution = Schema.Literals(["fixed", "package"]);
+
+interface LocalImport {
+  readonly resolution: typeof Resolution.Type;
+  readonly moduleSpecifier: string;
+  readonly absoluteFilePath: string;
+  readonly urlSuffix: string;
+}
+
+type Modules = HashMap.HashMap<
+  string,
+  {
+    readonly nodeRequirement: NodeRequirement | undefined;
+    readonly applicationSourceText: string | undefined;
+    readonly localImports: ReadonlyArray<LocalImport>;
+  }
+>;
+
+interface DeploymentGraph {
+  readonly modules: Modules;
+  readonly workspacePackageRoots: ReadonlyArray<string>;
+}
+
+/**
+ * @internal
+ */
 export interface RuntimeImports {
   readonly hasImportCycle: boolean;
+  readonly hasIsolateBrowserMap: boolean;
+  readonly packageConditions: typeof packageConditions;
+  readonly platforms: typeof platforms;
+  readonly emitOptions: {
+    readonly alwaysStrict?: boolean;
+    readonly experimentalDecorators?: boolean;
+    readonly importsNotUsedAsValues?: "remove" | "preserve" | "error";
+    readonly preserveValueImports?: boolean;
+    readonly strict?: boolean;
+    readonly target?: string;
+    readonly useDefineForClassFields?: boolean;
+    readonly verbatimModuleSyntax?: boolean;
+  };
   readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
-  readonly modules: HashMap.HashMap<
-    string,
-    {
-      readonly nodeRequirement: NodeRequirement | undefined;
-      readonly importedFilePaths: ReadonlyArray<string>;
-    }
+  readonly modules: Modules;
+  readonly deploymentGraphs: Readonly<
+    Record<ConfectApp.Group["runtime"], DeploymentGraph>
   >;
 }
 
@@ -86,7 +136,12 @@ export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>
  * @internal
  */
 export const checkIsolate = (
-  { modules, physicalPathBySourcePath }: RuntimeImports,
+  {
+    deploymentGraphs: {
+      Convex: { modules },
+    },
+    physicalPathBySourcePath,
+  }: RuntimeImports,
   isolateRootPaths: ReadonlyArray<string>,
   nodeOnlySourcePaths: ReadonlyArray<string>,
 ) => {
@@ -123,10 +178,10 @@ export const checkIsolate = (
         }),
       );
     }
-    return Array.reduce<string, VisitResult>(
-      module.value.importedFilePaths,
+    return Array.reduce<LocalImport, VisitResult>(
+      module.value.localImports,
       visited.pipe(HashSet.add(absoluteFilePath), Result.succeed),
-      (result, importedFilePath) =>
+      (result, { absoluteFilePath: importedFilePath }) =>
         Result.flatMap(result, (visitedPaths) =>
           visit(visitedPaths, rootFilePath, importedFilePath),
         ),

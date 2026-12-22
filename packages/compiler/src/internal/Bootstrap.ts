@@ -254,10 +254,11 @@ const validationSources = (
     return complete;
   }
   const importEdgesByDependencyPath = Array.groupBy(
-    Array.flatMap(
-      Array.fromIterable(modules),
-      ([importer, { importedFilePaths }]) =>
-        Array.map(importedFilePaths, (imported) => ({ importer, imported })),
+    Array.flatMap(Array.fromIterable(modules), ([importer, { localImports }]) =>
+      Array.map(localImports, ({ absoluteFilePath }) => ({
+        importer,
+        imported: absoluteFilePath,
+      })),
     ),
     ({ imported }) => imported,
   );
@@ -325,11 +326,11 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
     ...Project.groupSpecSources(project),
   ];
   const groupImpls = Array.map(project.groups, ({ groupImpl }) => groupImpl);
-  const graph = yield* ModuleGraph.fromSources(
+  const graph: ModuleGraph.ModuleGraph = yield* ModuleGraph.fromSources(
     project,
     [...inspectableSources, ...groupImpls, ...project.optionalEntrySources],
     helperSources(helperModules),
-    true,
+    ModuleGraph.TraversalTarget.Validation(),
   );
   const batch = yield* WatchBatch.current;
   const selection = validationSources(
@@ -360,7 +361,7 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   return {
     evaluation,
     validationGroups: selection.groups,
-    runtimeImports: graph.runtimeImports,
+    graph,
     dependencyPaths: [
       ...project.dependencyPaths,
       ...dependencyPaths,

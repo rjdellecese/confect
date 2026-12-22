@@ -102,6 +102,28 @@ const checkFreshOutputs = Effect.fn("WatchTest.checkFreshOutputs")(function* (
   return renderedConvexModules;
 });
 
+const checkFunctionsDirectory = Effect.gen(function* () {
+  const { packageRoot, absolutePath, fileSystem, writeFile } =
+    yield* ProjectFixture.make;
+  yield* fileSystem.remove(absolutePath("convex"));
+  yield* writeFile("shared/action.ts", `export const actionName = "send";`);
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `${marker("evaluations")}\n${groupSpec}`,
+  );
+  yield* writeFile("confect/jobs.impl.ts", groupImpl("jobs"));
+  const { ready, failed, stop } = yield* start(packageRoot);
+  yield* failed("ReadError");
+  const evaluated = fileSystem.exists(absolutePath("evaluations"));
+  const evaluatedBeforeRepair = yield* evaluated;
+  NodeAssert.equal(evaluatedBeforeRepair, false);
+  yield* fileSystem.makeDirectory(absolutePath("convex"));
+  yield* ready;
+  const evaluatedAfterRepair = yield* evaluated;
+  NodeAssert.equal(evaluatedAfterRepair, true);
+  yield* stop;
+});
+
 const checkMissingWorkingDirectory = Effect.gen(function* () {
   const { packageRoot, absolutePath, fileSystem, writeFile } =
     yield* ProjectFixture.make;
@@ -745,6 +767,7 @@ while (true) {}`;
 
 await Effect.runPromise(
   Effect.gen(function* () {
+    yield* Effect.scoped(checkFunctionsDirectory);
     yield* Effect.scoped(checkMissingWorkingDirectory);
     yield* Effect.scoped(checkConditionalExports);
     yield* Effect.scoped(checkImportCycle);

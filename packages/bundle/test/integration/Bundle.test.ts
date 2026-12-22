@@ -1,0 +1,69 @@
+import { Bundle } from "@confect/bundle";
+import { ConfectApp, ConvexApp, Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, layer } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Path from "effect/Path";
+import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
+
+layer(NodeServices.layer)("Bundle", (it) => {
+  it.effect(
+    "uses checked app imports and the isolate async hooks globals",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile, absolutePath } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"paths":{"@settings":["./settings.ts"]}}}`,
+        );
+        yield* writeFile(
+          "confect/tsconfig.json",
+          `{"compilerOptions":{"paths":{"@settings":["./wrong.ts"]}}}`,
+        );
+        yield* writeFile("confect/wrong.ts");
+        yield* writeFile("settings.ts", `export const issuer = "checked";`);
+        yield* writeFile(
+          "confect/auth.ts",
+          `import { issuer } from "@settings";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncResource } from "async_hooks";
+export default { issuer, AsyncLocalStorage, AsyncResource };`,
+        );
+        const project = yield* Project.discover(packageRoot);
+        const confectApp = yield* ConfectApp.fromProject(project);
+        const convexApp = yield* Effect.fromResult(
+          ConvexApp.fromConfectApp(confectApp),
+        );
+        yield* writeFile("settings.ts", `export const issuer = "edited";`);
+        const bundle = yield* Bundle.fromConvexApp(convexApp);
+        expect(bundle.modules).toHaveLength(2);
+        for (const module of bundle.modules) {
+          yield* writeFile(`output/${module.path}`, module.source);
+        }
+        yield* writeFile(
+          "output/check.mjs",
+          `import * as NodeAssert from "node:assert/strict";
+import configuration from "./auth.config.js";
+NodeAssert.deepEqual(configuration, { issuer: "checked", AsyncLocalStorage: globalThis.AsyncLocalStorage, AsyncResource: globalThis.AsyncResource });`,
+        );
+        yield* ProjectFixture.checkCommand("node", [
+          absolutePath("output/check.mjs"),
+        ]);
+      }),
+    30_000,
+  );
+  it.effect.each(ProjectFixture.Runtime.literals)(
+    "matches filesystem entries, chunks and handler behavior when built by %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        yield* ProjectFixture.checkCommand(runtime, [
+          ...ProjectFixture.runtimeArguments(runtime),
+          path.join(import.meta.dirname, "build.ts"),
+          runtime,
+        ]);
+      }),
+    120_000,
+  );
+});

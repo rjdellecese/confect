@@ -76,6 +76,7 @@
     {
       "label": "Every published @confect/* package shares one Convex peer floor, the one its most demanding package requires, so a raise in one raises all: today @confect/server's transactional Storage.get and Storage.store in mutations need Convex 1.48.0",
       "packages": [
+        "@confect/bundle",
         "@confect/cli",
         "@confect/compiler",
         "@confect/core",

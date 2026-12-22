@@ -150,6 +150,29 @@ export default GroupImpl.make(groupSpec).pipe(
 );
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
+  it.effect(
+    "requires an existing functions root before writing any files",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* fileSystem.remove(absolutePath("convex"));
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const failure = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
+        expect(PlatformError.isPlatformError(failure)).toBe(true);
+        const functionsCreated = yield* fileSystem.exists(
+          absolutePath("convex"),
+        );
+        const helpersCreated = yield* fileSystem.exists(
+          absolutePath("confect/_generated"),
+        );
+        expect(functionsCreated).toBe(false);
+        expect(helpersCreated).toBe(false);
+      }),
+  );
+
   it.effect.each(ProjectFixture.Runtime.literals)(
     "watches generation through edits, failures and cancellation on %s",
     (runtime) =>

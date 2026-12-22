@@ -210,8 +210,8 @@ const componentBoundaryCandidates = (
  *
  * const editorSources = Effect.gen(function* () {
  *   const project = yield* Project.discover(".");
- *   const app = yield* ConfectApp.fromProject(project);
- *   return app.helperModules;
+ *   const confectApp = yield* ConfectApp.fromProject(project);
+ *   return confectApp.helperModules;
  * });
  * ```
  *
@@ -237,7 +237,7 @@ export const fromProject: (
     if (batch !== undefined) {
       yield* batch.recordBootstrap(bootstrap);
     }
-    const { evaluation, validationGroups, runtimeImports, dependencyPaths } =
+    const { evaluation, validationGroups, graph, dependencyPaths } =
       yield* Bootstrap.evaluate(bootstrap);
     const validatedGroups = Array.zipWith(
       validationGroups,
@@ -263,6 +263,11 @@ export const fromProject: (
           source.role === "http" ||
           source.role === "crons",
       ),
+    );
+    const deployment = yield* ModuleGraph.deploymentImports(
+      project,
+      { groups, optionalEntryModuleSources, dependencyProviders },
+      graph,
     );
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
@@ -302,10 +307,11 @@ export const fromProject: (
       applicationDefinitionDependencyPaths: bootstrap.dependencyPaths,
       componentBoundaries,
       helperModules: bootstrap.helperModules,
-      runtimeImports,
+      runtimeImports: deployment.runtimeImports,
       dependencyPaths: Array.sort(
         Array.dedupe([
           ...dependencyPaths,
+          ...deployment.dependencyPaths,
           ...Array.map(
             candidates,
             ({ componentDefinitionPath }) => componentDefinitionPath,

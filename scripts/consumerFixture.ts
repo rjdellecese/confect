@@ -180,18 +180,19 @@ export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.cou
 import * as Match from "effect/Match";
 
 export const discoverProject = Project.discover(".");
+export const discoverProjects = (directories: ReadonlyArray<string>) => directories.map(Project.discover);
 export const groupFiles = (project: Project.Project) => project.groups;
 export const loadConfectApp = (project: Project.Project) => ConfectApp.fromProject(project);
-export const editorSources = (app: ConfectApp.ConfectApp) => app.helperModules;
-export const groupContracts = (app: ConfectApp.ConfectApp) => app.groups;
-export const tableFiles = (app: ConfectApp.ConfectApp) => app.tables;
-export const componentMounts = (app: ConfectApp.ConfectApp) => app.componentMounts;
-export const componentBoundaries = (app: ConfectApp.ConfectApp) => app.componentBoundaries;
+export const editorSources = (confectApp: ConfectApp.ConfectApp) => confectApp.helperModules;
+export const groupContracts = (confectApp: ConfectApp.ConfectApp) => confectApp.groups;
+export const tableFiles = (confectApp: ConfectApp.ConfectApp) => confectApp.tables;
+export const componentMounts = (confectApp: ConfectApp.ConfectApp) => confectApp.componentMounts;
+export const componentBoundaries = (confectApp: ConfectApp.ConfectApp) => confectApp.componentBoundaries;
 export const importFailure = (error: ConfectApp.LoadError) =>
   ConfectApp.ImportError.is(error) ? error : undefined;
 export const workerFailure = (error: unknown) =>
   ConfectApp.WorkerError.is(error) ? error : undefined;
-export const planConvexApp = (app: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(app);
+export const planConvexApp = (confectApp: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(confectApp);
 export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
   schemaModule(module)?.definition;
 export const schemaModule = (module: ConvexApp.ConvexModule) =>
@@ -199,8 +200,8 @@ export const schemaModule = (module: ConvexApp.ConvexModule) =>
     Match.discriminator("role")("schema", (schema) => schema),
     Match.orElse(() => undefined),
   );
-export const plannedFunctions = (app: ConvexApp.ConvexApp) =>
-  app.modules.filter((module) => module.role === "functions");
+export const plannedFunctions = (convexApp: ConvexApp.ConvexApp) =>
+  convexApp.modules.filter((module) => module.role === "functions");
 export const renderConvexModules = (convexApp: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(convexApp);
 export const renderedSchema = (module: ConvexModules.RenderedModule) =>
   Match.value(module).pipe(
@@ -269,6 +270,26 @@ const host = Match.value<string | undefined>(process.versions.bun).pipe(
   Match.exhaustive,
 );
 console.log("Installed compiler smoke passed on", host);
+${
+  profile === "ui"
+    ? `
+const { Bundle } = await import("@confect/bundle");
+const BundleModule = await import("@confect/bundle/Bundle");
+NodeAssert.equal(BundleModule.fromConvexApp, Bundle.fromConvexApp);
+const BundleConsumer = await import("./bundleConsumer");
+const bundle = await Effect.runPromise(BundleConsumer.buildBundle(convexApp));
+const bundledModules = BundleConsumer.bundledModules(bundle);
+for (const modulePath of ["schema.js", "notes.js"]) {
+  const bundledModule = bundledModules.find(({ path }) => path === modulePath);
+  NodeAssert.ok(bundledModule, modulePath);
+  NodeAssert.equal(bundledModule.runtime, "Convex");
+  NodeAssert.ok(bundledModule.source.length > 0);
+  NodeAssert.ok(bundledModule.sourceMap.length > 0);
+}
+console.log("Installed bundle smoke passed on", host);
+`
+    : ""
+}
 `,
   "smoke.ts": `import assert from "node:assert/strict";
 import "./compilerSmoke";
@@ -385,6 +406,14 @@ export function Count() {
 `,
       }
     : {
+        "bundleConsumer.ts": `import { Bundle } from "@confect/bundle";
+import type { ConvexApp } from "@confect/compiler";
+import type * as Effect from "effect/Effect";
+
+export const buildBundle = (convexApp: ConvexApp.ConvexApp) =>
+  Bundle.fromConvexApp(convexApp) satisfies Effect.Effect<Bundle.Bundle, Bundle.BuildError>;
+export const bundledModules = (bundle: Bundle.Bundle) => bundle.modules;
+`,
         "queries.ts": `import { FunctionSpec, Ref } from "@confect/core";
 import { PaginatedQuery, Query } from "@confect/ui";
 import * as Schema from "effect/Schema";

@@ -92,6 +92,7 @@ test("both advertised profiles include the whole backend and CLI graph", () => {
     "core",
     "server",
     "compiler",
+    "bundle",
     "cli",
     "js",
     "ui",

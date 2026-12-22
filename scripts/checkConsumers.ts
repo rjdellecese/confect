@@ -454,6 +454,14 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       path.join(directory, ".npmrc"),
       `registry=https://registry.npmjs.org/\n${manager === "npm" ? "strict-peer-deps=true" : "strict-peer-dependencies=true"}\n`,
     );
+    const compilerTarball = Schema.encodeResult(Json)(
+      candidateDependencies["@confect/compiler"],
+    ).pipe(Result.getOrThrow);
+    const compilerOverrides = Array.flatMap(candidates, ({ manifest }) =>
+      manifest.dependencies?.["@confect/compiler"] === undefined
+        ? []
+        : [`  "${manifest.name}>@confect/compiler": ${compilerTarball}`],
+    );
     yield* fs.writeFileString(
       path.join(directory, "pnpm-workspace.yaml"),
       `packages: []
@@ -462,7 +470,7 @@ allowBuilds:
 strictPeerDependencies: true
 minimumReleaseAge: 0
 overrides:
-  "@confect/cli>@confect/compiler": ${Schema.encodeResult(Json)(candidateDependencies["@confect/compiler"]).pipe(Result.getOrThrow)}
+${Array.join(compilerOverrides, "\n")}
 `,
     );
     const nodeVersion = yield* command(
@@ -565,14 +573,16 @@ overrides:
       "installed declaration typecheck",
     );
     if (profile === "ui") {
-      const compilerDeclarations = yield* fs.readFileString(
-        path.join(directory, "types", "compilerConsumer.d.ts"),
-      );
-      if (/\/internal\/|\/dist\/|node_modules/u.test(compilerDeclarations)) {
-        return yield* ConsumerGateFailure.make({
-          phase: "compiler declarations reference private modules",
-          details: compilerDeclarations,
-        });
+      for (const packageName of ["compiler", "bundle"]) {
+        const declarations = yield* fs.readFileString(
+          path.join(directory, "types", `${packageName}Consumer.d.ts`),
+        );
+        if (/\/internal\/|\/dist\/|node_modules/u.test(declarations)) {
+          return yield* ConsumerGateFailure.make({
+            phase: `${packageName} declarations reference private modules`,
+            details: declarations,
+          });
+        }
       }
       const declarations = yield* fs.readFileString(
         path.join(directory, "types", "queries.d.ts"),

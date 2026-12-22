@@ -533,7 +533,10 @@ const isInspectionRequest = (
   request: WorkerInput,
 ): request is InspectionRequest => Array.isArray(request);
 
-interface WorkerLoader extends Pick<
+/**
+ * @internal
+ */
+export interface WorkerLoader extends Pick<
   typeof Overlay.WorkerData.Type,
   "overlay" | "requireWrapperPathByComponentPath"
 > {
