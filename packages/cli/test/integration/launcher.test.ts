@@ -116,9 +116,21 @@ const expectRuntime = (
     expectedExitCode,
     result.stderr + result.stdout,
   );
-  expect(result.stderr).toContain(`Confect build runtime: ${expectedRuntime}`);
-  expect(String.split(result.stderr, "Confect build runtime:")).toHaveLength(2);
-  expect(result.stdout).not.toContain("Confect build runtime:");
+  assert.include(
+    result.stdout,
+    `Confect build runtime: ${expectedRuntime}`,
+    result.stderr,
+  );
+  expect(String.split(result.stdout, "Confect build runtime:")).toHaveLength(2);
+  expect(result.stderr).not.toContain("Confect build runtime:");
+  expect(result.stderr).not.toContain("Generated files are up-to-date");
+  if (expectedExitCode === 0) {
+    expect(result.stdout).toContain("Generated files are up-to-date");
+  } else {
+    expect(result.stdout).not.toContain("Generated files are up-to-date");
+    expect(result.stdout).not.toContain("MissingSiblingError");
+    expect(result.stderr).toContain("MissingSiblingError");
+  }
 };
 
 layer(NodeServices.layer)("linked confect executable", (it) => {
@@ -154,7 +166,8 @@ layer(NodeServices.layer)("linked confect executable", (it) => {
     "keeps Node-only and pnpm installations on Node even with Bun installed",
     () =>
       Effect.gen(function* () {
-        const { options, linkedBinary, path } = yield* linkApplication;
+        const { options, linkedBinary, path, fileSystem } =
+          yield* linkApplication;
         const nodeRuntime = `Node.js ${process.versions.node}`;
         const nodeOnly = yield* run(
           ChildProcess.make(process.execPath, [linkedBinary, "codegen"], {
@@ -182,6 +195,18 @@ layer(NodeServices.layer)("linked confect executable", (it) => {
           }),
         );
         expectRuntime(throughPnpm, nodeRuntime);
+        yield* fileSystem.writeFileString(
+          path.join(options.cwd, "confect/bad.spec.ts"),
+          "export default {};",
+        );
+        const failedBuild = yield* run(
+          ChildProcess.make(
+            process.execPath,
+            [linkedBinary, "codegen"],
+            options,
+          ),
+        );
+        expectRuntime(failedBuild, nodeRuntime, 1);
       }),
     30_000,
   );
@@ -291,7 +316,7 @@ if (process.versions.bun === undefined) NodeFileSystem.writeFileSync("node.pid",
             },
             forceKillAfter: "3 seconds",
           });
-          const startup = yield* watcher.all.pipe(
+          const startup = yield* watcher.stdout.pipe(
             Stream.decodeText(),
             Stream.splitLines,
             Stream.takeUntil(String.includes("Generated files are up-to-date")),

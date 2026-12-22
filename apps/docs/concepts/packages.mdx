@@ -34,7 +34,8 @@ Run your TypeScript checker separately.
 | `pnpm exec confect --version`                     | Print the CLI version.                   |
 
 Use `pnpm exec confect dev` for Node.js or `bunx --bun --no-install confect dev`
-for Bun. The startup message reports the actual build runtime and version once.
+for Bun. At startup, the CLI prints the actual build runtime and version once
+to stdout. Warnings and errors go to stderr.
 Both use the same compiler. The build host can affect conditional package exports,
 but doesn't change a group's [Convex runtime](/server/node-actions).
 

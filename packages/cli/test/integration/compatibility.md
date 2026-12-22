@@ -19,7 +19,7 @@ the other package manager, profile and dependency combinations.
 ## Binary contracts
 
 - `build --target convex` and `codegen` generate once. `build --target convex --watch` and bare `dev` generate and watch. All four are local: no Convex CLI, credentials, backend or network push. The black-box consumer uses a loopback target to detect unexpected connections.
-- `--help` describes these commands and the two local hosts. `--version` reports the CLI version. Generation reports the running host and version once **after** any handoff, not on every rebuild or in machine-readable output. Merely installing Bun must not change Node-only npm or pnpm workflows.
+- `--help` describes these commands and the two local hosts. `--version` reports the CLI version. Generation reports the running host and version once on stdout **after** any handoff, not on every rebuild or in machine-readable output. Warnings and errors go to stderr. Merely installing Bun must not change Node-only npm or pnpm workflows.
 - `Generated files are up-to-date` signals success even when there are no content changes. A failed one-time build exits nonzero without that signal. A failed watch batch reports the diagnostic and keeps watching. A valid save can recover in the same process.
 - Explicit generation and watch startup or recovery notify Convex via `schema.ts` mtime. Ordinary saves leave an unchanged schema alone. This notification is separate from `ConvexModules.write`, which skips identical files.
 

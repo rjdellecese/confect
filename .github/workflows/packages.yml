@@ -104,9 +104,9 @@ jobs:
           cd "$app"
           printf '%s\n' 'packages: []' 'overrides:' '  "@confect/cli>@confect/compiler": "file:compiler.tgz"' > pnpm-workspace.yaml
           pnpm install --no-frozen-lockfile --ignore-scripts --strict-peer-dependencies
-          pnpm exec confect codegen 2>node.log
+          pnpm exec confect codegen >node.log
           grep -F "Confect build runtime: Node.js $(node -p 'process.versions.node')" node.log
-          bunx --bun --no-install confect build --target convex 2>bun.log
+          bunx --bun --no-install confect build --target convex >bun.log
           grep -F "Confect build runtime: Bun $(bun --version)" bun.log
           grep -F "getNumber" convex/tasks/random.ts
 

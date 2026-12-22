@@ -85,7 +85,7 @@ const buildRuntime = Match.value<string | undefined>(process.versions.bun).pipe(
 );
 
 const build = ({ watch: followEdits }: { readonly watch: boolean }) =>
-  Console.error(`Confect build runtime: ${buildRuntime}`).pipe(
+  Console.info(`Confect build runtime: ${buildRuntime}`).pipe(
     Effect.andThen(followEdits ? watch : generate()),
     Effect.mapError((cause) =>
       CliError.UserError.make({ cause, userMessage: diagnostic(cause) }),
