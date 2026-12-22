@@ -76,6 +76,10 @@ export interface RuntimeImports {
   readonly hasIsolateBrowserMap: boolean;
   readonly packageConditions: typeof packageConditions;
   readonly platforms: typeof platforms;
+  readonly pathAliasCandidates: (
+    importerFilePath: string,
+    moduleSpecifier: string,
+  ) => Result.Result<ReadonlyArray<string>, ConfectApp.ModuleReadError>;
   readonly emitOptions: {
     readonly alwaysStrict?: boolean;
     readonly experimentalDecorators?: boolean;

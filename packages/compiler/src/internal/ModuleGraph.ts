@@ -1671,6 +1671,22 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       hasIsolateBrowserMap: project.isolateBrowserRemaps !== undefined,
       platforms: RuntimeImports.platforms,
       packageConditions: RuntimeImports.packageConditions,
+      pathAliasCandidates: (importerFilePath, moduleSpecifier) =>
+        configuration === undefined ||
+        ModulePath.isRelative(moduleSpecifier) ||
+        NodeModule.isBuiltin(moduleSpecifier)
+          ? Result.succeed([])
+          : Result.try({
+              try: () =>
+                Array.map(
+                  TypeScriptConfiguration.resolvePathAlias(
+                    configuration,
+                    moduleSpecifier,
+                  ),
+                  (candidate) => physicalPath(ModulePath.normalize(candidate)),
+                ),
+              catch: configurationReadError(importerFilePath),
+            }),
       emitOptions: Struct.pick(configuration?.config.compilerOptions ?? {}, [
         "alwaysStrict",
         "experimentalDecorators",

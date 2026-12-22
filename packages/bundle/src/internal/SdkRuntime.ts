@@ -2,6 +2,7 @@ import * as ConfectApp from "@confect/compiler/ConfectApp";
 import type * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as Array from "effect/Array";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
@@ -85,23 +86,33 @@ const sourceRuntime = (
         return yield* Result.fail(edge);
       }
       const { moduleSpecifier, line, column } = edge;
-      const target = path.resolve(
-        path.dirname(importerFilePath),
-        moduleSpecifier,
+      const aliases = packaged
+        ? []
+        : yield* runtimeImports.pathAliasCandidates(
+            importerFilePath,
+            moduleSpecifier,
+          );
+      const target = Array.findFirst(
+        [
+          ...aliases,
+          path.resolve(path.dirname(importerFilePath), moduleSpecifier),
+        ],
+        String.startsWith(sdkDirectory + path.sep),
       );
-      if (!String.startsWith(target, sdkDirectory + path.sep)) {
+      if (Option.isNone(target)) {
         continue;
       }
+      const sdkPath = path.relative(sdkDirectory, target.value);
       const diagnostic = { moduleSpecifier, line, column, importerFilePath };
       if (
         packaged &&
         edge._tag === "Static" &&
         edge.form === "sideEffect" &&
-        path.relative(sdkDirectory, target) === "dataModel.js"
+        sdkPath === "dataModel.js"
       ) {
         continue;
       }
-      const name = sdkModule(path.relative(sdkDirectory, target));
+      const name = sdkModule(sdkPath);
       if (
         name === undefined ||
         edge._tag !== "Static" ||

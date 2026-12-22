@@ -5,6 +5,7 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
@@ -161,7 +162,8 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
   const { path } = convexApp;
   const fileSystem = yield* FileSystem.FileSystem;
   const context = yield* Effect.context<never>();
-  const runHelper = Effect.runPromiseWith(context);
+  const runPluginEffect = Effect.runPromiseWith(context);
+  const handwritten = Symbol();
   const functionsDirectory =
     owner._tag === "Root"
       ? owner.virtualModules.functionsDirectory
@@ -247,6 +249,35 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
       {
         name: "convex-entries",
         setup(build) {
+          build.onResolve(
+            { filter: /.*/, namespace: "file" },
+            ({ importer, path: specifier, kind, pluginData, resolveDir }) => {
+              if (packaged || pluginData !== handwritten) {
+                return undefined;
+              }
+              const candidates = convexApp.runtimeImports.pathAliasCandidates(
+                importer,
+                specifier,
+              );
+              if (Result.isFailure(candidates)) {
+                return { errors: [{ text: candidates.failure.message }] };
+              }
+              if (candidates.success.length === 0) {
+                return undefined;
+              }
+              return Effect.findFirstFilter(candidates.success, (candidate) =>
+                Effect.promise(() =>
+                  build.resolve(candidate, { importer, kind, resolveDir }),
+                ).pipe(
+                  Effect.map((resolved) =>
+                    resolved.errors.length === 0
+                      ? Result.succeed(resolved)
+                      : Result.fail(undefined),
+                  ),
+                ),
+              ).pipe(Effect.map(Option.getOrUndefined), runPluginEffect);
+            },
+          );
           build.onLoad(
             { filter: /.*/, namespace: "file" },
             ({ path: filePath }) => {
@@ -269,6 +300,7 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
               }
               return {
                 contents: source.sourceText,
+                pluginData: handwritten,
                 resolveDir: path.dirname(filePath),
                 loader: "default",
               };
@@ -307,6 +339,7 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
                           }
                         : {
                             contents: sourceText,
+                            pluginData: handwritten,
                             loader: "default",
                             resolveDir: path.dirname(absoluteFilePath),
                           },
@@ -316,7 +349,7 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
                 Effect.catch((error) =>
                   Effect.succeed({ errors: [{ text: error.message }] }),
                 ),
-                runHelper,
+                runPluginEffect,
               );
             },
           );

@@ -30,7 +30,14 @@ const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
     yield* ProjectFixture.make;
   const inputs = {
     "convex.json": `{"functions":"backend/functions"}`,
-    "tsconfig.json": `{"compilerOptions":{"paths":{"@cache":["./backend/functions/cache/convex.config.ts"]}}}`,
+    "tsconfig.json": `{"extends":"./config/base.json"}`,
+    "config/base.json": `{"compilerOptions":{"paths":{
+      "@cache":["../backend/functions/cache/convex.config.ts"],
+      "@shared/*":["../missing/*","../shared/*"],
+      "@sdk/*":["../backend/functions/_generated/*"]
+    }}}`,
+    "shared/value.ts": `export { value } from "@shared/cache";`,
+    "shared/cache.ts": `export const value = "cache";`,
     "backend/confect/auth.ts": `import { internal } from "../functions/_generated/api";
       import { getFunctionName } from "convex/server";
       export default { name: getFunctionName(internal.probe.read) };`,
@@ -42,7 +49,9 @@ const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
       app.use(cache, { name: "backup" });
       app.use(queue, { name: "jobs" });
       export default app;`,
-    "backend/functions/probe.ts": query,
+    "backend/functions/probe.ts": `import { query } from "@sdk/server";
+      import { value } from "@shared/value";
+      export const read = query({ handler: () => value });`,
     "backend/functions/probe.test.ts": `throw new Error("not an entry");`,
     "backend/functions/runtime.ts": `/* directive */ "use strict"; "use node";
       import { basename } from "node:path";
@@ -52,7 +61,9 @@ const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
     "backend/functions/cache/schema.ts": `import { defineSchema, defineTable } from "convex/server";
       import { v } from "convex/values";
       export default defineSchema({ items: defineTable({ value: v.string() }) });`,
-    "backend/functions/cache/probe.ts": query,
+    "backend/functions/cache/probe.ts": `import { query } from "./_generated/server.js";
+      import { value } from "@shared/value";
+      export const read = query({ handler: () => value });`,
     "node_modules/queue/package.json": `{"type":"module","name":"queue","version":"1.0.0","exports":{"./convex.config":{"convex":{"browser":"./dist/convex.config.js"},"default":"./host/convex.config.js"}}}`,
     "node_modules/queue/host/convex.config.js": `throw new Error("host variant");`,
     "node_modules/queue/dist/convex.config.js": `import { defineComponent } from "convex/server";
