@@ -8,7 +8,6 @@ import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
-import type * as ConfectApp from "../ConfectApp";
 import * as Project from "../Project";
 import type * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
@@ -17,6 +16,31 @@ import * as HelperModules from "./HelperModules";
 import * as ModuleGraph from "./ModuleGraph";
 import type * as Overlay from "./Overlay";
 import * as WatchBatch from "./WatchBatch";
+
+/**
+ * @internal
+ */
+export const Target = Schema.Literals(["Conventional", "Bundle"]);
+
+/**
+ * @internal
+ */
+export const virtualSdk = {
+  api: `import { anyApi, componentsGeneric } from "convex/server";
+export const api = anyApi;
+export const internal = anyApi;
+export const components = componentsGeneric();`,
+  server: `export {
+  queryGeneric as query,
+  mutationGeneric as mutation,
+  actionGeneric as action,
+  internalQueryGeneric as internalQuery,
+  internalMutationGeneric as internalMutation,
+  internalActionGeneric as internalAction,
+  httpActionGeneric as httpAction,
+} from "convex/server";
+export const env = process.env;`,
+} as const;
 
 const DuplicateDocumentAliasErrorTypeId =
   "~@confect/compiler/ConfectApp/DuplicateDocumentAliasError";
@@ -82,6 +106,7 @@ export interface DefinitionModule {
   readonly imports: ReadonlyArray<{
     readonly moduleSpecifier: string;
     readonly absoluteFilePath: string;
+    readonly urlSuffix: string;
     readonly kind: "module" | "component" | "unsupportedComponent";
   }>;
 }
@@ -98,15 +123,18 @@ const definitionModules = (graph: ModuleGraph.ModuleGraph) =>
       usesNode: nodeRequirement !== undefined,
       imports: Array.flatMap(dependencies, (dependency) =>
         dependency._tag === "Component" ||
-        (dependency.appSource && dependency.resolution === "fixed")
+        dependency._tag === "Source" ||
+        dependency._tag === "Sdk"
           ? [
               {
                 moduleSpecifier: dependency.moduleImport.moduleSpecifier,
                 absoluteFilePath: dependency.absoluteFilePath,
+                urlSuffix: dependency.urlSuffix,
                 kind:
                   dependency._tag !== "Component"
                     ? "module"
                     : dependency.moduleImport._tag === "Static" &&
+                        !dependency.moduleImport.hasNamespace &&
                         dependency.moduleImport.importedNames.length === 1 &&
                         dependency.moduleImport.importedNames[0] === "default"
                       ? "component"
@@ -156,7 +184,7 @@ const onlyValidationInputsChanged = (
  */
 export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
   Inventory extends WatchBatch.Declarations,
->(project: Inventory, options?: ConfectApp.LoadOptions) {
+>(project: Inventory, target: typeof Target.Type = "Conventional") {
   const path = yield* Path.Path;
   const tablesByDocumentAlias = Array.groupBy(project.tables, ({ tableName }) =>
     HelperModules.documentAlias(tableName),
@@ -172,13 +200,12 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     }
   }
   const { applicationDefinitionSource } = project;
-  const virtualSdk = options?.virtualSdk;
   const sdkDirectory = path.join(
     project.physicalFunctionsDirectory,
     "_generated",
   );
   const sdkSources: Overlay.Overlay =
-    virtualSdk === undefined
+    target === "Conventional"
       ? {}
       : {
           [path.join(sdkDirectory, "api.js")]: virtualSdk.api,
@@ -190,7 +217,7 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
       ? []
       : [applicationDefinitionSource],
     sdkSources,
-    options?.checkComponentDefinitions === true
+    target === "Bundle"
       ? ModuleGraph.TraversalTarget.Definitions()
       : ModuleGraph.TraversalTarget.Inspection(),
   );
@@ -208,7 +235,7 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
       return { mounts: [], children: [] };
     }
     if (
-      options?.checkComponentDefinitions !== true &&
+      target === "Conventional" &&
       revision !== undefined &&
       revision.confectApp.applicationDefinitionSource?.absoluteFilePath ===
         applicationDefinitionSource.absoluteFilePath &&
@@ -218,8 +245,7 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     }
     const request = ComponentMounts.Request.make({
       applicationDefinitionSource,
-      childDefinitionPaths:
-        options?.checkComponentDefinitions === true ? definitionPaths : [],
+      childDefinitionPaths: target === "Bundle" ? definitionPaths : [],
     });
     const message = yield* Evaluation.exchange(request, graph, [
       applicationDefinitionSource.absoluteFilePath,

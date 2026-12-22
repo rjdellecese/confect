@@ -453,16 +453,7 @@ const workpool = Effect.gen(function* () {
     missingSdk.importerFilePath,
     path.join(packageRoot, "confect/workpool.ts"),
   );
-  const virtualSdk = {
-    api: `export { anyApi as internal } from "convex/server";`,
-    server: `export {
-      internalActionGeneric as internalAction,
-      internalMutationGeneric as internalMutation,
-      mutationGeneric as mutation,
-      queryGeneric as query
-    } from "convex/server";`,
-  } satisfies ConfectApp.VirtualSdk;
-  const confectApp = yield* ConfectApp.fromProject(project, { virtualSdk });
+  const confectApp = yield* ConfectApp.fromProjectForBundle(project);
   NodeAssert.equal(confectApp.groups[0]?.functionDeclarations.length, 4);
   const sdkDirectory = path.join(
     project.physicalFunctionsDirectory,
@@ -481,7 +472,7 @@ const workpool = Effect.gen(function* () {
         confectApp.runtimeImports.deploymentGraphs.Convex.modules,
         sdkFilePath,
       ).applicationSourceText,
-      virtualSdk[name],
+      ConfectApp.virtualSdk[name],
     );
   }
   yield* fileSystem.copy(
@@ -510,7 +501,7 @@ const workpool = Effect.gen(function* () {
       `_generated/server.ts"`,
     )}`,
   );
-  yield* ConfectApp.fromProject(project, { virtualSdk });
+  yield* ConfectApp.fromProjectForBundle(project);
   for (const sdkImport of [
     `import * as sdk from "../convex/_generated/api"; void sdk;`,
     `export * from "../convex/_generated/api";`,
@@ -523,7 +514,7 @@ const workpool = Effect.gen(function* () {
       `${sdkImport}\n${workpoolSource}`,
     );
     const unsupported = yield* Effect.flip(
-      ConfectApp.fromProject(project, { virtualSdk }),
+      ConfectApp.fromProjectForBundle(project),
     );
     NodeAssert.ok(
       ConfectApp.UnsupportedSdkImportError.is(unsupported),
@@ -545,7 +536,7 @@ const workpool = Effect.gen(function* () {
       `${sdkImport}\n${workpoolSource}`,
     );
     const missingExport = yield* Effect.flip(
-      ConfectApp.fromProject(project, { virtualSdk }),
+      ConfectApp.fromProjectForBundle(project),
     );
     NodeAssert.ok(
       ConfectApp.MissingSdkExportError.is(missingExport),

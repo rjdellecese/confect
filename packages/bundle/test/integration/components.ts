@@ -1,4 +1,5 @@
 import * as NodeAssert from "node:assert/strict";
+import * as NodeBuffer from "node:buffer";
 import { Bundle } from "@confect/bundle";
 import {
   ConfectApp,
@@ -22,6 +23,54 @@ const localConfig = `import { defineComponent } from "convex/server";
 export default defineComponent("cache");`;
 const query = `import { query } from "./_generated/server.js";
 export const read = query({ handler: () => "cache" });`;
+
+const definitionIdentity = Effect.gen(function* () {
+  const { writeFile, packageRoot, absolutePath } = yield* ProjectFixture.make;
+  const inputs = {
+    "package.json": `{"type":"module","imports":{"#name":{"convex":"./deployment.js","default":"./host.js"}}}`,
+    "deployment.js": `export const name = "deployment";`,
+    "host.js": `export const name = "host";`,
+    "identity.ts": `export default {};`,
+    "cache/convex.config.ts": localConfig,
+    "convex/convex.config.ts": `import { defineApp } from "convex/server";
+      import cache from "../cache/convex.config";
+      import { name } from "#name";
+      import first from "../identity.ts?first";
+      import second from "../identity.ts?second";
+      const app = defineApp();
+      app.use(cache, { name });
+      app.use(cache, { name: first === second ? "same" : "distinct" });
+      export default app;`,
+  };
+  for (const [name, source] of Record.toEntries(inputs)) {
+    yield* writeFile(name, source);
+  }
+  const project = yield* Project.discover(packageRoot);
+  const { definition } = yield* Bundle.fromProject(project);
+  const [componentDefinitionPath] = definition.dependencies;
+  const componentId = NodeBuffer.Buffer.from(componentDefinitionPath).toString(
+    "base64url",
+  );
+  yield* writeFile(
+    `output/_componentDeps/${componentId}`,
+    `export default { componentDefinitionPath: "${componentDefinitionPath}", defaultName: "cache" };`,
+  );
+  yield* writeFile("output/definition.js", definition.source);
+  const checked = Array.map(definition.mounts, ({ name }) => name);
+  yield* writeFile(
+    "output/inspect.mjs",
+    `import assert from "node:assert/strict";
+    import definition from "./definition.js";
+    const checked = process.argv.slice(2);
+    const bundled = definition._childComponents.map(([name]) => name);
+    const expected = ["deployment", "distinct"];
+    assert.deepEqual({ checked, bundled }, { checked: expected, bundled: expected });`,
+  );
+  yield* ProjectFixture.checkCommand("node", [
+    absolutePath("output/inspect.mjs"),
+    ...checked,
+  ]);
+});
 
 const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
   workerPackageRoot: string,
@@ -66,8 +115,11 @@ const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
       export const read = query({ handler: () => value });`,
     "node_modules/queue/package.json": `{"type":"module","name":"queue","version":"1.0.0","exports":{"./convex.config":{"convex":{"browser":"./dist/convex.config.js"},"default":"./host/convex.config.js"}}}`,
     "node_modules/queue/host/convex.config.js": `throw new Error("host variant");`,
-    "node_modules/queue/dist/convex.config.js": `import { defineComponent } from "convex/server";
+    "node_modules/queue/dist/deps.js": `
       import worker from "worker/convex.config";
+      export default worker;`,
+    "node_modules/queue/dist/convex.config.js": `import { defineComponent } from "convex/server";
+      import worker from "./deps.js";
       const queue = defineComponent("queue");
       queue.use(worker, { name: "left" });
       queue.use(worker, { name: "right" });
@@ -188,6 +240,18 @@ const rejectedChildren = Effect.gen(function* () {
   yield* writeFile(
     "convex/convex.config.ts",
     `import { defineApp } from "convex/server";
+    import cache, * as options from "./cache/convex.config";
+    const app = defineApp(); app.use(cache, { name: options.mountName }); export default app;`,
+  );
+  const namespaceImport = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(
+    Bundle.ModuleBuildError.is(namespaceImport),
+    namespaceImport.message,
+  );
+  NodeAssert.match(namespaceImport.message, /default component definition/u);
+  yield* writeFile(
+    "convex/convex.config.ts",
+    `import { defineApp } from "convex/server";
     import cache from "./cache/convex.config"; const app = defineApp(); app.use(cache); export default app;`,
   );
   for (const [source, expected] of [
@@ -293,6 +357,7 @@ const rootEntries = Effect.gen(function* () {
 });
 
 await Effect.gen(function* () {
+  yield* definitionIdentity;
   const hoisted = yield* componentGraph("node_modules/worker");
   const nested = yield* componentGraph(
     "node_modules/queue/node_modules/worker",

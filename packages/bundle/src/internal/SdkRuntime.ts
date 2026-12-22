@@ -16,26 +16,6 @@ export interface Source {
   readonly absoluteFilePath: string;
 }
 
-/**
- * @internal
- */
-export const virtualSdk: ConfectApp.VirtualSdk = {
-  api: `import { anyApi, componentsGeneric } from "convex/server";
-export const api = anyApi;
-export const internal = anyApi;
-export const components = componentsGeneric();`,
-  server: `export {
-  queryGeneric as query,
-  mutationGeneric as mutation,
-  actionGeneric as action,
-  internalQueryGeneric as internalQuery,
-  internalMutationGeneric as internalMutation,
-  internalActionGeneric as internalAction,
-  httpActionGeneric as httpAction,
-} from "convex/server";
-export const env = process.env;`,
-};
-
 const analyze = (
   { sourceText, absoluteFilePath }: Source,
   verbatimModuleSyntax: boolean,
@@ -56,7 +36,7 @@ const analyze = (
   });
 
 const sdkExports = Record.map(
-  virtualSdk,
+  ConfectApp.virtualSdk,
   (sourceText, name) =>
     ConfectApp.analyzeSourceText(sourceText, `${name}.js`, true, true)
       .helperExportNames,
@@ -196,7 +176,7 @@ export const make = (
           return name === undefined
             ? { errors: [{ text: `Unsupported SDK module ${filePath}` }] }
             : {
-                contents: virtualSdk[name],
+                contents: ConfectApp.virtualSdk[name],
                 resolveDir: sdkResolveDirectory,
                 loader: "js",
               };

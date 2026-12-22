@@ -758,9 +758,19 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   activeConditions: ReadonlyArray<string> | undefined,
   configuration: ModuleGraph["configuration"],
   appSource: boolean,
-  platform: DeploymentPlatform | undefined,
+  traversalTarget: TraversalTarget,
   checkedSourceText: string | undefined,
 ) {
+  const checkingDefinitions = traversalTarget._tag === "Definitions";
+  const platform = Match.valueTags(traversalTarget, {
+    Definitions: () => RuntimeImports.platforms.Convex,
+    Deployment: (target) => target.platform,
+    Validation: () => undefined,
+    Inspection: () => undefined,
+  });
+  const resolutionConditions = checkingDefinitions
+    ? deploymentImportConditions(RuntimeImports.platforms.Convex)
+    : activeConditions;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const readError = (cause: unknown) =>
@@ -1056,7 +1066,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           ) {
             return undefined;
           }
-          return Match.value(activeConditions).pipe(
+          return Match.value(resolutionConditions).pipe(
             Match.when(undefined, () =>
               Option.getOrUndefined(
                 bunFilePath(
@@ -1091,7 +1101,8 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
               deploymentPackage
                 ? PackageResolutionEnvironment.Deployment({
                     platform,
-                    validateInstalledImports: clientSource !== undefined,
+                    validateInstalledImports:
+                      checkingDefinitions || clientSource !== undefined,
                   })
                 : PackageResolutionEnvironment.Worker({
                     conditions: activeConditions,
@@ -1242,7 +1253,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           source: clientSource,
         });
       }
+      const definitionImport =
+        checkingDefinitions && moduleImport._tag === "Static";
       const useResolvedTarget =
+        definitionImport ||
         (appSource &&
           (Option.isSome(candidate) ||
             (activeConditions === undefined &&
@@ -1255,7 +1269,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           /^(?:@confect\/(?:core|server)|effect|convex)(?:\/|$)/u.test(
             moduleSpecifier,
           )) ||
-        (clientSource === undefined && installed) ||
+        (clientSource === undefined && installed && !definitionImport) ||
         (path.extname(resolvedFilePath) !== "" &&
           !/\.[mc]?[jt]s$/u.test(resolvedFilePath));
       if (
@@ -1490,12 +1504,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
               virtualSources,
               physicalPath,
               absoluteFilePath,
-              traversalTarget._tag === "Definitions"
-                ? deploymentImportConditions(RuntimeImports.platforms.Convex)
-                : activeConditions,
+              activeConditions,
               configuration,
               appSource,
-              deployment?.platform,
+              traversalTarget,
               checked?.applicationSourceText,
             ).pipe(
               Effect.mapError((cause) =>

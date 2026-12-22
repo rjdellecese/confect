@@ -24,7 +24,6 @@ import * as Esbuild from "esbuild";
 import * as DefinitionGraph from "./internal/DefinitionGraph";
 import * as EntryBatch from "./internal/EntryBatch";
 import * as NativeModules from "./internal/NativeModules";
-import * as SdkRuntime from "./internal/SdkRuntime";
 import * as VirtualModules from "./internal/VirtualModules";
 
 export {
@@ -579,10 +578,7 @@ export const fromProject: (
   ProjectBuildError,
   FileSystem.FileSystem | Path.Path
 > = Effect.fn("Bundle.fromProject")(function* (project) {
-  const confectApp = yield* ConfectApp.fromProject(project, {
-    virtualSdk: SdkRuntime.virtualSdk,
-    checkComponentDefinitions: true,
-  });
+  const confectApp = yield* ConfectApp.fromProjectForBundle(project);
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),
   );

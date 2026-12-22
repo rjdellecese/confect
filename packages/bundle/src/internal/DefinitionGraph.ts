@@ -298,7 +298,10 @@ export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
                     ),
                     external: true,
                   }
-                : { path: dependency.absoluteFilePath };
+                : {
+                    path: dependency.absoluteFilePath,
+                    suffix: dependency.urlSuffix,
+                  };
             },
           );
           build.onLoad(

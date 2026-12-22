@@ -225,26 +225,9 @@ const componentBoundaryCandidates = (
   );
 
 /**
- * JavaScript sources for the Convex SDK runtime modules. When supplied,
- * validation and deployment use these instead of SDK files on disk.
- *
- * @category Models
+ * @internal
  */
-export interface VirtualSdk {
-  readonly api: string;
-  readonly server: string;
-}
-
-/**
- * Optional inputs for an in-memory build. `checkComponentDefinitions` validates
- * child configurations and their mounts in the same worker as the root app.
- *
- * @category Models
- */
-export interface LoadOptions {
-  readonly virtualSdk?: VirtualSdk;
-  readonly checkComponentDefinitions?: boolean;
-}
+export const virtualSdk = Bootstrap.virtualSdk;
 
 /**
  * Bootstraps the project's helpers in memory, validates declarations against
@@ -272,24 +255,27 @@ export interface LoadOptions {
  *
  * Handlers, invocation-time dependencies and schema thunks are not run. This
  * operation does not typecheck or write files. Runtime imports of the Convex
- * SDK require an existing SDK unless `virtualSdk` supplies the JavaScript
- * sources for `api` and `server`. Use static named imports in that mode.
+ * SDK require an existing SDK.
  *
  * @category Constructors
  */
-export const fromProject: {
-  (
-    project: Project.Project,
-  ): Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path>;
-  (
-    project: Project.Project,
-    options: LoadOptions,
-  ): Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path>;
-} = Effect.fn("ConfectApp.fromProject")(function* (
+export const fromProject: (
   project: Project.Project,
-  options?: LoadOptions,
+) => Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path> = (
+  project,
+) => loadProject(project, "Conventional");
+
+/**
+ * @internal
+ */
+export const fromProjectForBundle: typeof fromProject = (project) =>
+  loadProject(project, "Bundle");
+
+const loadProject = Effect.fn("ConfectApp.fromProject")(function* (
+  project: Project.Project,
+  target: typeof Bootstrap.Target.Type,
 ) {
-  const bootstrap = yield* Bootstrap.fromProject(project, options);
+  const bootstrap = yield* Bootstrap.fromProject(project, target);
   const batch = yield* WatchBatch.current;
   if (batch !== undefined) {
     yield* batch.recordBootstrap(bootstrap);
