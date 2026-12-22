@@ -7,6 +7,7 @@ import * as NodeUrl from "node:url";
 import * as NodeWorkerThreads from "node:worker_threads";
 import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -599,17 +600,23 @@ export const exchange = Effect.fn("Evaluation.exchange")(function* (
 /**
  * @internal
  */
-export type ValidationSources =
-  | (Pick<Project.Project, "tables" | "groups"> & {
-      readonly refsFilePath: string;
-      readonly refsScope: "Application";
-    })
-  | {
-      readonly tables: readonly [];
-      readonly groups: Array.NonEmptyReadonlyArray<Project.Group>;
-      readonly refsFilePath: string;
-      readonly refsScope: typeof Validation.RefsScope.Type;
-    };
+export type ValidationSources = Data.TaggedEnum<{
+  Complete: Pick<Project.Project, "tables" | "groups"> & {
+    readonly refsFilePath: string;
+    readonly refsScope: "Application";
+  };
+  AffectedGroups: {
+    readonly tables: readonly [];
+    readonly groups: Array.NonEmptyReadonlyArray<Project.Group>;
+    readonly refsFilePath: string;
+    readonly refsScope: typeof Validation.RefsScope.Type;
+  };
+}>;
+
+/**
+ * @internal
+ */
+export const ValidationSources = Data.taggedEnum<ValidationSources>();
 
 /**
  * @internal

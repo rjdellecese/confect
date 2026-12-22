@@ -62,17 +62,27 @@ export {
 
 type SpecDeclaration = Extract<Evaluation.Declaration, { role: "spec" }>;
 
-const groupFromDeclaration = (
-  { groupName, groupSpec, groupImpl }: Project.Group,
-  { role: _role, logicalModulePath: _path, ...contract }: SpecDeclaration,
-) => ({ groupName, groupSpec, groupImpl, ...contract }) as const;
-
 /**
  * A paired Spec and Impl with its checked runtime and function declarations.
  *
  * @category Models
  */
-export type Group = ReturnType<typeof groupFromDeclaration>;
+export type Group = Pick<
+  Project.Group,
+  "groupName" | "groupSpec" | "groupImpl"
+> &
+  {
+    [Runtime in SpecDeclaration["runtime"]]: Pick<
+      Extract<SpecDeclaration, { runtime: Runtime }>,
+      "runtime" | "reuseContext" | "middlewareKeys" | "functionDeclarations"
+    >;
+  }[SpecDeclaration["runtime"]];
+
+const groupFromDeclaration = (
+  { groupName, groupSpec, groupImpl }: Project.Group,
+  { role: _role, logicalModulePath: _path, ...contract }: SpecDeclaration,
+): Group => ({ groupName, groupSpec, groupImpl, ...contract });
+
 type EntrySource = typeof Source.Entry.Type;
 type OptionalEntryModuleSource = Extract<
   EntrySource,

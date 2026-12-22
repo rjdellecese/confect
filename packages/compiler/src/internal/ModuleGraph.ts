@@ -631,7 +631,7 @@ const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
 const requiresNode = (entry: ModuleImport.ModuleImport) => {
   if (RuntimeImports.isAsyncHooks(entry.moduleSpecifier)) {
     return (
-      entry.kind !== "static" ||
+      entry._tag !== "Static" ||
       (entry.form !== "sideEffect" &&
         (entry.importedNames.length === 0 ||
           Array.some(
@@ -797,7 +797,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       typeof GraphError.Type,
       FileSystem.FileSystem | Path.Path
     > {
-      if ("_tag" in moduleImport) {
+      if (ModuleImport.isError(moduleImport)) {
         return yield* moduleImport;
       }
       const { moduleSpecifier, line, column } = moduleImport;
@@ -815,7 +815,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         Record.has(project.isolateBrowserRemaps, moduleSpecifier)
           ? project.isolateBrowserRemaps[moduleSpecifier]
           : undefined;
-      const dynamic = appSource && moduleImport.kind === "dynamic";
+      const dynamic = appSource && moduleImport._tag === "Dynamic";
       if (
         appSource &&
         /\.c[jt]s(?:[?#]|$)/u.test(moduleSpecifier) &&
@@ -897,7 +897,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           if (
             !relative ||
             !appSource ||
-            (moduleImport.kind === "static" && moduleImport.form === "reexport")
+            (moduleImport._tag === "Static" && moduleImport.form === "reexport")
           ) {
             return Effect.fail(
               ModuleImport.HelperPathError.make({
@@ -939,11 +939,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       if (helperResolution !== undefined) {
         return yield* helperResolution;
       }
-      const candidate = yield* Match.value(moduleImport.kind).pipe(
-        Match.when("require", () =>
+      const candidate = yield* Match.value(moduleImport).pipe(
+        Match.tag("Require", () =>
           Effect.succeed(requireFilePath(moduleSpecifier, importerUrl)),
         ),
-        Match.whenOr("static", "dynamic", () =>
+        Match.tag("Static", "Dynamic", () =>
           Effect.findFirst(candidateFilePaths, (candidatePath) =>
             (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
               Effect.andThen(fileSystem.stat(candidatePath)),
@@ -972,7 +972,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           if (
             relative ||
             browserReplacement !== undefined ||
-            moduleImport.kind === "require" ||
+            moduleImport._tag === "Require" ||
             deploymentPackage
           ) {
             return undefined;
@@ -1002,7 +1002,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         appSource &&
         !relative &&
         browserReplacement === undefined &&
-        moduleImport.kind !== "require" &&
+        moduleImport._tag !== "Require" &&
         (deploymentPackage ||
           batch !== undefined ||
           activeConditions === undefined)
@@ -1035,7 +1035,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ) {
           return yield* MissingSdkError.make({ ...diagnostic, sdkDirectory });
         }
-        if (!appSource && moduleImport.kind !== "static") {
+        if (!appSource && moduleImport._tag !== "Static") {
           return undefined;
         }
         return yield* UnresolvedImportError.make({
@@ -1119,12 +1119,12 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           resolvedFilePath,
         ).pipe(Effect.mapError(readError));
         const wrapperBasePath = `${resolvedFilePath}.confect-component`;
-        const componentWrapper = Match.value(moduleImport.kind).pipe(
-          Match.when("require", () => ({
+        const componentWrapper = Match.value(moduleImport).pipe(
+          Match.tag("Require", () => ({
             wrapperPath: `${wrapperBasePath}.cjs`,
             workerSpecifier: undefined,
           })),
-          Match.whenOr("static", "dynamic", () => {
+          Match.tag("Static", "Dynamic", () => {
             const wrapperPath = `${wrapperBasePath}.ts`;
             return {
               wrapperPath,
@@ -1160,7 +1160,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
               !String.startsWith(moduleSpecifier, "file:")))) ||
         (rootSource.role === "config" &&
           relative &&
-          moduleImport.kind === "static");
+          moduleImport._tag === "Static");
       const external =
         (!local &&
           /^(?:@confect\/(?:core|server)|effect|convex)(?:\/|$)/u.test(
@@ -1218,7 +1218,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   const nodeImport = Array.findFirst(
     imports,
     (entry): entry is ModuleImport.ModuleImport =>
-      !("_tag" in entry) && requiresNode(entry),
+      !ModuleImport.isError(entry) && requiresNode(entry),
   );
   const rewrittenText = Array.reduceRight(
     resolvedDependencies,
@@ -1259,7 +1259,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       (Array.some(
         imports,
         (moduleImport) =>
-          !("_tag" in moduleImport) &&
+          !ModuleImport.isError(moduleImport) &&
           project.isolateBrowserRemaps !== undefined &&
           Record.has(
             project.isolateBrowserRemaps,
@@ -1481,7 +1481,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       !Array.some(
         module.dependencies,
         (dependency) =>
-          dependency.moduleImport.kind === "static" &&
+          dependency.moduleImport._tag === "Static" &&
           dependency.moduleImport.form === "value" &&
           dependency.absoluteFilePath ===
             physicalPath(Source.siblingFilePath(source)),
@@ -1500,7 +1500,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       absoluteFilePath,
       moduleImport,
     } of module.dependencies) {
-      if (_tag !== "Helper" || moduleImport.kind !== "static") {
+      if (_tag !== "Helper" || moduleImport._tag !== "Static") {
         continue;
       }
       const target = HashMap.getUnsafe(modules, absoluteFilePath);
@@ -1544,11 +1544,11 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     Array.flatMap(
       componentDependencies,
       ({ moduleImport, absoluteFilePath, wrapperPath }) =>
-        Match.value(moduleImport.kind).pipe(
-          Match.when("require", () => [
+        Match.value(moduleImport).pipe(
+          Match.tag("Require", () => [
             [absoluteFilePath, wrapperPath] as const,
           ]),
-          Match.whenOr("static", "dynamic", () => []),
+          Match.tag("Static", "Dynamic", () => []),
           Match.exhaustive,
         ),
     ),
@@ -1637,8 +1637,8 @@ const mount = ${metadata};
 export default mount;
 ${namedExports}`;
           };
-          const wrapperSourceText = Match.value(moduleImport.kind).pipe(
-            Match.when("require", () =>
+          const wrapperSourceText = Match.value(moduleImport).pipe(
+            Match.tag("Require", () =>
               Match.value(activeConditions).pipe(
                 Match.when(undefined, () =>
                   renderEsmWrapper(
@@ -1656,7 +1656,7 @@ module.exports = definition === component ? mount : { ...component, default: mou
                 Match.exhaustive,
               ),
             ),
-            Match.whenOr("static", "dynamic", () => renderEsmWrapper("")),
+            Match.tag("Static", "Dynamic", () => renderEsmWrapper("")),
             Match.exhaustive,
           );
           return [wrapperPath, wrapperSourceText] as const;

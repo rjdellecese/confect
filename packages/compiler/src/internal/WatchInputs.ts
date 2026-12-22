@@ -76,7 +76,26 @@ const directoryVersion = (entries: ReadonlyArray<FileSystem.DirectoryEntry>) =>
 /**
  * @internal
  */
-export const make = Effect.gen(function* () {
+export interface Recorder {
+  readonly observeFile: (
+    absolutePath: string,
+    role?: typeof ObservationRole.Type,
+  ) => Effect.Effect<void>;
+  readonly observeDirectory: (absolutePath: string) => Effect.Effect<void>;
+  readonly observeWorkerFiles: (
+    filePaths: ReadonlyArray<string>,
+  ) => Effect.Effect<void>;
+  readonly snapshot: Effect.Effect<WatchInputs>;
+}
+
+/**
+ * @internal
+ */
+export const make = Effect.gen(function* (): Effect.gen.Return<
+  Recorder,
+  never,
+  FileSystem.FileSystem
+> {
   const fileSystem = yield* FileSystem.FileSystem;
   const observations = yield* Ref.make(empty);
   const observe = Effect.fnUntraced(function* (
@@ -146,11 +165,6 @@ export const make = Effect.gen(function* () {
     snapshot: Ref.get(observations),
   };
 });
-
-/**
- * @internal
- */
-export type Recorder = Effect.Success<typeof make>;
 
 /**
  * @internal
