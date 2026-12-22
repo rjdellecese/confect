@@ -31,7 +31,7 @@ export const profiles = {
     baseline: { react: "19.3.0" },
   },
   ui: {
-    packages: ["core", "server", "compiler", "cli", "js", "ui"],
+    packages: ["core", "server", "compiler", "bundle", "cli", "js", "ui"],
     hosts: { effect: uiManifest.peerDependencies.effect },
     baseline: {},
   },

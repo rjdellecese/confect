@@ -9,6 +9,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages            |
 | [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Generate and watch local files with the `confect` executable     |
 | [`@confect/compiler`](/api/reference/compiler/index)               | Load Confect apps and render Convex modules on Node.js and Bun   |
+| [`@confect/bundle`](/api/reference/bundle/index)                   | Bundle root modules and source maps in memory                    |
 | [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                          |
 | [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                    |
 | [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                              |
@@ -253,6 +254,36 @@ In isolate code, use named imports or re-exports of `AsyncLocalStorage` and `Asy
 Keep the functions directory and `confect` as siblings on disk. If you use a symbolic link, link their common parent. Planning uses the paths and import graph observed when loading the app. Reload after an edit. It doesn't look for conflicts with handwritten output files.
 
 [`ConvexModules.fromConvexApp`](/api/reference/compiler/ConvexModules) prints the checked plan without reading or writing files. Each source has a package-relative `logicalModulePath`, an `absoluteFilePath` and `sourceText`. Disk and virtual consumers can use the same sources. These are root modules, not a bundle or a deployment request.
+
+## Bundle root modules in memory
+
+Use [`Bundle.fromConvexApp`](/api/reference/bundle/Bundle) to inspect the JavaScript that a checked app builds for each runtime. You don't need the Convex CLI or a functions directory. If your app imports the Convex SDK at runtime, [prepare the SDK](#prepare-the-convex-sdk) before loading the app.
+
+```ts
+import { Bundle } from "@confect/bundle";
+import { ConfectApp, ConvexApp, Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+
+const bundle = await Effect.runPromise(
+  Effect.gen(function* () {
+    const project = yield* Project.discover(".", {
+      allowMissingFunctionsDirectory: true,
+    });
+    const app = yield* ConfectApp.fromProject(project);
+    const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
+    return yield* Bundle.fromConvexApp(plan);
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+for (const { path, runtime, staticImports, dynamicImports } of bundle.modules) {
+  console.log(path, runtime, staticImports, dynamicImports);
+}
+```
+
+`Convex` modules run in the isolate. `Node` modules run in Node.js, even when you build with Bun. The two builds share no chunks. Each module includes its JavaScript `source` and `sourceMap`. Reload the app after changing its sources or dependencies.
+
+This operation doesn't write files or deploy your app. It only bundles the root modules planned by the compiler. It doesn't package handwritten functions, component definitions or mounted components.
 
 ## Write a conventional Convex project
 

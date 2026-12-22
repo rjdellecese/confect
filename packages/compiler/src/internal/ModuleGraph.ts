@@ -399,6 +399,7 @@ interface ComponentOrigin {
 
 interface ResolvedImport {
   readonly absoluteFilePath: string;
+  readonly urlSuffix: string;
   readonly moduleImport: ModuleImport.ModuleImport;
   readonly appSource: boolean;
   readonly workerSpecifier: string | undefined;
@@ -418,7 +419,8 @@ interface Module {
   readonly dependencies: ReadonlyArray<Dependency>;
   readonly hasDefaultExport: boolean;
   readonly helperExportNames: ReadonlyArray<string>;
-  readonly sourceText: string | undefined;
+  readonly workerSourceText: string | undefined;
+  readonly applicationSourceText: string | undefined;
   readonly configurationPaths: ReadonlyArray<string>;
   readonly nodeRequirement: RuntimeImports.NodeRequirement | undefined;
 }
@@ -798,6 +800,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
               Effect.succeed<Dependency>({
                 kind: "helper",
                 absoluteFilePath: resolvedHelperFilePath,
+                urlSuffix: "",
                 moduleImport,
                 appSource: true,
                 workerSpecifier: Overlay.specifier(resolvedHelperFilePath),
@@ -982,6 +985,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         return {
           kind: "component",
           absoluteFilePath: resolvedFilePath,
+          urlSuffix: candidates.urlSuffix,
           moduleImport,
           appSource: local,
           ...componentWrapper,
@@ -1020,6 +1024,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       return {
         kind: external ? "external" : "source",
         absoluteFilePath: resolvedFilePath,
+        urlSuffix: candidates.urlSuffix,
         moduleImport,
         appSource: local,
         workerSpecifier: useResolvedTarget
@@ -1105,7 +1110,8 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     helperExportNames: exportNames,
     dependencies: resolvedDependencies,
     configurationPaths,
-    sourceText: workerSourceText,
+    workerSourceText,
+    applicationSourceText: appSource ? sourceText : undefined,
   };
 });
 
@@ -1116,7 +1122,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   project: WatchBatch.Declarations,
   sources: ReadonlyArray<Source.Source>,
   helperSources: Overlay.Overlay,
-  includeRefsModule: boolean = false,
+  includeDeploymentHelpers: boolean = false,
 ) {
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
@@ -1233,13 +1239,24 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       visit(current, source, physicalPath(source.absoluteFilePath), true),
   );
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
-  const { modules, hasImportCycle } = yield* Match.valueTags(firstSpec, {
+  const traversalWithRefs = yield* Match.valueTags(firstSpec, {
     Some: ({ value }) =>
-      includeRefsModule
+      includeDeploymentHelpers
         ? visit(sourceTraversal, value, refsFilePath, true)
         : Effect.succeed(sourceTraversal),
     None: () => Effect.succeed(sourceTraversal),
   });
+  const { modules, hasImportCycle } = yield* Effect.reduce(
+    includeDeploymentHelpers ? project.tables : [],
+    () => traversalWithRefs,
+    (current, { tableName, tableSource }) =>
+      visit(
+        current,
+        tableSource,
+        path.join(confectDirectory, "_generated", "tables", `${tableName}.ts`),
+        true,
+      ),
+  );
   for (const source of sources) {
     const module = HashMap.getUnsafe(
       modules,
@@ -1328,6 +1345,8 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   return {
     runtimeImports: {
       hasImportCycle,
+      verbatimModuleSyntax:
+        configuration?.config.compilerOptions?.verbatimModuleSyntax === true,
       physicalPathBySourcePath: Record.fromEntries(
         Array.map(
           sources,
@@ -1335,15 +1354,24 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
             [absoluteFilePath, physicalPath(absoluteFilePath)] as const,
         ),
       ),
-      modules: HashMap.map(modules, ({ nodeRequirement, dependencies }) => ({
-        nodeRequirement,
-        importedFilePaths: Array.flatMap(dependencies, (dependency) =>
-          dependency.appSource &&
-          (dependency.kind === "source" || dependency.kind === "helper")
-            ? [dependency.absoluteFilePath]
-            : [],
-        ),
-      })),
+      modules: HashMap.map(
+        modules,
+        ({ nodeRequirement, dependencies, applicationSourceText }) => ({
+          nodeRequirement,
+          applicationSourceText,
+          localImports: Array.flatMap(dependencies, (dependency) =>
+            dependency.appSource && dependency.kind !== "component"
+              ? [
+                  {
+                    moduleSpecifier: dependency.moduleImport.moduleSpecifier,
+                    absoluteFilePath: dependency.absoluteFilePath,
+                    urlSuffix: dependency.urlSuffix,
+                  },
+                ]
+              : [],
+          ),
+        }),
+      ),
     } satisfies RuntimeImports.RuntimeImports,
     requireWrapperPathByComponentPath,
     execArgv,
@@ -1351,9 +1379,9 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     helpers,
     overlay: Record.fromEntries([
       ...Array.flatMap(entries, ([absoluteFilePath, module]) =>
-        module.sourceText === undefined
+        module.workerSourceText === undefined
           ? []
-          : [[absoluteFilePath, module.sourceText] as const],
+          : [[absoluteFilePath, module.workerSourceText] as const],
       ),
       ...Array.map(
         componentDependencies,

@@ -269,6 +269,26 @@ const host = Match.value<string | undefined>(process.versions.bun).pipe(
   Match.exhaustive,
 );
 console.log("Installed compiler smoke passed on", host);
+${
+  profile === "ui"
+    ? `
+const { Bundle } = await import("@confect/bundle");
+const BundleModule = await import("@confect/bundle/Bundle");
+NodeAssert.equal(BundleModule.fromConvexApp, Bundle.fromConvexApp);
+const BundleConsumer = await import("./bundleConsumer");
+const bundle = await Effect.runPromise(BundleConsumer.buildBundle(convexApp));
+const bundledModules = BundleConsumer.bundledModules(bundle);
+for (const modulePath of ["schema.js", "notes.js"]) {
+  const bundledModule = bundledModules.find(({ path }) => path === modulePath);
+  NodeAssert.ok(bundledModule, modulePath);
+  NodeAssert.equal(bundledModule.runtime, "Convex");
+  NodeAssert.ok(bundledModule.source.length > 0);
+  NodeAssert.ok(bundledModule.sourceMap.length > 0);
+}
+console.log("Installed bundle smoke passed on", host);
+`
+    : ""
+}
 `,
   "smoke.ts": `import assert from "node:assert/strict";
 import "./compilerSmoke";
@@ -385,6 +405,14 @@ export function Count() {
 `,
       }
     : {
+        "bundleConsumer.ts": `import { Bundle } from "@confect/bundle";
+import type { ConvexApp } from "@confect/compiler";
+import type * as Effect from "effect/Effect";
+
+export const buildBundle = (convexApp: ConvexApp.ConvexApp) =>
+  Bundle.fromConvexApp(convexApp) satisfies Effect.Effect<Bundle.Bundle, Bundle.BuildError>;
+export const bundledModules = (bundle: Bundle.Bundle) => bundle.modules;
+`,
         "queries.ts": `import { FunctionSpec, Ref } from "@confect/core";
 import { PaginatedQuery, Query } from "@confect/ui";
 import * as Schema from "effect/Schema";

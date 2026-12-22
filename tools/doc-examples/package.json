@@ -2,6 +2,7 @@
   "name": "confect-doc-examples",
   "version": "0.0.0",
   "devDependencies": {
+    "@confect/bundle": "workspace:*",
     "@confect/compiler": "workspace:*",
     "@confect/core": "workspace:*",
     "@confect/js": "workspace:*",

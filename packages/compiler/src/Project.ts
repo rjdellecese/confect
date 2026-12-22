@@ -773,8 +773,9 @@ export type DiscoveryError =
  * Finds the nearest package from `workingDirectory`, reads its `convex.json` if
  * present and pairs the declarations in the functions directory's sibling
  * `confect/`. Set `"type": "module"` in this package, not necessarily at the
- * workspace root. Neither generated tree is required. No application code
- * runs.
+ * workspace root. Neither generated tree is required. For in-memory builds, set
+ * `allowMissingFunctionsDirectory` to use the configured path even when the
+ * functions directory doesn't exist. No application code runs.
  *
  * **Example** (List Convex group names from a nested directory)
  *
@@ -793,8 +794,9 @@ export type DiscoveryError =
  */
 export const discover: (
   workingDirectory: string,
+  options?: { readonly allowMissingFunctionsDirectory?: boolean },
 ) => Effect.Effect<Project, DiscoveryError, FileSystem.FileSystem | Path.Path> =
-  Effect.fn("Project.discover")(function* (workingDirectory: string) {
+  Effect.fn("Project.discover")(function* (workingDirectory: string, options) {
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
     const packageRoot = yield* findPackageRoot(workingDirectory);
@@ -849,16 +851,31 @@ export const discover: (
       fileSystem
         .realPath(directory)
         .pipe(mapReadError(directory, convexConfigurationFilePath));
+    const existingFunctionsDirectory = yield* (
+      options?.allowMissingFunctionsDirectory === true
+        ? readOptional(fileSystem.realPath(functionsDirectory))
+        : fileSystem.realPath(functionsDirectory)
+    ).pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
     const physicalFunctionsDirectory =
-      yield* resolvePhysicalDirectory(functionsDirectory);
+      existingFunctionsDirectory ??
+      (yield* resolvePhysicalDirectory(path.dirname(functionsDirectory)).pipe(
+        Effect.map((parent) =>
+          path.join(parent, path.basename(functionsDirectory)),
+        ),
+      ));
     const physicalConfectDirectory =
       yield* resolvePhysicalDirectory(confectDirectory);
     if (physicalFunctionsDirectory === physicalConfectDirectory) {
       return yield* directoryConflict();
     }
-    const directoryEntries = yield* fileSystem
-      .readDirectoryEntries(functionsDirectory)
-      .pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
+    const directoryEntries =
+      existingFunctionsDirectory === undefined
+        ? []
+        : yield* fileSystem
+            .readDirectoryEntries(functionsDirectory)
+            .pipe(
+              mapReadError(functionsDirectory, convexConfigurationFilePath),
+            );
     const hasApplicationDefinition = Array.some(
       directoryEntries,
       (directoryEntry) =>

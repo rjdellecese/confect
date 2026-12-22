@@ -191,6 +191,10 @@ export interface ConvexApp extends ConvexAppProto {
    * @internal
    */
   readonly outputDirectories: ConvexModule.OutputDirectories;
+  /**
+   * @internal
+   */
+  readonly runtimeImports: RuntimeImports.RuntimeImports;
   readonly modules: ReadonlyArray<ConvexModule.ConvexModule>;
   readonly applicationDefinitionSource: ConfectApp.ConfectApp["applicationDefinitionSource"];
   readonly componentMounts: ConfectApp.ConfectApp["componentMounts"];
@@ -356,6 +360,7 @@ export const fromConfectApp = (
     }
     return Object.assign(new ConvexAppProto(), {
       path: confectApp.path,
+      runtimeImports: confectApp.runtimeImports,
       outputDirectories: {
         packageRoot: confectApp.packageRoot,
         confectDirectory: confectApp.confectDirectory,

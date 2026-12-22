@@ -116,6 +116,13 @@
             "group": "Packages",
             "pages": [
               {
+                "group": "@confect/bundle",
+                "pages": [
+                  "api/reference/bundle/index",
+                  "api/reference/bundle/Bundle"
+                ]
+              },
+              {
                 "group": "@confect/compiler",
                 "pages": [
                   "api/reference/compiler/index",

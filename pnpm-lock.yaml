@@ -366,6 +366,43 @@ importers:
         specifier: 1.10.0
         version: 1.10.0(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@1.21.7)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)
 
+  packages/bundle:
+    dependencies:
+      '@confect/compiler':
+        specifier: workspace:*
+        version: link:../compiler
+      '@confect/core':
+        specifier: workspace:^
+        version: link:../core
+      '@confect/server':
+        specifier: workspace:^
+        version: link:../server
+      convex:
+        specifier: 1.51.2
+        version: 1.51.2(react@19.3.1)
+      esbuild:
+        specifier: 0.27.0
+        version: 0.27.0
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      effect:
+        specifier: 4.2.0
+        version: 4.2.0
+      tsdown:
+        specifier: 0.23.10
+        version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
+      tsrs:
+        specifier: 7.1.0-rc.3
+        version: 7.1.0-rc.3
+      unrun:
+        specifier: 0.3.1
+        version: 0.3.1
+
   packages/cli:
     dependencies:
       '@confect/compiler':
@@ -770,6 +807,9 @@ importers:
 
   tools/doc-examples:
     devDependencies:
+      '@confect/bundle':
+        specifier: workspace:*
+        version: link:../../packages/bundle
       '@confect/compiler':
         specifier: workspace:*
         version: link:../../packages/compiler

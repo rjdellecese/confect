@@ -254,10 +254,11 @@ const validationSources = (
     return complete;
   }
   const importEdgesByDependencyPath = Array.groupBy(
-    Array.flatMap(
-      Array.fromIterable(modules),
-      ([importer, { importedFilePaths }]) =>
-        Array.map(importedFilePaths, (imported) => ({ importer, imported })),
+    Array.flatMap(Array.fromIterable(modules), ([importer, { localImports }]) =>
+      Array.map(localImports, ({ absoluteFilePath }) => ({
+        importer,
+        imported: absoluteFilePath,
+      })),
     ),
     ({ imported }) => imported,
   );

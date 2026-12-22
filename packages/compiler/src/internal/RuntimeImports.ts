@@ -27,17 +27,25 @@ const NodeRequirement = Schema.TaggedUnion({
  */
 export type NodeRequirement = typeof NodeRequirement.Type;
 
+interface LocalImport {
+  readonly moduleSpecifier: string;
+  readonly absoluteFilePath: string;
+  readonly urlSuffix: string;
+}
+
 /**
  * @internal
  */
 export interface RuntimeImports {
   readonly hasImportCycle: boolean;
+  readonly verbatimModuleSyntax: boolean;
   readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
   readonly modules: HashMap.HashMap<
     string,
     {
       readonly nodeRequirement: NodeRequirement | undefined;
-      readonly importedFilePaths: ReadonlyArray<string>;
+      readonly applicationSourceText: string | undefined;
+      readonly localImports: ReadonlyArray<LocalImport>;
     }
   >;
 }
@@ -123,10 +131,10 @@ export const checkIsolate = (
         }),
       );
     }
-    return Array.reduce<string, VisitResult>(
-      module.value.importedFilePaths,
+    return Array.reduce<LocalImport, VisitResult>(
+      module.value.localImports,
       visited.pipe(HashSet.add(absoluteFilePath), Result.succeed),
-      (result, importedFilePath) =>
+      (result, { absoluteFilePath: importedFilePath }) =>
         Result.flatMap(result, (visitedPaths) =>
           visit(visitedPaths, rootFilePath, importedFilePath),
         ),
