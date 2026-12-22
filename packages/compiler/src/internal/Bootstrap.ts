@@ -330,7 +330,7 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
     project,
     [...inspectableSources, ...groupImpls, ...project.optionalEntrySources],
     helperSources(helperModules),
-    { _tag: "Validation" },
+    ModuleGraph.TraversalTarget.Validation(),
   );
   const batch = yield* WatchBatch.current;
   const selection = validationSources(

@@ -1,6 +1,6 @@
 import type * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
-import type * as Data from "effect/Data";
+import * as Data from "effect/Data";
 import * as Filter from "effect/Filter";
 import * as Match from "effect/Match";
 import * as Predicate from "effect/Predicate";
@@ -104,6 +104,7 @@ export type EntryBatch = Data.TaggedEnum<{
   Isolate: { readonly entries: Array.NonEmptyReadonlyArray<IsolateEntry> };
   Node: { readonly entries: Array.NonEmptyReadonlyArray<NodeEntry> };
 }>;
+const EntryBatch = Data.taggedEnum<EntryBatch>();
 
 /**
  * @internal
@@ -130,15 +131,14 @@ export const group = ({
     ),
   );
   return [
-    ...Array.map(standalone, (entry): EntryBatch => ({
-      _tag: "Standalone",
-      entries: [entry],
-    })),
+    ...Array.map(standalone, (entry) =>
+      EntryBatch.Standalone({ entries: [entry] }),
+    ),
     ...(Array.isReadonlyArrayNonEmpty(isolate)
-      ? [{ _tag: "Isolate", entries: isolate } as const]
+      ? [EntryBatch.Isolate({ entries: isolate })]
       : []),
     ...(Array.isReadonlyArrayNonEmpty(node)
-      ? [{ _tag: "Node", entries: node } as const]
+      ? [EntryBatch.Node({ entries: node })]
       : []),
   ];
 };
