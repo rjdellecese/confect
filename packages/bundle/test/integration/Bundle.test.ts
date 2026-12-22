@@ -67,6 +67,19 @@ NodeAssert.deepEqual(configuration, { issuer: "checked", AsyncLocalStorage: glob
     120_000,
   );
   it.effect.each(ProjectFixture.Runtime.literals)(
+    "resolves generated refs used only by a handwritten query on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        yield* ProjectFixture.checkCommand(runtime, [
+          ...ProjectFixture.runtimeArguments(runtime),
+          path.join(import.meta.dirname, "handwrittenRefs.ts"),
+          runtime,
+        ]);
+      }),
+    30_000,
+  );
+  it.effect.each(ProjectFixture.Runtime.literals)(
     "matches filesystem entries, chunks and handler behavior when built by %s",
     (runtime) =>
       Effect.gen(function* () {

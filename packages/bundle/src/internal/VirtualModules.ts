@@ -66,25 +66,25 @@ export const fromConvexApp = (
   ): Esbuild.Plugin => {
     const { modules: checkedModules, workspacePackageRoots } =
       runtimeImports.deploymentGraphs[runtime];
-    const applicationModules = HashMap.filterMap(
-      checkedModules,
-      ({ applicationSourceText, localImports }) =>
-        applicationSourceText === undefined
-          ? Result.fail(undefined)
-          : Result.succeed({
-              sourceText: applicationSourceText,
-              localImports: Array.filter(
-                localImports,
-                ({ resolution }) => resolution === "fixed",
-              ),
-            }),
+    const fixedLocalImports = ({
+      localImports,
+    }: HashMap.HashMap.Value<typeof checkedModules>) =>
+      Array.filter(localImports, ({ resolution }) => resolution === "fixed");
+    const applicationModules = HashMap.filterMap(checkedModules, (module) =>
+      module.applicationSourceText === undefined
+        ? Result.fail(undefined)
+        : Result.succeed({
+            sourceText: module.applicationSourceText,
+            localImports: fixedLocalImports(module),
+          }),
     );
     const helpers = Array.map(
       renderedConvexModules.helperModules,
       ({ absoluteFilePath, sourceText }) => {
         const filePath = physicalPath(absoluteFilePath);
-        const localImports = HashMap.get(applicationModules, filePath).pipe(
-          Option.map((module) => module.localImports),
+        const localImports = HashMap.get(checkedModules, filePath).pipe(
+          Option.orElse(() => HashMap.get(runtimeImports.modules, filePath)),
+          Option.map(fixedLocalImports),
           Option.getOrElse(() => []),
         );
         return [filePath, { sourceText, localImports }] as const;
@@ -138,6 +138,18 @@ export const fromConvexApp = (
             if (kind === "entry-point") {
               return { path: physicalPath(specifier) };
             }
+            const fixedImport = HashMap.get(byFilePath, importer).pipe(
+              Option.flatMap(({ localImports }) =>
+                Array.findFirst(
+                  localImports,
+                  ({ moduleSpecifier }) => moduleSpecifier === specifier,
+                ),
+              ),
+            );
+            if (Option.isSome(fixedImport)) {
+              const { absoluteFilePath, urlSuffix } = fixedImport.value;
+              return { path: absoluteFilePath, suffix: urlSuffix };
+            }
             if (
               (!HashMap.has(byFilePath, importer) ||
                 HashMap.has(helperModules, importer)) &&
@@ -163,26 +175,12 @@ export const fromConvexApp = (
                 };
               }
             }
-            const fixedImport = HashMap.get(byFilePath, importer).pipe(
-              Option.flatMap(({ localImports }) =>
-                Array.findFirst(
-                  localImports,
-                  ({ moduleSpecifier }) => moduleSpecifier === specifier,
-                ),
-              ),
-              Option.map(({ absoluteFilePath, urlSuffix }) => ({
-                path: absoluteFilePath,
-                suffix: urlSuffix,
-              })),
-              Option.getOrUndefined,
-            );
             if (
-              fixedImport !== undefined ||
               runtime !== "Convex" ||
               !runtimeImports.hasIsolateBrowserMap ||
               !HashMap.has(byFilePath, importer)
             ) {
-              return fixedImport;
+              return undefined;
             }
             return Effect.promise(() =>
               build.resolve(specifier, {
