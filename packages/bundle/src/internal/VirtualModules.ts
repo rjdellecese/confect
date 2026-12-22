@@ -17,6 +17,18 @@ interface VirtualModule {
   }>;
 }
 
+/**
+ * @internal
+ */
+export interface VirtualModules {
+  readonly convexApp: ConvexApp.ConvexApp;
+  readonly renderedConvexModules: ConvexModules.ConvexModules;
+  readonly physicalPath: (absoluteFilePath: string) => string;
+  readonly plugin: (
+    runtime: ConvexModules.RenderedModule["runtime"],
+  ) => Esbuild.Plugin;
+}
+
 const isApplicationFile = (
   { path, outputDirectories: { packageRoot } }: ConvexApp.ConvexApp,
   workspacePackageRoots: ReadonlyArray<string>,
@@ -39,18 +51,16 @@ const isApplicationFile = (
 export const fromConvexApp = (
   convexApp: ConvexApp.ConvexApp,
   observeDependency: (absoluteFilePath: string) => void,
-) => {
+): VirtualModules => {
   const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
   const { outputDirectories, runtimeImports, path } = convexApp;
   const { physicalConfectDirectory, confectDirectory } = outputDirectories;
-  const physicalPath = (absoluteFilePath: string) =>
+  const physicalPath: VirtualModules["physicalPath"] = (absoluteFilePath) =>
     path.resolve(
       physicalConfectDirectory,
       path.relative(confectDirectory, absoluteFilePath),
     );
-  const plugin = (
-    runtime: ConvexModules.RenderedModule["runtime"],
-  ): Esbuild.Plugin => {
+  const plugin: VirtualModules["plugin"] = (runtime) => {
     const { modules: checkedModules, workspacePackageRoots } =
       runtimeImports.deploymentGraphs[runtime];
     const applicationModules = HashMap.filterMap(
@@ -210,11 +220,6 @@ export const fromConvexApp = (
     plugin,
   };
 };
-
-/**
- * @internal
- */
-export type VirtualModules = ReturnType<typeof fromConvexApp>;
 
 /**
  * @internal

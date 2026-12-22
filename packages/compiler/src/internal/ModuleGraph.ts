@@ -440,14 +440,13 @@ interface ResolvedImport {
   readonly workerSpecifier: string | undefined;
 }
 
-interface Deployment {
+interface Deployment extends Pick<
+  ModuleGraph,
+  "checkedModules" | "configuration"
+> {
   readonly _tag: "Deployment";
   readonly platform: (typeof RuntimeImports.platforms)[ConfectApp.Group["runtime"]];
   readonly inspectableByFilePath: Readonly<Record<string, Source.Inspectable>>;
-  readonly checkedModules: HashMap.HashMap<string, Module>;
-  readonly configuration:
-    | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
-    | undefined;
 }
 
 type Dependency = ResolvedImport &
@@ -475,6 +474,26 @@ interface Module {
 interface Traversal {
   readonly modules: HashMap.HashMap<string, Module>;
   readonly hasImportCycle: boolean;
+}
+
+/**
+ * @internal
+ */
+export interface ModuleGraph extends Evaluation.WorkerLoader {
+  readonly configuration:
+    | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
+    | undefined;
+  readonly checkedModules: Traversal["modules"];
+  readonly usesPackageMaps: boolean;
+  readonly workspacePackageRoots: ReadonlyArray<string>;
+  readonly runtimeImports: Omit<
+    RuntimeImports.RuntimeImports,
+    "deploymentGraphs"
+  >;
+  readonly refsFilePath: string;
+  readonly helpers: Overlay.Overlay;
+  readonly componentOrigins: ReadonlyArray<ComponentOrigin>;
+  readonly dependencyPaths: ReadonlyArray<string>;
 }
 
 const requiresClientValidation = (module: Module, source: Source.Source) =>
@@ -674,9 +693,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   physicalPath: (filePath: string) => string,
   absoluteFilePath: string,
   nodeConditions: ReadonlyArray<string> | undefined,
-  configuration:
-    | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
-    | undefined,
+  configuration: ModuleGraph["configuration"],
   appSource: boolean,
   platform: Deployment["platform"] | undefined,
   checkedSourceText: string | undefined,
@@ -1511,7 +1528,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         ),
     ),
   );
-  return {
+  const moduleGraph: ModuleGraph = {
     configuration,
     checkedModules: modules,
     usesPackageMaps: Array.some(
@@ -1566,7 +1583,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ),
         }),
       ),
-    } satisfies Omit<RuntimeImports.RuntimeImports, "deploymentGraphs">,
+    },
     requireWrapperPathByComponentPath,
     execArgv,
     refsFilePath,
@@ -1639,6 +1656,7 @@ module.exports = definition === component ? mount : { ...component, default: mou
       ),
     ],
   };
+  return moduleGraph;
 });
 
 /**
@@ -1663,13 +1681,6 @@ export const fromSources = (...inputs: Parameters<typeof traverse>) =>
       ),
     ),
   );
-
-/**
- * @internal
- */
-export interface ModuleGraph extends Effect.Success<
-  ReturnType<typeof traverse>
-> {}
 
 const deploymentGraph = ({
   runtimeImports,
@@ -1734,14 +1745,15 @@ export const deploymentImports = Effect.fn("ModuleGraph.deploymentImports")(
     };
     const isolate = yield* byRuntime("Convex");
     const node = yield* byRuntime("Node");
+    const deploymentRuntimeImports: RuntimeImports.RuntimeImports = {
+      ...runtimeImports,
+      deploymentGraphs: {
+        Convex: deploymentGraph(isolate),
+        Node: deploymentGraph(node),
+      },
+    };
     return {
-      runtimeImports: {
-        ...runtimeImports,
-        deploymentGraphs: {
-          Convex: deploymentGraph(isolate),
-          Node: deploymentGraph(node),
-        },
-      } satisfies RuntimeImports.RuntimeImports,
+      runtimeImports: deploymentRuntimeImports,
       dependencyPaths: [
         ...(isolate === graph ? [] : isolate.dependencyPaths),
         ...(node === graph ? [] : node.dependencyPaths),

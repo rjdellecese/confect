@@ -143,7 +143,24 @@ export const group = ({
   ];
 };
 
-const moduleIdentity = (entry: Entry | undefined, chunkRuntime: Runtime) =>
+type EntryIdentity = {
+  [RuntimeName in Runtime]: Pick<
+    Extract<Entry, { runtime: RuntimeName }>,
+    "role" | "runtime"
+  >;
+}[Runtime];
+
+/**
+ * @internal
+ */
+export type ModuleIdentity =
+  | EntryIdentity
+  | { readonly role: "chunk"; readonly runtime: Runtime };
+
+const moduleIdentity = (
+  entry: Entry | undefined,
+  chunkRuntime: Runtime,
+): ModuleIdentity =>
   Match.value(entry).pipe(
     Match.when(undefined, () => ({
       role: "chunk" as const,
@@ -154,11 +171,6 @@ const moduleIdentity = (entry: Entry | undefined, chunkRuntime: Runtime) =>
       Node: ({ role, runtime }) => ({ role, runtime }),
     }),
   );
-
-/**
- * @internal
- */
-export type ModuleIdentity = Readonly<ReturnType<typeof moduleIdentity>>;
 
 /**
  * @internal
