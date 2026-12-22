@@ -180,6 +180,7 @@ export const encodedArgsAreNotDecodedArgs: Ref.Args<typeof refs.public.notes.cou
 import * as Match from "effect/Match";
 
 export const discoverProject = Project.discover(".");
+export const discoverProjects = (directories: ReadonlyArray<string>) => directories.map(Project.discover);
 export const groupFiles = (project: Project.Project) => project.groups;
 export const loadConfectApp = (project: Project.Project) => ConfectApp.fromProject(project);
 export const editorSources = (app: ConfectApp.ConfectApp) => app.helperModules;

@@ -769,6 +769,15 @@ export type DiscoveryError =
   | DuplicateTableError
   | MissingSiblingError;
 
+interface DiscoveryOptions {
+  readonly allowMissingFunctionsDirectory?: boolean;
+}
+type Discovery = Effect.Effect<
+  Project,
+  DiscoveryError,
+  FileSystem.FileSystem | Path.Path
+>;
+
 /**
  * Finds the nearest package from `workingDirectory`, reads its `convex.json` if
  * present and pairs the declarations in the functions directory's sibling
@@ -792,119 +801,119 @@ export type DiscoveryError =
  *
  * @category Constructors
  */
-export const discover: (
+export const discover: {
+  (workingDirectory: string): Discovery;
+  (workingDirectory: string, options: DiscoveryOptions): Discovery;
+} = Effect.fn("Project.discover")(function* (
   workingDirectory: string,
-  options?: { readonly allowMissingFunctionsDirectory?: boolean },
-) => Effect.Effect<Project, DiscoveryError, FileSystem.FileSystem | Path.Path> =
-  Effect.fn("Project.discover")(function* (workingDirectory: string, options) {
-    const path = yield* Path.Path;
-    const fileSystem = yield* FileSystem.FileSystem;
-    const packageRoot = yield* findPackageRoot(workingDirectory);
-    const manifestFilePath = path.join(packageRoot, "package.json");
-    const manifest = yield* fileSystem
-      .readFileString(manifestFilePath)
-      .pipe(mapReadError(manifestFilePath));
-    yield* Schema.decodeEffect(
-      Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("module") })),
-    )(manifest).pipe(
-      Effect.mapError(() => PackageTypeError.make({ manifestFilePath })),
-    );
-    const convexConfigurationFilePath = path.join(packageRoot, "convex.json");
-    const batch = yield* WatchBatch.current;
-    if (batch !== undefined) {
-      yield* batch.inputs.observeFile(convexConfigurationFilePath);
-    }
-    const configurationText = yield* readOptional(
-      fileSystem.readFileString(convexConfigurationFilePath),
-    ).pipe(mapReadError(convexConfigurationFilePath));
-    const convexConfiguration = yield* Schema.decodeEffect(ConvexConfiguration)(
-      configurationText ?? "{}",
-    ).pipe(
-      Effect.mapError((cause) =>
-        InvalidConfigurationError.make({ convexConfigurationFilePath, cause }),
-      ),
-    );
-    const functionsDirectory = path.resolve(
-      packageRoot,
-      convexConfiguration.functions ?? "convex",
-    );
-    const confectDirectory = path.join(
-      path.dirname(functionsDirectory),
-      "confect",
-    );
-    const directoryConflict = () =>
-      DirectoryConflictError.make({
-        convexConfigurationFilePath,
-        functionsDirectory,
-      });
-    if (functionsDirectory === confectDirectory) {
-      return yield* directoryConflict();
-    }
-    if (batch !== undefined) {
-      yield* batch.inputs.observeDirectory(confectDirectory);
-      yield* batch.inputs.observeFile(functionsDirectory);
-      yield* batch.inputs.observeFile(
-        path.join(functionsDirectory, "convex.config.ts"),
-      );
-    }
-    const resolvePhysicalDirectory = (directory: string) =>
-      fileSystem
-        .realPath(directory)
-        .pipe(mapReadError(directory, convexConfigurationFilePath));
-    const existingFunctionsDirectory = yield* (
-      options?.allowMissingFunctionsDirectory === true
-        ? readOptional(fileSystem.realPath(functionsDirectory))
-        : fileSystem.realPath(functionsDirectory)
-    ).pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
-    const physicalFunctionsDirectory =
-      existingFunctionsDirectory ??
-      (yield* resolvePhysicalDirectory(path.dirname(functionsDirectory)).pipe(
-        Effect.map((parent) =>
-          path.join(parent, path.basename(functionsDirectory)),
-        ),
-      ));
-    const physicalConfectDirectory =
-      yield* resolvePhysicalDirectory(confectDirectory);
-    if (physicalFunctionsDirectory === physicalConfectDirectory) {
-      return yield* directoryConflict();
-    }
-    const directoryEntries =
-      existingFunctionsDirectory === undefined
-        ? []
-        : yield* fileSystem
-            .readDirectoryEntries(functionsDirectory)
-            .pipe(
-              mapReadError(functionsDirectory, convexConfigurationFilePath),
-            );
-    const hasApplicationDefinition = Array.some(
-      directoryEntries,
-      (directoryEntry) =>
-        directoryEntry.name === "convex.config.ts" &&
-        directoryEntry.type === "File",
-    );
-    const relativeFilePaths = yield* collectFilePaths(
-      confectDirectory,
+  options?: DiscoveryOptions,
+) {
+  const path = yield* Path.Path;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const packageRoot = yield* findPackageRoot(workingDirectory);
+  const manifestFilePath = path.join(packageRoot, "package.json");
+  const manifest = yield* fileSystem
+    .readFileString(manifestFilePath)
+    .pipe(mapReadError(manifestFilePath));
+  yield* Schema.decodeEffect(
+    Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("module") })),
+  )(manifest).pipe(
+    Effect.mapError(() => PackageTypeError.make({ manifestFilePath })),
+  );
+  const convexConfigurationFilePath = path.join(packageRoot, "convex.json");
+  const batch = yield* WatchBatch.current;
+  if (batch !== undefined) {
+    yield* batch.inputs.observeFile(convexConfigurationFilePath);
+  }
+  const configurationText = yield* readOptional(
+    fileSystem.readFileString(convexConfigurationFilePath),
+  ).pipe(mapReadError(convexConfigurationFilePath));
+  const convexConfiguration = yield* Schema.decodeEffect(ConvexConfiguration)(
+    configurationText ?? "{}",
+  ).pipe(
+    Effect.mapError((cause) =>
+      InvalidConfigurationError.make({ convexConfigurationFilePath, cause }),
+    ),
+  );
+  const functionsDirectory = path.resolve(
+    packageRoot,
+    convexConfiguration.functions ?? "convex",
+  );
+  const confectDirectory = path.join(
+    path.dirname(functionsDirectory),
+    "confect",
+  );
+  const directoryConflict = () =>
+    DirectoryConflictError.make({
       convexConfigurationFilePath,
-    );
-    const inventory = yield* Effect.fromResult(
-      analyze(
-        path,
-        {
-          packageRoot,
-          functionsDirectory,
-          confectDirectory,
-          physicalFunctionsDirectory,
-          physicalConfectDirectory,
-        },
-        Array.sort(relativeFilePaths, String.Order),
-        hasApplicationDefinition,
-      ),
-    );
-    return yield* Match.valueTags(inventory, {
-      Complete: ({ project }) => Effect.succeed(project),
-      Unpaired: ({ declarations, error }) =>
-        (batch?.recordUnpaired(declarations) ?? Effect.void).pipe(
-          Effect.andThen(Effect.fail(error)),
-        ),
+      functionsDirectory,
     });
+  if (functionsDirectory === confectDirectory) {
+    return yield* directoryConflict();
+  }
+  if (batch !== undefined) {
+    yield* batch.inputs.observeDirectory(confectDirectory);
+    yield* batch.inputs.observeFile(functionsDirectory);
+    yield* batch.inputs.observeFile(
+      path.join(functionsDirectory, "convex.config.ts"),
+    );
+  }
+  const resolvePhysicalDirectory = (directory: string) =>
+    fileSystem
+      .realPath(directory)
+      .pipe(mapReadError(directory, convexConfigurationFilePath));
+  const existingFunctionsDirectory = yield* (
+    options?.allowMissingFunctionsDirectory === true
+      ? readOptional(fileSystem.realPath(functionsDirectory))
+      : fileSystem.realPath(functionsDirectory)
+  ).pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
+  const physicalFunctionsDirectory =
+    existingFunctionsDirectory ??
+    (yield* resolvePhysicalDirectory(path.dirname(functionsDirectory)).pipe(
+      Effect.map((parent) =>
+        path.join(parent, path.basename(functionsDirectory)),
+      ),
+    ));
+  const physicalConfectDirectory =
+    yield* resolvePhysicalDirectory(confectDirectory);
+  if (physicalFunctionsDirectory === physicalConfectDirectory) {
+    return yield* directoryConflict();
+  }
+  const directoryEntries =
+    existingFunctionsDirectory === undefined
+      ? []
+      : yield* fileSystem
+          .readDirectoryEntries(functionsDirectory)
+          .pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
+  const hasApplicationDefinition = Array.some(
+    directoryEntries,
+    (directoryEntry) =>
+      directoryEntry.name === "convex.config.ts" &&
+      directoryEntry.type === "File",
+  );
+  const relativeFilePaths = yield* collectFilePaths(
+    confectDirectory,
+    convexConfigurationFilePath,
+  );
+  const inventory = yield* Effect.fromResult(
+    analyze(
+      path,
+      {
+        packageRoot,
+        functionsDirectory,
+        confectDirectory,
+        physicalFunctionsDirectory,
+        physicalConfectDirectory,
+      },
+      Array.sort(relativeFilePaths, String.Order),
+      hasApplicationDefinition,
+    ),
+  );
+  return yield* Match.valueTags(inventory, {
+    Complete: ({ project }) => Effect.succeed(project),
+    Unpaired: ({ declarations, error }) =>
+      (batch?.recordUnpaired(declarations) ?? Effect.void).pipe(
+        Effect.andThen(Effect.fail(error)),
+      ),
   });
+});
