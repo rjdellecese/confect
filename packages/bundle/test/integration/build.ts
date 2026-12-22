@@ -39,12 +39,18 @@ export default GroupImpl.make(spec).pipe(
 const inputs = {
   "package.json": `{
     "name":"inventory-test","type":"module",
-    "imports":{"#issuer":{"convex":{"browser":"./isolate.js","node":"./action.js"},"default":"./host.js"}},
+    "imports":{
+      "#issuer":{"convex":{"browser":"./isolate.js","node":"./action.js"},"default":"./host.js"},
+      "#policy":{"convex":{"browser":"./public.js","node":"./policy.node.js"},"default":"./public.js"}
+    },
     "exports":{"./region":{"convex":"./region.js","default":"./host.js"}}
   }`,
   "host.js": `import { basename } from "node:path"; export default basename("/host");`,
   "isolate.js": `export default "browser";`,
   "action.js": `export default "node";`,
+  "public.js": `export const policy = () => "public";`,
+  "policy.node.js": `export const policy = async () => (await import("./lazy.js")).policy;`,
+  "lazy.js": `export const policy = "private";`,
   "region.ts": `export { default } from "@app/region";`,
   "shared/region.ts": `export default "deployment";`,
   "convex.json": `{"functions":"backend/functions"}`,
@@ -80,7 +86,8 @@ export const reference = Ref.getConvexFunctionName(refs.internal.worker.run);`,
   "backend/confect/groups/lazy.ts": `export function read(environment: string, reference: string) {
   return environment + ":" + reference + ":" + new Error().stack;
 }`,
-  "backend/confect/other.spec.ts": `import { FunctionSpec, GroupSpec } from "@confect/core";
+  "backend/confect/other.spec.ts": `import "#policy";
+import { FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 export default GroupSpec.make().addFunction(FunctionSpec.publicQuery({
   name: "unrelated", returns: () => { console.log("other schema"); return Schema.String; },
@@ -105,9 +112,10 @@ import * as Layer from "effect/Layer";
 import { FunctionImpl, GroupImpl } from "./_generated/server";
 import spec from "./worker.spec";
 import { environment } from "@app/environment";
+import { policy } from "#policy";
 export default GroupImpl.make(spec).pipe(
   Layer.provide(FunctionImpl.make(spec, "run", () => Effect.promise(async () =>
-    (await import("./action")).run(environment)))),
+    (await import("./action")).run(environment) + ":" + await policy()))),
   GroupImpl.finalize,
 );`,
   "backend/confect/action.ts": `import * as NodePath from "node:path";
@@ -158,7 +166,7 @@ NodeAssert.equal(typeof globalThis.require, "function");
 const { run } = await import("./worker.js");
 NodeAssert.equal(run.isAction, true);
 NodeAssert.equal(run.isInternal, true);
-NodeAssert.equal(await run._handler(context, {}), "shared:action:common:node:deployment:false:file");
+NodeAssert.equal(await run._handler(context, {}), "shared:action:common:node:deployment:false:file:private");
 console.log("action invoked");`;
 
 const invoke = Effect.fn("BundleTest.invoke")(function* (
@@ -178,19 +186,29 @@ const invoke = Effect.fn("BundleTest.invoke")(function* (
   return String.split(String.trim(output), /\r?\n/u);
 });
 
+const authBuild = {
+  entryPoints: ["auth.config"],
+  platform: "browser",
+  splitting: false,
+} as const;
 const buildFromDisk = Effect.fn("BundleTest.buildFromDisk")(function* (
   packageRoot: string,
-) {
-  const builds = [
+  functionsDirectory: string,
+  builds: ReadonlyArray<{
+    readonly entryPoints: ReadonlyArray<string>;
+    readonly platform: "browser" | "node";
+    readonly splitting: boolean;
+  }> = [
     {
       entryPoints: ["groups/metadata", "other", "http", "crons"],
       platform: "browser",
       splitting: true,
     },
     { entryPoints: ["worker"], platform: "node", splitting: true },
-    { entryPoints: ["auth.config"], platform: "browser", splitting: false },
+    authBuild,
     { entryPoints: ["schema"], platform: "browser", splitting: false },
-  ] as const;
+  ],
+) {
   const results = yield* Effect.forEach(
     builds,
     ({ entryPoints, platform, splitting }) =>
@@ -199,9 +217,9 @@ const buildFromDisk = Effect.fn("BundleTest.buildFromDisk")(function* (
           absWorkingDir: packageRoot,
           entryPoints: Array.map(
             entryPoints,
-            (name) => `backend/functions/${name}.ts`,
+            (name) => `${functionsDirectory}/${name}.ts`,
           ),
-          outbase: "backend/functions",
+          outbase: functionsDirectory,
           outdir: "disk",
           platform,
           bundle: true,
@@ -399,10 +417,58 @@ const check = Effect.gen(function* () {
   );
   yield* fileSystem.makeDirectory(project.functionsDirectory);
   yield* ConvexModules.write(ConvexModules.fromConvexApp(convexApp));
-  const diskModules = yield* buildFromDisk(packageRoot);
+  const diskModules = yield* buildFromDisk(packageRoot, "backend/functions");
   NodeAssert.deepEqual(virtualGraph, importGraph(diskModules));
   const diskObservations = yield* invokeBundle("disk");
   NodeAssert.deepEqual(diskObservations, observations);
+
+  const workerImpl = "backend/confect/worker.impl.ts";
+  for (const specifier of [
+    "./other.spec",
+    "./_generated/spec",
+    "./_generated/refs",
+  ]) {
+    yield* writeFile(
+      workerImpl,
+      `${inputs[workerImpl]}\nimport "${specifier}";`,
+    );
+    const error = yield* Effect.flip(load);
+    NodeAssert.ok(
+      ConfectApp.StaticImportRequiredError.is(error),
+      error.message,
+    );
+    NodeAssert.equal(error.importerFilePath, absolutePath("policy.node.js"));
+  }
+  const querySpec = "backend/confect/other.spec.ts";
+  yield* writeFile(
+    "backend/confect/shared.js",
+    `export { policy } from "./alias.js";`,
+  );
+  yield* writeFile(
+    "backend/confect/alias.js",
+    `export { policy } from "#policy";`,
+  );
+  yield* writeFile(
+    querySpec,
+    String.replace(inputs[querySpec], "#policy", "./shared.js"),
+  );
+  yield* writeFile(
+    workerImpl,
+    `${String.replace(inputs[workerImpl], "#policy", "./shared.js")}\nimport "./_generated/refs";`,
+  );
+  const sharedError = yield* Effect.flip(load);
+  NodeAssert.ok(ConfectApp.StaticImportRequiredError.is(sharedError));
+  NodeAssert.equal(
+    sharedError.importerFilePath,
+    absolutePath("policy.node.js"),
+  );
+  yield* writeFile(querySpec, inputs[querySpec]);
+  yield* writeFile(workerImpl, inputs[workerImpl]);
+  yield* writeFile("public.js", inputs["policy.node.js"]);
+  const invalidSpec = yield* Effect.flip(load);
+  NodeAssert.ok(ConfectApp.StaticImportRequiredError.is(invalidSpec));
+  NodeAssert.equal(invalidSpec.importerFilePath, absolutePath("public.js"));
+  yield* writeFile("public.js", inputs["public.js"]);
 
   yield* writeFile(
     "node_modules/deployment-conditions/isolate.js",
@@ -565,7 +631,8 @@ export default GroupImpl.make(spec).pipe(
 });
 
 const checkBrowserReplacement = Effect.gen(function* () {
-  const { packageRoot, writeFile, absolutePath } = yield* ProjectFixture.make;
+  const { packageRoot, writeFile, absolutePath, fileSystem } =
+    yield* ProjectFixture.make;
   yield* writeFile(
     "package.json",
     `{"type":"module","browser":{"service":"./confect/browser.js"}}`,
@@ -576,34 +643,45 @@ const checkBrowserReplacement = Effect.gen(function* () {
   );
   yield* writeFile("node_modules/service/index.js", `export default ["host"];`);
   yield* writeFile(
+    "neighbor/package.json",
+    `{"name":"neighbor","type":"module","exports":"./index.js"}`,
+  );
+  yield* writeFile("neighbor/index.js", `export default "neighbor";`);
+  yield* fileSystem.symlink(
+    absolutePath("neighbor"),
+    absolutePath("node_modules/neighbor"),
+  );
+  yield* writeFile(
     "confect/auth.ts",
     `import names from "service"; export default { names };`,
   );
-  yield* writeFile(
-    "confect/browser.js",
-    `import names from "./_generated/tableNames"; export default names.slice();`,
-  );
+  const browserSource = `import names from "./_generated/tableNames";
+import neighbor from "neighbor";
+export default [...names, neighbor];`;
+  yield* writeFile("confect/browser.js", browserSource);
   const project = yield* Project.discover(packageRoot);
   const load = ConfectApp.fromProject(project);
   const app = yield* load;
   const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
-  yield* writeFile(
-    "confect/browser.js",
-    `export default () => import(globalThis.target);`,
-  );
+  const uncheckedSource = `export default () => import(globalThis.target);`;
+  yield* writeFile("confect/browser.js", uncheckedSource);
   const bundle = yield* Bundle.fromConvexApp(plan);
   for (const module of bundle.modules) {
     yield* writeFile(`virtual/${module.path}`, module.source);
   }
-  yield* writeFile(
-    "virtual/check.mjs",
-    `import * as NodeAssert from "node:assert/strict";
+  const checkAuth = `import * as NodeAssert from "node:assert/strict";
 import auth from "./auth.config.js";
-NodeAssert.deepEqual(auth.names, []);`,
-  );
+NodeAssert.deepEqual(auth.names, ["neighbor"]);`;
+  yield* writeFile("virtual/check.mjs", checkAuth);
   yield* invoke(absolutePath("virtual/check.mjs"));
   const error = yield* Effect.flip(load);
   NodeAssert.ok(ConfectApp.ComputedImportError.is(error));
+  yield* writeFile("confect/browser.js", browserSource);
+  yield* ConvexModules.write(ConvexModules.fromConvexApp(plan));
+  yield* buildFromDisk(packageRoot, "convex", [authBuild]);
+  yield* writeFile("disk/check.mjs", checkAuth);
+  yield* invoke(absolutePath("disk/check.mjs"));
+  yield* writeFile("confect/browser.js", uncheckedSource);
   yield* writeFile(
     "package.json",
     `{"type":"module","browser":{"service.js":"./confect/browser.js"}}`,

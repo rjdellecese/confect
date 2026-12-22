@@ -18,11 +18,8 @@ interface VirtualModule {
 }
 
 const isApplicationFile = (
-  {
-    path,
-    outputDirectories: { packageRoot },
-    runtimeImports,
-  }: ConvexApp.ConvexApp,
+  { path, outputDirectories: { packageRoot } }: ConvexApp.ConvexApp,
+  workspacePackageRoots: ReadonlyArray<string>,
   filePath: string,
 ) => {
   if (
@@ -31,7 +28,7 @@ const isApplicationFile = (
   ) {
     return false;
   }
-  return !Array.some(runtimeImports.workspacePackageRoots, (root) =>
+  return !Array.some(workspacePackageRoots, (root) =>
     String.startsWith(filePath, root + path.sep),
   );
 };
@@ -54,7 +51,8 @@ export const fromConvexApp = (
   const plugin = (
     runtime: ConvexModules.RenderedModule["runtime"],
   ): Esbuild.Plugin => {
-    const checkedModules = runtimeImports.deploymentModules[runtime];
+    const { modules: checkedModules, workspacePackageRoots } =
+      runtimeImports.deploymentGraphs[runtime];
     const applicationModules = HashMap.filterMap(
       checkedModules,
       ({ applicationSourceText, localImports }) =>
@@ -152,7 +150,11 @@ export const fromConvexApp = (
                 if (
                   resolved.namespace !== "file" ||
                   resolved.external ||
-                  !isApplicationFile(convexApp, resolved.path)
+                  !isApplicationFile(
+                    convexApp,
+                    workspacePackageRoots,
+                    resolved.path,
+                  )
                 ) {
                   return undefined;
                 }

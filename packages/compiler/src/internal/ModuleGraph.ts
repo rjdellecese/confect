@@ -443,6 +443,7 @@ interface ResolvedImport {
 interface Deployment {
   readonly _tag: "Deployment";
   readonly platform: (typeof RuntimeImports.platforms)[ConfectApp.Group["runtime"]];
+  readonly inspectableByFilePath: Readonly<Record<string, Source.Inspectable>>;
   readonly checkedModules: HashMap.HashMap<string, Module>;
   readonly configuration:
     | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
@@ -1348,7 +1349,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         checked !== undefined &&
         !checked.hasPlatformImports &&
         !requiresClientValidation(checked, rootSource)
-          ? checked
+          ? { ...checked, rootSource }
           : yield* readModule(
               project,
               rootSource,
@@ -1384,7 +1385,9 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
             Match.whenOr("source", "helper", "component", () =>
               visit(
                 current,
-                rootSource,
+                deployment?.inspectableByFilePath[
+                  dependency.absoluteFilePath
+                ] ?? rootSource,
                 dependency.absoluteFilePath,
                 dependency.appSource,
                 importChain,
@@ -1404,7 +1407,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
   const traversalWithRefs = yield* Match.valueTags(firstSpec, {
     Some: ({ value }) =>
-      traversalTarget._tag !== "Inspection"
+      traversalTarget._tag === "Validation"
         ? visit(sourceTraversal, value, refsFilePath, true)
         : Effect.succeed(sourceTraversal),
     None: () => Effect.succeed(sourceTraversal),
@@ -1515,16 +1518,16 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       entries,
       ([, module]) => module.hasPlatformImports,
     ),
+    workspacePackageRoots: Array.dedupe(
+      Array.flatMap(entries, ([, module]) =>
+        Array.flatMap(module.dependencies, ({ workspacePackageRoot }) =>
+          workspacePackageRoot === undefined ? [] : [workspacePackageRoot],
+        ),
+      ),
+    ),
     runtimeImports: {
       hasImportCycle,
       hasBrowserReplacements: project.browserModulePaths !== undefined,
-      workspacePackageRoots: Array.dedupe(
-        Array.flatMap(entries, ([, module]) =>
-          Array.flatMap(module.dependencies, ({ workspacePackageRoot }) =>
-            workspacePackageRoot === undefined ? [] : [workspacePackageRoot],
-          ),
-        ),
-      ),
       platforms: RuntimeImports.platforms,
       packageConditions: RuntimeImports.packageConditions,
       emitOptions: Struct.pick(configuration?.config.compilerOptions ?? {}, [
@@ -1563,7 +1566,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ),
         }),
       ),
-    } satisfies Omit<RuntimeImports.RuntimeImports, "deploymentModules">,
+    } satisfies Omit<RuntimeImports.RuntimeImports, "deploymentGraphs">,
     requireWrapperPathByComponentPath,
     execArgv,
     refsFilePath,
@@ -1668,6 +1671,14 @@ export interface ModuleGraph extends Effect.Success<
   ReturnType<typeof traverse>
 > {}
 
+const deploymentGraph = ({
+  runtimeImports,
+  workspacePackageRoots,
+}: ModuleGraph) => ({
+  modules: runtimeImports.modules,
+  workspacePackageRoots,
+});
+
 /**
  * @internal
  */
@@ -1685,6 +1696,11 @@ export const deploymentImports = Effect.fn("ModuleGraph.deploymentImports")(
     graph: ModuleGraph,
   ) {
     const { runtimeImports, helpers, checkedModules } = graph;
+    const inspectableByFilePath = Record.fromIterableBy(
+      [...Project.groupSpecSources(project), ...Project.tableSources(project)],
+      (source) =>
+        runtimeImports.physicalPathBySourcePath[source.absoluteFilePath],
+    );
     const byRuntime = (runtime: ConfectApp.Group["runtime"]) => {
       const registeredGroups = Array.filter(
         groups,
@@ -1697,7 +1713,6 @@ export const deploymentImports = Effect.fn("ModuleGraph.deploymentImports")(
             project,
             [
               ...(node ? [] : Project.tableSources(project)),
-              ...Project.groupSpecSources(project),
               ...Array.map(registeredGroups, (group) => group.groupImpl),
               ...(node ? [] : optionalEntryModuleSources),
               ...Array.filter(dependencyProviders, (source) =>
@@ -1710,6 +1725,7 @@ export const deploymentImports = Effect.fn("ModuleGraph.deploymentImports")(
             {
               _tag: "Deployment",
               platform: RuntimeImports.platforms[runtime],
+              inspectableByFilePath,
               checkedModules,
               configuration: graph.configuration,
             },
@@ -1721,9 +1737,9 @@ export const deploymentImports = Effect.fn("ModuleGraph.deploymentImports")(
     return {
       runtimeImports: {
         ...runtimeImports,
-        deploymentModules: {
-          Convex: isolate.runtimeImports.modules,
-          Node: node.runtimeImports.modules,
+        deploymentGraphs: {
+          Convex: deploymentGraph(isolate),
+          Node: deploymentGraph(node),
         },
       } satisfies RuntimeImports.RuntimeImports,
       dependencyPaths: [

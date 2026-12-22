@@ -62,13 +62,17 @@ type Modules = HashMap.HashMap<
   }
 >;
 
+interface DeploymentGraph {
+  readonly modules: Modules;
+  readonly workspacePackageRoots: ReadonlyArray<string>;
+}
+
 /**
  * @internal
  */
 export interface RuntimeImports {
   readonly hasImportCycle: boolean;
   readonly hasBrowserReplacements: boolean;
-  readonly workspacePackageRoots: ReadonlyArray<string>;
   readonly packageConditions: typeof packageConditions;
   readonly platforms: typeof platforms;
   readonly emitOptions: {
@@ -83,8 +87,8 @@ export interface RuntimeImports {
   };
   readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
   readonly modules: Modules;
-  readonly deploymentModules: Readonly<
-    Record<ConfectApp.Group["runtime"], Modules>
+  readonly deploymentGraphs: Readonly<
+    Record<ConfectApp.Group["runtime"], DeploymentGraph>
   >;
 }
 
@@ -133,7 +137,9 @@ export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>
  */
 export const checkIsolate = (
   {
-    deploymentModules: { Convex: modules },
+    deploymentGraphs: {
+      Convex: { modules },
+    },
     physicalPathBySourcePath,
   }: RuntimeImports,
   isolateRootPaths: ReadonlyArray<string>,
