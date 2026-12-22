@@ -1,5 +1,6 @@
 import * as Parser from "@babel/parser";
 import * as Array from "effect/Array";
+import * as Data from "effect/Data";
 import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Record from "effect/Record";
@@ -242,6 +243,21 @@ type ImportDeclaration = Extract<Statement, { type: "ImportDeclaration" }>;
 type ImportSpecifier = ImportDeclaration["specifiers"][number];
 type NamedExport = Extract<Statement, { type: "ExportNamedDeclaration" }>;
 
+type StaticImport = Data.TaggedEnum<{
+  Value: {
+    readonly literal: ImportDeclaration["source"];
+    readonly specifiers: ReadonlyArray<ImportSpecifier>;
+  };
+  SideEffect: { readonly literal: ImportDeclaration["source"] };
+  InlineTypeImport: { readonly literal: ImportDeclaration["source"] };
+  InlineTypeReexport: { readonly literal: ImportDeclaration["source"] };
+  Reexport: {
+    readonly literal: ImportDeclaration["source"];
+    readonly importedNames: ReadonlyArray<string>;
+  };
+}>;
+const StaticImport = Data.taggedEnum<StaticImport>();
+
 const isValueBinding = (specifier: ImportSpecifier) =>
   specifier.type !== "ImportSpecifier" || specifier.importKind !== "type";
 
@@ -253,32 +269,30 @@ const localExportNames = (statement: NamedExport) =>
   );
 
 const declaredImport = Match.type<ImportDeclaration>().pipe(
+  Match.withReturnType<StaticImport | undefined>(),
   Match.when({ importKind: "type" }, () => undefined),
   Match.when(
     ({ specifiers }) => Array.some(specifiers, isValueBinding),
-    ({ source, specifiers }) => ({
-      literal: source,
-      form: "value" as const,
-      specifiers,
-    }),
+    ({ source, specifiers }) =>
+      StaticImport.Value({ literal: source, specifiers }),
   ),
   Match.when(
     ({ specifiers }) => specifiers.length === 0,
-    ({ source }) => ({ literal: source, form: "sideEffect" as const }),
+    ({ source }) => StaticImport.SideEffect({ literal: source }),
   ),
-  Match.orElse(({ source }) => ({
-    literal: source,
-    form: "inlineTypeImport" as const,
-  })),
+  Match.orElse(({ source }) =>
+    StaticImport.InlineTypeImport({ literal: source }),
+  ),
 );
 
 const staticImport = Match.type<Statement>().pipe(
+  Match.withReturnType<StaticImport | undefined>(),
   Match.discriminators("type")({
     ImportDeclaration: declaredImport,
     ExportAllDeclaration: ({ source, exportKind }) =>
       exportKind === "type"
         ? undefined
-        : { literal: source, form: "reexport" as const, importedNames: [] },
+        : StaticImport.Reexport({ literal: source, importedNames: [] }),
     ExportNamedDeclaration: (statement) => {
       const { source, exportKind, specifiers } = statement;
       if (exportKind === "type" || Predicate.isNullish(source)) {
@@ -293,12 +307,11 @@ const staticImport = Match.type<Statement>().pipe(
             specifier.exportKind === "type",
         );
       return inlineTypesOnly
-        ? { literal: source, form: "inlineTypeReexport" as const }
-        : {
+        ? StaticImport.InlineTypeReexport({ literal: source })
+        : StaticImport.Reexport({
             literal: source,
-            form: "reexport" as const,
             importedNames: localExportNames(statement),
-          };
+          });
     },
   }),
   Match.orElse(() => undefined),
@@ -377,25 +390,27 @@ const helperExportNames = Match.type<Statement>().pipe(
   Match.orElse(() => []),
 );
 
-/**
- * @internal
- */
-export type ModuleImport = (
-  | {
-      readonly kind: "static";
-      readonly importedNames: ReadonlyArray<string>;
-      readonly form: "value" | "sideEffect" | "reexport" | "bundleOnly";
-      readonly forwardsBinding: boolean;
-    }
-  | { readonly kind: "dynamic"; readonly insideFunction: boolean }
-  | { readonly kind: "require" }
-) & {
+interface ImportLocation {
   readonly moduleSpecifier: string;
   readonly line: number;
   readonly column: number;
   readonly start: number;
   readonly end: number;
-};
+}
+
+/**
+ * @internal
+ */
+export type ModuleImport = Data.TaggedEnum<{
+  Static: ImportLocation & {
+    readonly importedNames: ReadonlyArray<string>;
+    readonly form: "value" | "sideEffect" | "reexport" | "bundleOnly";
+    readonly forwardsBinding: boolean;
+  };
+  Dynamic: ImportLocation & { readonly insideFunction: boolean };
+  Require: ImportLocation;
+}>;
+const ModuleImport = Data.taggedEnum<ModuleImport>();
 
 type Expression = Extract<
   Statement,
@@ -413,9 +428,7 @@ const position = (node: Pick<Statement, "loc">) => ({
   line: node.loc?.start.line ?? 1,
   column: (node.loc?.start.column ?? 0) + 1,
 });
-const fromLiteral = (
-  literal: Extract<Expression, { type: "StringLiteral" }>,
-) => ({
+const fromLiteral = (literal: ImportDeclaration["source"]): ImportLocation => ({
   ...position(literal),
   moduleSpecifier: literal.value,
   start: literal.start ?? 0,
@@ -448,6 +461,12 @@ type CallExpression = Extract<Expression, { type: "CallExpression" }>;
 type ImportFindings = ReadonlyArray<
   ModuleImport | CommonJsError | ComputedImportError
 >;
+
+/**
+ * @internal
+ */
+export const isError = (finding: ImportFindings[number]) =>
+  CommonJsError.is(finding) || ComputedImportError.is(finding);
 
 const isRuntimeSyntax = (node: unknown): node is SyntaxNode =>
   typeof node === "object" &&
@@ -490,11 +509,10 @@ const callTarget = (_context: ImportContext, call: CallExpression) =>
 
 const importsInDynamicCall = Match.fn(callTarget).pipe(
   Match.discriminator("type")("StringLiteral", (target, context) => [
-    {
+    ModuleImport.Dynamic({
       ...fromLiteral(target),
-      kind: "dynamic" as const,
       insideFunction: context.insideFunction,
-    },
+    }),
   ]),
   Match.orElse((_, context, call) =>
     context.appSource
@@ -510,7 +528,7 @@ const importsInDynamicCall = Match.fn(callTarget).pipe(
 
 const importsInRequireCall = Match.fn(callTarget).pipe(
   Match.discriminator("type")("StringLiteral", (target) => [
-    { ...fromLiteral(target), kind: "require" as const },
+    ModuleImport.Require(fromLiteral(target)),
   ]),
   Match.orElse((_, context, call) => importsInChildren(context, call)),
 );
@@ -561,7 +579,6 @@ const importsInSyntax = Match.fn(
   Match.orElse((node, context) => importsInChildren(context, node)),
 );
 
-type StaticImport = NonNullable<ReturnType<typeof staticImport>>;
 type ImportBindings = {
   readonly forwardedBindings: ReadonlyArray<string>;
   readonly emittedBindings: HashSet.HashSet<string> | undefined;
@@ -569,31 +586,33 @@ type ImportBindings = {
   readonly verbatimModuleSyntax: boolean;
 };
 
-const sideEffectImport = (literal: StaticImport["literal"]): ModuleImport => ({
-  ...fromLiteral(literal),
-  kind: "static",
-  form: "sideEffect",
-  importedNames: [],
-  forwardsBinding: false,
-});
+const sideEffectImport = (literal: StaticImport["literal"]) =>
+  ModuleImport.Static({
+    ...fromLiteral(literal),
+    form: "sideEffect",
+    importedNames: [],
+    forwardsBinding: false,
+  });
 
 const retainedImport = Match.fn(
   (_bindings: ImportBindings, edge: StaticImport) => edge,
 ).pipe(
-  Match.withReturnType<ModuleImport | undefined>(),
-  Match.discriminatorsExhaustive("form")({
-    inlineTypeImport: ({ literal }, { verbatimModuleSyntax }) =>
+  Match.withReturnType<
+    Data.TaggedEnum.Value<ModuleImport, "Static"> | undefined
+  >(),
+  Match.tagsExhaustive({
+    InlineTypeImport: ({ literal }, { verbatimModuleSyntax }) =>
       verbatimModuleSyntax ? sideEffectImport(literal) : undefined,
-    inlineTypeReexport: ({ literal }) => sideEffectImport(literal),
-    sideEffect: ({ literal }) => sideEffectImport(literal),
-    reexport: ({ literal, importedNames }) => ({
-      ...fromLiteral(literal),
-      kind: "static",
-      form: "reexport",
-      importedNames,
-      forwardsBinding: false,
-    }),
-    value: (edge, { bundleBindings, emittedBindings, forwardedBindings }) => {
+    InlineTypeReexport: ({ literal }) => sideEffectImport(literal),
+    SideEffect: ({ literal }) => sideEffectImport(literal),
+    Reexport: ({ literal, importedNames }) =>
+      ModuleImport.Static({
+        ...fromLiteral(literal),
+        form: "reexport",
+        importedNames,
+        forwardsBinding: false,
+      }),
+    Value: (edge, { bundleBindings, emittedBindings, forwardedBindings }) => {
       const specifiers =
         bundleBindings === undefined
           ? edge.specifiers
@@ -609,9 +628,8 @@ const retainedImport = Match.fn(
         !Array.some(specifiers, ({ local }) =>
           HashSet.has(emittedBindings, local.name),
         );
-      return {
+      return ModuleImport.Static({
         ...fromLiteral(edge.literal),
-        kind: "static",
         form: bundleOnly ? "bundleOnly" : "value",
         importedNames: Array.flatMap(specifiers, importedBindingNames),
         forwardsBinding: Array.some(
@@ -620,7 +638,7 @@ const retainedImport = Match.fn(
             isValueBinding(specifier) &&
             Array.contains(forwardedBindings, specifier.local.name),
         ),
-      };
+      });
     },
   }),
 );
@@ -648,7 +666,7 @@ export const analyzeSourceText = (
   const localTypeScript = appSource && /\.m?ts$/u.test(absoluteFilePath);
   const emittedBindings =
     localTypeScript &&
-    Array.some(statements, ({ edge }) => edge?.form === "value")
+    Array.some(statements, ({ edge }) => edge?._tag === "Value")
       ? emittedBindingNames(sourceText, absoluteFilePath)
       : undefined;
   const bundleBindings =
@@ -660,9 +678,9 @@ export const analyzeSourceText = (
     Array.some(
       statements,
       ({ edge }) =>
-        edge?.form === "inlineTypeImport" ||
-        edge?.form === "inlineTypeReexport" ||
-        (edge?.form === "value" &&
+        edge?._tag === "InlineTypeImport" ||
+        edge?._tag === "InlineTypeReexport" ||
+        (edge?._tag === "Value" &&
           emittedBindings !== undefined &&
           Array.some(
             edge.specifiers,

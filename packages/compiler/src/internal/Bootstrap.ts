@@ -229,12 +229,12 @@ const validationSources = (
   refsFilePath: string,
   applicationDefinitionDependencyPaths: ReadonlyArray<string>,
 ): Evaluation.ValidationSources => {
-  const complete: Evaluation.ValidationSources = {
+  const complete = Evaluation.ValidationSources.Complete({
     groups: project.groups,
     tables: project.tables,
     refsFilePath,
     refsScope: "Application",
-  };
+  });
   if (revision === undefined) {
     return complete;
   }
@@ -295,7 +295,12 @@ const validationSources = (
     return complete;
   }
   if (!Array.some(groups, ({ groupSpec }) => affected(groupSpec))) {
-    return { groups, tables: [], refsFilePath, refsScope: "Unchanged" };
+    return Evaluation.ValidationSources.AffectedGroups({
+      groups,
+      tables: [],
+      refsFilePath,
+      refsScope: "Unchanged",
+    });
   }
   const needsApplicationRefs = Array.some(
     groups,
@@ -305,12 +310,12 @@ const validationSources = (
         String.startsWith(candidate.groupName, `${groupName}/`),
       ),
   );
-  return {
+  return Evaluation.ValidationSources.AffectedGroups({
     groups,
     tables: [],
     refsFilePath,
     refsScope: needsApplicationRefs ? "Application" : "Group",
-  };
+  });
 };
 
 /**

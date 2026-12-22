@@ -1836,6 +1836,32 @@ export default Table.make(() => { throw new Error("forced"); });`,
       }),
   );
 
+  it("keeps the group runtime and isolate registration correlated with the declarations", () => {
+    type NodeGroup = Extract<ConfectApp.Group, { runtime: "Node" }>;
+    expectTypeOf<NodeGroup["reuseContext"]>().toEqualTypeOf<false>();
+    expectTypeOf<
+      NodeGroup["functionDeclarations"][number]["functionType"]
+    >().toEqualTypeOf<"action">();
+    type IsolateGroup = Extract<ConfectApp.Group, { runtime: "Convex" }>;
+    expectTypeOf<IsolateGroup["reuseContext"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<
+      IsolateGroup["functionDeclarations"][number]["functionType"]
+    >().toEqualTypeOf<"query" | "mutation" | "action">();
+    type IsolateFunction = Extract<
+      ConvexApp.ConvexModule,
+      { role: "registration"; runtime: "Convex" }
+    >["functionDeclarations"][number];
+    expectTypeOf<
+      Extract<IsolateFunction, { functionProvenance: "Convex" }>["registration"]
+    >().toEqualTypeOf<"native">();
+    expectTypeOf<
+      Extract<
+        IsolateFunction,
+        { registration: "forward" }
+      >["functionProvenance"]
+    >().toEqualTypeOf<"Confect">();
+  });
+
   it("keeps Node functions action-only and optional entry modules on the isolate", () => {
     type Module = ConvexModules.RenderedModule;
     type NodeModule = Extract<Module, { runtime: "Node" }>;

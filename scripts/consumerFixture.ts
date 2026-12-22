@@ -185,6 +185,8 @@ export const groupFiles = (project: Project.Project) => project.groups;
 export const loadConfectApp = (project: Project.Project) => ConfectApp.fromProject(project);
 export const editorSources = (confectApp: ConfectApp.ConfectApp) => confectApp.helperModules;
 export const groupContracts = (confectApp: ConfectApp.ConfectApp) => confectApp.groups;
+export const nodeGroups = (confectApp: ConfectApp.ConfectApp) =>
+  confectApp.groups.filter((group) => group.runtime === "Node");
 export const tableFiles = (confectApp: ConfectApp.ConfectApp) => confectApp.tables;
 export const componentMounts = (confectApp: ConfectApp.ConfectApp) => confectApp.componentMounts;
 export const componentBoundaries = (confectApp: ConfectApp.ConfectApp) => confectApp.componentBoundaries;
@@ -202,6 +204,10 @@ export const schemaModule = (module: ConvexApp.ConvexModule) =>
   );
 export const plannedFunctions = (convexApp: ConvexApp.ConvexApp) =>
   convexApp.modules.filter((module) => module.role === "functions");
+export const nativeFunctions = (module: ConvexApp.ConvexModule) =>
+  module.role === "registration" && module.runtime === "Convex"
+    ? module.functionDeclarations.filter((declaration) => declaration.registration === "native")
+    : [];
 export const renderConvexModules = (convexApp: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(convexApp);
 export const renderedSchema = (module: ConvexModules.RenderedModule) =>
   Match.value(module).pipe(

@@ -37,31 +37,35 @@ export interface FileOrigin {
 type Table = ConfectApp.ConfectApp["tables"][number] & {
   readonly handle: FileOrigin;
 };
-type IsolateFunction = Extract<
+type IsolateFunctionDeclaration = Extract<
   ConfectApp.Group,
   { runtime: "Convex" }
 >["functionDeclarations"][number];
 
-const isolateFunction = (declaration: IsolateFunction) =>
+type IsolateFunction = IsolateFunctionDeclaration &
+  (
+    | { readonly functionProvenance: "Convex"; readonly registration: "native" }
+    | {
+        readonly functionProvenance: "Confect";
+        readonly registration: "forward";
+      }
+  );
+
+const isolateFunction = (
+  declaration: IsolateFunctionDeclaration,
+): IsolateFunction =>
   Match.value(declaration.functionProvenance).pipe(
-    Match.when(
-      "Convex",
-      (functionProvenance) =>
-        ({
-          ...declaration,
-          functionProvenance,
-          registration: "native",
-        }) as const,
-    ),
-    Match.when(
-      "Confect",
-      (functionProvenance) =>
-        ({
-          ...declaration,
-          functionProvenance,
-          registration: "forward",
-        }) as const,
-    ),
+    Match.withReturnType<IsolateFunction>(),
+    Match.when("Convex", (functionProvenance) => ({
+      ...declaration,
+      functionProvenance,
+      registration: "native",
+    })),
+    Match.when("Confect", (functionProvenance) => ({
+      ...declaration,
+      functionProvenance,
+      registration: "forward",
+    })),
     Match.exhaustive,
   );
 
@@ -73,9 +77,7 @@ type GroupContract = Pick<
     | {
         readonly runtime: "Convex";
         readonly reuseContext: boolean;
-        readonly functionDeclarations: Array.NonEmptyReadonlyArray<
-          ReturnType<typeof isolateFunction>
-        >;
+        readonly functionDeclarations: Array.NonEmptyReadonlyArray<IsolateFunction>;
         readonly dependencyProviders: ReadonlyArray<IsolateProvider>;
         readonly tableNamesModule: FileOrigin | undefined;
       }
