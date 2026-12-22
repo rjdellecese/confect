@@ -119,7 +119,10 @@ const sourceRuntime = (
       ...source,
       checkAlias: (specifier: string, candidate: string) =>
         Result.gen(function* () {
-          if (!String.startsWith(candidate, sdkDirectory + path.sep)) {
+          if (
+            !String.startsWith(candidate, sdkDirectory + path.sep) ||
+            sdkModule(path.relative(sdkDirectory, candidate)) === undefined
+          ) {
             return;
           }
           for (const edge of imports) {

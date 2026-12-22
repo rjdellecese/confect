@@ -154,13 +154,10 @@ export const checkIsolate = (
     physicalPathBySourcePath,
   }: RuntimeImports,
   isolateRootPaths: ReadonlyArray<string>,
-  nodeOnlySourcePaths: ReadonlyArray<string>,
+  nodeSourcePaths: HashSet.HashSet<string>,
 ) => {
   const physicalPath = (sourcePath: string) =>
     physicalPathBySourcePath[sourcePath];
-  const nodeFilePaths = HashSet.fromIterable(
-    Array.map(nodeOnlySourcePaths, physicalPath),
-  );
   type VisitResult = Result.Result<
     HashSet.HashSet<string>,
     NodeDependencyError
@@ -177,7 +174,7 @@ export const checkIsolate = (
     if (Option.isNone(module)) {
       return Result.succeed(visited);
     }
-    const requirement = HashSet.has(nodeFilePaths, absoluteFilePath)
+    const requirement = HashSet.has(nodeSourcePaths, absoluteFilePath)
       ? { _tag: "NodeSource" as const }
       : module.value.nodeRequirement;
     if (requirement !== undefined) {

@@ -698,6 +698,71 @@ export const findPackageRoot = Effect.fn("Project.findPackageRoot")(function* (
   return yield* searchAncestors(startingDirectory);
 });
 
+const PackageManifest = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.optionalKey(Schema.String),
+    type: Schema.optionalKey(Schema.String),
+    version: Schema.optionalKey(Schema.Unknown),
+    exports: Schema.optionalKey(
+      Schema.Union([
+        Schema.String,
+        Schema.Record(Schema.String, Schema.Unknown),
+        Schema.Array(Schema.Unknown),
+      ]),
+    ),
+  }),
+);
+
+/**
+ * @internal
+ */
+export const readPackageOwner = Effect.fn("Project.readPackageOwner")(
+  function* (
+    scope: string,
+    observeDependency?: (manifestPath: string) => void,
+  ) {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const read = (directory: string) => {
+      const manifestPath = path.join(directory, "package.json");
+      observeDependency?.(manifestPath);
+      return fileSystem
+        .readFileString(manifestPath)
+        .pipe(Effect.flatMap(Schema.decodeEffect(PackageManifest)));
+    };
+    const nearest = yield* read(scope);
+    const owner = (
+      directory: string,
+      manifest: typeof PackageManifest.Type,
+    ): Effect.Effect<
+      {
+        readonly directory: string;
+        readonly manifest: typeof PackageManifest.Type;
+      },
+      | ReadError
+      | MissingRootError
+      | Schema.SchemaError
+      | PlatformError.PlatformError,
+      Path.Path | FileSystem.FileSystem
+    > =>
+      Effect.gen(function* () {
+        if (
+          manifest.name === undefined &&
+          manifest.exports === undefined &&
+          manifest.type !== undefined &&
+          path.dirname(directory) !== directory &&
+          !/[/\\]node_modules[/\\](?:@[^/\\]+[/\\])?[^/\\]+$/u.test(directory)
+        ) {
+          const parent = yield* findPackageRoot(path.dirname(directory));
+          const parentManifest = yield* read(parent);
+          return yield* owner(parent, parentManifest);
+        }
+        return { directory, manifest };
+      });
+    return { scopeType: nearest.type, ...(yield* owner(scope, nearest)) };
+  },
+);
+
 const ConvexConfiguration = Schema.fromJsonString(
   Schema.Struct({
     functions: Schema.optionalKey(Schema.NonEmptyString),

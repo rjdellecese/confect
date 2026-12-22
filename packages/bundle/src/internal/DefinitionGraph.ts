@@ -143,12 +143,10 @@ export interface DefinitionGraph {
   ) => Result.Result<DefinitionLinks, DefinitionImportError>;
 }
 
-const Package = Schema.fromJsonString(
-  Schema.Struct({
-    name: Schema.NonEmptyString,
-    version: Schema.optionalKey(Schema.NonEmptyString),
-  }),
-);
+const Package = Schema.Struct({
+  name: Schema.NonEmptyString,
+  version: Schema.optionalKey(Schema.NonEmptyString),
+});
 
 const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
   { packageRoot, path }: ConfectApp.ConfectApp,
@@ -166,9 +164,16 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
     );
   }
   const functionsDirectory = path.dirname(absoluteFilePath);
-  const owner = yield* Project.findPackageRoot(functionsDirectory).pipe(
+  const scope = yield* Project.findPackageRoot(functionsDirectory).pipe(
     Effect.mapError((cause) => originError(cause.message)),
   );
+  const installed =
+    scope === packageRoot
+      ? undefined
+      : yield* Project.readPackageOwner(scope, observeDependency).pipe(
+          Effect.mapError((cause) => originError(cause.message)),
+        );
+  const owner = installed?.directory ?? packageRoot;
   const relativeDirectory = Array.join(
     Array.map(
       String.split(path.relative(owner, functionsDirectory), path.sep),
@@ -184,16 +189,12 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
     definitionPath:
       relativeDirectory === "" ? prefix : `${prefix}/${relativeDirectory}`,
   });
-  if (owner === packageRoot) {
+  if (installed === undefined) {
     return source("local");
   }
-  const fileSystem = yield* FileSystem.FileSystem;
-  const manifestPath = path.join(owner, "package.json");
-  observeDependency(manifestPath);
-  const manifest = yield* fileSystem.readFileString(manifestPath).pipe(
-    Effect.flatMap(Schema.decodeEffect(Package)),
-    Effect.mapError((cause) => originError(cause.message)),
-  );
+  const manifest = yield* Schema.decodeUnknownEffect(Package)(
+    installed.manifest,
+  ).pipe(Effect.mapError((cause) => originError(cause.message)));
   const version =
     manifest.version === undefined
       ? ""

@@ -1,4 +1,3 @@
-import type * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import type * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
@@ -23,7 +22,7 @@ interface VirtualModule {
  */
 export const nodeDependencyError = (
   absoluteFilePath: string,
-  requirement: ConfectApp.NodeRequirement,
+  requirement: ConvexApp.NodeDependencyError["requirement"],
 ): Esbuild.OnLoadResult => {
   const error = ConvexApp.NodeDependencyError.make({
     rootFilePath: absoluteFilePath,

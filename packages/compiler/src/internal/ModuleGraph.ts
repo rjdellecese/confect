@@ -410,6 +410,8 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
 });
 
 const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
+const sdkJavaScriptPath = (candidatePath: string) =>
+  String.replace(candidatePath, /(?:\.[jt]s)?$/u, ".js");
 const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   function* (
     project: WatchBatch.Declarations,
@@ -603,56 +605,24 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
   }
 }
 
-const workspaceManifest = Schema.fromJsonString(
-  Schema.Struct({
-    name: Schema.optionalKey(Schema.String),
-    type: Schema.optionalKey(Schema.String),
-    exports: Schema.optionalKey(
-      Schema.Union([
-        Schema.String,
-        Schema.Record(Schema.String, Schema.Unknown),
-        Schema.Array(Schema.Unknown),
-      ]),
-    ),
-  }),
-);
-
 const checkWorkspaceExport = (
   scope: string,
   boundaryError: ModuleImport.PackageBoundaryError,
-  directory = scope,
 ): Effect.Effect<
   void,
   ModuleImport.PackageBoundaryError,
   FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
-    const fileSystem = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     const { absoluteFilePath, moduleSpecifier } = boundaryError;
-    const manifest = yield* fileSystem
-      .readFileString(path.join(directory, "package.json"))
-      .pipe(
-        Effect.flatMap(Schema.decodeEffect(workspaceManifest)),
-        Effect.mapError(() => boundaryError),
-      );
+    const { scopeType, manifest } = yield* Project.readPackageOwner(scope).pipe(
+      Effect.mapError(() => boundaryError),
+    );
     if (
-      directory === scope &&
       !String.endsWith(absoluteFilePath, ".mjs") &&
-      !(manifest.type === "module" && String.endsWith(absoluteFilePath, ".js"))
+      !(scopeType === "module" && String.endsWith(absoluteFilePath, ".js"))
     ) {
       return yield* boundaryError;
-    }
-    if (
-      manifest.name === undefined &&
-      manifest.exports === undefined &&
-      manifest.type !== undefined &&
-      path.dirname(directory) !== directory
-    ) {
-      const owner = yield* Project.findPackageRoot(
-        path.dirname(directory),
-      ).pipe(Effect.mapError(() => boundaryError));
-      return yield* checkWorkspaceExport(scope, boundaryError, owner);
     }
     if (
       manifest.name === undefined ||
@@ -1033,7 +1003,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         Match.tag("Static", "Dynamic", () =>
           Effect.findFirst(candidateFilePaths, (candidatePath) =>
             hasVirtualSdk && String.startsWith(candidatePath, sdkPrefix)
-              ? Effect.succeed(true)
+              ? Effect.succeed(
+                  relative ||
+                    Record.has(
+                      virtualSources,
+                      sdkJavaScriptPath(candidatePath),
+                    ),
+                )
               : (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
                   Effect.andThen(fileSystem.stat(candidatePath)),
                   Effect.map(({ type }) => type === "File"),
@@ -1048,11 +1024,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         Option.isSome(candidate) &&
         String.startsWith(candidate.value, sdkPrefix)
       ) {
-        const sdkFilePath = String.replace(
-          candidate.value,
-          /(?:\.[jt]s)?$/u,
-          ".js",
-        );
+        const sdkFilePath = sdkJavaScriptPath(candidate.value);
         if (
           !Record.has(virtualSources, sdkFilePath) ||
           candidates.urlSuffix !== "" ||

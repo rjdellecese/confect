@@ -87,10 +87,11 @@ const siblingWorkspace = Effect.gen(function* () {
   });
   yield* writeFile(
     "cache/package.json",
-    `{"name":"@org/cache","type":"module","version":"1.0.0","exports":{"./convex.config":"./dist/convex.config.js"}}`,
+    `{"name":"@org/cache","version":"1.0.0","exports":{"./convex.config":"./dist/esm/convex.config.js"}}`,
   );
-  yield* writeFile("cache/dist/convex.config.js", localConfig);
-  yield* writeFile("cache/dist/read.js", query);
+  yield* writeFile("cache/dist/esm/package.json", `{"type":"module"}`);
+  yield* writeFile("cache/dist/esm/convex.config.js", localConfig);
+  yield* writeFile("cache/dist/esm/read.js", query);
   yield* fileSystem.symlink(
     absolutePath("cache"),
     absolutePath("app/node_modules/@org/cache"),
@@ -105,7 +106,7 @@ const siblingWorkspace = Effect.gen(function* () {
   const project = yield* Project.discover(absolutePath("app"));
   const projectBundle = yield* Bundle.fromProject(project);
   NodeAssert.deepEqual(projectBundle.definition.mounts, [
-    { name: "cache", definitionPath: "npm/%40org%2Fcache@1.0.0/dist" },
+    { name: "cache", definitionPath: "npm/%40org%2Fcache@1.0.0/dist/esm" },
   ]);
   NodeAssert.ok(
     Array.some(
@@ -113,7 +114,7 @@ const siblingWorkspace = Effect.gen(function* () {
       (module) => module.path === "read.js",
     ),
   );
-  yield* config("../../cache/dist/convex.config.js");
+  yield* config("../../cache/dist/esm/convex.config.js");
   const failure = yield* Effect.flip(Bundle.fromProject(project));
   NodeAssert.ok(ConfectApp.PackageBoundaryError.is(failure), failure.message);
 });
@@ -144,31 +145,101 @@ const sharedNodeDependency = Effect.gen(function* () {
   NodeAssert.match(failure.message, /hooks\.ts.*node:async_hooks/u);
 });
 
+const nodeSourceRoles = Effect.gen(function* () {
+  const { writeFile, packageRoot } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","imports":{"#policy":"./policy.js"}}`,
+  );
+  yield* writeFile(
+    "confect/dependencies.nodeAction.ts",
+    `import * as Layer from "effect/Layer";
+    export const directory = () => process.cwd();
+    export default Layer.empty;`,
+  );
+  const probe = (source: string) =>
+    writeFile(
+      "convex/probe.ts",
+      `import { directory } from "../confect/${source}";
+      import { query } from "./_generated/server";
+      export const read = query({ handler: directory });`,
+    );
+  yield* probe("dependencies.nodeAction");
+  const project = yield* Project.discover(packageRoot);
+  const provider = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(provider), provider.message);
+  NodeAssert.match(
+    provider.message,
+    /Isolate code reaches .*dependencies\.nodeAction\.ts/u,
+  );
+  yield* writeFile("policy.js", `export default {};`);
+  yield* writeFile("confect/auth.ts", `export { default } from "#policy";`);
+  yield* writeFile(
+    "confect/jobs.spec.ts",
+    `import { FunctionSpec, GroupSpec } from "@confect/core";
+    import * as Schema from "effect/Schema";
+    export default GroupSpec.makeNode().addFunction(FunctionSpec.internalNodeAction({
+      name: "run", returns: () => Schema.String,
+    }));`,
+  );
+  yield* writeFile(
+    "confect/jobs.impl.ts",
+    `import * as Effect from "effect/Effect";
+    import * as Layer from "effect/Layer";
+    import { FunctionImpl, GroupImpl } from "./_generated/server";
+    import spec from "./jobs.spec";
+    export const directory = () => process.cwd();
+    export default GroupImpl.make(spec).pipe(
+      Layer.provide(FunctionImpl.make(spec, "run", () => Effect.sync(directory))),
+      GroupImpl.finalize,
+    );`,
+  );
+  yield* probe("jobs.impl");
+  const withNodeGroup = yield* Project.discover(packageRoot);
+  const impl = yield* Effect.flip(Bundle.fromProject(withNodeGroup));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(impl), impl.message);
+  NodeAssert.match(impl.message, /Isolate code reaches .*jobs\.impl\.ts/u);
+  yield* writeFile(
+    "convex/probe.ts",
+    `"use node";
+    import { directory } from "../confect/jobs.impl";
+    import { action } from "./_generated/server";
+    export const run = action({ handler: directory });`,
+  );
+  yield* Bundle.fromProject(withNodeGroup);
+});
+
 const sdkFallback = Effect.gen(function* () {
   const { writeFile, packageRoot, absolutePath } = yield* ProjectFixture.make;
   yield* writeFile(
     "tsconfig.json",
-    `{"compilerOptions":{"paths":{"@backend/*":["./shared/*","./convex/_generated/*"]}}}`,
+    `{"compilerOptions":{"paths":{
+      "@backend/*":["./shared/*","./convex/_generated/*"],
+      "@sdkFirst/*":["./convex/_generated/*","./shared/*"]
+    }}}`,
   );
   yield* writeFile(
     "shared/server.ts",
     `export const customQuery = "local"; export const query = "local query";`,
   );
   yield* writeFile("shared/label.json", `{"value":"local JSON"}`);
+  yield* writeFile("shared/title.ts", `export const title = "local title";`);
   yield* writeFile(
     "convex/probe.ts",
     `import { customQuery } from "@backend/server";
     import { internal } from "@backend/api";
     import label from "@backend/label";
+    import { title } from "@sdkFirst/title";
     import { query } from "./_generated/server";
-    export const read = query({handler: () => [customQuery, typeof internal, label.value]});`,
+    export const read = query({handler: () => [customQuery, typeof internal, label.value, title]});`,
   );
   const project = yield* Project.discover(packageRoot);
   yield* Bundle.fromProject(project);
   yield* writeFile(
     "confect/auth.ts",
     `import { customQuery, query } from "@backend/server";
-    export default { customQuery, query };`,
+    import { title } from "@sdkFirst/title";
+    export default { customQuery, query, title };`,
   );
   const withAuth = yield* Project.discover(packageRoot);
   const projectBundle = yield* Bundle.fromProject(withAuth);
@@ -180,8 +251,8 @@ const sdkFallback = Effect.gen(function* () {
     `import assert from "node:assert/strict";
     import auth from "./auth.config.js";
     import { read } from "./probe.js";
-    assert.deepEqual(auth, { customQuery: "local", query: "local query" });
-    assert.deepEqual(await read._handler({}, {}), ["local", "object", "local JSON"]);`,
+    assert.deepEqual(auth, { customQuery: "local", query: "local query", title: "local title" });
+    assert.deepEqual(await read._handler({}, {}), ["local", "object", "local JSON", "local title"]);`,
   );
   yield* ProjectFixture.checkCommand("node", [
     absolutePath("output/inspect.mjs"),
@@ -193,6 +264,24 @@ const sdkFallback = Effect.gen(function* () {
   const unsupported = yield* Effect.flip(Bundle.fromProject(withAuth));
   NodeAssert.ok(Bundle.ModuleBuildError.is(unsupported), unsupported.message);
   NodeAssert.match(unsupported.message, /@backend\/api/u);
+  yield* writeFile(
+    "convex/probe.ts",
+    `export { customQuery } from "@sdkFirst/server";`,
+  );
+  const handwritten = yield* Effect.flip(Bundle.fromProject(withAuth));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(handwritten), handwritten.message);
+  NodeAssert.match(handwritten.message, /customQuery/u);
+  yield* writeFile(
+    "confect/auth.ts",
+    `import { customQuery } from "@sdkFirst/server";
+    export default {customQuery};`,
+  );
+  const compiler = yield* Effect.flip(Bundle.fromProject(withAuth));
+  NodeAssert.ok(
+    ConfectApp.MissingSdkExportError.is(compiler),
+    compiler.message,
+  );
+  NodeAssert.equal(compiler.exportName, "customQuery");
 });
 
 const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
@@ -472,7 +561,11 @@ const packagedHelpers = Effect.gen(function* () {
   );
   yield* writeFile(
     "node_modules/cache/package.json",
-    `{"type":"module","name":"cache","exports":{"./convex.config":"./dist/component/convex.config.js"}}`,
+    `{"type":"module","name":"cache","version":"1.0.0","exports":{"./convex.config":"./dist/component/convex.config.js"}}`,
+  );
+  yield* writeFile(
+    "node_modules/cache/dist/component/package.json",
+    `{"type":"module"}`,
   );
   yield* writeFile(
     "node_modules/cache/dist/component/convex.config.js",
@@ -502,6 +595,10 @@ const packagedHelpers = Effect.gen(function* () {
   );
   const valid = yield* Bundle.fromProject(project);
   NodeAssert.equal(valid.components.length, 1);
+  NodeAssert.equal(
+    valid.components[0].definitionPath,
+    "npm/cache@1.0.0/dist/component",
+  );
   NodeAssert.ok(
     Array.some(
       valid.modules,
@@ -556,6 +653,7 @@ await Effect.gen(function* () {
   yield* definitionIdentity;
   yield* siblingWorkspace;
   yield* sharedNodeDependency;
+  yield* nodeSourceRoles;
   yield* sdkFallback;
   const hoisted = yield* componentGraph("node_modules/worker");
   const nested = yield* componentGraph(
