@@ -115,7 +115,10 @@ const checkRoot = Effect.fn("OutputInventory.checkRoot")(function* (
 });
 
 const scanDirectory = (
-  outputDirectories: ConvexModule.OutputDirectories,
+  outputDirectories: Pick<
+    ConvexModule.OutputDirectories,
+    "packageRoot" | "functionsDirectory"
+  >,
   directory: string,
 ): DirectoryScan =>
   Effect.gen(function* () {
@@ -186,6 +189,38 @@ const logicalPath = (
   Array.join(
     String.split(path.relative(packageRoot, absolutePath), path.sep),
     "/",
+  );
+
+/**
+ * @internal
+ */
+export const componentModules = Effect.fn("OutputInventory.componentModules")(
+  function* (functionsDirectory: string) {
+    const path = yield* Path.Path;
+    const entries = yield* scanDirectory(
+      { packageRoot: functionsDirectory, functionsDirectory },
+      functionsDirectory,
+    );
+    return Array.map(
+      moduleFiles(path, Array.filter(entries, Entry.$is("File"))),
+      ({ absoluteFilePath, logicalModulePath }): ConvexModule.FileOrigin => ({
+        absoluteFilePath,
+        logicalModulePath,
+      }),
+    );
+  },
+);
+
+const moduleFiles = (path: Path.Path, files: OutputInventory["modules"]) =>
+  Array.sort(
+    Array.filter(files, ({ absoluteFilePath }) => {
+      const name = path.basename(absoluteFilePath);
+      return (
+        moduleExtension.test(name) &&
+        (!/^[.#]|[.].*[.]/u.test(name) || /^auth\.config\./iu.test(name))
+      );
+    }),
+    Order.mapInput(String.Order, (entry: Entry) => entry.logicalModulePath),
   );
 
 type ApplicationImport = {
@@ -282,16 +317,7 @@ export const read = Effect.fn("OutputInventory.read")(function* (
       : yield* scanDirectory(outputDirectories, helperDirectory)),
   ];
   const files = Array.filter(entries, Entry.$is("File"));
-  const modules = Array.sort(
-    Array.filter(files, ({ absoluteFilePath }) => {
-      const name = path.basename(absoluteFilePath);
-      return (
-        moduleExtension.test(name) &&
-        (!/^[.#]|[.].*[.]/u.test(name) || /^auth\.config\./iu.test(name))
-      );
-    }),
-    Order.mapInput(String.Order, (entry: Entry) => entry.logicalModulePath),
-  );
+  const modules = moduleFiles(path, files);
   const entriesByPortablePath = Array.groupBy(entries, ({ absoluteFilePath }) =>
     String.toLowerCase(absoluteFilePath),
   );

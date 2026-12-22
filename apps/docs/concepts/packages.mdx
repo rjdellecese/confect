@@ -293,6 +293,42 @@ Convex's Node executor supplies `require` for bundled CommonJS dependencies that
 
 This operation doesn't write files or deploy your app. It only bundles the root modules planned by the compiler. It doesn't package handwritten functions, component definitions or mounted components.
 
+## Bundle a project with components
+
+Use [`Bundle.fromProject`](/api/reference/bundle/Bundle) to build a whole project, including handwritten functions, without generating either `confect/_generated/` or `convex/_generated/`. This path runs trusted project code during validation. It doesn't run the Convex CLI, generate types, write files or deploy your app.
+
+```ts
+import { Bundle } from "@confect/bundle";
+import { Project } from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+
+const projectBundle = await Effect.runPromise(
+  Project.discover(".").pipe(
+    Effect.flatMap(Bundle.fromProject),
+    Effect.provide(NodeServices.layer),
+  ),
+);
+
+console.log("Root mounts", projectBundle.definition.mounts);
+for (const component of projectBundle.components) {
+  console.log(component.definitionPath, component.definition.mounts);
+}
+```
+
+Declare mounts in `convex/convex.config.ts` or the equivalent path under your configured functions directory. Import child definitions by their default export. A child can come from a local directory or an installed package. Use `convex.config.ts` or `convex.config.js` for children. Only root functions can use `"use node"`.
+
+`projectBundle.modules` includes the root schema, generated entries, handwritten functions and chunks. Keep the [ownership manifest](#write-a-conventional-convex-project) with any files you've generated on disk. The build checks ownership before mixing handwritten and generated entries.
+
+`projectBundle.components` contains each definition once, with its own modules and optional schema. A definition's `dependencies` lists the definitions it imports, while `mounts` pairs each instance name with a `definitionPath`. For example, two renamed Workpool instances share one definition, which depends on the batch worker. The typed `confect/_generated/components` registry only exposes direct mounts.
+
+Use static named imports for these runtime bindings:
+
+- `convex/_generated/api`: `api`, `internal`, `components`.
+- `convex/_generated/server`: `query`, `mutation`, `action`, `internalQuery`, `internalMutation`, `internalAction`, `httpAction`, `env`.
+
+The build supplies those values during validation and bundling. Use `import type` for generated data model types. For conventional generation, [prepare the SDK](#prepare-the-convex-sdk) as before.
+
 ## Write a conventional Convex project
 
 Start with an existing functions directory and its sibling `confect/` inside the app package. Set `functions` in `convex.json` to use a directory other than `convex/`. [Prepare the Convex SDK](#prepare-the-convex-sdk) if your app imports it at runtime.

@@ -91,6 +91,23 @@ callback. The reference CLI still packages the child, Workpool and its nested
 batch worker. This does not generate SDK declarations, package the complete
 example independently or add a deployment command to Confect.
 
+### Direct project build and Workpool invocation
+
+Run `pnpm build` first. To verify Confect's own bundler instead of capturing
+the CLI's request, replace the `test:direct-push` invocation in the Linux
+download example with:
+
+```sh
+pnpm --filter confect-local-backend test:example-push "$dir/convex-local-backend"
+```
+
+The test uses Node and Bun in sequence, with only loopback networking and
+fresh synthetic credentials. Each host builds a clean copy of the example,
+including Workpool and its nested batch worker. A handwritten query checks
+that writing to a renamed local mount doesn't change the other instance.
+The test also calls the example's isolate query and Node action and waits
+for Workpool's success callback, not just terminal status.
+
 ## Use the harness
 
 Add `confect-local-backend` as a workspace devDependency. A package's

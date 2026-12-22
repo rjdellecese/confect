@@ -1,0 +1,292 @@
+import * as NodeAssert from "node:assert/strict";
+import { Bundle } from "@confect/bundle";
+import {
+  ConfectApp,
+  ConvexApp,
+  ConvexModules,
+  Project,
+} from "@confect/compiler";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Array from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as Record from "effect/Record";
+import * as String from "effect/String";
+import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
+
+NodeAssert.equal(
+  process.argv[2],
+  process.versions.bun === undefined ? "node" : "bun",
+);
+
+const localConfig = `import { defineComponent } from "convex/server";
+export default defineComponent("cache");`;
+const query = `import { query } from "./_generated/server.js";
+export const read = query({ handler: () => "cache" });`;
+
+const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
+  workerPackageRoot: string,
+) {
+  const { packageRoot, writeFile, absolutePath, fileSystem } =
+    yield* ProjectFixture.make;
+  const inputs = {
+    "convex.json": `{"functions":"backend/functions"}`,
+    "tsconfig.json": `{"compilerOptions":{"paths":{"@cache":["./backend/functions/cache/convex.config.ts"]}}}`,
+    "backend/confect/auth.ts": `import { internal } from "../functions/_generated/api";
+      import { getFunctionName } from "convex/server";
+      export default { name: getFunctionName(internal.probe.read) };`,
+    "backend/functions/convex.config.ts": `import { defineApp } from "convex/server";
+      import cache from "@cache";
+      import queue from "queue/convex.config";
+      const app = defineApp();
+      app.use(cache);
+      app.use(cache, { name: "backup" });
+      app.use(queue, { name: "jobs" });
+      export default app;`,
+    "backend/functions/probe.ts": query,
+    "backend/functions/probe.test.ts": `throw new Error("not an entry");`,
+    "backend/functions/runtime.ts": `/* directive */ "use strict"; "use node";
+      import { basename } from "node:path";
+      import { action } from "./_generated/server";
+      export const run = action({ handler: () => basename("/root/node") });`,
+    "backend/functions/cache/convex.config.ts": localConfig,
+    "backend/functions/cache/schema.ts": `import { defineSchema, defineTable } from "convex/server";
+      import { v } from "convex/values";
+      export default defineSchema({ items: defineTable({ value: v.string() }) });`,
+    "backend/functions/cache/probe.ts": query,
+    "node_modules/queue/package.json": `{"type":"module","name":"queue","version":"1.0.0","exports":{"./convex.config":{"convex":{"browser":"./dist/convex.config.js"},"default":"./host/convex.config.js"}}}`,
+    "node_modules/queue/host/convex.config.js": `throw new Error("host variant");`,
+    "node_modules/queue/dist/convex.config.js": `import { defineComponent } from "convex/server";
+      import worker from "worker/convex.config";
+      const queue = defineComponent("queue");
+      queue.use(worker, { name: "left" });
+      queue.use(worker, { name: "right" });
+      export default queue;`,
+    "node_modules/queue/dist/probe.js": query,
+    [`${workerPackageRoot}/package.json`]: `{"type":"module","name":"worker","version":"2.0.0","exports":{"./convex.config":"./convex.config.js"}}`,
+    [`${workerPackageRoot}/convex.config.js`]: `import { defineComponent } from "convex/server";
+      export default defineComponent("worker");`,
+    [`${workerPackageRoot}/run.js`]: query,
+  };
+  for (const [name, source] of Record.toEntries(inputs)) {
+    yield* writeFile(name, source);
+  }
+  const project = yield* Project.discover(packageRoot);
+  const projectBundle = yield* Bundle.fromProject(project);
+  for (const directory of [
+    "backend/functions",
+    "backend/functions/cache",
+    "backend/confect",
+    workerPackageRoot,
+  ]) {
+    const generated = yield* fileSystem.exists(
+      absolutePath(`${directory}/_generated`),
+    );
+    NodeAssert.equal(generated, false);
+  }
+  NodeAssert.ok(
+    !Array.some(projectBundle.dependencyPaths, (filePath) =>
+      /[/\\]_generated[/\\](?:api|server)\.js$/u.test(filePath),
+    ),
+  );
+  const { components, definition, modules } = projectBundle;
+  NodeAssert.equal(components.length, 3);
+  NodeAssert.equal(definition.dependencies.length, 2);
+  NodeAssert.deepEqual(
+    Array.map(definition.mounts, (mount) => mount.name),
+    ["cache", "backup", "jobs"],
+  );
+  NodeAssert.equal(
+    definition.mounts[0].definitionPath,
+    definition.mounts[1].definitionPath,
+  );
+  const children = Record.fromIterableBy(
+    components,
+    (component) => component.definitionPath,
+  );
+  const cache = children[definition.mounts[0].definitionPath];
+  const queue = children[definition.mounts[2].definitionPath];
+  NodeAssert.equal(queue.definition.dependencies.length, 1);
+  const worker = children[queue.definition.dependencies[0]];
+  NodeAssert.deepEqual(queue.definition.mounts, [
+    { name: "left", definitionPath: worker.definitionPath },
+    { name: "right", definitionPath: worker.definitionPath },
+  ]);
+  NodeAssert.ok(
+    Array.some(cache.modules, (module) => module.role === "schema"),
+  );
+  NodeAssert.ok(
+    Array.some(worker.modules, (module) => module.path === "run.js"),
+  );
+  NodeAssert.ok(
+    Array.every(components, (component) =>
+      Array.every(component.modules, (module) => module.runtime === "Convex"),
+    ),
+  );
+  NodeAssert.ok(
+    Array.some(
+      modules,
+      (module) => module.path === "runtime.js" && module.runtime === "Node",
+    ),
+  );
+  NodeAssert.equal(
+    Array.some(modules, (module) =>
+      /cache\/|\.test\.|^run\.js$/u.test(module.path),
+    ),
+    false,
+  );
+  for (const module of modules) {
+    yield* writeFile(`output/${module.path}`, module.source);
+  }
+  yield* writeFile(
+    "output/check.mjs",
+    `import assert from "node:assert/strict";
+    import { read } from "./probe.js";
+    import { run } from "./runtime.js";
+    import auth from "./auth.config.js";
+    assert.equal(auth.name, "probe:read");
+    assert.equal(await read._handler({}, {}), "cache");
+    assert.equal(await run._handler({}, {}), "node");`,
+  );
+  yield* ProjectFixture.checkCommand("node", [
+    absolutePath("output/check.mjs"),
+  ]);
+  return Array.map(components, ({ definitionPath, definition: child }) => ({
+    definitionPath,
+    dependencies: child.dependencies,
+    mounts: child.mounts,
+  }));
+});
+
+const rejectedChildren = Effect.gen(function* () {
+  const { writeFile, packageRoot } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "convex/cache/convex.config.ts",
+    `${localConfig} export const mountName = "cache";`,
+  );
+  yield* writeFile(
+    "convex/convex.config.ts",
+    `import { defineApp } from "convex/server";
+    import cache from "./cache/convex.config";
+    import { mountName } from "./cache/convex.config";
+    const app = defineApp(); app.use(cache, { name: mountName }); export default app;`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const namedImport = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(namedImport), namedImport.message);
+  NodeAssert.match(namedImport.message, /default component definition/u);
+  yield* writeFile(
+    "convex/convex.config.ts",
+    `import { defineApp } from "convex/server";
+    import cache from "./cache/convex.config"; const app = defineApp(); app.use(cache); export default app;`,
+  );
+  for (const [source, expected] of [
+    [
+      `/* comment */ "use strict"; "use node"; export const noop = 1;`,
+      "IsolateRequiredError",
+    ],
+    [
+      `import { read } from "./_generated/legacy.js"; export { read };`,
+      "UnsupportedSdkImportError",
+    ],
+    [
+      `import * as sdk from "./_generated/api"; export const bad = sdk.missing;`,
+      "UnsupportedSdkImportError",
+    ],
+    [
+      `import { missing } from "./_generated/server"; export { missing };`,
+      "MissingSdkExportError",
+    ],
+    [
+      `import { readFile } from "node:fs"; export { readFile };`,
+      "ModuleBuildError",
+    ],
+  ] as const) {
+    yield* writeFile("convex/cache/lib.ts", source);
+    const failure = yield* Effect.flip(Bundle.fromProject(project));
+    NodeAssert.equal(failure._tag, expected, failure.message);
+  }
+  yield* writeFile(
+    "convex/cache/lib.ts",
+    `export { read } from "./lib.extra";`,
+  );
+  for (const source of [
+    `"use node"; export const read = 1;`,
+    `import * as sdk from "./_generated/server"; export const read = sdk.query;`,
+  ]) {
+    yield* writeFile("convex/cache/lib.extra.ts", source);
+    const failure = yield* Effect.flip(Bundle.fromProject(project));
+    NodeAssert.ok(Bundle.ModuleBuildError.is(failure), failure.message);
+    NodeAssert.match(failure.message, /lib\.extra\.ts/u);
+  }
+  yield* writeFile("convex/cache/lib.ts", query);
+  yield* writeFile("convex/cache/auth.config.ts", "export default {};");
+  const unsupported = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(
+    Bundle.UnsupportedEntryError.is(unsupported),
+    unsupported.message,
+  );
+  yield* writeFile(
+    "convex/cache/convex.config.ts",
+    `import { defineComponent } from "convex/server";
+    import worker from "./worker/convex.config";
+    const cache = defineComponent("cache"); cache.use(worker); cache.use(worker); export default cache;`,
+  );
+  yield* writeFile("convex/cache/worker/convex.config.ts", localConfig);
+  const duplicate = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(
+    ConfectApp.ApplicationDefinitionError.is(duplicate),
+    duplicate.message,
+  );
+});
+
+const rootEntries = Effect.gen(function* () {
+  const { writeFile, packageRoot, absolutePath, fileSystem } =
+    yield* ProjectFixture.make;
+  yield* fileSystem.remove(absolutePath("convex"));
+  const project = yield* Project.discover(packageRoot);
+  const empty = yield* Bundle.fromProject(project);
+  NodeAssert.deepEqual(empty.components, []);
+  NodeAssert.equal(empty.definition.path, "convex.config.js");
+  const exists = yield* fileSystem.exists(absolutePath("convex"));
+  NodeAssert.equal(exists, false);
+  yield* writeFile("convex/probe.ts", query);
+  yield* writeFile(
+    "convex/_generated/server.js",
+    `throw new Error("stale SDK");`,
+  );
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  yield* ConvexModules.write(ConvexModules.fromConvexApp(convexApp));
+  const mixed = yield* Bundle.fromProject(project);
+  NodeAssert.deepEqual(
+    Array.sort(
+      Array.map(mixed.modules, (module) => module.path),
+      String.Order,
+    ),
+    ["probe.js", "schema.js"],
+  );
+  yield* writeFile("convex/probe.js", query);
+  const duplicate = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(
+    ConvexApp.OutputCollisionError.is(duplicate),
+    duplicate.message,
+  );
+  yield* writeFile("convex/schema.ts", "export default null;");
+  const modified = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(
+    ConvexModules.ModifiedOutputError.is(modified),
+    modified.message,
+  );
+});
+
+await Effect.gen(function* () {
+  const hoisted = yield* componentGraph("node_modules/worker");
+  const nested = yield* componentGraph(
+    "node_modules/queue/node_modules/worker",
+  );
+  NodeAssert.deepEqual(hoisted, nested);
+  yield* rejectedChildren;
+  yield* rootEntries;
+}).pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.runPromise);

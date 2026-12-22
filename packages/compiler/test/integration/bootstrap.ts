@@ -5,6 +5,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as HashMap from "effect/HashMap";
 import * as Path from "effect/Path";
 import * as String from "effect/String";
 import * as ProjectFixture from "../ProjectFixture";
@@ -452,6 +453,37 @@ const workpool = Effect.gen(function* () {
     missingSdk.importerFilePath,
     path.join(packageRoot, "confect/workpool.ts"),
   );
+  const virtualSdk = {
+    api: `export { anyApi as internal } from "convex/server";`,
+    server: `export {
+      internalActionGeneric as internalAction,
+      internalMutationGeneric as internalMutation,
+      mutationGeneric as mutation,
+      queryGeneric as query
+    } from "convex/server";`,
+  } satisfies ConfectApp.VirtualSdk;
+  const confectApp = yield* ConfectApp.fromProject(project, { virtualSdk });
+  NodeAssert.equal(confectApp.groups[0]?.functionDeclarations.length, 4);
+  const sdkDirectory = path.join(
+    project.physicalFunctionsDirectory,
+    "_generated",
+  );
+  const hasSdk = yield* fileSystem.exists(sdkDirectory);
+  NodeAssert.equal(hasSdk, false);
+  for (const name of ["api", "server"] as const) {
+    const sdkFilePath = path.join(sdkDirectory, `${name}.js`);
+    NodeAssert.equal(
+      Array.contains(confectApp.dependencyPaths, sdkFilePath),
+      false,
+    );
+    NodeAssert.equal(
+      HashMap.getUnsafe(
+        confectApp.runtimeImports.deploymentGraphs.Convex.modules,
+        sdkFilePath,
+      ).applicationSourceText,
+      virtualSdk[name],
+    );
+  }
   yield* fileSystem.copy(
     path.join(exampleRoot, "convex/_generated"),
     path.join(packageRoot, "convex/_generated"),
@@ -460,6 +492,67 @@ const workpool = Effect.gen(function* () {
   const workpoolDeclaration = app.groups[0];
   NodeAssert.ok(workpoolDeclaration?.groupSpec.role === "spec");
   NodeAssert.equal(workpoolDeclaration.functionDeclarations.length, 4);
+  const workpoolFilePath = path.join(packageRoot, "confect/workpool.ts");
+  const workpoolSource = yield* fileSystem.readFileString(workpoolFilePath);
+  yield* fileSystem.writeFileString(
+    path.join(sdkDirectory, "api.js"),
+    `throw new Error("stale SDK");`,
+  );
+  yield* fileSystem.writeFileString(
+    path.join(sdkDirectory, "legacy.js"),
+    `throw new Error("stale SDK"); export const unused = 1;`,
+  );
+  yield* fileSystem.writeFileString(
+    workpoolFilePath,
+    `import { unused } from "../convex/_generated/legacy.js";\n${String.replace(
+      String.replace(workpoolSource, `_generated/api"`, `_generated/api.js"`),
+      `_generated/server"`,
+      `_generated/server.ts"`,
+    )}`,
+  );
+  yield* ConfectApp.fromProject(project, { virtualSdk });
+  for (const sdkImport of [
+    `import * as sdk from "../convex/_generated/api"; void sdk;`,
+    `export * from "../convex/_generated/api";`,
+    `import "../convex/_generated/dataModel";`,
+    `import "../convex/_generated/legacy.js";`,
+    `export const load = () => import("../convex/_generated/api");`,
+  ]) {
+    yield* fileSystem.writeFileString(
+      workpoolFilePath,
+      `${sdkImport}\n${workpoolSource}`,
+    );
+    const unsupported = yield* Effect.flip(
+      ConfectApp.fromProject(project, { virtualSdk }),
+    );
+    NodeAssert.ok(
+      ConfectApp.UnsupportedSdkImportError.is(unsupported),
+      unsupported.message,
+    );
+  }
+  for (const [exportName, sdkImport] of [
+    [
+      "default",
+      `import sdk, * as bindings from "../convex/_generated/api"; void [sdk, bindings];`,
+    ],
+    [
+      "legacy",
+      `import { legacy as binding } from "../convex/_generated/server"; void binding;`,
+    ],
+  ] as const) {
+    yield* fileSystem.writeFileString(
+      workpoolFilePath,
+      `${sdkImport}\n${workpoolSource}`,
+    );
+    const missingExport = yield* Effect.flip(
+      ConfectApp.fromProject(project, { virtualSdk }),
+    );
+    NodeAssert.ok(
+      ConfectApp.MissingSdkExportError.is(missingExport),
+      missingExport.message,
+    );
+    NodeAssert.equal(missingExport.exportName, exportName);
+  }
   const hasHelpers = yield* fileSystem.exists(
     path.join(packageRoot, "confect/_generated"),
   );

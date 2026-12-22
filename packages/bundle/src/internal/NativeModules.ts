@@ -1,0 +1,328 @@
+import * as ConvexApp from "@confect/compiler/ConvexApp";
+import * as ConvexModules from "@confect/compiler/ConvexModules";
+import * as Array from "effect/Array";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
+import * as Record from "effect/Record";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
+import type * as Esbuild from "esbuild";
+import type * as EntryBatch from "./EntryBatch";
+import * as SdkRuntime from "./SdkRuntime";
+import type * as VirtualModules from "./VirtualModules";
+
+const UnsupportedEntryErrorTypeId =
+  "~@confect/bundle/Bundle/UnsupportedEntryError";
+
+/**
+ * A handwritten entry point has an unsupported module path or role. Child
+ * components cannot provide the app's auth configuration.
+ *
+ * @category Errors
+ */
+export class UnsupportedEntryError extends Schema.TaggedError<UnsupportedEntryError>()(
+  "UnsupportedEntryError",
+  { absoluteFilePath: Schema.String, reason: Schema.String },
+) {
+  readonly [UnsupportedEntryErrorTypeId] = UnsupportedEntryErrorTypeId;
+  static is(value: unknown): value is UnsupportedEntryError {
+    return Predicate.hasProperty(value, UnsupportedEntryErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: ${this.reason}`;
+  }
+}
+
+const IsolateRequiredErrorTypeId =
+  "~@confect/bundle/Bundle/IsolateRequiredError";
+
+/**
+ * A child component or a reserved isolate entry such as `http.ts` declares the
+ * Node runtime.
+ *
+ * @category Errors
+ */
+export class IsolateRequiredError extends Schema.TaggedError<IsolateRequiredError>()(
+  "IsolateRequiredError",
+  { absoluteFilePath: Schema.String, functionsDirectory: Schema.String },
+) {
+  readonly [IsolateRequiredErrorTypeId] = IsolateRequiredErrorTypeId;
+  static is(value: unknown): value is IsolateRequiredError {
+    return Predicate.hasProperty(value, IsolateRequiredErrorTypeId);
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: "use node" is only allowed in root action modules.`;
+  }
+}
+
+/**
+ * @internal
+ */
+export type Owner = Data.TaggedEnum<{
+  Root: {
+    readonly renderedConvexModules: ConvexModules.ConvexModules;
+    readonly virtualModules: VirtualModules.VirtualModules;
+  };
+  Component: {
+    readonly functionsDirectory: string;
+    readonly packaged: boolean;
+  };
+}>;
+/**
+ * @internal
+ */
+export const Owner = Data.taggedEnum<Owner>();
+
+const entryFromSource = (
+  convexApp: ConvexApp.ConvexApp,
+  owner: Owner,
+  functionsDirectory: string,
+  usesNode: boolean,
+  source: SdkRuntime.Source,
+) =>
+  Result.gen(function* () {
+    const { path } = convexApp;
+    const { absoluteFilePath } = source;
+    const relativePath = Array.join(
+      String.split(
+        path.relative(functionsDirectory, absoluteFilePath),
+        path.sep,
+      ),
+      "/",
+    );
+    const stem = String.replace(relativePath, /\.[^.]+$/u, "");
+    const unsupported = (reason: string) =>
+      Result.fail(UnsupportedEntryError.make({ absoluteFilePath, reason }));
+    if (
+      /^(_deps|_system|actions\/_deps)(?:\/|$)/iu.test(stem) ||
+      /\s/u.test(relativePath)
+    ) {
+      return yield* unsupported(
+        "Use a non-reserved Convex module path without whitespace.",
+      );
+    }
+    if (/\.c[jt]s$/u.test(relativePath)) {
+      return yield* unsupported("Use an ESM module instead of CommonJS.");
+    }
+    const role = Match.value(stem).pipe(
+      Match.when("http", () => "http" as const),
+      Match.when("crons", () => "crons" as const),
+      Match.when("schema", () => "schema" as const),
+      Match.when("auth.config", () => "auth" as const),
+      Match.orElse(() => "functions" as const),
+    );
+    if (usesNode && (owner._tag === "Component" || role !== "functions")) {
+      return yield* Result.fail(
+        IsolateRequiredError.make({ absoluteFilePath, functionsDirectory }),
+      );
+    }
+    if (owner._tag === "Component" && role === "auth") {
+      return yield* unsupported("Declare auth.config in the root app.");
+    }
+    if (!usesNode && String.startsWith(relativePath, "actions/")) {
+      return yield* unsupported("Move isolate functions outside actions/.");
+    }
+    const entry: EntryBatch.Entry = usesNode
+      ? {
+          absoluteFilePath,
+          role: "functions",
+          runtime: "Node",
+          exportNames: undefined,
+        }
+      : {
+          absoluteFilePath,
+          role,
+          runtime: "Convex",
+          exportNames: role === "functions" ? undefined : ["default"],
+        };
+    return entry;
+  });
+
+/**
+ * @internal
+ */
+export interface NativeModules extends VirtualModules.VirtualModules {
+  readonly entries: ReadonlyArray<EntryBatch.Entry>;
+  readonly sdkPlugin: Esbuild.Plugin;
+}
+
+/**
+ * @internal
+ */
+export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
+  convexApp: ConvexApp.ConvexApp,
+  owner: Owner,
+  observeDependency: (absoluteFilePath: string) => void,
+) {
+  const { path } = convexApp;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const context = yield* Effect.context<never>();
+  const runHelper = Effect.runPromiseWith(context);
+  const functionsDirectory =
+    owner._tag === "Root"
+      ? owner.virtualModules.functionsDirectory
+      : owner.functionsDirectory;
+  const physicalPath =
+    owner._tag === "Root"
+      ? owner.virtualModules.physicalPath
+      : (filePath: string) => filePath;
+  const physicalFunctionsDirectory = physicalPath(functionsDirectory);
+  const packaged = owner._tag === "Component" && owner.packaged;
+  const sdkRuntime = SdkRuntime.make(
+    convexApp,
+    physicalFunctionsDirectory,
+    packaged,
+    owner._tag === "Root"
+      ? convexApp.outputDirectories.physicalConfectDirectory
+      : physicalFunctionsDirectory,
+  );
+  const sourceRoot = packaged
+    ? physicalFunctionsDirectory
+    : convexApp.outputDirectories.packageRoot;
+  const origins = yield* Match.valueTags(owner, {
+    Root: ({ renderedConvexModules }) =>
+      ConvexModules.readUnmanagedModules(renderedConvexModules),
+    Component: () => ConvexModules.componentModules(functionsDirectory),
+  });
+  const entriesByName = Array.groupBy(origins, ({ absoluteFilePath }) =>
+    String.toLowerCase(String.replace(absoluteFilePath, /\.[^.]+$/u, "")),
+  );
+  for (const [first, second] of Record.values(entriesByName)) {
+    if (second !== undefined) {
+      return yield* ConvexApp.OutputCollisionError.make({
+        firstFilePath: first.absoluteFilePath,
+        secondFilePath: second.absoluteFilePath,
+      });
+    }
+  }
+  const sources = yield* Effect.forEach(
+    origins,
+    ({ absoluteFilePath }) =>
+      Effect.map(fileSystem.readFileString(absoluteFilePath), (sourceText) => ({
+        absoluteFilePath,
+        sourceText,
+      })),
+    { concurrency: 1 },
+  );
+  const entries = yield* Effect.fromResult(
+    Result.all(
+      Array.map(sources, (source) =>
+        Result.flatMap(
+          sdkRuntime.checkSource({
+            ...source,
+            absoluteFilePath: physicalPath(source.absoluteFilePath),
+          }),
+          (usesNode) =>
+            entryFromSource(
+              convexApp,
+              owner,
+              functionsDirectory,
+              usesNode,
+              source,
+            ),
+        ),
+      ),
+    ),
+  );
+  const sourcesByPath = Record.fromIterableBy(
+    Array.zipWith(sources, entries, (source, entry) => ({
+      ...source,
+      runtime: entry.runtime,
+    })),
+    (source) => physicalPath(source.absoluteFilePath),
+  );
+  const nativeModules: NativeModules = {
+    convexApp,
+    functionsDirectory,
+    physicalFunctionsDirectory,
+    physicalPath,
+    entries,
+    sdkPlugin: sdkRuntime.plugin,
+    plugins: (runtime) => [
+      sdkRuntime.plugin,
+      {
+        name: "convex-entries",
+        setup(build) {
+          build.onLoad(
+            { filter: /.*/, namespace: "file" },
+            ({ path: filePath }) => {
+              if (
+                owner._tag === "Component" ||
+                Record.has(sourcesByPath, filePath)
+              ) {
+                observeDependency(filePath);
+              }
+              if (!Record.has(sourcesByPath, filePath)) {
+                return undefined;
+              }
+              const source = sourcesByPath[filePath];
+              if (source.runtime === "Node" && runtime === "Convex") {
+                return {
+                  errors: [
+                    { text: `${filePath}: Isolate module imports Node code.` },
+                  ],
+                };
+              }
+              return {
+                contents: source.sourceText,
+                resolveDir: path.dirname(filePath),
+                loader: "default",
+              };
+            },
+          );
+        },
+      },
+      ...(owner._tag === "Root" ? owner.virtualModules.plugins(runtime) : []),
+      {
+        name: "convex-helpers",
+        setup(build) {
+          build.onLoad(
+            { filter: /\.[cm]?[jt]sx?$/, namespace: "file" },
+            ({ path: absoluteFilePath }) => {
+              if (
+                !String.startsWith(absoluteFilePath, sourceRoot + path.sep) ||
+                /(^|[/\\])node_modules[/\\]/u.test(
+                  path.relative(sourceRoot, absoluteFilePath),
+                )
+              ) {
+                return undefined;
+              }
+              return fileSystem.readFileString(absoluteFilePath).pipe(
+                Effect.flatMap((sourceText) =>
+                  Effect.fromResult(
+                    sdkRuntime.checkSource({ sourceText, absoluteFilePath }),
+                  ).pipe(
+                    Effect.map((usesNode): Esbuild.OnLoadResult =>
+                      usesNode && runtime === "Convex"
+                        ? {
+                            errors: [
+                              {
+                                text: `${absoluteFilePath}: Isolate module imports Node code.`,
+                              },
+                            ],
+                          }
+                        : {
+                            contents: sourceText,
+                            loader: "default",
+                            resolveDir: path.dirname(absoluteFilePath),
+                          },
+                    ),
+                  ),
+                ),
+                Effect.catch((error) =>
+                  Effect.succeed({ errors: [{ text: error.message }] }),
+                ),
+                runHelper,
+              );
+            },
+          );
+        },
+      },
+    ],
+  };
+  return nativeModules;
+});

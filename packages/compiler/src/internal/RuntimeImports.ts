@@ -57,6 +57,7 @@ type Modules = HashMap.HashMap<
   string,
   {
     readonly nodeRequirement: NodeRequirement | undefined;
+    readonly virtual: boolean;
     readonly applicationSourceText: string | undefined;
     readonly localImports: ReadonlyArray<LocalImport>;
   }

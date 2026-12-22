@@ -656,7 +656,9 @@ export const analyzeSourceText = (
     sourceType: appSource ? "module" : "unambiguous",
     allowReturnOutsideFunction: !appSource,
     sourceFilename: absoluteFilePath,
-    plugins: ["typescript"],
+    plugins: /\.[jt]sx$/u.test(absoluteFilePath)
+      ? ["jsx", "typescript"]
+      : ["typescript"],
     attachComment: false,
   }).program;
   const statements = Array.map(body, (statement) => ({

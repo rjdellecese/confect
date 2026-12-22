@@ -599,15 +599,10 @@ const selectedOutputs = Match.typeTags<OutputSelection>()({
   }),
 });
 
-const preflight = Effect.fn("ConvexModules.preflight")(function* ({
+const existingOutputs = Effect.fn("ConvexModules.existingOutputs")(function* ({
   outputDirectories,
   outputModules,
-  tablesOnlyCleanup,
-}: ReturnType<typeof selectedOutputs>): Effect.fn.Return<
-  WritePlan,
-  WriteError,
-  FileSystem.FileSystem | Path.Path
-> {
+}: ReturnType<typeof selectedOutputs>) {
   const fileSystem = yield* FileSystem.FileSystem;
   const outputInventory = yield* OutputInventory.read(
     outputDirectories,
@@ -680,6 +675,67 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* ({
     existingModules,
     ExistingModule.$is("Owned"),
   );
+  const unmanagedModules = Array.flatMap(existingModules, (existingModule) =>
+    existingModule._tag === "Unmanaged" &&
+    String.startsWith(
+      existingModule.origin.logicalModulePath,
+      outputInventory.functionsPrefix,
+    )
+      ? [existingModule.origin]
+      : [],
+  );
+  return {
+    outputInventory,
+    outputManifest,
+    outputModulesByLogicalPath,
+    ownedModules,
+    unmanagedModules,
+  };
+});
+
+/**
+ * @internal
+ */
+export const componentModules = OutputInventory.componentModules;
+
+/**
+ * @internal
+ */
+export const readUnmanagedModules = Effect.fn(
+  "ConvexModules.readUnmanagedModules",
+)(function* (
+  renderedConvexModules: ConvexModules,
+): Effect.fn.Return<
+  ReadonlyArray<ConvexApp.FileOrigin>,
+  WriteError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fileSystem = yield* FileSystem.FileSystem;
+  if (
+    !(yield* fileSystem.exists(
+      renderedConvexModules.outputDirectories.functionsDirectory,
+    ))
+  ) {
+    return [];
+  }
+  const outputs = selectedOutputs(
+    OutputSelection.Complete({ renderedConvexModules }),
+  );
+  return (yield* existingOutputs(outputs)).unmanagedModules;
+});
+
+const preflight = Effect.fn("ConvexModules.preflight")(function* (
+  outputs: ReturnType<typeof selectedOutputs>,
+): Effect.fn.Return<WritePlan, WriteError, FileSystem.FileSystem | Path.Path> {
+  const { outputDirectories, outputModules, tablesOnlyCleanup } = outputs;
+  const {
+    outputInventory,
+    outputManifest,
+    outputModulesByLogicalPath,
+    ownedModules,
+    unmanagedModules,
+  } = yield* existingOutputs(outputs);
+  const { manifestFilePath } = outputInventory;
   const manifestEntriesOutsideScan = Array.filter(
     Record.toEntries(outputManifest?.files ?? {}),
     ([logicalModulePath]) =>
@@ -752,15 +808,7 @@ const preflight = Effect.fn("ConvexModules.preflight")(function* ({
     installedFiles,
     writes: Array.getSomes(plannedWriteOptions),
     staleOwnedModules,
-    unmanagedModules: Array.flatMap(existingModules, (existingModule) =>
-      existingModule._tag === "Unmanaged" &&
-      String.startsWith(
-        existingModule.origin.logicalModulePath,
-        outputInventory.functionsPrefix,
-      )
-        ? [existingModule.origin]
-        : [],
-    ),
+    unmanagedModules,
   };
 });
 

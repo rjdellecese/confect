@@ -24,6 +24,12 @@ const Application = Schema.Struct({
   ),
 });
 
+const Component = Schema.Struct({
+  ...Application.fields,
+  _isRoot: Schema.Literal(false),
+  _name: Schema.NonEmptyString,
+});
+
 const Mounts = Schema.Array(
   Schema.Struct({
     name: Schema.String.check(
@@ -69,12 +75,19 @@ export class ApplicationDefinitionError extends Schema.TaggedError<ApplicationDe
  */
 export const Request = Schema.TaggedStruct("Application", {
   applicationDefinitionSource: Source.ApplicationDefinition,
+  childDefinitionPaths: Schema.Array(Schema.String),
 });
 
 const Response = Schema.Union([
   Schema.TaggedStruct("Mounts", {
     applicationDefinitionSource: Source.ApplicationDefinition,
     mounts: Mounts,
+    children: Schema.Array(
+      Schema.Struct({
+        absoluteFilePath: Schema.String,
+        mounts: Mounts,
+      }),
+    ),
   }),
   ApplicationDefinitionError,
 ]);
@@ -84,54 +97,71 @@ const Response = Schema.Union([
  */
 export const run = Effect.fn("ComponentMounts.run")(function* ({
   applicationDefinitionSource,
+  childDefinitionPaths,
 }: typeof Request.Type) {
-  const mountsResult = yield* Effect.tryPromise({
-    try: (): Promise<object> =>
-      import(
-        NodeUrl.pathToFileURL(applicationDefinitionSource.absoluteFilePath).href
+  const loadMounts = (
+    absoluteFilePath: string,
+    schema: typeof Application | typeof Component,
+  ) =>
+    Effect.tryPromise({
+      try: (): Promise<object> =>
+        import(NodeUrl.pathToFileURL(absoluteFilePath).href),
+      catch: (cause) =>
+        ApplicationDefinitionError.make({
+          applicationDefinitionSource,
+          cause: String(cause),
+        }),
+    }).pipe(
+      Effect.flatMap(
+        Schema.decodeUnknownEffect(Schema.Struct({ default: schema })),
       ),
-    catch: (cause) =>
-      ApplicationDefinitionError.make({
-        applicationDefinitionSource,
-        cause: String(cause),
-      }),
-  }).pipe(
-    Effect.flatMap(
-      Schema.decodeUnknownEffect(Schema.Struct({ default: Application })),
-    ),
-    Effect.flatMap(({ default: definition }) =>
-      Schema.decodeEffect(Mounts)(
-        Array.map(
-          definition._childComponents,
-          ([name, { componentDefinitionPath }]) => ({
-            name,
-            componentDefinitionPath,
-          }),
+      Effect.flatMap(({ default: definition }) =>
+        Schema.decodeEffect(Mounts)(
+          Array.map(
+            definition._childComponents,
+            ([name, { componentDefinitionPath }]) => ({
+              name,
+              componentDefinitionPath,
+            }),
+          ),
         ),
       ),
-    ),
-    Effect.result,
-  );
+      Effect.mapError((error) =>
+        ApplicationDefinitionError.is(error)
+          ? error
+          : ApplicationDefinitionError.make({
+              applicationDefinitionSource,
+              cause:
+                absoluteFilePath ===
+                applicationDefinitionSource.absoluteFilePath
+                  ? error.message
+                  : `${absoluteFilePath}: ${error.message}`,
+            }),
+      ),
+    );
+  const mountsResult = yield* Effect.gen(function* () {
+    const mounts = yield* loadMounts(
+      applicationDefinitionSource.absoluteFilePath,
+      Application,
+    );
+    const children = yield* Effect.forEach(
+      childDefinitionPaths,
+      (absoluteFilePath) =>
+        Effect.map(loadMounts(absoluteFilePath, Component), (childMounts) => ({
+          absoluteFilePath,
+          mounts: childMounts,
+        })),
+      { concurrency: 1 },
+    );
+    return { mounts, children };
+  }).pipe(Effect.result);
   const response = Match.valueTags(mountsResult, {
-    Success: ({ success: mounts }) => ({
+    Success: ({ success }) => ({
       _tag: "Mounts" as const,
       applicationDefinitionSource,
-      mounts,
+      ...success,
     }),
-    Failure: ({ failure }) =>
-      Match.value(failure).pipe(
-        Match.when(
-          (error) => ApplicationDefinitionError.is(error),
-          (error) => error,
-        ),
-        Match.when(Schema.isSchemaError, (error) =>
-          ApplicationDefinitionError.make({
-            applicationDefinitionSource,
-            cause: error.message,
-          }),
-        ),
-        Match.exhaustive,
-      ),
+    Failure: ({ failure }) => failure,
   });
   return yield* Schema.encodeEffect(Response)(response);
 });
@@ -141,10 +171,14 @@ export const run = Effect.fn("ComponentMounts.run")(function* ({
  */
 export const fromWorkerMessage = Effect.fn("ComponentMounts.fromWorkerMessage")(
   function* (
-    applicationDefinitionSource: typeof Source.ApplicationDefinition.Type,
+    { applicationDefinitionSource, childDefinitionPaths }: typeof Request.Type,
     definitionPaths: ReadonlyArray<string>,
     message: unknown,
   ) {
+    const validMounts = (mounts: typeof Mounts.Type) =>
+      Array.every(mounts, ({ componentDefinitionPath }) =>
+        Array.contains(definitionPaths, componentDefinitionPath),
+      );
     const decoded = yield* Schema.decodeUnknownEffect(
       Response.check(
         Schema.makeFilter(
@@ -154,9 +188,14 @@ export const fromWorkerMessage = Effect.fn("ComponentMounts.fromWorkerMessage")(
               response.applicationDefinitionSource.logicalModulePath ===
                 applicationDefinitionSource.logicalModulePath &&
               (response._tag !== "Mounts" ||
-                Array.every(response.mounts, ({ componentDefinitionPath }) =>
-                  Array.contains(definitionPaths, componentDefinitionPath),
-                ))) ||
+                (validMounts(response.mounts) &&
+                  response.children.length === childDefinitionPaths.length &&
+                  Array.every(
+                    response.children,
+                    ({ absoluteFilePath, mounts }, index) =>
+                      childDefinitionPaths[index] === absoluteFilePath &&
+                      validMounts(mounts),
+                  )))) ||
             "Unexpected component origin",
         ),
       ),
@@ -169,7 +208,7 @@ export const fromWorkerMessage = Effect.fn("ComponentMounts.fromWorkerMessage")(
       ),
     );
     return yield* Match.valueTags(decoded, {
-      Mounts: ({ mounts }) => Effect.succeed(mounts),
+      Mounts: ({ mounts, children }) => Effect.succeed({ mounts, children }),
       ApplicationDefinitionError: (error) => Effect.fail(error),
     });
   },
