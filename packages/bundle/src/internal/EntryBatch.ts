@@ -147,8 +147,7 @@ export const options = (
         verbatimModuleSyntax: runtimeImports.verbatimModuleSyntax,
       },
     },
-    splitting:
-      batch._tag !== "Standalone" || batch.entries[0].role === "schema",
+    splitting: batch._tag !== "Standalone",
     sourcemap: true,
     sourcesContent: false,
     treeShaking: true,

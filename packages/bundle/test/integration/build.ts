@@ -51,6 +51,9 @@ export const environment = new Environment([Prefix.Value, platform, common.suffi
   "node_modules/deployment-conditions/action.js": `export const platform = "action";`,
   "node_modules/common-package/package.json": `{"main":"index.cjs"}`,
   "node_modules/common-package/index.cjs": `module.exports = { suffix: "common" };`,
+  "node_modules/schema-codec/package.json": `{"type":"module","exports":"./index.js"}`,
+  "node_modules/schema-codec/index.js": `export const field = schema => schema.annotate({ loadFormatter: () => import("./formatter.js") });`,
+  "node_modules/schema-codec/formatter.js": `export const format = value => value.trim();`,
   "backend/confect/groups/metadata.spec.ts": `import { FunctionSpec, GroupSpec } from "@confect/core";
 import * as Schema from "effect/Schema";
 export default GroupSpec.make({ experimental_reuseContext: true })
@@ -101,9 +104,10 @@ console.log("node only");
 export default Layer.empty;`,
   "backend/confect/tables/jobs.ts": `import { Table } from "@confect/core";
 import * as Schema from "effect/Schema";
+import { field } from "schema-codec";
 export default Table.make(() => {
   console.log("table fields");
-  return Schema.Struct({ value: Schema.String });
+  return Schema.Struct({ value: field(Schema.String) });
 });`,
   "backend/confect/auth.ts": `export default { providers: [] };`,
   "backend/confect/http.ts": `import { httpRouter } from "convex/server"; export default httpRouter();`,
@@ -277,6 +281,7 @@ const check = Effect.gen(function* () {
     "backend/confect/groups/lazy.ts",
     "node_modules/deployment-conditions/isolate.js",
     "node_modules/deployment-conditions/action.js",
+    "node_modules/schema-codec/formatter.js",
   ]) {
     NodeAssert.ok(
       Array.contains(bundle.dependencyPaths, absolutePath(dependency)),
