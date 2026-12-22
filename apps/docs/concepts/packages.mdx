@@ -218,9 +218,10 @@ for (const helper of confectApp.helperModules) {
   console.log(helper.logicalModulePath);
 }
 
-const planResult = ConvexApp.fromConfectApp(confectApp);
-if (Result.isSuccess(planResult)) {
-  for (const entry of planResult.success.modules) {
+const convexAppResult = ConvexApp.fromConfectApp(confectApp);
+if (Result.isSuccess(convexAppResult)) {
+  const convexApp = convexAppResult.success;
+  for (const entry of convexApp.modules) {
     if (entry.role !== "functions") continue;
     for (const declaration of entry.functionDeclarations) {
       if (
@@ -234,12 +235,12 @@ if (Result.isSuccess(planResult)) {
       }
     }
   }
-  const renderedConvexModules = ConvexModules.fromConvexApp(planResult.success);
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
   for (const source of renderedConvexModules.modules) {
     console.log(source.logicalModulePath);
   }
 } else {
-  console.error(planResult.failure.message);
+  console.error(convexAppResult.failure.message);
 }
 ```
 
@@ -270,9 +271,11 @@ const bundle = await Effect.runPromise(
     const project = yield* Project.discover(".", {
       allowMissingFunctionsDirectory: true,
     });
-    const app = yield* ConfectApp.fromProject(project);
-    const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
-    return yield* Bundle.fromConvexApp(plan);
+    const confectApp = yield* ConfectApp.fromProject(project);
+    const convexApp = yield* Effect.fromResult(
+      ConvexApp.fromConfectApp(confectApp),
+    );
+    return yield* Bundle.fromConvexApp(convexApp);
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 

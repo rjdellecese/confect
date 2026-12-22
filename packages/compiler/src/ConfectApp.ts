@@ -210,8 +210,8 @@ const componentBoundaryCandidates = (
  *
  * const editorSources = Effect.gen(function* () {
  *   const project = yield* Project.discover(".");
- *   const app = yield* ConfectApp.fromProject(project);
- *   return app.helperModules;
+ *   const confectApp = yield* ConfectApp.fromProject(project);
+ *   return confectApp.helperModules;
  * });
  * ```
  *

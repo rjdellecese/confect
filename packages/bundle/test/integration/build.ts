@@ -306,11 +306,13 @@ const check = Effect.gen(function* () {
   const project = yield* Project.discover(packageRoot, {
     allowMissingFunctionsDirectory: true,
   });
-  const load = ConfectApp.fromProject(project);
-  const plan = load.pipe(
-    Effect.flatMap((app) => Effect.fromResult(ConvexApp.fromConfectApp(app))),
+  const confectAppEffect = ConfectApp.fromProject(project);
+  const convexAppEffect = confectAppEffect.pipe(
+    Effect.flatMap((confectApp) =>
+      Effect.fromResult(ConvexApp.fromConfectApp(confectApp)),
+    ),
   );
-  const convexApp = yield* plan;
+  const convexApp = yield* convexAppEffect;
   yield* writeFile("shared/region.ts");
   yield* writeFile("region.ts");
   const bundle = yield* Bundle.fromConvexApp(convexApp);
@@ -432,7 +434,7 @@ const check = Effect.gen(function* () {
       workerImpl,
       `${inputs[workerImpl]}\nimport "${specifier}";`,
     );
-    const error = yield* Effect.flip(load);
+    const error = yield* Effect.flip(confectAppEffect);
     NodeAssert.ok(
       ConfectApp.StaticImportRequiredError.is(error),
       error.message,
@@ -456,7 +458,7 @@ const check = Effect.gen(function* () {
     workerImpl,
     `${String.replace(inputs[workerImpl], "#policy", "./shared.js")}\nimport "./_generated/refs";`,
   );
-  const sharedError = yield* Effect.flip(load);
+  const sharedError = yield* Effect.flip(confectAppEffect);
   NodeAssert.ok(ConfectApp.StaticImportRequiredError.is(sharedError));
   NodeAssert.equal(
     sharedError.importerFilePath,
@@ -465,7 +467,7 @@ const check = Effect.gen(function* () {
   yield* writeFile(querySpec, inputs[querySpec]);
   yield* writeFile(workerImpl, inputs[workerImpl]);
   yield* writeFile("public.js", inputs["policy.node.js"]);
-  const invalidSpec = yield* Effect.flip(load);
+  const invalidSpec = yield* Effect.flip(confectAppEffect);
   NodeAssert.ok(ConfectApp.StaticImportRequiredError.is(invalidSpec));
   NodeAssert.equal(invalidSpec.importerFilePath, absolutePath("public.js"));
   yield* writeFile("public.js", inputs["public.js"]);
@@ -484,17 +486,17 @@ const check = Effect.gen(function* () {
     "isolate.js",
     `export default () => import(globalThis.target);`,
   );
-  const deployedImportError = yield* Effect.flip(load);
+  const deployedImportError = yield* Effect.flip(confectAppEffect);
   NodeAssert.ok(ConfectApp.ComputedImportError.is(deployedImportError));
   yield* writeFile("isolate.js", `import "node:fs"; export default "wrong";`);
-  const deployedDependencyError = yield* Effect.flip(plan);
+  const deployedDependencyError = yield* Effect.flip(convexAppEffect);
   NodeAssert.ok(ConvexApp.NodeDependencyError.is(deployedDependencyError));
   yield* writeFile("isolate.js", inputs["isolate.js"]);
   yield* writeFile(
     "backend/confect/groups/metadata.impl.ts",
     String.replace(queryImpl, 'import("./lazy.js")', "import(reference)"),
   );
-  const computedImportError = yield* Effect.flip(load);
+  const computedImportError = yield* Effect.flip(confectAppEffect);
   NodeAssert.ok(ConfectApp.ComputedImportError.is(computedImportError));
 });
 
@@ -525,8 +527,10 @@ export default Table.make(() => { console.log("${path}"); return Schema.Struct({
 export default { settings };`,
   );
   const project = yield* Project.discover(packageRoot);
-  const app = yield* ConfectApp.fromProject(project);
-  const convexApp = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
   const bundle = yield* Bundle.fromConvexApp(convexApp);
   NodeAssert.ok(
     Array.contains(bundle.dependencyPaths, absolutePath(settingsPath)),
@@ -619,9 +623,11 @@ export default GroupImpl.make(spec).pipe(
     );
   }
   const project = yield* Project.discover(packageRoot);
-  const app = yield* ConfectApp.fromProject(project);
-  const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
-  const bundle = yield* Bundle.fromConvexApp(plan);
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const bundle = yield* Bundle.fromConvexApp(convexApp);
   NodeAssert.ok(
     !Array.contains(bundle.dependencyPaths, absolutePath("frontend.tsx")),
   );
@@ -660,12 +666,14 @@ import neighbor from "neighbor";
 export default [...names, neighbor];`;
   yield* writeFile("confect/browser.js", browserSource);
   const project = yield* Project.discover(packageRoot);
-  const load = ConfectApp.fromProject(project);
-  const app = yield* load;
-  const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
+  const confectAppEffect = ConfectApp.fromProject(project);
+  const confectApp = yield* confectAppEffect;
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
   const uncheckedSource = `export default () => import(globalThis.target);`;
   yield* writeFile("confect/browser.js", uncheckedSource);
-  const bundle = yield* Bundle.fromConvexApp(plan);
+  const bundle = yield* Bundle.fromConvexApp(convexApp);
   for (const module of bundle.modules) {
     yield* writeFile(`virtual/${module.path}`, module.source);
   }
@@ -674,10 +682,10 @@ import auth from "./auth.config.js";
 NodeAssert.deepEqual(auth.names, ["neighbor"]);`;
   yield* writeFile("virtual/check.mjs", checkAuth);
   yield* invoke(absolutePath("virtual/check.mjs"));
-  const error = yield* Effect.flip(load);
+  const error = yield* Effect.flip(confectAppEffect);
   NodeAssert.ok(ConfectApp.ComputedImportError.is(error));
   yield* writeFile("confect/browser.js", browserSource);
-  yield* ConvexModules.write(ConvexModules.fromConvexApp(plan));
+  yield* ConvexModules.write(ConvexModules.fromConvexApp(convexApp));
   yield* buildFromDisk(packageRoot, "convex", [authBuild]);
   yield* writeFile("disk/check.mjs", checkAuth);
   yield* invoke(absolutePath("disk/check.mjs"));
@@ -687,11 +695,11 @@ NodeAssert.deepEqual(auth.names, ["neighbor"]);`;
     `{"type":"module","browser":{"service.js":"./confect/browser.js"}}`,
   );
   const implicitProject = yield* Project.discover(packageRoot);
-  const implicitApp = yield* ConfectApp.fromProject(implicitProject);
-  const implicitPlan = yield* Effect.fromResult(
-    ConvexApp.fromConfectApp(implicitApp),
+  const implicitConfectApp = yield* ConfectApp.fromProject(implicitProject);
+  const implicitConvexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(implicitConfectApp),
   );
-  const unchecked = yield* Effect.flip(Bundle.fromConvexApp(implicitPlan));
+  const unchecked = yield* Effect.flip(Bundle.fromConvexApp(implicitConvexApp));
   NodeAssert.ok(Bundle.ModuleBuildError.is(unchecked));
   NodeAssert.match(unchecked.message, /unchecked application file/u);
 });
@@ -712,9 +720,11 @@ const checkInstalledSuffix = Effect.gen(function* () {
     `import issuer from "service"; export default { issuer };`,
   );
   const project = yield* Project.discover(packageRoot);
-  const app = yield* ConfectApp.fromProject(project);
-  const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
-  const bundle = yield* Bundle.fromConvexApp(plan);
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const bundle = yield* Bundle.fromConvexApp(convexApp);
   const part = absolutePath("node_modules/service/part.js");
   NodeAssert.ok(Array.contains(bundle.dependencyPaths, part), part);
   NodeAssert.ok(!Array.contains(bundle.dependencyPaths, `${part}?v=1`));

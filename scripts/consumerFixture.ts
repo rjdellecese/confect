@@ -183,16 +183,16 @@ export const discoverProject = Project.discover(".");
 export const discoverProjects = (directories: ReadonlyArray<string>) => directories.map(Project.discover);
 export const groupFiles = (project: Project.Project) => project.groups;
 export const loadConfectApp = (project: Project.Project) => ConfectApp.fromProject(project);
-export const editorSources = (app: ConfectApp.ConfectApp) => app.helperModules;
-export const groupContracts = (app: ConfectApp.ConfectApp) => app.groups;
-export const tableFiles = (app: ConfectApp.ConfectApp) => app.tables;
-export const componentMounts = (app: ConfectApp.ConfectApp) => app.componentMounts;
-export const componentBoundaries = (app: ConfectApp.ConfectApp) => app.componentBoundaries;
+export const editorSources = (confectApp: ConfectApp.ConfectApp) => confectApp.helperModules;
+export const groupContracts = (confectApp: ConfectApp.ConfectApp) => confectApp.groups;
+export const tableFiles = (confectApp: ConfectApp.ConfectApp) => confectApp.tables;
+export const componentMounts = (confectApp: ConfectApp.ConfectApp) => confectApp.componentMounts;
+export const componentBoundaries = (confectApp: ConfectApp.ConfectApp) => confectApp.componentBoundaries;
 export const importFailure = (error: ConfectApp.LoadError) =>
   ConfectApp.ImportError.is(error) ? error : undefined;
 export const workerFailure = (error: unknown) =>
   ConfectApp.WorkerError.is(error) ? error : undefined;
-export const planConvexApp = (app: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(app);
+export const planConvexApp = (confectApp: ConfectApp.ConfectApp) => ConvexApp.fromConfectApp(confectApp);
 export const schemaDefinition = (module: ConvexApp.ConvexModule) =>
   schemaModule(module)?.definition;
 export const schemaModule = (module: ConvexApp.ConvexModule) =>
@@ -200,8 +200,8 @@ export const schemaModule = (module: ConvexApp.ConvexModule) =>
     Match.discriminator("role")("schema", (schema) => schema),
     Match.orElse(() => undefined),
   );
-export const plannedFunctions = (app: ConvexApp.ConvexApp) =>
-  app.modules.filter((module) => module.role === "functions");
+export const plannedFunctions = (convexApp: ConvexApp.ConvexApp) =>
+  convexApp.modules.filter((module) => module.role === "functions");
 export const renderConvexModules = (convexApp: ConvexApp.ConvexApp) => ConvexModules.fromConvexApp(convexApp);
 export const renderedSchema = (module: ConvexModules.RenderedModule) =>
   Match.value(module).pipe(

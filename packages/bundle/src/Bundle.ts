@@ -340,8 +340,8 @@ const build = Effect.fn("Bundle.build")(function* (
  * import type { ConvexApp } from "@confect/compiler";
  * import * as Effect from "effect/Effect";
  *
- * const listModules = (app: ConvexApp.ConvexApp) =>
- *   Effect.map(Bundle.fromConvexApp(app), ({ modules }) =>
+ * const listModules = (convexApp: ConvexApp.ConvexApp) =>
+ *   Effect.map(Bundle.fromConvexApp(convexApp), ({ modules }) =>
  *     modules.map(({ path, runtime }) => ({ path, runtime })),
  *   );
  * ```
