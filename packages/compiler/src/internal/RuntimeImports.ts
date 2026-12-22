@@ -72,7 +72,7 @@ interface DeploymentGraph {
  */
 export interface RuntimeImports {
   readonly hasImportCycle: boolean;
-  readonly hasBrowserReplacements: boolean;
+  readonly hasIsolateBrowserMap: boolean;
   readonly packageConditions: typeof packageConditions;
   readonly platforms: typeof platforms;
   readonly emitOptions: {

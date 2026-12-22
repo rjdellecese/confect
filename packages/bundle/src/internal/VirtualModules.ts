@@ -145,7 +145,7 @@ export const fromConvexApp = (
             if (
               fixedImport !== undefined ||
               runtime !== "Convex" ||
-              !runtimeImports.hasBrowserReplacements ||
+              !runtimeImports.hasIsolateBrowserMap ||
               !HashMap.has(byFilePath, importer)
             ) {
               return fixedImport;

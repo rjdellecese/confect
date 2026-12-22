@@ -801,9 +801,9 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       const browserReplacement =
         platform === RuntimeImports.platforms.Convex &&
         appSource &&
-        project.browserModulePaths !== undefined &&
-        Record.has(project.browserModulePaths, moduleSpecifier)
-          ? project.browserModulePaths[moduleSpecifier]
+        project.isolateBrowserRemaps !== undefined &&
+        Record.has(project.isolateBrowserRemaps, moduleSpecifier)
+          ? project.isolateBrowserRemaps[moduleSpecifier]
           : undefined;
       const dynamic = appSource && moduleImport.kind === "dynamic";
       if (
@@ -1247,8 +1247,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         imports,
         (moduleImport) =>
           !("_tag" in moduleImport) &&
-          project.browserModulePaths !== undefined &&
-          Record.has(project.browserModulePaths, moduleImport.moduleSpecifier),
+          project.isolateBrowserRemaps !== undefined &&
+          Record.has(
+            project.isolateBrowserRemaps,
+            moduleImport.moduleSpecifier,
+          ),
       ) ||
         Array.some(
           resolvedDependencies,
@@ -1550,7 +1553,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
     runtimeImports: {
       hasImportCycle,
-      hasBrowserReplacements: project.browserModulePaths !== undefined,
+      hasIsolateBrowserMap: project.isolateBrowserRemaps !== undefined,
       platforms: RuntimeImports.platforms,
       packageConditions: RuntimeImports.packageConditions,
       emitOptions: Struct.pick(configuration?.config.compilerOptions ?? {}, [

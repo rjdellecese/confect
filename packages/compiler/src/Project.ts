@@ -351,9 +351,12 @@ class ProjectProto {
 export interface Project extends ProjectProto {
   readonly packageRoot: string;
   /**
+   * Absolute app file targets keyed by exact specifier in the package.json
+   * `browser` map. Convex uses esbuild's browser platform for isolate builds.
+   *
    * @internal
    */
-  readonly browserModulePaths: Readonly<Record<string, string>> | undefined;
+  readonly isolateBrowserRemaps: Readonly<Record<string, string>> | undefined;
   readonly functionsDirectory: string;
   readonly confectDirectory: string;
   readonly physicalFunctionsDirectory: string;
@@ -409,7 +412,7 @@ const analyze = (
   projectDirectories: Pick<
     Project,
     | "packageRoot"
-    | "browserModulePaths"
+    | "isolateBrowserRemaps"
     | "functionsDirectory"
     | "confectDirectory"
     | "physicalFunctionsDirectory"
@@ -831,7 +834,7 @@ export const discover: {
   )(manifest).pipe(
     Effect.mapError(() => PackageTypeError.make({ manifestFilePath })),
   );
-  const browserModulePaths = Schema.is(
+  const isolateBrowserRemaps = Schema.is(
     Schema.Record(Schema.String, Schema.Unknown),
   )(browser)
     ? Record.fromEntries(
@@ -924,7 +927,7 @@ export const discover: {
       path,
       {
         packageRoot,
-        browserModulePaths,
+        isolateBrowserRemaps,
         functionsDirectory,
         confectDirectory,
         physicalFunctionsDirectory,
