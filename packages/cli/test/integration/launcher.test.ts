@@ -42,6 +42,11 @@ const linkApplication = Effect.gen(function* () {
     name: "linked-consumer",
     type: "module",
     dependencies: { "@confect/cli": `link:${packageDirectory}` },
+    scripts: {
+      generate: "bunx --no-install confect codegen",
+      bunx: "pnpm exec confect codegen",
+      watch: "bunx --no-install confect dev",
+    },
   });
   yield* fileSystem.writeFileString(path.join(cwd, "package.json"), manifest);
   yield* fileSystem.writeFileString(path.join(cwd, "tsconfig.json"), "{}");
@@ -113,6 +118,14 @@ layer(NodeServices.layer)("linked confect executable", (it) => {
           }),
         );
         expectRuntime(nodeOnly, nodeRuntime);
+        const directNode = yield* run(
+          ChildProcess.make(
+            process.execPath,
+            [linkedBinary, "codegen"],
+            options,
+          ),
+        );
+        expectRuntime(directNode, nodeRuntime);
         const throughPnpm = yield* run(
           ChildProcess.make("pnpm exec confect build --target convex", [], {
             ...options,
@@ -123,6 +136,50 @@ layer(NodeServices.layer)("linked confect executable", (it) => {
       }),
     30_000,
   );
+  it.effect.each(["npm", "pnpm"] as const)(
+    "distinguishes nested bunx from a script named bunx under %s",
+    (manager) =>
+      Effect.gen(function* () {
+        const { options, bunRuntime, fileSystem, path } =
+          yield* linkApplication;
+        const script = (name: "generate" | "bunx") =>
+          run(
+            ChildProcess.make(`${manager} run ${name}`, [], {
+              ...options,
+              shell: true,
+            }),
+          );
+        const nodeBuild = yield* script("bunx");
+        expectRuntime(nodeBuild, `Node.js ${process.versions.node}`);
+        const successfulBuild = yield* script("generate");
+        expectRuntime(successfulBuild, bunRuntime);
+        yield* fileSystem.writeFileString(
+          path.join(options.cwd, "confect/bad.spec.ts"),
+          "export default {};",
+        );
+        const failedBuild = yield* script("generate");
+        expectRuntime(failedBuild, bunRuntime, 1);
+      }),
+    30_000,
+  );
+  if (process.platform === "linux") {
+    it.effect(
+      "uses the immediate Bun parent when pnpm masks bun run",
+      () =>
+        Effect.gen(function* () {
+          const { options, bunRuntime } = yield* linkApplication;
+          const result = yield* run(
+            ChildProcess.make(
+              "pnpm",
+              ["exec", "bun", "run", "confect", "codegen"],
+              options,
+            ),
+          );
+          expectRuntime(result, bunRuntime);
+        }),
+      30_000,
+    );
+  }
   it.effect(
     "runs explicit Bun and hands the Node shebang back to Bun, including nonzero exits",
     () =>
@@ -154,9 +211,21 @@ layer(NodeServices.layer)("linked confect executable", (it) => {
     30_000,
   );
   if (process.platform !== "win32") {
-    it.effect.each(["SIGINT", "SIGTERM"] as const)(
-      "preserves %s sent directly to the Node shebang process after handoff",
-      (signal) =>
+    it.effect.each([
+      {
+        signal: "SIGINT",
+        command: "bunx",
+        args: ["--no-install", "confect", "dev"],
+      },
+      {
+        signal: "SIGTERM",
+        command: "bunx",
+        args: ["--no-install", "confect", "dev"],
+      },
+      { signal: "SIGINT", command: "pnpm", args: ["run", "watch"] },
+    ] as const)(
+      "preserves $signal sent directly to the Node shebang process under $command",
+      ({ signal, command, args }) =>
         Effect.gen(function* () {
           const { options, bunRuntime, fileSystem, path } =
             yield* linkApplication;
@@ -165,18 +234,14 @@ layer(NodeServices.layer)("linked confect executable", (it) => {
             `import * as NodeFileSystem from "node:fs";
 if (process.versions.bun === undefined) NodeFileSystem.writeFileSync("node.pid", String(process.pid));`,
           );
-          const watcher = yield* ChildProcess.make(
-            "bunx",
-            ["--no-install", "confect", "dev"],
-            {
-              ...options,
-              env: {
-                ...launcherEnvironment,
-                NODE_OPTIONS: "--import=./observe-node.mjs",
-              },
-              forceKillAfter: "3 seconds",
+          const watcher = yield* ChildProcess.make(command, args, {
+            ...options,
+            env: {
+              ...launcherEnvironment,
+              NODE_OPTIONS: "--import=./observe-node.mjs",
             },
-          );
+            forceKillAfter: "3 seconds",
+          });
           const startup = yield* watcher.all.pipe(
             Stream.decodeText(),
             Stream.splitLines,
