@@ -19,6 +19,7 @@ import * as ModuleResolution from "import-meta-resolve";
 import type * as ConfectApp from "../ConfectApp";
 import * as Project from "../Project";
 import * as Source from "../Source";
+import * as ConvexModule from "./ConvexModule";
 import * as Evaluation from "./Evaluation";
 import * as ModuleImport from "./ModuleImport";
 import * as ModulePath from "./ModulePath";
@@ -430,6 +431,7 @@ interface ComponentOrigin {
 }
 
 interface ResolvedImport {
+  readonly workspacePackageRoot?: string;
   readonly resolution: typeof RuntimeImports.Resolution.Type;
   readonly absoluteFilePath: string;
   readonly urlSuffix: string;
@@ -459,6 +461,7 @@ type Dependency = ResolvedImport &
 
 interface Module {
   readonly rootSource: Source.Source;
+  readonly hasPlatformImports: boolean;
   readonly dependencies: ReadonlyArray<Dependency>;
   readonly hasDefaultExport: boolean;
   readonly helperExportNames: ReadonlyArray<string>;
@@ -473,14 +476,9 @@ interface Traversal {
   readonly hasImportCycle: boolean;
 }
 
-const hasPackageMapImport = (module: Module) =>
-  module.applicationSourceText !== undefined &&
-  Array.some(
-    module.dependencies,
-    ({ resolution, moduleImport, appSource }) =>
-      resolution === "package" &&
-      (appSource || String.startsWith(moduleImport.moduleSpecifier, "#")),
-  );
+const requiresClientValidation = (module: Module, source: Source.Source) =>
+  Schema.is(Source.Inspectable)(source) &&
+  !Schema.is(Source.Inspectable)(module.rootSource);
 
 const GraphError = Schema.Union([
   ModuleImport.Violation,
@@ -773,6 +771,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         column,
       };
       const relative = ModulePath.isRelative(moduleSpecifier);
+      const browserReplacement =
+        platform === RuntimeImports.platforms.Convex &&
+        appSource &&
+        project.browserModulePaths !== undefined &&
+        Record.has(project.browserModulePaths, moduleSpecifier)
+          ? project.browserModulePaths[moduleSpecifier]
+          : undefined;
       const dynamic = appSource && moduleImport.kind === "dynamic";
       if (
         appSource &&
@@ -803,7 +808,10 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           source: clientSource,
         });
       }
-      if (NodeModule.isBuiltin(moduleSpecifier)) {
+      if (
+        browserReplacement === undefined &&
+        NodeModule.isBuiltin(moduleSpecifier)
+      ) {
         return undefined;
       }
       const tableOrigin =
@@ -827,12 +835,14 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
               ModulePath.candidates(
                 moduleSpecifier,
                 importerUrl.href,
-                configuration === undefined || !appSource || relative
-                  ? []
-                  : TypeScriptConfiguration.resolvePathAlias(
-                      configuration,
-                      moduleSpecifier,
-                    ),
+                browserReplacement !== undefined
+                  ? [browserReplacement]
+                  : configuration === undefined || !appSource || relative
+                    ? []
+                    : TypeScriptConfiguration.resolvePathAlias(
+                        configuration,
+                        moduleSpecifier,
+                      ),
               ),
             catch: readError,
           });
@@ -908,6 +918,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       );
       const resolution =
         Option.isSome(candidate) ||
+        browserReplacement !== undefined ||
         ModulePath.isAbsolute(moduleSpecifier) ||
         String.startsWith(moduleSpecifier, "file:")
           ? ("fixed" as const)
@@ -922,6 +933,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         None: () => {
           if (
             relative ||
+            browserReplacement !== undefined ||
             moduleImport.kind === "require" ||
             deploymentPackage
           ) {
@@ -951,6 +963,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         resolvedCandidate === undefined &&
         appSource &&
         !relative &&
+        browserReplacement === undefined &&
         moduleImport.kind !== "require" &&
         (deploymentPackage ||
           batch !== undefined ||
@@ -1123,6 +1136,11 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       }
       return {
         kind: external ? "external" : "source",
+        ...(appSource &&
+        owner !== undefined &&
+        String.startsWith(owner, project.packageRoot + path.sep)
+          ? { workspacePackageRoot: owner }
+          : null),
         resolution,
         absoluteFilePath: resolvedFilePath,
         urlSuffix: candidates.urlSuffix,
@@ -1192,6 +1210,22 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   );
   return {
     rootSource,
+    hasPlatformImports:
+      appSource &&
+      (Array.some(
+        imports,
+        (moduleImport) =>
+          !("_tag" in moduleImport) &&
+          project.browserModulePaths !== undefined &&
+          Record.has(project.browserModulePaths, moduleImport.moduleSpecifier),
+      ) ||
+        Array.some(
+          resolvedDependencies,
+          (dependency) =>
+            dependency.resolution === "package" &&
+            (dependency.appSource ||
+              String.startsWith(dependency.moduleImport.moduleSpecifier, "#")),
+        )),
     nodeRequirement: Match.value(nodeImport).pipe(
       Match.when(
         () => usesNode,
@@ -1294,7 +1328,11 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ancestors = HashSet.empty<string>(),
   ): Effect.Effect<Traversal, SourceError, FileSystem.FileSystem | Path.Path> =>
     Effect.gen(function* () {
-      if (HashMap.has(traversal.modules, absoluteFilePath)) {
+      const visited = HashMap.get(traversal.modules, absoluteFilePath);
+      if (
+        Option.isSome(visited) &&
+        !requiresClientValidation(visited.value, rootSource)
+      ) {
         return !traversal.hasImportCycle &&
           HashSet.has(ancestors, absoluteFilePath)
           ? { ...traversal, hasImportCycle: true }
@@ -1307,7 +1345,9 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
               Option.getOrUndefined,
             );
       const module =
-        checked !== undefined && !hasPackageMapImport(checked)
+        checked !== undefined &&
+        !checked.hasPlatformImports &&
+        !requiresClientValidation(checked, rootSource)
           ? checked
           : yield* readModule(
               project,
@@ -1471,11 +1511,20 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   return {
     configuration,
     checkedModules: modules,
-    usesPackageMaps: Array.some(entries, ([, module]) =>
-      hasPackageMapImport(module),
+    usesPackageMaps: Array.some(
+      entries,
+      ([, module]) => module.hasPlatformImports,
     ),
     runtimeImports: {
       hasImportCycle,
+      hasBrowserReplacements: project.browserModulePaths !== undefined,
+      workspacePackageRoots: Array.dedupe(
+        Array.flatMap(entries, ([, module]) =>
+          Array.flatMap(module.dependencies, ({ workspacePackageRoot }) =>
+            workspacePackageRoot === undefined ? [] : [workspacePackageRoot],
+          ),
+        ),
+      ),
       platforms: RuntimeImports.platforms,
       packageConditions: RuntimeImports.packageConditions,
       emitOptions: Struct.pick(configuration?.config.compilerOptions ?? {}, [
@@ -1625,29 +1674,36 @@ export interface ModuleGraph extends Effect.Success<
 export const deploymentImports = Effect.fn("ModuleGraph.deploymentImports")(
   function* (
     project: Project.Project,
-    groups: ReadonlyArray<ConfectApp.Group>,
+    {
+      groups,
+      optionalEntryModuleSources,
+      dependencyProviders,
+    }: Pick<
+      ConfectApp.ConfectApp,
+      "groups" | "optionalEntryModuleSources" | "dependencyProviders"
+    >,
     graph: ModuleGraph,
   ) {
     const { runtimeImports, helpers, checkedModules } = graph;
     const byRuntime = (runtime: ConfectApp.Group["runtime"]) => {
-      const implementations = Array.flatMap(groups, (group) =>
-        group.runtime === runtime && group.functionDeclarations.length > 0
-          ? [group.groupImpl]
-          : [],
+      const registeredGroups = Array.filter(
+        groups,
+        (group) =>
+          group.runtime === runtime && group.functionDeclarations.length > 0,
       );
       const node = runtime === "Node";
-      return graph.usesPackageMaps && (!node || implementations.length > 0)
+      return graph.usesPackageMaps && (!node || registeredGroups.length > 0)
         ? fromSources(
             project,
             [
               ...(node ? [] : Project.tableSources(project)),
               ...Project.groupSpecSources(project),
-              ...implementations,
-              ...Array.filter(
-                project.optionalEntrySources,
-                ({ role }) =>
-                  role === "dependencies" ||
-                  (role === "dependencies.nodeAction") === node,
+              ...Array.map(registeredGroups, (group) => group.groupImpl),
+              ...(node ? [] : optionalEntryModuleSources),
+              ...Array.filter(dependencyProviders, (source) =>
+                Array.some(registeredGroups, (group) =>
+                  ConvexModule.usesProvider(group, source),
+                ),
               ),
             ],
             helpers,

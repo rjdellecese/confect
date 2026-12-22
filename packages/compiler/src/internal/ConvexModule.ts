@@ -219,6 +219,24 @@ export const optionalEntryModules = (
   );
 };
 
+/**
+ * @internal
+ */
+export const usesProvider = (group: ConfectApp.Group, source: Provider) =>
+  group.functionDeclarations.length > 0 &&
+  (source.role === "dependencies" ||
+    Match.value(group).pipe(
+      Match.discriminatorsExhaustive("runtime")({
+        Node: () => source.role === "dependencies.nodeAction",
+        Convex: ({ functionDeclarations }) =>
+          Array.some(
+            functionDeclarations,
+            ({ functionType }) =>
+              source.role === `dependencies.${functionType}`,
+          ),
+      }),
+    ));
+
 const groupContract = (
   app: ConfectApp.ConfectApp,
   group: ConfectApp.Group,
@@ -235,9 +253,7 @@ const groupContract = (
           functionDeclarations,
           dependencyProviders: Array.filter(
             app.dependencyProviders,
-            (source) =>
-              source.role === "dependencies" ||
-              source.role === "dependencies.nodeAction",
+            (source): source is NodeProvider => usesProvider(nodeGroup, source),
           ),
         };
       },
@@ -260,13 +276,7 @@ const groupContract = (
           dependencyProviders: Array.filter(
             app.dependencyProviders,
             (source): source is IsolateProvider =>
-              source.role === "dependencies" ||
-              (source.role !== "dependencies.nodeAction" &&
-                Array.some(
-                  functionDeclarations,
-                  ({ functionType }) =>
-                    source.role === `dependencies.${functionType}`,
-                )),
+              usesProvider(isolateGroup, source),
           ),
           tableNamesModule: needsTableNames
             ? generatedFile(app, "tableNames.ts")

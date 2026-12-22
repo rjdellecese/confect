@@ -490,8 +490,164 @@ NodeAssert.deepEqual(Object.keys(schema.tables).sort(), ["jobs", "tasks", "team"
   ]);
 });
 
+const checkClientBoundary = Effect.gen(function* () {
+  const { packageRoot, writeFile } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","imports":{"#policy":{"convex":"./policy.js","default":"./host.js"}}}`,
+  );
+  yield* writeFile("host.js", `export const policy = "worker";`);
+  yield* writeFile("policy.js", `export { policy } from "./leaf.js";`);
+  yield* writeFile(
+    "leaf.js",
+    `export { Auth as policy } from "@confect/server/Auth";`,
+  );
+  yield* writeFile(
+    "confect/auth.ts",
+    `import { policy } from "../policy.js"; export default { policy };`,
+  );
+  yield* writeFile(
+    "confect/tables/jobs.ts",
+    `import "#policy";
+import { Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+export default Table.make(() => Schema.Struct({ name: Schema.String }));`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const error = yield* Effect.flip(ConfectApp.fromProject(project));
+  NodeAssert.ok(ConfectApp.ServerImportError.is(error));
+  NodeAssert.equal(error.source.role, "table");
+  NodeAssert.equal(error.moduleSpecifier, "@confect/server/Auth");
+});
+
+const checkProviderRoots = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","imports":{"#provider":{"browser":"./frontend.tsx","default":"./server.js"}}}`,
+  );
+  yield* writeFile("frontend.tsx", `export default <main />;`);
+  yield* writeFile(
+    "server.js",
+    `import * as Layer from "effect/Layer"; export default Layer.empty;`,
+  );
+  yield* writeFile(
+    "confect/worker.spec.ts",
+    inputs["backend/confect/worker.spec.ts"],
+  );
+  yield* writeFile(
+    "confect/worker.impl.ts",
+    `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import spec from "./worker.spec";
+export default GroupImpl.make(spec).pipe(
+  Layer.provide(FunctionImpl.make(spec, "run", () => Effect.succeed("ok"))),
+  GroupImpl.finalize,
+);`,
+  );
+  for (const role of ["dependencies", "dependencies.query"]) {
+    yield* writeFile(
+      `confect/${role}.ts`,
+      `export { default } from "#provider";`,
+    );
+  }
+  const project = yield* Project.discover(packageRoot);
+  const app = yield* ConfectApp.fromProject(project);
+  const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
+  const bundle = yield* Bundle.fromConvexApp(plan);
+  NodeAssert.ok(
+    !Array.contains(bundle.dependencyPaths, absolutePath("frontend.tsx")),
+  );
+  NodeAssert.ok(
+    Array.some(bundle.modules, (module) => module.path === "worker.js"),
+  );
+});
+
+const checkBrowserReplacement = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","browser":{"service":"./confect/browser.js"}}`,
+  );
+  yield* writeFile(
+    "node_modules/service/package.json",
+    `{"type":"module","main":"index.js"}`,
+  );
+  yield* writeFile("node_modules/service/index.js", `export default ["host"];`);
+  yield* writeFile(
+    "confect/auth.ts",
+    `import names from "service"; export default { names };`,
+  );
+  yield* writeFile(
+    "confect/browser.js",
+    `import names from "./_generated/tableNames"; export default names.slice();`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const load = ConfectApp.fromProject(project);
+  const app = yield* load;
+  const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
+  yield* writeFile(
+    "confect/browser.js",
+    `export default () => import(globalThis.target);`,
+  );
+  const bundle = yield* Bundle.fromConvexApp(plan);
+  for (const module of bundle.modules) {
+    yield* writeFile(`virtual/${module.path}`, module.source);
+  }
+  yield* writeFile(
+    "virtual/check.mjs",
+    `import * as NodeAssert from "node:assert/strict";
+import auth from "./auth.config.js";
+NodeAssert.deepEqual(auth.names, []);`,
+  );
+  yield* invoke(absolutePath("virtual/check.mjs"));
+  const error = yield* Effect.flip(load);
+  NodeAssert.ok(ConfectApp.ComputedImportError.is(error));
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","browser":{"service.js":"./confect/browser.js"}}`,
+  );
+  const implicitProject = yield* Project.discover(packageRoot);
+  const implicitApp = yield* ConfectApp.fromProject(implicitProject);
+  const implicitPlan = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(implicitApp),
+  );
+  const unchecked = yield* Effect.flip(Bundle.fromConvexApp(implicitPlan));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(unchecked));
+  NodeAssert.match(unchecked.message, /unchecked application file/u);
+});
+
+const checkInstalledSuffix = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "node_modules/service/package.json",
+    `{"type":"module","main":"index.js"}`,
+  );
+  yield* writeFile(
+    "node_modules/service/index.js",
+    `export { default } from "./part.js?v=1";`,
+  );
+  yield* writeFile("node_modules/service/part.js", `export default "issuer";`);
+  yield* writeFile(
+    "confect/auth.ts",
+    `import issuer from "service"; export default { issuer };`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const app = yield* ConfectApp.fromProject(project);
+  const plan = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
+  const bundle = yield* Bundle.fromConvexApp(plan);
+  const part = absolutePath("node_modules/service/part.js");
+  NodeAssert.ok(Array.contains(bundle.dependencyPaths, part), part);
+  NodeAssert.ok(!Array.contains(bundle.dependencyPaths, `${part}?v=1`));
+});
+
 await Effect.runPromise(
   checkLiteralPaths.pipe(
+    Effect.andThen(checkClientBoundary),
+    Effect.andThen(checkProviderRoots),
+    Effect.andThen(checkBrowserReplacement),
+    Effect.andThen(checkInstalledSuffix),
     Effect.andThen(check),
     Effect.scoped,
     Effect.provide(NodeServices.layer),

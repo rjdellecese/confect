@@ -183,12 +183,15 @@ export const options = (
       Match.tag("Standalone", "Isolate", () => ({
         platform: runtimeImports.platforms.Convex,
         chunkNames: "_deps/[hash]",
-        plugins: [VirtualModules.isolateAsyncHooks, virtualModules.plugin],
+        plugins: [
+          VirtualModules.isolateAsyncHooks,
+          virtualModules.plugin("Convex"),
+        ],
       })),
       Match.tag("Node", () => ({
         platform: runtimeImports.platforms.Node,
         chunkNames: "_deps/node/[hash]",
-        plugins: [virtualModules.plugin],
+        plugins: [virtualModules.plugin("Node")],
       })),
       Match.exhaustive,
     ),

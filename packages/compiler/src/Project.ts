@@ -18,6 +18,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Source from "./Source";
+import * as ModulePath from "./internal/ModulePath";
 import * as WatchBatch from "./internal/WatchBatch";
 
 const PackageTypeErrorTypeId = "~@confect/compiler/Project/PackageTypeError";
@@ -349,6 +350,10 @@ class ProjectProto {
  */
 export interface Project extends ProjectProto {
   readonly packageRoot: string;
+  /**
+   * @internal
+   */
+  readonly browserModulePaths: Readonly<Record<string, string>> | undefined;
   readonly functionsDirectory: string;
   readonly confectDirectory: string;
   readonly physicalFunctionsDirectory: string;
@@ -404,6 +409,7 @@ const analyze = (
   projectDirectories: Pick<
     Project,
     | "packageRoot"
+    | "browserModulePaths"
     | "functionsDirectory"
     | "confectDirectory"
     | "physicalFunctionsDirectory"
@@ -815,11 +821,29 @@ export const discover: {
   const manifest = yield* fileSystem
     .readFileString(manifestFilePath)
     .pipe(mapReadError(manifestFilePath));
-  yield* Schema.decodeEffect(
-    Schema.fromJsonString(Schema.Struct({ type: Schema.Literal("module") })),
+  const { browser } = yield* Schema.decodeEffect(
+    Schema.fromJsonString(
+      Schema.Struct({
+        type: Schema.Literal("module"),
+        browser: Schema.optionalKey(Schema.Unknown),
+      }),
+    ),
   )(manifest).pipe(
     Effect.mapError(() => PackageTypeError.make({ manifestFilePath })),
   );
+  const browserModulePaths = Schema.is(
+    Schema.Record(Schema.String, Schema.Unknown),
+  )(browser)
+    ? Record.fromEntries(
+        Array.flatMap(Record.toEntries(browser), ([specifier, replacement]) =>
+          !ModulePath.isRelative(specifier) &&
+          typeof replacement === "string" &&
+          ModulePath.isRelative(replacement)
+            ? [[specifier, path.resolve(packageRoot, replacement)] as const]
+            : [],
+        ),
+      )
+    : undefined;
   const convexConfigurationFilePath = path.join(packageRoot, "convex.json");
   const batch = yield* WatchBatch.current;
   if (batch !== undefined) {
@@ -900,6 +924,7 @@ export const discover: {
       path,
       {
         packageRoot,
+        browserModulePaths,
         functionsDirectory,
         confectDirectory,
         physicalFunctionsDirectory,

@@ -10,6 +10,7 @@ import * as Filter from "effect/Filter";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Queue from "effect/Queue";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -325,11 +326,7 @@ const build = Effect.fn("Bundle.build")(function* (
   const modules = yield* Effect.fromResult(
     collectModules(virtualModules, batch, options.outdir, result),
   );
-  const dependencyPaths = Array.flatMap(
-    Record.keys(result.metafile.inputs),
-    virtualModules.dependencyPaths,
-  );
-  return { modules, dependencyPaths, warnings: result.warnings };
+  return { modules, warnings: result.warnings };
 });
 
 /**
@@ -361,19 +358,23 @@ export const fromConvexApp: (
   convexApp: ConvexApp.ConvexApp,
 ) => Effect.Effect<Bundle, BuildError> = Effect.fn("Bundle.fromConvexApp")(
   function* (convexApp) {
-    const virtualModules = VirtualModules.fromConvexApp(convexApp);
+    const dependencies = yield* Queue.unbounded<string>();
+    const virtualModules = VirtualModules.fromConvexApp(
+      convexApp,
+      (filePath) => {
+        Queue.offerUnsafe(dependencies, filePath);
+      },
+    );
     const results = yield* Effect.forEach(
       EntryBatch.group(virtualModules.renderedConvexModules),
       (batch) => build(virtualModules, batch),
       { concurrency: 1 },
     );
+    const dependencyPaths = yield* Queue.clear(dependencies);
     return Object.assign(new BundleProto(), {
       modules: Array.flatMap(results, ({ modules }) => modules),
       dependencyPaths: Array.sort(
-        Array.dedupe([
-          ...convexApp.dependencyPaths,
-          ...Array.flatMap(results, ({ dependencyPaths }) => dependencyPaths),
-        ]),
+        Array.dedupe([...convexApp.dependencyPaths, ...dependencyPaths]),
         String.Order,
       ),
       warnings: Array.flatMap(results, ({ warnings }) => warnings),

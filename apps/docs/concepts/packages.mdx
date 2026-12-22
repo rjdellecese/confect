@@ -283,7 +283,9 @@ for (const { path, runtime, staticImports, dynamicImports } of bundle.modules) {
 
 `Convex` modules run in the isolate. `Node` modules run in Node.js, even when you build with Bun. The two builds share no chunks. Each module includes its JavaScript `source` and `sourceMap`. Reload the app after changing its sources or dependencies.
 
-The build selects package `imports` and `exports` for the deployment runtime, not the build host. Relative imports and TypeScript aliases keep their checked targets. Convex's Node executor supplies `require` for bundled CommonJS dependencies that use Node built-ins. Running that output in a plain Node.js ESM process without the executor can fail. Keep your own app modules in ESM.
+The build selects package `imports` and `exports` for the deployment runtime, not the build host. Relative imports and TypeScript aliases keep their checked targets. To replace an installed package with an app file in the isolate, use an exact import name and a relative target in the app's `package.json`, for example `"browser": { "service": "./confect/browser.js" }`. An implicit browser redirect to unchecked app code fails the build.
+
+Convex's Node executor supplies `require` for bundled CommonJS dependencies that use Node built-ins. Running that output in a plain Node.js ESM process without the executor can fail. Keep your own app modules in ESM.
 
 This operation doesn't write files or deploy your app. It only bundles the root modules planned by the compiler. It doesn't package handwritten functions, component definitions or mounted components.
 

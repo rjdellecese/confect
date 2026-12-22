@@ -67,6 +67,8 @@ type Modules = HashMap.HashMap<
  */
 export interface RuntimeImports {
   readonly hasImportCycle: boolean;
+  readonly hasBrowserReplacements: boolean;
+  readonly workspacePackageRoots: ReadonlyArray<string>;
   readonly packageConditions: typeof packageConditions;
   readonly platforms: typeof platforms;
   readonly emitOptions: {

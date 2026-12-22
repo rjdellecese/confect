@@ -255,11 +255,6 @@ export const fromProject: (
       project.groups,
       ({ groupName }) => groupsByName[groupName],
     );
-    const deployment = yield* ModuleGraph.deploymentImports(
-      project,
-      groups,
-      graph,
-    );
     const [optionalEntryModuleSources, dependencyProviders] = Array.partition(
       project.optionalEntrySources,
       Filter.fromPredicate(
@@ -268,6 +263,11 @@ export const fromProject: (
           source.role === "http" ||
           source.role === "crons",
       ),
+    );
+    const deployment = yield* ModuleGraph.deploymentImports(
+      project,
+      { groups, optionalEntryModuleSources, dependencyProviders },
+      graph,
     );
     const path = yield* Path.Path;
     const fileSystem = yield* FileSystem.FileSystem;
