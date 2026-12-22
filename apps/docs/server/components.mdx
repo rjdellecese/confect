@@ -30,12 +30,10 @@ const pool = new Workpool(components.workpool, {
 ```
 
 <Note>
-  Use this registry rather than the `components` export of
-  `convex/_generated/api`, which doesn't exist yet when `confect codegen`
-  evaluates your code and so breaks codegen on a clean checkout. Confect's
-  registry is equivalent, but is derived directly from
-  `convex/convex.config.ts`, so it is safe to import anywhere in your `confect/`
-  directory.
+  Confect derives this registry directly from `convex/convex.config.ts`, so it
+  works in implementations even without `convex/_generated/api`. If your code
+  also imports runtime values from `convex/_generated/`, [prepare the Convex
+  SDK](/concepts/packages#prepare-the-convex-sdk) before running Confect.
 </Note>
 
 <Note>

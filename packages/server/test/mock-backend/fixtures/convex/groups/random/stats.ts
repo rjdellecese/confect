@@ -1,3 +1,4 @@
 import registeredFunctions from "../../../confect/_generated/registeredFunctions/groups/random/stats";
 
-export const count = registeredFunctions.count;
+const registered0 = registeredFunctions["count"];
+export { registered0 as count };

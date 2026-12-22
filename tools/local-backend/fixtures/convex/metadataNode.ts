@@ -2,4 +2,5 @@
 
 import registeredFunctions from "../confect/_generated/registeredFunctions/metadataNode";
 
-export const metadata = registeredFunctions.metadata;
+const registered0 = registeredFunctions["metadata"];
+export { registered0 as metadata };

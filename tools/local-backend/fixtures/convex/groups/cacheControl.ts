@@ -1,4 +1,6 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/groups/cacheControl";
 
-export const control = registeredFunctions.control;
-export const snapshot = registeredFunctions.snapshot;
+const registered0 = registeredFunctions["control"];
+export { registered0 as control };
+const registered1 = registeredFunctions["snapshot"];
+export { registered1 as snapshot };

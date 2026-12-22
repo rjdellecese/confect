@@ -73,6 +73,42 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
       - run: pnpm --filter @confect/cli test
+      - name: Run the installed CLI on Node.js and Bun
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/packed-cli"
+          mkdir -p "$app/confect/tasks" "$app/convex"
+          cp apps/example/confect/notes_and_random/random.{spec,impl}.ts "$app/confect/tasks/"
+          for package in cli compiler core server; do
+            pnpm --filter "@confect/$package" pack --out "$app/$package.tgz"
+          done
+          node --input-type=module - "$app" <<'JS'
+          import * as NodeFileSystem from "node:fs";
+          import cli from "./packages/cli/package.json" with { type: "json" };
+          const { effect, convex } = cli.devDependencies;
+          NodeFileSystem.writeFileSync(`${process.argv[2]}/package.json`, JSON.stringify({
+            type: "module",
+            private: true,
+            dependencies: {
+              "@confect/cli": "file:cli.tgz",
+              "@confect/compiler": "file:compiler.tgz",
+              "@confect/core": "file:core.tgz",
+              "@confect/server": "file:server.tgz",
+              "@effect/platform-node": effect,
+              effect,
+              convex,
+            },
+          }));
+          JS
+          cd "$app"
+          printf '%s\n' 'packages: []' 'overrides:' '  "@confect/cli>@confect/compiler": "file:compiler.tgz"' > pnpm-workspace.yaml
+          pnpm install --no-frozen-lockfile --ignore-scripts --strict-peer-dependencies
+          pnpm exec confect codegen >node.log
+          grep -F "Confect build runtime: Node.js $(node -p 'process.versions.node')" node.log
+          bunx --bun --no-install confect build --target convex >bun.log
+          grep -F "Confect build runtime: Bun $(bun --version)" bun.log
+          grep -F "getNumber" convex/tasks/random.ts
 
   test-oxlint-rules:
     name: Test (oxlint-rules)

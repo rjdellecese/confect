@@ -5,42 +5,40 @@ import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 
-const runCommand = (
-  command: string,
-  args: ReadonlyArray<string>,
+const generateFixture = (
+  cliEntry: string,
+  fixtureDirectory: string,
 ): Effect.Effect<void, never, ChildProcessSpawner> =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner;
     const exitCode = yield* spawner.exitCode(
-      ChildProcess.make(command, args, {
-        stdout: "inherit",
-        stderr: "inherit",
-      }),
+      ChildProcess.make(
+        process.execPath,
+        [cliEntry, "build", "--target", "convex"],
+        {
+          cwd: fixtureDirectory,
+          stdout: "inherit",
+          stderr: "inherit",
+        },
+      ),
     );
     if (exitCode !== 0) {
       return yield* Effect.die(
-        new Error(`${command} failed (exit code ${exitCode})`),
+        `Confect fixture generation failed (exit code ${exitCode})`,
       );
     }
   }).pipe(Effect.orDie);
 
 // Resolve the CLI by repository location so the harness does not depend on
 // @confect/cli, which would create a workspace cycle through @confect/server.
-// The CLI shim checks that its build output exists before running codegen.
 const confectCliEntryUrl = new URL(
   "../../../packages/cli/bin/confect.mjs",
   import.meta.url,
 );
 
 /**
- * Build a Vitest `globalSetup` that runs `confect codegen` against the given
- * fixture directory before the suite starts.
- *
- * The CLI walks up from `process.cwd()` to find the nearest `package.json` (see
- * `@confect/cli`'s `ProjectRoot`), which it then treats as the project root
- * when locating the Convex directory. Each fixture project therefore needs to
- * be the cwd while its codegen runs. We chdir for the duration of the codegen
- * call and restore the original cwd via `ensuring`.
+ * Runs `confect build --target convex` in the fixture package before Vitest
+ * starts the suite. The child process's working directory selects the app.
  *
  * Codegen runs both locally and on CI. The fixtures' generated outputs
  * (`confect/_generated/` and the wrapper files under `convex/`) are committed
@@ -52,14 +50,10 @@ export const setupForFixture =
     pipe(
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        const fixtureDir = path.resolve(baseDir, fixtureSubpath);
-        const originalCwd = process.cwd();
+        const fixtureDirectory = path.resolve(baseDir, fixtureSubpath);
         const cliEntry = yield* path.fromFileUrl(confectCliEntryUrl);
 
-        yield* Effect.gen(function* () {
-          process.chdir(fixtureDir);
-          yield* runCommand(process.execPath, [cliEntry, "codegen"]);
-        }).pipe(Effect.ensuring(Effect.sync(() => process.chdir(originalCwd))));
+        yield* generateFixture(cliEntry, fixtureDirectory);
       }),
       Effect.provide(NodeServices.layer),
       Effect.runPromise,

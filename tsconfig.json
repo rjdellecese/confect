@@ -28,8 +28,6 @@
       "@confect/ui/*": ["./packages/ui/src/*"],
       "@confect/react": ["./packages/react/src/index.ts"],
       "@confect/react/*": ["./packages/react/src/*"],
-      "@confect/cli": ["./packages/cli/src/index.ts"],
-      "@confect/cli/*": ["./packages/cli/src/*"],
       "@confect/test": ["./packages/test/src/index.ts"],
       "@confect/test/*": ["./packages/test/src/*"],
       "~/*": ["./packages/server/test/mock-backend/fixtures/confect/*"]
@@ -41,7 +39,7 @@
     "scripts/**/*.ts",
     "packages/*/*.ts",
     "packages/*/test/**/*",
-    "packages/cli/src/**/*",
+    "packages/cli/bin/*.ts",
     "tools/*/*.ts",
     "tools/*/src/**/*",
     "tools/*/test/**/*",

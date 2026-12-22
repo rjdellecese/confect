@@ -1,27 +1,16 @@
-import { defineSchema as defineSchema_ } from "convex/server";
-import { Table as Table_ } from "@confect/server";
+import { defineSchema } from "convex/server";
+import * as Table from "@confect/server/Table";
+import table0 from "./tables/commitLog";
+import table1 from "./tables/httpVectors";
+import table2 from "./tables/pagedItems";
+import table3 from "./tables/queryStreamNotes";
+import table4 from "./tables/transactionNotes";
 
-import commitLogTable from "./tables/commitLog";
-import httpVectorsTable from "./tables/httpVectors";
-import pagedItemsTable from "./tables/pagedItems";
-import queryStreamNotesTable from "./tables/queryStreamNotes";
-import transactionNotesTable from "./tables/transactionNotes";
-
-/**
- * Convex schema containing the validators and indexes for every application table.
- * Use it for deployment or pass it to the test backend.
- *
- * **Gotchas**
- *
- * Importing this module constructs every table's deployment definition. Import
- * individual handles from `_generated/tables` in function implementations.
- *
- * @category schemas
- */
-export default defineSchema_({
-  commitLog: Table_.tableDefinition(commitLogTable),
-  httpVectors: Table_.tableDefinition(httpVectorsTable),
-  pagedItems: Table_.tableDefinition(pagedItemsTable),
-  queryStreamNotes: Table_.tableDefinition(queryStreamNotesTable),
-  transactionNotes: Table_.tableDefinition(transactionNotesTable),
+/** Convex validators and indexes for deployment and backend tests. Import individual table handles in handlers. */
+export default defineSchema({
+  commitLog: Table.tableDefinition(table0),
+  httpVectors: Table.tableDefinition(table1),
+  pagedItems: Table.tableDefinition(table2),
+  queryStreamNotes: Table.tableDefinition(table3),
+  transactionNotes: Table.tableDefinition(table4),
 });

@@ -10,14 +10,10 @@
     "url": "https://github.com/rjdellecese/confect/issues"
   },
   "dependencies": {
-    "@effect/platform-node": "~4.2.0",
-    "code-block-writer": "^13.0.2",
-    "esbuild": "0.27.0 - 0.27.3 || ^0.27.5 || ^0.28.0",
-    "exsolve": "^1.1.3",
-    "jsonc-parser": "^3.3.1"
+    "@confect/compiler": "workspace:*",
+    "@effect/platform-node": "~4.2.0"
   },
   "devDependencies": {
-    "@convex-dev/workpool": "0.5.1",
     "@effect/tsgo": "0.78.0",
     "@effect/vitest": "4.2.0",
     "@types/node": "26.6.12",
@@ -28,7 +24,6 @@
     "tsrs": "7.1.0-rc.3",
     "unrun": "0.3.1",
     "vite": "8.4.2",
-    "vite-tsconfig-paths": "6.1.1",
     "vitest": "5.1.2"
   },
   "engines": {

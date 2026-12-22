@@ -1,20 +1,16 @@
-import { ConvexFunctionDefinitions, RegisteredConvexFunction, type RegisteredFunctions } from "@confect/server";
-import tableNames from "../../tableNames";
+import * as ConvexFunctionDefinitions from "@confect/server/ConvexFunctionDefinitions";
+import * as RegisteredConvexFunction from "@confect/server/RegisteredConvexFunction";
+import type * as RegisteredFunctions from "@confect/server/RegisteredFunctions";
+import type groupSpec from "../../../groups/httpVectors.spec";
 import groupLayer from "../../../groups/httpVectors.impl";
-import rootDependencies from "../../../dependencies";
+import tableNames from "../../tableNames";
+import all from "../../../dependencies";
 
-const forward = <Ctx, Args, Returns>(handler: (ctx: Ctx, args: Args) => Promise<Returns>) => (ctx: Ctx, args: Args) => handler(ctx, args);
+const definitions = ConvexFunctionDefinitions.buildForGroup<typeof groupSpec>(tableNames, groupLayer, { all });
 
-const definitions = ConvexFunctionDefinitions.buildForGroup<typeof import("../../../groups/httpVectors.spec")["default"]>(tableNames, groupLayer, { all: rootDependencies });
+const forward = <Context, Args, Returns>(handler: (context: Context, args: Args) => Promise<Returns>) =>
+  (context: Context, args: Args) => handler(context, args);
 
-/**
- * Registration tree consumed by the generated Convex entry point. Implement
- * handlers with `FunctionImpl.make` from `confect/_generated/server`. To invoke
- * a function, pass a leaf from `confect/_generated/refs` to a client or runner
- * rather than importing this tree.
- *
- * @internal
- */
 export default {
-["seed"]: RegisteredConvexFunction.register({ ...definitions["seed"], handler: forward(definitions["seed"].handler) }),
-} as RegisteredFunctions.FromGroupSpec<typeof import("../../../groups/httpVectors.spec")["default"]>;
+  ["seed"]: RegisteredConvexFunction.register({ ...definitions["seed"], handler: forward(definitions["seed"].handler) }),
+} as RegisteredFunctions.FromGroupSpec<typeof groupSpec>;

@@ -147,7 +147,7 @@ layer(TestLayer, { timeout: "120 seconds" })("declaration emit", (it) => {
       Effect.gen(function* () {
         const declarations = yield* DeclarationEmit;
         expect(declarations["docs.ts"]).toContain(
-          'export type EventsDoc = Document.Document<typeof schemaDefinition, "events">;',
+          'export type EventsDoc = Document.Document<typeof schema, "events">;',
         );
       }),
   );

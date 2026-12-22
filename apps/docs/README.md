@@ -12,7 +12,7 @@ pnpm docs:api:check
 pnpm dev:docs
 ```
 
-`docs:api` reads the six library entrypoints and their source JSDoc with pinned
+`docs:api` reads the library entrypoints and their source JSDoc with pinned
 TypeDoc and `typedoc-plugin-markdown`. It honors `@internal`, retains public
 re-exports, and never evaluates application modules. The lockfile resolves
 TypeScript 5.9.3 for TypeDoc's compiler API; build/typecheck still uses `tsrs`.
@@ -42,7 +42,7 @@ the result to ignored `api/reference/`, so preview and release output match.
 Commit navigation changes in
 `docs.json`, not the rendered pages. Edit package JSDoc for extracted contracts;
 edit `api/generated.mdx` for generic codegen helpers, checking its claims against
-`packages/cli/src/templates.ts`. Do not document an example app's function or
+the compiler's generated output and consumer tests. Do not document an example app's function or
 table names as universal APIs.
 
 The small theme adapter supplies Mintlify frontmatter/routes and asks the

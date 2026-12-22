@@ -1,3 +1,4 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/groups/cjsImporter";
 
-export const now = registeredFunctions.now;
+const registered0 = registeredFunctions["now"];
+export { registered0 as now };

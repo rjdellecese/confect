@@ -1,6 +1,10 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/groups/documentIds";
 
-export const createAndDelete = registeredFunctions.createAndDelete;
-export const inspect = registeredFunctions.inspect;
-export const inspectFromMutation = registeredFunctions.inspectFromMutation;
-export const nativeSampleId = registeredFunctions.nativeSampleId;
+const registered0 = registeredFunctions["nativeSampleId"];
+export { registered0 as nativeSampleId };
+const registered1 = registeredFunctions["inspect"];
+export { registered1 as inspect };
+const registered2 = registeredFunctions["inspectFromMutation"];
+export { registered2 as inspectFromMutation };
+const registered3 = registeredFunctions["createAndDelete"];
+export { registered3 as createAndDelete };

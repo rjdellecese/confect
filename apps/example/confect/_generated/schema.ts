@@ -1,28 +1,16 @@
-import { DatabaseSchema as DatabaseSchema_ } from "@confect/server";
+import * as DatabaseSchema from "@confect/server/DatabaseSchema";
+import table0 from "./tables/notes";
+import table1 from "./tables/tags";
+import table2 from "./tables/users";
 
-import notesTable from "./tables/notes";
-import tagsTable from "./tables/tags";
-import usersTable from "./tables/users";
-
-/**
- * Registry of all application table handles. Import its type when a service or
- * helper needs the full database model.
- *
- * **Gotchas**
- *
- * A value import loads every table module. In handlers, import individual handles
- * from `_generated/tables` instead.
- *
- * @category schemas
- */
-const databaseSchema: DatabaseSchema_.DatabaseSchema<{
-  readonly notes: typeof notesTable;
-  readonly tags: typeof tagsTable;
-  readonly users: typeof usersTable;
-}> = DatabaseSchema_.make({
-  notes: notesTable,
-  tags: tagsTable,
-  users: usersTable,
+/** All table handles. Import as a type, or import an individual handle at runtime. */
+const schema: DatabaseSchema.DatabaseSchema<{
+  readonly notes: typeof table0;
+  readonly tags: typeof table1;
+  readonly users: typeof table2;
+}> = DatabaseSchema.make({
+  notes: table0,
+  tags: table1,
+  users: table2,
 });
-
-export default databaseSchema;
+export default schema;

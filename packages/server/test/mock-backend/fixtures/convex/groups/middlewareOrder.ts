@@ -1,4 +1,6 @@
 import registeredFunctions from "../../confect/_generated/registeredFunctions/groups/middlewareOrder";
 
-export const record = registeredFunctions.record;
-export const recordPlain = registeredFunctions.recordPlain;
+const registered0 = registeredFunctions["record"];
+export { registered0 as record };
+const registered1 = registeredFunctions["recordPlain"];
+export { registered1 as recordPlain };
