@@ -285,9 +285,17 @@ const bunImportConditions = () => [
 
 type DeploymentPlatform =
   (typeof RuntimeImports.platforms)[ConfectApp.Group["runtime"]];
+const deploymentImportConditions = (platform: DeploymentPlatform) => [
+  "import",
+  ...RuntimeImports.packageConditions,
+  platform,
+];
 type PackageResolutionEnvironment = Data.TaggedEnum<{
   Worker: { readonly conditions: ReadonlyArray<string> | undefined };
-  Deployment: { readonly platform: DeploymentPlatform };
+  Deployment: {
+    readonly platform: DeploymentPlatform;
+    readonly validateInstalledImports: boolean;
+  };
 }>;
 const PackageResolutionEnvironment =
   Data.taggedEnum<PackageResolutionEnvironment>();
@@ -301,11 +309,7 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
 ) {
   const conditions = Match.valueTags(environment, {
     Worker: (worker) => worker.conditions ?? bunImportConditions(),
-    Deployment: ({ platform }) => [
-      "import",
-      ...RuntimeImports.packageConditions,
-      platform,
-    ],
+    Deployment: ({ platform }) => deploymentImportConditions(platform),
   });
   const resolution = Result.try({
     try: () =>
@@ -324,11 +328,17 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
     return undefined;
   }
   const target = Option.liftThrowable(NodeUrl.fileURLToPath)(targetUrl);
-  if (
-    Option.isNone(target) ||
-    !String.startsWith(target.value, packagePrefix) ||
-    ModulePath.isInstalled(target.value)
-  ) {
+  if (Option.isNone(target)) {
+    return undefined;
+  }
+  if (ModulePath.isInstalled(target.value)) {
+    return environment._tag === "Deployment" &&
+      environment.validateInstalledImports &&
+      Result.isSuccess(resolution)
+      ? target.value
+      : undefined;
+  }
+  if (!String.startsWith(target.value, packagePrefix)) {
     return undefined;
   }
   if (batch !== undefined) {
@@ -701,7 +711,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   helpers: Overlay.Overlay,
   physicalPath: (filePath: string) => string,
   absoluteFilePath: string,
-  nodeConditions: ReadonlyArray<string> | undefined,
+  activeConditions: ReadonlyArray<string> | undefined,
   configuration: ModuleGraph["configuration"],
   appSource: boolean,
   platform: DeploymentPlatform | undefined,
@@ -967,7 +977,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           ) {
             return undefined;
           }
-          return Match.value(nodeConditions).pipe(
+          return Match.value(activeConditions).pipe(
             Match.when(undefined, () =>
               Option.getOrUndefined(
                 bunFilePath(
@@ -995,14 +1005,17 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         moduleImport.kind !== "require" &&
         (deploymentPackage ||
           batch !== undefined ||
-          nodeConditions === undefined)
+          activeConditions === undefined)
           ? yield* resolveAppPackageTarget(
               moduleSpecifier,
               importerUrl,
               deploymentPackage
-                ? PackageResolutionEnvironment.Deployment({ platform })
+                ? PackageResolutionEnvironment.Deployment({
+                    platform,
+                    validateInstalledImports: clientSource !== undefined,
+                  })
                 : PackageResolutionEnvironment.Worker({
-                    conditions: nodeConditions,
+                    conditions: activeConditions,
                   }),
               project.packageRoot + path.sep,
               batch,
@@ -1143,7 +1156,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       const useResolvedTarget =
         (appSource &&
           (Option.isSome(candidate) ||
-            (nodeConditions === undefined &&
+            (activeConditions === undefined &&
               !String.startsWith(moduleSpecifier, "file:")))) ||
         (rootSource.role === "config" &&
           relative &&
@@ -1175,7 +1188,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         moduleImport,
         appSource: local,
         workerSpecifier: useResolvedTarget
-          ? Match.value(nodeConditions).pipe(
+          ? Match.value(activeConditions).pipe(
               Match.when(
                 undefined,
                 () =>
@@ -1345,7 +1358,10 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   const { activeConditions, execArgv } =
     deployment === undefined
       ? yield* Evaluation.workerOptions(sources)
-      : { activeConditions: [], execArgv: [] };
+      : {
+          activeConditions: deploymentImportConditions(deployment.platform),
+          execArgv: [],
+        };
   const configurationPaths = [
     configurationPath,
     ...Array.map(configuration?.sources ?? [], ModulePath.normalize),

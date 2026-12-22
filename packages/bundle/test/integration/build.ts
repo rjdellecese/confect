@@ -559,12 +559,13 @@ NodeAssert.deepEqual(Object.keys(schema.tables).sort(), ["jobs", "tasks", "team"
 });
 
 const checkClientBoundary = Effect.gen(function* () {
-  const { packageRoot, writeFile } = yield* ProjectFixture.make;
+  const { packageRoot, writeFile, absolutePath, fileSystem } =
+    yield* ProjectFixture.make;
   yield* writeFile(
     "package.json",
     `{"type":"module","imports":{"#policy":{"convex":"./policy.js","default":"./host.js"}}}`,
   );
-  yield* writeFile("host.js", `export const policy = "worker";`);
+  yield* writeFile("host.js", `export const policy = { name: "worker" };`);
   yield* writeFile("policy.js", `export { policy } from "./leaf.js";`);
   yield* writeFile(
     "leaf.js",
@@ -576,16 +577,32 @@ const checkClientBoundary = Effect.gen(function* () {
   );
   yield* writeFile(
     "confect/tables/jobs.ts",
-    `import "#policy";
+    `import { policy } from "#policy";
 import { Table } from "@confect/core";
 import * as Schema from "effect/Schema";
-export default Table.make(() => Schema.Struct({ name: Schema.String }));`,
+export default Table.make(() => Schema.Struct({ [policy.name]: Schema.String }));`,
   );
   const project = yield* Project.discover(packageRoot);
   const error = yield* Effect.flip(ConfectApp.fromProject(project));
   NodeAssert.ok(ConfectApp.ServerImportError.is(error));
   NodeAssert.equal(error.source.role, "table");
   NodeAssert.equal(error.moduleSpecifier, "@confect/server/Auth");
+  yield* fileSystem.remove(absolutePath("confect/auth.ts"));
+  yield* writeFile("policy.js", `export { Auth as policy } from "bridge";`);
+  yield* writeFile(
+    "node_modules/bridge/package.json",
+    `{"type":"module","exports":"./index.js"}`,
+  );
+  const bridge = "node_modules/bridge/index.js";
+  yield* writeFile(bridge, `export { Auth } from "@confect/server/Auth";`);
+  const tableProject = yield* Project.discover(packageRoot);
+  const installedError = yield* Effect.flip(
+    ConfectApp.fromProject(tableProject),
+  );
+  NodeAssert.ok(ConfectApp.ServerImportError.is(installedError));
+  NodeAssert.equal(installedError.source.role, "table");
+  NodeAssert.equal(installedError.importerFilePath, absolutePath(bridge));
+  NodeAssert.equal(installedError.moduleSpecifier, "@confect/server/Auth");
 });
 
 const checkProviderRoots = Effect.gen(function* () {
@@ -650,7 +667,18 @@ const checkBrowserReplacement = Effect.gen(function* () {
     "neighbor/package.json",
     `{"name":"neighbor","type":"module","exports":"./index.js"}`,
   );
-  yield* writeFile("neighbor/index.js", `export default "neighbor";`);
+  yield* writeFile(
+    "neighbor/index.js",
+    `export { default } from "import-only";`,
+  );
+  yield* writeFile(
+    "node_modules/import-only/package.json",
+    `{"type":"module","exports":{"import":"./index.js"}}`,
+  );
+  yield* writeFile(
+    "node_modules/import-only/index.js",
+    `export default "neighbor";`,
+  );
   yield* fileSystem.symlink(
     absolutePath("neighbor"),
     absolutePath("node_modules/neighbor"),
