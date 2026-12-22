@@ -18,7 +18,11 @@ import * as Esbuild from "esbuild";
 import * as EntryBatch from "./internal/EntryBatch";
 import * as VirtualModules from "./internal/VirtualModules";
 
-export { InvalidOutputError } from "./internal/EntryBatch";
+export {
+  EntryPointError,
+  EntryExportsError,
+  UnexpectedChunkError,
+} from "./internal/EntryBatch";
 
 const DiagnosticMessage = Schema.Struct({
   text: Schema.String,
@@ -99,6 +103,70 @@ export class BundlerError extends Schema.TaggedError<BundlerError>()(
   }
 }
 
+const MissingOutputFileErrorTypeId =
+  "~@confect/bundle/Bundle/MissingOutputFileError";
+
+/**
+ * An output file listed in the build or its corresponding source map is
+ * missing.
+ *
+ * @category Errors
+ */
+export class MissingOutputFileError extends Schema.TaggedError<MissingOutputFileError>()(
+  "MissingOutputFileError",
+  { path: Schema.String },
+) {
+  readonly [MissingOutputFileErrorTypeId] = MissingOutputFileErrorTypeId;
+  static is(value: unknown): value is MissingOutputFileError {
+    return Predicate.hasProperty(value, MissingOutputFileErrorTypeId);
+  }
+  override get message() {
+    return `${this.path}: Missing output file`;
+  }
+}
+
+const UnsupportedOutputErrorTypeId =
+  "~@confect/bundle/Bundle/UnsupportedOutputError";
+
+/**
+ * The build produced an asset other than a JavaScript module or source map.
+ *
+ * @category Errors
+ */
+export class UnsupportedOutputError extends Schema.TaggedError<UnsupportedOutputError>()(
+  "UnsupportedOutputError",
+  { path: Schema.String },
+) {
+  readonly [UnsupportedOutputErrorTypeId] = UnsupportedOutputErrorTypeId;
+  static is(value: unknown): value is UnsupportedOutputError {
+    return Predicate.hasProperty(value, UnsupportedOutputErrorTypeId);
+  }
+  override get message() {
+    return `${this.path}: Expected a JavaScript module`;
+  }
+}
+
+const MissingBundledImportErrorTypeId =
+  "~@confect/bundle/Bundle/MissingBundledImportError";
+
+/**
+ * A bundled module references another output missing from the same build.
+ *
+ * @category Errors
+ */
+export class MissingBundledImportError extends Schema.TaggedError<MissingBundledImportError>()(
+  "MissingBundledImportError",
+  { path: Schema.String, importedPath: Schema.String },
+) {
+  readonly [MissingBundledImportErrorTypeId] = MissingBundledImportErrorTypeId;
+  static is(value: unknown): value is MissingBundledImportError {
+    return Predicate.hasProperty(value, MissingBundledImportErrorTypeId);
+  }
+  override get message() {
+    return `${this.path}: Missing bundled import ${this.importedPath}`;
+  }
+}
+
 /**
  * Failures from compiling, linking or collecting root modules.
  *
@@ -107,7 +175,12 @@ export class BundlerError extends Schema.TaggedError<BundlerError>()(
 export type BuildError =
   | ModuleBuildError
   | BundlerError
-  | EntryBatch.InvalidOutputError;
+  | EntryBatch.EntryPointError
+  | EntryBatch.EntryExportsError
+  | EntryBatch.UnexpectedChunkError
+  | MissingOutputFileError
+  | UnsupportedOutputError
+  | MissingBundledImportError;
 
 class ModuleProto {
   declare private readonly bundledModule: void;
@@ -127,19 +200,7 @@ export type Module = ModuleProto & {
   readonly sourceMap: string;
   readonly staticImports: ReadonlyArray<string>;
   readonly dynamicImports: ReadonlyArray<string>;
-} & (
-    | {
-        readonly runtime: "Convex";
-        readonly role:
-          | "auth"
-          | "schema"
-          | "http"
-          | "crons"
-          | "functions"
-          | "chunk";
-      }
-    | { readonly runtime: "Node"; readonly role: "functions" | "chunk" }
-  );
+} & EntryBatch.ModuleIdentity;
 
 class BundleProto {
   declare private readonly rootBundle: void;
@@ -197,15 +258,13 @@ const collectModules = (
       Array.map(Record.toEntries(metadataByPath), ([modulePath, metadata]) => {
         const output = filesByPath[modulePath];
         const sourceMap = filesByPath[`${modulePath}.map`];
-        if (
-          output === undefined ||
-          sourceMap === undefined ||
-          !String.endsWith(modulePath, ".js")
-        ) {
+        if (!String.endsWith(modulePath, ".js")) {
+          return Result.fail(UnsupportedOutputError.make({ path: modulePath }));
+        }
+        if (output === undefined || sourceMap === undefined) {
           return Result.fail(
-            EntryBatch.InvalidOutputError.make({
-              path: modulePath,
-              reason: "Expected JavaScript and a source map",
+            MissingOutputFileError.make({
+              path: output === undefined ? modulePath : `${modulePath}.map`,
             }),
           );
         }
@@ -225,9 +284,9 @@ const collectModules = (
         );
         if (Option.isSome(missingImport)) {
           return Result.fail(
-            EntryBatch.InvalidOutputError.make({
+            MissingBundledImportError.make({
               path: modulePath,
-              reason: `Missing bundled import ${missingImport.value.path}`,
+              importedPath: relativeModulePath(missingImport.value),
             }),
           );
         }
@@ -252,10 +311,6 @@ const build = Effect.fn("Bundle.build")(function* (
   virtualModules: VirtualModules.VirtualModules,
   batch: EntryBatch.EntryBatch,
 ) {
-  const {
-    path,
-    outputDirectories: { packageRoot },
-  } = virtualModules.convexApp;
   const options = EntryBatch.options(batch, virtualModules);
   const { entryPoints } = options;
   const result = yield* Effect.tryPromise({
@@ -272,17 +327,7 @@ const build = Effect.fn("Bundle.build")(function* (
   );
   const dependencyPaths = Array.flatMap(
     Record.keys(result.metafile.inputs),
-    (input) => {
-      const filePath = path.resolve(
-        packageRoot,
-        String.replace(input, /[?#].*$/u, ""),
-      );
-      return input === "isolate:async_hooks" ||
-        String.startsWith(input, "(disabled):") ||
-        virtualModules.isGenerated(filePath)
-        ? []
-        : [filePath];
-    },
+    virtualModules.dependencyPaths,
   );
   return { modules, dependencyPaths, warnings: result.warnings };
 });

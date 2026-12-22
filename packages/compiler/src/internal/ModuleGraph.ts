@@ -13,8 +13,10 @@ import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 import * as TypeScriptConfiguration from "get-tsconfig";
 import * as ModuleResolution from "import-meta-resolve";
+import type * as ConfectApp from "../ConfectApp";
 import * as Project from "../Project";
 import * as Source from "../Source";
 import * as Evaluation from "./Evaluation";
@@ -282,16 +284,32 @@ const bunImportConditions = () => [
 const resolveAppPackageTarget = Effect.fnUntraced(function* (
   moduleSpecifier: string,
   importerUrl: URL,
-  nodeConditions: ReadonlyArray<string> | undefined,
+  environment:
+    | {
+        readonly _tag: "Worker";
+        readonly conditions: ReadonlyArray<string> | undefined;
+      }
+    | {
+        readonly _tag: "Deployment";
+        readonly platform: Deployment["platform"];
+      },
   packagePrefix: string,
   batch: WatchBatch.WatchBatch | undefined,
 ) {
+  const conditions = Match.valueTags(environment, {
+    Worker: (worker) => worker.conditions ?? bunImportConditions(),
+    Deployment: ({ platform }) => [
+      "import",
+      ...RuntimeImports.packageConditions,
+      platform,
+    ],
+  });
   const resolution = Result.try({
     try: () =>
       ModuleResolution.moduleResolve(
         moduleSpecifier,
         importerUrl,
-        new Set(nodeConditions ?? bunImportConditions()),
+        new Set(conditions),
       ),
     catch: (cause) =>
       Predicate.hasProperty(cause, "url") && Predicate.isString(cause.url)
@@ -313,10 +331,24 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
   if (batch !== undefined) {
     yield* batch.inputs.observeFile(target.value);
   }
-  return Match.valueTags(resolution, {
-    Success: () => (nodeConditions === undefined ? target.value : undefined),
-    Failure: () => undefined,
-  });
+  if (Result.isSuccess(resolution)) {
+    return environment._tag === "Deployment" ||
+      environment.conditions === undefined
+      ? target.value
+      : undefined;
+  }
+  if (environment._tag === "Worker" || !/\.[mc]?js$/u.test(target.value)) {
+    return undefined;
+  }
+  const fileSystem = yield* FileSystem.FileSystem;
+  const typescriptTarget = String.replace(target.value, /js$/u, "ts");
+  if (batch !== undefined) {
+    yield* batch.inputs.observeFile(typescriptTarget);
+  }
+  const exists = yield* fileSystem
+    .exists(typescriptTarget)
+    .pipe(Effect.orElseSucceed(() => false));
+  return exists ? typescriptTarget : undefined;
 });
 
 const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
@@ -361,7 +393,7 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
         yield* resolveAppPackageTarget(
           typeSpecifier,
           importerUrl,
-          typeConditions,
+          { _tag: "Worker", conditions: typeConditions },
           project.packageRoot + path.sep,
           batch,
         );
@@ -398,12 +430,23 @@ interface ComponentOrigin {
 }
 
 interface ResolvedImport {
+  readonly resolution: typeof RuntimeImports.Resolution.Type;
   readonly absoluteFilePath: string;
   readonly urlSuffix: string;
   readonly moduleImport: ModuleImport.ModuleImport;
   readonly appSource: boolean;
   readonly workerSpecifier: string | undefined;
 }
+
+interface Deployment {
+  readonly _tag: "Deployment";
+  readonly platform: (typeof RuntimeImports.platforms)[ConfectApp.Group["runtime"]];
+  readonly checkedModules: HashMap.HashMap<string, Module>;
+  readonly configuration:
+    | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
+    | undefined;
+}
+
 type Dependency = ResolvedImport &
   (
     | { readonly kind: "source" | "external" | "helper" }
@@ -429,6 +472,16 @@ interface Traversal {
   readonly modules: HashMap.HashMap<string, Module>;
   readonly hasImportCycle: boolean;
 }
+
+const hasPackageMapImport = (module: Module) =>
+  module.applicationSourceText !== undefined &&
+  Array.some(
+    module.dependencies,
+    ({ resolution, moduleImport, appSource }) =>
+      resolution === "package" &&
+      (appSource || String.startsWith(moduleImport.moduleSpecifier, "#")),
+  );
+
 const GraphError = Schema.Union([
   ModuleImport.Violation,
   ImportElisionConflictError,
@@ -626,6 +679,8 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     | ReturnType<typeof TypeScriptConfiguration.readTsconfig>
     | undefined,
   appSource: boolean,
+  platform: Deployment["platform"] | undefined,
+  checkedSourceText: string | undefined,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -663,6 +718,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
   }
   const sourceText =
     helperText ??
+    checkedSourceText ??
     (yield* fileSystem
       .readFileString(absoluteFilePath)
       .pipe(Effect.mapError(readError)));
@@ -750,20 +806,36 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       if (NodeModule.isBuiltin(moduleSpecifier)) {
         return undefined;
       }
-      const candidates = yield* Effect.try({
-        try: () =>
-          ModulePath.candidates(
-            moduleSpecifier,
-            importerUrl.href,
-            configuration === undefined || !appSource || relative
-              ? []
-              : TypeScriptConfiguration.resolvePathAlias(
-                  configuration,
-                  moduleSpecifier,
-                ),
-          ),
-        catch: readError,
-      });
+      const tableOrigin =
+        helperText !== undefined && relative
+          ? Array.findFirst(
+              project.tables,
+              ({ tableName }) =>
+                absoluteFilePath ===
+                path.join(generatedDirectory, "tables", `${tableName}.ts`),
+            )
+          : Option.none();
+      const candidates = Option.isSome(tableOrigin)
+        ? {
+            candidateFilePaths: [
+              tableOrigin.value.tableSource.absoluteFilePath,
+            ],
+            urlSuffix: "",
+          }
+        : yield* Effect.try({
+            try: () =>
+              ModulePath.candidates(
+                moduleSpecifier,
+                importerUrl.href,
+                configuration === undefined || !appSource || relative
+                  ? []
+                  : TypeScriptConfiguration.resolvePathAlias(
+                      configuration,
+                      moduleSpecifier,
+                    ),
+              ),
+            catch: readError,
+          });
       const candidateFilePaths = Array.map(
         candidates.candidateFilePaths,
         physicalPath,
@@ -799,6 +871,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
             Some: ({ value: resolvedHelperFilePath }) =>
               Effect.succeed<Dependency>({
                 kind: "helper",
+                resolution: "fixed",
                 absoluteFilePath: resolvedHelperFilePath,
                 urlSuffix: "",
                 moduleImport,
@@ -833,10 +906,25 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ),
         Match.exhaustive,
       );
+      const resolution =
+        Option.isSome(candidate) ||
+        ModulePath.isAbsolute(moduleSpecifier) ||
+        String.startsWith(moduleSpecifier, "file:")
+          ? ("fixed" as const)
+          : ("package" as const);
+      const deploymentPackage =
+        platform !== undefined &&
+        appSource &&
+        !relative &&
+        resolution === "package";
       const resolvedCandidate = Match.valueTags(candidate, {
         Some: ({ value }) => value,
         None: () => {
-          if (relative || moduleImport.kind === "require") {
+          if (
+            relative ||
+            moduleImport.kind === "require" ||
+            deploymentPackage
+          ) {
             return undefined;
           }
           return Match.value(nodeConditions).pipe(
@@ -864,16 +952,23 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         appSource &&
         !relative &&
         moduleImport.kind !== "require" &&
-        (batch !== undefined || nodeConditions === undefined)
+        (deploymentPackage ||
+          batch !== undefined ||
+          nodeConditions === undefined)
           ? yield* resolveAppPackageTarget(
               moduleSpecifier,
               importerUrl,
-              nodeConditions,
+              deploymentPackage
+                ? { _tag: "Deployment", platform }
+                : { _tag: "Worker", conditions: nodeConditions },
               project.packageRoot + path.sep,
               batch,
             )
           : resolvedCandidate;
       if (resolved === undefined) {
+        if (deploymentPackage) {
+          return undefined;
+        }
         if (
           Array.some(candidateFilePaths, (candidatePath) =>
             String.startsWith(
@@ -984,6 +1079,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         );
         return {
           kind: "component",
+          resolution,
           absoluteFilePath: resolvedFilePath,
           urlSuffix: candidates.urlSuffix,
           moduleImport,
@@ -1018,11 +1114,16 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         (clientSource === undefined && installed) ||
         (path.extname(resolvedFilePath) !== "" &&
           !/\.[mc]?[jt]s$/u.test(resolvedFilePath));
-      if (external && !useResolvedTarget) {
+      if (
+        external &&
+        !useResolvedTarget &&
+        !String.startsWith(moduleSpecifier, "#")
+      ) {
         return undefined;
       }
       return {
         kind: external ? "external" : "source",
+        resolution,
         absoluteFilePath: resolvedFilePath,
         urlSuffix: candidates.urlSuffix,
         moduleImport,
@@ -1122,8 +1223,14 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   project: WatchBatch.Declarations,
   sources: ReadonlyArray<Source.Source>,
   helperSources: Overlay.Overlay,
-  includeDeploymentHelpers: boolean = false,
+  traversalTarget:
+    | { readonly _tag: "Inspection" | "Validation" }
+    | Deployment = {
+    _tag: "Inspection",
+  },
 ) {
+  const deployment =
+    traversalTarget._tag === "Deployment" ? traversalTarget : undefined;
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
   const {
@@ -1163,13 +1270,18 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ),
         );
   const configurationPath = path.join(project.packageRoot, "tsconfig.json");
-  const configuration = (yield* fileSystem
-    .exists(configurationPath)
-    .pipe(Effect.mapError(configurationReadError(configurationPath))))
-    ? yield* readConfiguration(configurationPath)
-    : undefined;
+  const configuration =
+    deployment !== undefined
+      ? deployment.configuration
+      : (yield* fileSystem
+            .exists(configurationPath)
+            .pipe(Effect.mapError(configurationReadError(configurationPath))))
+        ? yield* readConfiguration(configurationPath)
+        : undefined;
   const { activeConditions, execArgv } =
-    yield* Evaluation.workerOptions(sources);
+    deployment === undefined
+      ? yield* Evaluation.workerOptions(sources)
+      : { activeConditions: [], execArgv: [] };
   const configurationPaths = [
     configurationPath,
     ...Array.map(configuration?.sources ?? [], ModulePath.normalize),
@@ -1188,26 +1300,37 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ? { ...traversal, hasImportCycle: true }
           : traversal;
       }
-      const module = yield* readModule(
-        project,
-        rootSource,
-        helpers,
-        physicalPath,
-        absoluteFilePath,
-        activeConditions,
-        configuration,
-        appSource,
-      ).pipe(
-        Effect.mapError((cause) =>
-          SourceError.make({
-            source: rootSource,
-            cause,
-            configurationPaths: ImportElisionConflictError.is(cause)
-              ? [...configurationPaths, ...cause.configurationPaths]
-              : configurationPaths,
-          }),
-        ),
-      );
+      const checked =
+        deployment === undefined
+          ? undefined
+          : HashMap.get(deployment.checkedModules, absoluteFilePath).pipe(
+              Option.getOrUndefined,
+            );
+      const module =
+        checked !== undefined && !hasPackageMapImport(checked)
+          ? checked
+          : yield* readModule(
+              project,
+              rootSource,
+              helpers,
+              physicalPath,
+              absoluteFilePath,
+              activeConditions,
+              configuration,
+              appSource,
+              deployment?.platform,
+              checked?.applicationSourceText,
+            ).pipe(
+              Effect.mapError((cause) =>
+                SourceError.make({
+                  source: rootSource,
+                  cause,
+                  configurationPaths: ImportElisionConflictError.is(cause)
+                    ? [...configurationPaths, ...cause.configurationPaths]
+                    : configurationPaths,
+                }),
+              ),
+            );
       const importChain = HashSet.add(ancestors, absoluteFilePath);
       return yield* Effect.reduce(
         module.dependencies,
@@ -1241,13 +1364,16 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
   const firstSpec = Array.findFirst(sources, Schema.is(Source.Spec));
   const traversalWithRefs = yield* Match.valueTags(firstSpec, {
     Some: ({ value }) =>
-      includeDeploymentHelpers
+      traversalTarget._tag !== "Inspection"
         ? visit(sourceTraversal, value, refsFilePath, true)
         : Effect.succeed(sourceTraversal),
     None: () => Effect.succeed(sourceTraversal),
   });
   const { modules, hasImportCycle } = yield* Effect.reduce(
-    includeDeploymentHelpers ? project.tables : [],
+    traversalTarget._tag === "Inspection" ||
+      deployment?.platform === RuntimeImports.platforms.Node
+      ? []
+      : project.tables,
     () => traversalWithRefs,
     (current, { tableName, tableSource }) =>
       visit(
@@ -1343,10 +1469,25 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
   );
   return {
+    configuration,
+    checkedModules: modules,
+    usesPackageMaps: Array.some(entries, ([, module]) =>
+      hasPackageMapImport(module),
+    ),
     runtimeImports: {
       hasImportCycle,
-      verbatimModuleSyntax:
-        configuration?.config.compilerOptions?.verbatimModuleSyntax === true,
+      platforms: RuntimeImports.platforms,
+      packageConditions: RuntimeImports.packageConditions,
+      emitOptions: Struct.pick(configuration?.config.compilerOptions ?? {}, [
+        "alwaysStrict",
+        "experimentalDecorators",
+        "importsNotUsedAsValues",
+        "preserveValueImports",
+        "strict",
+        "target",
+        "useDefineForClassFields",
+        "verbatimModuleSyntax",
+      ]),
       physicalPathBySourcePath: Record.fromEntries(
         Array.map(
           sources,
@@ -1363,6 +1504,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
             dependency.appSource && dependency.kind !== "component"
               ? [
                   {
+                    resolution: dependency.resolution,
                     moduleSpecifier: dependency.moduleImport.moduleSpecifier,
                     absoluteFilePath: dependency.absoluteFilePath,
                     urlSuffix: dependency.urlSuffix,
@@ -1372,7 +1514,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
           ),
         }),
       ),
-    } satisfies RuntimeImports.RuntimeImports,
+    } satisfies Omit<RuntimeImports.RuntimeImports, "deploymentModules">,
     requireWrapperPathByComponentPath,
     execArgv,
     refsFilePath,
@@ -1469,3 +1611,69 @@ export const fromSources = (...inputs: Parameters<typeof traverse>) =>
       ),
     ),
   );
+
+/**
+ * @internal
+ */
+export interface ModuleGraph extends Effect.Success<
+  ReturnType<typeof traverse>
+> {}
+
+/**
+ * @internal
+ */
+export const deploymentImports = Effect.fn("ModuleGraph.deploymentImports")(
+  function* (
+    project: Project.Project,
+    groups: ReadonlyArray<ConfectApp.Group>,
+    graph: ModuleGraph,
+  ) {
+    const { runtimeImports, helpers, checkedModules } = graph;
+    const byRuntime = (runtime: ConfectApp.Group["runtime"]) => {
+      const implementations = Array.flatMap(groups, (group) =>
+        group.runtime === runtime && group.functionDeclarations.length > 0
+          ? [group.groupImpl]
+          : [],
+      );
+      const node = runtime === "Node";
+      return graph.usesPackageMaps && (!node || implementations.length > 0)
+        ? fromSources(
+            project,
+            [
+              ...(node ? [] : Project.tableSources(project)),
+              ...Project.groupSpecSources(project),
+              ...implementations,
+              ...Array.filter(
+                project.optionalEntrySources,
+                ({ role }) =>
+                  role === "dependencies" ||
+                  (role === "dependencies.nodeAction") === node,
+              ),
+            ],
+            helpers,
+            {
+              _tag: "Deployment",
+              platform: RuntimeImports.platforms[runtime],
+              checkedModules,
+              configuration: graph.configuration,
+            },
+          )
+        : Effect.succeed(graph);
+    };
+    const isolate = yield* byRuntime("Convex");
+    const node = yield* byRuntime("Node");
+    return {
+      runtimeImports: {
+        ...runtimeImports,
+        deploymentModules: {
+          Convex: isolate.runtimeImports.modules,
+          Node: node.runtimeImports.modules,
+        },
+      } satisfies RuntimeImports.RuntimeImports,
+      dependencyPaths: [
+        ...(isolate === graph ? [] : isolate.dependencyPaths),
+        ...(node === graph ? [] : node.dependencyPaths),
+      ],
+    };
+  },
+);

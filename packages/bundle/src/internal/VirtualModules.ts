@@ -28,12 +28,19 @@ export const fromConvexApp = (convexApp: ConvexApp.ConvexApp) => {
       physicalConfectDirectory,
       path.relative(confectDirectory, absoluteFilePath),
     );
+  const { Convex, Node } = runtimeImports.deploymentModules;
   const applicationModules = HashMap.filterMap(
-    runtimeImports.modules,
+    Convex === Node ? Convex : HashMap.union(Convex, Node),
     ({ applicationSourceText, localImports }) =>
       applicationSourceText === undefined
         ? Result.fail(undefined)
-        : Result.succeed({ sourceText: applicationSourceText, localImports }),
+        : Result.succeed({
+            sourceText: applicationSourceText,
+            localImports: Array.filter(
+              localImports,
+              ({ resolution }) => resolution === "fixed",
+            ),
+          }),
   );
   const helpers = Array.map(
     renderedConvexModules.helperModules,
@@ -74,6 +81,31 @@ export const fromConvexApp = (convexApp: ConvexApp.ConvexApp) => {
     ...wrappers,
   ]);
   const byFilePath = HashMap.union(applicationModules, generatedModules);
+  const pathsBySuffixedInput = HashMap.fromIterable(
+    Array.flatMap(
+      applicationModules.pipe(HashMap.values, Array.fromIterable),
+      ({ localImports }) =>
+        Array.flatMap(localImports, ({ absoluteFilePath, urlSuffix }) =>
+          urlSuffix === ""
+            ? []
+            : [
+                [
+                  Array.join(
+                    String.split(
+                      path.relative(
+                        outputDirectories.packageRoot,
+                        absoluteFilePath,
+                      ),
+                      path.sep,
+                    ),
+                    "/",
+                  ) + urlSuffix,
+                  absoluteFilePath,
+                ] as const,
+              ],
+        ),
+    ),
+  );
   const plugin: Esbuild.Plugin = {
     name: "confect",
     setup(build) {
@@ -117,7 +149,18 @@ export const fromConvexApp = (convexApp: ConvexApp.ConvexApp) => {
     renderedConvexModules,
     physicalPath,
     plugin,
-    isGenerated: (filePath: string) => HashMap.has(generatedModules, filePath),
+    dependencyPaths: (input: string) => {
+      const filePath = HashMap.get(pathsBySuffixedInput, input).pipe(
+        Option.getOrElse(() =>
+          path.resolve(outputDirectories.packageRoot, input),
+        ),
+      );
+      return input === "isolate:async_hooks" ||
+        String.startsWith(input, "(disabled):") ||
+        HashMap.has(generatedModules, filePath)
+        ? []
+        : [filePath];
+    },
   };
 };
 

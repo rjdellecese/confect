@@ -11,27 +11,76 @@ import * as String from "effect/String";
 import type * as Esbuild from "esbuild";
 import * as VirtualModules from "./VirtualModules";
 
-const InvalidOutputErrorTypeId = "~@confect/bundle/Bundle/InvalidOutputError";
+const EntryPointErrorTypeId = "~@confect/bundle/Bundle/EntryPointError";
 
 /**
- * An entry point, its exports, a chunk or its source map didn't match the
- * requested build. No partial bundle is returned.
+ * The output for a requested entry is missing or came from another source.
  *
  * @category Errors
  */
-export class InvalidOutputError extends Schema.TaggedError<InvalidOutputError>()(
-  "InvalidOutputError",
+export class EntryPointError extends Schema.TaggedError<EntryPointError>()(
+  "EntryPointError",
   {
     path: Schema.String,
-    reason: Schema.String,
+    expectedSource: Schema.String,
+    actualSource: Schema.UndefinedOr(Schema.String),
   },
 ) {
-  readonly [InvalidOutputErrorTypeId] = InvalidOutputErrorTypeId;
-  static is(value: unknown): value is InvalidOutputError {
-    return Predicate.hasProperty(value, InvalidOutputErrorTypeId);
+  readonly [EntryPointErrorTypeId] = EntryPointErrorTypeId;
+  static is(value: unknown): value is EntryPointError {
+    return Predicate.hasProperty(value, EntryPointErrorTypeId);
   }
   override get message() {
-    return `${this.path}: ${this.reason}`;
+    return `${this.path}: Expected entry ${this.expectedSource}, got ${this.actualSource ?? "no entry"}`;
+  }
+}
+
+const EntryExportsErrorTypeId = "~@confect/bundle/Bundle/EntryExportsError";
+
+/**
+ * An entry's JavaScript exports differ from its checked contract.
+ *
+ * @category Errors
+ */
+export class EntryExportsError extends Schema.TaggedError<EntryExportsError>()(
+  "EntryExportsError",
+  {
+    path: Schema.String,
+    missing: Schema.Array(Schema.String),
+    unexpected: Schema.Array(Schema.String),
+  },
+) {
+  readonly [EntryExportsErrorTypeId] = EntryExportsErrorTypeId;
+  static is(value: unknown): value is EntryExportsError {
+    return Predicate.hasProperty(value, EntryExportsErrorTypeId);
+  }
+  override get message() {
+    return `${this.path}: Exports do not match the checked entry point`;
+  }
+}
+
+const UnexpectedChunkErrorTypeId =
+  "~@confect/bundle/Bundle/UnexpectedChunkError";
+
+/**
+ * A standalone entry produced a chunk or a chunk fell outside its runtime's
+ * directory.
+ *
+ * @category Errors
+ */
+export class UnexpectedChunkError extends Schema.TaggedError<UnexpectedChunkError>()(
+  "UnexpectedChunkError",
+  {
+    path: Schema.String,
+    entryPoints: Schema.NonEmptyArray(Schema.String),
+  },
+) {
+  readonly [UnexpectedChunkErrorTypeId] = UnexpectedChunkErrorTypeId;
+  static is(value: unknown): value is UnexpectedChunkError {
+    return Predicate.hasProperty(value, UnexpectedChunkErrorTypeId);
+  }
+  override get message() {
+    return `${this.path}: Unexpected chunk for ${Array.join(this.entryPoints, ", ")}`;
   }
 }
 
@@ -67,7 +116,7 @@ export const group = ({
     (module): module is Entry =>
       module.role !== "registration" && module.role !== "convexSchema",
   );
-  const [standalone, functions] = Array.partition(
+  const [standalone, sharedEntries] = Array.partition(
     entries,
     Filter.fromPredicate(
       (entry): entry is StandaloneEntry =>
@@ -75,7 +124,7 @@ export const group = ({
     ),
   );
   const [node, isolate] = Array.partition(
-    functions,
+    sharedEntries,
     Filter.fromPredicate(
       (entry): entry is NodeEntry => entry.runtime === "Node",
     ),
@@ -109,6 +158,11 @@ const moduleIdentity = (entry: Entry | undefined, chunkRuntime: Runtime) =>
 /**
  * @internal
  */
+export type ModuleIdentity = Readonly<ReturnType<typeof moduleIdentity>>;
+
+/**
+ * @internal
+ */
 export const options = (
   batch: EntryBatch,
   virtualModules: VirtualModules.VirtualModules,
@@ -127,26 +181,22 @@ export const options = (
     write: false,
     ...Match.value(batch).pipe(
       Match.tag("Standalone", "Isolate", () => ({
-        platform: "browser" as const,
+        platform: runtimeImports.platforms.Convex,
         chunkNames: "_deps/[hash]",
         plugins: [VirtualModules.isolateAsyncHooks, virtualModules.plugin],
       })),
       Match.tag("Node", () => ({
-        platform: "node" as const,
+        platform: runtimeImports.platforms.Node,
         chunkNames: "_deps/node/[hash]",
         plugins: [virtualModules.plugin],
       })),
       Match.exhaustive,
     ),
-    conditions: ["convex", "module"],
+    conditions: [...runtimeImports.packageConditions],
     target: "esnext",
     format: "esm",
     jsx: "automatic",
-    tsconfigRaw: {
-      compilerOptions: {
-        verbatimModuleSyntax: runtimeImports.verbatimModuleSyntax,
-      },
-    },
+    tsconfigRaw: { compilerOptions: runtimeImports.emitOptions },
     splitting: batch._tag !== "Standalone",
     sourcemap: true,
     sourcesContent: false,
@@ -187,26 +237,28 @@ export const outputIdentities = (
     );
     for (const [modulePath, entry] of Record.toEntries(entriesByPath)) {
       const metadata = outputs[modulePath];
-      if (
-        metadata?.entryPoint === undefined ||
-        path.resolve(packageRoot, metadata.entryPoint) !==
-          physicalPath(entry.absoluteFilePath)
-      ) {
+      const expectedSource = physicalPath(entry.absoluteFilePath);
+      const actualSource =
+        metadata?.entryPoint === undefined
+          ? undefined
+          : path.resolve(packageRoot, metadata.entryPoint);
+      if (actualSource !== expectedSource) {
         return yield* Result.fail(
-          InvalidOutputError.make({
+          EntryPointError.make({
             path: modulePath,
-            reason: "Missing or mismatched entry point",
+            expectedSource,
+            actualSource,
           }),
         );
       }
-      if (
-        Array.difference(entry.exportNames, metadata.exports).length > 0 ||
-        Array.difference(metadata.exports, entry.exportNames).length > 0
-      ) {
+      const missing = Array.difference(entry.exportNames, metadata.exports);
+      const unexpected = Array.difference(metadata.exports, entry.exportNames);
+      if (missing.length > 0 || unexpected.length > 0) {
         return yield* Result.fail(
-          InvalidOutputError.make({
+          EntryExportsError.make({
             path: modulePath,
-            reason: "Exports do not match the checked entry point",
+            missing,
+            unexpected,
           }),
         );
       }
@@ -222,9 +274,12 @@ export const outputIdentities = (
           ))
       ) {
         return yield* Result.fail(
-          InvalidOutputError.make({
+          UnexpectedChunkError.make({
             path: modulePath,
-            reason: "Unexpected chunk",
+            entryPoints: Array.map(
+              batch.entries,
+              (entry) => entry.absoluteFilePath,
+            ),
           }),
         );
       }

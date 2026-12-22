@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import type * as ConfectApp from "../ConfectApp";
 
 /**
  * @internal
@@ -27,26 +28,61 @@ const NodeRequirement = Schema.TaggedUnion({
  */
 export type NodeRequirement = typeof NodeRequirement.Type;
 
+/**
+ * @internal
+ */
+export const packageConditions = ["convex", "module"] as const;
+
+/**
+ * @internal
+ */
+export const platforms = {
+  Convex: "browser",
+  Node: "node",
+} as const satisfies Record<ConfectApp.Group["runtime"], string>;
+
+/**
+ * @internal
+ */
+export const Resolution = Schema.Literals(["fixed", "package"]);
+
 interface LocalImport {
+  readonly resolution: typeof Resolution.Type;
   readonly moduleSpecifier: string;
   readonly absoluteFilePath: string;
   readonly urlSuffix: string;
 }
+
+type Modules = HashMap.HashMap<
+  string,
+  {
+    readonly nodeRequirement: NodeRequirement | undefined;
+    readonly applicationSourceText: string | undefined;
+    readonly localImports: ReadonlyArray<LocalImport>;
+  }
+>;
 
 /**
  * @internal
  */
 export interface RuntimeImports {
   readonly hasImportCycle: boolean;
-  readonly verbatimModuleSyntax: boolean;
+  readonly packageConditions: typeof packageConditions;
+  readonly platforms: typeof platforms;
+  readonly emitOptions: {
+    readonly alwaysStrict?: boolean;
+    readonly experimentalDecorators?: boolean;
+    readonly importsNotUsedAsValues?: "remove" | "preserve" | "error";
+    readonly preserveValueImports?: boolean;
+    readonly strict?: boolean;
+    readonly target?: string;
+    readonly useDefineForClassFields?: boolean;
+    readonly verbatimModuleSyntax?: boolean;
+  };
   readonly physicalPathBySourcePath: Readonly<Record<string, string>>;
-  readonly modules: HashMap.HashMap<
-    string,
-    {
-      readonly nodeRequirement: NodeRequirement | undefined;
-      readonly applicationSourceText: string | undefined;
-      readonly localImports: ReadonlyArray<LocalImport>;
-    }
+  readonly modules: Modules;
+  readonly deploymentModules: Readonly<
+    Record<ConfectApp.Group["runtime"], Modules>
   >;
 }
 
@@ -94,7 +130,10 @@ export class NodeDependencyError extends Schema.TaggedError<NodeDependencyError>
  * @internal
  */
 export const checkIsolate = (
-  { modules, physicalPathBySourcePath }: RuntimeImports,
+  {
+    deploymentModules: { Convex: modules },
+    physicalPathBySourcePath,
+  }: RuntimeImports,
   isolateRootPaths: ReadonlyArray<string>,
   nodeOnlySourcePaths: ReadonlyArray<string>,
 ) => {

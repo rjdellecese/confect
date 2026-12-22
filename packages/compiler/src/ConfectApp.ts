@@ -237,7 +237,7 @@ export const fromProject: (
     if (batch !== undefined) {
       yield* batch.recordBootstrap(bootstrap);
     }
-    const { evaluation, validationGroups, runtimeImports, dependencyPaths } =
+    const { evaluation, validationGroups, graph, dependencyPaths } =
       yield* Bootstrap.evaluate(bootstrap);
     const validatedGroups = Array.zipWith(
       validationGroups,
@@ -254,6 +254,11 @@ export const fromProject: (
     const groups = Array.map(
       project.groups,
       ({ groupName }) => groupsByName[groupName],
+    );
+    const deployment = yield* ModuleGraph.deploymentImports(
+      project,
+      groups,
+      graph,
     );
     const [optionalEntryModuleSources, dependencyProviders] = Array.partition(
       project.optionalEntrySources,
@@ -302,10 +307,11 @@ export const fromProject: (
       applicationDefinitionDependencyPaths: bootstrap.dependencyPaths,
       componentBoundaries,
       helperModules: bootstrap.helperModules,
-      runtimeImports,
+      runtimeImports: deployment.runtimeImports,
       dependencyPaths: Array.sort(
         Array.dedupe([
           ...dependencyPaths,
+          ...deployment.dependencyPaths,
           ...Array.map(
             candidates,
             ({ componentDefinitionPath }) => componentDefinitionPath,

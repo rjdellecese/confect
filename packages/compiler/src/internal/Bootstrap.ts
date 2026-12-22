@@ -326,11 +326,11 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
     ...Project.groupSpecSources(project),
   ];
   const groupImpls = Array.map(project.groups, ({ groupImpl }) => groupImpl);
-  const graph = yield* ModuleGraph.fromSources(
+  const graph: ModuleGraph.ModuleGraph = yield* ModuleGraph.fromSources(
     project,
     [...inspectableSources, ...groupImpls, ...project.optionalEntrySources],
     helperSources(helperModules),
-    true,
+    { _tag: "Validation" },
   );
   const batch = yield* WatchBatch.current;
   const selection = validationSources(
@@ -361,7 +361,7 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   return {
     evaluation,
     validationGroups: selection.groups,
-    runtimeImports: graph.runtimeImports,
+    graph,
     dependencyPaths: [
       ...project.dependencyPaths,
       ...dependencyPaths,

@@ -37,20 +37,35 @@ export default GroupImpl.make(spec).pipe(
 );`;
 
 const inputs = {
+  "package.json": `{
+    "name":"inventory-test","type":"module",
+    "imports":{"#issuer":{"convex":{"browser":"./isolate.js","node":"./action.js"},"default":"./host.js"}},
+    "exports":{"./region":{"convex":"./region.js","default":"./host.js"}}
+  }`,
+  "host.js": `import { basename } from "node:path"; export default basename("/host");`,
+  "isolate.js": `export default "browser";`,
+  "action.js": `export default "node";`,
+  "region.ts": `export { default } from "@app/region";`,
+  "shared/region.ts": `export default "deployment";`,
   "convex.json": `{"functions":"backend/functions"}`,
-  "base.json": `{"compilerOptions":{"paths":{"@app/*":["./shared/*"]},"verbatimModuleSyntax":true}}`,
+  "base.json": `{"compilerOptions":{"paths":{"@app/*":["./shared/*"]},"verbatimModuleSyntax":true,"useDefineForClassFields":false}}`,
   "tsconfig.json": `{"extends":"./base.json"}`,
   "shared/environment.ts": `import { platform } from "deployment-conditions";
 import common from "common-package";
+import issuer from "#issuer";
+import region from "inventory-test/region";
 enum Prefix { Value = "shared" }
+class Settings { value!: number }
 class Environment { constructor(readonly name: string) {} }
-export const environment = new Environment([Prefix.Value, platform, common.suffix].join(":")).name;`,
+export const environment = new Environment([Prefix.Value, platform, common.suffix, issuer, region, Object.hasOwn(new Settings(), "value")].join(":")).name;`,
   "node_modules/deployment-conditions/package.json": `{"type":"module","exports":{"convex":{"module":{"browser":"./isolate.js","node":"./action.js"}},"default":"./host.js"}}`,
   "node_modules/deployment-conditions/host.js": `export const platform = "host";`,
   "node_modules/deployment-conditions/isolate.js": `export const platform = "isolate";`,
   "node_modules/deployment-conditions/action.js": `export const platform = "action";`,
   "node_modules/common-package/package.json": `{"main":"index.cjs"}`,
   "node_modules/common-package/index.cjs": `module.exports = { suffix: "common" };`,
+  "node_modules/node-package/package.json": `{"main":"index.cjs"}`,
+  "node_modules/node-package/index.cjs": `module.exports = require("node:path").basename("/tmp/file");`,
   "node_modules/schema-codec/package.json": `{"type":"module","exports":"./index.js"}`,
   "node_modules/schema-codec/index.js": `export const field = schema => schema.annotate({ loadFormatter: () => import("./formatter.js") });`,
   "node_modules/schema-codec/formatter.js": `export const format = value => value.trim();`,
@@ -96,7 +111,8 @@ export default GroupImpl.make(spec).pipe(
   GroupImpl.finalize,
 );`,
   "backend/confect/action.ts": `import * as NodePath from "node:path";
-export const run = (environment: string) => NodePath.basename(environment);`,
+import filename from "node-package";
+export const run = (environment: string) => NodePath.basename(environment) + ":" + filename;`,
   "backend/confect/dependencies.nodeAction.ts": `import * as Layer from "effect/Layer";
 import { createHook } from "node:async_hooks";
 if (typeof createHook !== "function") throw new Error("missing native Node API");
@@ -114,16 +130,19 @@ export default Table.make(() => {
   "backend/confect/crons.ts": `import * as CronJobs from "@confect/server/CronJobs"; export default CronJobs.make();`,
 };
 
-const exercise = `import * as NodeAssert from "node:assert/strict";
+const handlerContext = `import * as NodeAssert from "node:assert/strict";
 const unavailable = () => NodeAssert.fail("unexpected backend call");
 const context = { db: {}, meta: {}, auth: {}, storage: {}, scheduler: {},
-  runQuery: unavailable, runMutation: unavailable, runAction: unavailable, vectorSearch: unavailable };
+  runQuery: unavailable, runMutation: unavailable, runAction: unavailable, vectorSearch: unavailable };`;
+
+const exerciseIsolate = `${handlerContext}
+NodeAssert.equal(typeof globalThis.require, "undefined");
 const group = await import("./groups/metadata.js");
 NodeAssert.equal(group.experimental_reuseContext, true);
 NodeAssert.equal(group.read.isPublic, true);
 NodeAssert.equal(group.read.isQuery, true);
 const result = await group.read._handler(context, {});
-NodeAssert.ok(result.startsWith("shared:isolate:common:worker:run:"), result);
+NodeAssert.ok(result.startsWith("shared:isolate:common:browser:deployment:false:worker:run:"), result);
 NodeAssert.ok(result.replaceAll("\\\\", "/").includes("confect/groups/lazy.ts:2:"), result);
 console.log("query invoked");
 NodeAssert.equal((await import("./other.js")).unrelated.isQuery, true);
@@ -132,16 +151,23 @@ NodeAssert.deepEqual((await import("./auth.config.js")).default.providers, []);
 NodeAssert.ok((await import("./crons.js")).default);
 console.log("isolate loaded");
 NodeAssert.deepEqual(Object.keys((await import("./schema.js")).default.tables), ["jobs"]);
-console.log("schema loaded");
+console.log("schema loaded");`;
+
+const exerciseNode = `${handlerContext}
+NodeAssert.equal(typeof globalThis.require, "function");
 const { run } = await import("./worker.js");
 NodeAssert.equal(run.isAction, true);
 NodeAssert.equal(run.isInternal, true);
-NodeAssert.equal(await run._handler(context, {}), "shared:action:common");
+NodeAssert.equal(await run._handler(context, {}), "shared:action:common:node:deployment:false:file");
 console.log("action invoked");`;
 
-const invoke = Effect.fn("BundleTest.invoke")(function* (script: string) {
+const invoke = Effect.fn("BundleTest.invoke")(function* (
+  script: string,
+  executorArguments: ReadonlyArray<string> = [],
+) {
   const child = yield* ChildProcess.make("node", [
     "--enable-source-maps",
+    ...executorArguments,
     script,
   ]);
   const [output, status] = yield* Effect.all(
@@ -267,7 +293,11 @@ const check = Effect.gen(function* () {
     Effect.flatMap((app) => Effect.fromResult(ConvexApp.fromConfectApp(app))),
   );
   const convexApp = yield* plan;
+  yield* writeFile("shared/region.ts");
+  yield* writeFile("region.ts");
   const bundle = yield* Bundle.fromConvexApp(convexApp);
+  yield* writeFile("shared/region.ts", inputs["shared/region.ts"]);
+  yield* writeFile("region.ts", inputs["region.ts"]);
   for (const path of [
     "backend/functions",
     "backend/confect/_generated",
@@ -278,6 +308,10 @@ const check = Effect.gen(function* () {
   }
   for (const dependency of [
     "shared/environment.ts",
+    "shared/region.ts",
+    "region.ts",
+    "isolate.js",
+    "action.js",
     "backend/confect/groups/lazy.ts",
     "node_modules/deployment-conditions/isolate.js",
     "node_modules/deployment-conditions/action.js",
@@ -299,6 +333,7 @@ const check = Effect.gen(function* () {
     );
     if (module.runtime === "Convex") {
       NodeAssert.ok(!String.includes(module.source, "node only"));
+      NodeAssert.ok(!String.includes(module.sourceMap, "node-package"));
       NodeAssert.ok(!String.includes(module.sourceMap, "worker.impl.ts"));
       NodeAssert.ok(
         !String.includes(module.sourceMap, "dependencies.nodeAction.ts"),
@@ -307,8 +342,20 @@ const check = Effect.gen(function* () {
     yield* writeFile(`virtual/${module.path}`, module.source);
     yield* writeFile(`virtual/${module.path}.map`, module.sourceMap);
   }
-  yield* writeFile("virtual/invoke.mjs", exercise);
-  const observations = yield* invoke(absolutePath("virtual/invoke.mjs"));
+  const invokeBundle = Effect.fn("BundleTest.invokeBundle")(function* (
+    directory: string,
+  ) {
+    yield* writeFile(`${directory}/isolate.mjs`, exerciseIsolate);
+    yield* writeFile(`${directory}/node.mjs`, exerciseNode);
+    const isolate = yield* invoke(absolutePath(`${directory}/isolate.mjs`));
+    const node = yield* invoke(absolutePath(`${directory}/node.mjs`), [
+      "--input-type=commonjs",
+      "--eval",
+      `import(require("node:url").pathToFileURL(process.argv[1]).href)`,
+    ]);
+    return [...isolate, ...node];
+  });
+  const observations = yield* invokeBundle("virtual");
   NodeAssert.deepEqual(observations, [
     "query invoked",
     "other",
@@ -354,8 +401,7 @@ const check = Effect.gen(function* () {
   yield* ConvexModules.write(ConvexModules.fromConvexApp(convexApp));
   const diskModules = yield* buildFromDisk(packageRoot);
   NodeAssert.deepEqual(virtualGraph, importGraph(diskModules));
-  yield* writeFile("disk/invoke.mjs", exercise);
-  const diskObservations = yield* invoke(absolutePath("disk/invoke.mjs"));
+  const diskObservations = yield* invokeBundle("disk");
   NodeAssert.deepEqual(diskObservations, observations);
 
   yield* writeFile(
@@ -369,6 +415,16 @@ const check = Effect.gen(function* () {
   NodeAssert.equal(diagnostic.location.line, 1);
   NodeAssert.equal(diagnostic.location.column, 9);
   yield* writeFile(
+    "isolate.js",
+    `export default () => import(globalThis.target);`,
+  );
+  const deployedImportError = yield* Effect.flip(load);
+  NodeAssert.ok(ConfectApp.ComputedImportError.is(deployedImportError));
+  yield* writeFile("isolate.js", `import "node:fs"; export default "wrong";`);
+  const deployedDependencyError = yield* Effect.flip(plan);
+  NodeAssert.ok(ConvexApp.NodeDependencyError.is(deployedDependencyError));
+  yield* writeFile("isolate.js", inputs["isolate.js"]);
+  yield* writeFile(
     "backend/confect/groups/metadata.impl.ts",
     String.replace(queryImpl, 'import("./lazy.js")', "import(reference)"),
   );
@@ -376,6 +432,68 @@ const check = Effect.gen(function* () {
   NodeAssert.ok(ConfectApp.ComputedImportError.is(computedImportError));
 });
 
+const checkLiteralPaths = Effect.gen(function* () {
+  const { packageRoot, fileSystem, writeFile, absolutePath } =
+    yield* ProjectFixture.make;
+  const root = "area#blue";
+  yield* writeFile("convex.json", `{"functions":"${root}/convex"}`);
+  const confect = `${root}/confect`;
+  yield* fileSystem.makeDirectory(absolutePath(`${root}/convex`), {
+    recursive: true,
+  });
+  for (const path of ["50%/jobs", "team#1/tasks", "team"]) {
+    yield* writeFile(
+      `${confect}/tables/${path}.ts`,
+      `import { Table } from "@confect/core";
+import * as Schema from "effect/Schema";
+export default Table.make(() => { console.log("${path}"); return Schema.Struct({ name: Schema.String }); });`,
+    );
+  }
+  const settings =
+    process.platform !== "win32" ? "area?green/settings" : "settings";
+  const settingsPath = `${confect}/${settings}.ts`;
+  yield* writeFile(settingsPath, `export default "issuer";`);
+  yield* writeFile(
+    `${confect}/auth.ts`,
+    `import settings from "./${String.replace(settings, "?", "%3F")}.js?raw#blue";
+export default { settings };`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const app = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(ConvexApp.fromConfectApp(app));
+  const bundle = yield* Bundle.fromConvexApp(convexApp);
+  NodeAssert.ok(
+    Array.contains(bundle.dependencyPaths, absolutePath(settingsPath)),
+  );
+  for (const dependency of bundle.dependencyPaths) {
+    NodeAssert.notEqual(dependency, absolutePath("area"));
+    NodeAssert.notEqual(dependency, absolutePath(`${confect}/area`));
+    NodeAssert.ok(!String.includes(dependency, "_generated"), dependency);
+    NodeAssert.ok(!String.includes(dependency, "?raw"), dependency);
+  }
+  for (const module of bundle.modules) {
+    yield* writeFile(`virtual/${module.path}`, module.source);
+  }
+  yield* writeFile(
+    "virtual/check.mjs",
+    `import * as NodeAssert from "node:assert/strict";
+import schema from "./schema.js";
+import auth from "./auth.config.js";
+NodeAssert.equal(auth.settings, "issuer");
+NodeAssert.deepEqual(Object.keys(schema.tables).sort(), ["jobs", "tasks", "team"]);`,
+  );
+  const loadedTables = yield* invoke(absolutePath("virtual/check.mjs"));
+  NodeAssert.deepEqual(Array.sort(loadedTables, String.Order), [
+    "50%/jobs",
+    "team",
+    "team#1/tasks",
+  ]);
+});
+
 await Effect.runPromise(
-  check.pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  checkLiteralPaths.pipe(
+    Effect.andThen(check),
+    Effect.scoped,
+    Effect.provide(NodeServices.layer),
+  ),
 );
