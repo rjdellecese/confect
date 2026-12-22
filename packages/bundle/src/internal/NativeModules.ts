@@ -14,7 +14,7 @@ import * as String from "effect/String";
 import type * as Esbuild from "esbuild";
 import type * as EntryBatch from "./EntryBatch";
 import * as SdkRuntime from "./SdkRuntime";
-import type * as VirtualModules from "./VirtualModules";
+import * as VirtualModules from "./VirtualModules";
 
 const UnsupportedEntryErrorTypeId =
   "~@confect/bundle/Bundle/UnsupportedEntryError";
@@ -139,6 +139,9 @@ const entryFromSource = (
           role,
           runtime: "Convex",
           exportNames: role === "functions" ? undefined : ["default"],
+          ...(role === "schema"
+            ? { allowAdditionalExports: true as const }
+            : null),
         };
     return entry;
   });
@@ -164,6 +167,11 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
   const context = yield* Effect.context<never>();
   const runPluginEffect = Effect.runPromiseWith(context);
   const handwritten = Symbol();
+  const isHandwritten = (
+    value: unknown,
+  ): value is {
+    readonly [handwritten]: SdkRuntime.CheckedSource["checkAlias"];
+  } => Predicate.hasProperty(value, handwritten);
   const functionsDirectory =
     owner._tag === "Root"
       ? owner.virtualModules.functionsDirectory
@@ -244,18 +252,17 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
       absoluteFilePath,
       sourceText,
       nodeRequirement,
+      checkAlias,
     }: SdkRuntime.CheckedSource): Esbuild.OnLoadResult => {
       if (runtime === "Convex" && nodeRequirement !== undefined) {
-        const error = ConvexApp.NodeDependencyError.make({
-          rootFilePath: absoluteFilePath,
+        return VirtualModules.nodeDependencyError(
           absoluteFilePath,
-          requirement: nodeRequirement,
-        });
-        return { errors: [{ text: error.message }] };
+          nodeRequirement,
+        );
       }
       return {
         contents: sourceText,
-        pluginData: handwritten,
+        pluginData: { [handwritten]: checkAlias },
         resolveDir: path.dirname(absoluteFilePath),
         loader: "default",
       };
@@ -275,7 +282,8 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
           build.onResolve(
             { filter: /.*/, namespace: "file" },
             ({ importer, path: specifier, kind, pluginData, resolveDir }) => {
-              if (packaged || pluginData !== handwritten) {
+              const imports: unknown = pluginData;
+              if (packaged || !isHandwritten(imports)) {
                 return undefined;
               }
               const candidates = convexApp.runtimeImports.pathAliasCandidates(
@@ -289,16 +297,24 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
                 return undefined;
               }
               return Effect.findFirstFilter(candidates.success, (candidate) =>
-                Effect.promise(() =>
-                  build.resolve(candidate, { importer, kind, resolveDir }),
-                ).pipe(
-                  Effect.map((resolved) =>
-                    resolved.errors.length === 0
-                      ? Result.succeed(resolved)
-                      : Result.fail(undefined),
-                  ),
+                Effect.gen(function* () {
+                  yield* Effect.fromResult(
+                    imports[handwritten](specifier, candidate),
+                  );
+                  const resolved = yield* Effect.promise(() =>
+                    build.resolve(candidate, { importer, kind, resolveDir }),
+                  );
+                  return resolved.errors.length === 0
+                    ? Result.succeed(resolved)
+                    : Result.fail(undefined);
+                }),
+              ).pipe(
+                Effect.map(Option.getOrUndefined),
+                Effect.catch((error) =>
+                  Effect.succeed({ errors: [{ text: error.message }] }),
                 ),
-              ).pipe(Effect.map(Option.getOrUndefined), runPluginEffect);
+                runPluginEffect,
+              );
             },
           );
           build.onLoad(

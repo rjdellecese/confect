@@ -37,9 +37,11 @@ const definitionIdentity = Effect.gen(function* () {
       import { name } from "#name";
       import first from "../identity.ts?first";
       import second from "../identity.ts?second";
+      if (process.env.PATH !== undefined) throw new Error("inherited host environment");
       const app = defineApp();
       app.use(cache, { name });
       app.use(cache, { name: first === second ? "same" : "distinct" });
+      app.use(cache, { name: process.env.NODE_ENV === "production" ? "prod" : "dev" });
       export default app;`,
   };
   for (const [name, source] of Record.toEntries(inputs)) {
@@ -60,16 +62,137 @@ const definitionIdentity = Effect.gen(function* () {
   yield* writeFile(
     "output/inspect.mjs",
     `import assert from "node:assert/strict";
-    import definition from "./definition.js";
-    const checked = process.argv.slice(2);
-    const bundled = definition._childComponents.map(([name]) => name);
-    const expected = ["deployment", "distinct"];
-    assert.deepEqual({ checked, bundled }, { checked: expected, bundled: expected });`,
+    import { Worker, isMainThread, workerData } from "node:worker_threads";
+    if (isMainThread) {
+      new Worker(new URL(import.meta.url), { env: {}, workerData: process.argv.slice(2) });
+    } else {
+      const { default: definition } = await import("./definition.js");
+      const bundled = definition._childComponents.map(([name]) => name);
+      const expected = ["deployment", "distinct", "prod"];
+      assert.deepEqual({ checked: workerData, bundled }, { checked: expected, bundled: expected });
+    }`,
   );
   yield* ProjectFixture.checkCommand("node", [
     absolutePath("output/inspect.mjs"),
     ...checked,
   ]);
+});
+
+const siblingWorkspace = Effect.gen(function* () {
+  const { writeFile, fileSystem, absolutePath } = yield* ProjectFixture.make;
+  yield* writeFile("app/package.json", `{"type":"module"}`);
+  yield* fileSystem.makeDirectory(absolutePath("app/confect"));
+  yield* fileSystem.makeDirectory(absolutePath("app/node_modules/@org"), {
+    recursive: true,
+  });
+  yield* writeFile(
+    "cache/package.json",
+    `{"name":"@org/cache","type":"module","version":"1.0.0","exports":{"./convex.config":"./dist/convex.config.js"}}`,
+  );
+  yield* writeFile("cache/dist/convex.config.js", localConfig);
+  yield* writeFile("cache/dist/read.js", query);
+  yield* fileSystem.symlink(
+    absolutePath("cache"),
+    absolutePath("app/node_modules/@org/cache"),
+  );
+  const config = (specifier: string) =>
+    writeFile(
+      "app/convex/convex.config.ts",
+      `import {defineApp} from "convex/server"; import cache from "${specifier}";
+     const app = defineApp(); app.use(cache); export default app;`,
+    );
+  yield* config("@org/cache/convex.config");
+  const project = yield* Project.discover(absolutePath("app"));
+  const projectBundle = yield* Bundle.fromProject(project);
+  NodeAssert.deepEqual(projectBundle.definition.mounts, [
+    { name: "cache", definitionPath: "npm/%40org%2Fcache@1.0.0/dist" },
+  ]);
+  NodeAssert.ok(
+    Array.some(
+      projectBundle.components[0].modules,
+      (module) => module.path === "read.js",
+    ),
+  );
+  yield* config("../../cache/dist/convex.config.js");
+  const failure = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(ConfectApp.PackageBoundaryError.is(failure), failure.message);
+});
+
+const sharedNodeDependency = Effect.gen(function* () {
+  const { writeFile, packageRoot } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "confect/dependencies.nodeAction.ts",
+    `import * as Layer from "effect/Layer";
+    import { create } from "../hooks";
+    export const hook = create;
+    export default Layer.empty;`,
+  );
+  yield* writeFile(
+    "hooks.ts",
+    `import hooks from "node:async_hooks";
+    export const create = () => hooks.createHook({});`,
+  );
+  yield* writeFile(
+    "convex/probe.ts",
+    `import { create } from "../hooks";
+    import { query } from "./_generated/server";
+    export const read = query({ handler: create });`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const failure = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(failure), failure.message);
+  NodeAssert.match(failure.message, /hooks\.ts.*node:async_hooks/u);
+});
+
+const sdkFallback = Effect.gen(function* () {
+  const { writeFile, packageRoot, absolutePath } = yield* ProjectFixture.make;
+  yield* writeFile(
+    "tsconfig.json",
+    `{"compilerOptions":{"paths":{"@backend/*":["./shared/*","./convex/_generated/*"]}}}`,
+  );
+  yield* writeFile(
+    "shared/server.ts",
+    `export const customQuery = "local"; export const query = "local query";`,
+  );
+  yield* writeFile("shared/label.json", `{"value":"local JSON"}`);
+  yield* writeFile(
+    "convex/probe.ts",
+    `import { customQuery } from "@backend/server";
+    import { internal } from "@backend/api";
+    import label from "@backend/label";
+    import { query } from "./_generated/server";
+    export const read = query({handler: () => [customQuery, typeof internal, label.value]});`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  yield* Bundle.fromProject(project);
+  yield* writeFile(
+    "confect/auth.ts",
+    `import { customQuery, query } from "@backend/server";
+    export default { customQuery, query };`,
+  );
+  const withAuth = yield* Project.discover(packageRoot);
+  const projectBundle = yield* Bundle.fromProject(withAuth);
+  for (const module of projectBundle.modules) {
+    yield* writeFile(`output/${module.path}`, module.source);
+  }
+  yield* writeFile(
+    "output/inspect.mjs",
+    `import assert from "node:assert/strict";
+    import auth from "./auth.config.js";
+    import { read } from "./probe.js";
+    assert.deepEqual(auth, { customQuery: "local", query: "local query" });
+    assert.deepEqual(await read._handler({}, {}), ["local", "object", "local JSON"]);`,
+  );
+  yield* ProjectFixture.checkCommand("node", [
+    absolutePath("output/inspect.mjs"),
+  ]);
+  yield* writeFile(
+    "convex/probe.ts",
+    `import * as sdk from "@backend/api"; export const read = sdk.internal;`,
+  );
+  const unsupported = yield* Effect.flip(Bundle.fromProject(withAuth));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(unsupported), unsupported.message);
+  NodeAssert.match(unsupported.message, /@backend\/api/u);
 });
 
 const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
@@ -109,7 +232,8 @@ const componentGraph = Effect.fn("BundleTest.componentGraph")(function* (
     "backend/functions/cache/convex.config.ts": localConfig,
     "backend/functions/cache/schema.ts": `import { defineSchema, defineTable } from "convex/server";
       import { v } from "convex/values";
-      export default defineSchema({ items: defineTable({ value: v.string() }) });`,
+      export const status = v.string();
+      export default defineSchema({ items: defineTable({ status }) });`,
     "backend/functions/cache/probe.ts": `import { query } from "./_generated/server.js";
       import { value } from "@shared/value";
       export const read = query({ handler: () => value });`,
@@ -303,6 +427,14 @@ const rejectedChildren = Effect.gen(function* () {
     NodeAssert.match(failure.message, /lib\.extra\.ts/u);
   }
   yield* writeFile("convex/cache/lib.ts", query);
+  yield* writeFile("convex/cache/schema.ts", `export const status = "ready";`);
+  const missingSchema = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(
+    Bundle.EntryExportsError.is(missingSchema),
+    missingSchema.message,
+  );
+  NodeAssert.deepEqual(missingSchema.missing, ["default"]);
+  yield* writeFile("convex/cache/schema.ts", `export default null;`);
   yield* writeFile("convex/cache/auth.config.ts", "export default {};");
   const unsupported = yield* Effect.flip(Bundle.fromProject(project));
   NodeAssert.ok(
@@ -422,6 +554,9 @@ const rootEntries = Effect.gen(function* () {
 
 await Effect.gen(function* () {
   yield* definitionIdentity;
+  yield* siblingWorkspace;
+  yield* sharedNodeDependency;
+  yield* sdkFallback;
   const hoisted = yield* componentGraph("node_modules/worker");
   const nested = yield* componentGraph(
     "node_modules/queue/node_modules/worker",

@@ -1,4 +1,5 @@
-import type * as ConvexApp from "@confect/compiler/ConvexApp";
+import type * as ConfectApp from "@confect/compiler/ConfectApp";
+import * as ConvexApp from "@confect/compiler/ConvexApp";
 import type * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -16,6 +17,21 @@ interface VirtualModule {
     readonly urlSuffix: string;
   }>;
 }
+
+/**
+ * @internal
+ */
+export const nodeDependencyError = (
+  absoluteFilePath: string,
+  requirement: ConfectApp.NodeRequirement,
+): Esbuild.OnLoadResult => {
+  const error = ConvexApp.NodeDependencyError.make({
+    rootFilePath: absoluteFilePath,
+    absoluteFilePath,
+    requirement,
+  });
+  return { errors: [{ text: error.message }] };
+};
 
 /**
  * @internal
@@ -229,6 +245,16 @@ export const fromConvexApp = (
           ({ path: filePath }) => {
             if (!isVirtual(filePath)) {
               observeDependency(filePath);
+            }
+            const checked = HashMap.get(checkedModules, filePath).pipe(
+              Option.getOrUndefined,
+            );
+            if (
+              runtime === "Convex" &&
+              checked?.applicationSourceText !== undefined &&
+              checked.nodeRequirement !== undefined
+            ) {
+              return nodeDependencyError(filePath, checked.nodeRequirement);
             }
             return HashMap.get(byFilePath, filePath).pipe(
               Option.map(({ sourceText }): Esbuild.OnLoadResult => ({

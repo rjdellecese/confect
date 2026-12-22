@@ -96,6 +96,7 @@ type Runtime = RenderedEntry["runtime"];
 export type Entry = {
   readonly absoluteFilePath: string;
   readonly exportNames: ReadonlyArray<string> | undefined;
+  readonly allowAdditionalExports?: true;
 } & (
   | EntryIdentity
   | { readonly role: "definition"; readonly runtime: "Convex" }
@@ -131,6 +132,7 @@ export const definition = (absoluteFilePath: string) =>
         runtime: "Convex",
         absoluteFilePath,
         exportNames: ["default"],
+        allowAdditionalExports: true,
       },
     ],
   });
@@ -256,7 +258,7 @@ export const options = (
     minifySyntax: true,
     minifyIdentifiers: true,
     keepNames: true,
-    define: { "process.env.NODE_ENV": '"production"' },
+    define: { "process.env.NODE_ENV": `"${runtimeImports.nodeEnv}"` },
     metafile: true,
     logLevel: "silent",
   } satisfies Esbuild.BuildOptions;
@@ -312,7 +314,7 @@ export const outputIdentities = (
       }
       const missing = Array.difference(entry.exportNames, metadata.exports);
       const unexpected =
-        entry.role === "definition"
+        entry.allowAdditionalExports === true
           ? []
           : Array.difference(metadata.exports, entry.exportNames);
       if (missing.length > 0 || unexpected.length > 0) {

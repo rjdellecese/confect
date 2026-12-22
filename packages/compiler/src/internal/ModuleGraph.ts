@@ -336,6 +336,7 @@ type PackageResolutionEnvironment = Data.TaggedEnum<{
     readonly platform: DeploymentPlatform;
     readonly validateInstalledImports: boolean;
   };
+  Definitions: Record<never, never>;
 }>;
 const PackageResolutionEnvironment =
   Data.taggedEnum<PackageResolutionEnvironment>();
@@ -350,6 +351,8 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
   const conditions = Match.valueTags(environment, {
     Worker: (worker) => worker.conditions ?? bunImportConditions(),
     Deployment: ({ platform }) => deploymentImportConditions(platform),
+    Definitions: () =>
+      deploymentImportConditions(RuntimeImports.platforms.Convex),
   });
   const resolution = Result.try({
     try: () =>
@@ -371,6 +374,9 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
   if (Option.isNone(target)) {
     return undefined;
   }
+  if (environment._tag === "Definitions" && Result.isSuccess(resolution)) {
+    return target.value;
+  }
   if (ModulePath.isInstalled(target.value)) {
     return environment._tag === "Deployment" &&
       environment.validateInstalledImports &&
@@ -385,8 +391,7 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
     yield* batch.inputs.observeFile(target.value);
   }
   if (Result.isSuccess(resolution)) {
-    return environment._tag === "Deployment" ||
-      environment.conditions === undefined
+    return environment._tag !== "Worker" || environment.conditions === undefined
       ? target.value
       : undefined;
   }
@@ -969,39 +974,6 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         candidates.candidateFilePaths,
         physicalPath,
       );
-      if (hasVirtualSdk) {
-        const sdkCandidate = Array.findFirst(
-          candidateFilePaths,
-          String.startsWith(sdkPrefix),
-        );
-        if (Option.isSome(sdkCandidate)) {
-          const sdkFilePath = String.replace(
-            sdkCandidate.value,
-            /(?:\.[jt]s)?$/u,
-            ".js",
-          );
-          if (
-            !Record.has(virtualSources, sdkFilePath) ||
-            candidates.urlSuffix !== "" ||
-            moduleImport._tag !== "Static" ||
-            (moduleImport.form !== "sideEffect" &&
-              moduleImport.importedNames.length === 0)
-          ) {
-            return yield* UnsupportedSdkImportError.make({
-              ...diagnostic,
-              sdkDirectory,
-            });
-          }
-          return Dependency.Sdk({
-            resolution: "fixed",
-            absoluteFilePath: sdkFilePath,
-            urlSuffix: "",
-            moduleImport,
-            appSource: true,
-            workerSpecifier: Overlay.specifier(sdkFilePath),
-          });
-        }
-      }
       const helperCandidate = Array.findFirst(
         candidateFilePaths,
         String.startsWith(generatedDirectory),
@@ -1060,15 +1032,48 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ),
         Match.tag("Static", "Dynamic", () =>
           Effect.findFirst(candidateFilePaths, (candidatePath) =>
-            (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
-              Effect.andThen(fileSystem.stat(candidatePath)),
-              Effect.map(({ type }) => type === "File"),
-              Effect.orElseSucceed(() => false),
-            ),
+            hasVirtualSdk && String.startsWith(candidatePath, sdkPrefix)
+              ? Effect.succeed(true)
+              : (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
+                  Effect.andThen(fileSystem.stat(candidatePath)),
+                  Effect.map(({ type }) => type === "File"),
+                  Effect.orElseSucceed(() => false),
+                ),
           ),
         ),
         Match.exhaustive,
       );
+      if (
+        hasVirtualSdk &&
+        Option.isSome(candidate) &&
+        String.startsWith(candidate.value, sdkPrefix)
+      ) {
+        const sdkFilePath = String.replace(
+          candidate.value,
+          /(?:\.[jt]s)?$/u,
+          ".js",
+        );
+        if (
+          !Record.has(virtualSources, sdkFilePath) ||
+          candidates.urlSuffix !== "" ||
+          moduleImport._tag !== "Static" ||
+          (moduleImport.form !== "sideEffect" &&
+            moduleImport.importedNames.length === 0)
+        ) {
+          return yield* UnsupportedSdkImportError.make({
+            ...diagnostic,
+            sdkDirectory,
+          });
+        }
+        return Dependency.Sdk({
+          resolution: "fixed",
+          absoluteFilePath: sdkFilePath,
+          urlSuffix: "",
+          moduleImport,
+          appSource: true,
+          workerSpecifier: Overlay.specifier(sdkFilePath),
+        });
+      }
       const resolution =
         Option.isSome(candidate) ||
         browserReplacement !== undefined ||
@@ -1125,11 +1130,12 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
               moduleSpecifier,
               importerUrl,
               deploymentPackage
-                ? PackageResolutionEnvironment.Deployment({
-                    platform,
-                    validateInstalledImports:
-                      checkingDefinitions || clientSource !== undefined,
-                  })
+                ? checkingDefinitions
+                  ? PackageResolutionEnvironment.Definitions()
+                  : PackageResolutionEnvironment.Deployment({
+                      platform,
+                      validateInstalledImports: clientSource !== undefined,
+                    })
                 : PackageResolutionEnvironment.Worker({
                     conditions: activeConditions,
                   }),
@@ -1672,6 +1678,9 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
     ),
   );
   const moduleGraph: ModuleGraph = {
+    ...(traversalTarget._tag === "Definitions"
+      ? { nodeEnv: RuntimeImports.nodeEnv }
+      : null),
     configuration,
     checkedModules: modules,
     usesPackageMaps: Array.some(
@@ -1690,6 +1699,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       hasIsolateBrowserMap: project.isolateBrowserRemaps !== undefined,
       platforms: RuntimeImports.platforms,
       packageConditions: RuntimeImports.packageConditions,
+      nodeEnv: RuntimeImports.nodeEnv,
       pathAliasCandidates: (importerFilePath, moduleSpecifier) =>
         configuration === undefined ||
         ModulePath.isRelative(moduleSpecifier) ||

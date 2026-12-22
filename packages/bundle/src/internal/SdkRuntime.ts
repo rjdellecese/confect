@@ -2,7 +2,6 @@ import * as ConfectApp from "@confect/compiler/ConfectApp";
 import type * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as Array from "effect/Array";
 import * as Match from "effect/Match";
-import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
@@ -61,62 +60,74 @@ const sourceRuntime = (
       runtimeImports.emitOptions.verbatimModuleSyntax === true,
     );
     const importerFilePath = source.absoluteFilePath;
-    for (const edge of analysis.imports) {
-      if (ConfectApp.isImportError(edge)) {
-        return yield* Result.fail(edge);
-      }
-      const { moduleSpecifier, line, column } = edge;
-      const aliases = packaged
-        ? []
-        : yield* runtimeImports.pathAliasCandidates(
-            importerFilePath,
-            moduleSpecifier,
+    const imports = yield* Result.all(
+      Array.map(analysis.imports, (edge) =>
+        ConfectApp.isImportError(edge)
+          ? Result.fail(edge)
+          : Result.succeed(edge),
+      ),
+    );
+    const checkImport = (edge: (typeof imports)[number], target: string) =>
+      Result.gen(function* () {
+        const { moduleSpecifier, line, column } = edge;
+        if (!String.startsWith(target, sdkDirectory + path.sep)) {
+          return;
+        }
+        const sdkPath = path.relative(sdkDirectory, target);
+        const diagnostic = { moduleSpecifier, line, column, importerFilePath };
+        if (
+          packaged &&
+          edge._tag === "Static" &&
+          edge.form === "sideEffect" &&
+          sdkPath === "dataModel.js"
+        ) {
+          return;
+        }
+        const name = sdkModule(sdkPath);
+        if (
+          name === undefined ||
+          edge._tag !== "Static" ||
+          (edge.form !== "sideEffect" && edge.importedNames.length === 0)
+        ) {
+          return yield* Result.fail(
+            ConfectApp.UnsupportedSdkImportError.make({
+              ...diagnostic,
+              sdkDirectory,
+            }),
           );
-      const target = Array.findFirst(
-        [
-          ...aliases,
-          path.resolve(path.dirname(importerFilePath), moduleSpecifier),
-        ],
-        String.startsWith(sdkDirectory + path.sep),
+        }
+        const [missing] = Array.difference(
+          edge.importedNames,
+          sdkExports[name],
+        );
+        if (missing !== undefined) {
+          return yield* Result.fail(
+            ConfectApp.MissingSdkExportError.make({
+              ...diagnostic,
+              exportName: missing,
+            }),
+          );
+        }
+      });
+    for (const edge of imports) {
+      yield* checkImport(
+        edge,
+        path.resolve(path.dirname(importerFilePath), edge.moduleSpecifier),
       );
-      if (Option.isNone(target)) {
-        continue;
-      }
-      const sdkPath = path.relative(sdkDirectory, target.value);
-      const diagnostic = { moduleSpecifier, line, column, importerFilePath };
-      if (
-        packaged &&
-        edge._tag === "Static" &&
-        edge.form === "sideEffect" &&
-        sdkPath === "dataModel.js"
-      ) {
-        continue;
-      }
-      const name = sdkModule(sdkPath);
-      if (
-        name === undefined ||
-        edge._tag !== "Static" ||
-        (edge.form !== "sideEffect" && edge.importedNames.length === 0)
-      ) {
-        return yield* Result.fail(
-          ConfectApp.UnsupportedSdkImportError.make({
-            ...diagnostic,
-            sdkDirectory,
-          }),
-        );
-      }
-      const [missing] = Array.difference(edge.importedNames, sdkExports[name]);
-      if (missing !== undefined) {
-        return yield* Result.fail(
-          ConfectApp.MissingSdkExportError.make({
-            ...diagnostic,
-            exportName: missing,
-          }),
-        );
-      }
     }
     return {
       ...source,
+      checkAlias: (specifier: string, candidate: string) =>
+        Result.gen(function* () {
+          if (!String.startsWith(candidate, sdkDirectory + path.sep)) {
+            return;
+          }
+          for (const edge of imports) {
+            if (edge.moduleSpecifier === specifier) {
+              yield* checkImport(edge, candidate);
+            }
+          }
+        }),
       nodeRequirement: ConfectApp.nodeRequirementFromAnalysis(analysis),
     };
   });
@@ -125,6 +136,10 @@ const sourceRuntime = (
  * @internal
  */
 export interface CheckedSource extends Source {
+  readonly checkAlias: (
+    specifier: string,
+    candidate: string,
+  ) => Result.Result<void, ConfectApp.LoadError>;
   readonly nodeRequirement: ConfectApp.NodeRequirement | undefined;
 }
 

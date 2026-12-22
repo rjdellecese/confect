@@ -36,6 +36,11 @@ export const packageConditions = ["convex", "module"] as const;
 /**
  * @internal
  */
+export const nodeEnv = "production";
+
+/**
+ * @internal
+ */
 export const platforms = {
   Convex: "browser",
   Node: "node",
@@ -75,6 +80,7 @@ export interface RuntimeImports {
   readonly hasImportCycle: boolean;
   readonly hasIsolateBrowserMap: boolean;
   readonly packageConditions: typeof packageConditions;
+  readonly nodeEnv: typeof nodeEnv;
   readonly platforms: typeof platforms;
   readonly pathAliasCandidates: (
     importerFilePath: string,

@@ -21,6 +21,7 @@ import * as Source from "../Source.ts";
 import * as ComponentMounts from "./ComponentMounts.ts";
 import * as ModulePath from "./ModulePath.ts";
 import * as Overlay from "./Overlay.ts";
+import type * as RuntimeImports from "./RuntimeImports.ts";
 import * as Validation from "./Validation.ts";
 
 const functionDeclarationFields = {
@@ -542,11 +543,17 @@ export interface WorkerLoader extends Pick<
   "overlay" | "requireWrapperPathByComponentPath"
 > {
   readonly execArgv: Array<string>;
+  readonly nodeEnv?: typeof RuntimeImports.nodeEnv;
 }
 
 const startWorker = (
   request: WorkerInput,
-  { overlay, requireWrapperPathByComponentPath, execArgv }: WorkerLoader,
+  {
+    overlay,
+    requireWrapperPathByComponentPath,
+    execArgv,
+    nodeEnv,
+  }: WorkerLoader,
   workerErrorFromCause: (cause: unknown) => WorkerError,
 ) => {
   const workerExtension = Match.value(import.meta.url).pipe(
@@ -559,7 +566,7 @@ const startWorker = (
         new URL(`./${workerModuleName()}.${workerExtension}`, import.meta.url),
         {
           workerData: { request, overlay, requireWrapperPathByComponentPath },
-          env: {},
+          env: nodeEnv === undefined ? {} : { NODE_ENV: nodeEnv },
           execArgv,
         },
       ),
