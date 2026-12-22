@@ -343,8 +343,9 @@ class ProjectProto {
  * A discovered project with paired group Specs and Impls, unique table names
  * and paths to monitor for topology changes. `applicationDefinitionSource`
  * refers to `convex.config.ts`, not the package's optional `convex.json`.
- * Physical directories resolve links so planning can check relative imports
- * against the layout on disk.
+ * Physical paths resolve links so planning can check relative imports. If the
+ * Convex functions directory doesn't exist, its physical path uses the resolved
+ * parent directory.
  *
  * @category Models
  */
@@ -779,7 +780,7 @@ export type DiscoveryError =
   | MissingSiblingError;
 
 interface DiscoveryOptions {
-  readonly allowMissingFunctionsDirectory?: boolean;
+  readonly requireConvexFunctionsDirectory?: boolean;
 }
 type Discovery = Effect.Effect<
   Project,
@@ -791,9 +792,14 @@ type Discovery = Effect.Effect<
  * Finds the nearest package from `workingDirectory`, reads its `convex.json` if
  * present and pairs the declarations in the functions directory's sibling
  * `confect/`. Set `"type": "module"` in this package, not necessarily at the
- * workspace root. Neither generated tree is required. For in-memory builds, set
- * `allowMissingFunctionsDirectory` to use the configured path even when the
- * functions directory doesn't exist. No application code runs.
+ * workspace root. No application code runs.
+ *
+ * **Details**
+ *
+ * Discovery requires `confect/`, but not the Convex functions directory or
+ * generated files. For conventional file generation, set
+ * `requireConvexFunctionsDirectory: true` to check the output directory before
+ * loading application code.
  *
  * **Example** (List Convex group names from a nested directory)
  *
@@ -890,9 +896,9 @@ export const discover: {
       .realPath(directory)
       .pipe(mapReadError(directory, convexConfigurationFilePath));
   const existingFunctionsDirectory = yield* (
-    options?.allowMissingFunctionsDirectory === true
-      ? readOptional(fileSystem.realPath(functionsDirectory))
-      : fileSystem.realPath(functionsDirectory)
+    options?.requireConvexFunctionsDirectory === true
+      ? fileSystem.realPath(functionsDirectory)
+      : readOptional(fileSystem.realPath(functionsDirectory))
   ).pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
   const physicalFunctionsDirectory =
     existingFunctionsDirectory ??

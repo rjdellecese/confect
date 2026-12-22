@@ -303,9 +303,7 @@ const check = Effect.gen(function* () {
   for (const [path, contents] of Record.toEntries(inputs)) {
     yield* writeFile(path, contents);
   }
-  const project = yield* Project.discover(packageRoot, {
-    allowMissingFunctionsDirectory: true,
-  });
+  const project = yield* Project.discover(packageRoot);
   const confectAppEffect = ConfectApp.fromProject(project);
   const convexAppEffect = confectAppEffect.pipe(
     Effect.flatMap((confectApp) =>

@@ -46,7 +46,9 @@ const reportReady = Effect.fn("Command.reportReady")(function* ({
 });
 
 const generate = Effect.fn("Command.generate")(function* () {
-  const project = yield* Project.discover(".");
+  const project = yield* Project.discover(".", {
+    requireConvexFunctionsDirectory: true,
+  });
   const confectApp = yield* ConfectApp.fromProject(project);
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),

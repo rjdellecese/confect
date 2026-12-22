@@ -167,6 +167,7 @@ files and manifest from the same backup or repeat the verified migration.
 ## Inspect a project on Node.js or Bun
 
 [`Project.discover`](/api/reference/compiler/Project) finds inputs without running application code.
+It locates `confect/` next to the Convex functions path (`convex/` by default), even if you never create a functions directory.
 `project.optionalEntrySources` contains top-level `confect/` entry points such as `http.ts` and `crons.ts`. Their roles are defined by [`Source.OptionalRole`](/api/reference/compiler/Source).
 The optional `convex.config.ts` in the functions directory is separate: `project.applicationDefinitionSource` has the `config` role.
 For a file inventory, stop here. `Project.tableSources(project)` and `Project.groupSpecSources(project)` return source paths and export names, not evaluated declarations.
@@ -252,7 +253,7 @@ Use `export type { Job } from "./server"` to re-export a type without following 
 
 In isolate code, use named imports or re-exports of `AsyncLocalStorage` and `AsyncResource` from `async_hooks` or `node:async_hooks`, for example `import { AsyncLocalStorage } from "node:async_hooks"`. Side-effect imports are also allowed. Replace namespace, default, dynamic and star forms with named bindings so the compiler can check each export. Move other `async_hooks` APIs to a Node action or `dependencies.nodeAction.ts`.
 
-Keep the functions directory and `confect` as siblings on disk. If you use a symbolic link, link their common parent. Planning uses the paths and import graph observed when loading the app. Reload after an edit. It doesn't look for conflicts with handwritten output files.
+If you have a Convex functions directory, keep it and `confect/` as siblings on disk. If you use a symbolic link, link their common parent. Planning uses the paths and import graph observed when loading the app. Reload after an edit. It doesn't look for conflicts with handwritten output files.
 
 [`ConvexModules.fromConvexApp`](/api/reference/compiler/ConvexModules) prints the checked plan without reading or writing files. Each source has a package-relative `logicalModulePath`, an `absoluteFilePath` and `sourceText`. Disk and virtual consumers can use the same sources. These are root modules, not a bundle or a deployment request.
 
@@ -268,9 +269,7 @@ import * as Effect from "effect/Effect";
 
 const bundle = await Effect.runPromise(
   Effect.gen(function* () {
-    const project = yield* Project.discover(".", {
-      allowMissingFunctionsDirectory: true,
-    });
+    const project = yield* Project.discover(".");
     const confectApp = yield* ConfectApp.fromProject(project);
     const convexApp = yield* Effect.fromResult(
       ConvexApp.fromConfectApp(confectApp),
@@ -310,7 +309,9 @@ import * as Effect from "effect/Effect";
 
 const successfulWrite = await Effect.runPromise(
   Effect.gen(function* () {
-    const project = yield* Project.discover(".");
+    const project = yield* Project.discover(".", {
+      requireConvexFunctionsDirectory: true,
+    });
     const confectApp = yield* ConfectApp.fromProject(project);
     const convexApp = yield* Effect.fromResult(
       ConvexApp.fromConfectApp(confectApp),

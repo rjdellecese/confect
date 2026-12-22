@@ -45,6 +45,28 @@ export const actionName = new Settings(Actions.Dispatch).action;`,
 
 layer(NodeServices.layer, { excludeTestServices: true })("generation", (it) => {
   it.effect(
+    "requires the Convex functions directory before evaluating the app",
+    () =>
+      Effect.gen(function* () {
+        const { fileSystem, absolutePath, run, write, exists } =
+          yield* application;
+        yield* fileSystem.remove(absolutePath("convex"));
+        yield* write(
+          "confect/tasks/events.spec.ts",
+          `throw new Error("unexpected evaluation");`,
+        );
+        const failure = yield* run(["codegen"]);
+        assert.strictEqual(failure.status, 1, failure.output);
+        expect(failure.output).toContain("ReadError");
+        expect(failure.output).toContain(absolutePath("convex"));
+        expect(failure.output).not.toContain("unexpected evaluation");
+        const helpersCreated = yield* exists("confect/_generated");
+        expect(helpersCreated).toBe(false);
+      }),
+    30_000,
+  );
+
+  it.effect(
     "rejects a tsconfig cycle but only warns for action-only context reuse",
     () =>
       Effect.gen(function* () {

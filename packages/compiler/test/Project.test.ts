@@ -325,6 +325,26 @@ layer(NodeServices.layer)("Project.discover", (it) => {
     }),
   );
 
+  it.effect("discovers an app with no Convex functions directory", () =>
+    Effect.gen(function* () {
+      const { packageRoot, absolutePath, fileSystem, writeFile } =
+        yield* ProjectFixture.make;
+      const functionsDirectory = absolutePath("convex");
+      yield* fileSystem.remove(functionsDirectory);
+      yield* writeFile("confect/jobs.spec.ts");
+      yield* writeFile("confect/jobs.impl.ts");
+      const project = yield* Project.discover(packageRoot);
+      expect(project).toMatchObject({
+        functionsDirectory,
+        physicalFunctionsDirectory: functionsDirectory,
+        applicationDefinitionSource: undefined,
+        groups: [{ groupName: "jobs" }],
+      });
+      const directoryCreated = yield* fileSystem.exists(functionsDirectory);
+      expect(directoryCreated).toBe(false);
+    }),
+  );
+
   it.effect.each(["convex", "confect"])(
     "identifies the missing %s directory",
     (directoryName) =>
@@ -335,7 +355,9 @@ layer(NodeServices.layer)("Project.discover", (it) => {
           recursive: true,
         });
         const discoveryError = yield* Effect.flip(
-          Project.discover(packageRoot),
+          Project.discover(packageRoot, {
+            requireConvexFunctionsDirectory: true,
+          }),
         );
         expect(Project.ReadError.is(discoveryError)).toBe(true);
         expect(discoveryError).toMatchObject({

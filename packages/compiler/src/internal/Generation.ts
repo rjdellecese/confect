@@ -76,7 +76,9 @@ const prepare = Effect.fn("Generation.prepare")(function* (
   workingDirectory: string,
   batch: WatchBatch.WatchBatch,
 ) {
-  return yield* Project.discover(workingDirectory).pipe(
+  return yield* Project.discover(workingDirectory, {
+    requireConvexFunctionsDirectory: true,
+  }).pipe(
     Effect.flatMap(ConfectApp.fromProject),
     Effect.flatMap((confectApp) =>
       Effect.fromResult(ConvexApp.fromConfectApp(confectApp)).pipe(
