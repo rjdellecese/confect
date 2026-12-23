@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Esbuild from "esbuild";
 import * as DefinitionGraph from "./internal/DefinitionGraph";
+import * as DeploymentOptions from "./internal/DeploymentOptions";
 import * as EntryBatch from "./internal/EntryBatch";
 import * as NativeModules from "./internal/NativeModules";
 import * as VirtualModules from "./internal/VirtualModules";
@@ -42,6 +43,10 @@ export {
   IsolateRequiredError,
   UnsupportedEntryError,
 } from "./internal/NativeModules";
+export {
+  type Options,
+  DeploymentConfigurationError,
+} from "./internal/DeploymentOptions";
 
 const DiagnosticMessage = Schema.Struct({
   text: Schema.String,
@@ -280,6 +285,7 @@ class ProjectBundleProto extends BundleProto {
  * @category Models
  */
 export interface ProjectBundle extends ProjectBundleProto, Bundle {
+  readonly options: DeploymentOptions.Options;
   readonly definition: Definition;
   readonly components: ReadonlyArray<Component>;
 }
@@ -292,6 +298,7 @@ export interface ProjectBundle extends ProjectBundleProto, Bundle {
  */
 export type ProjectBuildError =
   | ConfectApp.LoadError
+  | DeploymentOptions.DeploymentConfigurationError
   | ConvexApp.PlanningError
   | ConvexModules.WriteError
   | BuildError
@@ -582,15 +589,19 @@ export const fromProject: (
   ProjectBuildError,
   FileSystem.FileSystem | Path.Path
 > = Effect.fn("Bundle.fromProject")(function* (project) {
+  const dependencies = yield* Queue.unbounded<string>();
+  const observeDependency = (absoluteFilePath: string) => {
+    Queue.offerUnsafe(dependencies, absoluteFilePath);
+  };
+  const options = yield* DeploymentOptions.fromProject(
+    project,
+    observeDependency,
+  );
   const confectApp = yield* ConfectApp.fromProjectForBundle(project);
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),
   );
   const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
-  const dependencies = yield* Queue.unbounded<string>();
-  const observeDependency = (absoluteFilePath: string) => {
-    Queue.offerUnsafe(dependencies, absoluteFilePath);
-  };
   const virtualModules = VirtualModules.fromConvexApp(
     convexApp,
     renderedConvexModules,
@@ -637,6 +648,7 @@ export const fromProject: (
   );
   const dependencyPaths = yield* Queue.clear(dependencies);
   return Object.assign(new ProjectBundleProto(), {
+    options,
     definition: root.component.definition,
     modules: root.component.modules,
     components,

@@ -266,6 +266,7 @@ export const options = (
     treeShaking: true,
     minifySyntax: true,
     minifyIdentifiers: true,
+    minifyWhitespace: true,
     keepNames: true,
     define: { "process.env.NODE_ENV": `"${runtimeImports.nodeEnv}"` },
     metafile: true,

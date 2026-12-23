@@ -9,7 +9,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages            |
 | [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Generate and watch local files with the `confect` executable     |
 | [`@confect/compiler`](/api/reference/compiler/index)               | Load Confect apps and render Convex modules on Node.js and Bun   |
-| [`@confect/bundle`](/api/reference/bundle/index)                   | Bundle root modules and source maps in memory                    |
+| [`@confect/bundle`](/api/reference/bundle/index)                   | Build and verify portable Convex deployment artifacts            |
 | [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                          |
 | [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                    |
 | [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                              |
@@ -336,6 +336,55 @@ Use static named imports for these runtime bindings:
 - `convex/_generated/server`: `query`, `mutation`, `action`, `internalQuery`, `internalMutation`, `internalAction`, `httpAction`, `env`.
 
 The build supplies those values during validation and bundling. Use `import type` for generated data model types. For conventional generation, [prepare the SDK](#prepare-the-convex-sdk) as before.
+
+## Save and verify a deployment artifact
+
+Use [`Artifact.fromProjectBundle`](/api/reference/bundle/Artifact) with the complete project build above. You can verify the saved artifact on a second machine with `@confect/bundle` installed, without the original checkout. Neither step contacts Convex.
+
+```ts
+import { Artifact } from "@confect/bundle";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+
+const save = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  const text = yield* Artifact.encode(artifact);
+  yield* fs.writeFileString("deployment.json", text, {
+    flag: "wx",
+    mode: 0o600,
+  });
+  return artifact.digest;
+});
+
+const verify = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* fs.readFileString("deployment.json");
+  const artifact = yield* Artifact.decode(text);
+  return artifact.digest;
+});
+
+const built = await Effect.runPromise(
+  save.pipe(Effect.provide(NodeServices.layer)),
+);
+const verified = await Effect.runPromise(
+  verify.pipe(Effect.provide(NodeServices.layer)),
+);
+```
+
+<Warning>
+  An artifact contains executable code and source maps. Keep it private, never
+  log its contents and don't put secrets in source files. The SHA-256 digest
+  detects changes, but it doesn't authenticate the builder. Only accept
+  artifacts from trusted builds.
+</Warning>
+
+Version 1 is canonical UTF-8 JSON. Transfer the bytes unchanged, without reformatting or appending a newline. The digest covers the format version, root and child definitions, mounts, module paths, runtimes, imports, JavaScript, maps and deployment options. Build warnings, watch paths, target URLs and credentials aren't part of the format.
+
+`Artifact.decode` checks the digest and verifies the module and component graphs offline, including the root schema, chunk references and runtime boundaries. It doesn't execute the app or predict whether a backend will accept the deployment. An artifact can be decoded on either build host. Rebuilding byte-for-byte requires the same source files, tool versions and dependency layout; moving a dependency can change esbuild's chunk names.
+
+`projectBundle.options` records the package-relative functions directory and installed Convex version. Direct builds accept `node.nodeVersion` (`"22"`, `"24"` or `"26"`) and `node.defaultMemoryMb` (`512` or `2048`) from `convex.json`. An omitted setting stays unset. The target must support the requested settings. Direct builds reject unknown deployment options, AuthKit provisioning and `bundler.includeSourcesContent: true`.
 
 ## Write a conventional Convex project
 

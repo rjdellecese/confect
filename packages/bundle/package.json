@@ -26,6 +26,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./Artifact": {
+      "types": "./dist/Artifact.d.ts",
+      "default": "./dist/Artifact.js"
+    },
     "./Bundle": {
       "types": "./dist/Bundle.d.ts",
       "default": "./dist/Bundle.js"
