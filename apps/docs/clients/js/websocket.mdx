@@ -47,6 +47,37 @@ const program = Effect.gen(function* () {
 
 Each method returns an `Effect` that can fail with `WebSocketClientError` (wrapping transport-level or undeclared backend errors), `CodecError.ArgsEncodingError` (if the arguments don't encode, so the function never ran), or `CodecError.ReturnsDecodingError` (if the result doesn't decode, usually because the deployed backend and the client disagree about the function's schema). See [Codec errors](/server/error-handling#codec-errors).
 
+## Optimistic updates
+
+Pass `optimisticUpdate` in the third argument of `mutation` to predict a change to loaded query results. It receives the mutation's decoded arguments and returns a list of `QueryPatch` values, applied in order:
+
+```ts
+import { QueryPatch, WebSocketClient } from "@confect/js";
+import * as Effect from "effect/Effect";
+
+import refs from "./confect/_generated/refs";
+
+const program = Effect.gen(function* () {
+  const client = yield* WebSocketClient.WebSocketClient;
+
+  yield* client.mutation(
+    refs.public.notes.delete_,
+    { noteId },
+    {
+      optimisticUpdate: ({ noteId }) => [
+        QueryPatch.make(refs.public.notes.list, {}, (notes) =>
+          notes.filter((note) => note._id !== noteId),
+        ),
+      ],
+    },
+  );
+});
+```
+
+`QueryPatch.make` targets one loaded result, identified by the query's decoded arguments (`{}` for an argument-free query). Use `QueryPatch.forAllArgs(ref, (value, args) => ...)` to update every loaded result for the query. Both callbacks take and return decoded values. Return the original value to skip an entry. For an argument-free mutation, pass `{}` as the second argument.
+
+Convex removes each prediction when its mutation settles, even if the server result hasn't changed, and can replay pending predictions over new results. Keep the callbacks synchronous and pure. If a callback throws or a codec fails, the client logs a warning and skips the prediction. The mutation still runs. Predictions are visible to every subscription and one-shot `query` on the same client.
+
 ## Reactive queries
 
 `reactiveQuery` subscribes to a query over the WebSocket connection and returns a `Stream` that emits a new value whenever the query result changes on the server.
