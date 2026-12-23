@@ -12,7 +12,7 @@
     "@confect/ui": "workspace:*",
     "@effect/docgen": "4.2.0",
     "@effect/platform-node": "4.2.0",
-    "effect": "4.2.0"
+    "effect": "4.2.2"
   },
   "homepage": "https://confect.dev",
   "private": true,
