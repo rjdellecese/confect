@@ -183,7 +183,7 @@ settings:
 
 overrides:
   convex: 1.51.2
-  effect: 4.2.0
+  effect: 4.2.2
   react: 19.3.1
   react-dom: 19.3.1
 
@@ -207,19 +207,19 @@ importers:
         version: 0.3.0(eslint@10.10.0(jiti@1.21.7)(supports-color@11.0.0))(oxlint@1.97.0(vite-plus@1.10.0(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@1.21.7)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1)))(tsrs@7.1.0-rc.3)(vite-plus@1.10.0(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(jiti@1.21.7)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)(yaml@2.9.1))
       '@effect/openapi-generator':
         specifier: 4.2.0
-        version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(effect@4.2.0)
+        version: 4.2.0(@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)
       '@effect/platform-bun':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)
+        version: 4.2.0(effect@4.2.2)
       '@effect/platform-node':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
       '@effect/tsgo':
         specifier: 0.78.0
         version: 0.78.0
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@types/bun':
         specifier: 1.4.5
         version: 1.4.5
@@ -242,8 +242,8 @@ importers:
         specifier: 4.3.0
         version: 4.3.0
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       eslint-plugin-jsdoc:
         specifier: 65.8.2
         version: 65.8.2(eslint@10.10.0(jiti@1.21.7)(supports-color@11.0.0))(supports-color@11.0.0)(typescript@5.9.3)
@@ -332,8 +332,8 @@ importers:
         specifier: 0.1.137
         version: 0.1.137(convex@1.51.2(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -386,13 +386,13 @@ importers:
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
@@ -416,14 +416,14 @@ importers:
         version: link:../server
       '@effect/platform-node':
         specifier: ~4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
     devDependencies:
       '@effect/tsgo':
         specifier: 0.78.0
         version: 0.78.0
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -434,8 +434,8 @@ importers:
         specifier: 1.51.2
         version: 1.51.2(react@19.3.1)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
@@ -478,16 +478,16 @@ importers:
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
@@ -509,7 +509,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -517,8 +517,8 @@ importers:
         specifier: workspace:*
         version: link:../../tools/bench-harness
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
@@ -546,7 +546,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -554,8 +554,8 @@ importers:
         specifier: workspace:*
         version: link:../../tools/local-backend
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
@@ -577,7 +577,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@testing-library/react':
         specifier: 16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -594,8 +594,8 @@ importers:
         specifier: 1.51.2
         version: 1.51.2(react@19.3.1)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
@@ -628,23 +628,23 @@ importers:
         version: link:../core
       '@effect/ai-openai-compat':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)
+        version: 4.2.0(effect@4.2.2)
       '@effect/ai-openrouter':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)
+        version: 4.2.0(effect@4.2.2)
       convex:
         specifier: 1.51.2
         version: 1.51.2(react@19.3.1)
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
       '@effect/tsgo':
         specifier: 0.78.0
         version: 0.78.0
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@swc/jest':
         specifier: 0.2.39
         version: 0.2.39(@swc/core@1.15.43)
@@ -670,8 +670,8 @@ importers:
         specifier: 18.0.10
         version: 18.0.10
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       jose:
         specifier: 6.3.1
         version: 6.3.1
@@ -709,8 +709,8 @@ importers:
         specifier: 1.51.2
         version: 1.51.2(react@19.3.1)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       luxon:
         specifier: ^3.7.1
         version: 3.7.2
@@ -741,8 +741,8 @@ importers:
         specifier: 26.6.12
         version: 26.6.12
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
@@ -764,7 +764,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -775,8 +775,8 @@ importers:
         specifier: workspace:*
         version: link:../../tools/test-types
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 0.23.10
         version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
@@ -836,10 +836,10 @@ importers:
         version: 4.2.0(redis@6.2.1)(tsx@4.23.16)(typescript@5.9.3)
       '@effect/platform-node':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
 
   tools/local-backend:
     devDependencies:
@@ -848,10 +848,10 @@ importers:
         version: 0.5.1(convex-helpers@0.1.137(convex@1.51.2(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3))(convex@1.51.2(react@19.3.1))(prettier@3.10.1)(react@19.3.1)(typescript@5.9.3)
       '@distilled.cloud/convex':
         specifier: 1.0.0-rc.24
-        version: 1.0.0-rc.24(effect@4.2.0)
+        version: 1.0.0-rc.24(effect@4.2.2)
       '@effect/platform-node':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
       '@types/node':
         specifier: 26.6.12
         version: 26.6.12
@@ -865,8 +865,8 @@ importers:
         specifier: 10.1.0
         version: 10.1.0
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       esbuild:
         specifier: 0.27.0
         version: 0.27.0
@@ -889,8 +889,8 @@ importers:
         specifier: 1.51.2
         version: 1.51.2(react@19.3.1)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
     devDependencies:
       '@confect/cli':
         specifier: workspace:*
@@ -900,16 +900,16 @@ importers:
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.0
-        version: 4.2.0(effect@4.2.0)(redis@6.2.1)
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       effect-oxlint:
         specifier: 0.5.1
-        version: 0.5.1(effect@4.2.0)
+        version: 0.5.1(effect@4.2.2)
       shx:
         specifier: 0.4.0
         version: 0.4.0
@@ -921,10 +921,10 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.0
-        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
+        version: 4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)
       effect:
-        specifier: 4.2.0
-        version: 4.2.0
+        specifier: 4.2.2
+        version: 4.2.2
       tsrs:
         specifier: 7.1.0-rc.3
         version: 7.1.0-rc.3
@@ -1137,22 +1137,22 @@ packages:
   '@distilled.cloud/convex@1.0.0-rc.24':
     resolution: {integrity: sha512-c+Eu2/Gi9W2t2dTmaJiWr54IMYBlzp3olkZ/9EPZDutwc667RY0QQ1tEJTGmLSb/FXg8E28LrtKHnTFnj+13vw==}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@distilled.cloud/core@1.0.0-rc.24':
     resolution: {integrity: sha512-ysb3aRgsY6k3gcBghyg76njm/Qw6mzrwvbDfAfw6w0x56n5dw2sOxIuYHoNyIZGH2EsGrn/l8JaSKwhd5vozQg==}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@effect/ai-openai-compat@4.2.0':
     resolution: {integrity: sha512-jXN72dzG3IeKqzpxEz5Ruu/zLSbd3bRWYWp+UA0OLDvVWL/C+JHEJyncs4eILOKxxb/Qz2jOWNPPL//r9ElbPQ==}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@effect/ai-openrouter@4.2.0':
     resolution: {integrity: sha512-JjF0Vfun1LWBPH0QwO0rhxiqacXlGcgKtjwcKLq4v0t97iqsvJ/0tTpSHaGq232vii1FN3eNGnghid6DyuvaXA==}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@effect/docgen@4.2.0':
     resolution: {integrity: sha512-A63mjkZqG6+8Dtpe5R+Tzi0mpwXDF4RV4l1991HSdUJp8QLP5CJpTOxGubl+N03qqGPJIEKFgX4mn7hWZ8K8+w==}
@@ -1172,24 +1172,24 @@ packages:
     hasBin: true
     peerDependencies:
       '@effect/platform-node': ^4.2.0
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@effect/platform-bun@4.2.0':
     resolution: {integrity: sha512-cfkZD1TAMFbLqujyMjTrMKiawBS3I6Yaf8piaGXdZvGSyMXYjnGoQaqxi0RB8BG53MWnGnEgprWgQUm/8Rzd9w==}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@effect/platform-node-shared@4.2.0':
     resolution: {integrity: sha512-jDUwIMXXv+K0cGVg/3P/rFeDNbmPZw1gMwLBXIl8YWo4tExNtE2BI6fSpiFG2ivF8vQ80ee9IZZ0D2YMoTXIEg==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@effect/platform-node@4.2.0':
     resolution: {integrity: sha512-WkG7WrPHMqwt4qEZJ7areQD3jrCqErPsfcwpi/qqgC2aw5ylkIf5iabNxKxzVyyqkkrM6Dmp5BKwZZ+9SXQKHw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
       redis: '>=5.1.0 <7.0.0'
 
   '@effect/tsgo-darwin-arm64@0.78.0':
@@ -1234,7 +1234,7 @@ packages:
   '@effect/vitest@4.2.0':
     resolution: {integrity: sha512-Aifs7PrGY+6tSYrUjHsnWsdA/DY3RmPiwom0kIbF4U7pf3KwVPe5OllrBhUTQabdFiS4+trc76rPbPEwQBWIfA==}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
       vitest: '>=5.0.0 <6.0.0'
 
   '@emnapi/core@1.11.1':
@@ -4222,10 +4222,10 @@ packages:
   effect-oxlint@0.5.1:
     resolution: {integrity: sha512-c7ugoMbQhgadXx8ZdQBZlGXqk9BSF2hIMMHCvwBrT+p+yDGl+L92ZonZlPytXMLCpmID2d+2LUg6ceVLwCMOsQ==}
     peerDependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
-  effect@4.2.0:
-    resolution: {integrity: sha512-F5lnrhVrAME4UWzeguo4Wi7PEKzWB9hLWa23FU1ZN5j3mY0EgJkLw0Oi+7Xu06IS+ek6Lyhop1lT3mN0+f6yvQ==}
+  effect@4.2.2:
+    resolution: {integrity: sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg==}
 
   emoji-regex@10.6.0:
     resolution: {integrity: sha512-toUI84YS5YmxW219erniWD0CIVOo46xGKColeNQRgOzDorgBi1v4D71/OFzgD9GO2UGKIv1C3Sp8DAn0+j5w7A==}
@@ -7442,31 +7442,31 @@ snapshots:
       - typescript
       - zod
 
-  '@distilled.cloud/convex@1.0.0-rc.24(effect@4.2.0)':
+  '@distilled.cloud/convex@1.0.0-rc.24(effect@4.2.2)':
     dependencies:
-      '@distilled.cloud/core': 1.0.0-rc.24(effect@4.2.0)
-      effect: 4.2.0
+      '@distilled.cloud/core': 1.0.0-rc.24(effect@4.2.2)
+      effect: 4.2.2
 
-  '@distilled.cloud/core@1.0.0-rc.24(effect@4.2.0)':
+  '@distilled.cloud/core@1.0.0-rc.24(effect@4.2.2)':
     dependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
-  '@effect/ai-openai-compat@4.2.0(effect@4.2.0)':
+  '@effect/ai-openai-compat@4.2.0(effect@4.2.2)':
     dependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
-  '@effect/ai-openrouter@4.2.0(effect@4.2.0)':
+  '@effect/ai-openrouter@4.2.0(effect@4.2.2)':
     dependencies:
-      effect: 4.2.0
+      effect: 4.2.2
 
   '@effect/docgen@4.2.0(redis@6.2.1)(tsx@4.23.16)(typescript@5.9.3)':
     dependencies:
       '@babel/code-frame': 8.0.6
       '@effect/markdown-toc': 0.1.0
-      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1)
+      '@effect/platform-node': 4.2.0(effect@4.2.2)(redis@6.2.1)
       chalk: 6.0.1
       doctrine: 3.0.0
-      effect: 4.2.0
+      effect: 4.2.2
       glob: 14.0.7
       prettier: 3.10.1
       ts-morph: 28.0.0
@@ -7493,35 +7493,35 @@ snapshots:
       repeat-string: 1.6.1
       strip-color: 0.1.0
 
-  '@effect/openapi-generator@4.2.0(@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1))(effect@4.2.0)':
+  '@effect/openapi-generator@4.2.0(@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1))(effect@4.2.2)':
     dependencies:
-      '@effect/platform-node': 4.2.0(effect@4.2.0)(redis@6.2.1)
-      effect: 4.2.0
+      '@effect/platform-node': 4.2.0(effect@4.2.2)(redis@6.2.1)
+      effect: 4.2.2
       swagger2openapi: 7.0.8
     transitivePeerDependencies:
       - encoding
 
-  '@effect/platform-bun@4.2.0(effect@4.2.0)':
+  '@effect/platform-bun@4.2.0(effect@4.2.2)':
     dependencies:
-      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
-      effect: 4.2.0
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.2)
+      effect: 4.2.2
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node-shared@4.2.0(effect@4.2.0)':
+  '@effect/platform-node-shared@4.2.0(effect@4.2.2)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.2.0
+      effect: 4.2.2
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node@4.2.0(effect@4.2.0)(redis@6.2.1)':
+  '@effect/platform-node@4.2.0(effect@4.2.2)(redis@6.2.1)':
     dependencies:
-      '@effect/platform-node-shared': 4.2.0(effect@4.2.0)
-      effect: 4.2.0
+      '@effect/platform-node-shared': 4.2.0(effect@4.2.2)
+      effect: 4.2.2
       redis: 6.2.1
       undici: 8.14.0
     transitivePeerDependencies:
@@ -7559,9 +7559,9 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.78.0
       '@effect/tsgo-win32-x64': 0.78.0
 
-  '@effect/vitest@4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.0)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
+  '@effect/vitest@4.2.0(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(effect@4.2.2)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
-      effect: 4.2.0
+      effect: 4.2.2
       vitest: 5.1.2(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@vitest/browser'
@@ -10144,12 +10144,12 @@ snapshots:
       es-errors: 1.3.0
       gopd: 1.2.0
 
-  effect-oxlint@0.5.1(effect@4.2.0):
+  effect-oxlint@0.5.1(effect@4.2.2):
     dependencies:
       '@oxlint/plugins': 1.93.0
-      effect: 4.2.0
+      effect: 4.2.2
 
-  effect@4.2.0: {}
+  effect@4.2.2: {}
 
   emoji-regex@10.6.0: {}
 

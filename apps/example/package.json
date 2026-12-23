@@ -9,7 +9,7 @@
     "@convex-dev/workpool": "0.5.1",
     "convex": "1.51.2",
     "convex-helpers": "0.1.137",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "vite": "8.4.2"
