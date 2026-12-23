@@ -9,7 +9,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages            |
 | [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Generate and watch local files with the `confect` executable     |
 | [`@confect/compiler`](/api/reference/compiler/index)               | Load Confect apps and render Convex modules on Node.js and Bun   |
-| [`@confect/bundle`](/api/reference/bundle/index)                   | Bundle root modules and source maps in memory                    |
+| [`@confect/bundle`](/api/reference/bundle/index)                   | Build and verify portable Convex deployment artifacts            |
 | [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                          |
 | [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                    |
 | [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                              |
@@ -336,6 +336,75 @@ Use static named imports for these runtime bindings:
 - `convex/_generated/server`: `query`, `mutation`, `action`, `internalQuery`, `internalMutation`, `internalAction`, `httpAction`, `env`.
 
 The build supplies those values during validation and bundling. Use `import type` for generated data model types. For conventional generation, [prepare the SDK](#prepare-the-convex-sdk) as before.
+
+## Save and verify a deployment artifact
+
+Use [`Artifact.fromProjectBundle`](/api/reference/bundle/Artifact) with the complete project build above. You can verify the saved artifact on a second machine with `@confect/bundle` installed, without the original checkout. Neither step contacts Convex.
+
+```ts
+import { Artifact } from "@confect/bundle";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+
+const save = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  const text = yield* Artifact.encode(artifact);
+  yield* fs.writeFileString("deployment.json", text, {
+    flag: "wx",
+    mode: 0o600,
+  });
+  return artifact.digest;
+});
+
+const verify = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const text = yield* fs.readFileString("deployment.json");
+  const artifact = yield* Artifact.decode(text);
+  return artifact.digest;
+});
+
+const built = await Effect.runPromise(
+  save.pipe(Effect.provide(NodeServices.layer)),
+);
+const verified = await Effect.runPromise(
+  verify.pipe(Effect.provide(NodeServices.layer)),
+);
+```
+
+<Warning>
+  An artifact contains executable code and source maps. Keep it private, never
+  log its contents and don't put secrets in source files. The SHA-256 digest
+  detects changes, but it doesn't authenticate the builder. Only accept
+  artifacts from trusted builds.
+</Warning>
+
+Version 1 is canonical UTF-8 JSON. Transfer the bytes unchanged, without reformatting or appending a newline. The digest covers the format version, root and child definitions, mounts, module paths, runtimes, imports, JavaScript, maps and deployment options. Build warnings, watch paths, target URLs and credentials aren't part of the format.
+
+`Artifact.decode` checks the digest and verifies the module and component graphs offline, including the root schema, chunk references and runtime boundaries. It doesn't execute the app or predict whether a backend will accept the deployment. An artifact can be decoded on either build host. Rebuilding byte-for-byte requires the same source files, tool versions and dependency layout.
+
+An artifact includes only chunks reachable from entry points. It renames chunks in traversal order and updates import targets and source map links, so an upstream map's build directory doesn't affect the filenames. Source maps keep package-relative paths and use indexed labels for sources outside the package and upstream URLs.
+
+`projectBundle.options` records the package-relative functions directory and installed Convex version. Direct builds accept `node.nodeVersion` (`"22"`, `"24"` or `"26"`) and `node.defaultMemoryMb` (`512` or `2048`) from `convex.json`. An omitted setting stays unset. The target must support the requested settings. Direct builds reject unknown deployment options, AuthKit provisioning and `bundler.includeSourcesContent: true`.
+
+### External Node packages
+
+Direct builds bundle npm packages by default. To leave a dependency out of the JavaScript bundle for installation by Convex, list it in `convex.json`. Use `["*"]` to select all eligible packages.
+
+```json
+{
+  "node": { "externalPackages": ["sharp"] }
+}
+```
+
+Only the root app's Node functions use this setting. As in Convex 1.51.2, a package must be installed in the app's `node_modules` and declared in `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies`. The import must resolve to that same installation after following symlinks. Otherwise normal bundling applies, which can still fail if the import doesn't resolve. Convex itself, workspace, file, link and portal references, and HTTP and Git URLs stay bundled. Node built-ins such as `node:path` need no package.
+
+One difference from the Convex CLI: if a TypeScript `paths` alias resolves to a local file, Confect bundles that checked file even when a selected package has the same name. This includes a local alias named `server-only`. If none of the alias targets resolve, the exact `server-only` marker becomes an empty module and normal package selection applies to other names.
+
+`options.externalPackages` records each selected package's name and exact installed version. `imported` marks packages the Node bundler resolved, including CommonJS references and imports later removed by tree shaking. `dependencies` lists eligible peer and optional packages, which the build follows recursively. Decoding checks that these pins form a complete graph reachable from imported packages. It also checks each Node module's emitted package requirements against the pins, including statically resolved CommonJS calls. This can't verify dependencies computed at runtime.
+
+Convex installs by name and version, not from your lockfile. Ordinary transitive dependencies can differ. Check that each name and version identifies the package you intend to deploy, especially with aliases, local patches or workspace packages declared using ordinary version ranges.
 
 ## Write a conventional Convex project
 

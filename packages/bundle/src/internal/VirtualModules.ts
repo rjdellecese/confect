@@ -276,8 +276,26 @@ export const fromConvexApp = (
     functionsDirectory: outputDirectories.functionsDirectory,
     physicalFunctionsDirectory: outputDirectories.physicalFunctionsDirectory,
     physicalPath,
-    plugins: (runtime) => [plugin(runtime)],
+    plugins: (runtime) => [plugin(runtime), serverOnlyPlugin],
   };
+};
+
+/**
+ * @internal
+ */
+export const serverOnlyPlugin: Esbuild.Plugin = {
+  name: "confect-server-only",
+  setup(build) {
+    build.onResolve({ filter: /^server-only$/ }, () => ({
+      namespace: "confect-marker",
+      path: "server-only",
+      sideEffects: false,
+    }));
+    build.onLoad({ filter: /.*/, namespace: "confect-marker" }, () => ({
+      contents: "",
+      loader: "js",
+    }));
+  },
 };
 
 /**

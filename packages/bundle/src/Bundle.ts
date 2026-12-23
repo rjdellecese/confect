@@ -22,7 +22,9 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Esbuild from "esbuild";
 import * as DefinitionGraph from "./internal/DefinitionGraph";
+import * as DeploymentOptions from "./internal/DeploymentOptions";
 import * as EntryBatch from "./internal/EntryBatch";
+import * as ExternalPackage from "./internal/ExternalPackage";
 import * as NativeModules from "./internal/NativeModules";
 import * as VirtualModules from "./internal/VirtualModules";
 
@@ -42,6 +44,11 @@ export {
   IsolateRequiredError,
   UnsupportedEntryError,
 } from "./internal/NativeModules";
+export {
+  type Options,
+  DeploymentConfigurationError,
+} from "./internal/DeploymentOptions";
+export { ExternalManifestError } from "./internal/ExternalPackage";
 
 const DiagnosticMessage = Schema.Struct({
   text: Schema.String,
@@ -208,8 +215,8 @@ class ModuleProto {
 /**
  * A JavaScript entry point or chunk with its source map. Paths, including
  * static and dynamic import targets, are relative to the functions directory
- * with forward slashes. Imports exclude external modules such as Node
- * built-ins.
+ * with forward slashes. `externalImports` lists emitted external specifiers,
+ * including CommonJS references and Node built-ins, separately.
  *
  * @category Models
  */
@@ -221,6 +228,7 @@ type CompiledModule = ModuleProto & {
   readonly sourceMap: string;
   readonly staticImports: ReadonlyArray<string>;
   readonly dynamicImports: ReadonlyArray<string>;
+  readonly externalImports: ReadonlyArray<string>;
 } & EntryBatch.ModuleIdentity;
 
 class BundleProto {
@@ -280,6 +288,7 @@ class ProjectBundleProto extends BundleProto {
  * @category Models
  */
 export interface ProjectBundle extends ProjectBundleProto, Bundle {
+  readonly options: DeploymentOptions.Options;
   readonly definition: Definition;
   readonly components: ReadonlyArray<Component>;
 }
@@ -292,6 +301,8 @@ export interface ProjectBundle extends ProjectBundleProto, Bundle {
  */
 export type ProjectBuildError =
   | ConfectApp.LoadError
+  | DeploymentOptions.DeploymentConfigurationError
+  | ExternalPackage.ExternalManifestError
   | ConvexApp.PlanningError
   | ConvexModules.WriteError
   | BuildError
@@ -380,6 +391,9 @@ const collectModules = (
             sourceMap: sourceMap.text,
             staticImports: Array.map(staticImports, relativeModulePath),
             dynamicImports: Array.map(dynamicImports, relativeModulePath),
+            externalImports: Array.flatMap(metadata.imports, (edge) =>
+              edge.external === true ? [edge.path] : [],
+            ),
           }),
         );
       }),
@@ -415,13 +429,6 @@ const build = Effect.fn("Bundle.build")(function* (
       (module) => module.role === "definition",
     ),
     warnings: result.warnings,
-    externalImports: Array.flatMap(
-      Record.values(result.metafile.outputs),
-      ({ imports }) =>
-        Array.flatMap(imports, (edge) =>
-          edge.external === true ? [edge.path] : [],
-        ),
-    ),
   };
 });
 
@@ -508,7 +515,7 @@ const buildComponent = Effect.fn("Bundle.buildComponent")(function* (
     ),
   );
   const links = yield* Effect.fromResult(
-    definitionGraph.links(definitionSource, configuration.externalImports),
+    definitionGraph.links(definitionSource, definitionModule.externalImports),
   );
   const definition: Definition = {
     path: definitionModule.path,
@@ -554,6 +561,12 @@ const buildComponent = Effect.fn("Bundle.buildComponent")(function* (
  * (`api`, `internal`, `components`) and `_generated/server` (the query,
  * mutation, action, internal and HTTP builders and `env`).
  *
+ * Set `node.externalPackages` in `convex.json` to list packages or `["*"]`.
+ * Root Node imports pin matching installed packages and their eligible peer and
+ * optional dependencies. Unlike the Convex CLI, a checked local TypeScript path
+ * alias takes precedence over an installed package with the same name. If the
+ * alias doesn't resolve, package selection applies as usual.
+ *
  * **Example** (List component dependencies)
  *
  * ```ts
@@ -582,15 +595,19 @@ export const fromProject: (
   ProjectBuildError,
   FileSystem.FileSystem | Path.Path
 > = Effect.fn("Bundle.fromProject")(function* (project) {
+  const dependencies = yield* Queue.unbounded<string>();
+  const observeDependency = (absoluteFilePath: string) => {
+    Queue.offerUnsafe(dependencies, absoluteFilePath);
+  };
+  const { settings, packages } = yield* DeploymentOptions.fromProject(
+    project,
+    observeDependency,
+  );
   const confectApp = yield* ConfectApp.fromProjectForBundle(project);
   const convexApp = yield* Effect.fromResult(
     ConvexApp.fromConfectApp(confectApp),
   );
   const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
-  const dependencies = yield* Queue.unbounded<string>();
-  const observeDependency = (absoluteFilePath: string) => {
-    Queue.offerUnsafe(dependencies, absoluteFilePath);
-  };
   const virtualModules = VirtualModules.fromConvexApp(
     convexApp,
     renderedConvexModules,
@@ -605,7 +622,11 @@ export const fromProject: (
     convexApp,
     definitionGraph,
     definitionGraph.root,
-    NativeModules.Owner.Root({ renderedConvexModules, virtualModules }),
+    NativeModules.Owner.Root({
+      renderedConvexModules,
+      virtualModules,
+      nodeExternalPlugins: packages.plugins,
+    }),
     observeDependency,
   );
   const children = yield* Effect.forEach(
@@ -635,8 +656,10 @@ export const fromProject: (
       ),
     ),
   );
+  const externalPackages = yield* ExternalPackage.pins(packages);
   const dependencyPaths = yield* Queue.clear(dependencies);
   return Object.assign(new ProjectBundleProto(), {
+    options: { ...settings, externalPackages },
     definition: root.component.definition,
     modules: root.component.modules,
     components,

@@ -1,5 +1,5 @@
 import * as NodeAssert from "node:assert/strict";
-import { Bundle } from "@confect/bundle";
+import { Artifact, Bundle } from "@confect/bundle";
 import {
   ConfectApp,
   ConvexApp,
@@ -16,6 +16,7 @@ import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as Esbuild from "esbuild";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
+import * as ExternalPackages from "./externalPackages";
 
 NodeAssert.equal(
   process.argv[2],
@@ -498,6 +499,156 @@ const check = Effect.gen(function* () {
   NodeAssert.ok(ConfectApp.ComputedImportError.is(computedImportError));
 });
 
+const checkOptionalRequire = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath } =
+    yield* ExternalPackages.fixture;
+  yield* writeFile(
+    "package.json",
+    `{"type":"module","optionalDependencies":{"@fixture/accelerator":"*"}}`,
+  );
+  yield* writeFile(
+    "node_modules/common/index.js",
+    `try { module.exports = require("@fixture/accelerator"); }
+     catch { module.exports = "fallback"; }`,
+  );
+  yield* writeFile(
+    "convex/runtime.ts",
+    `"use node";
+     import { actionGeneric } from "convex/server";
+     import value from "common";
+     export const run = actionGeneric({handler: () => value});`,
+  );
+  for (const config of [`{}`, `{"node":{"externalPackages":["*"]}}`]) {
+    yield* writeFile("convex.json", config);
+    const project = yield* Project.discover(packageRoot);
+    const projectBundle = yield* Bundle.fromProject(project);
+    NodeAssert.ok(
+      Array.some(projectBundle.modules, (module) =>
+        Array.contains(module.externalImports, "@fixture/accelerator"),
+      ),
+    );
+    const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+    const encoded = yield* Artifact.encode(artifact);
+    const decoded = yield* Artifact.decode(encoded);
+    NodeAssert.deepEqual(decoded.contents.options.externalPackages, []);
+    for (const module of decoded.contents.modules) {
+      if (module.runtime === "Node") {
+        NodeAssert.deepEqual(module.externalPackages, []);
+        yield* writeFile(`output/${module.path}`, module.source);
+      }
+    }
+    yield* writeFile(
+      "output/check-optional.mjs",
+      `import { createRequire } from "node:module";
+       globalThis.require = createRequire(import.meta.url);
+       const { run } = await import("./runtime.js");
+       console.log(await run._handler({}, {}));`,
+    );
+    const output = yield* invoke(absolutePath("output/check-optional.mjs"));
+    NodeAssert.deepEqual(output, ["fallback"]);
+  }
+  yield* writeFile(
+    "node_modules/common/index.js",
+    `module.exports = require("@fixture/accelerator");`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const failure = yield* Effect.flip(Bundle.fromProject(project));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(failure));
+});
+
+const workerImpl = `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { FunctionImpl, GroupImpl } from "./_generated/server";
+import spec from "./worker.spec";
+export default GroupImpl.make(spec).pipe(
+  Layer.provide(FunctionImpl.make(spec, "run", () => Effect.succeed("ok"))),
+  GroupImpl.finalize,
+);`;
+
+const checkExternalAlias = Effect.gen(function* () {
+  const { packageRoot, writeFile, absolutePath, fileSystem } =
+    yield* ExternalPackages.fixture;
+  yield* writeFile("convex.json", `{"node":{"externalPackages":["*"]}}`);
+  yield* writeFile(
+    "tsconfig.json",
+    `{"compilerOptions":{"paths":{"shared":["./missing","./local.ts"],"server-only":["./marker.ts"]}}}`,
+  );
+  yield* writeFile(
+    "convex/runtime.ts",
+    `"use node";
+     import "server-only";
+     import { actionGeneric } from "convex/server";
+     import value from "shared";
+     export const run = actionGeneric({handler: () => value});`,
+  );
+  yield* writeFile(
+    "confect/worker.spec.ts",
+    inputs["backend/confect/worker.spec.ts"],
+  );
+  yield* writeFile(
+    "confect/worker.impl.ts",
+    `import "./helper";\n${workerImpl}`,
+  );
+  yield* writeFile("confect/helper.ts", `import "server-only";`);
+  yield* writeFile(
+    "confect/auth.ts",
+    `import "server-only"; export default { providers: [] };`,
+  );
+  for (const marker of ["installed", "local", "absent"]) {
+    const local = marker === "local";
+    if (local) {
+      yield* writeFile("local.ts", `export default "checked-local";`);
+      yield* writeFile("marker.ts", `console.log("checked-marker");`);
+    }
+    if (marker === "absent") {
+      yield* fileSystem.remove(absolutePath("local.ts"));
+      yield* fileSystem.remove(absolutePath("marker.ts"));
+      yield* fileSystem.remove(absolutePath("node_modules/server-only"), {
+        recursive: true,
+      });
+    }
+    const project = yield* Project.discover(packageRoot);
+    if (marker === "installed") {
+      const failure = yield* Effect.flip(ConfectApp.fromProject(project));
+      NodeAssert.ok(ConfectApp.ImplLoadError.is(failure));
+      NodeAssert.match(failure.message, /marker-should-not-run/u);
+    }
+    const projectBundle = yield* Bundle.fromProject(project);
+    NodeAssert.deepEqual(
+      Array.map(projectBundle.options.externalPackages, ({ name }) => name),
+      local ? [] : ["shared"],
+    );
+    NodeAssert.equal(
+      Array.some(projectBundle.modules, (module) =>
+        String.includes(module.source, "checked-local"),
+      ),
+      local,
+    );
+    const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+    for (const module of artifact.contents.modules) {
+      yield* writeFile(`output/${module.path}`, module.source);
+    }
+    yield* writeFile(
+      "output/check-marker.mjs",
+      `import "./runtime.js"; import "./auth.config.js"; console.log("done");`,
+    );
+    const output = yield* invoke(absolutePath("output/check-marker.mjs"));
+    NodeAssert.deepEqual(
+      output,
+      local ? ["checked-marker", "checked-marker", "done"] : ["done"],
+    );
+    if (local) {
+      yield* writeFile(
+        "marker.ts",
+        `throw new Error("checked-marker-failure");`,
+      );
+      const failure = yield* Effect.flip(Bundle.fromProject(project));
+      NodeAssert.ok(ConfectApp.ImplLoadError.is(failure));
+      NodeAssert.match(failure.message, /checked-marker-failure/u);
+    }
+  }
+});
+
 const checkLiteralPaths = Effect.gen(function* () {
   const { packageRoot, fileSystem, writeFile, absolutePath } =
     yield* ProjectFixture.make;
@@ -532,6 +683,14 @@ export default { settings };`,
   const bundle = yield* Bundle.fromConvexApp(convexApp);
   NodeAssert.ok(
     Array.contains(bundle.dependencyPaths, absolutePath(settingsPath)),
+  );
+  const projectBundle = yield* Bundle.fromProject(project);
+  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  const text = yield* Artifact.encode(artifact);
+  const decoded = yield* Artifact.decode(text);
+  NodeAssert.equal(
+    decoded.contents.options.functionsDirectory,
+    `${root}/convex`,
   );
   for (const dependency of bundle.dependencyPaths) {
     NodeAssert.notEqual(dependency, absolutePath("area"));
@@ -620,17 +779,7 @@ const checkProviderRoots = Effect.gen(function* () {
     "confect/worker.spec.ts",
     inputs["backend/confect/worker.spec.ts"],
   );
-  yield* writeFile(
-    "confect/worker.impl.ts",
-    `import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { FunctionImpl, GroupImpl } from "./_generated/server";
-import spec from "./worker.spec";
-export default GroupImpl.make(spec).pipe(
-  Layer.provide(FunctionImpl.make(spec, "run", () => Effect.succeed("ok"))),
-  GroupImpl.finalize,
-);`,
-  );
+  yield* writeFile("confect/worker.impl.ts", workerImpl);
   for (const role of ["dependencies", "dependencies.query"]) {
     yield* writeFile(
       `confect/${role}.ts`,
@@ -758,6 +907,8 @@ const checkInstalledSuffix = Effect.gen(function* () {
 
 await Effect.runPromise(
   checkLiteralPaths.pipe(
+    Effect.andThen(checkOptionalRequire),
+    Effect.andThen(checkExternalAlias),
     Effect.andThen(checkClientBoundary),
     Effect.andThen(checkProviderRoots),
     Effect.andThen(checkBrowserReplacement),

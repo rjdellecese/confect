@@ -658,14 +658,18 @@ export const analyzeSourceText = (
   absoluteFilePath: string,
   appSource: boolean,
   verbatimModuleSyntax: boolean,
+  syntax: "TypeScript" | "JavaScript" = "TypeScript",
 ) => {
   const { body, directives } = Parser.parse(sourceText, {
     sourceType: appSource ? "module" : "unambiguous",
     allowReturnOutsideFunction: !appSource,
     sourceFilename: absoluteFilePath,
-    plugins: /\.[jt]sx$/u.test(absoluteFilePath)
-      ? ["jsx", "typescript"]
-      : ["typescript"],
+    plugins:
+      syntax === "JavaScript"
+        ? []
+        : /\.[jt]sx$/u.test(absoluteFilePath)
+          ? ["jsx", "typescript"]
+          : ["typescript"],
     attachComment: false,
   }).program;
   const statements = Array.map(body, (statement) => ({

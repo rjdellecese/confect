@@ -204,7 +204,10 @@ const componentSource = Effect.fn("DefinitionGraph.componentSource")(function* (
   return source(`npm/${encodeURIComponent(manifest.name)}${version}`);
 });
 
-const dependencySpecifier = (definitionPath: string) =>
+/**
+ * @internal
+ */
+export const dependencySpecifier = (definitionPath: string) =>
   `./_componentDeps/${NodeBuffer.Buffer.from(definitionPath).toString("base64url")}`;
 
 /**

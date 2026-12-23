@@ -1,6 +1,6 @@
 import * as NodeAssert from "node:assert/strict";
 import * as NodeBuffer from "node:buffer";
-import { Bundle } from "@confect/bundle";
+import { Artifact, Bundle } from "@confect/bundle";
 import {
   ConfectApp,
   ConvexApp,
@@ -26,7 +26,21 @@ const query = `import { query } from "./_generated/server.js";
 export const read = query({ handler: () => "cache" });`;
 
 const standaloneMounts = Effect.gen(function* () {
-  const { definition, components, modules } = yield* standaloneExample;
+  const projectBundle = yield* standaloneExample;
+  const { definition, components, modules } = projectBundle;
+  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  const encoded = yield* Artifact.encode(artifact);
+  const restored = yield* Artifact.decode(encoded);
+  NodeAssert.equal(restored.digest, artifact.digest);
+  NodeAssert.equal(restored.contents.components.length, components.length);
+  NodeAssert.equal(restored.contents.options.externalPackages.length, 0);
+  NodeAssert.deepEqual(restored.contents.definition.mounts, definition.mounts);
+  NodeAssert.ok(
+    Array.some(
+      restored.contents.modules,
+      (module) => module.runtime === "Node",
+    ),
+  );
   NodeAssert.equal(definition.path, "convex.config.js");
   NodeAssert.equal(components.length, 3);
   NodeAssert.deepEqual(
