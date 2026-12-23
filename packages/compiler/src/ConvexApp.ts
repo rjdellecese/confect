@@ -271,6 +271,7 @@ export const fromConfectApp = (
       );
     }
     const modules = [
+      ...ConvexModule.configModules(confectApp),
       ...ConvexModule.schemaModules(confectApp),
       ...ConvexModule.optionalEntryModules(confectApp),
       ...Array.flatMap(confectApp.groups, (group) =>

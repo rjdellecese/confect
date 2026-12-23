@@ -12,6 +12,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import type * as ConvexModule from "./ConvexModule";
+import * as ModulePath from "./ModulePath";
 import * as OutputManifest from "./OutputManifest";
 
 const UnsafeOutputPathErrorTypeId =
@@ -129,7 +130,7 @@ const scanDirectory = (
       absoluteEntryPath: string,
     ): ConvexModule.FileOrigin => ({
       absoluteFilePath: absoluteEntryPath,
-      logicalModulePath: logicalPath(
+      logicalModulePath: ModulePath.relative(
         path,
         outputDirectories.packageRoot,
         absoluteEntryPath,
@@ -181,16 +182,6 @@ const moduleExtension = /\.(?:[cm]?[jt]s|[jt]sx)$/iu;
 const moduleStem = (absoluteFilePath: string) =>
   String.toLowerCase(String.replace(absoluteFilePath, moduleExtension, ""));
 
-const logicalPath = (
-  path: Path.Path,
-  packageRoot: string,
-  absolutePath: string,
-) =>
-  Array.join(
-    String.split(path.relative(packageRoot, absolutePath), path.sep),
-    "/",
-  );
-
 /**
  * @internal
  */
@@ -211,13 +202,18 @@ export const componentModules = Effect.fn("OutputInventory.componentModules")(
   },
 );
 
-const moduleFiles = (path: Path.Path, files: OutputInventory["modules"]) =>
+const moduleFiles = (
+  path: Path.Path,
+  files: OutputInventory["modules"],
+  configFilePath?: string,
+) =>
   Array.sort(
     Array.filter(files, ({ absoluteFilePath }) => {
       const name = path.basename(absoluteFilePath);
       return (
-        moduleExtension.test(name) &&
-        (!/^[.#]|[.].*[.]/u.test(name) || /^auth\.config\./iu.test(name))
+        absoluteFilePath === configFilePath ||
+        (moduleExtension.test(name) &&
+          (!/^[.#]|[.].*[.]/u.test(name) || /^auth\.config\./iu.test(name)))
       );
     }),
     Order.mapInput(String.Order, (entry: Entry) => entry.logicalModulePath),
@@ -317,7 +313,11 @@ export const read = Effect.fn("OutputInventory.read")(function* (
       : yield* scanDirectory(outputDirectories, helperDirectory)),
   ];
   const files = Array.filter(entries, Entry.$is("File"));
-  const modules = moduleFiles(path, files);
+  const modules = moduleFiles(
+    path,
+    files,
+    path.join(functionsDirectory, "convex.config.ts"),
+  );
   const entriesByPortablePath = Array.groupBy(entries, ({ absoluteFilePath }) =>
     String.toLowerCase(absoluteFilePath),
   );
@@ -390,8 +390,11 @@ export const read = Effect.fn("OutputInventory.read")(function* (
     Result.all(
       Array.map(outputModules, (outputModule) =>
         OutputManifest.isModulePath(outputModule.logicalModulePath) &&
-        logicalPath(path, packageRoot, outputModule.absoluteFilePath) ===
-          outputModule.logicalModulePath
+        ModulePath.relative(
+          path,
+          packageRoot,
+          outputModule.absoluteFilePath,
+        ) === outputModule.logicalModulePath
           ? checkedPathPrefixes(outputModule.absoluteFilePath)
           : Result.fail(unsafeOutputPathError(outputModule.absoluteFilePath)),
       ),
@@ -407,10 +410,10 @@ export const read = Effect.fn("OutputInventory.read")(function* (
       return yield* unsafeOutputPathError(firstSpelling);
     }
   }
-  const manifestFilePath = path.join(helperDirectory, ".confect-outputs.json");
+  const manifestFilePath = OutputManifest.filePath(path, confectDirectory);
   yield* Effect.fromResult(checkedPathPrefixes(manifestFilePath));
-  const functionsPrefix = `${logicalPath(path, packageRoot, functionsDirectory)}/`;
-  const helpersPrefix = `${logicalPath(path, packageRoot, helperDirectory)}/`;
+  const functionsPrefix = `${ModulePath.relative(path, packageRoot, functionsDirectory)}/`;
+  const helpersPrefix = `${ModulePath.relative(path, packageRoot, helperDirectory)}/`;
   const boundaryPrefixes = Array.flatMap(entries, (entry) =>
     entry._tag === "Boundary" ? [`${entry.logicalModulePath}/`] : [],
   );

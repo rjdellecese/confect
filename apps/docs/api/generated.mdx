@@ -160,7 +160,7 @@ import { components } from "./_generated/components";
 import type { Components } from "./_generated/components";
 ```
 
-`Components` maps names installed with `app.use(...)` in `convex/convex.config.ts` to their component package's `ComponentApi` types. The `components` value exposes that typed registry. Entries use installed names, not a fixed set of Confect component names; the registry type is empty when none are installed.
+`Components` maps names installed with `app.use(...)` in your [app definition](/server/components) to their component package's `ComponentApi` types. The `components` value exposes that typed registry. Entries use installed names, not a fixed set of Confect component names; the registry type is empty when none are installed.
 
 Pass entries to component clients or their function references to native Convex APIs. They are Convex references, not Confect codec-bearing refs, and accessing the registry does not invoke a function.
 

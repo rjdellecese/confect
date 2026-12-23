@@ -131,6 +131,7 @@ const recordOutputFailure = (
 
 type Write<Selection> = (
   selection: Selection,
+  acknowledgeOutput: WatchInputs.Recorder["acknowledgeOutput"],
 ) => ReturnType<typeof ConvexModules.write>;
 type SettledStep<Tag extends ConvexModules.WatchEvent["_tag"]> = readonly [
   Data.TaggedEnum.Value<ConvexModules.WatchEvent, Tag>,
@@ -176,12 +177,16 @@ export const watch = (
       WatchInputs.awaitChange(snapshot).pipe(Effect.as(Option.none())),
     );
     const isStale = WatchInputs.hasChanged(snapshot);
+    const settledSnapshot = batch.inputs.snapshot.pipe(
+      Effect.map((inputs) => HashMap.union(previousInputs, inputs)),
+    );
+    const changedDuringWrite = WatchInputs.hasChanged(settledSnapshot);
     const failed = Effect.fnUntraced(function* (
       error: ConvexModules.WatchError,
     ): Effect.fn.Return<Step> {
       return [
         WatchEvent.Failed({ error }),
-        State.Failed({ inputs: yield* snapshot }),
+        State.Failed({ inputs: yield* settledSnapshot }),
       ];
     });
     const writeFailed = (error: ConvexModules.WriteError) =>
@@ -192,8 +197,10 @@ export const watch = (
       confectApp,
       convexApp,
     }: Data.TaggedEnum.Value<Build, "Checked">) {
-      const writeAttempt = yield* Effect.result(writeComplete(convexApp));
-      if (yield* isStale) {
+      const writeAttempt = yield* Effect.result(
+        writeComplete(convexApp, batch.inputs.acknowledgeOutput),
+      );
+      if (yield* changedDuringWrite) {
         return yield* interrupted;
       }
       const ready = Effect.fnUntraced(function* (
@@ -222,9 +229,10 @@ export const watch = (
     }: Data.TaggedEnum.Value<Build, "Rejected">) {
       const writeAttempt = yield* Match.valueTags(editorBootstrap, {
         None: () => Effect.void,
-        Some: ({ value }) => Effect.asVoid(writeHelpers(value)),
+        Some: ({ value }) =>
+          Effect.asVoid(writeHelpers(value, batch.inputs.acknowledgeOutput)),
       }).pipe(Effect.result);
-      if (yield* isStale) {
+      if (yield* changedDuringWrite) {
         return yield* interrupted;
       }
       return yield* Match.valueTags(writeAttempt, {

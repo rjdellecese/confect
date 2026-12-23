@@ -45,6 +45,7 @@ description: "Understand the structure of a Confect project."
       <Tree.File name="notes.ts" />
       <Tree.File name="users.ts" />
     </Tree.Folder>
+    <Tree.File name="app.ts" />
     <Tree.File name="auth.ts" />
     <Tree.File name="crons.ts" />
     <Tree.File name="dependencies.ts" />
@@ -67,7 +68,7 @@ Records the files Confect owns in both `confect/_generated/` and the Convex func
 
 #### `components.ts`
 
-Contains a typed `components` registry with one entry per Convex [component](https://docs.convex.dev/components) installed via `app.use(...)` in `convex/convex.config.ts`. Use it wherever a component client expects a component reference (e.g. `new Workpool(components.workpool, ...)`). You can import this registry from your impl files even before Convex generates its SDK. See [Components](/server/components).
+Contains a typed `components` registry with one entry per direct mount in your [app definition](/server/components). Use it wherever a component client expects a component reference (e.g. `new Workpool(components.workpool, ...)`). You can import this registry from your impl files even before Convex generates its SDK.
 
 #### `convexSchema.ts`
 
@@ -164,4 +165,5 @@ Your Convex API is defined as colocated `*.spec.ts`/`*.impl.ts` pairs, one pair 
 - Create `confect/` and the functions directory (`convex/` by default) as siblings inside the app package. For example, `"functions": "backend/functions"` in `convex.json` puts Confect sources in `backend/confect/`.
 - Follow the [app import rules](/concepts/packages#update-app-imports). Each group impl must import its sibling spec directly as a value.
 - Spec modules are bundled into your client, so nothing a `*.spec.ts` reaches may value-import `@confect/server`, including `tables/` and `_generated/`. Import `Table` from `@confect/core`, and use `import type` when you only need server types. `confect codegen` enforces this.
-- Edit your sources, not Confect's helpers or wrappers. You can keep handwritten functions in the functions directory at nonconflicting paths. Confect leaves them, `tsconfig.json`, `convex.config.ts` and the Convex-owned `_generated/` SDK alone.
+- Define [component mounts](/server/components) in `confect/app.ts` to generate `convex.config.ts` in the functions directory, or keep a handwritten `convex.config.ts` instead.
+- Edit your sources, not Confect's helpers or wrappers. You can keep handwritten functions in the functions directory at nonconflicting paths. Confect leaves them, `tsconfig.json` and the Convex-owned `_generated/` SDK alone.

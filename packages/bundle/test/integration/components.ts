@@ -58,6 +58,45 @@ const standaloneMounts = Effect.gen(function* () {
   );
 });
 
+const generatedRoot = Effect.gen(function* () {
+  const { packageRoot, absolutePath, writeFile, fileSystem } =
+    yield* ProjectFixture.make;
+  yield* writeFile("confect/child/convex.config.ts", localConfig);
+  yield* writeFile(
+    "confect/app.ts",
+    `import { defineApp } from "convex/server";
+import cache from "./child/convex.config";
+const convexApp = defineApp();
+convexApp.use(cache);
+export default convexApp;`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const confectApp = yield* ConfectApp.fromProject(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+  yield* ConvexModules.write(renderedConvexModules);
+  const build = Project.discover(packageRoot).pipe(
+    Effect.flatMap(Bundle.fromProject),
+  );
+  const withGeneratedEntry = yield* build;
+  NodeAssert.deepEqual(withGeneratedEntry.definition.dependencies, [
+    "local/confect/child",
+  ]);
+  NodeAssert.deepEqual(
+    Array.map(withGeneratedEntry.modules, ({ path }) => path),
+    ["schema.js"],
+  );
+  yield* fileSystem.remove(absolutePath("confect/app.ts"));
+  const withoutApp = yield* build;
+  NodeAssert.deepEqual(withoutApp.definition.dependencies, []);
+  const stillOnDisk = yield* fileSystem.exists(
+    absolutePath("convex/convex.config.ts"),
+  );
+  NodeAssert.equal(stillOnDisk, true);
+});
+
 const definitionIdentity = Effect.gen(function* () {
   const { writeFile, packageRoot, absolutePath } = yield* ProjectFixture.make;
   const inputs = {
@@ -798,6 +837,7 @@ const rootEntries = Effect.gen(function* () {
 
 await Effect.gen(function* () {
   yield* standaloneMounts;
+  yield* generatedRoot;
   yield* definitionIdentity;
   yield* siblingWorkspace;
   yield* localPackageOwner;

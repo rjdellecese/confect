@@ -23,7 +23,6 @@ import type * as RuntimeImports from "./internal/RuntimeImports";
 export {
   type HelperModule,
   type ComponentMount,
-  ConventionalDefinitionError,
   DuplicateDocumentAliasError,
 } from "./internal/Bootstrap";
 export { ApplicationDefinitionError } from "./internal/ComponentMounts";
@@ -171,7 +170,6 @@ export interface ConfectApp extends ConfectAppProto {
  * @category Errors
  */
 export type LoadError =
-  | Bootstrap.ConventionalDefinitionError
   | Bootstrap.DuplicateDocumentAliasError
   | ComponentMounts.ApplicationDefinitionError
   | Evaluation.InvalidExportError
@@ -259,8 +257,8 @@ export const virtualSdk = Bootstrap.virtualSdk;
  *
  * Handlers, invocation-time dependencies and schema thunks are not run. This
  * operation does not typecheck or write files. Runtime imports of the Convex
- * SDK require an existing SDK. An app definition must be in the configured
- * functions directory. For `confect/app.ts`, use `Bundle.fromProject`.
+ * SDK require an existing SDK. Define mounts in `confect/app.ts` or in the
+ * configured functions directory's `convex.config.ts`.
  *
  * @category Constructors
  */

@@ -87,7 +87,7 @@ export class UnexpectedChunkError extends Schema.TaggedError<UnexpectedChunkErro
 
 type RenderedEntry = Exclude<
   ConvexModules.RenderedModule,
-  { role: "registration" | "convexSchema" }
+  { role: "registration" | "convexSchema" | "config" }
 >;
 type Runtime = RenderedEntry["runtime"];
 
@@ -147,7 +147,9 @@ export const renderedEntries = ({
   Array.filter(
     modules,
     (module): module is RenderedEntry =>
-      module.role !== "registration" && module.role !== "convexSchema",
+      module.role !== "registration" &&
+      module.role !== "convexSchema" &&
+      module.role !== "config",
   );
 
 /**

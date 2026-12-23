@@ -5,6 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
 import * as Match from "effect/Match";
 import * as Order from "effect/Order";
+import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -12,6 +13,32 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import { WebCrypto } from "effect/crypto";
 import * as Hex from "effect/encoding/Hex";
+import type * as ConvexModule from "./ConvexModule";
+
+const ModifiedOutputErrorTypeId =
+  "~@confect/compiler/ConvexModules/ModifiedOutputError";
+
+/**
+ * An owned output no longer matches the last write. This includes edited
+ * wrappers whose source was removed.
+ *
+ * @category Errors
+ */
+export class ModifiedOutputError extends Schema.TaggedError<ModifiedOutputError>()(
+  "ModifiedOutputError",
+  { absoluteFilePath: Schema.String },
+) {
+  readonly [ModifiedOutputErrorTypeId] = ModifiedOutputErrorTypeId;
+  static is(value: unknown): value is ModifiedOutputError {
+    return Predicate.hasProperty(value, ModifiedOutputErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [this.absoluteFilePath] as const;
+  }
+  override get message() {
+    return `${this.absoluteFilePath}: Generated output was edited. Save your changes elsewhere and restore or remove this file before retrying.`;
+  }
+}
 
 const InvalidManifestErrorTypeId =
   "~@confect/compiler/ConvexModules/InvalidManifestError";
@@ -29,6 +56,9 @@ export class InvalidManifestError extends Schema.TaggedError<InvalidManifestErro
   readonly [InvalidManifestErrorTypeId] = InvalidManifestErrorTypeId;
   static is(value: unknown): value is InvalidManifestError {
     return Predicate.hasProperty(value, InvalidManifestErrorTypeId);
+  }
+  get dependencyPaths() {
+    return [this.manifestFilePath] as const;
   }
   override get message() {
     return `${this.manifestFilePath}: Restore the Confect ownership manifest with its generated files.`;
@@ -89,6 +119,26 @@ export const digest = Effect.fnUntraced(function* (
 /**
  * @internal
  */
+export const verify = Effect.fn("OutputManifest.verify")(function* (
+  { absoluteFilePath, logicalModulePath }: ConvexModule.FileOrigin,
+  expectedDigest: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const contents = yield* fileSystem.readFile(absoluteFilePath);
+  if ((yield* digest(logicalModulePath, contents)) !== expectedDigest) {
+    return yield* ModifiedOutputError.make({ absoluteFilePath });
+  }
+});
+
+/**
+ * @internal
+ */
+export const filePath = (path: Path.Path, confectDirectory: string) =>
+  path.join(confectDirectory, "_generated", ".confect-outputs.json");
+
+/**
+ * @internal
+ */
 export const encode = (
   manifestFilePath: string,
   installedFiles: InstalledFiles,
@@ -138,3 +188,42 @@ export const read = Effect.fn("OutputManifest.read")(function* (
   }
   return { sourceText, files };
 });
+
+/**
+ * @internal
+ */
+export const ownsDefinition = Effect.fn("OutputManifest.ownsDefinition")(
+  function* (confectDirectory: string, definition: ConvexModule.FileOrigin) {
+    const path = yield* Path.Path;
+    const fileSystem = yield* FileSystem.FileSystem;
+    const manifestFilePath = filePath(path, confectDirectory);
+    const hasEntry = (
+      directory: string,
+      fileName: string,
+      entryType: "File" | "Directory",
+    ) =>
+      Effect.map(fileSystem.readDirectoryEntries(directory), (entries) =>
+        Array.some(
+          entries,
+          ({ name, type }) => name === fileName && type === entryType,
+        ),
+      );
+    if (
+      !(yield* hasEntry(confectDirectory, "_generated", "Directory")) ||
+      !(yield* hasEntry(
+        path.dirname(manifestFilePath),
+        path.basename(manifestFilePath),
+        "File",
+      ))
+    ) {
+      return false;
+    }
+    const manifest = yield* read(manifestFilePath);
+    const expectedDigest = manifest.files[definition.logicalModulePath];
+    if (expectedDigest === undefined) {
+      return false;
+    }
+    yield* verify(definition, expectedDigest);
+    return true;
+  },
+);

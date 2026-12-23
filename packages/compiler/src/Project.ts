@@ -1,6 +1,6 @@
 /**
  * Locate application inputs before any generated helpers exist. Discovery
- * checks file names and pairing, not the contents of application modules.
+ * checks names, pairing and ownership without evaluating application code.
  */
 import * as Identifier from "@confect/core/Identifier";
 import * as Array from "effect/Array";
@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Source from "./Source";
 import * as ModulePath from "./internal/ModulePath";
+import * as OutputManifest from "./internal/OutputManifest";
 import * as WatchBatch from "./internal/WatchBatch";
 
 const PackageTypeErrorTypeId = "~@confect/compiler/Project/PackageTypeError";
@@ -173,8 +174,8 @@ const ApplicationDefinitionConflictErrorTypeId =
   "~@confect/compiler/Project/ApplicationDefinitionConflictError";
 
 /**
- * Both `confect/app.ts` and the Convex configuration exist. Keep one app
- * definition so every build uses the same mounts.
+ * Both `confect/app.ts` and an unmanaged Convex configuration exist. Keep one
+ * app definition so every build uses the same mounts.
  *
  * @category Errors
  */
@@ -200,7 +201,7 @@ export class ApplicationDefinitionConflictError extends Schema.TaggedError<Appli
     ] as const;
   }
   override get message() {
-    return `Keep only one app definition: ${this.confectDefinitionFilePath} or ${this.functionsDefinitionFilePath}. Use the latter for the Convex CLI.`;
+    return `Keep only one app definition: ${this.confectDefinitionFilePath} or ${this.functionsDefinitionFilePath}. If the latter was generated, restore the matching Confect ownership manifest.`;
   }
 }
 
@@ -455,7 +456,7 @@ const analyze = (
     | "physicalConfectDirectory"
   >,
   relativeFilePaths: ReadonlyArray<string>,
-  hasFunctionsDefinition: boolean,
+  hasAuthoredFunctionsDefinition: boolean,
 ) =>
   Result.gen(function* () {
     const { packageRoot, functionsDirectory, confectDirectory } =
@@ -466,7 +467,7 @@ const analyze = (
     );
     const confectDefinitionFilePath = path.join(confectDirectory, "app.ts");
     const hasConfectDefinition = Array.contains(relativeFilePaths, "app.ts");
-    if (hasConfectDefinition && hasFunctionsDefinition) {
+    if (hasConfectDefinition && hasAuthoredFunctionsDefinition) {
       return yield* Result.fail(
         ApplicationDefinitionConflictError.make({
           confectDefinitionFilePath,
@@ -633,7 +634,7 @@ const analyze = (
         Schema.is(Source.Entry),
       ),
       applicationDefinitionSource:
-        hasConfectDefinition || hasFunctionsDefinition
+        hasConfectDefinition || hasAuthoredFunctionsDefinition
           ? yield* validateSource(
               "config",
               hasConfectDefinition
@@ -878,6 +879,8 @@ const collectFilePaths = (
     return Array.flatten(relativeFilePaths);
   });
 
+export type { InvalidOriginError, MissingRootError };
+
 /**
  * The error channel of `Project.discover`. Use this union to type a discovery
  * error handler and match on `_tag` for its payload. Every variant supplies
@@ -886,6 +889,8 @@ const collectFilePaths = (
  * @category Errors
  */
 export type DiscoveryError =
+  | OutputManifest.InvalidManifestError
+  | OutputManifest.ModifiedOutputError
   | MissingRootError
   | PackageTypeError
   | CommonJsSourceError
@@ -917,10 +922,11 @@ type Discovery = Effect.Effect<
  * **Details**
  *
  * Discovery requires `confect/`, but not the Convex functions directory or
- * generated files. Define mounts in `confect/app.ts` for direct builds or in
- * the functions directory's `convex.config.ts` for both workflows, never both.
- * For conventional file generation, set `requireConvexFunctionsDirectory: true`
- * to check the output directory before loading application code.
+ * generated files. Define mounts in `confect/app.ts` or in the functions
+ * directory's `convex.config.ts`, never both. A generated `convex.config.ts`
+ * counts as output only while its bytes match the ownership manifest. For
+ * conventional file generation, set `requireConvexFunctionsDirectory: true` to
+ * check the output directory before loading application code.
  *
  * **Example** (List Convex group names from a nested directory)
  *
@@ -1011,6 +1017,11 @@ export const discover: {
     yield* batch.inputs.observeFile(functionsDirectory);
     yield* batch.inputs.observeFile(
       path.join(functionsDirectory, "convex.config.ts"),
+      "Ownership",
+    );
+    yield* batch.inputs.observeFile(
+      OutputManifest.filePath(path, confectDirectory),
+      "Ownership",
     );
   }
   const resolvePhysicalDirectory = (directory: string) =>
@@ -1040,12 +1051,38 @@ export const discover: {
       : yield* fileSystem
           .readDirectoryEntries(functionsDirectory)
           .pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
-  const hasFunctionsDefinition = Array.some(
-    directoryEntries,
-    (directoryEntry) =>
-      directoryEntry.name === "convex.config.ts" &&
-      directoryEntry.type === "File",
+  const functionsDefinitionFilePath = path.join(
+    functionsDirectory,
+    "convex.config.ts",
   );
+  const hasAuthoredFunctionsDefinition =
+    Array.some(
+      directoryEntries,
+      (directoryEntry) =>
+        directoryEntry.name === "convex.config.ts" &&
+        directoryEntry.type === "File",
+    ) &&
+    !(yield* OutputManifest.ownsDefinition(confectDirectory, {
+      absoluteFilePath: functionsDefinitionFilePath,
+      logicalModulePath: ModulePath.relative(
+        path,
+        packageRoot,
+        functionsDefinitionFilePath,
+      ),
+    }).pipe(
+      Effect.mapError((cause) =>
+        PlatformError.isPlatformError(cause)
+          ? ReadError.make({
+              fileSystemPath: functionsDefinitionFilePath,
+              cause,
+              dependencyPaths: [
+                functionsDefinitionFilePath,
+                OutputManifest.filePath(path, confectDirectory),
+              ],
+            })
+          : cause,
+      ),
+    ));
   const relativeFilePaths = yield* collectFilePaths(
     confectDirectory,
     convexConfigurationFilePath,
@@ -1062,7 +1099,7 @@ export const discover: {
         physicalConfectDirectory,
       },
       Array.sort(relativeFilePaths, String.Order),
-      hasFunctionsDefinition,
+      hasAuthoredFunctionsDefinition,
     ),
   );
   return yield* Match.valueTags(inventory, {

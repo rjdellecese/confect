@@ -243,11 +243,23 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           yield* copy(`confect/${group}.impl.ts`);
           yield* write("convex.json", '{"functions":"./functions/"}');
           yield* fs.rename(local("convex"), local("functions"));
+          yield* write(
+            "confect/app.ts",
+            `import { defineApp } from "convex/server";
+import workpool from "@convex-dev/workpool/convex.config";
+const convexApp = defineApp();
+convexApp.use(workpool);
+export default convexApp;`,
+          );
           const { status, output } = yield* codegen;
           assert.strictEqual(status, 0, output);
           expect(output).toContain(ready);
           const wrapper = yield* read(`functions/${group}.ts`);
           expect(wrapper).toContain("getNumber");
+          const config = yield* read("functions/convex.config.ts");
+          expect(config).toContain(`from "@convex-dev/workpool/convex.config"`);
+          expect(config).toContain(`from "../confect/app"`);
+          expect(config).not.toContain("batch-worker");
           const schema = yield* fs.exists(local("functions/schema.ts"));
           const sdk = yield* fs.exists(local("functions/_generated"));
           const fallback = yield* fs.exists(local("convex"));
@@ -365,6 +377,10 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       () =>
         Effect.gen(function* () {
           const { fs, local, copy, codegen } = yield* exampleConsumer;
+          yield* fs.rename(
+            local("convex/convex.config.ts"),
+            local("confect/app.ts"),
+          );
           const { status, output } = yield* codegen;
           assert.strictEqual(status, 1, output);
           expect(output).not.toContain(ready);
@@ -375,6 +391,9 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             local("confect/_generated/components.ts"),
           );
           const sdk = yield* fs.exists(local("convex/_generated"));
+          const config = fs.exists(local("convex/convex.config.ts"));
+          const beforeSdk = yield* config;
+          expect(beforeSdk).toBe(false);
           expect(components).toBe(false);
           expect(sdk).toBe(false);
           yield* fs.makeDirectory(local("convex/_generated"));
@@ -388,6 +407,8 @@ layer(NodeServices.layer, { excludeTestServices: true })(
           const repaired = yield* codegen;
           assert.strictEqual(repaired.status, 0, repaired.output);
           expect(repaired.output).toContain(ready);
+          const afterSdk = yield* config;
+          expect(afterSdk).toBe(true);
           const generatedComponents = yield* fs.exists(
             local("confect/_generated/components.ts"),
           );
@@ -400,8 +421,12 @@ layer(NodeServices.layer, { excludeTestServices: true })(
       "keeps bare dev local and recovers from an incomplete group without a restart",
       () =>
         Effect.gen(function* () {
-          const { fs, local, copy, read, start, connection } =
+          const { fs, local, copy, read, write, start, connection } =
             yield* singleGroup;
+          yield* write(
+            "confect/app.ts",
+            `import { defineApp } from "convex/server"; export default defineApp();`,
+          );
           const child = yield* start("dev");
           const lines = yield* child.all.pipe(
             Stream.decodeText(),
@@ -418,8 +443,14 @@ layer(NodeServices.layer, { excludeTestServices: true })(
             }
           });
           yield* until("random.impl.ts");
+          const partialConfig = yield* fs.exists(
+            local("convex/convex.config.ts"),
+          );
+          expect(partialConfig).toBe(false);
           yield* copy(`confect/${group}.impl.ts`);
           yield* until(ready);
+          const config = yield* read("convex/convex.config.ts");
+          expect(config).toContain(`from "../confect/app"`);
           const wrapper = yield* read(`convex/${group}.ts`);
           const sdk = yield* fs.exists(local("convex/_generated"));
           const running = yield* child.isRunning;

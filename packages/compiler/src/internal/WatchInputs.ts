@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
 import * as HashMap from "effect/HashMap";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -27,7 +28,12 @@ type Version = Data.TaggedEnum<{
 }>;
 const Version = Data.taggedEnum<Version>();
 
-const ObservationRole = Schema.Literals(["Input", "LoaderOnly", "RetryOnly"]);
+const ObservationRole = Schema.Literals([
+  "Input",
+  "Ownership",
+  "LoaderOnly",
+  "RetryOnly",
+]);
 interface Probe {
   readonly absolutePath: string;
   readonly kind: "File" | "Directory";
@@ -77,6 +83,10 @@ const directoryVersion = (entries: ReadonlyArray<FileSystem.DirectoryEntry>) =>
  * @internal
  */
 export interface Recorder {
+  readonly acknowledgeOutput: (
+    absolutePath: string,
+    sourceText: string | undefined,
+  ) => Effect.Effect<void>;
   readonly observeFile: (
     absolutePath: string,
     role?: typeof ObservationRole.Type,
@@ -98,6 +108,37 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
 > {
   const fileSystem = yield* FileSystem.FileSystem;
   const observations = yield* Ref.make(empty);
+  const acknowledgeOutput = Effect.fnUntraced(function* (
+    absolutePath: string,
+    sourceText: string | undefined,
+  ) {
+    const probe: Probe = { absolutePath, kind: "File" };
+    const snapshot = yield* Ref.get(observations);
+    const observed = HashMap.get(snapshot, probe);
+    if (Option.isNone(observed) || observed.value.role !== "Ownership") {
+      return;
+    }
+    const version = yield* observed.value.readVersion;
+    const matches =
+      sourceText === undefined
+        ? version._tag === "Unavailable" && version.reason === "ENOENT"
+        : version._tag === "File" &&
+          (yield* fileSystem.readFile(absolutePath).pipe(
+            Effect.match({
+              onFailure: () => false,
+              onSuccess: (contents) =>
+                new TextDecoder("utf-8", { ignoreBOM: true }).decode(
+                  contents,
+                ) === sourceText,
+            }),
+          ));
+    if (matches) {
+      yield* Ref.update(
+        observations,
+        HashMap.set(probe, { ...observed.value, version }),
+      );
+    }
+  });
   const observe = Effect.fnUntraced(function* (
     probe: Probe,
     readVersion: Effect.Effect<Version>,
@@ -159,6 +200,7 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
       },
     );
   return {
+    acknowledgeOutput,
     observeFile,
     observeDirectory,
     observeWorkerFiles,

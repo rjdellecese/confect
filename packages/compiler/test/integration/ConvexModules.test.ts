@@ -151,6 +151,145 @@ export default GroupImpl.make(groupSpec).pipe(
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
   it.effect(
+    "exposes only direct children at the configured CLI root and keeps the user's mount logic in app.ts",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile("convex.json", `{"functions":"backend/functions"}`);
+        yield* fileSystem.makeDirectory(absolutePath("backend/functions"), {
+          recursive: true,
+        });
+        yield* writeFile(
+          "backend/confect/app.ts",
+          `import { defineApp } from "convex/server";
+import { install } from "./helpers/mount";
+import second from "../functions/second/convex.config.js";
+const convexApp = defineApp();
+install(convexApp);
+convexApp.use(second);
+export default convexApp;`,
+        );
+        yield* writeFile(
+          "backend/confect/helpers/mount.ts",
+          `import child from "../child/convex.config";
+export const install = (convexApp) => {
+  convexApp.use(child);
+  convexApp.use(child, { name: "otherChild" });
+};`,
+        );
+        yield* writeFile(
+          "backend/confect/child/convex.config.ts",
+          `import { defineComponent } from "convex/server";
+import nested from "./nested/convex.config";
+const child = defineComponent("child");
+child.use(nested);
+export default child;`,
+        );
+        for (const [fileName, name] of [
+          ["confect/child/nested/convex.config.ts", "nested"],
+          ["functions/second/convex.config.js", "second"],
+        ]) {
+          yield* writeFile(
+            `backend/${fileName}`,
+            `import { defineComponent } from "convex/server";
+export default defineComponent("${name}");`,
+          );
+        }
+        const configPath = absolutePath("backend/functions/convex.config.ts");
+        const convexApp = yield* plan(packageRoot);
+        expect(
+          Array.map(convexApp.componentMounts, ({ name }) => name),
+        ).toEqual(["child", "otherChild", "second"]);
+        const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+        const beforeWrite = yield* fileSystem.exists(configPath);
+        expect(beforeWrite).toBe(false);
+        for (const shadow of [
+          "backend/confect/app.tsx",
+          "backend/confect/child/convex.config.tsx",
+          "backend/functions/convex.config.js",
+        ]) {
+          yield* writeFile(shadow);
+          const conflict = yield* Effect.flip(
+            ConvexModules.write(renderedConvexModules),
+          );
+          expect(conflict).toMatchObject({
+            _tag: "ModuleConflictError",
+            existingFilePath: absolutePath(shadow),
+            outputFilePath: configPath,
+          });
+          yield* fileSystem.remove(absolutePath(shadow));
+        }
+        const initial = yield* ConvexModules.write(renderedConvexModules);
+        expect(initial.writtenFilePaths).toContain(configPath);
+        const config = yield* fileSystem.readFileString(configPath);
+        expect(config)
+          .toBe(`import child0 from "../confect/child/convex.config";
+import child1 from "./second/convex.config.js";
+import application from "../confect/app";
+
+void child0;
+void child1;
+export default application;
+`);
+        const repeat = yield* renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        expect(repeat.writtenFilePaths).toEqual([]);
+        expect(repeat.unmanagedModules).toEqual([]);
+        yield* fileSystem.remove(absolutePath("backend/confect/app.ts"));
+        const stale = yield* renderConvexModules(packageRoot);
+        const edited = `${config}\n`;
+        yield* fileSystem.writeFileString(configPath, edited);
+        const blocked = yield* Effect.flip(ConvexModules.write(stale));
+        expect(ConvexModules.ModifiedOutputError.is(blocked)).toBe(true);
+        const rediscovered = yield* Effect.flip(Project.discover(packageRoot));
+        expect(ConvexModules.ModifiedOutputError.is(rediscovered)).toBe(true);
+        const preserved = yield* fileSystem.readFileString(configPath);
+        expect(preserved).toBe(edited);
+        yield* fileSystem.writeFileString(configPath, config);
+        const removed = yield* ConvexModules.write(stale);
+        expect(removed.removedFilePaths).toEqual([configPath]);
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "never adopts a byte-identical root that appeared after discovery",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server"; export default defineApp();`,
+        );
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const config = Array.findFirst(
+          renderedConvexModules.modules,
+          ({ role }) => role === "config",
+        ).pipe(Option.getOrThrow);
+        yield* writeFile("convex/convex.config.ts", config.sourceText);
+        const conflict = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
+        expect(ConvexModules.ModuleConflictError.is(conflict)).toBe(true);
+        const helpersExist = yield* fileSystem.exists(
+          absolutePath("confect/_generated"),
+        );
+        expect(helpersExist).toBe(false);
+        const competing = yield* Effect.flip(Project.discover(packageRoot));
+        expect(Project.ApplicationDefinitionConflictError.is(competing)).toBe(
+          true,
+        );
+        const preserved = yield* fileSystem.readFileString(
+          config.absoluteFilePath,
+        );
+        expect(preserved).toBe(config.sourceText);
+      }),
+  );
+
+  it.effect(
     "requires an existing functions root before writing any files",
     () =>
       Effect.gen(function* () {
