@@ -25,6 +25,28 @@ export class InvalidTargetError extends Schema.TaggedError<InvalidTargetError>()
   }
 }
 
+const UnsupportedMountNameErrorTypeId =
+  "~@confect/deploy/Deployment/UnsupportedMountNameError";
+
+/**
+ * The deployment client can't preserve a component mount named `__proto__`.
+ * Rename the mount and rebuild the artifact. No upload was attempted.
+ *
+ * @category Errors
+ */
+export class UnsupportedMountNameError extends Schema.TaggedError<UnsupportedMountNameError>()(
+  "UnsupportedMountNameError",
+  { mountName: Schema.Literal("__proto__") },
+) {
+  readonly [UnsupportedMountNameErrorTypeId] = UnsupportedMountNameErrorTypeId;
+  static is(value: unknown): value is UnsupportedMountNameError {
+    return Predicate.hasProperty(value, UnsupportedMountNameErrorTypeId);
+  }
+  override get message() {
+    return `Rename the unsupported component mount "${this.mountName}" before deploying`;
+  }
+}
+
 const RequestRejectedErrorTypeId =
   "~@confect/deploy/Deployment/RequestRejectedError";
 

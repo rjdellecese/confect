@@ -11,6 +11,7 @@ import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
+import * as Scope from "effect/Scope";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -24,6 +25,7 @@ const onDeployment =
   (target: Target) =>
   <A, E>(operation: Effect.Effect<A, E, Functions.ConvexOpContext>) =>
     Effect.gen(function* () {
+      const scope = yield* Effect.scope;
       const context = yield* Layer.build(
         Layer.mergeAll(
           ResponseValidation.additionalProperties,
@@ -33,10 +35,13 @@ const onDeployment =
       );
       return yield* operation.pipe(
         Convex.Retry.none,
-        Effect.updateService(
-          HttpClient.HttpClient,
-          HttpClient.filterStatus(
-            (status) => status === 200 || status === 400 || status === 409,
+        Effect.updateService(HttpClient.HttpClient, (client) =>
+          client.pipe(
+            HttpClient.withScope,
+            HttpClient.transformResponse(Scope.provide(scope)),
+            HttpClient.filterStatus(
+              (status) => status === 200 || status === 400 || status === 409,
+            ),
           ),
         ),
         Effect.provideContext(context),
@@ -92,7 +97,9 @@ export const evaluate = Effect.fnUntraced(function* (
   target: Target,
   artifact: Artifact.Artifact,
 ) {
-  const request = PushRequest.fromArtifact(artifact, target.adminKey);
+  const request = yield* Effect.fromResult(
+    PushRequest.fromArtifact(artifact, target.adminKey),
+  );
   const { schemaChange } = yield* Functions.evaluatePush(request).pipe(
     Effect.mapError(beforeCommit("evaluate")),
     timeout("evaluate"),
@@ -223,9 +230,14 @@ const finish = Effect.fnUntraced(function* (
 /**
  * @internal
  */
-export const commit = (target: Target, artifact: Artifact.Artifact) => {
-  const request = PushRequest.fromArtifact(artifact, target.adminKey);
-  return Effect.gen(function* () {
+export const commit = Effect.fnUntraced(function* (
+  target: Target,
+  artifact: Artifact.Artifact,
+) {
+  const request = yield* Effect.fromResult(
+    PushRequest.fromArtifact(artifact, target.adminKey),
+  );
+  return yield* Effect.gen(function* () {
     const staged = yield* stage(request, artifact.contents);
     const validated = yield* validate(target.adminKey, staged);
     return yield* finish(target.adminKey, artifact, validated);
@@ -236,4 +248,4 @@ export const commit = (target: Target, artifact: Artifact.Artifact) => {
     }),
     onDeployment(target),
   );
-};
+});

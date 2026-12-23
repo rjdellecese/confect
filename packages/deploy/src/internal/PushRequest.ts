@@ -6,7 +6,9 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as PushError from "./PushError";
 
 type Definition = Artifact.Contents["definition"];
 type Modules = Artifact.Contents["modules"];
@@ -45,10 +47,7 @@ const functions = (modules: Modules) =>
     moduleConfig,
   );
 
-/**
- * @internal
- */
-export const fromArtifact = (
+const startRequest = (
   { contents: { definition, modules, components, options } }: Artifact.Artifact,
   adminKey: Redacted.Redacted<string>,
 ): Functions.StartPushRequest => ({
@@ -80,6 +79,23 @@ export const fromArtifact = (
     : { nodeDefaultMemoryMb: options.nodeDefaultMemoryMb }),
 });
 
+/**
+ * @internal
+ */
+export const fromArtifact = (
+  artifact: Artifact.Artifact,
+  adminKey: Redacted.Redacted<string>,
+) => {
+  const mountName =
+    PushError.UnsupportedMountNameError.fields.mountName.literal;
+  const usesUnsupportedName = ({ definition }: SubmittedComponent) =>
+    Array.some(definition.mounts, (mount) => mount.name === mountName);
+  return usesUnsupportedName(artifact.contents) ||
+    Array.some(artifact.contents.components, usesUnsupportedName)
+    ? Result.fail(PushError.UnsupportedMountNameError.make({ mountName }))
+    : Result.succeed(startRequest(artifact, adminKey));
+};
+
 const SchemaIds = Schema.Record(
   Schema.String,
   Schema.NullOr(Schema.NonEmptyString),
@@ -96,10 +112,17 @@ const Component = Schema.Struct({
 });
 const Analysis = Schema.Record(
   Schema.String,
-  Schema.Struct({ functions: ObjectMap }),
+  Schema.Struct({
+    functions: ObjectMap,
+    udfConfig: Schema.Struct({ serverVersion: Schema.String }),
+    schema: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
+  }),
 );
 
 type SubmittedComponent = Pick<Artifact.Contents, "definition" | "modules">;
+
+const hasSchema = (modules: Modules) =>
+  Array.some(modules, (module) => module.role === "schema");
 
 const matchesModuleDiff = (
   { definition, modules }: SubmittedComponent,
@@ -132,10 +155,10 @@ const matchesInstances = (
     instance: unknown,
   ): number => {
     const { definition, modules } = component;
-    const hasSchema = Array.some(modules, (module) => module.role === "schema");
+    const expectsSchema = hasSchema(modules);
     if (
       !Record.has(schemaIds, componentPath) ||
-      (schemaIds[componentPath] !== null) !== hasSchema
+      (schemaIds[componentPath] !== null) !== expectsSchema
     ) {
       return 0;
     }
@@ -144,6 +167,10 @@ const matchesInstances = (
       if (
         !Record.has(componentDiffs, componentPath) ||
         diff === undefined ||
+        (diff.udfConfigDiff !== null &&
+          diff.udfConfigDiff.nextVersion !== contents.options.convexVersion) ||
+        (diff.schemaDiff !== null &&
+          (diff.schemaDiff.nextSchema !== null) !== expectsSchema) ||
         !matchesModuleDiff(component, diff.moduleDiff)
       ) {
         return 0;
@@ -229,6 +256,8 @@ export const matchesStart = (
     return (
       Record.has(componentDefinitionPackages, definitionPath) &&
       Record.has(analysis, definitionPath) &&
+      analyzed.udfConfig.serverVersion === contents.options.convexVersion &&
+      (analyzed.schema !== null) === hasSchema(modules) &&
       Record.size(analyzed.functions) === entries.length &&
       Array.every(entries, ({ path }) => Record.has(analyzed.functions, path))
     );

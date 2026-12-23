@@ -23,6 +23,7 @@ export {
   TimeoutError,
   TransportError,
   UnknownCommitOutcomeError,
+  UnsupportedMountNameError,
 } from "./internal/PushError";
 
 /**
@@ -111,13 +112,14 @@ export interface Commit {
 }
 
 /**
- * Target validation, transport and protocol failures shared by remote analysis
+ * Target, mount name, transport and protocol failures shared by remote analysis
  * and deployment.
  *
  * @category Errors
  */
 export type RequestError =
   | Failure.InvalidTargetError
+  | Failure.UnsupportedMountNameError
   | Failure.RequestRejectedError
   | Failure.TransportError
   | Failure.TimeoutError

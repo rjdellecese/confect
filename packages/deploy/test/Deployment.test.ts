@@ -51,6 +51,23 @@ const contents: Artifact.Contents = {
   ],
   components: [],
 };
+const mountedContents = (name: string): Artifact.Contents => {
+  const definitionPath = "local/cache";
+  return {
+    ...contents,
+    definition: {
+      ...file(
+        "convex.config.js",
+        'import cache from "./_componentDeps/bG9jYWwvY2FjaGU"; export default cache;',
+      ),
+      dependencies: [definitionPath],
+      mounts: [{ name, definitionPath }],
+    },
+    components: [
+      { definitionPath, definition: contents.definition, modules: [] },
+    ],
+  };
+};
 const Json = Schema.fromJsonString(Schema.Unknown);
 const artifact = Effect.fnUntraced(function* (
   payload: Artifact.Contents = contents,
@@ -77,12 +94,17 @@ const schemaChange = {
   indexDiffs: { "": indexDiff },
   extra: { opaque: true },
 };
+const analysis = {
+  functions: {},
+  udfConfig: { serverVersion: contents.options.convexVersion },
+  schema: {},
+};
 const started = {
   environmentVariables: { TOKEN: "private-variable" },
   externalDepsId: null,
   componentDefinitionPackages: { "": {} },
   appAuth: [{ applicationID: "private-application", extra: "opaque" }],
-  analysis: { "": { functions: {} } },
+  analysis: { "": analysis },
   app: { definitionPath: "", componentPath: "", childComponents: {} },
   schemaChange,
   extra: { opaque: [1, 2] },
@@ -314,7 +336,7 @@ it.effect(
       const { text } = yield* artifact();
       for (const [responses, tag] of [
         [
-          [{ ...started, analysis: { unexpected: { functions: {} } } }],
+          [{ ...started, analysis: { unexpected: analysis } }],
           "InvalidResponseError",
         ],
         [
@@ -366,6 +388,92 @@ it.effect(
     }),
 );
 
+it.effect("rejects unsupported mount names before uploading the artifact", () =>
+  Effect.gen(function* () {
+    const direct = mountedContents("__proto__");
+    const nested = {
+      ...contents,
+      definition: {
+        ...file(
+          "convex.config.js",
+          'import outer from "./_componentDeps/bG9jYWwvb3V0ZXI"; export default outer;',
+        ),
+        dependencies: ["local/outer"],
+        mounts: [{ name: "outer", definitionPath: "local/outer" }],
+      },
+      components: [
+        ...direct.components,
+        {
+          definitionPath: "local/outer",
+          definition: direct.definition,
+          modules: [],
+        },
+      ],
+    };
+    const fetch = script();
+    for (const project of [direct, nested]) {
+      const { text } = yield* artifact(project);
+      for (const operation of [Deployment.evaluate, Deployment.push]) {
+        const failure = yield* operation(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "UnsupportedMountNameError",
+          mountName: "__proto__",
+        });
+      }
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  }),
+);
+
+it.effect(
+  "preserves a constructor mount in the schema poll and commit bodies",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact(mountedContents("constructor"));
+      const child = {
+        definitionPath: "local/cache",
+        componentPath: "constructor",
+        childComponents: {},
+      };
+      const schemaIds = { ...schemaChange.schemaIds, constructor: null };
+      const fetch = script(
+        Response.json({
+          ...started,
+          componentDefinitionPackages: { "": {}, "local/cache": {} },
+          analysis: {
+            "": analysis,
+            "local/cache": { ...analysis, schema: null },
+          },
+          app: { ...started.app, childComponents: { constructor: child } },
+          schemaChange: { ...schemaChange, schemaIds },
+        }),
+        Response.json(complete),
+        Response.json({
+          ...finished,
+          definitionDiffs: { "": {}, "local/cache": {} },
+          componentDiffs: {
+            ...finished.componentDiffs,
+            constructor: {
+              ...finished.componentDiffs[""],
+              schemaDiff: { previous_schema: "{}", next_schema: null },
+            },
+          },
+        }),
+      );
+      yield* Deployment.push(text).pipe(provide(fetch));
+      expect(body(fetch, 1)).toHaveProperty(
+        "schemaChange.schemaIds",
+        schemaIds,
+      );
+      expect(body(fetch, 2)).toHaveProperty("startPush.app.childComponents", {
+        constructor: child,
+      });
+    }),
+);
+
 it.effect(
   "requires schema IDs exactly where the submitted components have schemas",
   () =>
@@ -386,24 +494,7 @@ it.effect(
         stage: "start",
       });
       expect(requests(fetch)).toEqual([start]);
-      const definitionPath = "local/cache";
-      const child = {
-        definitionPath,
-        definition: contents.definition,
-        modules: [],
-      };
-      const project = yield* artifact({
-        ...contents,
-        definition: {
-          ...file(
-            "convex.config.js",
-            'import cache from "./_componentDeps/bG9jYWwvY2FjaGU"; export default cache;',
-          ),
-          dependencies: [definitionPath],
-          mounts: [{ name: "cache", definitionPath }],
-        },
-        components: [child],
-      });
+      const project = yield* artifact(mountedContents("cache"));
       const schemaIds = { ...schemaChange.schemaIds, cache: null };
       const valid = script(
         Response.json({ schemaChange: { ...schemaChange, schemaIds } }),
@@ -444,7 +535,7 @@ it.effect(
       });
       const staged = {
         ...started,
-        analysis: { "": { functions: { "notes.js": {} } } },
+        analysis: { "": { ...analysis, functions: { "notes.js": {} } } },
       };
       const confirmation = (
         added: ReadonlyArray<string>,
@@ -476,6 +567,79 @@ it.effect(
         confirmation([], ["schema.js"]),
         confirmation([], ["convex.config.js"]),
         confirmation(["unrelated.js"], []),
+      ]) {
+        const failure = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "UnknownCommitOutcomeError",
+          digest,
+        });
+        expect(requests(fetch)).toEqual([start, wait, finish]);
+      }
+    }),
+);
+
+it.effect(
+  "rejects contradictory runtime versions and schema presence before polling",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      for (const mismatched of [
+        { ...analysis, udfConfig: { serverVersion: "1.48.0" } },
+        { ...analysis, schema: null },
+      ]) {
+        const fetch = script(
+          Response.json({ ...started, analysis: { "": mismatched } }),
+          Response.json(complete),
+          Response.json(finished),
+        );
+        const failure = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "InvalidResponseError",
+          stage: "start",
+        });
+        expect(requests(fetch)).toEqual([start]);
+      }
+    }),
+);
+
+it.effect(
+  "reports contradictory version and schema changes as unknown without replay",
+  () =>
+    Effect.gen(function* () {
+      const { text, digest } = yield* artifact();
+      const previousVersion = "1.47.0";
+      const confirmation = (nextVersion: string, nextSchema: string | null) =>
+        script(
+          Response.json(started),
+          Response.json(complete),
+          Response.json({
+            ...finished,
+            componentDiffs: {
+              "": {
+                ...finished.componentDiffs[""],
+                udfConfigDiff: {
+                  previous_version: previousVersion,
+                  next_version: nextVersion,
+                },
+                schemaDiff: { previous_schema: "{}", next_schema: nextSchema },
+              },
+            },
+          }),
+        );
+      const version = contents.options.convexVersion;
+      const schema = '{"tables":[]}';
+      const valid = confirmation(version, schema);
+      const receipt = yield* Deployment.push(text).pipe(provide(valid));
+      expect(receipt.digest).toBe(digest);
+      for (const fetch of [
+        confirmation("1.48.0", schema),
+        confirmation(version, null),
       ]) {
         const failure = yield* Deployment.push(text).pipe(
           provide(fetch),
@@ -717,6 +881,26 @@ it.effect(
         expect(requests(fetch)).toEqual([start]);
       }
     }),
+);
+
+it.effect("aborts a discarded response with a stalled body after headers", () =>
+  Effect.gen(function* () {
+    const { text } = yield* artifact();
+    const response = new Response(new ReadableStream<Uint8Array>(), {
+      status: 503,
+    });
+    const fetch = script(response);
+    const failure = yield* Deployment.evaluate(text).pipe(
+      provide(fetch),
+      Effect.flip,
+    );
+    expect(failure).toMatchObject({
+      _tag: "RequestRejectedError",
+      status: 503,
+    });
+    expect(requests(fetch)).toEqual([evaluate]);
+    expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+  }),
 );
 
 it.effect("aborts a cancelled schema poll without committing", () =>

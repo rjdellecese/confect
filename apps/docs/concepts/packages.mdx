@@ -431,6 +431,8 @@ console.log(evaluation.digest, evaluation.indexChanges);
 
 To replace the deployed app, run `Deployment.push(artifactText).pipe(onTarget)` as a separate effect. You don't need the project checkout or the Convex CLI. To build and push from source instead, use `Deployment.buildAndPush(".").pipe(onTarget)` with the filesystem and path services you used to build the project. Only deploy trusted builds and run one writer per deployment.
 
+The deployment client can't preserve the exact component mount name `__proto__` in requests and responses. `evaluate`, `push` and `buildAndPush` fail with `UnsupportedMountNameError` before uploading if any mount uses that name, including a nested mount. Rename it and rebuild the artifact. This restriction doesn't apply to compiling or decoding artifacts.
+
 Staging can start schema validation and index backfills. Confect waits up to ten minutes per attempt for schema completion and restarts once if the backend confirms a conflicting change. Upload and commit requests each have a two-minute deadline. After `UnknownCommitOutcomeError` or interruption during commit, check the deployment before retrying. A missing response doesn't mean the commit failed.
 
 ## Write a conventional Convex project
