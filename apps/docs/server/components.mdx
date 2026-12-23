@@ -18,6 +18,8 @@ export default app;
 
 For the Convex CLI, create the functions directory (`convex/` by default) and run `pnpm exec confect codegen` or `pnpm exec confect dev`. After validation, Confect generates `convex.config.ts` there. It imports each direct child so the CLI can discover it and uses your app for mount names and options. Keep relative imports in `app.ts` relative to that file, even if you use a custom functions directory.
 
+If a workspace helper mounts a child through a private import, the generated entry must still be able to import the same child. Export the child publicly, for example as `helper/cache/convex.config`, and use its default import in `app.ts`. If the helper handles the mount, write `import cache from "helper/cache/convex.config";` and `void cache;` in `app.ts`. TypeScript can remove an unused import. Confect reports `InaccessibleComponentError` rather than generating an entry that points to a different component.
+
 Edit `app.ts`, not the generated entry point. Keep the [ownership manifest](/concepts/packages#keep-generated-files-together) with your generated files. If you remove `app.ts`, the next successful generation removes the unchanged entry point.
 
 A [direct build](/concepts/packages#bundle-a-project-with-components) reads `app.ts` without a `convex/` directory or generated files.

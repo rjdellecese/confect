@@ -11,6 +11,7 @@ import * as Record from "effect/Record";
 import * as String from "effect/String";
 import * as Bootstrap from "./internal/Bootstrap";
 import type * as ComponentMounts from "./internal/ComponentMounts";
+import type * as ConfigImport from "./internal/ConfigImport";
 import type * as Evaluation from "./internal/Evaluation";
 import type * as ModuleImport from "./internal/ModuleImport";
 import * as ModuleGraph from "./internal/ModuleGraph";
@@ -26,6 +27,7 @@ export {
   DuplicateDocumentAliasError,
 } from "./internal/Bootstrap";
 export { ApplicationDefinitionError } from "./internal/ComponentMounts";
+export { InaccessibleComponentError } from "./internal/ConfigImport";
 export type { NodeRequirement } from "./internal/RuntimeImports";
 export {
   analyzeSourceText,
@@ -160,6 +162,10 @@ export interface ConfectApp extends ConfectAppProto {
   /**
    * @internal
    */
+  readonly conventionalConfig: Bootstrap.Bootstrap<Project.Project>["conventionalConfig"];
+  /**
+   * @internal
+   */
   readonly childDefinitions: Bootstrap.Bootstrap<Project.Project>["childDefinitions"];
 }
 
@@ -172,6 +178,7 @@ export interface ConfectApp extends ConfectAppProto {
 export type LoadError =
   | Bootstrap.DuplicateDocumentAliasError
   | ComponentMounts.ApplicationDefinitionError
+  | ConfigImport.InaccessibleComponentError
   | Evaluation.InvalidExportError
   | Evaluation.ImportError
   | Evaluation.WorkerError
@@ -350,6 +357,7 @@ const loadProject = Effect.fn("ConfectApp.fromProject")(function* (
     componentMounts: bootstrap.componentMounts,
     applicationDefinitionDependencyPaths: bootstrap.dependencyPaths,
     definitionModules: bootstrap.definitionModules,
+    conventionalConfig: bootstrap.conventionalConfig,
     childDefinitions: bootstrap.childDefinitions,
     componentBoundaries,
     helperModules: bootstrap.helperModules,

@@ -11,11 +11,11 @@ import * as String from "effect/String";
 import * as Project from "../Project";
 import type * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
+import * as ConfigImport from "./ConfigImport";
 import * as Evaluation from "./Evaluation";
 import * as HelperModules from "./HelperModules";
 import * as ModuleGraph from "./ModuleGraph";
 import type * as Overlay from "./Overlay";
-import type * as RuntimeImports from "./RuntimeImports";
 import * as WatchBatch from "./WatchBatch";
 
 /**
@@ -108,7 +108,6 @@ export interface DefinitionModule {
     readonly moduleSpecifier: string;
     readonly absoluteFilePath: string;
     readonly urlSuffix: string;
-    readonly resolution: typeof RuntimeImports.Resolution.Type;
     readonly kind: "module" | "component" | "unsupportedComponent";
   }>;
 }
@@ -132,7 +131,6 @@ const definitionModules = (graph: ModuleGraph.ModuleGraph) =>
                 moduleSpecifier: dependency.moduleImport.moduleSpecifier,
                 absoluteFilePath: dependency.absoluteFilePath,
                 urlSuffix: dependency.urlSuffix,
-                resolution: dependency.resolution,
                 kind:
                   dependency._tag !== "Component"
                     ? "module"
@@ -157,6 +155,12 @@ export interface Bootstrap<
 > extends BootstrapProto {
   readonly project: Inventory;
   readonly componentMounts: ReadonlyArray<ComponentMount>;
+  readonly conventionalConfig:
+    | {
+        readonly source: typeof Source.ApplicationDefinition.Type;
+        readonly childImports: ReadonlyArray<ConfigImport.ConfigImport>;
+      }
+    | undefined;
   readonly definitionModules: HashMap.HashMap<string, DefinitionModule>;
   readonly childDefinitions: ReadonlyArray<{
     readonly absoluteFilePath: string;
@@ -224,15 +228,13 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
       ? ModuleGraph.TraversalTarget.Definitions()
       : ModuleGraph.TraversalTarget.Inspection(),
   );
-  const typeSpecifierByComponentDefinitionPath = Record.fromEntries(
+  const revision = (yield* WatchBatch.current)?.revision;
+  const definitionPaths = Array.dedupe(
     Array.map(
       graph.componentOrigins,
-      ({ componentDefinitionPath, typeSpecifier }) =>
-        [componentDefinitionPath, typeSpecifier] as const,
+      ({ componentDefinitionPath }) => componentDefinitionPath,
     ),
   );
-  const revision = (yield* WatchBatch.current)?.revision;
-  const definitionPaths = Record.keys(typeSpecifierByComponentDefinitionPath);
   const loadMounts = Effect.gen(function* () {
     if (applicationDefinitionSource === undefined) {
       return { mounts: [], children: [] };
@@ -260,6 +262,23 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     );
   });
   const { mounts, children } = yield* loadMounts;
+  const conventionalConfig =
+    target === "Conventional" &&
+    applicationDefinitionSource !== undefined &&
+    path.dirname(applicationDefinitionSource.absoluteFilePath) ===
+      project.confectDirectory
+      ? {
+          source: applicationDefinitionSource,
+          children: yield* ConfigImport.fromModuleGraph(graph, project, mounts),
+        }
+      : undefined;
+  const typeSpecifierByComponentDefinitionPath = Record.fromEntries(
+    Array.map(
+      conventionalConfig?.children ?? graph.componentOrigins,
+      ({ componentDefinitionPath, typeSpecifier }) =>
+        [componentDefinitionPath, typeSpecifier] as const,
+    ),
+  );
   const modules = HelperModules.fromProject(
     project,
     path,
@@ -273,6 +292,16 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
   return Object.assign(new BootstrapProto(), {
     project,
     componentMounts: mounts,
+    conventionalConfig:
+      conventionalConfig === undefined
+        ? undefined
+        : {
+            source: conventionalConfig.source,
+            childImports: Array.map(
+              conventionalConfig.children,
+              ({ configImport }) => configImport,
+            ),
+          },
     definitionModules: definitionModules(graph),
     childDefinitions: children,
     helperModules: modules,

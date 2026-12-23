@@ -451,6 +451,13 @@ export default app;`;
   NodeAssert.equal(evaluations, "evaluated\n");
   const generatedConfig = yield* fileSystem.readFileString(configPath);
   NodeAssert.match(generatedConfig, /from "\.\.\/child\/convex\.config"/u);
+  for (const shadow of ["confect/app.tsx", "confect/app"]) {
+    yield* writeFile(shadow);
+    yield* failed("ModuleConflictError");
+    yield* fileSystem.remove(absolutePath(shadow));
+    const recovered = yield* ready;
+    NodeAssert.deepEqual(recovered.writtenFilePaths, []);
+  }
   yield* fileSystem.rename(manifestPath, absolutePath("saved.json"));
   yield* failed("ApplicationDefinitionConflictError");
   yield* fileSystem.rename(absolutePath("saved.json"), manifestPath);

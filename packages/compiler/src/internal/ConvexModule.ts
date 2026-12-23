@@ -1,11 +1,8 @@
 import * as Array from "effect/Array";
-import * as Data from "effect/Data";
-import * as HashMap from "effect/HashMap";
-import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
-import * as Option from "effect/Option";
 import type * as ConfectApp from "../ConfectApp";
 import type * as Source from "../Source";
+import type * as ConfigImport from "./ConfigImport";
 import * as ModulePath from "./ModulePath";
 
 type OptionalEntryModuleSource =
@@ -106,12 +103,6 @@ type OptionalEntryModule = {
   };
 }[OptionalEntryModuleSource["role"]];
 
-type ChildImport = Data.TaggedEnum<{
-  Local: { readonly absoluteFilePath: string; readonly urlSuffix: string };
-  Package: { readonly moduleSpecifier: string };
-}>;
-const ChildImport = Data.taggedEnum<ChildImport>();
-
 class ConvexModuleProto {
   declare private readonly plannedModule: void;
   readonly component = "root";
@@ -154,7 +145,7 @@ type ModuleContract =
       | {
           readonly role: "config";
           readonly source: typeof Source.ApplicationDefinition.Type;
-          readonly childImports: ReadonlyArray<ChildImport>;
+          readonly childImports: ReadonlyArray<ConfigImport.ConfigImport>;
         }
       | OptionalEntryModule
     ))
@@ -193,86 +184,21 @@ const isolateDefault = {
   exportNames: ["default"],
 } as const;
 
-interface DefinitionTraversal {
-  readonly visited: HashSet.HashSet<string>;
-  readonly childImports: ReadonlyArray<ChildImport>;
-}
-
-const childImports = (
-  { definitionModules, componentMounts }: ConfectApp.ConfectApp,
-  rootFilePath: string,
-): ReadonlyArray<ChildImport> => {
-  const mounted = HashSet.fromIterable(
-    Array.map(componentMounts, (mount) => mount.componentDefinitionPath),
-  );
-  const visit = (
-    traversal: DefinitionTraversal,
-    filePath: string,
-  ): DefinitionTraversal => {
-    const definitionModule = HashMap.get(definitionModules, filePath);
-    if (Option.isNone(definitionModule)) {
-      return traversal;
-    }
-    return Array.reduce(
-      definitionModule.value.imports,
-      traversal,
-      (current, dependency) => {
-        const { absoluteFilePath } = dependency;
-        if (HashSet.has(current.visited, absoluteFilePath)) {
-          return current;
-        }
-        const visited = HashSet.add(current.visited, absoluteFilePath);
-        if (dependency.kind === "module") {
-          return visit({ ...current, visited }, absoluteFilePath);
-        }
-        if (!HashSet.has(mounted, absoluteFilePath)) {
-          return current;
-        }
-        const child =
-          dependency.resolution === "package"
-            ? ChildImport.Package({
-                moduleSpecifier: dependency.moduleSpecifier,
-              })
-            : ChildImport.Local({
-                absoluteFilePath,
-                urlSuffix: dependency.urlSuffix,
-              });
-        return { visited, childImports: [...current.childImports, child] };
-      },
-    );
-  };
-  return visit(
-    { visited: HashSet.make(rootFilePath), childImports: [] },
-    rootFilePath,
-  ).childImports;
-};
-
 /**
  * @internal
  */
 export const configModules = (
   confectApp: ConfectApp.ConfectApp,
 ): ReadonlyArray<ConvexModule> => {
-  const {
-    applicationDefinitionSource: source,
-    path,
-    physicalConfectDirectory,
-  } = confectApp;
-  if (
-    source === undefined ||
-    path.dirname(source.absoluteFilePath) !== confectApp.confectDirectory
-  ) {
+  const { conventionalConfig } = confectApp;
+  if (conventionalConfig === undefined) {
     return [];
   }
   return [
     make(entryFile(confectApp, "convex.config.ts"), {
       ...isolateDefault,
       role: "config",
-      source,
-      childImports: childImports(
-        confectApp,
-        path.join(physicalConfectDirectory, "app.ts"),
-      ),
+      ...conventionalConfig,
     }),
   ];
 };

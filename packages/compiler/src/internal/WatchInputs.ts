@@ -71,7 +71,9 @@ const directoryVersion = (entries: ReadonlyArray<FileSystem.DirectoryEntry>) =>
       Array.flatMap(entries, ({ name, type }) =>
         name === "_generated" || name === "node_modules"
           ? []
-          : type === "Directory" || /\.c?[jt]s$/u.test(name)
+          : type === "Directory" ||
+              /\.c?[jt]s$/u.test(name) ||
+              /^app(?:\.tsx)?$/iu.test(name)
             ? [`${type}:${name}`]
             : [],
       ),

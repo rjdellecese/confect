@@ -180,6 +180,7 @@ layer(NodeServices.layer)("Project.discover", (it) => {
         expect(conflict.dependencyPaths).toEqual([
           absolutePath("src/confect/app.ts"),
           absolutePath("src/backend/convex.config.ts"),
+          absolutePath("src/confect/_generated/.confect-outputs.json"),
         ]);
       }),
   );

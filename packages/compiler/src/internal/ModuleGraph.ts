@@ -410,6 +410,60 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
 });
 
 const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
+
+/**
+ * @internal
+ */
+export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
+  function* (
+    appPackageRoot: string,
+    configFilePath: string,
+    componentImport: ComponentImport,
+  ) {
+    const { moduleSpecifier } = componentImport.moduleImport;
+    if (componentImport.resolution === "fixed") {
+      return componentImport.appSource;
+    }
+    if (!componentPattern.test(moduleSpecifier)) {
+      return false;
+    }
+    const resolved = packageFilePath(
+      moduleSpecifier,
+      NodeUrl.pathToFileURL(configFilePath),
+      deploymentImportConditions(RuntimeImports.platforms.Convex),
+    );
+    if (resolved === undefined) {
+      return false;
+    }
+    const fileSystem = yield* FileSystem.FileSystem;
+    const sameTarget = yield* fileSystem.realPath(resolved).pipe(
+      Effect.match({
+        onFailure: () => false,
+        onSuccess: (path) => path === componentImport.absoluteFilePath,
+      }),
+    );
+    const { absoluteFilePath } = componentImport;
+    if (
+      !sameTarget ||
+      componentImport.appSource ||
+      ModulePath.isInstalled(absoluteFilePath)
+    ) {
+      return sameTarget;
+    }
+    return yield* packageRoot(absoluteFilePath).pipe(
+      Effect.flatMap((owner) =>
+        isWorkspaceExport(
+          owner,
+          appPackageRoot,
+          absoluteFilePath,
+          moduleSpecifier,
+        ),
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+  },
+);
+
 const sdkJavaScriptPath = (candidatePath: string) =>
   String.replace(candidatePath, /(?:\.[jt]s)?$/u, ".js");
 const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
@@ -527,6 +581,11 @@ type Dependency = Data.TaggedEnum<{
 }>;
 const Dependency = Data.taggedEnum<Dependency>();
 
+/**
+ * @internal
+ */
+export type ComponentImport = Data.TaggedEnum.Value<Dependency, "Component">;
+
 interface Module {
   readonly rootSource: Source.Source;
   readonly hasPlatformImports: boolean;
@@ -605,38 +664,25 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
   }
 }
 
-const checkWorkspaceExport = (
+const isWorkspaceExport = (
   scope: string,
   appPackageRoot: string,
-  boundaryError: ModuleImport.PackageBoundaryError,
-): Effect.Effect<
-  void,
-  ModuleImport.PackageBoundaryError,
-  FileSystem.FileSystem | Path.Path
-> =>
-  Effect.gen(function* () {
-    const { absoluteFilePath, moduleSpecifier } = boundaryError;
-    const { scopeType, manifest } = yield* Project.readPackageOwner(
-      scope,
-      appPackageRoot,
-    ).pipe(Effect.mapError(() => boundaryError));
-    if (
-      !String.endsWith(absoluteFilePath, ".mjs") &&
-      !(scopeType === "module" && String.endsWith(absoluteFilePath, ".js"))
-    ) {
-      return yield* boundaryError;
-    }
-    if (
-      manifest.name === undefined ||
-      manifest.exports === undefined ||
-      !(
-        moduleSpecifier === manifest.name ||
-        String.startsWith(moduleSpecifier, `${manifest.name}/`)
-      )
-    ) {
-      return yield* boundaryError;
-    }
-  });
+  absoluteFilePath: string,
+  moduleSpecifier: string,
+) =>
+  Project.readPackageOwner(scope, appPackageRoot).pipe(
+    Effect.match({
+      onFailure: () => false,
+      onSuccess: ({ scopeType, manifest }) =>
+        (String.endsWith(absoluteFilePath, ".mjs") ||
+          (scopeType === "module" &&
+            String.endsWith(absoluteFilePath, ".js"))) &&
+        manifest.name !== undefined &&
+        manifest.exports !== undefined &&
+        (moduleSpecifier === manifest.name ||
+          String.startsWith(moduleSpecifier, `${manifest.name}/`)),
+    }),
+  );
 
 const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
   absoluteFilePath: string,
@@ -1196,12 +1242,16 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ) {
           return yield* boundaryError;
         }
-        if (owner !== undefined) {
-          yield* checkWorkspaceExport(
+        if (
+          owner !== undefined &&
+          !(yield* isWorkspaceExport(
             owner,
             project.packageRoot,
-            boundaryError,
-          );
+            resolvedFilePath,
+            moduleSpecifier,
+          ))
+        ) {
+          return yield* boundaryError;
         }
       }
       if (local && /\.c[jt]s$/u.test(resolvedFilePath)) {

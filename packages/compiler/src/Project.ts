@@ -184,6 +184,7 @@ export class ApplicationDefinitionConflictError extends Schema.TaggedError<Appli
   {
     confectDefinitionFilePath: Schema.String,
     functionsDefinitionFilePath: Schema.String,
+    manifestFilePath: Schema.String,
   },
 ) {
   readonly [ApplicationDefinitionConflictErrorTypeId] =
@@ -198,6 +199,7 @@ export class ApplicationDefinitionConflictError extends Schema.TaggedError<Appli
     return [
       this.confectDefinitionFilePath,
       this.functionsDefinitionFilePath,
+      this.manifestFilePath,
     ] as const;
   }
   override get message() {
@@ -443,6 +445,11 @@ type Inventory = Data.TaggedEnum<{
   };
 }>;
 const Inventory = Data.taggedEnum<Inventory>();
+const FunctionsDefinition = Schema.Literals([
+  "Absent",
+  "Authored",
+  "Generated",
+]);
 
 const analyze = (
   path: Path.Path,
@@ -456,7 +463,7 @@ const analyze = (
     | "physicalConfectDirectory"
   >,
   relativeFilePaths: ReadonlyArray<string>,
-  hasAuthoredFunctionsDefinition: boolean,
+  functionsDefinition: typeof FunctionsDefinition.Type,
 ) =>
   Result.gen(function* () {
     const { packageRoot, functionsDirectory, confectDirectory } =
@@ -466,12 +473,15 @@ const analyze = (
       "convex.config.ts",
     );
     const confectDefinitionFilePath = path.join(confectDirectory, "app.ts");
+    const manifestFilePath = OutputManifest.filePath(path, confectDirectory);
     const hasConfectDefinition = Array.contains(relativeFilePaths, "app.ts");
+    const hasAuthoredFunctionsDefinition = functionsDefinition === "Authored";
     if (hasConfectDefinition && hasAuthoredFunctionsDefinition) {
       return yield* Result.fail(
         ApplicationDefinitionConflictError.make({
           confectDefinitionFilePath,
           functionsDefinitionFilePath,
+          manifestFilePath,
         }),
       );
     }
@@ -481,6 +491,7 @@ const analyze = (
       confectDirectory,
       functionsDefinitionFilePath,
       confectDefinitionFilePath,
+      ...(functionsDefinition === "Absent" ? [] : [manifestFilePath]),
     ] as const;
     const validateSource = <SourceRole extends Source.Role>(
       role: SourceRole,
@@ -1055,34 +1066,37 @@ export const discover: {
     functionsDirectory,
     "convex.config.ts",
   );
-  const hasAuthoredFunctionsDefinition =
-    Array.some(
-      directoryEntries,
-      (directoryEntry) =>
-        directoryEntry.name === "convex.config.ts" &&
-        directoryEntry.type === "File",
-    ) &&
-    !(yield* OutputManifest.ownsDefinition(confectDirectory, {
-      absoluteFilePath: functionsDefinitionFilePath,
-      logicalModulePath: ModulePath.relative(
-        path,
-        packageRoot,
-        functionsDefinitionFilePath,
-      ),
-    }).pipe(
-      Effect.mapError((cause) =>
-        PlatformError.isPlatformError(cause)
-          ? ReadError.make({
-              fileSystemPath: functionsDefinitionFilePath,
-              cause,
-              dependencyPaths: [
-                functionsDefinitionFilePath,
-                OutputManifest.filePath(path, confectDirectory),
-              ],
-            })
-          : cause,
-      ),
-    ));
+  const hasFunctionsDefinition = Array.some(
+    directoryEntries,
+    (directoryEntry) =>
+      directoryEntry.name === "convex.config.ts" &&
+      directoryEntry.type === "File",
+  );
+  const functionsDefinition = !hasFunctionsDefinition
+    ? "Absent"
+    : (yield* OutputManifest.ownsDefinition(confectDirectory, {
+          absoluteFilePath: functionsDefinitionFilePath,
+          logicalModulePath: ModulePath.relative(
+            path,
+            packageRoot,
+            functionsDefinitionFilePath,
+          ),
+        }).pipe(
+          Effect.mapError((cause) =>
+            PlatformError.isPlatformError(cause)
+              ? ReadError.make({
+                  fileSystemPath: functionsDefinitionFilePath,
+                  cause,
+                  dependencyPaths: [
+                    functionsDefinitionFilePath,
+                    OutputManifest.filePath(path, confectDirectory),
+                  ],
+                })
+              : cause,
+          ),
+        ))
+      ? "Generated"
+      : "Authored";
   const relativeFilePaths = yield* collectFilePaths(
     confectDirectory,
     convexConfigurationFilePath,
@@ -1099,7 +1113,7 @@ export const discover: {
         physicalConfectDirectory,
       },
       Array.sort(relativeFilePaths, String.Order),
-      hasAuthoredFunctionsDefinition,
+      functionsDefinition,
     ),
   );
   return yield* Match.valueTags(inventory, {
