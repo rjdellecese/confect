@@ -278,6 +278,10 @@ export default {
       rules: { "no-console": "error" },
     },
     {
+      files: ["packages/ui/**"],
+      rules: { "effecttsgo/experimental-api-usage": "off" },
+    },
+    {
       files: ["**/*.bench.ts"],
       rules: {
         "quality/no-chained-type-assertions": "off",

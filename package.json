@@ -15,7 +15,7 @@
     "confect-oxlint-rules": "workspace:*",
     "cross-env": "10.1.0",
     "dpdm": "4.3.0",
-    "effect": "4.2.0",
+    "effect": "4.2.2",
     "eslint-plugin-jsdoc": "65.8.2",
     "mdast-util-from-markdown": "2.1.0",
     "opensrc": "0.7.3",
