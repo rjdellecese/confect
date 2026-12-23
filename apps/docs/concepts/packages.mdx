@@ -193,7 +193,7 @@ for (const source of Project.groupSpecSources(project)) {
 
 The compiler checks optional entries such as `crons.ts` statically. It doesn't invoke handlers, run a TypeScript typecheck or write files. The [component registry](/server/components) doesn't replace the Convex SDK or bundle child components.
 
-Each load uses fresh workers on the calling runtime. Both hosts run JavaScript that Amaro transforms from your TypeScript. Node.js doesn't require Bun. Each host selects its own package export conditions, so `bun` and `node` can resolve to different files.
+Each load uses fresh workers on the calling runtime. Both hosts run JavaScript that Amaro transforms from your TypeScript. Node.js doesn't require Bun. Confect checks `confect/app.ts` using the Convex isolate's package export conditions and browser remaps. Other declarations use the host's package export conditions, so `bun` and `node` can resolve to different files.
 
 After validation, an editor can use `confectApp.helperModules` without planning or rendering any deployment modules. Each helper has a package-relative `logicalModulePath`, an `absoluteFilePath` and `sourceText`. `confectApp.dependencyPaths` lists paths to watch. Each group pairs its Spec and Impl sources with its functions, visibility, runtime and middleware keys. Tables and dependency providers retain source paths and export names, not live schemas or layers.
 

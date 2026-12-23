@@ -26,17 +26,17 @@ const ModifiedOutputErrorTypeId =
  */
 export class ModifiedOutputError extends Schema.TaggedError<ModifiedOutputError>()(
   "ModifiedOutputError",
-  { absoluteFilePath: Schema.String },
+  { absoluteFilePath: Schema.String, manifestFilePath: Schema.String },
 ) {
   readonly [ModifiedOutputErrorTypeId] = ModifiedOutputErrorTypeId;
   static is(value: unknown): value is ModifiedOutputError {
     return Predicate.hasProperty(value, ModifiedOutputErrorTypeId);
   }
   get dependencyPaths() {
-    return [this.absoluteFilePath] as const;
+    return [this.absoluteFilePath, this.manifestFilePath] as const;
   }
   override get message() {
-    return `${this.absoluteFilePath}: Generated output was edited. Save your changes elsewhere and restore or remove this file before retrying.`;
+    return `${this.absoluteFilePath}: Generated output does not match ${this.manifestFilePath}. Save your changes elsewhere and restore the matching files and manifest before retrying.`;
   }
 }
 
@@ -122,11 +122,15 @@ export const digest = Effect.fnUntraced(function* (
 export const verify = Effect.fn("OutputManifest.verify")(function* (
   { absoluteFilePath, logicalModulePath }: ConvexModule.FileOrigin,
   expectedDigest: string,
+  manifestFilePath: string,
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const contents = yield* fileSystem.readFile(absoluteFilePath);
   if ((yield* digest(logicalModulePath, contents)) !== expectedDigest) {
-    return yield* ModifiedOutputError.make({ absoluteFilePath });
+    return yield* ModifiedOutputError.make({
+      absoluteFilePath,
+      manifestFilePath,
+    });
   }
 });
 
@@ -223,7 +227,7 @@ export const ownsDefinition = Effect.fn("OutputManifest.ownsDefinition")(
     if (expectedDigest === undefined) {
       return false;
     }
-    yield* verify(definition, expectedDigest);
+    yield* verify(definition, expectedDigest, manifestFilePath);
     return true;
   },
 );

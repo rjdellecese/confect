@@ -14,6 +14,7 @@ import * as String from "effect/String";
 import type * as ConvexModule from "./ConvexModule";
 import * as ModulePath from "./ModulePath";
 import * as OutputManifest from "./OutputManifest";
+import * as WatchBatch from "./WatchBatch";
 
 const UnsafeOutputPathErrorTypeId =
   "~@confect/compiler/ConvexModules/UnsafeOutputPathError";
@@ -233,6 +234,7 @@ const checkApplicationImports = Effect.fn(
     applicationImports,
     ({ sourceFilePath }) => path.dirname(sourceFilePath),
   );
+  const batch = yield* WatchBatch.current;
   for (const [directory, applicationImportsInDirectory] of Record.toEntries(
     applicationImportsBySourceDirectory,
   )) {
@@ -248,18 +250,18 @@ const checkApplicationImports = Effect.fn(
         },
       ),
     );
+    const isShadow = ({ name, type }: FileSystem.DirectoryEntry) =>
+      type !== "Directory" &&
+      Record.has(outputFilePathByShadowName, String.toLowerCase(name));
+    if (batch !== undefined) {
+      yield* batch.inputs.observeImportShadows(directory, isShadow);
+    }
     const entries = yield* fileSystem.readDirectoryEntries(directory);
-    for (const { name, type } of entries) {
-      const portableName = String.toLowerCase(name);
-      if (
-        type !== "Directory" &&
-        Record.has(outputFilePathByShadowName, portableName)
-      ) {
-        return yield* ModuleConflictError.make({
-          existingFilePath: path.join(directory, name),
-          outputFilePath: outputFilePathByShadowName[portableName],
-        });
-      }
+    for (const { name } of Array.filter(entries, isShadow)) {
+      return yield* ModuleConflictError.make({
+        existingFilePath: path.join(directory, name),
+        outputFilePath: outputFilePathByShadowName[String.toLowerCase(name)],
+      });
     }
   }
 });

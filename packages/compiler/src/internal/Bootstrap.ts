@@ -207,6 +207,13 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     }
   }
   const { applicationDefinitionSource } = project;
+  const generatedConfigSource =
+    target === "Conventional" &&
+    applicationDefinitionSource !== undefined &&
+    path.dirname(applicationDefinitionSource.absoluteFilePath) ===
+      project.confectDirectory
+      ? applicationDefinitionSource
+      : undefined;
   const sdkDirectory = path.join(
     project.physicalFunctionsDirectory,
     "_generated",
@@ -224,7 +231,7 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
       ? []
       : [applicationDefinitionSource],
     sdkSources,
-    target === "Bundle"
+    target === "Bundle" || generatedConfigSource !== undefined
       ? ModuleGraph.TraversalTarget.Definitions()
       : ModuleGraph.TraversalTarget.Inspection(),
   );
@@ -263,12 +270,9 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
   });
   const { mounts, children } = yield* loadMounts;
   const conventionalConfig =
-    target === "Conventional" &&
-    applicationDefinitionSource !== undefined &&
-    path.dirname(applicationDefinitionSource.absoluteFilePath) ===
-      project.confectDirectory
+    generatedConfigSource !== undefined
       ? {
-          source: applicationDefinitionSource,
+          source: generatedConfigSource,
           children: yield* ConfigImport.fromModuleGraph(graph, project, mounts),
         }
       : undefined;

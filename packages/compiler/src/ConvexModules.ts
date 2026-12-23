@@ -26,7 +26,7 @@ import * as ModulePath from "./internal/ModulePath";
 import * as OutputInventory from "./internal/OutputInventory";
 import * as OutputManifest from "./internal/OutputManifest";
 import * as Generation from "./internal/Generation";
-import type * as WatchInputs from "./internal/WatchInputs";
+import * as WatchBatch from "./internal/WatchBatch";
 
 export {
   ModuleConflictError,
@@ -552,7 +552,12 @@ const verifyFile = Effect.fn("ConvexModules.verifyFile")(function* (
   expectedDigest: string,
 ) {
   yield* checkPhysicalPath(outputDirectories, origin.absoluteFilePath);
-  yield* OutputManifest.verify(origin, expectedDigest);
+  const path = yield* Path.Path;
+  yield* OutputManifest.verify(
+    origin,
+    expectedDigest,
+    OutputManifest.filePath(path, outputDirectories.confectDirectory),
+  );
 });
 
 const retryBusy = <Value, Error extends WriteError, Requirements>(
@@ -673,7 +678,11 @@ const existingOutputs = Effect.fn("ConvexModules.existingOutputs")(function* ({
         }),
         Match.when(Match.defined, (expectedDigest) =>
           Effect.gen(function* () {
-            yield* OutputManifest.verify(origin, expectedDigest);
+            yield* OutputManifest.verify(
+              origin,
+              expectedDigest,
+              manifestFilePath,
+            );
             return ExistingModule.Owned({ origin, digest: expectedDigest });
           }),
         ),
@@ -866,11 +875,9 @@ export const write: (
 
 const reconcile: (
   outputSelection: OutputSelection,
-  acknowledgeOutput?: WatchInputs.Recorder["acknowledgeOutput"],
 ) => Effect.Effect<WriteResult, WriteError, FileSystem.FileSystem | Path.Path> =
   Effect.fn("ConvexModules.write")(function* (
     outputSelection: OutputSelection,
-    acknowledgeOutput?: WatchInputs.Recorder["acknowledgeOutput"],
   ) {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -961,6 +968,8 @@ const reconcile: (
           }),
       ).pipe(Effect.flatMap(publishManifest)),
     );
+    const acknowledgeOutput = (yield* WatchBatch.current)?.inputs
+      .acknowledgeOutput;
     if (acknowledgeOutput !== undefined) {
       if (manifestText !== undefined) {
         yield* acknowledgeOutput(writePlan.manifestFilePath, manifestText);
@@ -1058,13 +1067,6 @@ export const watch = (
 ): Stream.Stream<WatchEvent, never, FileSystem.FileSystem | Path.Path> =>
   Generation.watch(
     workingDirectory,
-    (convexApp, acknowledgeOutput) =>
-      reconcile(
-        OutputSelection.Complete({
-          renderedConvexModules: fromConvexApp(convexApp),
-        }),
-        acknowledgeOutput,
-      ),
-    (bootstrap, acknowledgeOutput) =>
-      reconcile(OutputSelection.Editor({ bootstrap }), acknowledgeOutput),
+    (convexApp) => write(fromConvexApp(convexApp)),
+    (bootstrap) => reconcile(OutputSelection.Editor({ bootstrap })),
   );

@@ -12,6 +12,34 @@ import type * as Bootstrap from "./Bootstrap";
 import * as ModuleGraph from "./ModuleGraph";
 import type * as WatchBatch from "./WatchBatch";
 
+const UnrecognizedComponentImportErrorTypeId =
+  "~@confect/compiler/ConfectApp/UnrecognizedComponentImportError";
+
+/**
+ * The checked child is imported through a name the Convex CLI does not
+ * recognize as a component reference. Use a relative or package path or a
+ * TypeScript alias that ends in `/convex.config`.
+ *
+ * @category Errors
+ */
+export class UnrecognizedComponentImportError extends Schema.TaggedError<UnrecognizedComponentImportError>()(
+  "UnrecognizedComponentImportError",
+  {
+    importerFilePath: Schema.String,
+    moduleSpecifier: Schema.String,
+    componentDefinitionPath: Schema.String,
+  },
+) {
+  readonly [UnrecognizedComponentImportErrorTypeId] =
+    UnrecognizedComponentImportErrorTypeId;
+  static is(value: unknown): value is UnrecognizedComponentImportError {
+    return Predicate.hasProperty(value, UnrecognizedComponentImportErrorTypeId);
+  }
+  override get message() {
+    return `${this.importerFilePath}: The Convex CLI cannot identify ${this.moduleSpecifier} as a child component. Import ${this.componentDefinitionPath} through a path or alias ending in /convex.config.`;
+  }
+}
+
 const InaccessibleComponentErrorTypeId =
   "~@confect/compiler/ConfectApp/InaccessibleComponentError";
 
@@ -130,11 +158,21 @@ export const fromModuleGraph = Effect.fn("ConfigImport.fromModuleGraph")(
       directImports(graph, rootFilePath, mounts),
       (candidates) =>
         Effect.gen(function* () {
+          for (const { importerFilePath, componentImport } of candidates) {
+            const { moduleSpecifier } = componentImport.moduleImport;
+            if (!ModuleGraph.isComponentSpecifier(moduleSpecifier)) {
+              return yield* UnrecognizedComponentImportError.make({
+                importerFilePath,
+                moduleSpecifier,
+                componentDefinitionPath: componentImport.absoluteFilePath,
+              });
+            }
+          }
           const selected = yield* Effect.findFirst(
             candidates,
             ({ componentImport }) =>
               ModuleGraph.resolvesFromConfig(
-                project.packageRoot,
+                project,
                 configFilePath,
                 componentImport,
               ),

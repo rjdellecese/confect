@@ -131,7 +131,6 @@ const recordOutputFailure = (
 
 type Write<Selection> = (
   selection: Selection,
-  acknowledgeOutput: WatchInputs.Recorder["acknowledgeOutput"],
 ) => ReturnType<typeof ConvexModules.write>;
 type SettledStep<Tag extends ConvexModules.WatchEvent["_tag"]> = readonly [
   Data.TaggedEnum.Value<ConvexModules.WatchEvent, Tag>,
@@ -197,9 +196,7 @@ export const watch = (
       confectApp,
       convexApp,
     }: Data.TaggedEnum.Value<Build, "Checked">) {
-      const writeAttempt = yield* Effect.result(
-        writeComplete(convexApp, batch.inputs.acknowledgeOutput),
-      );
+      const writeAttempt = yield* Effect.result(writeComplete(convexApp));
       if (yield* changedDuringWrite) {
         return yield* interrupted;
       }
@@ -229,8 +226,7 @@ export const watch = (
     }: Data.TaggedEnum.Value<Build, "Rejected">) {
       const writeAttempt = yield* Match.valueTags(editorBootstrap, {
         None: () => Effect.void,
-        Some: ({ value }) =>
-          Effect.asVoid(writeHelpers(value, batch.inputs.acknowledgeOutput)),
+        Some: ({ value }) => Effect.asVoid(writeHelpers(value)),
       }).pipe(Effect.result);
       if (yield* changedDuringWrite) {
         return yield* interrupted;
@@ -248,7 +244,11 @@ export const watch = (
       None: () => interrupted,
       Some: ({ value }) =>
         Effect.flatMap(isStale, (stale) =>
-          stale ? interrupted : settle(value),
+          stale
+            ? interrupted
+            : settle(value).pipe(
+                Effect.provideService(WatchBatch.current, batch),
+              ),
         ),
     });
   });

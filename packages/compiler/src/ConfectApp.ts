@@ -27,7 +27,10 @@ export {
   DuplicateDocumentAliasError,
 } from "./internal/Bootstrap";
 export { ApplicationDefinitionError } from "./internal/ComponentMounts";
-export { InaccessibleComponentError } from "./internal/ConfigImport";
+export {
+  InaccessibleComponentError,
+  UnrecognizedComponentImportError,
+} from "./internal/ConfigImport";
 export type { NodeRequirement } from "./internal/RuntimeImports";
 export {
   analyzeSourceText,
@@ -179,6 +182,7 @@ export type LoadError =
   | Bootstrap.DuplicateDocumentAliasError
   | ComponentMounts.ApplicationDefinitionError
   | ConfigImport.InaccessibleComponentError
+  | ConfigImport.UnrecognizedComponentImportError
   | Evaluation.InvalidExportError
   | Evaluation.ImportError
   | Evaluation.WorkerError
@@ -259,8 +263,9 @@ export const virtualSdk = Bootstrap.virtualSdk;
  *
  * Runs trusted application code in a worker, including app configuration and
  * synchronous Impl registration. Both Node.js and Bun evaluate JavaScript
- * transformed from application TypeScript by Amaro. Package conditions remain
- * host-specific. A worker is not a sandbox.
+ * transformed from application TypeScript by Amaro. `confect/app.ts` uses the
+ * Convex isolate's package conditions and browser remaps. Other declarations
+ * use host-specific package conditions. A worker is not a sandbox.
  *
  * Handlers, invocation-time dependencies and schema thunks are not run. This
  * operation does not typecheck or write files. Runtime imports of the Convex

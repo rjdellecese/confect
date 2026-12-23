@@ -36,7 +36,7 @@ const ObservationRole = Schema.Literals([
 ]);
 interface Probe {
   readonly absolutePath: string;
-  readonly kind: "File" | "Directory";
+  readonly kind: "File" | "Directory" | "ImportShadows";
 }
 interface Observation {
   readonly role: typeof ObservationRole.Type;
@@ -65,17 +65,22 @@ const fileVersion = (information: NodeFileSystem.BigIntStats): Version =>
       })
     : Version.Other({ mode: information.mode });
 
-const directoryVersion = (entries: ReadonlyArray<FileSystem.DirectoryEntry>) =>
+type EntryFilter = (entry: FileSystem.DirectoryEntry) => boolean;
+
+const isSourceEntry: EntryFilter = ({ name, type }) =>
+  name !== "_generated" &&
+  name !== "node_modules" &&
+  (type === "Directory" || /\.c?[jt]s$/u.test(name));
+
+const directoryVersion = (
+  entries: ReadonlyArray<FileSystem.DirectoryEntry>,
+  include: EntryFilter,
+) =>
   Version.Directory({
     entries: Array.sort(
-      Array.flatMap(entries, ({ name, type }) =>
-        name === "_generated" || name === "node_modules"
-          ? []
-          : type === "Directory" ||
-              /\.c?[jt]s$/u.test(name) ||
-              /^app(?:\.tsx)?$/iu.test(name)
-            ? [`${type}:${name}`]
-            : [],
+      Array.map(
+        Array.filter(entries, include),
+        ({ name, type }) => `${type}:${name}`,
       ),
       String.Order,
     ),
@@ -94,6 +99,10 @@ export interface Recorder {
     role?: typeof ObservationRole.Type,
   ) => Effect.Effect<void>;
   readonly observeDirectory: (absolutePath: string) => Effect.Effect<void>;
+  readonly observeImportShadows: (
+    absolutePath: string,
+    isShadow: EntryFilter,
+  ) => Effect.Effect<void>;
   readonly observeWorkerFiles: (
     filePaths: ReadonlyArray<string>,
   ) => Effect.Effect<void>;
@@ -180,14 +189,18 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
           ),
           role,
         );
-  const observeDirectory = (absolutePath: string) =>
+  const observeDirectory = (absolutePath: string, isShadow?: EntryFilter) =>
     observe(
-      { absolutePath, kind: "Directory" },
+      {
+        absolutePath,
+        kind: isShadow === undefined ? "Directory" : "ImportShadows",
+      },
       fileSystem.readDirectoryEntries(absolutePath).pipe(
         Effect.match({
           onFailure: (error) =>
             Version.Unavailable({ reason: error.reason._tag }),
-          onSuccess: directoryVersion,
+          onSuccess: (entries) =>
+            directoryVersion(entries, isShadow ?? isSourceEntry),
         }),
       ),
       "Input",
@@ -205,6 +218,7 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     acknowledgeOutput,
     observeFile,
     observeDirectory,
+    observeImportShadows: observeDirectory,
     observeWorkerFiles,
     snapshot: Ref.get(observations),
   };

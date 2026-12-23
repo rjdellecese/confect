@@ -451,7 +451,11 @@ export default app;`;
   NodeAssert.equal(evaluations, "evaluated\n");
   const generatedConfig = yield* fileSystem.readFileString(configPath);
   NodeAssert.match(generatedConfig, /from "\.\.\/child\/convex\.config"/u);
-  for (const shadow of ["confect/app.tsx", "confect/app"]) {
+  for (const shadow of [
+    "confect/app.tsx",
+    "confect/app",
+    "child/convex.config.tsx",
+  ]) {
     yield* writeFile(shadow);
     yield* failed("ModuleConflictError");
     yield* fileSystem.remove(absolutePath(shadow));

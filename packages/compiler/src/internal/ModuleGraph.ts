@@ -414,9 +414,19 @@ const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
 /**
  * @internal
  */
+export const isComponentSpecifier = (moduleSpecifier: string) =>
+  componentPattern.test(
+    ModulePath.isRelative(moduleSpecifier)
+      ? String.replace(moduleSpecifier, /[?#].*$/u, "")
+      : moduleSpecifier,
+  );
+
+/**
+ * @internal
+ */
 export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
   function* (
-    appPackageRoot: string,
+    project: WatchBatch.Declarations,
     configFilePath: string,
     componentImport: ComponentImport,
   ) {
@@ -424,7 +434,10 @@ export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
     if (componentImport.resolution === "fixed") {
       return componentImport.appSource;
     }
-    if (!componentPattern.test(moduleSpecifier)) {
+    if (
+      project.isolateBrowserRemaps !== undefined &&
+      Record.has(project.isolateBrowserRemaps, moduleSpecifier)
+    ) {
       return false;
     }
     const resolved = packageFilePath(
@@ -454,7 +467,7 @@ export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
       Effect.flatMap((owner) =>
         isWorkspaceExport(
           owner,
-          appPackageRoot,
+          project.packageRoot,
           absoluteFilePath,
           moduleSpecifier,
         ),
@@ -469,7 +482,7 @@ const sdkJavaScriptPath = (candidatePath: string) =>
 const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   function* (
     project: WatchBatch.Declarations,
-    moduleSpecifier: string,
+    moduleSpecifier: string | undefined,
     componentFilePath: string,
   ) {
     const path = yield* Path.Path;
@@ -479,15 +492,16 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       project.confectDirectory,
       "_generated",
     );
-    const typeSpecifier = String.replace(
-      moduleSpecifier,
-      /convex\.config(?:\.[mc]?[jt]s)?$/u,
-      "_generated/component.js",
-    );
     if (
+      moduleSpecifier !== undefined &&
       componentPattern.test(moduleSpecifier) &&
       !String.startsWith(moduleSpecifier, ".")
     ) {
+      const typeSpecifier = String.replace(
+        moduleSpecifier,
+        /convex\.config(?:\.[mc]?[jt]s)?$/u,
+        "_generated/component.js",
+      );
       const importerUrl = NodeUrl.pathToFileURL(
         path.join(generatedDirectory, "components.ts"),
       );
@@ -1275,7 +1289,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       ) {
         const typeSpecifier = yield* componentTypeSpecifier(
           project,
-          moduleSpecifier,
+          browserReplacement === undefined ? moduleSpecifier : undefined,
           resolvedFilePath,
         ).pipe(Effect.mapError(readError));
         const wrapperBasePath = `${resolvedFilePath}.confect-component`;
