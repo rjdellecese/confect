@@ -322,6 +322,8 @@ Declare mounts in [`confect/app.ts`](/server/components). You don't need a `conv
 
 Import child definitions by their default export. A child can come from a local directory or an installed package. Use `convex.config.ts` or `convex.config.js` for children. Only root functions can use `"use node"`.
 
+In direct builds, app and child definitions can read `process.env.NODE_ENV`, which is `"production"` during validation and in the bundle. Don't use host variables or Node APIs to choose mounts. This restriction applies to definitions, not to runtime environment variables in your handlers.
+
 `projectBundle.modules` includes the root schema, generated entries, handwritten functions and chunks. Keep the [ownership manifest](#write-a-conventional-convex-project) with any files you've generated on disk. The build checks ownership before mixing handwritten and generated entries.
 
 `projectBundle.components` contains each definition once, with its own modules and optional schema. A definition's `dependencies` lists the definitions it imports, while `mounts` pairs each instance name with a `definitionPath`. For example, two renamed Workpool instances share one definition, which depends on the batch worker. The typed `confect/_generated/components` registry only exposes direct mounts.

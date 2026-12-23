@@ -9,6 +9,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import type * as Esbuild from "esbuild";
+import * as DefinitionGraph from "./DefinitionGraph";
 import * as VirtualModules from "./VirtualModules";
 
 const EntryPointErrorTypeId = "~@confect/bundle/Bundle/EntryPointError";
@@ -224,7 +225,10 @@ export const options = (
     absWorkingDir: outputDirectories.packageRoot,
     entryPoints: Array.map(entries, (entry) => entry.absoluteFilePath),
     ...(entries[0].role === "definition"
-      ? { entryNames: "convex.config" }
+      ? {
+          entryNames: "convex.config",
+          inject: [DefinitionGraph.environmentSpecifier],
+        }
       : null),
     outdir: virtualModules.convexApp.path.join(
       outputDirectories.packageRoot,
@@ -238,7 +242,7 @@ export const options = (
         platform: runtimeImports.platforms.Convex,
         chunkNames: "_deps/[hash]",
         plugins: [
-          VirtualModules.isolateAsyncHooks,
+          VirtualModules.isolatePlugin(virtualModules.convexApp),
           ...virtualModules.plugins("Convex"),
         ],
       })),

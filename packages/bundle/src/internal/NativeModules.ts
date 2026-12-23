@@ -4,7 +4,6 @@ import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -321,14 +320,6 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
           build.onLoad(
             { filter: /.*/, namespace: "file" },
             ({ path: filePath }) => {
-              if (
-                runtime === "Convex" &&
-                HashSet.has(convexApp.nodeSourcePaths, filePath)
-              ) {
-                return VirtualModules.nodeDependencyError(filePath, {
-                  _tag: "NodeSource",
-                });
-              }
               if (
                 owner._tag === "Component" ||
                 Record.has(sourcesByPath, filePath)

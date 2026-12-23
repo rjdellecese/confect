@@ -210,6 +210,11 @@ const dependencySpecifier = (definitionPath: string) =>
 /**
  * @internal
  */
+export const environmentSpecifier = "confect:definition-environment";
+
+/**
+ * @internal
+ */
 export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
   function* (
     confectApp: ConfectApp.ConfectApp,
@@ -237,7 +242,10 @@ export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
     if (yield* fileSystem.exists(configJs)) {
       return yield* DefinitionOriginError.make({
         absoluteFilePath: configJs,
-        cause: "Use convex.config.ts for the Confect app definition.",
+        cause:
+          applicationDefinitionSource === undefined
+            ? "Use convex.config.ts for the Confect app definition."
+            : `Remove this file to keep the app definition at ${applicationDefinitionSource.absoluteFilePath}.`,
       });
     }
     const componentSources = yield* Effect.forEach(
@@ -277,11 +285,21 @@ export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
       plugin: {
         name: "confect-definitions",
         setup(build) {
+          build.onLoad(
+            { filter: /.*/, namespace: environmentSpecifier },
+            () => ({
+              contents: `const env = { NODE_ENV: "${confectApp.runtimeImports.nodeEnv}" };
+export { env as "process.env", env as "globalThis.process.env" };`,
+              loader: "js",
+            }),
+          );
           build.onResolve(
             { filter: /.*/ },
             ({ importer, path: specifier, kind }) => {
               if (kind === "entry-point") {
-                return { path: specifier };
+                return specifier === environmentSpecifier
+                  ? { path: specifier, namespace: environmentSpecifier }
+                  : { path: specifier };
               }
               const dependency = HashMap.get(definitionModules, importer).pipe(
                 Option.flatMap(({ imports }) =>

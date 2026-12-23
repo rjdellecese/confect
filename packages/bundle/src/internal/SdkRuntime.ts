@@ -48,6 +48,11 @@ const sdkModule = (relativePath: string) =>
     Match.orElse(() => undefined),
   );
 
+const isFileSpecifier = (
+  path: ConvexApp.ConvexApp["path"],
+  specifier: string,
+) => /^\.\.?[/\\]/u.test(specifier) || path.isAbsolute(specifier);
+
 const sourceRuntime = (
   { path, runtimeImports }: ConvexApp.ConvexApp,
   packaged: boolean,
@@ -110,6 +115,9 @@ const sourceRuntime = (
         }
       });
     for (const edge of imports) {
+      if (!isFileSpecifier(path, edge.moduleSpecifier)) {
+        continue;
+      }
       yield* checkImport(
         edge,
         path.resolve(path.dirname(importerFilePath), edge.moduleSpecifier),
@@ -175,7 +183,7 @@ export const make = (
       build.onResolve(
         { filter: /.*/ },
         ({ resolveDir, kind, path: specifier }) => {
-          if (kind === "entry-point") {
+          if (kind === "entry-point" || !isFileSpecifier(path, specifier)) {
             return undefined;
           }
           const target = path.resolve(resolveDir, specifier);

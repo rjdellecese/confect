@@ -65,10 +65,18 @@ const definitionIdentity = Effect.gen(function* () {
     "deployment.js": `export const name = "deployment";`,
     "host.js": `export const name = "host";`,
     "identity.ts": `export default {};`,
+    "environment.ts": `const { NODE_ENV } = process.env;
+      const env = process.env;
+      export const environment = NODE_ENV === "production" && env["NODE_ENV"] === NODE_ENV
+        && globalThis.process.env === env && env.PATH === undefined ? "fixed" : "changed";
+      export const detection = typeof process === "object" && process.versions?.node ? "node" : "other";`,
+    "convex/runtime.ts": `import { query } from "./_generated/server";
+      export const read = query({ handler: () => process.env.RUNTIME_VALUE });`,
     "cache/convex.config.ts": localConfig,
     "convex/convex.config.ts": `import { defineApp } from "convex/server";
       import cache from "../cache/convex.config";
       import { name } from "#name";
+      import { environment, detection } from "../environment";
       import first from "../identity.ts?first";
       import second from "../identity.ts?second";
       if (process.env.PATH !== undefined) throw new Error("inherited host environment");
@@ -76,13 +84,18 @@ const definitionIdentity = Effect.gen(function* () {
       app.use(cache, { name });
       app.use(cache, { name: first === second ? "same" : "distinct" });
       app.use(cache, { name: process.env.NODE_ENV === "production" ? "prod" : "dev" });
+      app.use(cache, { name: environment });
+      app.use(cache, { name: detection });
       export default app;`,
   };
   for (const [name, source] of Record.toEntries(inputs)) {
     yield* writeFile(name, source);
   }
   const project = yield* Project.discover(packageRoot);
-  const { definition } = yield* Bundle.fromProject(project);
+  const { definition, modules } = yield* Bundle.fromProject(project);
+  for (const module of modules) {
+    yield* writeFile(`output/${module.path}`, module.source);
+  }
   const [componentDefinitionPath] = definition.dependencies;
   const componentId = NodeBuffer.Buffer.from(componentDefinitionPath).toString(
     "base64url",
@@ -99,11 +112,17 @@ const definitionIdentity = Effect.gen(function* () {
     import { Worker, isMainThread, workerData } from "node:worker_threads";
     if (isMainThread) {
       new Worker(new URL(import.meta.url), { env: {}, workerData: process.argv.slice(2) });
+      new Worker(new URL(import.meta.url), {
+        env: { PATH: "unexpected", NODE_ENV: "development", RUNTIME_VALUE: "available" },
+        workerData: process.argv.slice(2)
+      });
     } else {
       const { default: definition } = await import("./definition.js");
       const bundled = definition._childComponents.map(([name]) => name);
-      const expected = ["deployment", "distinct", "prod"];
+      const expected = ["deployment", "distinct", "prod", "fixed", "node"];
       assert.deepEqual({ checked: workerData, bundled }, { checked: expected, bundled: expected });
+      const { read } = await import("./runtime.js");
+      assert.equal(await read._handler({}, {}), process.env.RUNTIME_VALUE);
     }`,
   );
   yield* ProjectFixture.checkCommand("node", [
@@ -279,6 +298,43 @@ const nodeSourceRoles = Effect.gen(function* () {
     export const run = action({ handler: directory });`,
   );
   yield* Bundle.fromProject(withNodeGroup);
+  yield* writeFile("cache/convex.config.ts", localConfig);
+  yield* writeFile(
+    "confect/app.ts",
+    `import { defineApp } from "convex/server";
+    import { directory } from "./dependencies.nodeAction";
+    import cache from "../cache/convex.config";
+    const app = defineApp();
+    app.use(cache, { name: directory() ? "node" : "fallback" });
+    export default app;`,
+  );
+  const withRoot = yield* Project.discover(packageRoot);
+  const root = yield* Effect.flip(Bundle.fromProject(withRoot));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(root), root.message);
+  NodeAssert.match(
+    root.message,
+    /Isolate code reaches .*dependencies\.nodeAction\.ts/u,
+  );
+  yield* writeFile(
+    "confect/app.ts",
+    `import { defineApp } from "convex/server";
+    import cache from "../cache/convex.config";
+    const app = defineApp();
+    app.use(cache);
+    export default app;`,
+  );
+  yield* writeFile(
+    "cache/convex.config.ts",
+    `import { defineComponent } from "convex/server";
+    import { directory } from "../confect/dependencies.nodeAction";
+    export default defineComponent(directory() ? "node" : "fallback");`,
+  );
+  const child = yield* Effect.flip(Bundle.fromProject(withRoot));
+  NodeAssert.ok(Bundle.ModuleBuildError.is(child), child.message);
+  NodeAssert.match(
+    child.message,
+    /Isolate code reaches .*dependencies\.nodeAction\.ts/u,
+  );
 });
 
 const sdkFallback = Effect.gen(function* () {
@@ -287,6 +343,7 @@ const sdkFallback = Effect.gen(function* () {
     "tsconfig.json",
     `{"compilerOptions":{"paths":{
       "@backend/*":["./shared/*","./convex/_generated/*"],
+      "_generated/*":["./shared/*","./convex/_generated/*"],
       "@sdkFirst/*":["./convex/_generated/*","./shared/*"]
     }}}`,
   );
@@ -303,7 +360,9 @@ const sdkFallback = Effect.gen(function* () {
     import label from "@backend/label";
     import { title } from "@sdkFirst/title";
     import { query } from "./_generated/server";
-    export const read = query({handler: () => [customQuery, typeof internal, label.value, title]});`,
+    import { query as bareQuery, customQuery as bareCustom } from "_generated/server";
+    import { internal as bareInternal } from "_generated/api";
+    export const read = query({handler: () => [customQuery, typeof internal, label.value, title, bareQuery, bareCustom, typeof bareInternal]});`,
   );
   const project = yield* Project.discover(packageRoot);
   yield* Bundle.fromProject(project);
@@ -324,7 +383,7 @@ const sdkFallback = Effect.gen(function* () {
     import auth from "./auth.config.js";
     import { read } from "./probe.js";
     assert.deepEqual(auth, { customQuery: "local", query: "local query", title: "local title" });
-    assert.deepEqual(await read._handler({}, {}), ["local", "object", "local JSON", "local title"]);`,
+    assert.deepEqual(await read._handler({}, {}), ["local", "object", "local JSON", "local title", "local query", "local", "object"]);`,
   );
   yield* ProjectFixture.checkCommand("node", [
     absolutePath("output/inspect.mjs"),
@@ -689,6 +748,22 @@ const rootEntries = Effect.gen(function* () {
   NodeAssert.equal(empty.definition.path, "convex.config.js");
   const exists = yield* fileSystem.exists(absolutePath("convex"));
   NodeAssert.equal(exists, false);
+  yield* writeFile(
+    "confect/app.ts",
+    `import { defineApp } from "convex/server"; export default defineApp();`,
+  );
+  yield* writeFile("convex/convex.config.js");
+  const withApp = yield* Project.discover(packageRoot);
+  const stale = yield* Effect.flip(Bundle.fromProject(withApp));
+  NodeAssert.ok(Bundle.DefinitionOriginError.is(stale), stale.message);
+  NodeAssert.equal(
+    stale.absoluteFilePath,
+    absolutePath("convex/convex.config.js"),
+  );
+  NodeAssert.ok(String.includes(stale.cause, absolutePath("confect/app.ts")));
+  NodeAssert.doesNotMatch(stale.cause, /convex\.config\.ts/u);
+  yield* fileSystem.remove(absolutePath("convex/convex.config.js"));
+  yield* fileSystem.remove(absolutePath("confect/app.ts"));
   yield* writeFile("convex/probe.ts", query);
   yield* writeFile(
     "convex/_generated/server.js",

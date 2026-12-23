@@ -3,6 +3,7 @@ import type * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HashMap from "effect/HashMap";
+import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
@@ -282,9 +283,18 @@ export const fromConvexApp = (
 /**
  * @internal
  */
-export const isolateAsyncHooks: Esbuild.Plugin = {
+export const isolatePlugin = ({
+  nodeSourcePaths,
+}: ConvexApp.ConvexApp): Esbuild.Plugin => ({
   name: "convex-isolate",
   setup(build) {
+    if (!HashSet.isEmpty(nodeSourcePaths)) {
+      build.onLoad({ filter: /.*/, namespace: "file" }, ({ path }) =>
+        HashSet.has(nodeSourcePaths, path)
+          ? nodeDependencyError(path, { _tag: "NodeSource" })
+          : undefined,
+      );
+    }
     build.onResolve({ filter: /^(node:)?async_hooks$/ }, () => ({
       path: "async_hooks",
       namespace: "isolate",
@@ -295,4 +305,4 @@ export default { AsyncLocalStorage, AsyncResource };`,
       loader: "js",
     }));
   },
-};
+});
