@@ -273,7 +273,7 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     generatedConfigSource !== undefined
       ? {
           source: generatedConfigSource,
-          children: yield* ConfigImport.fromModuleGraph(graph, project, mounts),
+          children: yield* ConfigImport.fromModuleGraph(graph, project),
         }
       : undefined;
   const typeSpecifierByComponentDefinitionPath = Record.fromEntries(

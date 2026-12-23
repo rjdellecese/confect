@@ -8,7 +8,6 @@ import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
-import type * as Bootstrap from "./Bootstrap";
 import * as ModuleGraph from "./ModuleGraph";
 import type * as WatchBatch from "./WatchBatch";
 
@@ -44,7 +43,7 @@ const InaccessibleComponentErrorTypeId =
   "~@confect/compiler/ConfectApp/InaccessibleComponentError";
 
 /**
- * A mounted child has no checked import that reaches the same definition from
+ * A direct child has no checked import that reaches the same definition from
  * the Convex CLI entry. Expose the child through a public package export and
  * use the imported value in `confect/app.ts`.
  *
@@ -91,11 +90,7 @@ interface Traversal {
 const directImports = (
   graph: ModuleGraph.ModuleGraph,
   rootFilePath: string,
-  mounts: ReadonlyArray<Bootstrap.ComponentMount>,
 ) => {
-  const mounted = HashSet.fromIterable(
-    Array.map(mounts, (mount) => mount.componentDefinitionPath),
-  );
   const visit = (traversal: Traversal, importerFilePath: string): Traversal => {
     if (HashSet.has(traversal.visited, importerFilePath)) {
       return traversal;
@@ -111,10 +106,7 @@ const directImports = (
         if (dependency._tag === "Source" || dependency._tag === "Sdk") {
           return visit(current, dependency.absoluteFilePath);
         }
-        if (
-          dependency._tag !== "Component" ||
-          !HashSet.has(mounted, dependency.absoluteFilePath)
-        ) {
+        if (dependency._tag !== "Component") {
           return current;
         }
         return {
@@ -143,11 +135,7 @@ const directImports = (
  * @internal
  */
 export const fromModuleGraph = Effect.fn("ConfigImport.fromModuleGraph")(
-  function* (
-    graph: ModuleGraph.ModuleGraph,
-    project: WatchBatch.Declarations,
-    mounts: ReadonlyArray<Bootstrap.ComponentMount>,
-  ) {
+  function* (graph: ModuleGraph.ModuleGraph, project: WatchBatch.Declarations) {
     const path = yield* Path.Path;
     const rootFilePath = path.join(project.physicalConfectDirectory, "app.ts");
     const configFilePath = path.join(
@@ -155,7 +143,7 @@ export const fromModuleGraph = Effect.fn("ConfigImport.fromModuleGraph")(
       "convex.config.ts",
     );
     return yield* Effect.forEach(
-      directImports(graph, rootFilePath, mounts),
+      directImports(graph, rootFilePath),
       (candidates) =>
         Effect.gen(function* () {
           for (const { importerFilePath, componentImport } of candidates) {
@@ -173,6 +161,7 @@ export const fromModuleGraph = Effect.fn("ConfigImport.fromModuleGraph")(
             ({ componentImport }) =>
               ModuleGraph.resolvesFromConfig(
                 project,
+                graph.runtimeImports,
                 configFilePath,
                 componentImport,
               ),

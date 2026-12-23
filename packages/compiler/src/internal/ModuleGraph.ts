@@ -421,12 +421,24 @@ export const isComponentSpecifier = (moduleSpecifier: string) =>
       : moduleSpecifier,
   );
 
+const isCandidateFile = (
+  fileSystem: FileSystem.FileSystem,
+  batch: WatchBatch.WatchBatch | undefined,
+  candidatePath: string,
+) =>
+  (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
+    Effect.andThen(fileSystem.stat(candidatePath)),
+    Effect.map(({ type }) => type === "File"),
+    Effect.orElseSucceed(() => false),
+  );
+
 /**
  * @internal
  */
 export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
   function* (
     project: WatchBatch.Declarations,
+    runtimeImports: ModuleGraph["runtimeImports"],
     configFilePath: string,
     componentImport: ComponentImport,
   ) {
@@ -440,15 +452,30 @@ export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
     ) {
       return false;
     }
-    const resolved = packageFilePath(
+    const fileSystem = yield* FileSystem.FileSystem;
+    const batch = yield* WatchBatch.current;
+    const importerUrl = NodeUrl.pathToFileURL(configFilePath);
+    const aliases = yield* Effect.fromResult(
+      runtimeImports.pathAliasCandidates(configFilePath, moduleSpecifier),
+    );
+    const { candidateFilePaths } = ModulePath.candidates(
       moduleSpecifier,
-      NodeUrl.pathToFileURL(configFilePath),
-      deploymentImportConditions(RuntimeImports.platforms.Convex),
+      importerUrl.href,
+      aliases,
+    );
+    const alias = yield* Effect.findFirst(candidateFilePaths, (candidatePath) =>
+      isCandidateFile(fileSystem, batch, candidatePath),
+    );
+    const resolved = Option.getOrElse(alias, () =>
+      packageFilePath(
+        moduleSpecifier,
+        importerUrl,
+        deploymentImportConditions(RuntimeImports.platforms.Convex),
+      ),
     );
     if (resolved === undefined) {
       return false;
     }
-    const fileSystem = yield* FileSystem.FileSystem;
     const sameTarget = yield* fileSystem.realPath(resolved).pipe(
       Effect.match({
         onFailure: () => false,
@@ -1072,11 +1099,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
                       sdkJavaScriptPath(candidatePath),
                     ),
                 )
-              : (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
-                  Effect.andThen(fileSystem.stat(candidatePath)),
-                  Effect.map(({ type }) => type === "File"),
-                  Effect.orElseSucceed(() => false),
-                ),
+              : isCandidateFile(fileSystem, batch, candidatePath),
           ),
         ),
         Match.exhaustive,
@@ -1289,7 +1312,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       ) {
         const typeSpecifier = yield* componentTypeSpecifier(
           project,
-          browserReplacement === undefined ? moduleSpecifier : undefined,
+          resolution === "package" ? moduleSpecifier : undefined,
           resolvedFilePath,
         ).pipe(Effect.mapError(readError));
         const wrapperBasePath = `${resolvedFilePath}.confect-component`;
