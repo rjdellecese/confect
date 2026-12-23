@@ -1,4 +1,3 @@
-import * as NodeModule from "node:module";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -38,13 +37,30 @@ export class ExternalManifestError extends Schema.TaggedError<ExternalManifestEr
   }
 }
 
+const nodeBuiltins = HashSet.fromIterable(
+  String.split(
+    `_http_agent _http_client _http_common _http_incoming _http_outgoing _http_server
+    _stream_duplex _stream_passthrough _stream_readable _stream_transform _stream_wrap
+    _stream_writable _tls_common _tls_wrap assert assert/strict async_hooks buffer
+    child_process cluster console constants crypto dgram diagnostics_channel dns
+    dns/promises domain events fs fs/promises http http2 https inspector
+    inspector/promises module net os path path/posix path/win32 perf_hooks process
+    punycode querystring readline readline/promises repl stream stream/consumers
+    stream/promises stream/web string_decoder sys timers timers/promises tls trace_events
+    tty url util util/types v8 vm wasi worker_threads zlib`,
+    /\s+/u,
+  ),
+);
+
 /**
+ * Recognizes the Node 22, 24 and 26 built-ins independently of the reader host.
+ *
  * @internal
  */
 export const isBuiltin = (specifier: string) =>
-  !/^(?:node:)?(?:bun|ws|undici)(?::|$)/u.test(specifier) &&
-  (NodeModule.isBuiltin(specifier) ||
-    /^(?:node:sea|node:test\/reporters)$/u.test(specifier));
+  /^(?:node:ffi|node:sea|node:sqlite|node:test|node:test\/reporters)$/u.test(
+    specifier,
+  ) || HashSet.has(nodeBuiltins, String.replace(specifier, /^node:/u, ""));
 
 const Name = Schema.String.check(
   Schema.isPattern(

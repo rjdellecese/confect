@@ -9,7 +9,7 @@ const packageFiles = {
     "type":"module",
     "dependencies":{
       "convex":"1.51.2","@fixture/main":"^1.0.0","shared":"^2","unused":"1",
-      "required":"*","elided":"*","buffer":"^6","events":"*",
+      "required":"*","elided":"*","buffer":"^6","events":"*","server-only":"*",
       "nested":"*","mismatch":"*","isolate-only":"*","ordinary":"*",
       "workspace-pkg":"workspace:*","linked":"link:../linked","local-file":"file:./dir",
       "portal-pkg":"portal:../foo","repo":"git+https://example.invalid/repo",
@@ -21,9 +21,11 @@ const packageFiles = {
   }`,
   "convex/convex.config.ts": `import { defineApp } from "convex/server"; export default defineApp();`,
   "convex/isolated.ts": `import { queryGeneric } from "convex/server";
+    import "server-only";
     import value from "isolate-only";
     export const read = queryGeneric({ handler:()=>value });`,
   "convex/runtime.ts": `"use node";
+    import "server-only";
     import { actionGeneric } from "convex/server";
     import { basename } from "node:path";
     import { join } from "path";
@@ -61,6 +63,8 @@ const packageFiles = {
   "node_modules/common/index.js": `module.exports = require("required");`,
   "node_modules/elided/package.json": `{"name":"elided","version":"1.0.0","sideEffects":false,"main":"index.js"}`,
   "node_modules/elided/index.js": `module.exports = "elided";`,
+  "node_modules/server-only/package.json": `{"name":"server-only","version":"0.0.1","type":"module","main":"index.js"}`,
+  "node_modules/server-only/index.js": `throw new Error("marker-should-not-run");`,
   "node_modules/nested/node_modules/mismatch/package.json": `{"name":"mismatch","version":"2.0.0","type":"module","main":"index.js"}`,
   "node_modules/nested/node_modules/mismatch/index.js": `export default "nested-install";`,
   "node_modules/unused/package.json": `{"name":"unused"}`,
@@ -129,6 +133,7 @@ export const cases = [
       "absent",
       "mismatch",
       "undeclared",
+      "server-only",
       "shared",
       "required",
       "convex",

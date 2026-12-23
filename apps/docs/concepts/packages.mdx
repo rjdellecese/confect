@@ -398,6 +398,8 @@ Direct builds bundle npm packages by default. To leave a dependency out of the J
 
 Only the root app's Node functions use this setting. As in Convex 1.51.2, a package must be installed in the app's `node_modules` and declared in `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies`. The import must resolve to that same installation after following symlinks. Otherwise normal bundling applies, which can still fail if the import doesn't resolve. Convex itself, workspace, file, link and portal references, and HTTP and Git URLs stay bundled. Node built-ins such as `node:path` need no package.
 
+One difference from the Convex CLI: if a TypeScript `paths` alias resolves to a local file, Confect bundles that checked file even when a selected package has the same name. If none of the alias targets resolve, normal package selection still applies.
+
 `options.externalPackages` records each selected package's name and exact installed version. `imported` marks packages the Node bundler resolved, including CommonJS references and imports later removed by tree shaking. `dependencies` lists eligible peer and optional packages, which the build follows recursively. Decoding checks that these pins form a complete graph reachable from imported packages.
 
 Convex installs by name and version, not from your lockfile. Ordinary transitive dependencies can differ. Check that each name and version identifies the package you intend to deploy, especially with aliases, local patches or workspace packages declared using ordinary version ranges.

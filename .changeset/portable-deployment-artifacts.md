@@ -1,5 +1,6 @@
 ---
 "@confect/bundle": minor
+"@confect/compiler": patch
 ---
 
 Add `Artifact.fromProjectBundle`, `Artifact.encode` and `Artifact.decode` to save a complete Convex build and verify its integrity offline without the original checkout.

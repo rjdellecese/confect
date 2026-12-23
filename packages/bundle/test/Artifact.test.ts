@@ -83,6 +83,13 @@ it.effect(
       const encoded = yield* encode(payload);
       const decoded = yield* Artifact.decode(encoded);
       expect(decoded.contents.options.externalPackages).toEqual([pin]);
+      for (const builtin of ["node:sea", "node:test/reporters", "node:ffi"]) {
+        const text = yield* encode({
+          ...contents,
+          modules: [action(builtin), schema],
+        });
+        yield* Artifact.decode(text);
+      }
       const changed = String.replace(encoded, "1.2.3", "1.2.4");
       const failure = yield* Effect.flip(Artifact.decode(changed));
       expect(Artifact.DigestMismatchError.is(failure)).toBe(true);
@@ -109,6 +116,8 @@ it.effect(
         "@fixture/utility2",
         "/absolute",
         "bun:sqlite",
+        "node:node:test",
+        "node:quic",
       ]) {
         const invalid = yield* encode({
           ...payload,
@@ -285,6 +294,12 @@ it.effect(
         { sourceMap: "" },
         { sourceMap: "{}" },
         { sourceMap: String.replace(sourceMap, "AAAA", "?") },
+        ...Array.map(
+          ["AA", "g", "ACAA", "AAAAA", "A,D", "AAAD", "AAAA,,A", "gggggggA"],
+          (mapping) => ({
+            sourceMap: String.replace(sourceMap, "AAAA", mapping),
+          }),
+        ),
         {
           sourceMap: String.replace(
             sourceMap,
@@ -293,6 +308,7 @@ it.effect(
           ),
         },
         { source: file("schema.js", "export default ;").source },
+        { source: file("schema.js", "export default {} as const;").source },
         { source: file("schema.js", "export const schema = {};").source },
         { staticImports: ["missing.js"] },
         { dynamicImports: ["schema.js"] },

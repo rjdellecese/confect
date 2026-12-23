@@ -35,15 +35,22 @@ export class DeploymentConfigurationError extends Schema.TaggedError<DeploymentC
 /**
  * @internal
  */
-export const RelativePath = Schema.NonEmptyString.check(
+export const RelativeFilePath = Schema.NonEmptyString.check(
   Schema.makeFilter(
     (value) =>
-      !/[\\:?#%\p{Cc}]/u.test(value) &&
+      !/[\\:\p{Cc}]|%(?:2e|2f|3a|5c|[01][0-9a-f]|7f)/iu.test(value) &&
       Array.every(
         String.split(value, "/"),
         (segment) => segment !== "" && segment !== "." && segment !== "..",
       ),
   ),
+);
+
+/**
+ * @internal
+ */
+export const RelativePath = RelativeFilePath.check(
+  Schema.makeFilter((value) => !/[?#%]/u.test(value)),
 );
 
 const NodeVersion = Schema.Literals(["22", "24", "26"]);
@@ -57,7 +64,7 @@ const ConvexPackage = Schema.Struct({
  * @internal
  */
 export const DeploymentOptions = Schema.Struct({
-  functionsDirectory: RelativePath,
+  functionsDirectory: RelativeFilePath,
   convexVersion: ExternalPackage.Version,
   nodeVersion: Schema.NullOr(NodeVersion),
   nodeDefaultMemoryMb: Schema.NullOr(Memory),
@@ -129,7 +136,7 @@ export const fromProject = Effect.fn("DeploymentOptions.fromProject")(
       "/",
     );
     if (
-      !Schema.is(RelativePath)(relativeDirectory) ||
+      !Schema.is(RelativeFilePath)(relativeDirectory) ||
       path.resolve(packageRoot, configuration.functions ?? "convex") !==
         functionsDirectory
     ) {

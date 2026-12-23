@@ -566,7 +566,9 @@ const buildComponent = Effect.fn("Bundle.buildComponent")(function* (
  *
  * Set `node.externalPackages` in `convex.json` to list packages or `["*"]`.
  * Root Node imports pin matching installed packages and their eligible peer and
- * optional dependencies. Other imports use normal bundling.
+ * optional dependencies. Unlike the Convex CLI, a checked local TypeScript path
+ * alias takes precedence over an installed package with the same name. If the
+ * alias doesn't resolve, package selection applies as usual.
  *
  * **Example** (List component dependencies)
  *

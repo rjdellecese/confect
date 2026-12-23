@@ -14,35 +14,10 @@ import type * as Bundle from "../Bundle";
 import * as DefinitionGraph from "./DefinitionGraph";
 import * as DeploymentOptions from "./DeploymentOptions";
 import * as ExternalPackage from "./ExternalPackage";
-
-const SourceMap = Schema.Struct({
-  version: Schema.Literal(3),
-  sources: Schema.Array(Schema.NonEmptyString),
-  mappings: Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9+/;,]*$/u)),
-  names: Schema.Array(Schema.String),
-});
-const EncodedSourceMap = Schema.fromJsonString(SourceMap);
+import * as SourceMap from "./SourceMap";
 
 const isRelativePath = Schema.is(DeploymentOptions.RelativePath);
-const portableSourceName = Match.type<string>().pipe(
-  Match.when("isolate:async_hooks", () => "virtual/isolate/async_hooks"),
-  Match.when(
-    `${DefinitionGraph.environmentSpecifier}:${DefinitionGraph.environmentSpecifier}`,
-    () => "virtual/definition-environment",
-  ),
-  Match.orElse((source) => String.replace(source, /^(?:\.\.\/)+/u, "")),
-);
-const portableMap = (sourceMap: string) =>
-  Option.flatMap(
-    Schema.decodeOption(EncodedSourceMap, { onExcessProperty: "error" })(
-      sourceMap,
-    ),
-    (map) =>
-      Schema.encodeOption(EncodedSourceMap)({
-        ...map,
-        sources: Array.map(map.sources, portableSourceName),
-      }),
-  );
+const isRelativeFilePath = Schema.is(DeploymentOptions.RelativeFilePath);
 
 const File = Schema.Struct({
   path: DeploymentOptions.RelativePath,
@@ -115,7 +90,7 @@ const orderedPaths = (paths: ReadonlyArray<string>) =>
 const portableFile = ({ path, source, sourceMap }: typeof File.Type) => ({
   path,
   source,
-  sourceMap: Option.getOrUndefined(portableMap(sourceMap)),
+  sourceMap: Option.getOrUndefined(SourceMap.portable(sourceMap)),
 });
 const portableRoot = ({
   definition,
@@ -179,13 +154,13 @@ const validDefinitionPath = (path: string) => {
       const name = decoded.success;
       if (origin === "npm" && index === 0) {
         return (
-          /^(?:%40[a-zA-Z0-9._-]+%2F)?[a-zA-Z0-9._-]+(?:@[a-zA-Z0-9.+_-]+)?$/u.test(
+          /^(?:%40[a-zA-Z0-9._-]+%2F)?[a-zA-Z0-9._-]+(?:@[a-zA-Z0-9._-]+(?:%2B[a-zA-Z0-9.-]+)?)?$/u.test(
             segment,
           ) && isRelativePath(name)
         );
       }
       return (
-        isRelativePath(name) &&
+        isRelativeFilePath(name) &&
         !String.includes(name, "/") &&
         Result.getOrElse(
           Result.try(() => encodeURIComponent(name)),
@@ -197,21 +172,16 @@ const validDefinitionPath = (path: string) => {
 };
 
 const validFile = ({ path, source, sourceMap }: typeof File.Type) =>
-  Option.exists(
-    Schema.decodeOption(EncodedSourceMap, { onExcessProperty: "error" })(
-      sourceMap,
-    ),
-    (map) =>
-      Array.every(map.sources, isRelativePath) &&
-      Option.contains(Schema.encodeOption(EncodedSourceMap)(map), sourceMap),
-  ) &&
+  SourceMap.isValid(sourceMap) &&
   String.endsWith(
     source,
     `//# sourceMappingURL=${Array.lastNonEmpty(String.split(path, "/"))}.map\n`,
   );
 
 const analyze = ({ source, path }: typeof File.Type) =>
-  Result.try(() => ConfectApp.analyzeSourceText(source, path, true, true));
+  Result.try(() =>
+    ConfectApp.analyzeSourceText(source, path, true, true, "JavaScript"),
+  );
 
 const validDefinition = (
   definition: typeof Definition.Type,

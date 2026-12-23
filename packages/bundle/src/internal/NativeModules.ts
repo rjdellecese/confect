@@ -277,9 +277,6 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
     sdkPlugin: sdkRuntime.plugin,
     plugins: (runtime) => [
       sdkRuntime.plugin,
-      ...(owner._tag === "Root" && runtime === "Node"
-        ? owner.nodeExternalPlugins
-        : []),
       {
         name: "convex-entries",
         setup(build) {
@@ -339,6 +336,9 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
         },
       },
       ...(owner._tag === "Root" ? owner.virtualModules.plugins(runtime) : []),
+      ...(owner._tag === "Root" && runtime === "Node"
+        ? owner.nodeExternalPlugins
+        : []),
       {
         name: "convex-helpers",
         setup(build) {

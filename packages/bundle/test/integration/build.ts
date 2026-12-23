@@ -1,5 +1,5 @@
 import * as NodeAssert from "node:assert/strict";
-import { Bundle } from "@confect/bundle";
+import { Artifact, Bundle } from "@confect/bundle";
 import {
   ConfectApp,
   ConvexApp,
@@ -16,6 +16,7 @@ import * as String from "effect/String";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as Esbuild from "esbuild";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
+import * as ExternalPackages from "./externalPackages";
 
 NodeAssert.equal(
   process.argv[2],
@@ -498,6 +499,39 @@ const check = Effect.gen(function* () {
   NodeAssert.ok(ConfectApp.ComputedImportError.is(computedImportError));
 });
 
+const checkExternalAlias = Effect.gen(function* () {
+  const { packageRoot, writeFile } = yield* ExternalPackages.fixture;
+  yield* writeFile("convex.json", `{"node":{"externalPackages":["*"]}}`);
+  yield* writeFile(
+    "tsconfig.json",
+    `{"compilerOptions":{"paths":{"shared":["./missing","./local.ts"]}}}`,
+  );
+  yield* writeFile(
+    "convex/runtime.ts",
+    `"use node";
+     import { actionGeneric } from "convex/server";
+     import value from "shared";
+     export const run = actionGeneric({handler: () => value});`,
+  );
+  for (const local of [false, true]) {
+    if (local) {
+      yield* writeFile("local.ts", `export default "checked-local";`);
+    }
+    const project = yield* Project.discover(packageRoot);
+    const projectBundle = yield* Bundle.fromProject(project);
+    NodeAssert.deepEqual(
+      Array.map(projectBundle.options.externalPackages, ({ name }) => name),
+      local ? [] : ["shared"],
+    );
+    NodeAssert.equal(
+      Array.some(projectBundle.modules, (module) =>
+        String.includes(module.source, "checked-local"),
+      ),
+      local,
+    );
+  }
+});
+
 const checkLiteralPaths = Effect.gen(function* () {
   const { packageRoot, fileSystem, writeFile, absolutePath } =
     yield* ProjectFixture.make;
@@ -532,6 +566,14 @@ export default { settings };`,
   const bundle = yield* Bundle.fromConvexApp(convexApp);
   NodeAssert.ok(
     Array.contains(bundle.dependencyPaths, absolutePath(settingsPath)),
+  );
+  const projectBundle = yield* Bundle.fromProject(project);
+  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  const text = yield* Artifact.encode(artifact);
+  const decoded = yield* Artifact.decode(text);
+  NodeAssert.equal(
+    decoded.contents.options.functionsDirectory,
+    `${root}/convex`,
   );
   for (const dependency of bundle.dependencyPaths) {
     NodeAssert.notEqual(dependency, absolutePath("area"));
@@ -758,6 +800,7 @@ const checkInstalledSuffix = Effect.gen(function* () {
 
 await Effect.runPromise(
   checkLiteralPaths.pipe(
+    Effect.andThen(checkExternalAlias),
     Effect.andThen(checkClientBoundary),
     Effect.andThen(checkProviderRoots),
     Effect.andThen(checkBrowserReplacement),

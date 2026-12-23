@@ -283,6 +283,24 @@ export const fromConvexApp = (
 /**
  * @internal
  */
+export const serverOnlyPlugin: Esbuild.Plugin = {
+  name: "confect-server-only",
+  setup(build) {
+    build.onResolve({ filter: /^server-only$/ }, () => ({
+      namespace: "confect-marker",
+      path: "server-only",
+      sideEffects: false,
+    }));
+    build.onLoad({ filter: /.*/, namespace: "confect-marker" }, () => ({
+      contents: "",
+      loader: "js",
+    }));
+  },
+};
+
+/**
+ * @internal
+ */
 export const isolatePlugin = ({
   nodeSourcePaths,
 }: ConvexApp.ConvexApp): Esbuild.Plugin => ({

@@ -244,6 +244,9 @@ export const options = (
         platform: runtimeImports.platforms.Convex,
         chunkNames: "_deps/[hash]",
         plugins: [
+          ...(entries[0].role === "definition"
+            ? []
+            : [VirtualModules.serverOnlyPlugin]),
           VirtualModules.isolatePlugin(virtualModules.convexApp),
           ...virtualModules.plugins("Convex"),
         ],
@@ -251,7 +254,10 @@ export const options = (
       Match.tag("Node", () => ({
         platform: runtimeImports.platforms.Node,
         chunkNames: "_deps/node/[hash]",
-        plugins: [...virtualModules.plugins("Node")],
+        plugins: [
+          VirtualModules.serverOnlyPlugin,
+          ...virtualModules.plugins("Node"),
+        ],
       })),
       Match.exhaustive,
     ),

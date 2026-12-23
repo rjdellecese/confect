@@ -39,6 +39,34 @@ const build = Effect.gen(function* () {
 
 layer(NodeServices.layer)("Artifact", (it) => {
   it.effect(
+    "round-trips an installed component version with build metadata",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, writeFile } = yield* ProjectFixture.make;
+        yield* writeFile(
+          "node_modules/@fixture/cache/package.json",
+          `{"name":"@fixture/cache","type":"module","version":"1.0.0+build.1","exports":{"./convex.config":"./convex.config.js"}}`,
+        );
+        yield* writeFile(
+          "node_modules/@fixture/cache/convex.config.js",
+          `import {defineComponent} from "convex/server"; export default defineComponent("cache");`,
+        );
+        yield* writeFile(
+          "convex/convex.config.ts",
+          `import {defineApp} from "convex/server"; import cache from "@fixture/cache/convex.config";
+         const app = defineApp(); app.use(cache); export default app;`,
+        );
+        const project = yield* Project.discover(packageRoot);
+        const projectBundle = yield* Bundle.fromProject(project);
+        const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+        const text = yield* Artifact.encode(artifact);
+        const decoded = yield* Artifact.decode(text);
+        expect(decoded.contents.components[0].definitionPath).toBe(
+          "npm/%40fixture%2Fcache@1.0.0%2Bbuild.1",
+        );
+      }),
+  );
+  it.effect(
     "pins only matching Node installations and recursively eligible peers and optionals",
     () =>
       Effect.gen(function* () {
@@ -55,6 +83,7 @@ layer(NodeServices.layer)("Artifact", (it) => {
           const text = yield* Artifact.encode(artifact);
           const decoded = yield* Artifact.decode(text);
           const pins = decoded.contents.options.externalPackages;
+          expect(String.includes(text, "marker-should-not-run")).toBe(false);
           expect(
             Array.map(pins, ({ name, version }) => `${name}@${version}`),
           ).toEqual(expected);
