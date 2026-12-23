@@ -1,7 +1,9 @@
 import * as Array from "effect/Array";
 import * as Match from "effect/Match";
-import * as String from "effect/String";
 import type * as ConfectApp from "../ConfectApp";
+import type * as Source from "../Source";
+import type * as ConfigImport from "./ConfigImport";
+import * as ModulePath from "./ModulePath";
 
 type OptionalEntryModuleSource =
   ConfectApp.ConfectApp["optionalEntryModuleSources"][number];
@@ -116,8 +118,9 @@ export interface ModuleOrigin extends ConvexModuleProto, FileOrigin {}
 
 /**
  * A planned module owned by the root component. `logicalModulePath` is relative
- * to the package root. `schema`, `auth`, `http`, `crons` and `functions` are
- * Convex entry points. `convexSchema` describes the table handles used to
+ * to the package root. `config` exposes `confect/app.ts` and its direct child
+ * imports to the Convex CLI. `schema`, `auth`, `http`, `crons` and `functions`
+ * are Convex entry points. `convexSchema` describes the table handles used to
  * construct the schema; `registration` describes one nonempty group's handlers,
  * providers and table needs.
  *
@@ -139,6 +142,11 @@ type ModuleContract =
           readonly tables: ReadonlyArray<Table>;
         }
       | { readonly role: "schema"; readonly definition: FileOrigin }
+      | {
+          readonly role: "config";
+          readonly source: typeof Source.ApplicationDefinition.Type;
+          readonly childImports: ReadonlyArray<ConfigImport.ConfigImport>;
+        }
       | OptionalEntryModule
     ))
   | (GroupContract &
@@ -162,10 +170,7 @@ const fileOrigin = (
   absoluteFilePath: string,
 ) => ({
   absoluteFilePath,
-  logicalModulePath: Array.join(
-    String.split(path.relative(packageRoot, absoluteFilePath), path.sep),
-    "/",
-  ),
+  logicalModulePath: ModulePath.relative(path, packageRoot, absoluteFilePath),
 });
 
 const generatedFile = (app: ConfectApp.ConfectApp, fileName: string) =>
@@ -178,6 +183,25 @@ const isolateDefault = {
   runtime: "Convex",
   exportNames: ["default"],
 } as const;
+
+/**
+ * @internal
+ */
+export const configModules = (
+  confectApp: ConfectApp.ConfectApp,
+): ReadonlyArray<ConvexModule> => {
+  const { conventionalConfig } = confectApp;
+  if (conventionalConfig === undefined) {
+    return [];
+  }
+  return [
+    make(entryFile(confectApp, "convex.config.ts"), {
+      ...isolateDefault,
+      role: "config",
+      ...conventionalConfig,
+    }),
+  ];
+};
 
 /**
  * @internal
@@ -346,6 +370,6 @@ export const isolateRootPaths: (module: ConvexModule) => ReadonlyArray<string> =
         ),
       ],
     ),
-    Match.discriminator("role")("schema", "functions", () => []),
+    Match.discriminator("role")("config", "schema", "functions", () => []),
     Match.exhaustive,
   );

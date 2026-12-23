@@ -4,7 +4,7 @@ title: "Components"
 description: "Use Convex components in your Confect app."
 ---
 
-Mount [Convex components](https://docs.convex.dev/components) with `defineApp` and `app.use`. For a [direct build](/concepts/packages#bundle-a-project-with-components), put `app.ts` alongside your Specs and Impls. You don't need a `convex/` directory.
+Mount [Convex components](https://docs.convex.dev/components) in `app.ts` alongside your Specs and Impls. Export the app as the default export.
 
 ```ts confect/app.ts
 import { defineApp } from "convex/server";
@@ -16,9 +16,17 @@ app.use(workpool, { name: "workpool" });
 export default app;
 ```
 
-If you also use the Convex CLI, put this code in `convex/convex.config.ts` instead (or in your configured functions directory). Keep the child imports in that file so the CLI can discover them. Both workflows read it there. Confect doesn't generate a second app definition.
+For the Convex CLI, create the functions directory (`convex/` by default) and run `pnpm exec confect codegen` or `pnpm exec confect dev`. After validation, Confect generates `convex.config.ts` there. It imports each direct component dependency so the CLI can discover it, even when your app chooses between components and mounts only one. Your app still controls mount names and options. Keep relative imports in `app.ts` relative to that file, even if you use a custom functions directory.
 
-Choose one location. If you used `confect/app.ts` for an ordinary helper, rename it and update its imports. Only the top-level `app.ts` is reserved.
+Use child imports ending in `/convex.config`, including when you use TypeScript path aliases. For example, the Convex CLI can recognize `@app/cache/convex.config` as a component, but not `@cache` pointing to the same file. Confect checks `app.ts` using Convex's isolate conditions, including `browser` remaps in the app's `package.json`.
+
+If a workspace helper imports a child, the generated entry must be able to import the same child. Check that your app's `paths` aliases don't redirect that import. For a helper-private child, export it publicly, for example as `helper/cache/convex.config`, and use its default import in `app.ts`. If the helper handles the mount, write `import cache from "helper/cache/convex.config";` and `void cache;` in `app.ts`. TypeScript can remove an unused import. Confect reports `InaccessibleComponentError` rather than generating an entry that points to a different component.
+
+Edit `app.ts`, not the generated entry point. Keep the [ownership manifest](/concepts/packages#keep-generated-files-together) with your generated files. If you remove `app.ts`, the next successful generation removes the unchanged entry point.
+
+A [direct build](/concepts/packages#bundle-a-project-with-components) reads `app.ts` without a `convex/` directory or generated files.
+
+Already have a handwritten `convex.config.ts`? You can keep it instead of `app.ts` in either workflow. To switch, move the definition to `confect/app.ts` and adjust relative imports. Don't keep two authored roots. If you used the top-level `confect/app.ts` for an ordinary helper, rename it and update its imports.
 
 ## Referencing components
 
@@ -41,10 +49,11 @@ const pool = new Workpool(components.workpool, {
 </Note>
 
 <Note>
-  Each component is typed with the `ComponentApi` type that component packages
-  export from `_generated/component.js`. Recently published versions of the
-  official `@convex-dev/*` components all follow this convention; a component
-  that predates it will still work at runtime but won't get precise types.
+  The registry lists only direct mounts. Confect looks for `ComponentApi` in the
+  package's `_generated/component.js` export or, for a local component, in the
+  `_generated/` directory beside its definition. If an alias selects a local
+  component, Confect uses its types, not the package's. Without that API, the
+  component still works at runtime but won't get precise types.
 </Note>
 
 ## Defining functions for components

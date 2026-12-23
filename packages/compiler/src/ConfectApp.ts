@@ -11,6 +11,7 @@ import * as Record from "effect/Record";
 import * as String from "effect/String";
 import * as Bootstrap from "./internal/Bootstrap";
 import type * as ComponentMounts from "./internal/ComponentMounts";
+import type * as ConfigImport from "./internal/ConfigImport";
 import type * as Evaluation from "./internal/Evaluation";
 import type * as ModuleImport from "./internal/ModuleImport";
 import * as ModuleGraph from "./internal/ModuleGraph";
@@ -23,10 +24,13 @@ import type * as RuntimeImports from "./internal/RuntimeImports";
 export {
   type HelperModule,
   type ComponentMount,
-  ConventionalDefinitionError,
   DuplicateDocumentAliasError,
 } from "./internal/Bootstrap";
 export { ApplicationDefinitionError } from "./internal/ComponentMounts";
+export {
+  InaccessibleComponentError,
+  UnrecognizedComponentImportError,
+} from "./internal/ConfigImport";
 export type { NodeRequirement } from "./internal/RuntimeImports";
 export {
   analyzeSourceText,
@@ -161,6 +165,10 @@ export interface ConfectApp extends ConfectAppProto {
   /**
    * @internal
    */
+  readonly conventionalConfig: Bootstrap.Bootstrap<Project.Project>["conventionalConfig"];
+  /**
+   * @internal
+   */
   readonly childDefinitions: Bootstrap.Bootstrap<Project.Project>["childDefinitions"];
 }
 
@@ -171,9 +179,10 @@ export interface ConfectApp extends ConfectAppProto {
  * @category Errors
  */
 export type LoadError =
-  | Bootstrap.ConventionalDefinitionError
   | Bootstrap.DuplicateDocumentAliasError
   | ComponentMounts.ApplicationDefinitionError
+  | ConfigImport.InaccessibleComponentError
+  | ConfigImport.UnrecognizedComponentImportError
   | Evaluation.InvalidExportError
   | Evaluation.ImportError
   | Evaluation.WorkerError
@@ -254,13 +263,14 @@ export const virtualSdk = Bootstrap.virtualSdk;
  *
  * Runs trusted application code in a worker, including app configuration and
  * synchronous Impl registration. Both Node.js and Bun evaluate JavaScript
- * transformed from application TypeScript by Amaro. Package conditions remain
- * host-specific. A worker is not a sandbox.
+ * transformed from application TypeScript by Amaro. `confect/app.ts` uses the
+ * Convex isolate's package conditions and browser remaps. Other declarations
+ * use host-specific package conditions. A worker is not a sandbox.
  *
  * Handlers, invocation-time dependencies and schema thunks are not run. This
  * operation does not typecheck or write files. Runtime imports of the Convex
- * SDK require an existing SDK. An app definition must be in the configured
- * functions directory. For `confect/app.ts`, use `Bundle.fromProject`.
+ * SDK require an existing SDK. Define mounts in `confect/app.ts` or in the
+ * configured functions directory's `convex.config.ts`.
  *
  * @category Constructors
  */
@@ -352,6 +362,7 @@ const loadProject = Effect.fn("ConfectApp.fromProject")(function* (
     componentMounts: bootstrap.componentMounts,
     applicationDefinitionDependencyPaths: bootstrap.dependencyPaths,
     definitionModules: bootstrap.definitionModules,
+    conventionalConfig: bootstrap.conventionalConfig,
     childDefinitions: bootstrap.childDefinitions,
     componentBoundaries,
     helperModules: bootstrap.helperModules,

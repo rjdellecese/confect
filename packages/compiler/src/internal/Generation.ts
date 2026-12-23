@@ -176,12 +176,16 @@ export const watch = (
       WatchInputs.awaitChange(snapshot).pipe(Effect.as(Option.none())),
     );
     const isStale = WatchInputs.hasChanged(snapshot);
+    const settledSnapshot = batch.inputs.snapshot.pipe(
+      Effect.map((inputs) => HashMap.union(previousInputs, inputs)),
+    );
+    const changedDuringWrite = WatchInputs.hasChanged(settledSnapshot);
     const failed = Effect.fnUntraced(function* (
       error: ConvexModules.WatchError,
     ): Effect.fn.Return<Step> {
       return [
         WatchEvent.Failed({ error }),
-        State.Failed({ inputs: yield* snapshot }),
+        State.Failed({ inputs: yield* settledSnapshot }),
       ];
     });
     const writeFailed = (error: ConvexModules.WriteError) =>
@@ -193,7 +197,7 @@ export const watch = (
       convexApp,
     }: Data.TaggedEnum.Value<Build, "Checked">) {
       const writeAttempt = yield* Effect.result(writeComplete(convexApp));
-      if (yield* isStale) {
+      if (yield* changedDuringWrite) {
         return yield* interrupted;
       }
       const ready = Effect.fnUntraced(function* (
@@ -224,7 +228,7 @@ export const watch = (
         None: () => Effect.void,
         Some: ({ value }) => Effect.asVoid(writeHelpers(value)),
       }).pipe(Effect.result);
-      if (yield* isStale) {
+      if (yield* changedDuringWrite) {
         return yield* interrupted;
       }
       return yield* Match.valueTags(writeAttempt, {
@@ -240,7 +244,11 @@ export const watch = (
       None: () => interrupted,
       Some: ({ value }) =>
         Effect.flatMap(isStale, (stale) =>
-          stale ? interrupted : settle(value),
+          stale
+            ? interrupted
+            : settle(value).pipe(
+                Effect.provideService(WatchBatch.current, batch),
+              ),
         ),
     });
   });

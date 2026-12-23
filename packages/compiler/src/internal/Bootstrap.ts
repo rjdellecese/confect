@@ -9,8 +9,9 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Project from "../Project";
-import * as Source from "../Source";
+import type * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
+import * as ConfigImport from "./ConfigImport";
 import * as Evaluation from "./Evaluation";
 import * as HelperModules from "./HelperModules";
 import * as ModuleGraph from "./ModuleGraph";
@@ -41,32 +42,6 @@ export const components = componentsGeneric();`,
 } from "convex/server";
 export const env = process.env;`,
 } as const;
-
-const ConventionalDefinitionErrorTypeId =
-  "~@confect/compiler/ConfectApp/ConventionalDefinitionError";
-
-/**
- * Conventional generation cannot use an app definition outside the directory
- * where the Convex CLI reads it.
- *
- * @category Errors
- */
-export class ConventionalDefinitionError extends Schema.TaggedError<ConventionalDefinitionError>()(
-  "ConventionalDefinitionError",
-  {
-    applicationDefinitionSource: Source.ApplicationDefinition,
-    expectedFilePath: Schema.String,
-  },
-) {
-  readonly [ConventionalDefinitionErrorTypeId] =
-    ConventionalDefinitionErrorTypeId;
-  static is(value: unknown): value is ConventionalDefinitionError {
-    return Predicate.hasProperty(value, ConventionalDefinitionErrorTypeId);
-  }
-  override get message() {
-    return `${this.applicationDefinitionSource.absoluteFilePath}: Move the app definition to ${this.expectedFilePath} for the Convex CLI, or use Bundle.fromProject for a direct build.`;
-  }
-}
 
 const DuplicateDocumentAliasErrorTypeId =
   "~@confect/compiler/ConfectApp/DuplicateDocumentAliasError";
@@ -180,6 +155,12 @@ export interface Bootstrap<
 > extends BootstrapProto {
   readonly project: Inventory;
   readonly componentMounts: ReadonlyArray<ComponentMount>;
+  readonly conventionalConfig:
+    | {
+        readonly source: typeof Source.ApplicationDefinition.Type;
+        readonly childImports: ReadonlyArray<ConfigImport.ConfigImport>;
+      }
+    | undefined;
   readonly definitionModules: HashMap.HashMap<string, DefinitionModule>;
   readonly childDefinitions: ReadonlyArray<{
     readonly absoluteFilePath: string;
@@ -226,20 +207,13 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     }
   }
   const { applicationDefinitionSource } = project;
-  if (
+  const generatedConfigSource =
     target === "Conventional" &&
     applicationDefinitionSource !== undefined &&
-    path.dirname(applicationDefinitionSource.absoluteFilePath) !==
-      project.functionsDirectory
-  ) {
-    return yield* ConventionalDefinitionError.make({
-      applicationDefinitionSource,
-      expectedFilePath: path.join(
-        project.functionsDirectory,
-        "convex.config.ts",
-      ),
-    });
-  }
+    path.dirname(applicationDefinitionSource.absoluteFilePath) ===
+      project.confectDirectory
+      ? applicationDefinitionSource
+      : undefined;
   const sdkDirectory = path.join(
     project.physicalFunctionsDirectory,
     "_generated",
@@ -257,19 +231,17 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
       ? []
       : [applicationDefinitionSource],
     sdkSources,
-    target === "Bundle"
+    target === "Bundle" || generatedConfigSource !== undefined
       ? ModuleGraph.TraversalTarget.Definitions()
       : ModuleGraph.TraversalTarget.Inspection(),
   );
-  const typeSpecifierByComponentDefinitionPath = Record.fromEntries(
+  const revision = (yield* WatchBatch.current)?.revision;
+  const definitionPaths = Array.dedupe(
     Array.map(
       graph.componentOrigins,
-      ({ componentDefinitionPath, typeSpecifier }) =>
-        [componentDefinitionPath, typeSpecifier] as const,
+      ({ componentDefinitionPath }) => componentDefinitionPath,
     ),
   );
-  const revision = (yield* WatchBatch.current)?.revision;
-  const definitionPaths = Record.keys(typeSpecifierByComponentDefinitionPath);
   const loadMounts = Effect.gen(function* () {
     if (applicationDefinitionSource === undefined) {
       return { mounts: [], children: [] };
@@ -297,6 +269,20 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     );
   });
   const { mounts, children } = yield* loadMounts;
+  const conventionalConfig =
+    generatedConfigSource !== undefined
+      ? {
+          source: generatedConfigSource,
+          children: yield* ConfigImport.fromModuleGraph(graph, project),
+        }
+      : undefined;
+  const typeSpecifierByComponentDefinitionPath = Record.fromEntries(
+    Array.map(
+      conventionalConfig?.children ?? graph.componentOrigins,
+      ({ componentDefinitionPath, typeSpecifier }) =>
+        [componentDefinitionPath, typeSpecifier] as const,
+    ),
+  );
   const modules = HelperModules.fromProject(
     project,
     path,
@@ -310,6 +296,16 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
   return Object.assign(new BootstrapProto(), {
     project,
     componentMounts: mounts,
+    conventionalConfig:
+      conventionalConfig === undefined
+        ? undefined
+        : {
+            source: conventionalConfig.source,
+            childImports: Array.map(
+              conventionalConfig.children,
+              ({ configImport }) => configImport,
+            ),
+          },
     definitionModules: definitionModules(graph),
     childDefinitions: children,
     helperModules: modules,

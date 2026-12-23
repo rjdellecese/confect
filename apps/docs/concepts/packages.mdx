@@ -118,8 +118,9 @@ With dependencies installed, this lets you build offline. The generated
 
 If no copy exists, use the **Convex CLI** in a project configured for an
 existing development deployment. Start from a functions directory that
-Convex can bundle without missing Confect helpers. For example, keep the
-component configuration but move aside verified old wrappers first.
+Convex can bundle without missing Confect helpers. With `confect/app.ts`,
+you can start with an empty functions directory. You don't need to copy the
+app or create a temporary `convex.config.ts`.
 
 <Warning>
   `convex codegen` contacts the configured deployment and uploads code for
@@ -127,8 +128,8 @@ component configuration but move aside verified old wrappers first.
   sequence are local generation.
 </Warning>
 
-Generate the SDK, build the wrappers, then refresh the SDK types to include
-the new functions:
+Generate the SDK, build the wrappers and `convex.config.ts`, then refresh
+the SDK types to include the new functions and component mounts:
 
 ```bash
 pnpm exec convex codegen --typecheck=disable
@@ -157,6 +158,7 @@ Use LF on every checkout, including Windows. For example, in the app's
 ```text
 confect/_generated/** text eol=lf
 convex/schema.ts text eol=lf
+convex/convex.config.ts text eol=lf
 convex/notes.ts text eol=lf
 ```
 
@@ -169,7 +171,7 @@ files and manifest from the same backup or repeat the verified migration.
 [`Project.discover`](/api/reference/compiler/Project) finds inputs without running application code.
 It locates `confect/` next to the Convex functions path (`convex/` by default), even if you never create a functions directory.
 `project.optionalEntrySources` contains top-level `confect/` entry points such as `http.ts` and `crons.ts`. Their roles are defined by [`Source.OptionalRole`](/api/reference/compiler/Source).
-The optional [app definition](/server/components) is separate: `project.applicationDefinitionSource` has the `config` role. Discovery looks for `confect/app.ts` and the functions directory's `convex.config.ts`. If both exist, discovery fails before running either file.
+The optional [app definition](/server/components) is separate: `project.applicationDefinitionSource` has the `config` role. Discovery looks for `confect/app.ts` or a handwritten `convex.config.ts` in the functions directory. It rejects competing definitions before running either file. Only a byte-for-byte match against the ownership manifest identifies a generated `convex.config.ts`.
 For a file inventory, stop here. `Project.tableSources(project)` and `Project.groupSpecSources(project)` return source paths and export names, not evaluated declarations.
 
 ```ts
@@ -187,11 +189,11 @@ for (const source of Project.groupSpecSources(project)) {
 
 ## Load a trusted app without generated Confect files
 
-[`ConfectApp.fromProject`](/api/reference/compiler/ConfectApp) runs application code. It evaluates the functions directory's `convex.config.ts` to identify direct component mounts, generates helpers in memory and checks tables and Specs before building Impl layers. For `confect/app.ts`, use [the direct build](#bundle-a-project-with-components) instead.
+[`ConfectApp.fromProject`](/api/reference/compiler/ConfectApp) runs application code. It evaluates your app definition to identify direct component mounts, generates helpers in memory and checks tables and Specs before building Impl layers.
 
 The compiler checks optional entries such as `crons.ts` statically. It doesn't invoke handlers, run a TypeScript typecheck or write files. The [component registry](/server/components) doesn't replace the Convex SDK or bundle child components.
 
-Each load uses fresh workers on the calling runtime. Both hosts run JavaScript that Amaro transforms from your TypeScript. Node.js doesn't require Bun. Each host selects its own package export conditions, so `bun` and `node` can resolve to different files.
+Each load uses fresh workers on the calling runtime. Both hosts run JavaScript that Amaro transforms from your TypeScript. Node.js doesn't require Bun. Confect checks `confect/app.ts` using the Convex isolate's package export conditions and browser remaps. Other declarations use the host's package export conditions, so `bun` and `node` can resolve to different files.
 
 After validation, an editor can use `confectApp.helperModules` without planning or rendering any deployment modules. Each helper has a package-relative `logicalModulePath`, an `absoluteFilePath` and `sourceText`. `confectApp.dependencyPaths` lists paths to watch. Each group pairs its Spec and Impl sources with its functions, visibility, runtime and middleware keys. Tables and dependency providers retain source paths and export names, not live schemas or layers.
 
@@ -318,7 +320,7 @@ for (const component of projectBundle.components) {
 }
 ```
 
-Declare mounts in [`confect/app.ts`](/server/components). You don't need a `convex/` directory. If you also use the Convex CLI, keep a single `convex.config.ts` in the configured functions directory instead. Relative imports resolve from the file you author. For example, from `confect/app.ts`, `./cache/convex.config` points to a child under `confect/cache/`.
+Declare mounts in [`confect/app.ts`](/server/components). You don't need a `convex/` directory. Relative imports resolve from the file you author. For example, from `confect/app.ts`, `./cache/convex.config` points to a child under `confect/cache/`.
 
 Import child definitions by their default export. A child can come from a local directory or an installed package. Use `convex.config.ts` or `convex.config.js` for children. Only root functions can use `"use node"`.
 
@@ -368,7 +370,7 @@ console.log(
 );
 ```
 
-`ConvexModules.write` writes helpers under `confect/_generated/` and wrappers in the functions directory. It skips unchanged files, preserves handwritten modules and leaves the Convex SDK and configuration alone. It doesn't run the Convex CLI or deploy your app.
+`ConvexModules.write` writes helpers under `confect/_generated/` and wrappers in the functions directory. If you define `confect/app.ts`, the wrappers include a `config` module at `convex.config.ts`. Otherwise, you can keep a handwritten `convex.config.ts`. The writer skips unchanged files, preserves handwritten modules and leaves the Convex SDK alone. It doesn't run the Convex CLI or deploy your app.
 
 Run one writer at a time and [keep the manifest with your output](#keep-generated-files-together). Keep symbolic links out of the output trees. Each file write is atomic, but an interruption can leave a partially updated project. If a write fails, the writer tries to record the files it finished. Rerun from discovery before starting `convex dev`.
 

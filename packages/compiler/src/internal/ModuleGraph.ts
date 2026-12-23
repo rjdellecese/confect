@@ -410,12 +410,106 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
 });
 
 const componentPattern = /(?:^|\/)convex\.config(?:\.[mc]?[jt]s)?$/u;
+
+/**
+ * @internal
+ */
+export const isComponentSpecifier = (moduleSpecifier: string) =>
+  componentPattern.test(
+    ModulePath.isRelative(moduleSpecifier)
+      ? String.replace(moduleSpecifier, /[?#].*$/u, "")
+      : moduleSpecifier,
+  );
+
+const isCandidateFile = (
+  fileSystem: FileSystem.FileSystem,
+  batch: WatchBatch.WatchBatch | undefined,
+  candidatePath: string,
+) =>
+  (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
+    Effect.andThen(fileSystem.stat(candidatePath)),
+    Effect.map(({ type }) => type === "File"),
+    Effect.orElseSucceed(() => false),
+  );
+
+/**
+ * @internal
+ */
+export const resolvesFromConfig = Effect.fn("ModuleGraph.resolvesFromConfig")(
+  function* (
+    project: WatchBatch.Declarations,
+    runtimeImports: ModuleGraph["runtimeImports"],
+    configFilePath: string,
+    componentImport: ComponentImport,
+  ) {
+    const { moduleSpecifier } = componentImport.moduleImport;
+    if (componentImport.resolution === "fixed") {
+      return componentImport.appSource;
+    }
+    if (
+      project.isolateBrowserRemaps !== undefined &&
+      Record.has(project.isolateBrowserRemaps, moduleSpecifier)
+    ) {
+      return false;
+    }
+    const fileSystem = yield* FileSystem.FileSystem;
+    const batch = yield* WatchBatch.current;
+    const importerUrl = NodeUrl.pathToFileURL(configFilePath);
+    const aliases = yield* Effect.fromResult(
+      runtimeImports.pathAliasCandidates(configFilePath, moduleSpecifier),
+    );
+    const { candidateFilePaths } = ModulePath.candidates(
+      moduleSpecifier,
+      importerUrl.href,
+      aliases,
+    );
+    const alias = yield* Effect.findFirst(candidateFilePaths, (candidatePath) =>
+      isCandidateFile(fileSystem, batch, candidatePath),
+    );
+    const resolved = Option.getOrElse(alias, () =>
+      packageFilePath(
+        moduleSpecifier,
+        importerUrl,
+        deploymentImportConditions(RuntimeImports.platforms.Convex),
+      ),
+    );
+    if (resolved === undefined) {
+      return false;
+    }
+    const sameTarget = yield* fileSystem.realPath(resolved).pipe(
+      Effect.match({
+        onFailure: () => false,
+        onSuccess: (path) => path === componentImport.absoluteFilePath,
+      }),
+    );
+    const { absoluteFilePath } = componentImport;
+    if (
+      !sameTarget ||
+      componentImport.appSource ||
+      ModulePath.isInstalled(absoluteFilePath)
+    ) {
+      return sameTarget;
+    }
+    return yield* packageRoot(absoluteFilePath).pipe(
+      Effect.flatMap((owner) =>
+        isWorkspaceExport(
+          owner,
+          project.packageRoot,
+          absoluteFilePath,
+          moduleSpecifier,
+        ),
+      ),
+      Effect.orElseSucceed(() => false),
+    );
+  },
+);
+
 const sdkJavaScriptPath = (candidatePath: string) =>
   String.replace(candidatePath, /(?:\.[jt]s)?$/u, ".js");
 const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
   function* (
     project: WatchBatch.Declarations,
-    moduleSpecifier: string,
+    moduleSpecifier: string | undefined,
     componentFilePath: string,
   ) {
     const path = yield* Path.Path;
@@ -425,15 +519,16 @@ const componentTypeSpecifier = Effect.fn("ModuleGraph.componentTypeSpecifier")(
       project.confectDirectory,
       "_generated",
     );
-    const typeSpecifier = String.replace(
-      moduleSpecifier,
-      /convex\.config(?:\.[mc]?[jt]s)?$/u,
-      "_generated/component.js",
-    );
     if (
+      moduleSpecifier !== undefined &&
       componentPattern.test(moduleSpecifier) &&
       !String.startsWith(moduleSpecifier, ".")
     ) {
+      const typeSpecifier = String.replace(
+        moduleSpecifier,
+        /convex\.config(?:\.[mc]?[jt]s)?$/u,
+        "_generated/component.js",
+      );
       const importerUrl = NodeUrl.pathToFileURL(
         path.join(generatedDirectory, "components.ts"),
       );
@@ -527,6 +622,11 @@ type Dependency = Data.TaggedEnum<{
 }>;
 const Dependency = Data.taggedEnum<Dependency>();
 
+/**
+ * @internal
+ */
+export type ComponentImport = Data.TaggedEnum.Value<Dependency, "Component">;
+
 interface Module {
   readonly rootSource: Source.Source;
   readonly hasPlatformImports: boolean;
@@ -605,38 +705,25 @@ export class SourceError extends Schema.TaggedError<SourceError>()(
   }
 }
 
-const checkWorkspaceExport = (
+const isWorkspaceExport = (
   scope: string,
   appPackageRoot: string,
-  boundaryError: ModuleImport.PackageBoundaryError,
-): Effect.Effect<
-  void,
-  ModuleImport.PackageBoundaryError,
-  FileSystem.FileSystem | Path.Path
-> =>
-  Effect.gen(function* () {
-    const { absoluteFilePath, moduleSpecifier } = boundaryError;
-    const { scopeType, manifest } = yield* Project.readPackageOwner(
-      scope,
-      appPackageRoot,
-    ).pipe(Effect.mapError(() => boundaryError));
-    if (
-      !String.endsWith(absoluteFilePath, ".mjs") &&
-      !(scopeType === "module" && String.endsWith(absoluteFilePath, ".js"))
-    ) {
-      return yield* boundaryError;
-    }
-    if (
-      manifest.name === undefined ||
-      manifest.exports === undefined ||
-      !(
-        moduleSpecifier === manifest.name ||
-        String.startsWith(moduleSpecifier, `${manifest.name}/`)
-      )
-    ) {
-      return yield* boundaryError;
-    }
-  });
+  absoluteFilePath: string,
+  moduleSpecifier: string,
+) =>
+  Project.readPackageOwner(scope, appPackageRoot).pipe(
+    Effect.match({
+      onFailure: () => false,
+      onSuccess: ({ scopeType, manifest }) =>
+        (String.endsWith(absoluteFilePath, ".mjs") ||
+          (scopeType === "module" &&
+            String.endsWith(absoluteFilePath, ".js"))) &&
+        manifest.name !== undefined &&
+        manifest.exports !== undefined &&
+        (moduleSpecifier === manifest.name ||
+          String.startsWith(moduleSpecifier, `${manifest.name}/`)),
+    }),
+  );
 
 const packageRoot = Effect.fn("ModuleGraph.packageRoot")(function* (
   absoluteFilePath: string,
@@ -1012,11 +1099,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
                       sdkJavaScriptPath(candidatePath),
                     ),
                 )
-              : (batch?.inputs.observeFile(candidatePath) ?? Effect.void).pipe(
-                  Effect.andThen(fileSystem.stat(candidatePath)),
-                  Effect.map(({ type }) => type === "File"),
-                  Effect.orElseSucceed(() => false),
-                ),
+              : isCandidateFile(fileSystem, batch, candidatePath),
           ),
         ),
         Match.exhaustive,
@@ -1196,12 +1279,16 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         ) {
           return yield* boundaryError;
         }
-        if (owner !== undefined) {
-          yield* checkWorkspaceExport(
+        if (
+          owner !== undefined &&
+          !(yield* isWorkspaceExport(
             owner,
             project.packageRoot,
-            boundaryError,
-          );
+            resolvedFilePath,
+            moduleSpecifier,
+          ))
+        ) {
+          return yield* boundaryError;
         }
       }
       if (local && /\.c[jt]s$/u.test(resolvedFilePath)) {
@@ -1225,7 +1312,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
       ) {
         const typeSpecifier = yield* componentTypeSpecifier(
           project,
-          moduleSpecifier,
+          resolution === "package" ? moduleSpecifier : undefined,
           resolvedFilePath,
         ).pipe(Effect.mapError(readError));
         const wrapperBasePath = `${resolvedFilePath}.confect-component`;

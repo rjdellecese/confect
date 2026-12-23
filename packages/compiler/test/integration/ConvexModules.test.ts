@@ -151,6 +151,576 @@ export default GroupImpl.make(groupSpec).pipe(
 
 layer(NodeServices.layer)("ConvexModules", (it) => {
   it.effect(
+    "keeps live direct definitions in the CLI graph but only mounted instances in the registry",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        for (const name of ["selected", "alternate", "elided"]) {
+          yield* writeFile(
+            `confect/${name}/convex.config.ts`,
+            `import { defineComponent } from "convex/server";
+export default defineComponent("${name}");`,
+          );
+        }
+        yield* writeFile(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server";
+import selected from "./selected/convex.config";
+import alternate from "./alternate/convex.config";
+import elided from "./elided/convex.config";
+const choices = new Map([["a", selected], ["b", alternate]]);
+const convexApp = defineApp();
+convexApp.use(choices.get("a")!);
+export default convexApp;`,
+        );
+        yield* renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        const config = yield* fileSystem.readFileString(
+          absolutePath("convex/convex.config.ts"),
+        );
+        expect(config).toContain(`from "../confect/selected/convex.config"`);
+        expect(config).toContain(`from "../confect/alternate/convex.config"`);
+        expect(config).not.toContain("elided");
+        const registry = yield* fileSystem.readFileString(
+          absolutePath("confect/_generated/components.ts"),
+        );
+        expect(registry).toContain(`"selected"`);
+        expect(registry).not.toMatch(/alternate|elided/u);
+      }),
+  );
+
+  it.effect(
+    "checks ordered app aliases before relocating a sibling helper's hoisted package import",
+    () =>
+      Effect.gen(function* () {
+        const { absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile("app/package.json", `{"name":"app","type":"module"}`);
+        yield* fileSystem.makeDirectory(absolutePath("app/convex"));
+        yield* writeFile(
+          "app/confect/app.ts",
+          `import { defineApp } from "convex/server";
+import { install } from "helper";
+const convexApp = defineApp();
+install(convexApp);
+export default convexApp;`,
+        );
+        yield* writeFile(
+          "helper/package.json",
+          `{"name":"helper","type":"module","exports":"./dist/install.js"}`,
+        );
+        yield* writeFile(
+          "helper/dist/install.js",
+          `import cache from "cache/convex.config";
+export const install = (convexApp) => convexApp.use(cache);`,
+        );
+        yield* writeFile(
+          "node_modules/cache/package.json",
+          `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js"}}`,
+        );
+        yield* writeFile(
+          "node_modules/cache/convex.config.js",
+          `import { defineComponent } from "convex/server";
+export default defineComponent("cache");`,
+        );
+        yield* fileSystem.symlink(
+          absolutePath("helper"),
+          absolutePath("node_modules/helper"),
+        );
+        yield* writeFile("app/confect/alternate/convex.config.ts");
+        const configure = (...targets: ReadonlyArray<string>) =>
+          writeFile(
+            "app/tsconfig.json",
+            `{"compilerOptions":{"paths":{"cache/convex.config":["./missing","${Array.join(targets, `","`)}"]}}}`,
+          );
+        const alternate = "./confect/alternate/convex.config";
+        const installed = "../node_modules/cache/convex.config.js";
+        const write = renderConvexModules(absolutePath("app")).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        yield* configure(alternate, installed);
+        const error = yield* Effect.flip(write);
+        expect(error).toMatchObject({
+          _tag: "InaccessibleComponentError",
+          importerFilePath: absolutePath("helper/dist/install.js"),
+          moduleSpecifier: "cache/convex.config",
+          componentDefinitionPath: absolutePath(
+            "node_modules/cache/convex.config.js",
+          ),
+        });
+        const configPath = absolutePath("app/convex/convex.config.ts");
+        const exists = yield* fileSystem.exists(configPath);
+        expect(exists).toBe(false);
+        yield* configure(installed, alternate);
+        yield* write;
+        const config = yield* fileSystem.readFileString(configPath);
+        expect(config).toContain(`from "cache/convex.config"`);
+        yield* configure("./also-missing");
+        const unchanged = yield* write;
+        expect(unchanged.writtenFilePaths).toEqual([]);
+      }),
+  );
+
+  it.effect(
+    "uses the resolved local component API when an exact alias shadows a package",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"paths":{"cache/convex.config":["./confect/alternate/convex.config.ts"]}}}`,
+        );
+        yield* writeFile(
+          "node_modules/cache/package.json",
+          `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js","./_generated/component.js":"./component.d.ts"}}`,
+        );
+        yield* writeFile("node_modules/cache/convex.config.js");
+        yield* writeFile(
+          "node_modules/cache/component.d.ts",
+          "export type ComponentApi<Name> = { unrelated: Name };",
+        );
+        yield* writeFile(
+          "confect/alternate/convex.config.ts",
+          `import { defineComponent } from "convex/server";
+export default defineComponent("alternate");`,
+        );
+        yield* writeFile(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server";
+import cache from "cache/convex.config";
+const convexApp = defineApp();
+convexApp.use(cache);
+export default convexApp;`,
+        );
+        const write = renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        const registry = fileSystem.readFileString(
+          absolutePath("confect/_generated/components.ts"),
+        );
+        yield* write;
+        const generic = yield* registry;
+        expect(generic).toContain(`"alternate"`);
+        expect(generic).not.toContain("cache/_generated");
+        yield* writeFile(
+          "confect/alternate/_generated/component.d.ts",
+          "export type ComponentApi<Name> = { local: Name };",
+        );
+        yield* write;
+        const typed = yield* registry;
+        expect(typed).toContain(
+          `alternate/_generated/component.js").ComponentApi<"alternate">`,
+        );
+      }),
+  );
+
+  it.effect(
+    "checks the authored component alias even with a second visible import",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "tsconfig.json",
+          `{"compilerOptions":{"paths":{"@cache":["./confect/child/convex.config.ts"],"@app/*":["./confect/*"]}}}`,
+        );
+        yield* writeFile(
+          "confect/child/convex.config.ts",
+          `import { defineComponent } from "convex/server";
+export default defineComponent("cache");`,
+        );
+        const writeApp = (specifier: string) =>
+          writeFile(
+            "confect/app.ts",
+            `import { defineApp } from "convex/server";
+import cache from "${specifier}";
+import exposed from "./child/convex.config";
+void exposed;
+const convexApp = defineApp();
+convexApp.use(cache);
+export default convexApp;`,
+          );
+        const write = renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        yield* writeApp("@cache");
+        const error = yield* Effect.flip(write);
+        expect(error).toMatchObject({
+          _tag: "UnrecognizedComponentImportError",
+          importerFilePath: absolutePath("confect/app.ts"),
+          moduleSpecifier: "@cache",
+        });
+        expect(error.message).toContain("/convex.config");
+        const helpersExist = yield* fileSystem.exists(
+          absolutePath("confect/_generated"),
+        );
+        expect(helpersExist).toBe(false);
+        yield* writeApp("@app/child/convex.config");
+        yield* write;
+        const config = yield* fileSystem.readFileString(
+          absolutePath("convex/convex.config.ts"),
+        );
+        expect(config).toContain(`from "../confect/child/convex.config"`);
+      }),
+  );
+
+  it.effect(
+    "uses the browser remap for both the CLI child and the generated registry",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "package.json",
+          `{"type":"module","browser":{"cache/convex.config":"./confect/alternate/convex.config.js"}}`,
+        );
+        yield* writeFile(
+          "node_modules/cache/package.json",
+          `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js","./_generated/component.js":"./component.d.ts"}}`,
+        );
+        yield* writeFile(
+          "node_modules/cache/component.d.ts",
+          "export type ComponentApi<Name> = Name;",
+        );
+        for (const [fileName, name] of [
+          ["confect/alternate/convex.config.js", "alternate"],
+          ["node_modules/cache/convex.config.js", "packageCache"],
+        ]) {
+          yield* writeFile(
+            fileName,
+            `import { defineComponent } from "convex/server";
+export default defineComponent("${name}");`,
+          );
+        }
+        yield* writeFile(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server";
+import cache from "cache/convex.config";
+const convexApp = defineApp();
+convexApp.use(cache);
+export default convexApp;`,
+        );
+        yield* renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        const config = yield* fileSystem.readFileString(
+          absolutePath("convex/convex.config.ts"),
+        );
+        expect(config).toContain(
+          `from "../confect/alternate/convex.config.js"`,
+        );
+        const registry = yield* fileSystem.readFileString(
+          absolutePath("confect/_generated/components.ts"),
+        );
+        expect(registry).toContain(`"alternate"`);
+        expect(registry).not.toMatch(/packageCache|cache\/_generated/u);
+      }),
+  );
+
+  it.effect(
+    "reports a stale manifest as a repair path when the generated root is current",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        const write = renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        yield* writeFile(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server"; export default defineApp();`,
+        );
+        yield* write;
+        const manifestPath = absolutePath(relativeManifestPath);
+        const initial = yield* fileSystem.readFileString(manifestPath);
+        yield* writeFile(
+          "child/convex.config.ts",
+          `import { defineComponent } from "convex/server"; export default defineComponent("child");`,
+        );
+        yield* writeFile(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server";
+import child from "../child/convex.config";
+const convexApp = defineApp();
+convexApp.use(child);
+export default convexApp;`,
+        );
+        yield* write;
+        const current = yield* fileSystem.readFileString(manifestPath);
+        yield* fileSystem.writeFileString(manifestPath, initial);
+        const mismatch = yield* Effect.flip(Project.discover(packageRoot));
+        expect(mismatch._tag).toBe("ModifiedOutputError");
+        expect(mismatch.dependencyPaths).toEqual([
+          absolutePath("convex/convex.config.ts"),
+          manifestPath,
+        ]);
+        yield* fileSystem.writeFileString(manifestPath, current);
+        const restored = yield* Project.discover(packageRoot);
+        expect(restored.applicationDefinitionSource?.absoluteFilePath).toBe(
+          absolutePath("confect/app.ts"),
+        );
+      }),
+  );
+
+  it.effect(
+    "only relocates a workspace helper's component through a checked public import of the same child",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "helper/package.json",
+          `{
+          "name":"helper","type":"module",
+          "imports":{"#cache/convex.config":"./dist/cache/convex.config.js"},
+          "exports":{".":"./dist/install.js","./cache/convex.config":"./dist/cache/convex.config.js"}
+        }`,
+        );
+        const writeInstaller = (moduleSpecifier: string) =>
+          writeFile(
+            "helper/dist/install.js",
+            `import cache from "${moduleSpecifier}";
+export const install = (convexApp) => convexApp.use(cache);`,
+          );
+        yield* writeInstaller("#cache/convex.config");
+        yield* writeFile(
+          "helper/dist/cache/convex.config.js",
+          `import { defineComponent } from "convex/server";
+export default defineComponent("cache");`,
+        );
+        yield* fileSystem.makeDirectory(absolutePath("node_modules"));
+        yield* fileSystem.symlink(
+          absolutePath("helper"),
+          absolutePath("node_modules/helper"),
+        );
+        const appSource = `import { defineApp } from "convex/server";
+import { install } from "helper";
+const convexApp = defineApp();
+install(convexApp);
+export default convexApp;`;
+        const write = renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        yield* writeFile("confect/app.ts", appSource);
+        const privateImport = yield* Effect.flip(write);
+        expect(privateImport).toMatchObject({
+          _tag: "InaccessibleComponentError",
+          importerFilePath: absolutePath("helper/dist/install.js"),
+          moduleSpecifier: "#cache/convex.config",
+          componentDefinitionPath: absolutePath(
+            "helper/dist/cache/convex.config.js",
+          ),
+        });
+        yield* writeFile(
+          "package.json",
+          `{"name":"inventory-test","type":"module","imports":{"#cache/convex.config":"./wrong/convex.config.js"}}`,
+        );
+        yield* writeFile("wrong/convex.config.js");
+        const wrongTarget = yield* Effect.flip(write);
+        expect(wrongTarget._tag).toBe("InaccessibleComponentError");
+        const publicImport = `${appSource}
+import cache from "helper/cache/convex.config";`;
+        yield* writeFile("confect/app.ts", publicImport);
+        const unusedImport = yield* Effect.flip(write);
+        expect(unusedImport._tag).toBe("InaccessibleComponentError");
+        for (const directory of [
+          "helper/node_modules/cache",
+          "node_modules/cache",
+        ]) {
+          yield* writeFile(
+            `${directory}/package.json`,
+            `{"name":"cache","type":"module","exports":{"./convex.config":"./convex.config.js"}}`,
+          );
+          yield* writeFile(
+            `${directory}/convex.config.js`,
+            `import { defineComponent } from "convex/server";
+export default defineComponent("cache");`,
+          );
+        }
+        yield* writeInstaller("cache/convex.config");
+        const privateDependency = yield* Effect.flip(write);
+        expect(privateDependency).toMatchObject({
+          _tag: "InaccessibleComponentError",
+          moduleSpecifier: "cache/convex.config",
+          componentDefinitionPath: absolutePath(
+            "helper/node_modules/cache/convex.config.js",
+          ),
+        });
+        yield* writeInstaller("#cache/convex.config");
+        const helpersExist = yield* fileSystem.exists(
+          absolutePath("confect/_generated"),
+        );
+        expect(helpersExist).toBe(false);
+        const configPath = absolutePath("convex/convex.config.ts");
+        const configExists = yield* fileSystem.exists(configPath);
+        expect(configExists).toBe(false);
+        yield* writeFile("confect/app.ts", `${publicImport}\nvoid cache;`);
+        yield* write;
+        const config = yield* fileSystem.readFileString(configPath);
+        expect(config).toContain(`from "helper/cache/convex.config"`);
+        expect(config).not.toContain("#cache");
+        expect(config).not.toContain("dist");
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "exposes only direct children at the configured CLI root and keeps the user's mount logic in app.ts",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile("convex.json", `{"functions":"backend/functions"}`);
+        yield* fileSystem.makeDirectory(absolutePath("backend/functions"), {
+          recursive: true,
+        });
+        yield* writeFile(
+          "backend/confect/app.ts",
+          `import { defineApp } from "convex/server";
+import { install } from "./helpers/mount";
+import second from "../functions/second/convex.config.js";
+const convexApp = defineApp();
+install(convexApp);
+convexApp.use(second);
+export default convexApp;`,
+        );
+        yield* writeFile(
+          "backend/confect/helpers/mount.ts",
+          `import child from "../child/convex.config";
+export const install = (convexApp) => {
+  convexApp.use(child);
+  convexApp.use(child, { name: "otherChild" });
+};`,
+        );
+        yield* writeFile(
+          "backend/confect/child/convex.config.ts",
+          `import { defineComponent } from "convex/server";
+import nested from "./nested/convex.config";
+const child = defineComponent("child");
+child.use(nested);
+export default child;`,
+        );
+        for (const [fileName, name] of [
+          ["confect/child/nested/convex.config.ts", "nested"],
+          ["functions/second/convex.config.js", "second"],
+        ]) {
+          yield* writeFile(
+            `backend/${fileName}`,
+            `import { defineComponent } from "convex/server";
+export default defineComponent("${name}");`,
+          );
+        }
+        const configPath = absolutePath("backend/functions/convex.config.ts");
+        const convexApp = yield* plan(packageRoot);
+        expect(
+          Array.map(convexApp.componentMounts, ({ name }) => name),
+        ).toEqual(["child", "otherChild", "second"]);
+        const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+        const beforeWrite = yield* fileSystem.exists(configPath);
+        expect(beforeWrite).toBe(false);
+        for (const shadow of [
+          "backend/confect/app.tsx",
+          "backend/confect/child/convex.config.tsx",
+          "backend/functions/convex.config.js",
+        ]) {
+          yield* writeFile(shadow);
+          const conflict = yield* Effect.flip(
+            ConvexModules.write(renderedConvexModules),
+          );
+          expect(conflict).toMatchObject({
+            _tag: "ModuleConflictError",
+            existingFilePath: absolutePath(shadow),
+            outputFilePath: configPath,
+          });
+          yield* fileSystem.remove(absolutePath(shadow));
+        }
+        const initial = yield* ConvexModules.write(renderedConvexModules);
+        expect(initial.writtenFilePaths).toContain(configPath);
+        const config = yield* fileSystem.readFileString(configPath);
+        expect(config)
+          .toBe(`import child0 from "../confect/child/convex.config";
+import child1 from "./second/convex.config.js";
+import application from "../confect/app";
+
+void child0;
+void child1;
+export default application;
+`);
+        const repeat = yield* renderConvexModules(packageRoot).pipe(
+          Effect.flatMap(ConvexModules.write),
+        );
+        expect(repeat.writtenFilePaths).toEqual([]);
+        expect(repeat.unmanagedModules).toEqual([]);
+        const manifestPath = absolutePath(`backend/${relativeManifestPath}`);
+        const project = yield* Project.discover(packageRoot);
+        expect(project.dependencyPaths).toContain(manifestPath);
+        yield* fileSystem.rename(manifestPath, absolutePath("saved.json"));
+        const missingManifest = yield* Effect.flip(
+          Project.discover(packageRoot),
+        );
+        expect(missingManifest._tag).toBe("ApplicationDefinitionConflictError");
+        expect(missingManifest.dependencyPaths).toContain(manifestPath);
+        yield* fileSystem.rename(absolutePath("saved.json"), manifestPath);
+        const restored = yield* Project.discover(packageRoot);
+        expect(restored.applicationDefinitionSource).toEqual(
+          project.applicationDefinitionSource,
+        );
+        yield* fileSystem.remove(absolutePath("backend/confect/app.ts"));
+        const stale = yield* renderConvexModules(packageRoot);
+        const edited = `${config}\n`;
+        yield* fileSystem.writeFileString(configPath, edited);
+        const blocked = yield* Effect.flip(ConvexModules.write(stale));
+        expect(ConvexModules.ModifiedOutputError.is(blocked)).toBe(true);
+        const rediscovered = yield* Effect.flip(Project.discover(packageRoot));
+        expect(ConvexModules.ModifiedOutputError.is(rediscovered)).toBe(true);
+        const preserved = yield* fileSystem.readFileString(configPath);
+        expect(preserved).toBe(edited);
+        yield* fileSystem.writeFileString(configPath, config);
+        const removed = yield* ConvexModules.write(stale);
+        expect(removed.removedFilePaths).toEqual([configPath]);
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "never adopts a byte-identical root that appeared after discovery",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile, fileSystem } =
+          yield* ProjectFixture.make;
+        yield* writeFile(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server"; export default defineApp();`,
+        );
+        const renderedConvexModules = yield* renderConvexModules(packageRoot);
+        const config = Array.findFirst(
+          renderedConvexModules.modules,
+          ({ role }) => role === "config",
+        ).pipe(Option.getOrThrow);
+        yield* writeFile("convex/convex.config.ts", config.sourceText);
+        const conflict = yield* Effect.flip(
+          ConvexModules.write(renderedConvexModules),
+        );
+        expect(ConvexModules.ModuleConflictError.is(conflict)).toBe(true);
+        const helpersExist = yield* fileSystem.exists(
+          absolutePath("confect/_generated"),
+        );
+        expect(helpersExist).toBe(false);
+        const competing = yield* Effect.flip(Project.discover(packageRoot));
+        expect(Project.ApplicationDefinitionConflictError.is(competing)).toBe(
+          true,
+        );
+        const preserved = yield* fileSystem.readFileString(
+          config.absoluteFilePath,
+        );
+        expect(preserved).toBe(config.sourceText);
+      }),
+  );
+
+  it.effect(
     "requires an existing functions root before writing any files",
     () =>
       Effect.gen(function* () {

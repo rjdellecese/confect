@@ -12,10 +12,8 @@ import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
-import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as String from "effect/String";
 import type * as Stream from "effect/Stream";
@@ -28,12 +26,16 @@ import * as ModulePath from "./internal/ModulePath";
 import * as OutputInventory from "./internal/OutputInventory";
 import * as OutputManifest from "./internal/OutputManifest";
 import * as Generation from "./internal/Generation";
+import * as WatchBatch from "./internal/WatchBatch";
 
 export {
   ModuleConflictError,
   UnsafeOutputPathError,
 } from "./internal/OutputInventory";
-export { InvalidManifestError } from "./internal/OutputManifest";
+export {
+  InvalidManifestError,
+  ModifiedOutputError,
+} from "./internal/OutputManifest";
 
 type Registry = Extract<ConvexApp.ConvexModule, { role: "registration" }>;
 type Import = {
@@ -42,6 +44,10 @@ type Import = {
   readonly importClause: string;
 } & (
   | { readonly kind: "package" }
+  | {
+      readonly kind: "component";
+      readonly origin: { readonly absoluteFilePath: string };
+    }
   | { readonly kind: "generated"; readonly origin: ConvexApp.FileOrigin }
   | { readonly kind: "application"; readonly origin: Source.Source }
 );
@@ -96,6 +102,16 @@ const packageImport = (
   typeOnly = false,
 ): Import => ({ kind: "package", importClause, moduleSpecifier, typeOnly });
 
+const relativeSpecifier = (
+  path: Path.Path,
+  directory: string,
+  absoluteFilePath: string,
+) => {
+  const relativePath = ModulePath.relative(path, directory, absoluteFilePath);
+  const stem = String.replace(relativePath, /\.ts$/u, "");
+  return ModulePath.isRelative(stem) ? stem : `./${stem}`;
+};
+
 const relativeImport =
   (path: Path.Path, importer: ConvexApp.FileOrigin) =>
   (
@@ -103,18 +119,11 @@ const relativeImport =
     origin: ConvexApp.FileOrigin | Source.Source,
     typeOnly = false,
   ): Import => {
-    const relativePath = Array.join(
-      String.split(
-        path.relative(
-          path.dirname(importer.absoluteFilePath),
-          origin.absoluteFilePath,
-        ),
-        path.sep,
-      ),
-      "/",
+    const moduleSpecifier = relativeSpecifier(
+      path,
+      path.dirname(importer.absoluteFilePath),
+      origin.absoluteFilePath,
     );
-    const stem = String.slice(relativePath, 0, -3);
-    const moduleSpecifier = ModulePath.isRelative(stem) ? stem : `./${stem}`;
     return {
       importClause,
       typeOnly,
@@ -283,7 +292,7 @@ const registration = (
 };
 
 const moduleContents = (
-  path: Path.Path,
+  { path, outputDirectories }: ConvexApp.ConvexApp,
   module: ConvexApp.ConvexModule,
 ): {
   readonly imports: ReadonlyArray<Import>;
@@ -292,6 +301,40 @@ const moduleContents = (
 } => {
   const localImport = relativeImport(path, module);
   return Match.value(module).pipe(
+    Match.discriminator("role")("config", ({ source, childImports }) => {
+      const children = Array.map(childImports, (childImport, index): Import => {
+        const importClause = `child${index}`;
+        return Match.valueTags(childImport, {
+          Package: ({ moduleSpecifier }) =>
+            packageImport(importClause, moduleSpecifier),
+          Local: ({ absoluteFilePath, urlSuffix }) => ({
+            kind: "component" as const,
+            origin: { absoluteFilePath },
+            typeOnly: false,
+            importClause,
+            moduleSpecifier:
+              relativeSpecifier(
+                path,
+                outputDirectories.physicalFunctionsDirectory,
+                absoluteFilePath,
+              ) + urlSuffix,
+          }),
+        });
+      });
+      return {
+        imports: [...children, localImport("application", source)],
+        body: Array.join(
+          [
+            ...Array.map(
+              children,
+              ({ importClause }) => `void ${importClause};`,
+            ),
+            "export default application;",
+          ],
+          "\n",
+        ),
+      };
+    }),
     Match.discriminator("role")("convexSchema", (definition) =>
       schemaDefinition(definition, localImport),
     ),
@@ -335,10 +378,10 @@ const moduleContents = (
 };
 
 const render = (
-  path: Path.Path,
+  convexApp: ConvexApp.ConvexApp,
   module: ConvexApp.ConvexModule,
 ): RenderedModule => {
-  const { imports, body, directive = "" } = moduleContents(path, module);
+  const { imports, body, directive = "" } = moduleContents(convexApp, module);
   const importText = Array.join(
     Array.map(
       imports,
@@ -389,31 +432,9 @@ export const fromConvexApp = (convexApp: ConvexApp.ConvexApp): ConvexModules =>
     outputDirectories: convexApp.outputDirectories,
     helperModules: convexApp.helperModules,
     modules: Array.map(convexApp.modules, (module) =>
-      render(convexApp.path, module),
+      render(convexApp, module),
     ),
   });
-
-const ModifiedOutputErrorTypeId =
-  "~@confect/compiler/ConvexModules/ModifiedOutputError";
-
-/**
- * An owned output no longer matches the last write. This includes edited
- * wrappers whose source was removed.
- *
- * @category Errors
- */
-export class ModifiedOutputError extends Schema.TaggedError<ModifiedOutputError>()(
-  "ModifiedOutputError",
-  { absoluteFilePath: Schema.String },
-) {
-  readonly [ModifiedOutputErrorTypeId] = ModifiedOutputErrorTypeId;
-  static is(value: unknown): value is ModifiedOutputError {
-    return Predicate.hasProperty(value, ModifiedOutputErrorTypeId);
-  }
-  override get message() {
-    return `${this.absoluteFilePath}: Generated output was edited. Save your changes elsewhere and restore or remove this file before retrying.`;
-  }
-}
 
 /**
  * Ownership conflicts, unsafe paths, or platform I/O failures encountered by
@@ -425,7 +446,7 @@ export type WriteError =
   | OutputInventory.ModuleConflictError
   | OutputInventory.UnsafeOutputPathError
   | OutputManifest.InvalidManifestError
-  | ModifiedOutputError
+  | OutputManifest.ModifiedOutputError
   | PlatformError.PlatformError;
 
 class WriteResultProto {
@@ -527,16 +548,16 @@ const ensureDirectory = Effect.fnUntraced(function* (
 
 const verifyFile = Effect.fn("ConvexModules.verifyFile")(function* (
   outputDirectories: ConvexModule.OutputDirectories,
-  { absoluteFilePath, logicalModulePath }: ConvexApp.FileOrigin,
+  origin: ConvexApp.FileOrigin,
   expectedDigest: string,
 ) {
-  const fileSystem = yield* FileSystem.FileSystem;
-  yield* checkPhysicalPath(outputDirectories, absoluteFilePath);
-  const contents = yield* fileSystem.readFile(absoluteFilePath);
-  const digest = yield* OutputManifest.digest(logicalModulePath, contents);
-  if (digest !== expectedDigest) {
-    return yield* ModifiedOutputError.make({ absoluteFilePath });
-  }
+  yield* checkPhysicalPath(outputDirectories, origin.absoluteFilePath);
+  const path = yield* Path.Path;
+  yield* OutputManifest.verify(
+    origin,
+    expectedDigest,
+    OutputManifest.filePath(path, outputDirectories.confectDirectory),
+  );
 });
 
 const retryBusy = <Value, Error extends WriteError, Requirements>(
@@ -603,7 +624,6 @@ const existingOutputs = Effect.fn("ConvexModules.existingOutputs")(function* ({
   outputDirectories,
   outputModules,
 }: ReturnType<typeof selectedOutputs>) {
-  const fileSystem = yield* FileSystem.FileSystem;
   const outputInventory = yield* OutputInventory.read(
     outputDirectories,
     outputModules,
@@ -611,7 +631,10 @@ const existingOutputs = Effect.fn("ConvexModules.existingOutputs")(function* ({
       const runtimeApplicationImports = Match.value(outputModule).pipe(
         Match.when({ imports: Match.any }, ({ imports }) =>
           Array.flatMap(imports, (binding) =>
-            binding.kind === "application" && !binding.typeOnly
+            (binding.kind === "application" ||
+              (binding.kind === "component" &&
+                String.endsWith(binding.origin.absoluteFilePath, ".ts"))) &&
+            !binding.typeOnly
               ? [binding.origin]
               : [],
           ),
@@ -655,15 +678,12 @@ const existingOutputs = Effect.fn("ConvexModules.existingOutputs")(function* ({
         }),
         Match.when(Match.defined, (expectedDigest) =>
           Effect.gen(function* () {
-            const contents = yield* fileSystem.readFile(absoluteFilePath);
-            const digest = yield* OutputManifest.digest(
-              logicalModulePath,
-              contents,
+            yield* OutputManifest.verify(
+              origin,
+              expectedDigest,
+              manifestFilePath,
             );
-            if (expectedDigest !== digest) {
-              return yield* ModifiedOutputError.make({ absoluteFilePath });
-            }
-            return ExistingModule.Owned({ origin, digest });
+            return ExistingModule.Owned({ origin, digest: expectedDigest });
           }),
         ),
         Match.exhaustive,
@@ -677,6 +697,8 @@ const existingOutputs = Effect.fn("ConvexModules.existingOutputs")(function* ({
   );
   const unmanagedModules = Array.flatMap(existingModules, (existingModule) =>
     existingModule._tag === "Unmanaged" &&
+    existingModule.origin.logicalModulePath !==
+      `${outputInventory.functionsPrefix}convex.config.ts` &&
     String.startsWith(
       existingModule.origin.logicalModulePath,
       outputInventory.functionsPrefix,
@@ -893,6 +915,7 @@ const reconcile: (
         Match.exhaustive,
       );
       yield* install(outputDirectories, installation);
+      return sourceText;
     }, Effect.scoped);
     const fileChanges = [
       ...Array.map(writePlan.writes, ({ installation, digest }) =>
@@ -910,7 +933,7 @@ const reconcile: (
         ),
       ),
     ];
-    yield* Effect.uninterruptibleMask((restore) =>
+    const manifestText = yield* Effect.uninterruptibleMask((restore) =>
       Effect.reduce(
         fileChanges,
         () => writePlan.installedFiles,
@@ -945,6 +968,24 @@ const reconcile: (
           }),
       ).pipe(Effect.flatMap(publishManifest)),
     );
+    const acknowledgeOutput = (yield* WatchBatch.current)?.inputs
+      .acknowledgeOutput;
+    if (acknowledgeOutput !== undefined) {
+      if (manifestText !== undefined) {
+        yield* acknowledgeOutput(writePlan.manifestFilePath, manifestText);
+      }
+      for (const {
+        installation: { outputFile },
+      } of writePlan.writes) {
+        yield* acknowledgeOutput(
+          outputFile.absoluteFilePath,
+          outputFile.sourceText,
+        );
+      }
+      for (const { origin } of writePlan.staleOwnedModules) {
+        yield* acknowledgeOutput(origin.absoluteFilePath, undefined);
+      }
+    }
     return Object.assign(new WriteResultProto(), {
       writtenFilePaths: Array.map(
         writePlan.writes,

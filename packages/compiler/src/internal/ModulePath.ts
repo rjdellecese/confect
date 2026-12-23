@@ -1,9 +1,23 @@
 import * as NodeUrl from "node:url";
 import * as Array from "effect/Array";
 import * as Match from "effect/Match";
+import type * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+
+/**
+ * @internal
+ */
+export const relative = (
+  path: Path.Path,
+  directory: string,
+  absolutePath: string,
+) =>
+  Array.join(
+    String.split(path.relative(directory, absolutePath), path.sep),
+    "/",
+  );
 
 /**
  * @internal

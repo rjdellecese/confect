@@ -248,10 +248,11 @@ export default { refs };`,
       absolutePath("child/convex.config.ts"),
     ),
   );
-  NodeAssert.ok(
-    !Array.some(withoutFiles.dependencyPaths, (filePath) =>
+  NodeAssert.deepEqual(
+    Array.filter(withoutFiles.dependencyPaths, (filePath) =>
       String.includes("_generated")(filePath),
     ),
+    [absolutePath("backend/confect/_generated/.confect-outputs.json")],
   );
   const hasHelpers = yield* fileSystem.exists(
     absolutePath("backend/confect/_generated"),

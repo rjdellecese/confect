@@ -31,9 +31,9 @@ The [Workpool](https://www.convex.dev/components/workpool) component pools actio
 npm install @convex-dev/workpool
 ```
 
-Register it in `convex/convex.config.ts`:
+Register it in [`confect/app.ts`](/server/components). If you already maintain a handwritten `convex/convex.config.ts`, add the mount there instead:
 
-```ts convex/convex.config.ts
+```ts confect/app.ts
 import { defineApp } from "convex/server";
 import workpool from "@convex-dev/workpool/convex.config";
 

@@ -431,11 +431,59 @@ export default app;`;
   yield* writeFile("confect/app.ts");
   yield* failed("ApplicationDefinitionConflictError");
   yield* fileSystem.remove(absolutePath("convex/convex.config.ts"));
-  yield* failed("ConventionalDefinitionError");
+  yield* failed("ApplicationDefinitionError");
   const unchanged = yield* components;
   NodeAssert.equal(unchanged, initialComponents);
-  yield* fileSystem.remove(absolutePath("confect/app.ts"));
+  const configPath = absolutePath("convex/convex.config.ts");
+  const manifestPath = absolutePath("confect/_generated/.confect-outputs.json");
+  const configExists = fileSystem.exists(configPath);
+  const beforeRepair = yield* configExists;
+  NodeAssert.equal(beforeRepair, false);
+  yield* writeFile(
+    "confect/app.ts",
+    `${marker("app-evaluations")}\n${definitionSource}`,
+  );
+  const generated = yield* ready;
+  NodeAssert.deepEqual(generated.writtenFilePaths, [configPath]);
+  const evaluations = yield* fileSystem.readFileString(
+    absolutePath("app-evaluations"),
+  );
+  NodeAssert.equal(evaluations, "evaluated\n");
+  const generatedConfig = yield* fileSystem.readFileString(configPath);
+  NodeAssert.match(generatedConfig, /from "\.\.\/child\/convex\.config"/u);
+  for (const shadow of [
+    "confect/app.tsx",
+    "confect/app",
+    "child/convex.config.tsx",
+  ]) {
+    yield* writeFile(shadow);
+    yield* failed("ModuleConflictError");
+    yield* fileSystem.remove(absolutePath(shadow));
+    const recovered = yield* ready;
+    NodeAssert.deepEqual(recovered.writtenFilePaths, []);
+  }
+  yield* fileSystem.rename(manifestPath, absolutePath("saved.json"));
+  yield* failed("ApplicationDefinitionConflictError");
+  yield* fileSystem.rename(absolutePath("saved.json"), manifestPath);
+  const restored = yield* ready;
+  NodeAssert.deepEqual(restored.writtenFilePaths, []);
+  yield* fileSystem.writeFileString(configPath, "export default {};");
+  yield* failed("ModifiedOutputError");
+  yield* fileSystem.writeFileString(configPath, generatedConfig);
   yield* ready;
+  yield* writeFile(
+    "confect/app.ts",
+    `import { defineApp } from "convex/server"; export default defineApp();`,
+  );
+  const updated = yield* ready;
+  NodeAssert.ok(Array.contains(updated.writtenFilePaths, configPath));
+  const updatedConfig = yield* fileSystem.readFileString(configPath);
+  NodeAssert.doesNotMatch(updatedConfig, /child/u);
+  yield* fileSystem.remove(absolutePath("confect/app.ts"));
+  const removedConfig = yield* ready;
+  NodeAssert.deepEqual(removedConfig.removedFilePaths, [configPath]);
+  const afterRemoval = yield* configExists;
+  NodeAssert.equal(afterRemoval, false);
   const noMounts = yield* components;
   NodeAssert.doesNotMatch(noMounts, /"send":/u);
   yield* writeFile("convex/convex.config.ts", definitionSource);
