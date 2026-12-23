@@ -3,9 +3,14 @@
  * that the compiler writes to disk. The build host doesn't select the deployed
  * runtime.
  */
-import type * as ConvexApp from "@confect/compiler/ConvexApp";
+import * as ConfectApp from "@confect/compiler/ConfectApp";
+import * as ConvexApp from "@confect/compiler/ConvexApp";
+import * as ConvexModules from "@confect/compiler/ConvexModules";
+import type * as Project from "@confect/compiler/Project";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
 import * as Filter from "effect/Filter";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
@@ -16,7 +21,9 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Esbuild from "esbuild";
+import * as DefinitionGraph from "./internal/DefinitionGraph";
 import * as EntryBatch from "./internal/EntryBatch";
+import * as NativeModules from "./internal/NativeModules";
 import * as VirtualModules from "./internal/VirtualModules";
 
 export {
@@ -24,6 +31,17 @@ export {
   EntryExportsError,
   UnexpectedChunkError,
 } from "./internal/EntryBatch";
+export {
+  type Mount,
+  DefinitionOriginError,
+  DefinitionImportError,
+  DefinitionCycleError,
+  DefinitionCollisionError,
+} from "./internal/DefinitionGraph";
+export {
+  IsolateRequiredError,
+  UnsupportedEntryError,
+} from "./internal/NativeModules";
 
 const DiagnosticMessage = Schema.Struct({
   text: Schema.String,
@@ -188,14 +206,16 @@ class ModuleProto {
 }
 
 /**
- * A root JavaScript entry point or chunk with its source map. Paths, including
+ * A JavaScript entry point or chunk with its source map. Paths, including
  * static and dynamic import targets, are relative to the functions directory
  * with forward slashes. Imports exclude external modules such as Node
  * built-ins.
  *
  * @category Models
  */
-export type Module = ModuleProto & {
+export type Module = Exclude<CompiledModule, { role: "definition" }>;
+
+type CompiledModule = ModuleProto & {
   readonly path: string;
   readonly source: string;
   readonly sourceMap: string;
@@ -219,6 +239,68 @@ export interface Bundle extends BundleProto {
   readonly dependencyPaths: ReadonlyArray<string>;
   readonly warnings: ReadonlyArray<Diagnostic>;
 }
+
+/**
+ * An isolate configuration module and the logical component paths it imports. A
+ * component used under two different names has one dependency path.
+ *
+ * @category Models
+ */
+export interface Definition {
+  readonly path: string;
+  readonly source: string;
+  readonly sourceMap: string;
+  readonly dependencies: ReadonlyArray<string>;
+  readonly mounts: ReadonlyArray<DefinitionGraph.Mount>;
+}
+
+/**
+ * A child component's definition, isolate functions, chunks and optional
+ * schema. `definitionPath` identifies the definition, not a mount name or an
+ * absolute installation path.
+ *
+ * @category Models
+ */
+export interface Component {
+  readonly definitionPath: string;
+  readonly definition: Definition;
+  readonly modules: ReadonlyArray<Module>;
+}
+
+class ProjectBundleProto extends BundleProto {
+  declare private readonly projectBundle: void;
+}
+
+/**
+ * A complete local build. `modules` holds the root app's entries and chunks,
+ * including handwritten functions. `components` holds each child definition
+ * once, including transitive dependencies. The root definition and child
+ * definitions retain the code that assigns mount names and arguments.
+ *
+ * @category Models
+ */
+export interface ProjectBundle extends ProjectBundleProto, Bundle {
+  readonly definition: Definition;
+  readonly components: ReadonlyArray<Component>;
+}
+
+/**
+ * Failures while loading and planning a project, checking file ownership,
+ * resolving components or building modules.
+ *
+ * @category Errors
+ */
+export type ProjectBuildError =
+  | ConfectApp.LoadError
+  | ConvexApp.PlanningError
+  | ConvexModules.WriteError
+  | BuildError
+  | NativeModules.UnsupportedEntryError
+  | NativeModules.IsolateRequiredError
+  | DefinitionGraph.DefinitionOriginError
+  | DefinitionGraph.DefinitionCollisionError
+  | DefinitionGraph.DefinitionImportError
+  | DefinitionGraph.DefinitionCycleError;
 
 const collectModules = (
   virtualModules: VirtualModules.VirtualModules,
@@ -326,7 +408,21 @@ const build = Effect.fn("Bundle.build")(function* (
   const modules = yield* Effect.fromResult(
     collectModules(virtualModules, batch, options.outdir, result),
   );
-  return { modules, warnings: result.warnings };
+  return {
+    modules: Array.filter(modules, (module) => module.role !== "definition"),
+    definition: Array.findFirst(
+      modules,
+      (module) => module.role === "definition",
+    ),
+    warnings: result.warnings,
+    externalImports: Array.flatMap(
+      Record.values(result.metafile.outputs),
+      ({ imports }) =>
+        Array.flatMap(imports, (edge) =>
+          edge.external === true ? [edge.path] : [],
+        ),
+    ),
+  };
 });
 
 /**
@@ -359,14 +455,16 @@ export const fromConvexApp: (
 ) => Effect.Effect<Bundle, BuildError> = Effect.fn("Bundle.fromConvexApp")(
   function* (convexApp) {
     const dependencies = yield* Queue.unbounded<string>();
+    const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
     const virtualModules = VirtualModules.fromConvexApp(
       convexApp,
+      renderedConvexModules,
       (filePath) => {
         Queue.offerUnsafe(dependencies, filePath);
       },
     );
     const results = yield* Effect.forEach(
-      EntryBatch.group(virtualModules.renderedConvexModules),
+      EntryBatch.group(EntryBatch.renderedEntries(renderedConvexModules)),
       (batch) => build(virtualModules, batch),
       { concurrency: 1 },
     );
@@ -381,3 +479,174 @@ export const fromConvexApp: (
     });
   },
 );
+
+const buildComponent = Effect.fn("Bundle.buildComponent")(function* (
+  convexApp: ConvexApp.ConvexApp,
+  definitionGraph: DefinitionGraph.DefinitionGraph,
+  definitionSource: DefinitionGraph.DefinitionGraph["root"],
+  owner: NativeModules.Owner,
+  observeDependency: (absoluteFilePath: string) => void,
+) {
+  const nativeModules = yield* NativeModules.fromOwner(
+    convexApp,
+    owner,
+    observeDependency,
+  );
+  const configuration = yield* build(
+    {
+      ...nativeModules,
+      physicalPath: (filePath) => filePath,
+      functionsDirectory: definitionSource.functionsDirectory,
+      plugins: () => [nativeModules.sdkPlugin, definitionGraph.plugin],
+    },
+    EntryBatch.definition(definitionSource.absoluteFilePath),
+  );
+  const definitionModule = yield* configuration.definition.pipe(
+    Effect.fromOption,
+    Effect.mapError(() =>
+      MissingOutputFileError.make({ path: "convex.config.js" }),
+    ),
+  );
+  const links = yield* Effect.fromResult(
+    definitionGraph.links(definitionSource, configuration.externalImports),
+  );
+  const definition: Definition = {
+    path: definitionModule.path,
+    source: definitionModule.source,
+    sourceMap: definitionModule.sourceMap,
+    ...links,
+  };
+  const results = yield* Effect.forEach(
+    EntryBatch.group([
+      ...(owner._tag === "Root"
+        ? EntryBatch.renderedEntries(owner.renderedConvexModules)
+        : []),
+      ...nativeModules.entries,
+    ]),
+    (batch) => build(nativeModules, batch),
+    { concurrency: 1 },
+  );
+  const component: Component = {
+    definitionPath: definitionSource.definitionPath,
+    definition,
+    modules: Array.flatMap(results, ({ modules }) => modules),
+  };
+  return {
+    component,
+    warnings: [
+      ...configuration.warnings,
+      ...Array.flatMap(results, ({ warnings }) => warnings),
+    ],
+  };
+});
+
+/**
+ * Builds the app, its handwritten functions and its local and npm components
+ * without writing files or invoking the Convex CLI.
+ *
+ * **Details**
+ *
+ * Define mounts in `confect/app.ts` without creating a Convex directory, or
+ * keep the app definition in the configured functions directory to share it
+ * with the Convex CLI. Relative imports start at the authored file.
+ *
+ * Validation and bundling supply static named SDK imports from `_generated/api`
+ * (`api`, `internal`, `components`) and `_generated/server` (the query,
+ * mutation, action, internal and HTTP builders and `env`).
+ *
+ * **Example** (List component dependencies)
+ *
+ * ```ts
+ * import { Bundle } from "@confect/bundle";
+ * import { Project } from "@confect/compiler";
+ * import * as Effect from "effect/Effect";
+ *
+ * const dependencies = Effect.gen(function* () {
+ *   const project = yield* Project.discover(".");
+ *   const projectBundle = yield* Bundle.fromProject(project);
+ *   return projectBundle.definition.dependencies;
+ * });
+ * ```
+ *
+ * **Gotchas**
+ *
+ * Runs trusted project code. This is not a portable artifact, a deployment
+ * operation or a generator for SDK types. Only the root app can use Node.
+ *
+ * @category Constructors
+ */
+export const fromProject: (
+  project: Project.Project,
+) => Effect.Effect<
+  ProjectBundle,
+  ProjectBuildError,
+  FileSystem.FileSystem | Path.Path
+> = Effect.fn("Bundle.fromProject")(function* (project) {
+  const confectApp = yield* ConfectApp.fromProjectForBundle(project);
+  const convexApp = yield* Effect.fromResult(
+    ConvexApp.fromConfectApp(confectApp),
+  );
+  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+  const dependencies = yield* Queue.unbounded<string>();
+  const observeDependency = (absoluteFilePath: string) => {
+    Queue.offerUnsafe(dependencies, absoluteFilePath);
+  };
+  const virtualModules = VirtualModules.fromConvexApp(
+    convexApp,
+    renderedConvexModules,
+    observeDependency,
+  );
+  const definitionGraph = yield* DefinitionGraph.fromConfectApp(
+    confectApp,
+    virtualModules.physicalPath,
+    observeDependency,
+  );
+  const root = yield* buildComponent(
+    convexApp,
+    definitionGraph,
+    definitionGraph.root,
+    NativeModules.Owner.Root({ renderedConvexModules, virtualModules }),
+    observeDependency,
+  );
+  const children = yield* Effect.forEach(
+    definitionGraph.children,
+    (source) =>
+      buildComponent(
+        convexApp,
+        definitionGraph,
+        source,
+        NativeModules.Owner.Component({
+          functionsDirectory: source.functionsDirectory,
+          packageRoot: source.packageRoot,
+        }),
+        observeDependency,
+      ),
+    { concurrency: 1 },
+  );
+  const components = Array.map(children, ({ component }) => component);
+  yield* Effect.fromResult(
+    DefinitionGraph.checkCycles(
+      Record.fromEntries(
+        Array.map(
+          components,
+          ({ definitionPath, definition }) =>
+            [definitionPath, definition.dependencies] as const,
+        ),
+      ),
+    ),
+  );
+  const dependencyPaths = yield* Queue.clear(dependencies);
+  return Object.assign(new ProjectBundleProto(), {
+    definition: root.component.definition,
+    modules: root.component.modules,
+    components,
+    dependencyPaths: Array.sort(
+      Array.dedupe([...convexApp.dependencyPaths, ...dependencyPaths]),
+      String.Order,
+    ),
+    warnings: [
+      ...root.warnings,
+      ...Array.flatMap(children, ({ warnings }) => warnings),
+    ],
+  });
+});

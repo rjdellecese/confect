@@ -9,12 +9,64 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Project from "../Project";
-import type * as Source from "../Source";
+import * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
 import * as Evaluation from "./Evaluation";
 import * as HelperModules from "./HelperModules";
 import * as ModuleGraph from "./ModuleGraph";
+import type * as Overlay from "./Overlay";
 import * as WatchBatch from "./WatchBatch";
+
+/**
+ * @internal
+ */
+export const Target = Schema.Literals(["Conventional", "Bundle"]);
+
+/**
+ * @internal
+ */
+export const virtualSdk = {
+  api: `import { anyApi, componentsGeneric } from "convex/server";
+export const api = anyApi;
+export const internal = anyApi;
+export const components = componentsGeneric();`,
+  server: `export {
+  queryGeneric as query,
+  mutationGeneric as mutation,
+  actionGeneric as action,
+  internalQueryGeneric as internalQuery,
+  internalMutationGeneric as internalMutation,
+  internalActionGeneric as internalAction,
+  httpActionGeneric as httpAction,
+} from "convex/server";
+export const env = process.env;`,
+} as const;
+
+const ConventionalDefinitionErrorTypeId =
+  "~@confect/compiler/ConfectApp/ConventionalDefinitionError";
+
+/**
+ * Conventional generation cannot use an app definition outside the directory
+ * where the Convex CLI reads it.
+ *
+ * @category Errors
+ */
+export class ConventionalDefinitionError extends Schema.TaggedError<ConventionalDefinitionError>()(
+  "ConventionalDefinitionError",
+  {
+    applicationDefinitionSource: Source.ApplicationDefinition,
+    expectedFilePath: Schema.String,
+  },
+) {
+  readonly [ConventionalDefinitionErrorTypeId] =
+    ConventionalDefinitionErrorTypeId;
+  static is(value: unknown): value is ConventionalDefinitionError {
+    return Predicate.hasProperty(value, ConventionalDefinitionErrorTypeId);
+  }
+  override get message() {
+    return `${this.applicationDefinitionSource.absoluteFilePath}: Move the app definition to ${this.expectedFilePath} for the Convex CLI, or use Bundle.fromProject for a direct build.`;
+  }
+}
 
 const DuplicateDocumentAliasErrorTypeId =
   "~@confect/compiler/ConfectApp/DuplicateDocumentAliasError";
@@ -74,12 +126,67 @@ class BootstrapProto {
 /**
  * @internal
  */
+export interface DefinitionModule {
+  readonly sourceText: string | undefined;
+  readonly usesNode: boolean;
+  readonly imports: ReadonlyArray<{
+    readonly moduleSpecifier: string;
+    readonly absoluteFilePath: string;
+    readonly urlSuffix: string;
+    readonly kind: "module" | "component" | "unsupportedComponent";
+  }>;
+}
+
+const definitionModules = (graph: ModuleGraph.ModuleGraph) =>
+  HashMap.map(
+    graph.checkedModules,
+    ({
+      applicationSourceText,
+      dependencies,
+      nodeRequirement,
+    }): DefinitionModule => ({
+      sourceText: applicationSourceText,
+      usesNode: nodeRequirement !== undefined,
+      imports: Array.flatMap(dependencies, (dependency) =>
+        dependency._tag === "Component" ||
+        dependency._tag === "Source" ||
+        dependency._tag === "Sdk"
+          ? [
+              {
+                moduleSpecifier: dependency.moduleImport.moduleSpecifier,
+                absoluteFilePath: dependency.absoluteFilePath,
+                urlSuffix: dependency.urlSuffix,
+                kind:
+                  dependency._tag !== "Component"
+                    ? "module"
+                    : dependency.moduleImport._tag === "Static" &&
+                        !dependency.moduleImport.hasNamespace &&
+                        dependency.moduleImport.importedNames.length === 1 &&
+                        dependency.moduleImport.importedNames[0] === "default"
+                      ? "component"
+                      : "unsupportedComponent",
+              },
+            ]
+          : [],
+      ),
+    }),
+  );
+
+/**
+ * @internal
+ */
 export interface Bootstrap<
   Inventory extends WatchBatch.Declarations,
 > extends BootstrapProto {
   readonly project: Inventory;
   readonly componentMounts: ReadonlyArray<ComponentMount>;
+  readonly definitionModules: HashMap.HashMap<string, DefinitionModule>;
+  readonly childDefinitions: ReadonlyArray<{
+    readonly absoluteFilePath: string;
+    readonly mounts: ReadonlyArray<ComponentMount>;
+  }>;
   readonly helperModules: ReadonlyArray<HelperModule>;
+  readonly sdkSources: Overlay.Overlay;
   readonly dependencyPaths: ReadonlyArray<string>;
 }
 
@@ -103,7 +210,7 @@ const onlyValidationInputsChanged = (
  */
 export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
   Inventory extends WatchBatch.Declarations,
->(project: Inventory) {
+>(project: Inventory, target: typeof Target.Type = "Conventional") {
   const path = yield* Path.Path;
   const tablesByDocumentAlias = Array.groupBy(project.tables, ({ tableName }) =>
     HelperModules.documentAlias(tableName),
@@ -119,12 +226,40 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     }
   }
   const { applicationDefinitionSource } = project;
+  if (
+    target === "Conventional" &&
+    applicationDefinitionSource !== undefined &&
+    path.dirname(applicationDefinitionSource.absoluteFilePath) !==
+      project.functionsDirectory
+  ) {
+    return yield* ConventionalDefinitionError.make({
+      applicationDefinitionSource,
+      expectedFilePath: path.join(
+        project.functionsDirectory,
+        "convex.config.ts",
+      ),
+    });
+  }
+  const sdkDirectory = path.join(
+    project.physicalFunctionsDirectory,
+    "_generated",
+  );
+  const sdkSources: Overlay.Overlay =
+    target === "Conventional"
+      ? {}
+      : {
+          [path.join(sdkDirectory, "api.js")]: virtualSdk.api,
+          [path.join(sdkDirectory, "server.js")]: virtualSdk.server,
+        };
   const graph = yield* ModuleGraph.fromSources(
     project,
     applicationDefinitionSource === undefined
       ? []
       : [applicationDefinitionSource],
-    {},
+    sdkSources,
+    target === "Bundle"
+      ? ModuleGraph.TraversalTarget.Definitions()
+      : ModuleGraph.TraversalTarget.Inspection(),
   );
   const typeSpecifierByComponentDefinitionPath = Record.fromEntries(
     Array.map(
@@ -134,27 +269,34 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     ),
   );
   const revision = (yield* WatchBatch.current)?.revision;
-  const mounts =
-    applicationDefinitionSource === undefined
-      ? []
-      : revision !== undefined &&
-          revision.confectApp.applicationDefinitionSource?.absoluteFilePath ===
-            applicationDefinitionSource.absoluteFilePath &&
-          onlyValidationInputsChanged(revision, graph.dependencyPaths)
-        ? revision.confectApp.componentMounts
-        : yield* Evaluation.exchange(
-            { _tag: "Application", applicationDefinitionSource },
-            graph,
-            [applicationDefinitionSource.absoluteFilePath],
-          ).pipe(
-            Effect.flatMap((message) =>
-              ComponentMounts.fromWorkerMessage(
-                applicationDefinitionSource,
-                Record.keys(typeSpecifierByComponentDefinitionPath),
-                message,
-              ),
-            ),
-          );
+  const definitionPaths = Record.keys(typeSpecifierByComponentDefinitionPath);
+  const loadMounts = Effect.gen(function* () {
+    if (applicationDefinitionSource === undefined) {
+      return { mounts: [], children: [] };
+    }
+    if (
+      target === "Conventional" &&
+      revision !== undefined &&
+      revision.confectApp.applicationDefinitionSource?.absoluteFilePath ===
+        applicationDefinitionSource.absoluteFilePath &&
+      onlyValidationInputsChanged(revision, graph.dependencyPaths)
+    ) {
+      return { mounts: revision.confectApp.componentMounts, children: [] };
+    }
+    const request = ComponentMounts.Request.make({
+      applicationDefinitionSource,
+      childDefinitionPaths: target === "Bundle" ? definitionPaths : [],
+    });
+    const message = yield* Evaluation.exchange(request, graph, [
+      applicationDefinitionSource.absoluteFilePath,
+    ]);
+    return yield* ComponentMounts.fromWorkerMessage(
+      request,
+      definitionPaths,
+      message,
+    );
+  });
+  const { mounts, children } = yield* loadMounts;
   const modules = HelperModules.fromProject(
     project,
     path,
@@ -168,7 +310,10 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
   return Object.assign(new BootstrapProto(), {
     project,
     componentMounts: mounts,
+    definitionModules: definitionModules(graph),
+    childDefinitions: children,
     helperModules: modules,
+    sdkSources,
     dependencyPaths: graph.dependencyPaths,
   }) satisfies Bootstrap<Inventory>;
 });
@@ -186,7 +331,11 @@ const helperSources = (helperModules: ReadonlyArray<HelperModule>) =>
  * @internal
  */
 export const inspectDeclarations = Effect.fn("Bootstrap.inspectDeclarations")(
-  function* ({ project, helperModules }: Bootstrap<WatchBatch.Declarations>) {
+  function* ({
+    project,
+    helperModules,
+    sdkSources,
+  }: Bootstrap<WatchBatch.Declarations>) {
     const sources = [
       ...Array.map(project.tables, ({ tableSource }) => tableSource),
       ...Array.map(project.groups, ({ groupSpec }) => groupSpec),
@@ -194,11 +343,10 @@ export const inspectDeclarations = Effect.fn("Bootstrap.inspectDeclarations")(
     if (!Array.isReadonlyArrayNonEmpty(sources)) {
       return;
     }
-    const graph = yield* ModuleGraph.fromSources(
-      project,
-      sources,
-      helperSources(helperModules),
-    );
+    const graph = yield* ModuleGraph.fromSources(project, sources, {
+      ...helperSources(helperModules),
+      ...sdkSources,
+    });
     const message = yield* Evaluation.exchange(
       sources,
       graph,
@@ -215,7 +363,7 @@ export const inspectDeclarations = Effect.fn("Bootstrap.inspectDeclarations")(
       yield* batch.inputs.observeWorkerFiles(
         Array.filter(
           observed.dependencyPaths,
-          (filePath) => !Record.has(graph.helpers, filePath),
+          (filePath) => !Record.has(graph.virtualSources, filePath),
         ),
       );
     }
@@ -324,6 +472,7 @@ const validationSources = (
 export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   project,
   helperModules,
+  sdkSources,
   dependencyPaths,
 }: Bootstrap<Project.Project>) {
   const inspectableSources = [
@@ -334,7 +483,7 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
   const graph: ModuleGraph.ModuleGraph = yield* ModuleGraph.fromSources(
     project,
     [...inspectableSources, ...groupImpls, ...project.optionalEntrySources],
-    helperSources(helperModules),
+    { ...helperSources(helperModules), ...sdkSources },
     ModuleGraph.TraversalTarget.Validation(),
   );
   const batch = yield* WatchBatch.current;
@@ -348,7 +497,10 @@ export const evaluate = Effect.fn("Bootstrap.evaluate")(function* ({
     dependencyPaths,
   );
   const applicationPaths = (paths: ReadonlyArray<string>) =>
-    Array.filter(paths, (filePath) => !Record.has(graph.helpers, filePath));
+    Array.filter(
+      paths,
+      (filePath) => !Record.has(graph.virtualSources, filePath),
+    );
   const evaluation = yield* Evaluation.validate(selection, graph, (paths) =>
     batch === undefined
       ? Effect.void

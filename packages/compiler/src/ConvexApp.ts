@@ -3,6 +3,7 @@
  * filesystem access, evaluation or TypeScript rendering is needed here.
  */
 import * as Array from "effect/Array";
+import * as HashSet from "effect/HashSet";
 import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Result from "effect/Result";
@@ -195,6 +196,10 @@ export interface ConvexApp extends ConvexAppProto {
    * @internal
    */
   readonly runtimeImports: RuntimeImports.RuntimeImports;
+  /**
+   * @internal
+   */
+  readonly nodeSourcePaths: HashSet.HashSet<string>;
   readonly modules: ReadonlyArray<ConvexModule.ConvexModule>;
   readonly applicationDefinitionSource: ConfectApp.ConfectApp["applicationDefinitionSource"];
   readonly componentMounts: ConfectApp.ConfectApp["componentMounts"];
@@ -340,19 +345,26 @@ export const fromConfectApp = (
         );
       }
     }
+    const nodeSourcePaths = HashSet.fromIterable(
+      Array.map(
+        [
+          ...Array.flatMap(confectApp.groups, ({ runtime, groupImpl }) =>
+            runtime === "Node" ? [groupImpl.absoluteFilePath] : [],
+          ),
+          ...Array.flatMap(confectApp.dependencyProviders, (source) =>
+            source.role === "dependencies.nodeAction"
+              ? [source.absoluteFilePath]
+              : [],
+          ),
+        ],
+        (sourcePath) =>
+          confectApp.runtimeImports.physicalPathBySourcePath[sourcePath],
+      ),
+    );
     yield* RuntimeImports.checkIsolate(
       confectApp.runtimeImports,
       Array.flatMap(modules, ConvexModule.isolateRootPaths),
-      [
-        ...Array.flatMap(confectApp.groups, ({ runtime, groupImpl }) =>
-          runtime === "Node" ? [groupImpl.absoluteFilePath] : [],
-        ),
-        ...Array.flatMap(confectApp.dependencyProviders, (source) =>
-          source.role === "dependencies.nodeAction"
-            ? [source.absoluteFilePath]
-            : [],
-        ),
-      ],
+      nodeSourcePaths,
     );
     const [boundary] = confectApp.componentBoundaries;
     if (boundary !== undefined) {
@@ -361,6 +373,7 @@ export const fromConfectApp = (
     return Object.assign(new ConvexAppProto(), {
       path: confectApp.path,
       runtimeImports: confectApp.runtimeImports,
+      nodeSourcePaths,
       outputDirectories: {
         packageRoot: confectApp.packageRoot,
         confectDirectory: confectApp.confectDirectory,

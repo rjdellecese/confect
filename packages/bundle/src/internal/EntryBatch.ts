@@ -9,6 +9,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import type * as Esbuild from "esbuild";
+import * as DefinitionGraph from "./DefinitionGraph";
 import * as VirtualModules from "./VirtualModules";
 
 const EntryPointErrorTypeId = "~@confect/bundle/Bundle/EntryPointError";
@@ -84,13 +85,28 @@ export class UnexpectedChunkError extends Schema.TaggedError<UnexpectedChunkErro
   }
 }
 
-type Entry = Exclude<
+type RenderedEntry = Exclude<
   ConvexModules.RenderedModule,
   { role: "registration" | "convexSchema" }
 >;
-type Runtime = Entry["runtime"];
+type Runtime = RenderedEntry["runtime"];
 
-type StandaloneEntry = Extract<Entry, { role: "schema" | "auth" }>;
+/**
+ * @internal
+ */
+export type Entry = {
+  readonly absoluteFilePath: string;
+  readonly exportNames: ReadonlyArray<string> | undefined;
+  readonly allowAdditionalExports?: true;
+} & (
+  | EntryIdentity
+  | { readonly role: "definition"; readonly runtime: "Convex" }
+);
+
+type StandaloneEntry = Extract<
+  Entry,
+  { role: "schema" | "auth" | "definition" }
+>;
 type IsolateEntry = Exclude<
   Extract<Entry, { runtime: "Convex" }>,
   StandaloneEntry
@@ -109,19 +125,44 @@ const EntryBatch = Data.taggedEnum<EntryBatch>();
 /**
  * @internal
  */
-export const group = ({
+export const definition = (absoluteFilePath: string) =>
+  EntryBatch.Standalone({
+    entries: [
+      {
+        role: "definition",
+        runtime: "Convex",
+        absoluteFilePath,
+        exportNames: ["default"],
+        allowAdditionalExports: true,
+      },
+    ],
+  });
+
+/**
+ * @internal
+ */
+export const renderedEntries = ({
   modules,
-}: ConvexModules.ConvexModules): ReadonlyArray<EntryBatch> => {
-  const entries = Array.filter(
+}: ConvexModules.ConvexModules): ReadonlyArray<Entry> =>
+  Array.filter(
     modules,
-    (module): module is Entry =>
+    (module): module is RenderedEntry =>
       module.role !== "registration" && module.role !== "convexSchema",
   );
+
+/**
+ * @internal
+ */
+export const group = (
+  entries: ReadonlyArray<Entry>,
+): ReadonlyArray<EntryBatch> => {
   const [standalone, sharedEntries] = Array.partition(
     entries,
     Filter.fromPredicate(
       (entry): entry is StandaloneEntry =>
-        entry.role === "schema" || entry.role === "auth",
+        entry.role === "schema" ||
+        entry.role === "auth" ||
+        entry.role === "definition",
     ),
   );
   const [node, isolate] = Array.partition(
@@ -143,18 +184,17 @@ export const group = ({
   ];
 };
 
-type EntryIdentity = {
-  [RuntimeName in Runtime]: Pick<
-    Extract<Entry, { runtime: RuntimeName }>,
-    "role" | "runtime"
-  >;
-}[Runtime];
+type RenderedIdentity<Module> = Module extends RenderedEntry
+  ? Pick<Module, "role" | "runtime">
+  : never;
+type EntryIdentity = RenderedIdentity<RenderedEntry>;
 
 /**
  * @internal
  */
 export type ModuleIdentity =
   | EntryIdentity
+  | { readonly role: "definition"; readonly runtime: "Convex" }
   | { readonly role: "chunk"; readonly runtime: Runtime };
 
 const moduleIdentity = (
@@ -184,11 +224,17 @@ export const options = (
   return {
     absWorkingDir: outputDirectories.packageRoot,
     entryPoints: Array.map(entries, (entry) => entry.absoluteFilePath),
+    ...(entries[0].role === "definition"
+      ? {
+          entryNames: "convex.config",
+          inject: [DefinitionGraph.environmentSpecifier],
+        }
+      : null),
     outdir: virtualModules.convexApp.path.join(
       outputDirectories.packageRoot,
       "out",
     ),
-    outbase: outputDirectories.physicalFunctionsDirectory,
+    outbase: virtualModules.physicalFunctionsDirectory,
     bundle: true,
     write: false,
     ...Match.value(batch).pipe(
@@ -196,14 +242,14 @@ export const options = (
         platform: runtimeImports.platforms.Convex,
         chunkNames: "_deps/[hash]",
         plugins: [
-          VirtualModules.isolateAsyncHooks,
-          virtualModules.plugin("Convex"),
+          VirtualModules.isolatePlugin(virtualModules.convexApp),
+          ...virtualModules.plugins("Convex"),
         ],
       })),
       Match.tag("Node", () => ({
         platform: runtimeImports.platforms.Node,
         chunkNames: "_deps/node/[hash]",
-        plugins: [virtualModules.plugin("Node")],
+        plugins: [...virtualModules.plugins("Node")],
       })),
       Match.exhaustive,
     ),
@@ -219,7 +265,7 @@ export const options = (
     minifySyntax: true,
     minifyIdentifiers: true,
     keepNames: true,
-    define: { "process.env.NODE_ENV": '"production"' },
+    define: { "process.env.NODE_ENV": `"${runtimeImports.nodeEnv}"` },
     metafile: true,
     logLevel: "silent",
   } satisfies Esbuild.BuildOptions;
@@ -230,22 +276,29 @@ export const options = (
  */
 export const outputIdentities = (
   batch: EntryBatch,
-  { convexApp, physicalPath }: VirtualModules.VirtualModules,
+  {
+    convexApp,
+    physicalPath,
+    functionsDirectory,
+  }: VirtualModules.VirtualModules,
   outputs: Esbuild.Metafile["outputs"],
 ) =>
   Result.gen(function* () {
     const { path, outputDirectories } = convexApp;
-    const { packageRoot, functionsDirectory } = outputDirectories;
+    const { packageRoot } = outputDirectories;
     const entriesByPath = Record.fromIterableBy<Entry, string>(
       batch.entries,
       (entry) => {
+        if (entry.role === "definition") {
+          return "convex.config.js";
+        }
         const relativePath = path.relative(
           functionsDirectory,
           entry.absoluteFilePath,
         );
         return String.replace(
           Array.join(String.split(relativePath, path.sep), "/"),
-          /\.ts$/u,
+          /\.[cm]?[jt]sx?$/u,
           ".js",
         );
       },
@@ -266,8 +319,14 @@ export const outputIdentities = (
           }),
         );
       }
+      if (entry.exportNames === undefined) {
+        continue;
+      }
       const missing = Array.difference(entry.exportNames, metadata.exports);
-      const unexpected = Array.difference(metadata.exports, entry.exportNames);
+      const unexpected =
+        entry.allowAdditionalExports === true
+          ? []
+          : Array.difference(metadata.exports, entry.exportNames);
       if (missing.length > 0 || unexpected.length > 0) {
         return yield* Result.fail(
           EntryExportsError.make({

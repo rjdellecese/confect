@@ -27,6 +27,7 @@
     "codegen": "cd fixtures && pnpm exec confect build --target convex && cross-env CONVEX_AGENT_MODE=anonymous pnpm convex dev --once --typecheck=disable --tail-logs=disable",
     "test:convex-cli": "unshare -rn sh -ec 'ip link set lo up; exec env -i PATH=\"$PATH\" node test/convexCli.ts \"$@\"' --",
     "test:direct-push": "node test/directPush.ts",
+    "test:example-push": "unshare -rn sh -ec 'ip link set lo up; env -i PATH=\"$PATH\" node test/examplePush.ts \"$@\"; exec env -i PATH=\"$PATH\" bun --no-env-file --no-install test/examplePush.ts \"$@\"' --",
     "typecheck": "tsrs --project tsconfig.json",
     "typecheck:inexact": "tsrs --project tsconfig.json --exactOptionalPropertyTypes false"
   },

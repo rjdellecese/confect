@@ -415,21 +415,33 @@ const checkMounts = Effect.gen(function* () {
     `import { defineComponent } from "convex/server";
 export default defineComponent("child");`,
   );
-  yield* writeFile(
-    "convex/convex.config.ts",
-    `import { defineApp } from "convex/server";
+  const definitionSource = `import { defineApp } from "convex/server";
 import child from "../child/convex.config";
 import { actionName } from "../shared/action.js";
 const app = defineApp();
 app.use(child, { name: actionName });
-export default app;`,
-  );
-  const { ready, stop } = yield* start(packageRoot);
+export default app;`;
+  yield* writeFile("convex/convex.config.ts", definitionSource);
+  const { ready, failed, stop } = yield* start(packageRoot);
   yield* ready;
   const componentsPath = absolutePath("confect/_generated/components.ts");
   const components = fileSystem.readFileString(componentsPath);
   const initialComponents = yield* components;
   NodeAssert.match(initialComponents, /"send":/u);
+  yield* writeFile("confect/app.ts");
+  yield* failed("ApplicationDefinitionConflictError");
+  yield* fileSystem.remove(absolutePath("convex/convex.config.ts"));
+  yield* failed("ConventionalDefinitionError");
+  const unchanged = yield* components;
+  NodeAssert.equal(unchanged, initialComponents);
+  yield* fileSystem.remove(absolutePath("confect/app.ts"));
+  yield* ready;
+  const noMounts = yield* components;
+  NodeAssert.doesNotMatch(noMounts, /"send":/u);
+  yield* writeFile("convex/convex.config.ts", definitionSource);
+  yield* ready;
+  const recovered = yield* components;
+  NodeAssert.equal(recovered, initialComponents);
   yield* fileSystem.remove(absolutePath("shared/action.js"));
   yield* ready;
   const fallbackComponents = yield* components;

@@ -1,8 +1,9 @@
-import type * as ConvexApp from "@confect/compiler/ConvexApp";
-import * as ConvexModules from "@confect/compiler/ConvexModules";
+import * as ConvexApp from "@confect/compiler/ConvexApp";
+import type * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HashMap from "effect/HashMap";
+import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as String from "effect/String";
@@ -20,13 +21,29 @@ interface VirtualModule {
 /**
  * @internal
  */
+export const nodeDependencyError = (
+  absoluteFilePath: string,
+  requirement: ConvexApp.NodeDependencyError["requirement"],
+): Esbuild.OnLoadResult => {
+  const error = ConvexApp.NodeDependencyError.make({
+    rootFilePath: absoluteFilePath,
+    absoluteFilePath,
+    requirement,
+  });
+  return { errors: [{ text: error.message }] };
+};
+
+/**
+ * @internal
+ */
 export interface VirtualModules {
   readonly convexApp: ConvexApp.ConvexApp;
-  readonly renderedConvexModules: ConvexModules.ConvexModules;
+  readonly functionsDirectory: string;
+  readonly physicalFunctionsDirectory: string;
   readonly physicalPath: (absoluteFilePath: string) => string;
-  readonly plugin: (
+  readonly plugins: (
     runtime: ConvexModules.RenderedModule["runtime"],
-  ) => Esbuild.Plugin;
+  ) => ReadonlyArray<Esbuild.Plugin>;
 }
 
 const isApplicationFile = (
@@ -50,9 +67,9 @@ const isApplicationFile = (
  */
 export const fromConvexApp = (
   convexApp: ConvexApp.ConvexApp,
+  renderedConvexModules: ConvexModules.ConvexModules,
   observeDependency: (absoluteFilePath: string) => void,
 ): VirtualModules => {
-  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
   const { outputDirectories, runtimeImports, path } = convexApp;
   const { physicalConfectDirectory, confectDirectory } = outputDirectories;
   const physicalPath: VirtualModules["physicalPath"] = (absoluteFilePath) =>
@@ -60,28 +77,30 @@ export const fromConvexApp = (
       physicalConfectDirectory,
       path.relative(confectDirectory, absoluteFilePath),
     );
-  const plugin: VirtualModules["plugin"] = (runtime) => {
+  const plugin = (
+    runtime: ConvexModules.RenderedModule["runtime"],
+  ): Esbuild.Plugin => {
     const { modules: checkedModules, workspacePackageRoots } =
       runtimeImports.deploymentGraphs[runtime];
-    const applicationModules = HashMap.filterMap(
-      checkedModules,
-      ({ applicationSourceText, localImports }) =>
-        applicationSourceText === undefined
-          ? Result.fail(undefined)
-          : Result.succeed({
-              sourceText: applicationSourceText,
-              localImports: Array.filter(
-                localImports,
-                ({ resolution }) => resolution === "fixed",
-              ),
-            }),
+    const fixedLocalImports = ({
+      localImports,
+    }: HashMap.HashMap.Value<typeof checkedModules>) =>
+      Array.filter(localImports, ({ resolution }) => resolution === "fixed");
+    const applicationModules = HashMap.filterMap(checkedModules, (module) =>
+      module.applicationSourceText === undefined
+        ? Result.fail(undefined)
+        : Result.succeed({
+            sourceText: module.applicationSourceText,
+            localImports: fixedLocalImports(module),
+          }),
     );
     const helpers = Array.map(
       renderedConvexModules.helperModules,
       ({ absoluteFilePath, sourceText }) => {
         const filePath = physicalPath(absoluteFilePath);
-        const localImports = HashMap.get(applicationModules, filePath).pipe(
-          Option.map((module) => module.localImports),
+        const localImports = HashMap.get(checkedModules, filePath).pipe(
+          Option.orElse(() => HashMap.get(runtimeImports.modules, filePath)),
+          Option.map(fixedLocalImports),
           Option.getOrElse(() => []),
         );
         return [filePath, { sourceText, localImports }] as const;
@@ -114,7 +133,13 @@ export const fromConvexApp = (
       ...helpers,
       ...wrappers,
     ]);
+    const helperModules = HashMap.fromIterable(helpers);
     const byFilePath = HashMap.union(applicationModules, generatedModules);
+    const isVirtual = (filePath: string) =>
+      HashMap.has(generatedModules, filePath) ||
+      HashMap.get(checkedModules, filePath).pipe(
+        Option.exists((module) => module.virtual),
+      );
     return {
       name: "confect",
       setup(build) {
@@ -136,19 +161,42 @@ export const fromConvexApp = (
                   ({ moduleSpecifier }) => moduleSpecifier === specifier,
                 ),
               ),
-              Option.map(({ absoluteFilePath, urlSuffix }) => ({
-                path: absoluteFilePath,
-                suffix: urlSuffix,
-              })),
-              Option.getOrUndefined,
             );
+            if (Option.isSome(fixedImport)) {
+              const { absoluteFilePath, urlSuffix } = fixedImport.value;
+              return { path: absoluteFilePath, suffix: urlSuffix };
+            }
             if (
-              fixedImport !== undefined ||
+              (!HashMap.has(byFilePath, importer) ||
+                HashMap.has(helperModules, importer)) &&
+              /^\.\.?\//u.test(specifier)
+            ) {
+              const target = path.resolve(path.dirname(importer), specifier);
+              const generatedPath = String.replace(
+                target,
+                /(?:\.[jt]s)?$/u,
+                ".ts",
+              );
+              if (HashMap.has(helperModules, generatedPath)) {
+                return { path: generatedPath };
+              }
+              if (
+                String.startsWith(
+                  target,
+                  path.join(physicalConfectDirectory, "_generated") + path.sep,
+                )
+              ) {
+                return {
+                  errors: [{ text: `Unknown Confect helper ${specifier}` }],
+                };
+              }
+            }
+            if (
               runtime !== "Convex" ||
               !runtimeImports.hasIsolateBrowserMap ||
               !HashMap.has(byFilePath, importer)
             ) {
-              return fixedImport;
+              return undefined;
             }
             return Effect.promise(() =>
               build.resolve(specifier, {
@@ -195,14 +243,24 @@ export const fromConvexApp = (
         build.onLoad(
           { filter: /.*/, namespace: "file" },
           ({ path: filePath }) => {
-            if (!HashMap.has(generatedModules, filePath)) {
+            if (!isVirtual(filePath)) {
               observeDependency(filePath);
+            }
+            const checked = HashMap.get(checkedModules, filePath).pipe(
+              Option.getOrUndefined,
+            );
+            if (
+              runtime === "Convex" &&
+              checked?.applicationSourceText !== undefined &&
+              checked.nodeRequirement !== undefined
+            ) {
+              return nodeDependencyError(filePath, checked.nodeRequirement);
             }
             return HashMap.get(byFilePath, filePath).pipe(
               Option.map(({ sourceText }): Esbuild.OnLoadResult => ({
                 contents: sourceText,
                 loader: String.endsWith(filePath, "ts") ? "ts" : "js",
-                resolveDir: HashMap.has(generatedModules, filePath)
+                resolveDir: isVirtual(filePath)
                   ? physicalConfectDirectory
                   : path.dirname(filePath),
               })),
@@ -215,18 +273,28 @@ export const fromConvexApp = (
   };
   return {
     convexApp,
-    renderedConvexModules,
+    functionsDirectory: outputDirectories.functionsDirectory,
+    physicalFunctionsDirectory: outputDirectories.physicalFunctionsDirectory,
     physicalPath,
-    plugin,
+    plugins: (runtime) => [plugin(runtime)],
   };
 };
 
 /**
  * @internal
  */
-export const isolateAsyncHooks: Esbuild.Plugin = {
+export const isolatePlugin = ({
+  nodeSourcePaths,
+}: ConvexApp.ConvexApp): Esbuild.Plugin => ({
   name: "convex-isolate",
   setup(build) {
+    if (!HashSet.isEmpty(nodeSourcePaths)) {
+      build.onLoad({ filter: /.*/, namespace: "file" }, ({ path }) =>
+        HashSet.has(nodeSourcePaths, path)
+          ? nodeDependencyError(path, { _tag: "NodeSource" })
+          : undefined,
+      );
+    }
     build.onResolve({ filter: /^(node:)?async_hooks$/ }, () => ({
       path: "async_hooks",
       namespace: "isolate",
@@ -237,4 +305,4 @@ export default { AsyncLocalStorage, AsyncResource };`,
       loader: "js",
     }));
   },
-};
+});

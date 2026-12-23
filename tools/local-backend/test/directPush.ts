@@ -7,19 +7,16 @@ import * as Array from "effect/Array";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import { FileSystem } from "effect/FileSystem";
-import * as HttpClient from "effect/http/HttpClient";
-import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
 import { Path } from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as Record from "effect/Record";
-import * as Redacted from "effect/Redacted";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import { build } from "esbuild";
+import * as DeploymentChecks from "./DeploymentChecks.ts";
 import * as DisposableBackend from "./DisposableBackend.ts";
 
 const version = "1.51.2";
@@ -280,11 +277,6 @@ const capture = Effect.gen(function* () {
   };
 }).pipe(Effect.scoped);
 
-function success(response: Functions.UdfResponse) {
-  assert.equal(response.status, "success");
-  return response.value;
-}
-
 const exercise = Effect.fn("exercise")(function* (
   request: Push.StartPushRequest,
 ) {
@@ -342,57 +334,10 @@ const exercise = Effect.fn("exercise")(function* (
   assert.equal(committed.udfServerVersion, version);
   yield* Console.log("Invoking isolate, child and Node functions");
   const read = yield* Functions.query({ path: "probe:read", args: {} });
-  assert.deepEqual(success(read), ["isolate", "child"]);
+  assert.deepEqual(DeploymentChecks.success(read), ["isolate", "child"]);
   const action = yield* Functions.action({ path: "runtime:run", args: {} });
-  assert.equal(success(action), "node");
-  yield* Console.log("Invoking Workpool");
-  const queued = yield* Functions.mutation({
-    path: "workpool:enqueue",
-    args: {},
-  });
-  const workId = success(queued);
-  assert(typeof workId === "string");
-  yield* Functions.query({ path: "workpool:status", args: { workId } }).pipe(
-    Effect.map(success),
-    Effect.flatMap(
-      Schema.decodeUnknownEffect(
-        Schema.Struct({
-          state: Schema.Literals(["pending", "running", "finished"]),
-        }),
-      ),
-    ),
-    Effect.repeat({
-      until: ({ state }) => state === "finished",
-      schedule: Schedule.spaced("250 millis"),
-    }),
-  );
-  yield* HttpClient.get(
-    `${DisposableBackend.url}/api/stream_function_logs?cursor=0`,
-    {
-      headers: { Authorization: `Convex ${Redacted.value(adminKey)}` },
-    },
-  ).pipe(
-    Effect.flatMap(HttpClientResponse.filterStatusOk),
-    Effect.flatMap(
-      HttpClientResponse.schemaBodyJson(
-        Schema.Struct({
-          entries: Schema.Array(
-            Schema.Struct({ logLines: Schema.Array(Schema.String) }),
-          ),
-        }),
-      ),
-    ),
-    Effect.repeat({
-      until: (logs) =>
-        Array.some(logs.entries, (entry) =>
-          Array.some(entry.logLines, (line) =>
-            String.includes(line, "Background work completed successfully"),
-          ),
-        ),
-      schedule: Schedule.spaced("250 millis"),
-    }),
-    Effect.timeout("10 seconds"),
-  );
+  assert.equal(DeploymentChecks.success(action), "node");
+  yield* DeploymentChecks.exerciseWorkpool(adminKey);
 });
 
 const proof = Effect.gen(function* () {

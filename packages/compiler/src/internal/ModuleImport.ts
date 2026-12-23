@@ -404,6 +404,7 @@ interface ImportLocation {
 export type ModuleImport = Data.TaggedEnum<{
   Static: ImportLocation & {
     readonly importedNames: ReadonlyArray<string>;
+    readonly hasNamespace: boolean;
     readonly form: "value" | "sideEffect" | "reexport" | "bundleOnly";
     readonly forwardsBinding: boolean;
   };
@@ -590,6 +591,7 @@ const sideEffectImport = (literal: StaticImport["literal"]) =>
   ModuleImport.Static({
     ...fromLiteral(literal),
     form: "sideEffect",
+    hasNamespace: false,
     importedNames: [],
     forwardsBinding: false,
   });
@@ -609,6 +611,7 @@ const retainedImport = Match.fn(
       ModuleImport.Static({
         ...fromLiteral(literal),
         form: "reexport",
+        hasNamespace: false,
         importedNames,
         forwardsBinding: false,
       }),
@@ -631,6 +634,10 @@ const retainedImport = Match.fn(
       return ModuleImport.Static({
         ...fromLiteral(edge.literal),
         form: bundleOnly ? "bundleOnly" : "value",
+        hasNamespace: Array.some(
+          specifiers,
+          ({ type }) => type === "ImportNamespaceSpecifier",
+        ),
         importedNames: Array.flatMap(specifiers, importedBindingNames),
         forwardsBinding: Array.some(
           specifiers,
@@ -656,7 +663,9 @@ export const analyzeSourceText = (
     sourceType: appSource ? "module" : "unambiguous",
     allowReturnOutsideFunction: !appSource,
     sourceFilename: absoluteFilePath,
-    plugins: ["typescript"],
+    plugins: /\.[jt]sx$/u.test(absoluteFilePath)
+      ? ["jsx", "typescript"]
+      : ["typescript"],
     attachComment: false,
   }).program;
   const statements = Array.map(body, (statement) => ({

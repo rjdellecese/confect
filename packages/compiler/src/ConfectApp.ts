@@ -23,9 +23,15 @@ import type * as RuntimeImports from "./internal/RuntimeImports";
 export {
   type HelperModule,
   type ComponentMount,
+  ConventionalDefinitionError,
   DuplicateDocumentAliasError,
 } from "./internal/Bootstrap";
 export { ApplicationDefinitionError } from "./internal/ComponentMounts";
+export type { NodeRequirement } from "./internal/RuntimeImports";
+export {
+  analyzeSourceText,
+  isError as isImportError,
+} from "./internal/ModuleImport";
 export {
   InvalidExportError,
   ImportError,
@@ -41,11 +47,14 @@ export {
   PackageBoundaryError,
 } from "./internal/ModuleImport";
 export {
+  nodeRequirementFromAnalysis,
   ModuleReadError,
   ImportElisionConflictError,
   UnsupportedJsxError,
   UnresolvedImportError,
   MissingSdkError,
+  UnsupportedSdkImportError,
+  MissingSdkExportError,
   ServerImportError,
   MissingHelperExportError,
   MissingSpecImportError,
@@ -145,6 +154,14 @@ export interface ConfectApp extends ConfectAppProto {
    * @internal
    */
   readonly applicationDefinitionDependencyPaths: ReadonlyArray<string>;
+  /**
+   * @internal
+   */
+  readonly definitionModules: Bootstrap.Bootstrap<Project.Project>["definitionModules"];
+  /**
+   * @internal
+   */
+  readonly childDefinitions: Bootstrap.Bootstrap<Project.Project>["childDefinitions"];
 }
 
 /**
@@ -154,6 +171,7 @@ export interface ConfectApp extends ConfectAppProto {
  * @category Errors
  */
 export type LoadError =
+  | Bootstrap.ConventionalDefinitionError
   | Bootstrap.DuplicateDocumentAliasError
   | ComponentMounts.ApplicationDefinitionError
   | Evaluation.InvalidExportError
@@ -171,6 +189,8 @@ export type LoadError =
   | ModuleGraph.UnsupportedJsxError
   | ModuleGraph.UnresolvedImportError
   | ModuleGraph.MissingSdkError
+  | ModuleGraph.UnsupportedSdkImportError
+  | ModuleGraph.MissingSdkExportError
   | ModuleGraph.ServerImportError
   | ModuleGraph.MissingHelperExportError
   | ModuleGraph.MissingSpecImportError
@@ -209,8 +229,13 @@ const componentBoundaryCandidates = (
   );
 
 /**
+ * @internal
+ */
+export const virtualSdk = Bootstrap.virtualSdk;
+
+/**
  * Bootstraps the project's helpers in memory, validates declarations against
- * them and records nested component definitions without loading those files.
+ * them and records nested component boundaries.
  *
  * **Example** (List editor helpers without planning deployment modules)
  *
@@ -234,100 +259,113 @@ const componentBoundaryCandidates = (
  *
  * Handlers, invocation-time dependencies and schema thunks are not run. This
  * operation does not typecheck or write files. Runtime imports of the Convex
- * SDK require an existing SDK.
+ * SDK require an existing SDK. An app definition must be in the configured
+ * functions directory. For `confect/app.ts`, use `Bundle.fromProject`.
  *
  * @category Constructors
  */
 export const fromProject: (
   project: Project.Project,
-) => Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path> =
-  Effect.fn("ConfectApp.fromProject")(function* (project: Project.Project) {
-    const bootstrap = yield* Bootstrap.fromProject(project);
-    const batch = yield* WatchBatch.current;
-    if (batch !== undefined) {
-      yield* batch.recordBootstrap(bootstrap);
-    }
-    const { evaluation, validationGroups, graph, dependencyPaths } =
-      yield* Bootstrap.evaluate(bootstrap);
-    const validatedGroups = Array.zipWith(
-      validationGroups,
-      Array.filter(
-        evaluation.declarations,
-        (declaration) => declaration.role === "spec",
-      ),
-      groupFromDeclaration,
-    );
-    const groupsByName = Record.fromIterableBy(
-      [...(batch?.revision?.confectApp.groups ?? []), ...validatedGroups],
-      (group) => group.groupName,
-    );
-    const groups = Array.map(
-      project.groups,
-      ({ groupName }) => groupsByName[groupName],
-    );
-    const [optionalEntryModuleSources, dependencyProviders] = Array.partition(
-      project.optionalEntrySources,
-      Filter.fromPredicate(
-        (source: EntrySource) =>
-          source.role === "auth" ||
-          source.role === "http" ||
-          source.role === "crons",
-      ),
-    );
-    const deployment = yield* ModuleGraph.deploymentImports(
-      project,
-      { groups, optionalEntryModuleSources, dependencyProviders },
-      graph,
-    );
-    const path = yield* Path.Path;
-    const fileSystem = yield* FileSystem.FileSystem;
-    const candidates = componentBoundaryCandidates(
-      path,
-      project.functionsDirectory,
-      groups,
-    );
-    const componentBoundaries = yield* Effect.filter(
-      candidates,
-      ({ componentDefinitionPath }) =>
-        (
-          batch?.inputs.observeFile(componentDefinitionPath) ?? Effect.void
-        ).pipe(
-          Effect.andThen(fileSystem.exists(componentDefinitionPath)),
-          Effect.mapError((cause) =>
-            ModuleGraph.ModuleReadError.make({
-              absoluteFilePath: componentDefinitionPath,
-              cause: cause.message,
-            }),
-          ),
+) => Effect.Effect<ConfectApp, LoadError, FileSystem.FileSystem | Path.Path> = (
+  project,
+) => loadProject(project, "Conventional");
+
+/**
+ * @internal
+ */
+export const fromProjectForBundle: typeof fromProject = (project) =>
+  loadProject(project, "Bundle");
+
+const loadProject = Effect.fn("ConfectApp.fromProject")(function* (
+  project: Project.Project,
+  target: typeof Bootstrap.Target.Type,
+) {
+  const bootstrap = yield* Bootstrap.fromProject(project, target);
+  const batch = yield* WatchBatch.current;
+  if (batch !== undefined) {
+    yield* batch.recordBootstrap(bootstrap);
+  }
+  const { evaluation, validationGroups, graph, dependencyPaths } =
+    yield* Bootstrap.evaluate(bootstrap);
+  const validatedGroups = Array.zipWith(
+    validationGroups,
+    Array.filter(
+      evaluation.declarations,
+      (declaration) => declaration.role === "spec",
+    ),
+    groupFromDeclaration,
+  );
+  const groupsByName = Record.fromIterableBy(
+    [...(batch?.revision?.confectApp.groups ?? []), ...validatedGroups],
+    (group) => group.groupName,
+  );
+  const groups = Array.map(
+    project.groups,
+    ({ groupName }) => groupsByName[groupName],
+  );
+  const [optionalEntryModuleSources, dependencyProviders] = Array.partition(
+    project.optionalEntrySources,
+    Filter.fromPredicate(
+      (source: EntrySource) =>
+        source.role === "auth" ||
+        source.role === "http" ||
+        source.role === "crons",
+    ),
+  );
+  const deployment = yield* ModuleGraph.deploymentImports(
+    project,
+    { groups, optionalEntryModuleSources, dependencyProviders },
+    graph,
+  );
+  const path = yield* Path.Path;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const candidates = componentBoundaryCandidates(
+    path,
+    project.functionsDirectory,
+    groups,
+  );
+  const componentBoundaries = yield* Effect.filter(
+    candidates,
+    ({ componentDefinitionPath }) =>
+      (batch?.inputs.observeFile(componentDefinitionPath) ?? Effect.void).pipe(
+        Effect.andThen(fileSystem.exists(componentDefinitionPath)),
+        Effect.mapError((cause) =>
+          ModuleGraph.ModuleReadError.make({
+            absoluteFilePath: componentDefinitionPath,
+            cause: cause.message,
+          }),
         ),
-    );
-    return Object.assign(new ConfectAppProto(), {
-      path,
-      packageRoot: project.packageRoot,
-      confectDirectory: project.confectDirectory,
-      functionsDirectory: project.functionsDirectory,
-      physicalFunctionsDirectory: project.physicalFunctionsDirectory,
-      physicalConfectDirectory: project.physicalConfectDirectory,
-      tables: project.tables,
-      groups,
-      optionalEntryModuleSources,
-      dependencyProviders,
-      applicationDefinitionSource: project.applicationDefinitionSource,
-      componentMounts: bootstrap.componentMounts,
-      applicationDefinitionDependencyPaths: bootstrap.dependencyPaths,
-      componentBoundaries,
-      helperModules: bootstrap.helperModules,
-      runtimeImports: deployment.runtimeImports,
-      dependencyPaths: Array.sort(
-        Array.dedupe([
-          ...dependencyPaths,
-          ...deployment.dependencyPaths,
-          ...Array.map(
-            candidates,
-            ({ componentDefinitionPath }) => componentDefinitionPath,
-          ),
-        ]),
-        String.Order,
       ),
-    });
+  );
+  return Object.assign(new ConfectAppProto(), {
+    path,
+    packageRoot: project.packageRoot,
+    confectDirectory: project.confectDirectory,
+    functionsDirectory: project.functionsDirectory,
+    physicalFunctionsDirectory: project.physicalFunctionsDirectory,
+    physicalConfectDirectory: project.physicalConfectDirectory,
+    tables: project.tables,
+    groups,
+    optionalEntryModuleSources,
+    dependencyProviders,
+    applicationDefinitionSource: project.applicationDefinitionSource,
+    componentMounts: bootstrap.componentMounts,
+    applicationDefinitionDependencyPaths: bootstrap.dependencyPaths,
+    definitionModules: bootstrap.definitionModules,
+    childDefinitions: bootstrap.childDefinitions,
+    componentBoundaries,
+    helperModules: bootstrap.helperModules,
+    runtimeImports: deployment.runtimeImports,
+    dependencyPaths: Array.sort(
+      Array.dedupe([
+        ...dependencyPaths,
+        ...deployment.dependencyPaths,
+        ...Array.map(
+          candidates,
+          ({ componentDefinitionPath }) => componentDefinitionPath,
+        ),
+      ]),
+      String.Order,
+    ),
   });
+});

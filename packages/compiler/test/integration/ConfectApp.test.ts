@@ -6,7 +6,7 @@ import {
 } from "@confect/compiler";
 import * as Bootstrap from "../../src/internal/Bootstrap";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, layer } from "@effect/vitest";
+import { expect, expectTypeOf, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -55,6 +55,11 @@ export const read: Effect.Effect<ReadonlyArray<NotesDoc>, never, DatabaseReader>
   });`;
 
 layer(NodeServices.layer)("ConfectApp", (it) => {
+  it("keeps conventional loading independent of SDK source options", () => {
+    expectTypeOf(ConfectApp.fromProject).parameters.toEqualTypeOf<
+      [Project.Project]
+    >();
+  });
   it.effect.each(ProjectFixture.Runtime.literals)(
     "bootstraps without either generated tree on %s",
     (runtime) =>

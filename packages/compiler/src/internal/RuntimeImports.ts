@@ -36,6 +36,11 @@ export const packageConditions = ["convex", "module"] as const;
 /**
  * @internal
  */
+export const nodeEnv = "production";
+
+/**
+ * @internal
+ */
 export const platforms = {
   Convex: "browser",
   Node: "node",
@@ -57,6 +62,7 @@ type Modules = HashMap.HashMap<
   string,
   {
     readonly nodeRequirement: NodeRequirement | undefined;
+    readonly virtual: boolean;
     readonly applicationSourceText: string | undefined;
     readonly localImports: ReadonlyArray<LocalImport>;
   }
@@ -74,7 +80,12 @@ export interface RuntimeImports {
   readonly hasImportCycle: boolean;
   readonly hasIsolateBrowserMap: boolean;
   readonly packageConditions: typeof packageConditions;
+  readonly nodeEnv: typeof nodeEnv;
   readonly platforms: typeof platforms;
+  readonly pathAliasCandidates: (
+    importerFilePath: string,
+    moduleSpecifier: string,
+  ) => Result.Result<ReadonlyArray<string>, ConfectApp.ModuleReadError>;
   readonly emitOptions: {
     readonly alwaysStrict?: boolean;
     readonly experimentalDecorators?: boolean;
@@ -143,13 +154,10 @@ export const checkIsolate = (
     physicalPathBySourcePath,
   }: RuntimeImports,
   isolateRootPaths: ReadonlyArray<string>,
-  nodeOnlySourcePaths: ReadonlyArray<string>,
+  nodeSourcePaths: HashSet.HashSet<string>,
 ) => {
   const physicalPath = (sourcePath: string) =>
     physicalPathBySourcePath[sourcePath];
-  const nodeFilePaths = HashSet.fromIterable(
-    Array.map(nodeOnlySourcePaths, physicalPath),
-  );
   type VisitResult = Result.Result<
     HashSet.HashSet<string>,
     NodeDependencyError
@@ -166,7 +174,7 @@ export const checkIsolate = (
     if (Option.isNone(module)) {
       return Result.succeed(visited);
     }
-    const requirement = HashSet.has(nodeFilePaths, absoluteFilePath)
+    const requirement = HashSet.has(nodeSourcePaths, absoluteFilePath)
       ? { _tag: "NodeSource" as const }
       : module.value.nodeRequirement;
     if (requirement !== undefined) {
