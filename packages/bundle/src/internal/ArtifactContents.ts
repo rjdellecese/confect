@@ -94,7 +94,14 @@ const portableFile = ({ path, source, sourceMap }: typeof File.Type) => ({
 });
 const chunkFile = (path: string) => Array.lastNonEmpty(String.split(path, "/"));
 
-const portableModules = (modules: ReadonlyArray<Bundle.Module>) => {
+const importedPackageNames = (
+  pins: ReadonlyArray<typeof ExternalPackage.Pin.Type>,
+) => Array.flatMap(pins, (pin) => (pin.imported ? [pin.name] : []));
+
+const portableModules = (
+  modules: ReadonlyArray<Bundle.Module>,
+  imported: ReadonlyArray<string>,
+) => {
   const byPath = Record.fromIterableBy(modules, (module) => module.path);
   const paths = modulePaths(byPath);
   const chunks = Record.fromEntries(
@@ -165,10 +172,11 @@ const portableModules = (modules: ReadonlyArray<Bundle.Module>) => {
               externalPackages: orderedPaths(
                 Array.flatMap(module.externalImports, (specifier) => {
                   const name = ExternalPackage.packageName(specifier);
-                  return name === undefined ||
-                    ExternalPackage.isBuiltin(specifier)
-                    ? []
-                    : [name];
+                  return name !== undefined &&
+                    !ExternalPackage.isBuiltin(specifier) &&
+                    Array.contains(imported, name)
+                    ? [name]
+                    : [];
                 }),
               ),
             }
@@ -181,16 +189,16 @@ const portableModules = (modules: ReadonlyArray<Bundle.Module>) => {
     ),
   );
 };
-const portableRoot = ({
-  definition,
-  modules,
-}: Pick<Bundle.ProjectBundle, "definition" | "modules">) => ({
+const portableRoot = (
+  { definition, modules }: Pick<Bundle.ProjectBundle, "definition" | "modules">,
+  imported: ReadonlyArray<string>,
+) => ({
   definition: {
     ...portableFile(definition),
     dependencies: definition.dependencies,
     mounts: definition.mounts,
   },
-  modules: portableModules(modules),
+  modules: portableModules(modules, imported),
 });
 
 /**
@@ -199,10 +207,13 @@ const portableRoot = ({
 export const fromProjectBundle = (projectBundle: Bundle.ProjectBundle) => ({
   version: Contents.fields.version.literal,
   options: projectBundle.options,
-  ...portableRoot(projectBundle),
+  ...portableRoot(
+    projectBundle,
+    importedPackageNames(projectBundle.options.externalPackages),
+  ),
   components: Array.map(projectBundle.components, (component) => ({
     definitionPath: component.definitionPath,
-    ...portableRoot(component),
+    ...portableRoot(component, []),
   })),
 });
 
@@ -509,9 +520,7 @@ const validModules = (
 export const validate = (contents: typeof Contents.Type) => {
   const { options, components, modules, definition } = contents;
   const packages = Array.map(options.externalPackages, ({ name }) => name);
-  const imported = Array.flatMap(options.externalPackages, (pin) =>
-    pin.imported ? [pin.name] : [],
-  );
+  const imported = importedPackageNames(options.externalPackages);
   const dependenciesByName = Record.fromEntries(
     Array.map(
       options.externalPackages,

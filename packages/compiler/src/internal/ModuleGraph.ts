@@ -622,6 +622,12 @@ type Dependency = Data.TaggedEnum<{
 }>;
 const Dependency = Data.taggedEnum<Dependency>();
 
+class ServerOnly extends Data.TaggedClass("ServerOnly")<{
+  readonly moduleImport: ModuleImport.ModuleImport;
+}> {
+  readonly workerSpecifier = "data:text/javascript,export{}";
+}
+
 /**
  * @internal
  */
@@ -939,7 +945,7 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     Effect.fn("ModuleGraph.resolveImport")(function* (
       moduleImport: (typeof imports)[number],
     ): Effect.fn.Return<
-      Dependency | undefined,
+      Dependency | ServerOnly | undefined,
       typeof GraphError.Type,
       FileSystem.FileSystem | Path.Path
     > {
@@ -1130,6 +1136,15 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
           appSource: true,
           workerSpecifier: Overlay.specifier(sdkFilePath),
         });
+      }
+      if (
+        hasVirtualSdk &&
+        !checkingDefinitions &&
+        appSource &&
+        moduleSpecifier === "server-only" &&
+        Option.isNone(candidate)
+      ) {
+        return new ServerOnly({ moduleImport });
       }
       const resolution =
         Option.isSome(candidate) ||
@@ -1411,12 +1426,13 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
     }),
     { concurrency: 1 },
   );
+  const workerImports = Array.filter(dependencies, Predicate.isNotUndefined);
   const resolvedDependencies = Array.filter(
-    dependencies,
-    Predicate.isNotUndefined,
+    workerImports,
+    (dependency) => dependency._tag !== "ServerOnly",
   );
   const rewrittenText = Array.reduceRight(
-    resolvedDependencies,
+    workerImports,
     sourceText,
     (current, { workerSpecifier, moduleImport }) =>
       workerSpecifier === undefined
