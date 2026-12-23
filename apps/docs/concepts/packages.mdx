@@ -386,6 +386,22 @@ Version 1 is canonical UTF-8 JSON. Transfer the bytes unchanged, without reforma
 
 `projectBundle.options` records the package-relative functions directory and installed Convex version. Direct builds accept `node.nodeVersion` (`"22"`, `"24"` or `"26"`) and `node.defaultMemoryMb` (`512` or `2048`) from `convex.json`. An omitted setting stays unset. The target must support the requested settings. Direct builds reject unknown deployment options, AuthKit provisioning and `bundler.includeSourcesContent: true`.
 
+### External Node packages
+
+Direct builds bundle npm packages by default. To leave a dependency out of the JavaScript bundle for installation by Convex, list it in `convex.json`. Use `["*"]` to select all eligible packages.
+
+```json
+{
+  "node": { "externalPackages": ["sharp"] }
+}
+```
+
+Only the root app's Node functions use this setting. As in Convex 1.51.2, a package must be installed in the app's `node_modules` and declared in `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies`. The import must resolve to that same installation after following symlinks. Otherwise normal bundling applies, which can still fail if the import doesn't resolve. Convex itself, workspace, file, link and portal references, and HTTP and Git URLs stay bundled. Node built-ins such as `node:path` need no package.
+
+`options.externalPackages` records each selected package's name and exact installed version. `imported` marks packages the Node bundler resolved, including CommonJS references and imports later removed by tree shaking. `dependencies` lists eligible peer and optional packages, which the build follows recursively. Decoding checks that these pins form a complete graph reachable from imported packages.
+
+Convex installs by name and version, not from your lockfile. Ordinary transitive dependencies can differ. Check that each name and version identifies the package you intend to deploy, especially with aliases, local patches or workspace packages declared using ordinary version ranges.
+
 ## Write a conventional Convex project
 
 Start with an existing functions directory and its sibling `confect/` inside the app package. Set `functions` in `convex.json` to use a directory other than `convex/`. [Prepare the Convex SDK](#prepare-the-convex-sdk) if your app imports it at runtime.

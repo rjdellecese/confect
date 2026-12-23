@@ -67,6 +67,7 @@ export type Owner = Data.TaggedEnum<{
   Root: {
     readonly renderedConvexModules: ConvexModules.ConvexModules;
     readonly virtualModules: VirtualModules.VirtualModules;
+    readonly nodeExternalPlugins: ReadonlyArray<Esbuild.Plugin>;
   };
   Component: {
     readonly functionsDirectory: string;
@@ -276,6 +277,9 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
     sdkPlugin: sdkRuntime.plugin,
     plugins: (runtime) => [
       sdkRuntime.plugin,
+      ...(owner._tag === "Root" && runtime === "Node"
+        ? owner.nodeExternalPlugins
+        : []),
       {
         name: "convex-entries",
         setup(build) {

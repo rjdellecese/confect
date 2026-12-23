@@ -54,59 +54,70 @@ const encode = Effect.fnUntraced(function* (payload: unknown) {
   return yield* Schema.encodeEffect(Json)({ digest, contents: payload });
 });
 
-it.effect("requires exactly the pins referenced by root Node modules", () =>
-  Effect.gen(function* () {
-    const action = (specifier: string) => ({
-      ...schema,
-      ...file(
-        "action.js",
-        `"use node"; import "node:fs"; import "${specifier}";`,
-      ),
-      runtime: "Node",
-      role: "functions",
-    });
-    const pin = { name: "@fixture/utility", version: "1.2.3" };
-    const dependency = "@fixture/utility/subpath";
-    const options = { ...contents.options, externalPackages: [pin] };
-    const payload = {
-      ...contents,
-      options,
-      modules: [action(dependency), schema],
-    };
-    const encoded = yield* encode(payload);
-    const decoded = yield* Artifact.decode(encoded);
-    expect(decoded.contents.options.externalPackages).toEqual([pin]);
-    const changed = String.replace(encoded, "1.2.3", "1.2.4");
-    const failure = yield* Effect.flip(Artifact.decode(changed));
-    expect(Artifact.DigestMismatchError.is(failure)).toBe(true);
-    for (const externalPackages of [
-      [],
-      [pin, pin],
-      [{ ...pin, version: "~1.2.3" }],
-      [{ ...pin, name: "utility" }],
-      [pin, { name: "extra", version: "1.0.0" }],
-    ]) {
-      const invalid = yield* encode({
-        ...payload,
-        options: { ...options, externalPackages },
+it.effect(
+  "checks Node imports and the reachable closure of external pins",
+  () =>
+    Effect.gen(function* () {
+      const action = (specifier: string) => ({
+        ...schema,
+        ...file(
+          "action.js",
+          `"use node"; import "node:fs"; import "${specifier}";`,
+        ),
+        runtime: "Node",
+        role: "functions",
       });
-      const error = yield* Effect.flip(Artifact.decode(invalid));
-      expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
-    }
-    for (const specifier of [
-      "@fixture/utility/../other",
-      "@fixture/utility2",
-      "/absolute",
-      "bun:sqlite",
-    ]) {
-      const invalid = yield* encode({
-        ...payload,
-        modules: [action(specifier), schema],
-      });
-      const error = yield* Effect.flip(Artifact.decode(invalid));
-      expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
-    }
-  }),
+      const pin = {
+        name: "@fixture/utility",
+        version: "1.2.3",
+        imported: true,
+        dependencies: [],
+      };
+      const dependency = "@fixture/utility/subpath?opt";
+      const options = { ...contents.options, externalPackages: [pin] };
+      const payload = {
+        ...contents,
+        options,
+        modules: [action(dependency), schema],
+      };
+      const encoded = yield* encode(payload);
+      const decoded = yield* Artifact.decode(encoded);
+      expect(decoded.contents.options.externalPackages).toEqual([pin]);
+      const changed = String.replace(encoded, "1.2.3", "1.2.4");
+      const failure = yield* Effect.flip(Artifact.decode(changed));
+      expect(Artifact.DigestMismatchError.is(failure)).toBe(true);
+      for (const externalPackages of [
+        [],
+        [pin, pin],
+        [{ ...pin, version: "~1.2.3" }],
+        [{ ...pin, name: "utility" }],
+        [pin, { ...pin, name: "extra", imported: false }],
+        [{ ...pin, dependencies: ["missing"] }],
+        [{ ...pin, imported: false, dependencies: [pin.name] }],
+      ]) {
+        const invalid = yield* encode({
+          ...payload,
+          options: { ...options, externalPackages },
+        });
+        const error = yield* Effect.flip(Artifact.decode(invalid));
+        expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
+      }
+      for (const specifier of [
+        "@fixture/utility/../other",
+        "@fixture/utility/%2e%2e/other?query",
+        "@fixture/utility/%2fabsolute",
+        "@fixture/utility2",
+        "/absolute",
+        "bun:sqlite",
+      ]) {
+        const invalid = yield* encode({
+          ...payload,
+          modules: [action(specifier), schema],
+        });
+        const error = yield* Effect.flip(Artifact.decode(invalid));
+        expect(Artifact.InvalidArtifactError.is(error)).toBe(true);
+      }
+    }),
 );
 
 it.effect(

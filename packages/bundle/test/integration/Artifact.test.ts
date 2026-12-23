@@ -5,8 +5,10 @@ import { expect, layer } from "@effect/vitest";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
+import * as ExternalPackages from "./externalPackages";
 
 const build = Effect.gen(function* () {
   const { writeFile, packageRoot } = yield* ProjectFixture.make;
@@ -36,6 +38,62 @@ const build = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Artifact", (it) => {
+  it.effect(
+    "pins only matching Node installations and recursively eligible peers and optionals",
+    () =>
+      Effect.gen(function* () {
+        const { writeFile, packageRoot, absolutePath } =
+          yield* ExternalPackages.fixture;
+        for (const { allowed, expected } of ExternalPackages.cases) {
+          const config = yield* Schema.encodeEffect(
+            Schema.fromJsonString(Schema.Unknown),
+          )({ node: { externalPackages: allowed } });
+          yield* writeFile("convex.json", config);
+          const project = yield* Project.discover(packageRoot);
+          const projectBundle = yield* Bundle.fromProject(project);
+          const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+          const text = yield* Artifact.encode(artifact);
+          const decoded = yield* Artifact.decode(text);
+          const pins = decoded.contents.options.externalPackages;
+          expect(
+            Array.map(pins, ({ name, version }) => `${name}@${version}`),
+          ).toEqual(expected);
+          expect(String.includes(text, "isolate-only-bundled")).toBe(true);
+          expect(String.includes(text, "main-bundled")).toBe(
+            allowed.length === 0,
+          );
+          expect(String.includes(text, "nested-install")).toBe(
+            !Array.contains(allowed, "*"),
+          );
+          expect(String.includes(text, "nested-only")).toBe(
+            !Array.contains(allowed, "*"),
+          );
+          expect(String.includes(text, "workspace-pkg-bundled")).toBe(true);
+          if (Array.contains(allowed, "peer") || Array.contains(allowed, "*")) {
+            expect(projectBundle.dependencyPaths).toContain(
+              absolutePath("node_modules/peer/package.json"),
+            );
+            expect(
+              Array.some(
+                pins,
+                (pin) =>
+                  pin.name === "peer" &&
+                  !pin.imported &&
+                  Array.contains(pin.dependencies, "optional"),
+              ),
+            ).toBe(true);
+          }
+        }
+        yield* writeFile(
+          "node_modules/peer/package.json",
+          `{"version":"latest"}`,
+        );
+        const project = yield* Project.discover(packageRoot);
+        const failure = yield* Effect.flip(Bundle.fromProject(project));
+        expect(Bundle.ExternalManifestError.is(failure)).toBe(true);
+      }),
+    60_000,
+  );
   it.effect(
     "reproduces the complete artifact in a second root and reads it without either checkout",
     () =>
@@ -85,9 +143,7 @@ layer(NodeServices.layer)("Artifact", (it) => {
           `{"node":{"nodeVersion":"latest"}}`,
           `{"node":{"defaultMemoryMb":1024}}`,
           `{"node":{"unexpected":true}}`,
-          `{"node":{"externalPackages":["*"]}}`,
-          `{"node":{"externalPackages":["convex"]}}`,
-          `{"node":{"externalPackages":["node:fs"]}}`,
+          `{"node":{"externalPackages":[1]}}`,
           `{"bundler":{"includeSourcesContent":true}}`,
           `{"authKit":{}}`,
           `{"unexpected":"sensitive"}`,

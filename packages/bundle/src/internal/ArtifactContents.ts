@@ -13,6 +13,7 @@ import * as String from "effect/String";
 import type * as Bundle from "../Bundle";
 import * as DefinitionGraph from "./DefinitionGraph";
 import * as DeploymentOptions from "./DeploymentOptions";
+import * as ExternalPackage from "./ExternalPackage";
 
 const SourceMap = Schema.Struct({
   version: Schema.Literal(3),
@@ -297,6 +298,22 @@ type ModuleImport = Data.TaggedEnum<{
 }>;
 const ModuleImport = Data.taggedEnum<ModuleImport>();
 
+const validPackageSpecifier = (specifier: string) => {
+  const path = String.replace(specifier, /[?#].*$/su, "");
+  return Array.every(
+    String.split(String.replace(path, /\/$/u, ""), "/"),
+    (segment) =>
+      Result.match(
+        Result.try(() => decodeURIComponent(segment)),
+        {
+          onFailure: () => false,
+          onSuccess: (decoded) =>
+            isRelativePath(decoded) && !String.includes(decoded, "/"),
+        },
+      ),
+  );
+};
+
 const externalNames = (
   module: typeof Module.Type,
   modules: Readonly<Record<string, typeof Module.Type>>,
@@ -327,10 +344,13 @@ const externalNames = (
       if (runtime !== "Node") {
         return [];
       }
-      if (DeploymentOptions.isBuiltin(specifier)) {
+      if (ExternalPackage.isBuiltin(specifier)) {
         return [ModuleImport.Builtin()];
       }
-      const name = DeploymentOptions.packageName(specifier);
+      if (!validPackageSpecifier(specifier)) {
+        return [];
+      }
+      const name = ExternalPackage.packageName(specifier);
       return name === undefined ? [] : [ModuleImport.External({ name })];
     }
     const target = importedPath(path, specifier);
@@ -400,7 +420,10 @@ const validModules = (
       paths.length &&
     Option.exists(
       Option.all(Array.map(modules, (module) => externalNames(module, byPath))),
-      (names) => samePaths(packages, Array.flatten(names)),
+      (names) =>
+        Array.every(Array.flatten(names), (name) =>
+          Array.contains(packages, name),
+        ),
     ) &&
     reachable(
       Array.flatMap(modules, (module) =>
@@ -420,8 +443,26 @@ const validModules = (
 export const validate = (contents: typeof Contents.Type) => {
   const { options, components, modules, definition } = contents;
   const packages = Array.map(options.externalPackages, ({ name }) => name);
+  const imported = Array.flatMap(options.externalPackages, (pin) =>
+    pin.imported ? [pin.name] : [],
+  );
+  const dependenciesByName = Record.fromEntries(
+    Array.map(
+      options.externalPackages,
+      (pin) => [pin.name, pin.dependencies] as const,
+    ),
+  );
   if (
     !isOrdered(packages) ||
+    !Array.every(
+      options.externalPackages,
+      (pin) =>
+        isOrdered(pin.dependencies) &&
+        Array.every(pin.dependencies, (name) =>
+          Record.has(dependenciesByName, name),
+        ),
+    ) ||
+    !reachable(imported, dependenciesByName) ||
     (packages.length > 0 &&
       !Array.some(modules, (module) => module.runtime === "Node"))
   ) {
@@ -429,7 +470,7 @@ export const validate = (contents: typeof Contents.Type) => {
   }
   if (
     !Array.some(modules, (module) => module.role === "schema") ||
-    !validModules(modules, packages)
+    !validModules(modules, imported)
   ) {
     return "modules" as const;
   }

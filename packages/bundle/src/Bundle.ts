@@ -24,6 +24,7 @@ import * as Esbuild from "esbuild";
 import * as DefinitionGraph from "./internal/DefinitionGraph";
 import * as DeploymentOptions from "./internal/DeploymentOptions";
 import * as EntryBatch from "./internal/EntryBatch";
+import * as ExternalPackage from "./internal/ExternalPackage";
 import * as NativeModules from "./internal/NativeModules";
 import * as VirtualModules from "./internal/VirtualModules";
 
@@ -47,6 +48,7 @@ export {
   type Options,
   DeploymentConfigurationError,
 } from "./internal/DeploymentOptions";
+export { ExternalManifestError } from "./internal/ExternalPackage";
 
 const DiagnosticMessage = Schema.Struct({
   text: Schema.String,
@@ -299,6 +301,7 @@ export interface ProjectBundle extends ProjectBundleProto, Bundle {
 export type ProjectBuildError =
   | ConfectApp.LoadError
   | DeploymentOptions.DeploymentConfigurationError
+  | ExternalPackage.ExternalManifestError
   | ConvexApp.PlanningError
   | ConvexModules.WriteError
   | BuildError
@@ -561,6 +564,10 @@ const buildComponent = Effect.fn("Bundle.buildComponent")(function* (
  * (`api`, `internal`, `components`) and `_generated/server` (the query,
  * mutation, action, internal and HTTP builders and `env`).
  *
+ * Set `node.externalPackages` in `convex.json` to list packages or `["*"]`.
+ * Root Node imports pin matching installed packages and their eligible peer and
+ * optional dependencies. Other imports use normal bundling.
+ *
  * **Example** (List component dependencies)
  *
  * ```ts
@@ -593,7 +600,7 @@ export const fromProject: (
   const observeDependency = (absoluteFilePath: string) => {
     Queue.offerUnsafe(dependencies, absoluteFilePath);
   };
-  const options = yield* DeploymentOptions.fromProject(
+  const { settings, packages } = yield* DeploymentOptions.fromProject(
     project,
     observeDependency,
   );
@@ -616,7 +623,11 @@ export const fromProject: (
     convexApp,
     definitionGraph,
     definitionGraph.root,
-    NativeModules.Owner.Root({ renderedConvexModules, virtualModules }),
+    NativeModules.Owner.Root({
+      renderedConvexModules,
+      virtualModules,
+      nodeExternalPlugins: packages.plugins,
+    }),
     observeDependency,
   );
   const children = yield* Effect.forEach(
@@ -646,9 +657,10 @@ export const fromProject: (
       ),
     ),
   );
+  const externalPackages = yield* ExternalPackage.pins(packages);
   const dependencyPaths = yield* Queue.clear(dependencies);
   return Object.assign(new ProjectBundleProto(), {
-    options,
+    options: { ...settings, externalPackages },
     definition: root.component.definition,
     modules: root.component.modules,
     components,
