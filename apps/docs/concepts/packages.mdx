@@ -382,7 +382,9 @@ const verified = await Effect.runPromise(
 
 Version 1 is canonical UTF-8 JSON. Transfer the bytes unchanged, without reformatting or appending a newline. The digest covers the format version, root and child definitions, mounts, module paths, runtimes, imports, JavaScript, maps and deployment options. Build warnings, watch paths, target URLs and credentials aren't part of the format.
 
-`Artifact.decode` checks the digest and verifies the module and component graphs offline, including the root schema, chunk references and runtime boundaries. It doesn't execute the app or predict whether a backend will accept the deployment. An artifact can be decoded on either build host. Rebuilding byte-for-byte requires the same source files, tool versions and dependency layout; moving a dependency can change esbuild's chunk names.
+`Artifact.decode` checks the digest and verifies the module and component graphs offline, including the root schema, chunk references and runtime boundaries. It doesn't execute the app or predict whether a backend will accept the deployment. An artifact can be decoded on either build host. Rebuilding byte-for-byte requires the same source files, tool versions and dependency layout.
+
+An artifact includes only chunks reachable from entry points. It renames chunks in traversal order and updates import targets and source map links, so an upstream map's build directory doesn't affect the filenames. Source maps keep package-relative paths and use indexed labels for sources outside the package and upstream URLs.
 
 `projectBundle.options` records the package-relative functions directory and installed Convex version. Direct builds accept `node.nodeVersion` (`"22"`, `"24"` or `"26"`) and `node.defaultMemoryMb` (`512` or `2048`) from `convex.json`. An omitted setting stays unset. The target must support the requested settings. Direct builds reject unknown deployment options, AuthKit provisioning and `bundler.includeSourcesContent: true`.
 
@@ -398,9 +400,9 @@ Direct builds bundle npm packages by default. To leave a dependency out of the J
 
 Only the root app's Node functions use this setting. As in Convex 1.51.2, a package must be installed in the app's `node_modules` and declared in `dependencies`, `devDependencies`, `peerDependencies` or `optionalDependencies`. The import must resolve to that same installation after following symlinks. Otherwise normal bundling applies, which can still fail if the import doesn't resolve. Convex itself, workspace, file, link and portal references, and HTTP and Git URLs stay bundled. Node built-ins such as `node:path` need no package.
 
-One difference from the Convex CLI: if a TypeScript `paths` alias resolves to a local file, Confect bundles that checked file even when a selected package has the same name. If none of the alias targets resolve, normal package selection still applies.
+One difference from the Convex CLI: if a TypeScript `paths` alias resolves to a local file, Confect bundles that checked file even when a selected package has the same name. This includes a local alias named `server-only`. If none of the alias targets resolve, the exact `server-only` marker becomes an empty module and normal package selection applies to other names.
 
-`options.externalPackages` records each selected package's name and exact installed version. `imported` marks packages the Node bundler resolved, including CommonJS references and imports later removed by tree shaking. `dependencies` lists eligible peer and optional packages, which the build follows recursively. Decoding checks that these pins form a complete graph reachable from imported packages.
+`options.externalPackages` records each selected package's name and exact installed version. `imported` marks packages the Node bundler resolved, including CommonJS references and imports later removed by tree shaking. `dependencies` lists eligible peer and optional packages, which the build follows recursively. Decoding checks that these pins form a complete graph reachable from imported packages. It also checks each Node module's emitted package requirements against the pins, including statically resolved CommonJS calls. This can't verify dependencies computed at runtime.
 
 Convex installs by name and version, not from your lockfile. Ordinary transitive dependencies can differ. Check that each name and version identifies the package you intend to deploy, especially with aliases, local patches or workspace packages declared using ordinary version ranges.
 

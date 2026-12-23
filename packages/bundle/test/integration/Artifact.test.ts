@@ -1,3 +1,4 @@
+import * as NodeUrl from "node:url";
 import { Artifact, Bundle } from "@confect/bundle";
 import { Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -7,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
+import * as Base64 from "effect/encoding/Base64";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
 import * as ExternalPackages from "./externalPackages";
 
@@ -38,6 +40,97 @@ const build = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Artifact", (it) => {
+  it.effect("prunes a lazy split entry left behind by tree shaking", () =>
+    Effect.gen(function* () {
+      const { packageRoot, writeFile } = yield* ProjectFixture.make;
+      yield* writeFile(
+        "convex/read.ts",
+        `import { queryGeneric } from "convex/server";
+        import { value } from "../helper"; export const read = queryGeneric({ handler: () => value });`,
+      );
+      yield* writeFile(
+        "helper.ts",
+        `export const value = 3; export const unused = () => import("./dead");`,
+      );
+      yield* writeFile("dead.ts", `export const unused = "unreachable-lazy";`);
+      const project = yield* Project.discover(packageRoot);
+      const projectBundle = yield* Bundle.fromProject(project);
+      expect(
+        Array.some(projectBundle.modules, (module) =>
+          String.includes(module.source, "unreachable-lazy"),
+        ),
+      ).toBe(true);
+      const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+      const text = yield* Artifact.encode(artifact);
+      expect(String.includes(text, "unreachable-lazy")).toBe(false);
+      yield* Artifact.decode(text);
+    }),
+  );
+  it.effect(
+    "normalizes upstream original sources and the chunk names they affect",
+    () =>
+      Effect.gen(function* () {
+        const { writeFile, absolutePath } = yield* ProjectFixture.make;
+        const original = NodeUrl.pathToFileURL(
+          absolutePath("private-home/src/file.ts"),
+        ).href;
+        const saved = yield* Effect.forEach(
+          [
+            ["near", original],
+            ["other/deeper/checkout", original],
+            ["webpack", "webpack://private-home/src/file.ts"],
+          ] as const,
+          ([directory, source]) =>
+            Effect.gen(function* () {
+              yield* writeFile(
+                `${directory}/package.json`,
+                `{"type":"module"}`,
+              );
+              yield* writeFile(`${directory}/tsconfig.json`, `{}`);
+              yield* writeFile(
+                `${directory}/confect/auth.ts`,
+                `export default { providers: [] };`,
+              );
+              for (const name of ["read", "other"]) {
+                yield* writeFile(
+                  `${directory}/convex/${name}.ts`,
+                  `import { queryGeneric } from "convex/server";
+              import value from "mapped"; export const read = queryGeneric({handler:()=>value});`,
+                );
+              }
+              yield* writeFile(
+                `${directory}/node_modules/mapped/package.json`,
+                `{"name":"mapped","type":"module","main":"index.js"}`,
+              );
+              const raw = yield* Schema.encodeEffect(
+                Schema.fromJsonString(Schema.Unknown),
+              )({ version: 3, sources: [source], names: [], mappings: "AAAA" });
+              yield* writeFile(
+                `${directory}/node_modules/mapped/index.js`,
+                `export default globalThis.value;\n//# sourceMappingURL=data:application/json;base64,${Base64.encode(raw)}`,
+              );
+              const project = yield* Project.discover(absolutePath(directory));
+              const projectBundle = yield* Bundle.fromProject(project);
+              expect(
+                Array.some(
+                  projectBundle.modules,
+                  (module) =>
+                    module.role === "chunk" &&
+                    String.includes(module.sourceMap, "private-home"),
+                ),
+              ).toBe(true);
+              const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+              const text = yield* Artifact.encode(artifact);
+              expect(String.includes(text, "private-home")).toBe(false);
+              const decoded = yield* Artifact.decode(text);
+              return decoded.digest;
+            }),
+          { concurrency: 1 },
+        );
+        expect(Array.dedupe(saved).length).toBe(1);
+      }),
+    60_000,
+  );
   it.effect(
     "round-trips an installed component version with build metadata",
     () =>
@@ -84,6 +177,14 @@ layer(NodeServices.layer)("Artifact", (it) => {
           const decoded = yield* Artifact.decode(text);
           const pins = decoded.contents.options.externalPackages;
           expect(String.includes(text, "marker-should-not-run")).toBe(false);
+          expect(
+            Array.some(
+              decoded.contents.modules,
+              (module) =>
+                module.runtime === "Node" &&
+                Array.contains(module.externalPackages, "required"),
+            ),
+          ).toBe(Array.contains(expected, "required@1.0.0"));
           expect(
             Array.map(pins, ({ name, version }) => `${name}@${version}`),
           ).toEqual(expected);

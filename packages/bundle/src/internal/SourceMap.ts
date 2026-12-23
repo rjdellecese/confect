@@ -15,25 +15,35 @@ const SourceMap = Schema.Struct({
 });
 const Encoded = Schema.fromJsonString(SourceMap);
 
-const portableSourceName = Match.type<string>().pipe(
-  Match.when("isolate:async_hooks", () => "virtual/isolate/async_hooks"),
-  Match.when(
-    `${DefinitionGraph.environmentSpecifier}:${DefinitionGraph.environmentSpecifier}`,
-    () => "virtual/definition-environment",
-  ),
-  Match.orElse((source) => String.replace(source, /^(?:\.\.\/)+/u, "")),
-);
+const portableSourceName = (modulePath: string, index: number) =>
+  Match.type<string>().pipe(
+    Match.when("isolate:async_hooks", () => "virtual/isolate/async_hooks"),
+    Match.when(
+      `${DefinitionGraph.environmentSpecifier}:${DefinitionGraph.environmentSpecifier}`,
+      () => "virtual/definition-environment",
+    ),
+    Match.orElse((source) => {
+      const root = String.repeat("../", String.split(modulePath, "/").length);
+      const relative = String.slice(source, root.length);
+      return String.startsWith(source, root) &&
+        Schema.is(DeploymentOptions.RelativeFilePath)(relative)
+        ? relative
+        : `virtual/upstream/${index}`;
+    }),
+  );
 
 /**
  * @internal
  */
-export const portable = (sourceMap: string) =>
+export const portable = (modulePath: string, sourceMap: string) =>
   Option.flatMap(
     Schema.decodeOption(Encoded, { onExcessProperty: "error" })(sourceMap),
     (map) =>
       Schema.encodeOption(Encoded)({
         ...map,
-        sources: Array.map(map.sources, portableSourceName),
+        sources: Array.map(map.sources, (source, index) =>
+          portableSourceName(modulePath, index)(source),
+        ),
       }),
   );
 

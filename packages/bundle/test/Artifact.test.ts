@@ -58,7 +58,10 @@ it.effect(
   "checks Node imports and the reachable closure of external pins",
   () =>
     Effect.gen(function* () {
-      const action = (specifier: string) => ({
+      const action = (
+        specifier: string,
+        externalPackages: ReadonlyArray<string> = ["@fixture/utility"],
+      ) => ({
         ...schema,
         ...file(
           "action.js",
@@ -66,6 +69,7 @@ it.effect(
         ),
         runtime: "Node",
         role: "functions",
+        externalPackages,
       });
       const pin = {
         name: "@fixture/utility",
@@ -86,13 +90,31 @@ it.effect(
       for (const builtin of ["node:sea", "node:test/reporters", "node:ffi"]) {
         const text = yield* encode({
           ...contents,
-          modules: [action(builtin), schema],
+          modules: [action(builtin, []), schema],
         });
         yield* Artifact.decode(text);
       }
       const changed = String.replace(encoded, "1.2.3", "1.2.4");
       const failure = yield* Effect.flip(Artifact.decode(changed));
       expect(Artifact.DigestMismatchError.is(failure)).toBe(true);
+      const commonJs = {
+        ...action(dependency),
+        ...file(
+          "action.js",
+          `"use node"; const r = globalThis.require; r("@fixture/utility");`,
+        ),
+      };
+      const required = yield* encode({
+        ...payload,
+        modules: [commonJs, schema],
+      });
+      yield* Artifact.decode(required);
+      const missing = yield* encode({
+        ...contents,
+        modules: [commonJs, schema],
+      });
+      const missingPin = yield* Effect.flip(Artifact.decode(missing));
+      expect(Artifact.InvalidArtifactError.is(missingPin)).toBe(true);
       for (const externalPackages of [
         [],
         [pin, pin],

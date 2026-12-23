@@ -62,7 +62,10 @@ export const isBuiltin = (specifier: string) =>
     specifier,
   ) || HashSet.has(nodeBuiltins, String.replace(specifier, /^node:/u, ""));
 
-const Name = Schema.String.check(
+/**
+ * @internal
+ */
+export const Name = Schema.String.check(
   Schema.isPattern(
     /^(?:@[a-zA-Z0-9._~-]+\/(?!\.{1,2}$)|(?![._]))[a-zA-Z0-9._~-]+$/u,
   ),

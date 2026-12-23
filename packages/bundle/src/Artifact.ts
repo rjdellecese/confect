@@ -96,7 +96,10 @@ export type DecodeError =
 /**
  * The complete root app and its child definitions, deployment settings and
  * format version. Each definition runs in the Convex isolate. Only root
- * functions and their chunks can use Node.
+ * functions and their chunks can use Node. Their `externalPackages` list names
+ * the emitted package requirements, including statically resolved CommonJS
+ * calls. The deployment options also include pins resolved before tree
+ * shaking.
  *
  * @category Models
  */
@@ -174,7 +177,8 @@ const verify = Effect.fnUntraced(function* ({
 
 /**
  * Creates a versioned artifact from a complete project build, omitting build
- * diagnostics and local filesystem dependencies.
+ * diagnostics, local filesystem dependencies and unreachable split outputs.
+ * Chunk names and source map paths are normalized for transfer.
  *
  * **Gotchas**
  *

@@ -3,7 +3,6 @@ import * as Array from "effect/Array";
 import * as Data from "effect/Data";
 import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
-import * as Number from "effect/Number";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 import * as Record from "effect/Record";
@@ -53,6 +52,7 @@ const Module = Schema.Union([
     runtime: Schema.Literal("Node"),
     role: Schema.Literals(["functions", "chunk"]),
     ...Imports,
+    externalPackages: Schema.Array(ExternalPackage.Name),
   }),
 ]);
 const Definition = Schema.Struct({
@@ -90,8 +90,97 @@ const orderedPaths = (paths: ReadonlyArray<string>) =>
 const portableFile = ({ path, source, sourceMap }: typeof File.Type) => ({
   path,
   source,
-  sourceMap: Option.getOrUndefined(SourceMap.portable(sourceMap)),
+  sourceMap: Option.getOrUndefined(SourceMap.portable(path, sourceMap)),
 });
+const chunkFile = (path: string) => Array.lastNonEmpty(String.split(path, "/"));
+
+const portableModules = (modules: ReadonlyArray<Bundle.Module>) => {
+  const byPath = Record.fromIterableBy(modules, (module) => module.path);
+  const paths = modulePaths(byPath);
+  const chunks = Record.fromEntries(
+    Array.map(
+      Array.filter(paths, (path) => byPath[path].role === "chunk"),
+      (path, index) =>
+        [
+          path,
+          String.replace(
+            path,
+            /[A-Z0-9]{8}\.js$/u,
+            `${String.padStart(globalThis.String(index), 8, "0")}.js`,
+          ),
+        ] as const,
+    ),
+  );
+  const renamed = (path: string) => chunks[path] ?? path;
+  const portableSource = (module: Bundle.Module) => {
+    const { path, source } = module;
+    const mapped =
+      module.role === "chunk"
+        ? String.replace(
+            source,
+            /\/\/# sourceMappingURL=[A-Z0-9]{8}\.js\.map\n$/u,
+            `//# sourceMappingURL=${chunkFile(renamed(path))}.map\n`,
+          )
+        : source;
+    if (module.staticImports.length + module.dynamicImports.length === 0) {
+      return mapped;
+    }
+    const analyzed = analyze(module);
+    if (Result.isFailure(analyzed)) {
+      return mapped;
+    }
+    return Array.reduce(analyzed.success.imports, mapped, (text, edge) => {
+      if (
+        ConfectApp.isImportError(edge) ||
+        !/^\.\.?\//u.test(edge.moduleSpecifier)
+      ) {
+        return text;
+      }
+      const target = importedPath(path, edge.moduleSpecifier);
+      if (target === undefined || !Record.has(chunks, target)) {
+        return text;
+      }
+      const replacement = chunkFile(chunks[target]);
+      const end = edge.end - 1;
+      return (
+        String.slice(text, 0, end - replacement.length) +
+        replacement +
+        String.slice(text, end)
+      );
+    });
+  };
+  return Array.sort(
+    Array.map(paths, (path) => {
+      const module = byPath[path];
+      return {
+        ...portableFile(module),
+        path: renamed(path),
+        source: portableSource(module),
+        runtime: module.runtime,
+        role: module.role,
+        staticImports: orderedPaths(Array.map(module.staticImports, renamed)),
+        dynamicImports: orderedPaths(Array.map(module.dynamicImports, renamed)),
+        ...(module.runtime === "Node"
+          ? {
+              externalPackages: orderedPaths(
+                Array.flatMap(module.externalImports, (specifier) => {
+                  const name = ExternalPackage.packageName(specifier);
+                  return name === undefined ||
+                    ExternalPackage.isBuiltin(specifier)
+                    ? []
+                    : [name];
+                }),
+              ),
+            }
+          : null),
+      };
+    }),
+    Order.mapInput(
+      String.Order,
+      (module: { readonly path: string }) => module.path,
+    ),
+  );
+};
 const portableRoot = ({
   definition,
   modules,
@@ -101,19 +190,7 @@ const portableRoot = ({
     dependencies: definition.dependencies,
     mounts: definition.mounts,
   },
-  modules: Array.map(
-    Array.sort(
-      modules,
-      Order.mapInput(String.Order, (module: Bundle.Module) => module.path),
-    ),
-    (module) => ({
-      ...portableFile(module),
-      runtime: module.runtime,
-      role: module.role,
-      staticImports: orderedPaths(module.staticImports),
-      dynamicImports: orderedPaths(module.dynamicImports),
-    }),
-  ),
+  modules: portableModules(modules),
 });
 
 /**
@@ -350,7 +427,7 @@ const externalNames = (
   );
 };
 
-const reachable = (
+const reachablePaths = (
   roots: ReadonlyArray<string>,
   dependencies: Readonly<Record<string, ReadonlyArray<string>>>,
 ) => {
@@ -367,7 +444,7 @@ const reachable = (
         ),
       );
       return Option.some([
-        paths.length,
+        paths,
         {
           paths: next,
           visited: HashSet.union(visited, HashSet.fromIterable(next)),
@@ -375,8 +452,28 @@ const reachable = (
       ] as const);
     },
   );
-  return Number.sumAll(levels) === Record.size(dependencies);
+  return Array.flatten(levels);
 };
+
+const modulePaths = (
+  byPath: Readonly<
+    Record<
+      string,
+      Pick<Bundle.Module, "path" | "role" | "staticImports" | "dynamicImports">
+    >
+  >,
+) =>
+  reachablePaths(
+    orderedPaths(
+      Array.flatMap(Record.values(byPath), (module) =>
+        module.role === "chunk" ? [] : [module.path],
+      ),
+    ),
+    Record.map(byPath, (module) => [
+      ...module.staticImports,
+      ...module.dynamicImports,
+    ]),
+  );
 
 const validModules = (
   modules: ReadonlyArray<typeof Module.Type>,
@@ -388,22 +485,21 @@ const validModules = (
     isOrdered(paths) &&
     HashSet.size(HashSet.fromIterable(Array.map(paths, String.toLowerCase))) ===
       paths.length &&
-    Option.exists(
-      Option.all(Array.map(modules, (module) => externalNames(module, byPath))),
-      (names) =>
-        Array.every(Array.flatten(names), (name) =>
-          Array.contains(packages, name),
-        ),
-    ) &&
-    reachable(
-      Array.flatMap(modules, (module) =>
-        module.role === "chunk" ? [] : [module.path],
+    Array.every(modules, (module) =>
+      Option.exists(
+        externalNames(module, byPath),
+        (names) =>
+          module.runtime !== "Node" ||
+          (isOrdered(module.externalPackages) &&
+            Array.every(names, (name) =>
+              Array.contains(module.externalPackages, name),
+            ) &&
+            Array.every(module.externalPackages, (name) =>
+              Array.contains(packages, name),
+            )),
       ),
-      Record.map(byPath, (module) => [
-        ...module.staticImports,
-        ...module.dynamicImports,
-      ]),
-    )
+    ) &&
+    modulePaths(byPath).length === modules.length
   );
 };
 
@@ -432,7 +528,7 @@ export const validate = (contents: typeof Contents.Type) => {
           Record.has(dependenciesByName, name),
         ),
     ) ||
-    !reachable(imported, dependenciesByName) ||
+    reachablePaths(imported, dependenciesByName).length !== packages.length ||
     (packages.length > 0 &&
       !Array.some(modules, (module) => module.runtime === "Node"))
   ) {
@@ -466,7 +562,8 @@ export const validate = (contents: typeof Contents.Type) => {
     ),
   );
   if (
-    !reachable(definition.dependencies, dependencies) ||
+    reachablePaths(definition.dependencies, dependencies).length !==
+      components.length ||
     Result.isFailure(
       Result.try(() => DefinitionGraph.checkCycles(dependencies)).pipe(
         Result.flatMap((result) => result),

@@ -335,7 +335,9 @@ export const fromOwner = Effect.fn("NativeModules.fromOwner")(function* (
           );
         },
       },
-      ...(owner._tag === "Root" ? owner.virtualModules.plugins(runtime) : []),
+      ...(owner._tag === "Root"
+        ? owner.virtualModules.plugins(runtime)
+        : [VirtualModules.serverOnlyPlugin]),
       ...(owner._tag === "Root" && runtime === "Node"
         ? owner.nodeExternalPlugins
         : []),

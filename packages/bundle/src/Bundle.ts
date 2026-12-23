@@ -215,8 +215,8 @@ class ModuleProto {
 /**
  * A JavaScript entry point or chunk with its source map. Paths, including
  * static and dynamic import targets, are relative to the functions directory
- * with forward slashes. Imports exclude external modules such as Node
- * built-ins.
+ * with forward slashes. `externalImports` lists emitted external specifiers,
+ * including CommonJS references and Node built-ins, separately.
  *
  * @category Models
  */
@@ -228,6 +228,7 @@ type CompiledModule = ModuleProto & {
   readonly sourceMap: string;
   readonly staticImports: ReadonlyArray<string>;
   readonly dynamicImports: ReadonlyArray<string>;
+  readonly externalImports: ReadonlyArray<string>;
 } & EntryBatch.ModuleIdentity;
 
 class BundleProto {
@@ -390,6 +391,9 @@ const collectModules = (
             sourceMap: sourceMap.text,
             staticImports: Array.map(staticImports, relativeModulePath),
             dynamicImports: Array.map(dynamicImports, relativeModulePath),
+            externalImports: Array.flatMap(metadata.imports, (edge) =>
+              edge.external === true ? [edge.path] : [],
+            ),
           }),
         );
       }),
@@ -425,13 +429,6 @@ const build = Effect.fn("Bundle.build")(function* (
       (module) => module.role === "definition",
     ),
     warnings: result.warnings,
-    externalImports: Array.flatMap(
-      Record.values(result.metafile.outputs),
-      ({ imports }) =>
-        Array.flatMap(imports, (edge) =>
-          edge.external === true ? [edge.path] : [],
-        ),
-    ),
   };
 });
 
@@ -518,7 +515,7 @@ const buildComponent = Effect.fn("Bundle.buildComponent")(function* (
     ),
   );
   const links = yield* Effect.fromResult(
-    definitionGraph.links(definitionSource, configuration.externalImports),
+    definitionGraph.links(definitionSource, definitionModule.externalImports),
   );
   const definition: Definition = {
     path: definitionModule.path,

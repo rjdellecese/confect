@@ -276,7 +276,7 @@ export const fromConvexApp = (
     functionsDirectory: outputDirectories.functionsDirectory,
     physicalFunctionsDirectory: outputDirectories.physicalFunctionsDirectory,
     physicalPath,
-    plugins: (runtime) => [plugin(runtime)],
+    plugins: (runtime) => [plugin(runtime), serverOnlyPlugin],
   };
 };
 

@@ -500,15 +500,17 @@ const check = Effect.gen(function* () {
 });
 
 const checkExternalAlias = Effect.gen(function* () {
-  const { packageRoot, writeFile } = yield* ExternalPackages.fixture;
+  const { packageRoot, writeFile, absolutePath } =
+    yield* ExternalPackages.fixture;
   yield* writeFile("convex.json", `{"node":{"externalPackages":["*"]}}`);
   yield* writeFile(
     "tsconfig.json",
-    `{"compilerOptions":{"paths":{"shared":["./missing","./local.ts"]}}}`,
+    `{"compilerOptions":{"paths":{"shared":["./missing","./local.ts"],"server-only":["./marker.ts"]}}}`,
   );
   yield* writeFile(
     "convex/runtime.ts",
     `"use node";
+     import "server-only";
      import { actionGeneric } from "convex/server";
      import value from "shared";
      export const run = actionGeneric({handler: () => value});`,
@@ -516,6 +518,11 @@ const checkExternalAlias = Effect.gen(function* () {
   for (const local of [false, true]) {
     if (local) {
       yield* writeFile("local.ts", `export default "checked-local";`);
+      yield* writeFile("marker.ts", `console.log("checked-marker");`);
+      yield* writeFile(
+        "confect/auth.ts",
+        `import "server-only"; export default { providers: [] };`,
+      );
     }
     const project = yield* Project.discover(packageRoot);
     const projectBundle = yield* Bundle.fromProject(project);
@@ -528,6 +535,19 @@ const checkExternalAlias = Effect.gen(function* () {
         String.includes(module.source, "checked-local"),
       ),
       local,
+    );
+    const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+    for (const module of artifact.contents.modules) {
+      yield* writeFile(`output/${module.path}`, module.source);
+    }
+    yield* writeFile(
+      "output/check-marker.mjs",
+      `import "./runtime.js"; ${local ? 'import "./auth.config.js";' : ""} console.log("done");`,
+    );
+    const output = yield* invoke(absolutePath("output/check-marker.mjs"));
+    NodeAssert.deepEqual(
+      output,
+      local ? ["checked-marker", "checked-marker", "done"] : ["done"],
     );
   }
 });
