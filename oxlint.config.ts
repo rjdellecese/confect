@@ -192,6 +192,8 @@ export default {
     "effecttsgo/obsolete-match-import": "error",
     "effecttsgo/obsolete-schema-import": "error",
     "effecttsgo/on-exit-failure-to-on-error": "error",
+    "effecttsgo/option-match-boolean-to-predicate": "error",
+    "effecttsgo/option-match-to-combinator": "error",
     "effecttsgo/option-match-to-from-option": "error",
     "effecttsgo/outdated-api": "error",
     "effecttsgo/overridden-schema-constructor": "error",

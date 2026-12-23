@@ -388,16 +388,16 @@ type LargeSpec = Spec.Spec<{
 bench.baseline(() => ({}) satisfies Refs.Refs<any>);
 
 bench("Refs<Spec> (unfiltered)", () => ({}) as Refs.Refs<MediumSpec>).types([
-  3184,
+  3186,
   "instantiations",
 ]);
 
 bench("Refs<Spec, AnyPublic> (public-filtered)", () =>
-  ({}) as Refs.Refs<MediumSpec, Ref.AnyPublic>).types([2545, "instantiations"]);
+  ({}) as Refs.Refs<MediumSpec, Ref.AnyPublic>).types([2547, "instantiations"]);
 
 bench("Refs<Spec, AnyInternal> (internal-filtered)", () =>
   ({}) as Refs.Refs<MediumSpec, Ref.AnyInternal>).types([
-  2760,
+  2762,
   "instantiations",
 ]);
 
@@ -407,7 +407,7 @@ bench("Refs<Spec, AnyInternal> (internal-filtered)", () =>
 
 bench("resolve one leaf", () =>
   ({}) as Refs.Refs<MediumSpec, Ref.AnyPublic>["users"]["list"]).types([
-  2018,
+  2020,
   "instantiations",
 ]);
 
@@ -418,17 +418,17 @@ bench("resolve all leaves", () => [
   {} as Refs.Refs<MediumSpec, Ref.AnyPublic>["posts"]["getById"],
   {} as Refs.Refs<MediumSpec, Ref.AnyPublic>["comments"]["list"],
   {} as Refs.Refs<MediumSpec, Ref.AnyPublic>["comments"]["create"],
-]).types([2595, "instantiations"]);
+]).types([2597, "instantiations"]);
 
 // --- Small spec (1 group, 2 functions) ---
 
 bench("small: Refs (unfiltered)", () => ({}) as Refs.Refs<SmallSpec>).types([
-  523,
+  525,
   "instantiations",
 ]);
 
 bench("small: Refs (public-filtered)", () =>
-  ({}) as Refs.Refs<SmallSpec, Ref.AnyPublic>).types([539, "instantiations"]);
+  ({}) as Refs.Refs<SmallSpec, Ref.AnyPublic>).types([541, "instantiations"]);
 
 bench("small: Refs (internal-filtered)", () =>
   ({}) satisfies Refs.Refs<SmallSpec, Ref.AnyInternal>).types([
@@ -438,34 +438,34 @@ bench("small: Refs (internal-filtered)", () =>
 
 bench("small: Refs (resolve one leaf)", () =>
   ({}) as Refs.Refs<SmallSpec, Ref.AnyPublic>["auth"]["login"]).types([
-  473,
+  475,
   "instantiations",
 ]);
 
 bench("small: Refs (resolve all leaves)", () => [
   {} as Refs.Refs<SmallSpec, Ref.AnyPublic>["auth"]["login"],
   {} as Refs.Refs<SmallSpec, Ref.AnyPublic>["auth"]["logout"],
-]).types([579, "instantiations"]);
+]).types([581, "instantiations"]);
 
 // --- Large spec (8 groups, 28 functions) ---
 
 bench("large: Refs (unfiltered)", () => ({}) as Refs.Refs<LargeSpec>).types([
-  6283,
+  6285,
   "instantiations",
 ]);
 
 bench("large: Refs (public-filtered)", () =>
-  ({}) as Refs.Refs<LargeSpec, Ref.AnyPublic>).types([5290, "instantiations"]);
+  ({}) as Refs.Refs<LargeSpec, Ref.AnyPublic>).types([5292, "instantiations"]);
 
 bench("large: Refs (internal-filtered)", () =>
   ({}) as Refs.Refs<LargeSpec, Ref.AnyInternal>).types([
-  5137,
+  5139,
   "instantiations",
 ]);
 
 bench("large: Refs (resolve one leaf)", () =>
   ({}) as Refs.Refs<LargeSpec, Ref.AnyPublic>["users"]["list"]).types([
-  3587,
+  3589,
   "instantiations",
 ]);
 
@@ -489,4 +489,4 @@ bench("large: Refs (resolve all leaves)", () => {
     {} as PublicRefs["settings"]["get"],
     {} as PublicRefs["settings"]["update"],
   ];
-}).types([5370, "instantiations"]);
+}).types([5372, "instantiations"]);
