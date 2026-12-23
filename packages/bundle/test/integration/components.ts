@@ -13,6 +13,7 @@ import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as String from "effect/String";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
+import { standaloneExample } from "./example";
 
 NodeAssert.equal(
   process.argv[2],
@@ -23,6 +24,39 @@ const localConfig = `import { defineComponent } from "convex/server";
 export default defineComponent("cache");`;
 const query = `import { query } from "./_generated/server.js";
 export const read = query({ handler: () => "cache" });`;
+
+const standaloneMounts = Effect.gen(function* () {
+  const { definition, components, modules } = yield* standaloneExample;
+  NodeAssert.equal(definition.path, "convex.config.js");
+  NodeAssert.equal(components.length, 3);
+  NodeAssert.deepEqual(
+    Array.map(definition.mounts, ({ name }) => name),
+    ["workpool", "child", "renamed"],
+  );
+  const [workpool, child, renamed] = definition.mounts;
+  NodeAssert.equal(child.definitionPath, "local/confect/child");
+  NodeAssert.equal(renamed.definitionPath, child.definitionPath);
+  NodeAssert.deepEqual(
+    new Set(definition.dependencies),
+    new Set([child.definitionPath, workpool.definitionPath]),
+  );
+  const byPath = Record.fromIterableBy(
+    components,
+    (component) => component.definitionPath,
+  );
+  const pool = byPath[workpool.definitionPath];
+  const [worker] = pool.definition.mounts;
+  NodeAssert.equal(worker.name, "batchWorker");
+  NodeAssert.deepEqual(pool.definition.dependencies, [worker.definitionPath]);
+  NodeAssert.ok(Record.has(byPath, worker.definitionPath));
+  NodeAssert.ok(Array.some(modules, (module) => module.path === "workpool.js"));
+  NodeAssert.ok(
+    Array.some(
+      byPath[child.definitionPath].modules,
+      (module) => module.path === "state.js",
+    ),
+  );
+});
 
 const definitionIdentity = Effect.gen(function* () {
   const { writeFile, packageRoot, absolutePath } = yield* ProjectFixture.make;
@@ -688,6 +722,7 @@ const rootEntries = Effect.gen(function* () {
 });
 
 await Effect.gen(function* () {
+  yield* standaloneMounts;
   yield* definitionIdentity;
   yield* siblingWorkspace;
   yield* localPackageOwner;

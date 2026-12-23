@@ -142,6 +142,49 @@ layer(NodeServices.layer)("Project.discover", (it) => {
   );
 
   it.effect(
+    "reserves only the Confect source root's app.ts and rejects competing definitions",
+    () =>
+      Effect.gen(function* () {
+        const { packageRoot, absolutePath, writeFile } =
+          yield* ProjectFixture.make;
+        yield* writeFile("convex.json", '{"functions":"src/backend"}');
+        yield* writeFile("src/confect/nested/app.ts");
+        yield* writeFile("src/confect/child/convex.config.ts");
+        yield* writeFile("src/confect/app.spec.ts");
+        yield* writeFile("src/confect/app.impl.ts");
+        const withoutRoot = yield* Project.discover(packageRoot);
+        expect(withoutRoot.applicationDefinitionSource).toBeUndefined();
+        expect(withoutRoot.dependencyPaths).toContain(
+          absolutePath("src/confect/app.ts"),
+        );
+        yield* writeFile("src/confect/app.ts");
+        const project = yield* Project.discover(packageRoot);
+        expect(project.applicationDefinitionSource).toEqual({
+          role: "config",
+          absoluteFilePath: absolutePath("src/confect/app.ts"),
+          logicalModulePath: "src/confect/app.ts",
+          exportName: "default",
+        });
+        expect(project.optionalEntrySources).toEqual([]);
+        expect(Array.map(project.groups, ({ groupName }) => groupName)).toEqual(
+          ["app"],
+        );
+        yield* writeFile(
+          "src/backend/convex.config.ts",
+          `import "../confect/app";`,
+        );
+        const conflict = yield* Effect.flip(Project.discover(packageRoot));
+        expect(Project.ApplicationDefinitionConflictError.is(conflict)).toBe(
+          true,
+        );
+        expect(conflict.dependencyPaths).toEqual([
+          absolutePath("src/confect/app.ts"),
+          absolutePath("src/backend/convex.config.ts"),
+        ]);
+      }),
+  );
+
+  it.effect(
     "allows absent config and tables, empty and table-only applications",
     () =>
       Effect.gen(function* () {

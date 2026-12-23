@@ -223,6 +223,9 @@ export const options = (
   return {
     absWorkingDir: outputDirectories.packageRoot,
     entryPoints: Array.map(entries, (entry) => entry.absoluteFilePath),
+    ...(entries[0].role === "definition"
+      ? { entryNames: "convex.config" }
+      : null),
     outdir: virtualModules.convexApp.path.join(
       outputDirectories.packageRoot,
       "out",
@@ -282,6 +285,9 @@ export const outputIdentities = (
     const entriesByPath = Record.fromIterableBy<Entry, string>(
       batch.entries,
       (entry) => {
+        if (entry.role === "definition") {
+          return "convex.config.js";
+        }
         const relativePath = path.relative(
           functionsDirectory,
           entry.absoluteFilePath,

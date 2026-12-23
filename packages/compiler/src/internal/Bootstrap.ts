@@ -9,7 +9,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as String from "effect/String";
 import * as Project from "../Project";
-import type * as Source from "../Source";
+import * as Source from "../Source";
 import * as ComponentMounts from "./ComponentMounts";
 import * as Evaluation from "./Evaluation";
 import * as HelperModules from "./HelperModules";
@@ -41,6 +41,32 @@ export const components = componentsGeneric();`,
 } from "convex/server";
 export const env = process.env;`,
 } as const;
+
+const ConventionalDefinitionErrorTypeId =
+  "~@confect/compiler/ConfectApp/ConventionalDefinitionError";
+
+/**
+ * Conventional generation cannot use an app definition outside the directory
+ * where the Convex CLI reads it.
+ *
+ * @category Errors
+ */
+export class ConventionalDefinitionError extends Schema.TaggedError<ConventionalDefinitionError>()(
+  "ConventionalDefinitionError",
+  {
+    applicationDefinitionSource: Source.ApplicationDefinition,
+    expectedFilePath: Schema.String,
+  },
+) {
+  readonly [ConventionalDefinitionErrorTypeId] =
+    ConventionalDefinitionErrorTypeId;
+  static is(value: unknown): value is ConventionalDefinitionError {
+    return Predicate.hasProperty(value, ConventionalDefinitionErrorTypeId);
+  }
+  override get message() {
+    return `${this.applicationDefinitionSource.absoluteFilePath}: Move the app definition to ${this.expectedFilePath} for the Convex CLI, or use Bundle.fromProject for a direct build.`;
+  }
+}
 
 const DuplicateDocumentAliasErrorTypeId =
   "~@confect/compiler/ConfectApp/DuplicateDocumentAliasError";
@@ -200,6 +226,20 @@ export const fromProject = Effect.fn("Bootstrap.fromProject")(function* <
     }
   }
   const { applicationDefinitionSource } = project;
+  if (
+    target === "Conventional" &&
+    applicationDefinitionSource !== undefined &&
+    path.dirname(applicationDefinitionSource.absoluteFilePath) !==
+      project.functionsDirectory
+  ) {
+    return yield* ConventionalDefinitionError.make({
+      applicationDefinitionSource,
+      expectedFilePath: path.join(
+        project.functionsDirectory,
+        "convex.config.ts",
+      ),
+    });
+  }
   const sdkDirectory = path.join(
     project.physicalFunctionsDirectory,
     "_generated",

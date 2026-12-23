@@ -546,6 +546,10 @@ const buildComponent = Effect.fn("Bundle.buildComponent")(function* (
  *
  * **Details**
  *
+ * Define mounts in `confect/app.ts` without creating a Convex directory, or
+ * keep the app definition in the configured functions directory to share it
+ * with the Convex CLI. Relative imports start at the authored file.
+ *
  * Validation and bundling supply static named SDK imports from `_generated/api`
  * (`api`, `internal`, `components`) and `_generated/server` (the query,
  * mutation, action, internal and HTTP builders and `env`).
@@ -587,13 +591,14 @@ export const fromProject: (
   const observeDependency = (absoluteFilePath: string) => {
     Queue.offerUnsafe(dependencies, absoluteFilePath);
   };
-  const definitionGraph = yield* DefinitionGraph.fromConfectApp(
-    confectApp,
-    observeDependency,
-  );
   const virtualModules = VirtualModules.fromConvexApp(
     convexApp,
     renderedConvexModules,
+    observeDependency,
+  );
+  const definitionGraph = yield* DefinitionGraph.fromConfectApp(
+    confectApp,
+    virtualModules.physicalPath,
     observeDependency,
   );
   const root = yield* buildComponent(

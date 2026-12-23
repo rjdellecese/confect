@@ -38,7 +38,7 @@ const probe = {
     });`,
 };
 
-export const cleanExample = Effect.gen(function* () {
+const exampleSources = Effect.gen(function* () {
   const fileSystem = yield* FileSystem;
   const path = yield* Path;
   const exampleRoot = path.resolve(
@@ -59,9 +59,7 @@ export const cleanExample = Effect.gen(function* () {
   for (const file of ["package.json", "tsconfig.json", "convex.json"]) {
     yield* fileSystem.copyFile(path.join(exampleRoot, file), destination(file));
   }
-  for (const directory of ["confect", "convex", "child"]) {
-    yield* fileSystem.makeDirectory(destination(directory));
-  }
+  yield* fileSystem.makeDirectory(destination("confect"));
   for (const source of yield* fileSystem.readDirectory(
     path.join(exampleRoot, "confect"),
     { recursive: true },
@@ -84,6 +82,63 @@ export const cleanExample = Effect.gen(function* () {
   const exampleConfig = yield* fileSystem.readFileString(
     path.join(exampleRoot, config),
   );
+  return { fileSystem, destination, packageRoot, exampleConfig, config };
+});
+
+export const standaloneExample = Effect.gen(function* () {
+  const { fileSystem, destination, packageRoot, exampleConfig } =
+    yield* exampleSources;
+  yield* fileSystem.makeDirectory(destination("confect/child"));
+  yield* fileSystem.writeFileString(
+    destination("confect/child/convex.config.ts"),
+    probe["child/convex.config.ts"],
+  );
+  yield* fileSystem.writeFileString(
+    destination("confect/child/state.ts"),
+    probe["child/state.ts"],
+  );
+  yield* fileSystem.writeFileString(
+    destination("confect/options.ts"),
+    `export const options = { name: "renamed" };`,
+  );
+  yield* fileSystem.writeFileString(
+    destination("confect/app.ts"),
+    `${exampleConfig}
+    import child from "./child/convex.config";
+    import { options } from "./options";
+    app.use(child);
+    app.use(child, options);`,
+  );
+  const project = yield* Project.discover(packageRoot);
+  const projectBundle = yield* Bundle.fromProject(project);
+  for (const directory of [
+    "convex",
+    "confect/_generated",
+    "confect/child/_generated",
+  ]) {
+    const exists = yield* fileSystem.exists(destination(directory));
+    NodeAssert.equal(exists, false);
+  }
+  for (const input of [
+    "confect/app.ts",
+    "confect/options.ts",
+    "confect/child/convex.config.ts",
+    "convex/convex.config.ts",
+  ]) {
+    NodeAssert.ok(
+      Array.contains(projectBundle.dependencyPaths, destination(input)),
+      input,
+    );
+  }
+  return projectBundle;
+});
+
+export const cleanExample = Effect.gen(function* () {
+  const { fileSystem, destination, packageRoot, exampleConfig, config } =
+    yield* exampleSources;
+  for (const directory of ["convex", "child"]) {
+    yield* fileSystem.makeDirectory(destination(directory));
+  }
   yield* fileSystem.writeFileString(
     destination(config),
     `${exampleConfig}

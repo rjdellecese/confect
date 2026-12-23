@@ -169,6 +169,41 @@ export class DirectoryConflictError extends Schema.TaggedError<DirectoryConflict
   }
 }
 
+const ApplicationDefinitionConflictErrorTypeId =
+  "~@confect/compiler/Project/ApplicationDefinitionConflictError";
+
+/**
+ * Both `confect/app.ts` and the Convex configuration exist. Keep one app
+ * definition so every build uses the same mounts.
+ *
+ * @category Errors
+ */
+export class ApplicationDefinitionConflictError extends Schema.TaggedError<ApplicationDefinitionConflictError>()(
+  "ApplicationDefinitionConflictError",
+  {
+    confectDefinitionFilePath: Schema.String,
+    functionsDefinitionFilePath: Schema.String,
+  },
+) {
+  readonly [ApplicationDefinitionConflictErrorTypeId] =
+    ApplicationDefinitionConflictErrorTypeId;
+  static is(value: unknown): value is ApplicationDefinitionConflictError {
+    return Predicate.hasProperty(
+      value,
+      ApplicationDefinitionConflictErrorTypeId,
+    );
+  }
+  get dependencyPaths() {
+    return [
+      this.confectDefinitionFilePath,
+      this.functionsDefinitionFilePath,
+    ] as const;
+  }
+  override get message() {
+    return `Keep only one app definition: ${this.confectDefinitionFilePath} or ${this.functionsDefinitionFilePath}. Use the latter for the Convex CLI.`;
+  }
+}
+
 const InvalidOriginErrorTypeId =
   "~@confect/compiler/Project/InvalidOriginError";
 
@@ -342,10 +377,10 @@ class ProjectProto {
 /**
  * A discovered project with paired group Specs and Impls, unique table names
  * and paths to monitor for topology changes. `applicationDefinitionSource`
- * refers to `convex.config.ts`, not the package's optional `convex.json`.
- * Physical paths resolve links so planning can check relative imports. If the
- * Convex functions directory doesn't exist, its physical path uses the resolved
- * parent directory.
+ * refers to `confect/app.ts` or the functions directory's `convex.config.ts`,
+ * not the package's optional `convex.json`. Physical paths resolve links so
+ * planning can check relative imports. If the Convex functions directory
+ * doesn't exist, its physical path uses the resolved parent directory.
  *
  * @category Models
  */
@@ -420,20 +455,31 @@ const analyze = (
     | "physicalConfectDirectory"
   >,
   relativeFilePaths: ReadonlyArray<string>,
-  hasApplicationDefinition: boolean,
+  hasFunctionsDefinition: boolean,
 ) =>
   Result.gen(function* () {
     const { packageRoot, functionsDirectory, confectDirectory } =
       projectDirectories;
-    const applicationDefinitionFilePath = path.join(
+    const functionsDefinitionFilePath = path.join(
       functionsDirectory,
       "convex.config.ts",
     );
+    const confectDefinitionFilePath = path.join(confectDirectory, "app.ts");
+    const hasConfectDefinition = Array.contains(relativeFilePaths, "app.ts");
+    if (hasConfectDefinition && hasFunctionsDefinition) {
+      return yield* Result.fail(
+        ApplicationDefinitionConflictError.make({
+          confectDefinitionFilePath,
+          functionsDefinitionFilePath,
+        }),
+      );
+    }
     const dependencyPaths = [
       path.join(packageRoot, "package.json"),
       path.join(packageRoot, "convex.json"),
       confectDirectory,
-      applicationDefinitionFilePath,
+      functionsDefinitionFilePath,
+      confectDefinitionFilePath,
     ] as const;
     const validateSource = <SourceRole extends Source.Role>(
       role: SourceRole,
@@ -586,9 +632,15 @@ const analyze = (
         projectEntries,
         Schema.is(Source.Entry),
       ),
-      applicationDefinitionSource: hasApplicationDefinition
-        ? yield* validateSource("config", applicationDefinitionFilePath)
-        : undefined,
+      applicationDefinitionSource:
+        hasConfectDefinition || hasFunctionsDefinition
+          ? yield* validateSource(
+              "config",
+              hasConfectDefinition
+                ? confectDefinitionFilePath
+                : functionsDefinitionFilePath,
+            )
+          : undefined,
       dependencyPaths,
     };
     const missing = Array.findFirst(projectEntries, (entry) =>
@@ -840,6 +892,7 @@ export type DiscoveryError =
   | ReadError
   | InvalidConfigurationError
   | DirectoryConflictError
+  | ApplicationDefinitionConflictError
   | InvalidGroupSegmentError
   | InvalidTableNameError
   | InvalidOriginError
@@ -864,9 +917,10 @@ type Discovery = Effect.Effect<
  * **Details**
  *
  * Discovery requires `confect/`, but not the Convex functions directory or
- * generated files. For conventional file generation, set
- * `requireConvexFunctionsDirectory: true` to check the output directory before
- * loading application code.
+ * generated files. Define mounts in `confect/app.ts` for direct builds or in
+ * the functions directory's `convex.config.ts` for both workflows, never both.
+ * For conventional file generation, set `requireConvexFunctionsDirectory: true`
+ * to check the output directory before loading application code.
  *
  * **Example** (List Convex group names from a nested directory)
  *
@@ -953,6 +1007,7 @@ export const discover: {
   }
   if (batch !== undefined) {
     yield* batch.inputs.observeDirectory(confectDirectory);
+    yield* batch.inputs.observeFile(path.join(confectDirectory, "app.ts"));
     yield* batch.inputs.observeFile(functionsDirectory);
     yield* batch.inputs.observeFile(
       path.join(functionsDirectory, "convex.config.ts"),
@@ -985,7 +1040,7 @@ export const discover: {
       : yield* fileSystem
           .readDirectoryEntries(functionsDirectory)
           .pipe(mapReadError(functionsDirectory, convexConfigurationFilePath));
-  const hasApplicationDefinition = Array.some(
+  const hasFunctionsDefinition = Array.some(
     directoryEntries,
     (directoryEntry) =>
       directoryEntry.name === "convex.config.ts" &&
@@ -1007,7 +1062,7 @@ export const discover: {
         physicalConfectDirectory,
       },
       Array.sort(relativeFilePaths, String.Order),
-      hasApplicationDefinition,
+      hasFunctionsDefinition,
     ),
   );
   return yield* Match.valueTags(inventory, {

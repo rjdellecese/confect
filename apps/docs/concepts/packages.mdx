@@ -169,7 +169,7 @@ files and manifest from the same backup or repeat the verified migration.
 [`Project.discover`](/api/reference/compiler/Project) finds inputs without running application code.
 It locates `confect/` next to the Convex functions path (`convex/` by default), even if you never create a functions directory.
 `project.optionalEntrySources` contains top-level `confect/` entry points such as `http.ts` and `crons.ts`. Their roles are defined by [`Source.OptionalRole`](/api/reference/compiler/Source).
-The optional `convex.config.ts` in the functions directory is separate: `project.applicationDefinitionSource` has the `config` role.
+The optional [app definition](/server/components) is separate: `project.applicationDefinitionSource` has the `config` role. Discovery looks for `confect/app.ts` and the functions directory's `convex.config.ts`. If both exist, discovery fails before running either file.
 For a file inventory, stop here. `Project.tableSources(project)` and `Project.groupSpecSources(project)` return source paths and export names, not evaluated declarations.
 
 ```ts
@@ -187,7 +187,9 @@ for (const source of Project.groupSpecSources(project)) {
 
 ## Load a trusted app without generated Confect files
 
-[`ConfectApp.fromProject`](/api/reference/compiler/ConfectApp) runs application code. It evaluates `convex.config.ts` to identify direct component mounts, generates helpers in memory and checks tables and Specs before building Impl layers. It checks optional entries such as `crons.ts` statically. It doesn't invoke handlers, run a TypeScript typecheck or write files. The [component registry](/server/components) doesn't replace the Convex SDK or bundle child components.
+[`ConfectApp.fromProject`](/api/reference/compiler/ConfectApp) runs application code. It evaluates the functions directory's `convex.config.ts` to identify direct component mounts, generates helpers in memory and checks tables and Specs before building Impl layers. For `confect/app.ts`, use [the direct build](#bundle-a-project-with-components) instead.
+
+The compiler checks optional entries such as `crons.ts` statically. It doesn't invoke handlers, run a TypeScript typecheck or write files. The [component registry](/server/components) doesn't replace the Convex SDK or bundle child components.
 
 Each load uses fresh workers on the calling runtime. Both hosts run JavaScript that Amaro transforms from your TypeScript. Node.js doesn't require Bun. Each host selects its own package export conditions, so `bun` and `node` can resolve to different files.
 
@@ -316,7 +318,9 @@ for (const component of projectBundle.components) {
 }
 ```
 
-Declare mounts in `convex/convex.config.ts` or the equivalent path under your configured functions directory. Import child definitions by their default export. A child can come from a local directory or an installed package. Use `convex.config.ts` or `convex.config.js` for children. Only root functions can use `"use node"`.
+Declare mounts in [`confect/app.ts`](/server/components). You don't need a `convex/` directory. If you also use the Convex CLI, keep a single `convex.config.ts` in the configured functions directory instead. Relative imports resolve from the file you author. For example, from `confect/app.ts`, `./cache/convex.config` points to a child under `confect/cache/`.
+
+Import child definitions by their default export. A child can come from a local directory or an installed package. Use `convex.config.ts` or `convex.config.js` for children. Only root functions can use `"use node"`.
 
 `projectBundle.modules` includes the root schema, generated entries, handwritten functions and chunks. Keep the [ownership manifest](#write-a-conventional-convex-project) with any files you've generated on disk. The build checks ownership before mixing handwritten and generated entries.
 

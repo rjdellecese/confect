@@ -47,7 +47,7 @@ const [
 
 /**
  * Roles of optional entry points directly under `confect/`. The Convex app
- * definition lives in the functions directory and has its own `config` role.
+ * definition has its own `config` role, even when it lives in `confect/`.
  * Middleware and native handlers are imports, not entry points.
  *
  * @category Schemas
@@ -137,20 +137,28 @@ export const Table = Schema.Struct({
 }).check(identifiesSameModule);
 
 /**
- * The app definition in the configured Convex functions directory.
+ * The root app in `confect/app.ts` or the configured functions directory's
+ * `convex.config.ts`.
  *
  * @category Schemas
  */
 export const ApplicationDefinition = Schema.Struct({
   role: Role.pick([applicationDefinitionRole]),
-  absoluteFilePath: Schema.TemplateLiteral([
-    Schema.String,
-    Schema.Literals(["/", "\\"]),
-    "convex.config.ts",
+  absoluteFilePath: Schema.Union([
+    Schema.TemplateLiteral([
+      Schema.String,
+      Schema.Literals(["/", "\\"]),
+      "convex.config.ts",
+    ]),
+    Schema.TemplateLiteral([
+      Schema.String,
+      Schema.Literals(["/confect/", "\\confect\\"]),
+      "app.ts",
+    ]),
   ]).check(isAbsoluteFilePath),
   logicalModulePath: Schema.TemplateLiteral([
     Schema.String,
-    "convex.config.ts",
+    Schema.Literals(["convex.config.ts", "confect/app.ts"]),
   ]).check(isLogicalModulePath),
   exportName: Schema.Literal("default"),
 }).check(identifiesSameModule);

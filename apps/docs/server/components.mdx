@@ -4,9 +4,9 @@ title: "Components"
 description: "Use Convex components in your Confect app."
 ---
 
-Convex [components](https://docs.convex.dev/components) are configured in `convex/convex.config.ts`, which is one of the files in the `convex/` directory that Confect does not manage. Configure components using the vanilla Convex API.
+Mount [Convex components](https://docs.convex.dev/components) with `defineApp` and `app.use`. For a [direct build](/concepts/packages#bundle-a-project-with-components), put `app.ts` alongside your Specs and Impls. You don't need a `convex/` directory.
 
-```ts convex/convex.config.ts
+```ts confect/app.ts
 import { defineApp } from "convex/server";
 import workpool from "@convex-dev/workpool/convex.config";
 
@@ -16,9 +16,13 @@ app.use(workpool, { name: "workpool" });
 export default app;
 ```
 
+If you also use the Convex CLI, put this code in `convex/convex.config.ts` instead (or in your configured functions directory). Keep the child imports in that file so the CLI can discover them. Both workflows read it there. Confect doesn't generate a second app definition.
+
+Choose one location. If you used `confect/app.ts` for an ordinary helper, rename it and update its imports. Only the top-level `app.ts` is reserved.
+
 ## Referencing components
 
-Component clients (like `Workpool`) take a component reference. Import the typed `components` registry that Confect generates at `confect/_generated/components.ts`:
+Component clients (like `Workpool`) take a component reference. Import the typed `components` registry from `confect/_generated/components.ts`. A direct build supplies this module in memory:
 
 ```ts confect/workpool.ts
 import { Workpool } from "@convex-dev/workpool";
@@ -30,10 +34,10 @@ const pool = new Workpool(components.workpool, {
 ```
 
 <Note>
-  Confect derives this registry directly from `convex/convex.config.ts`, so it
-  works in implementations even without `convex/_generated/api`. If your code
-  also imports runtime values from `convex/_generated/`, [prepare the Convex
-  SDK](/concepts/packages#prepare-the-convex-sdk) before running Confect.
+  Confect derives this registry from your app definition, independently of
+  `convex/_generated/api`. For conventional generation, [prepare the Convex
+  SDK](/concepts/packages#prepare-the-convex-sdk) if your code also imports
+  runtime values from `convex/_generated/`.
 </Note>
 
 <Note>

@@ -213,6 +213,7 @@ const dependencySpecifier = (definitionPath: string) =>
 export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
   function* (
     confectApp: ConfectApp.ConfectApp,
+    physicalPath: (absoluteFilePath: string) => string,
     observeDependency: (absoluteFilePath: string) => void,
   ) {
     const {
@@ -226,10 +227,10 @@ export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
       mounts: confectApp.componentMounts,
       packageRoot: confectApp.packageRoot,
       definitionPath: "",
-      absoluteFilePath: path.join(
-        physicalFunctionsDirectory,
-        "convex.config.ts",
-      ),
+      absoluteFilePath:
+        applicationDefinitionSource === undefined
+          ? path.join(physicalFunctionsDirectory, "convex.config.ts")
+          : physicalPath(applicationDefinitionSource.absoluteFilePath),
       functionsDirectory: physicalFunctionsDirectory,
     };
     const configJs = path.join(physicalFunctionsDirectory, "convex.config.js");
