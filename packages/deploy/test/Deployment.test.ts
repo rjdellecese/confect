@@ -102,7 +102,14 @@ const finished = {
   },
 };
 const complete = { type: "complete" };
-const waiting = { type: "inProgress", components: {} };
+const pending = {
+  schemaValidationComplete: false,
+  indexesComplete: 0,
+  indexesTotal: 1,
+};
+const waiting = { type: "inProgress", components: { "": pending } };
+const schemaRace = () =>
+  Response.json({ code: "RaceDetected", message: "private" }, { status: 409 });
 const requestUrl = (operation: string) =>
   `${target.url}/api/deploy2/${operation}`;
 const start = requestUrl("start_push");
@@ -356,6 +363,220 @@ it.effect(
         Effect.flip,
       );
       expect(Deployment.InvalidResponseError.is(failure)).toBe(true);
+    }),
+);
+
+it.effect(
+  "requires schema IDs exactly where the submitted components have schemas",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      const missing = { ...schemaChange, schemaIds: { "": null } };
+      const fetch = script(
+        Response.json({ ...started, schemaChange: missing }),
+        Response.json(complete),
+        Response.json(finished),
+      );
+      const missingSchema = yield* Deployment.push(text).pipe(
+        provide(fetch),
+        Effect.flip,
+      );
+      expect(missingSchema).toMatchObject({
+        _tag: "InvalidResponseError",
+        stage: "start",
+      });
+      expect(requests(fetch)).toEqual([start]);
+      const definitionPath = "local/cache";
+      const child = {
+        definitionPath,
+        definition: contents.definition,
+        modules: [],
+      };
+      const project = yield* artifact({
+        ...contents,
+        definition: {
+          ...file(
+            "convex.config.js",
+            'import cache from "./_componentDeps/bG9jYWwvY2FjaGU"; export default cache;',
+          ),
+          dependencies: [definitionPath],
+          mounts: [{ name: "cache", definitionPath }],
+        },
+        components: [child],
+      });
+      const schemaIds = { ...schemaChange.schemaIds, cache: null };
+      const valid = script(
+        Response.json({ schemaChange: { ...schemaChange, schemaIds } }),
+      );
+      yield* Deployment.evaluate(project.text).pipe(provide(valid));
+      const extra = script(
+        Response.json({
+          schemaChange: {
+            ...schemaChange,
+            schemaIds: { ...schemaIds, cache: "wrong" },
+          },
+        }),
+      );
+      const failure = yield* Deployment.evaluate(project.text).pipe(
+        provide(extra),
+        Effect.flip,
+      );
+      expect(Deployment.InvalidResponseError.is(failure)).toBe(true);
+    }),
+);
+
+it.effect(
+  "rejects receipts that remove submitted modules or add unrelated ones but permits unchanged modules and unmounts",
+  () =>
+    Effect.gen(function* () {
+      const { text, digest } = yield* artifact({
+        ...contents,
+        modules: [
+          {
+            ...file("notes.js", "export const notes = 1;"),
+            runtime: "Convex",
+            role: "functions",
+            staticImports: [],
+            dynamicImports: [],
+          },
+          ...contents.modules,
+        ],
+      });
+      const staged = {
+        ...started,
+        analysis: { "": { functions: { "notes.js": {} } } },
+      };
+      const confirmation = (
+        added: ReadonlyArray<string>,
+        removed: ReadonlyArray<string>,
+      ) =>
+        script(
+          Response.json(staged),
+          Response.json(complete),
+          Response.json({
+            ...finished,
+            componentDiffs: {
+              "": {
+                ...finished.componentDiffs[""],
+                moduleDiff: { added, removed },
+              },
+              old: {
+                ...finished.componentDiffs[""],
+                diffType: { type: "unmount" },
+                moduleDiff: { added: [], removed: ["notes.js"] },
+              },
+            },
+          }),
+        );
+      const unchanged = confirmation([], ["deleted.js"]);
+      const commit = yield* Deployment.push(text).pipe(provide(unchanged));
+      expect(commit.digest).toBe(digest);
+      for (const fetch of [
+        confirmation([], ["notes.js"]),
+        confirmation([], ["schema.js"]),
+        confirmation([], ["convex.config.js"]),
+        confirmation(["unrelated.js"], []),
+      ]) {
+        const failure = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "UnknownCommitOutcomeError",
+          digest,
+        });
+        expect(requests(fetch)).toEqual([start, wait, finish]);
+      }
+    }),
+);
+
+it.effect(
+  "only restages a schema 409 for an explicit race and never more than once",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      const fetch = script(
+        Response.json(started),
+        schemaRace(),
+        Response.json(started),
+        Response.json(complete),
+        Response.json(finished),
+      );
+      yield* Deployment.push(text).pipe(provide(fetch));
+      expect(requests(fetch)).toEqual([start, wait, start, wait, finish]);
+      const repeated = script(
+        Response.json(started),
+        schemaRace(),
+        Response.json(started),
+        schemaRace(),
+      );
+      const exhausted = yield* Deployment.push(text).pipe(
+        provide(repeated),
+        Effect.flip,
+      );
+      expect(exhausted).toMatchObject({
+        _tag: "InvalidatedError",
+        stage: "schema",
+      });
+      expect(requests(repeated)).toEqual([start, wait, start, wait]);
+      for (const [code, status] of [
+        ["other", 409],
+        ["RaceDetected", 400],
+        ["RaceDetected", 502],
+      ] as const) {
+        const rejected = script(
+          Response.json(started),
+          Response.json({ code, message: "private" }, { status }),
+        );
+        const failure = yield* Deployment.push(text).pipe(
+          provide(rejected),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "RequestRejectedError",
+          stage: "schema",
+          status,
+        });
+        expect(requests(rejected)).toEqual([start, wait]);
+      }
+    }),
+);
+
+it.effect(
+  "rejects missing and foreign schema paths before attributing a failure or polling again",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      for (const status of [
+        {
+          type: "failed",
+          error: "private",
+          tableName: null,
+          componentPath: "other",
+        },
+        { type: "failed", error: "private", tableName: null },
+        { type: "inProgress" },
+        { type: "inProgress", components: {} },
+        { type: "inProgress", components: { "": {} } },
+        { type: "inProgress", components: { other: pending } },
+        { type: "inProgress", components: { "": pending, other: pending } },
+      ]) {
+        const fetch = script(
+          Response.json(started),
+          Response.json(status),
+          Response.json(complete),
+          Response.json(finished),
+        );
+        const failure = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "InvalidResponseError",
+          stage: "schema",
+        });
+        expect(requests(fetch)).toEqual([start, wait]);
+      }
     }),
 );
 

@@ -11,7 +11,6 @@ import * as Match from "effect/Match";
 import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
-import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
@@ -123,10 +122,6 @@ type State = Data.TaggedEnum<{
 }>;
 const State = Data.taggedEnum<State>();
 
-const SchemaStatus = Schema.Struct({
-  type: Schema.Literals(["inProgress", "complete", "failed", "raceDetected"]),
-});
-
 const stage = Effect.fnUntraced(function* (
   request: Functions.StartPushRequest,
   contents: Artifact.Contents,
@@ -150,13 +145,18 @@ const validate = Effect.fnUntraced(function* (
     schemaChange: startPush.schemaChange,
     timeoutMs: 10_000,
   }).pipe(
-    Effect.mapError(beforeCommit("schema")),
-    Effect.flatMap((response) =>
-      Schema.decodeEffect(SchemaStatus)(response).pipe(
-        Effect.mapError(() =>
-          PushError.InvalidResponseError.make({ stage: "schema" }),
+    Effect.mapError((error) =>
+      Match.value(error).pipe(
+        Match.when({ _tag: "Conflict", body: { code: "RaceDetected" } }, () =>
+          PushError.InvalidatedError.make({ stage: "schema" }),
         ),
+        Match.orElse(beforeCommit("schema")),
       ),
+    ),
+    Effect.filterOrFail(
+      (response) =>
+        PushRequest.matchesSchemaStatus(startPush.schemaChange, response),
+      () => PushError.InvalidResponseError.make({ stage: "schema" }),
     ),
     Effect.repeat({
       schedule: Schedule.spaced("250 millis"),
@@ -183,7 +183,7 @@ const validate = Effect.fnUntraced(function* (
 
 const finish = Effect.fnUntraced(function* (
   adminKey: Redacted.Redacted<string>,
-  digest: string,
+  { contents, digest }: Artifact.Artifact,
   { startPush }: Data.TaggedEnum.Value<State, "Validated">,
 ) {
   const unknownOutcome = () =>
@@ -214,7 +214,7 @@ const finish = Effect.fnUntraced(function* (
     }),
     Effect.uninterruptible,
   );
-  if (!PushRequest.matchesFinish(startPush, confirmation)) {
+  if (!PushRequest.matchesFinish(contents, startPush, confirmation)) {
     return yield* unknownOutcome();
   }
   return { digest };
@@ -228,7 +228,7 @@ export const commit = (target: Target, artifact: Artifact.Artifact) => {
   return Effect.gen(function* () {
     const staged = yield* stage(request, artifact.contents);
     const validated = yield* validate(target.adminKey, staged);
-    return yield* finish(target.adminKey, artifact.digest, validated);
+    return yield* finish(target.adminKey, artifact, validated);
   }).pipe(
     Effect.retry({
       while: (error) => PushError.InvalidatedError.is(error),

@@ -1,6 +1,8 @@
 import type { Artifact } from "@confect/bundle";
 import type * as Functions from "@distilled.cloud/convex/unstable/functions";
 import * as Array from "effect/Array";
+import * as HashSet from "effect/HashSet";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
@@ -78,7 +80,10 @@ export const fromArtifact = (
     : { nodeDefaultMemoryMb: options.nodeDefaultMemoryMb }),
 });
 
-const SchemaIds = Schema.Record(Schema.String, Schema.NullOr(Schema.String));
+const SchemaIds = Schema.Record(
+  Schema.String,
+  Schema.NullOr(Schema.NonEmptyString),
+);
 const ComponentIds = Schema.Record(Schema.String, Schema.String);
 const ObjectMap = Schema.Record(
   Schema.String,
@@ -94,23 +99,55 @@ const Analysis = Schema.Record(
   Schema.Struct({ functions: ObjectMap }),
 );
 
+type SubmittedComponent = Pick<Artifact.Contents, "definition" | "modules">;
+
+const matchesModuleDiff = (
+  { definition, modules }: SubmittedComponent,
+  { added, removed }: Functions.ModuleDiff,
+) => {
+  const paths = HashSet.fromIterable([
+    definition.path,
+    ...Array.map(modules, (module) => module.path),
+  ]);
+  return (
+    Array.every(added, (path) => HashSet.has(paths, path)) &&
+    Array.every(removed, (path) => !HashSet.has(paths, path))
+  );
+};
+
 const matchesInstances = (
   contents: Artifact.Contents,
   schemaIds: typeof SchemaIds.Type,
   app?: unknown,
+  componentDiffs?: Functions.ComponentDiffMap,
 ) => {
   const definitions = Record.fromIterableBy(
     contents.components,
     (component) => component.definitionPath,
   );
   const visit = (
-    definition: Definition,
+    component: SubmittedComponent,
     definitionPath: string,
     componentPath: string,
     instance: unknown,
   ): number => {
-    if (!Record.has(schemaIds, componentPath)) {
+    const { definition, modules } = component;
+    const hasSchema = Array.some(modules, (module) => module.role === "schema");
+    if (
+      !Record.has(schemaIds, componentPath) ||
+      (schemaIds[componentPath] !== null) !== hasSchema
+    ) {
       return 0;
+    }
+    if (componentDiffs !== undefined) {
+      const diff = componentDiffs[componentPath];
+      if (
+        !Record.has(componentDiffs, componentPath) ||
+        diff === undefined ||
+        !matchesModuleDiff(component, diff.moduleDiff)
+      ) {
+        return 0;
+      }
     }
     const children =
       Schema.is(Component)(instance) &&
@@ -132,7 +169,7 @@ const matchesInstances = (
       const path =
         componentPath === "" ? mount.name : `${componentPath}/${mount.name}`;
       const mountedCount = visit(
-        definitions[mount.definitionPath].definition,
+        definitions[mount.definitionPath],
         mount.definitionPath,
         path,
         children?.[mount.name],
@@ -140,7 +177,7 @@ const matchesInstances = (
       return mountedCount === 0 ? 0 : count + mountedCount;
     });
   };
-  const count = visit(contents.definition, "", "", app);
+  const count = visit(contents, "", "", app);
   return count > 0 && count === Record.size(schemaIds);
 };
 
@@ -206,13 +243,64 @@ export const matchesStart = (
   );
 };
 
+const IndexCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const SchemaStatus = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("complete") }),
+  Schema.Struct({ type: Schema.Literal("raceDetected") }),
+  Schema.Struct({
+    type: Schema.Literal("failed"),
+    componentPath: Schema.String,
+    error: Schema.String,
+    tableName: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("inProgress"),
+    components: Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        schemaValidationComplete: Schema.Boolean,
+        indexesComplete: IndexCount,
+        indexesTotal: IndexCount,
+      }),
+    ),
+  }),
+]);
+
+/**
+ * @internal
+ */
+export const matchesSchemaStatus = (
+  { schemaIds }: Functions.SchemaChange,
+  status: Functions.SchemaStatus,
+) => {
+  if (!Schema.is(SchemaIds)(schemaIds) || !Schema.is(SchemaStatus)(status)) {
+    return false;
+  }
+  const paths = Record.keys(Record.filter(schemaIds, (id) => id !== null));
+  return Match.value(status).pipe(
+    Match.when({ type: "failed" }, ({ componentPath }) =>
+      Array.contains(paths, componentPath),
+    ),
+    Match.when(
+      { type: "inProgress" },
+      ({ components }) =>
+        Record.size(components) === paths.length &&
+        Array.every(paths, (path) => Record.has(components, path)),
+    ),
+    Match.whenOr({ type: "complete" }, { type: "raceDetected" }, () => true),
+    Match.exhaustive,
+  );
+};
+
 const ExistingComponentChange = Schema.Literals(["modify", "remount"]);
 
 /**
  * @internal
  */
 export const matchesFinish = (
+  contents: Artifact.Contents,
   {
+    app,
     schemaChange: { schemaIds, allocatedComponentIds },
     componentDefinitionPackages,
   }: Functions.StartPushResponse,
@@ -221,22 +309,19 @@ export const matchesFinish = (
   Schema.is(SchemaIds)(schemaIds) &&
   Schema.is(ComponentIds)(allocatedComponentIds) &&
   Schema.is(ObjectMap)(componentDefinitionPackages) &&
+  matchesInstances(contents, schemaIds, app, componentDiffs) &&
   Array.every(Record.keys(componentDefinitionPackages), (path) =>
     Record.has(definitionDiffs, path),
   ) &&
-  Array.every(
-    Record.keys(schemaIds),
-    (path) =>
-      Record.has(componentDiffs, path) &&
-      (Record.has(allocatedComponentIds, path)
-        ? componentDiffs[path]?.diffType.type === "create"
-        : Schema.is(ExistingComponentChange)(
-            componentDiffs[path]?.diffType.type,
-          )),
+  Array.every(Record.keys(schemaIds), (path) =>
+    Record.has(allocatedComponentIds, path)
+      ? componentDiffs[path]?.diffType.type === "create"
+      : Schema.is(ExistingComponentChange)(componentDiffs[path]?.diffType.type),
   ) &&
   Array.every(
     Record.keys(componentDiffs),
     (path) =>
       Record.has(schemaIds, path) ||
-      componentDiffs[path]?.diffType.type === "unmount",
+      (componentDiffs[path]?.diffType.type === "unmount" &&
+        componentDiffs[path].moduleDiff.added.length === 0),
   );
