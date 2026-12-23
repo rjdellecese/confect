@@ -129,12 +129,38 @@ type State = Data.TaggedEnum<{
 }>;
 const State = Data.taggedEnum<State>();
 
+const checkStartBody = HttpClient.tap((response) =>
+  response.status !== 200
+    ? Effect.void
+    : response.text.pipe(
+        Effect.filterOrFail(
+          PushRequest.canForwardEnvironment,
+          () =>
+            new HttpClientError.HttpClientError({
+              reason: new HttpClientError.DecodeError({
+                request: response.request,
+                response,
+                cause: PushError.InvalidResponseError.make({ stage: "start" }),
+              }),
+            }),
+        ),
+        Effect.asVoid,
+      ),
+);
+
 const stage = Effect.fnUntraced(function* (
   request: Functions.StartPushRequest,
   contents: Artifact.Contents,
 ) {
   const startPush = yield* Functions.startPush(request).pipe(
-    Effect.mapError(beforeCommit("start")),
+    Effect.updateService(HttpClient.HttpClient, checkStartBody),
+    Effect.mapError((error) =>
+      HttpClientError.isHttpClientError(error) &&
+      error.reason._tag === "DecodeError" &&
+      PushError.InvalidResponseError.is(error.reason.cause)
+        ? error.reason.cause
+        : beforeCommit("start")(error),
+    ),
     timeout("start"),
   );
   if (!PushRequest.matchesStart(contents, startPush)) {

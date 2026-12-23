@@ -99,11 +99,16 @@ const analysis = {
   udfConfig: { serverVersion: contents.options.convexVersion },
   schema: {},
 };
+const provider = {
+  applicationID: "private-application",
+  domain: "https://auth.invalid",
+  extra: "opaque",
+};
 const started = {
   environmentVariables: { TOKEN: "private-variable" },
   externalDepsId: null,
   componentDefinitionPackages: { "": {} },
-  appAuth: [{ applicationID: "private-application", extra: "opaque" }],
+  appAuth: [],
   analysis: { "": analysis },
   app: { definitionPath: "", componentPath: "", childComponents: {} },
   schemaChange,
@@ -299,6 +304,34 @@ it.effect(
         { name: "dep", version: "1.0.0" },
         { name: "peer", version: "2.0.0" },
       ]);
+      const staged = {
+        ...started,
+        analysis: { "": { ...analysis, functions: { "action.js": {} } } },
+      };
+      for (const externalDepsId of [null, ""]) {
+        const missing = script(
+          Response.json({ ...staged, externalDepsId }),
+          Response.json(complete),
+          Response.json(finished),
+        );
+        const failure = yield* Deployment.push(text).pipe(
+          provide(missing),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "InvalidResponseError",
+          stage: "start",
+        });
+        expect(requests(missing)).toEqual([start]);
+      }
+      const withPins = { ...staged, externalDepsId: "opaque-id" };
+      const valid = script(
+        Response.json(withPins),
+        Response.json(complete),
+        Response.json(finished),
+      );
+      yield* Deployment.push(text).pipe(provide(valid));
+      expect(body(valid, 2)).toHaveProperty("startPush", withPins);
     }),
 );
 
@@ -306,10 +339,35 @@ it.effect(
   "polls with the original schema change and commits the entire opaque start response",
   () =>
     Effect.gen(function* () {
-      const { text, digest } = yield* artifact();
+      const { text, digest } = yield* artifact({
+        ...contents,
+        modules: [
+          {
+            ...file(
+              "auth.config.js",
+              'export default { providers: [{ applicationID: "private-application", domain: "https://auth.invalid" }] };',
+            ),
+            runtime: "Convex",
+            role: "auth",
+            staticImports: [],
+            dynamicImports: [],
+          },
+          ...contents.modules,
+        ],
+      });
+      const withAuth = {
+        ...started,
+        appAuth: [provider],
+        analysis: { "": { ...analysis, functions: { "auth.config.js": {} } } },
+        environmentVariables: {
+          ...started.environmentVariables,
+          constructor: "opaque",
+        },
+        extra: { ...started.extra, label: "__proto__" },
+      };
       const received = yield* Deferred.make<void>();
       const fetch = script(
-        Response.json(started),
+        Response.json(withAuth),
         signalRequest(received, Response.json(waiting)),
         Response.json(complete),
         Response.json(finished),
@@ -325,7 +383,67 @@ it.effect(
       expect(requests(fetch)).toEqual([start, wait, wait, finish]);
       expect(body(fetch, 1)).toHaveProperty("schemaChange", schemaChange);
       expect(body(fetch, 2)).toHaveProperty("schemaChange", schemaChange);
-      expect(body(fetch, 3)).toHaveProperty("startPush", started);
+      expect(body(fetch, 3)).toHaveProperty("startPush", withAuth);
+    }),
+);
+
+it.effect(
+  "stops before polling when staging adds unrequested auth providers or packages",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      for (const staged of [
+        { ...started, appAuth: [provider] },
+        { ...started, externalDepsId: "unrequested" },
+      ]) {
+        const fetch = script(
+          Response.json(staged),
+          Response.json(complete),
+          Response.json(finished),
+        );
+        const failure = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "InvalidResponseError",
+          stage: "start",
+        });
+        expect(requests(fetch)).toEqual([start]);
+      }
+    }),
+);
+
+it.effect(
+  "rejects a staging variable the SDK would lose before a false race",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      const fetch = script(
+        Response.json({
+          ...started,
+          environmentVariables: {
+            ...started.environmentVariables,
+            ["__proto__"]: "private-timestamp",
+          },
+        }),
+        Response.json(complete),
+        Response.json(
+          { code: "RaceDetected", message: "private" },
+          { status: 400 },
+        ),
+      );
+      const failure = yield* Deployment.push(text).pipe(
+        provide(fetch),
+        Effect.flip,
+      );
+      expect(failure).toMatchObject({
+        _tag: "InvalidResponseError",
+        stage: "start",
+      });
+      expect(requests(fetch)).toEqual([start]);
+      const serialized = yield* Schema.encodeEffect(Json)(failure);
+      expect(`${failure.message} ${serialized}`).not.toContain("private");
     }),
 );
 

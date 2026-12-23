@@ -4,6 +4,7 @@ import * as Array from "effect/Array";
 import * as HashSet from "effect/HashSet";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Record from "effect/Record";
 import type * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
@@ -227,6 +228,21 @@ export const matchesSchemaChange = (
       Record.has(schemaIds, path),
     ));
 
+const StartBody = Schema.fromJsonString(Schema.Unknown);
+
+/**
+ * @internal
+ */
+export const canForwardEnvironment = (text: string) => {
+  const body = Schema.decodeResult(StartBody)(text);
+  return (
+    Result.isSuccess(body) &&
+    Predicate.hasProperty(body.success, "environmentVariables") &&
+    Predicate.isObject(body.success.environmentVariables) &&
+    !Record.has(body.success.environmentVariables, "__proto__")
+  );
+};
+
 /**
  * @internal
  */
@@ -234,12 +250,19 @@ export const matchesStart = (
   contents: Artifact.Contents,
   {
     analysis,
+    appAuth,
     componentDefinitionPackages,
+    externalDepsId,
     schemaChange,
     app,
   }: Functions.StartPushResponse,
 ) => {
   if (
+    (appAuth.length > 0 &&
+      !Array.some(contents.modules, (module) => module.role === "auth")) ||
+    (contents.options.externalPackages.length === 0
+      ? externalDepsId !== null
+      : !Schema.is(Schema.NonEmptyString)(externalDepsId)) ||
     !Schema.is(Analysis)(analysis) ||
     !Schema.is(ObjectMap)(componentDefinitionPackages) ||
     !Schema.is(Component)(app) ||

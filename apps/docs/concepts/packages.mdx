@@ -433,6 +433,8 @@ To replace the deployed app, run `Deployment.push(artifactText).pipe(onTarget)` 
 
 The deployment client can't preserve the exact component mount name `__proto__` in requests and responses. `evaluate`, `push` and `buildAndPush` fail with `UnsupportedMountNameError` before uploading if any mount uses that name, including a nested mount. Rename it and rebuild the artifact. This restriction doesn't apply to compiling or decoding artifacts.
 
+If the deployment has an environment variable named `__proto__`, the client can't preserve its entry when confirming a push. `push` and `buildAndPush` stop after staging with `InvalidResponseError` instead of retrying a false conflict. Rename the variable and update any references before pushing. `evaluate` doesn't need this confirmation.
+
 Staging can start schema validation and index backfills. Confect waits up to ten minutes per attempt for schema completion and restarts once if the backend confirms a conflicting change. Upload and commit requests each have a two-minute deadline. After `UnknownCommitOutcomeError` or interruption during commit, check the deployment before retrying. A missing response doesn't mean the commit failed.
 
 ## Write a conventional Convex project
