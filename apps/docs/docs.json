@@ -119,6 +119,7 @@
                 "group": "@confect/bundle",
                 "pages": [
                   "api/reference/bundle/index",
+                  "api/reference/bundle/Artifact",
                   "api/reference/bundle/Bundle"
                 ]
               },
