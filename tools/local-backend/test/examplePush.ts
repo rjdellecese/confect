@@ -7,46 +7,13 @@ import * as Array from "effect/Array";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { cleanExample } from "../../../packages/bundle/test/integration/example.ts";
-import type { Bundle } from "../../../packages/bundle/test/integration/example.ts";
+import {
+  Artifact,
+  cleanExample,
+} from "../../../packages/bundle/test/integration/example.ts";
+import { Deployment } from "../../../packages/deploy/dist/index.js";
 import * as DeploymentChecks from "./DeploymentChecks.ts";
 import * as DisposableBackend from "./DisposableBackend.ts";
-
-const pushModule = ({
-  path,
-  source,
-  sourceMap,
-  runtime,
-}: Bundle.Module): Push.ModuleConfig => ({
-  path,
-  source,
-  sourceMap,
-  environment: runtime === "Node" ? "node" : "isolate",
-});
-
-const definitionConfig = ({
-  definition,
-  modules,
-}: Pick<Bundle.ProjectBundle, "definition" | "modules">) => ({
-  definition: {
-    path: definition.path,
-    source: definition.source,
-    sourceMap: definition.sourceMap,
-    environment: "isolate",
-  },
-  dependencies: [...definition.dependencies],
-  udfServerVersion: "1.51.2",
-  schema: Array.findFirst(modules, (module) => module.role === "schema").pipe(
-    Option.map(pushModule),
-    Option.getOrUndefined,
-  ),
-});
-
-const functions = (modules: ReadonlyArray<Bundle.Module>) =>
-  Array.map(
-    Array.filter(modules, (module) => module.role !== "schema"),
-    pushModule,
-  );
 
 const query = (path: string) =>
   Functions.query({ path, args: {} }).pipe(
@@ -56,7 +23,7 @@ const query = (path: string) =>
 const exercise = Effect.gen(function* () {
   const executable = process.argv[2];
   NodeAssert.ok(executable, "Pass the path to convex-local-backend");
-  const projectBundle = yield* cleanExample;
+  const projectBundle = yield* Effect.scoped(cleanExample);
   const { components } = projectBundle;
   NodeAssert.equal(components.length, 3);
   const child = Option.getOrThrow(
@@ -103,34 +70,27 @@ const exercise = Effect.gen(function* () {
   );
   yield* Console.log("Deploying the clean example and local component");
   const adminKey = yield* DisposableBackend.start(executable);
-  const started = yield* Push.startPush({
-    adminKey,
-    dryRun: false,
-    functions: "convex/",
-    nodeDependencies: [],
-    appDefinition: {
-      ...definitionConfig(projectBundle),
-      changedModules: functions(projectBundle.modules),
-    },
-    componentDefinitions: Array.map(components, (component) => ({
-      ...definitionConfig(component),
-      definitionPath: component.definitionPath,
-      functions: functions(component.modules),
-    })),
-  });
-  const status = yield* Push.waitForSchema({
-    adminKey,
-    schemaChange: started.schemaChange,
-  }).pipe(Effect.repeat({ while: (state) => state.type === "inProgress" }));
-  NodeAssert.equal(status.type, "complete");
-  const finished = yield* Push.finishPush({
-    adminKey,
-    startPush: started,
-    dryRun: false,
-  });
-  for (const mount of ["child", "renamed", "workpool"]) {
-    NodeAssert.equal(finished.componentDiffs[mount]?.diffType.type, "create");
-  }
+  const target = { url: DisposableBackend.url, adminKey };
+  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  const artifactText = yield* Artifact.encode(artifact);
+  const evaluation = yield* Deployment.evaluate(artifactText).pipe(
+    Effect.provideService(Deployment.Target, target),
+  );
+  NodeAssert.equal(evaluation.digest, artifact.digest);
+  NodeAssert.ok(
+    evaluation.indexChanges !== null && evaluation.indexChanges.added > 0,
+  );
+  const afterEvaluation = yield* Push.getConfigHashes({ adminKey });
+  NodeAssert.equal(afterEvaluation.moduleHashes.length, 0);
+  const commit = yield* Deployment.push(artifactText).pipe(
+    Effect.provideService(Deployment.Target, target),
+  );
+  NodeAssert.equal(commit.digest, artifact.digest);
+  const committed = yield* Push.getConfigHashes({ adminKey });
+  NodeAssert.equal(
+    committed.udfServerVersion,
+    artifact.contents.options.convexVersion,
+  );
   const notes = yield* query("notes_and_random/notes:list");
   NodeAssert.deepEqual(notes, []);
   const initialCounts = yield* query("probe:counts");

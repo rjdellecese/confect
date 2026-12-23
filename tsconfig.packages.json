@@ -6,6 +6,7 @@
     { "path": "packages/server/tsconfig.src.json" },
     { "path": "packages/compiler/tsconfig.src.json" },
     { "path": "packages/bundle/tsconfig.src.json" },
+    { "path": "packages/deploy/tsconfig.src.json" },
     { "path": "packages/js/tsconfig.src.json" },
     { "path": "packages/ui/tsconfig.src.json" },
     { "path": "packages/react/tsconfig.src.json" },

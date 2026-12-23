@@ -1,6 +1,6 @@
 import * as NodeAssert from "node:assert/strict";
 import * as Convex from "@distilled.cloud/convex";
-import * as Deployment from "@distilled.cloud/convex/unstable/functions";
+import * as Push from "@distilled.cloud/convex/unstable/functions";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as Array from "effect/Array";
 import * as Console from "effect/Console";
@@ -19,12 +19,15 @@ import {
   ConvexModules,
   Project,
 } from "../../../packages/compiler/dist/index.js";
+import { Deployment } from "../../../packages/deploy/dist/index.js";
 import manifest from "../package.json" with { type: "json" };
 import * as DisposableBackend from "./DisposableBackend.ts";
 
 const convexVersion = manifest.devDependencies.convex;
 const sdkModuleSpecifier = "../../functions/_generated/api";
 const SdkMode = Schema.Literals(["independent", "generated"]);
+
+const Route = Schema.Literals(["official", "direct"]);
 
 const fixtureFiles = (sdkMode: typeof SdkMode.Type) => ({
   "package.json": `{"type":"module","dependencies":{"convex":"${convexVersion}"}}`,
@@ -119,6 +122,7 @@ const expectedFunctions = [
 const exercise = Effect.fn("ConvexCli.exercise")(function* (
   backendExecutablePath: string,
   sdkMode: typeof SdkMode.Type,
+  route: typeof Route.Type,
 ) {
   const fileSystem = yield* FileSystem;
   const path = yield* Path;
@@ -169,46 +173,60 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
     );
     return String.trim(standardOutput);
   });
-  const loadConfectApp = Project.discover(packageRoot).pipe(
-    Effect.flatMap(ConfectApp.fromProject),
-  );
-  yield* Match.value(sdkMode).pipe(
-    Match.when("independent", () => Effect.void),
-    Match.when("generated", () =>
-      Effect.gen(function* () {
-        const missingSdkError = yield* Effect.flip(loadConfectApp).pipe(
-          Effect.orDie,
-        );
-        NodeAssert.ok(ConfectApp.MissingSdkError.is(missingSdkError));
-        NodeAssert.equal(missingSdkError.moduleSpecifier, sdkModuleSpecifier);
-        NodeAssert.match(missingSdkError.message, /convex codegen/u);
-        yield* runConvex("codegen", "--typecheck=disable");
-      }),
+  const deployOfficial = Effect.gen(function* () {
+    const loadConfectApp = Project.discover(packageRoot).pipe(
+      Effect.flatMap(ConfectApp.fromProject),
+    );
+    yield* Match.value(sdkMode).pipe(
+      Match.when("independent", () => Effect.void),
+      Match.when("generated", () =>
+        Effect.gen(function* () {
+          const missingSdkError = yield* Effect.flip(loadConfectApp).pipe(
+            Effect.orDie,
+          );
+          NodeAssert.ok(ConfectApp.MissingSdkError.is(missingSdkError));
+          NodeAssert.equal(missingSdkError.moduleSpecifier, sdkModuleSpecifier);
+          NodeAssert.match(missingSdkError.message, /convex codegen/u);
+          yield* runConvex("codegen", "--typecheck=disable");
+        }),
+      ),
+      Match.exhaustive,
+    );
+    const confectApp = yield* loadConfectApp;
+    const convexApp = yield* Effect.fromResult(
+      ConvexApp.fromConfectApp(confectApp),
+    );
+    const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
+    const successfulWrite = yield* ConvexModules.write(renderedConvexModules);
+    NodeAssert.deepEqual(
+      Array.map(
+        successfulWrite.unmanagedModules,
+        (file) => file.logicalModulePath,
+      ),
+      ["backend/functions/manual.ts"],
+    );
+    const sdkExists = yield* fileSystem.exists(
+      path.join(confectApp.functionsDirectory, "_generated"),
+    );
+    NodeAssert.equal(sdkExists, sdkMode === "generated");
+    yield* runConvex(
+      "deploy",
+      "--yes",
+      "--typecheck=disable",
+      "--codegen=disable",
+    );
+  });
+  yield* Match.value(route).pipe(
+    Match.when("official", () => deployOfficial),
+    Match.when("direct", () =>
+      Deployment.buildAndPush(packageRoot).pipe(
+        Effect.provideService(Deployment.Target, {
+          url: DisposableBackend.url,
+          adminKey,
+        }),
+      ),
     ),
     Match.exhaustive,
-  );
-  const confectApp = yield* loadConfectApp;
-  const convexApp = yield* Effect.fromResult(
-    ConvexApp.fromConfectApp(confectApp),
-  );
-  const renderedConvexModules = ConvexModules.fromConvexApp(convexApp);
-  const successfulWrite = yield* ConvexModules.write(renderedConvexModules);
-  NodeAssert.deepEqual(
-    Array.map(
-      successfulWrite.unmanagedModules,
-      (file) => file.logicalModulePath,
-    ),
-    ["backend/functions/manual.ts"],
-  );
-  const sdkExists = yield* fileSystem.exists(
-    path.join(confectApp.functionsDirectory, "_generated"),
-  );
-  NodeAssert.equal(sdkExists, sdkMode === "generated");
-  yield* runConvex(
-    "deploy",
-    "--yes",
-    "--typecheck=disable",
-    "--codegen=disable",
   );
   const functionSpecJson = yield* runConvex("function-spec");
   const { functions } = yield* Schema.decodeEffect(
@@ -228,7 +246,7 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
     );
     NodeAssert.deepEqual(matchingFunctions, [expectedFunction]);
   }
-  const deploymentConfigHashes = yield* Deployment.getConfigHashes({
+  const deploymentConfigHashes = yield* Push.getConfigHashes({
     adminKey,
   });
   NodeAssert.equal(deploymentConfigHashes.udfServerVersion, convexVersion);
@@ -262,7 +280,7 @@ const exercise = Effect.fn("ConvexCli.exercise")(function* (
     NodeAssert.equal(returnValue, expectedReturnValue, functionName);
   }
   yield* Console.log(
-    `Convex CLI ${convexVersion} passed with ${sdkMode} SDK fixture`,
+    `Convex ${convexVersion} ${route} passed with ${sdkMode} SDK fixture`,
   );
 });
 
@@ -270,7 +288,9 @@ Effect.gen(function* () {
   const backendExecutablePath = process.argv[2];
   NodeAssert.ok(backendExecutablePath, "Pass the path to convex-local-backend");
   for (const sdkMode of SdkMode.literals) {
-    yield* Effect.scoped(exercise(backendExecutablePath, sdkMode));
+    for (const route of Route.literals) {
+      yield* Effect.scoped(exercise(backendExecutablePath, sdkMode, route));
+    }
   }
 }).pipe(
   Effect.timeout("3 minutes"),

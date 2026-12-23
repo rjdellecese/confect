@@ -154,6 +154,13 @@
                 ]
               },
               {
+                "group": "@confect/deploy",
+                "pages": [
+                  "api/reference/deploy/index",
+                  "api/reference/deploy/Deployment"
+                ]
+              },
+              {
                 "group": "@confect/js",
                 "pages": [
                   "api/reference/js/index",

@@ -10,7 +10,7 @@ import { Path } from "effect/Path";
 import * as Record from "effect/Record";
 import * as String from "effect/String";
 
-export type { Bundle } from "@confect/bundle";
+export { Artifact } from "@confect/bundle";
 
 const probe = {
   "child/convex.config.ts": `

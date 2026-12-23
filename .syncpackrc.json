@@ -80,6 +80,7 @@
         "@confect/cli",
         "@confect/compiler",
         "@confect/core",
+        "@confect/deploy",
         "@confect/js",
         "@confect/react",
         "@confect/server",

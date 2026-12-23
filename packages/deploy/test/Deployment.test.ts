@@ -1,0 +1,572 @@
+import type { Artifact } from "@confect/bundle";
+import { Deployment } from "@confect/deploy";
+import { expect, it } from "@effect/vitest";
+import * as Array from "effect/Array";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Redacted from "effect/Redacted";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
+import { WebCrypto } from "effect/crypto";
+import * as Hex from "effect/encoding/Hex";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as TestClock from "effect/testing/TestClock";
+import { vi } from "vitest";
+
+const target = {
+  url: "http://127.0.0.1:3210",
+  adminKey: Redacted.make("synthetic-private-key"),
+};
+const file = <Name extends string>(path: Name, code: string) => ({
+  path,
+  source: `${code}\n//# sourceMappingURL=${path}.map\n`,
+  sourceMap:
+    '{"version":3,"sources":["private-source.ts"],"mappings":"AAAA","names":[]}',
+});
+const contents: Artifact.Contents = {
+  version: 1,
+  options: {
+    functionsDirectory: "backend/functions",
+    convexVersion: "1.51.2",
+    nodeVersion: null,
+    nodeDefaultMemoryMb: null,
+    externalPackages: [],
+  },
+  definition: {
+    ...file("convex.config.js", "export default {};"),
+    dependencies: [],
+    mounts: [],
+  },
+  modules: [
+    {
+      ...file("schema.js", 'export default "private-literal";'),
+      runtime: "Convex",
+      role: "schema",
+      staticImports: [],
+      dynamicImports: [],
+    },
+  ],
+  components: [],
+};
+const Json = Schema.fromJsonString(Schema.Unknown);
+const artifact = Effect.fnUntraced(function* (
+  payload: Artifact.Contents = contents,
+) {
+  const crypto = yield* WebCrypto.WebCrypto;
+  const encoded = yield* Schema.encodeEffect(Json)(payload);
+  const checksum = yield* Effect.promise(() =>
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(encoded)),
+  );
+  const digest = Hex.encode(new Uint8Array(checksum));
+  const text = yield* Schema.encodeEffect(Json)({ digest, contents: payload });
+  return { digest, text };
+});
+
+const indexDiff = {
+  added_indexes: [
+    { name: "notes.by_text", type: "database", fields: ["text"] },
+  ],
+  removed_indexes: [],
+};
+const schemaChange = {
+  allocatedComponentIds: {},
+  schemaIds: { "": "schema-id" },
+  indexDiffs: { "": indexDiff },
+  extra: { opaque: true },
+};
+const started = {
+  environmentVariables: { TOKEN: "private-variable" },
+  externalDepsId: null,
+  componentDefinitionPackages: { "": {} },
+  appAuth: [{ applicationID: "private-application", extra: "opaque" }],
+  analysis: { "": { functions: {} } },
+  app: { definitionPath: "", componentPath: "", childComponents: {} },
+  schemaChange,
+  extra: { opaque: [1, 2] },
+};
+const finished = {
+  authDiff: { added: [], removed: [] },
+  definitionDiffs: { "": {} },
+  componentDiffs: {
+    "": {
+      diffType: { type: "modify" },
+      moduleDiff: { added: [], removed: [] },
+      udfConfigDiff: null,
+      cronDiff: { added: [], updated: [], deleted: [] },
+      indexDiff,
+      schemaDiff: null,
+    },
+  },
+};
+const complete = { type: "complete" };
+const waiting = { type: "inProgress", components: {} };
+const requestUrl = (operation: string) =>
+  `${target.url}/api/deploy2/${operation}`;
+const start = requestUrl("start_push");
+const wait = requestUrl("wait_for_schema");
+const finish = requestUrl("finish_push");
+const evaluate = requestUrl("evaluate_push");
+
+const script = (
+  ...responses: ReadonlyArray<Response | (() => Promise<Response>)>
+) => {
+  const fetch = vi.fn<typeof globalThis.fetch>();
+  return fetch.mockImplementation((): Promise<Response> => {
+    const response = responses[fetch.mock.calls.length - 1];
+    return typeof response === "function"
+      ? response()
+      : Promise.resolve(response);
+  });
+};
+const signalRequest =
+  (
+    received: Deferred.Deferred<void>,
+    response?: Response | Promise<Response>,
+  ) =>
+  () => {
+    Deferred.doneUnsafe(received, Effect.void);
+    return response === undefined
+      ? Promise.withResolvers<Response>().promise
+      : Promise.resolve(response);
+  };
+const requests = (fetch: ReturnType<typeof script>) =>
+  Array.map(fetch.mock.calls, ([url]) => globalThis.String(url));
+const body = (fetch: ReturnType<typeof script>, index: number) => {
+  const request = fetch.mock.calls[index]?.[1];
+  expect(request?.redirect).toBe("error");
+  const bytes = request?.body;
+  if (!Schema.is(Schema.Uint8Array)(bytes)) {
+    return undefined;
+  }
+  return Result.getOrUndefined(
+    Schema.decodeResult(Json)(new TextDecoder().decode(bytes)),
+  );
+};
+const provide =
+  (fetch: typeof globalThis.fetch, deployment = target) =>
+  <A, E>(operation: Effect.Effect<A, E, Deployment.Target>) =>
+    operation.pipe(
+      Effect.provideService(Deployment.Target, deployment),
+      Effect.provideService(FetchHttpClient.Fetch, fetch),
+    );
+
+it.effect(
+  "rejects changed artifacts and unsafe targets before any request",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      const fetch = script();
+      for (const operation of [Deployment.evaluate, Deployment.push]) {
+        const mismatch = yield* operation(
+          String.replace(text, "private-literal", "edited"),
+        ).pipe(provide(fetch), Effect.flip);
+        expect(mismatch._tag).toBe("DigestMismatchError");
+        const invalid = yield* operation(
+          (yield* artifact({ ...contents, modules: [] })).text,
+        ).pipe(provide(fetch), Effect.flip);
+        expect(invalid._tag).toBe("InvalidArtifactError");
+        for (const url of [
+          "",
+          "http://example.com",
+          "https://secret@example.com",
+          "https://example.com/path",
+          "https://example.com?secret",
+          "https://example.com#private",
+          "file:///tmp",
+        ]) {
+          const failure = yield* operation(text).pipe(
+            provide(fetch, { ...target, url }),
+            Effect.flip,
+          );
+          expect(Deployment.InvalidTargetError.is(failure)).toBe(true);
+        }
+        const failure = yield* operation(text).pipe(
+          provide(fetch, { ...target, adminKey: Redacted.make(" ") }),
+          Effect.flip,
+        );
+        expect(Deployment.InvalidTargetError.is(failure)).toBe(true);
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    }),
+);
+
+it.effect(
+  "uploads for evaluation only, without sending unset settings or local metadata",
+  () =>
+    Effect.gen(function* () {
+      const { text, digest } = yield* artifact();
+      const fetch = script(Response.json({ schemaChange }));
+      const prediction = yield* Deployment.evaluate(text).pipe(provide(fetch));
+      expect(prediction).toEqual({
+        digest,
+        indexChanges: { added: 1, removed: 0 },
+      });
+      expect(requests(fetch)).toEqual([evaluate]);
+      const request = body(fetch, 0);
+      expect(request).toMatchObject({
+        functions: "backend/functions/",
+        appDefinition: {
+          udfServerVersion: "1.51.2",
+          schema: { environment: "isolate", path: "schema.js" },
+          changedModules: [],
+        },
+      });
+      expect(request).not.toHaveProperty("nodeVersion");
+      expect(request).not.toHaveProperty("nodeDefaultMemoryMb");
+    }),
+);
+
+it.effect(
+  "sends Node settings and only exact names and versions for all pins",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact({
+        ...contents,
+        options: {
+          ...contents.options,
+          nodeVersion: "24",
+          nodeDefaultMemoryMb: 2048,
+          externalPackages: [
+            {
+              name: "dep",
+              version: "1.0.0",
+              imported: true,
+              dependencies: ["peer"],
+            },
+            {
+              name: "peer",
+              version: "2.0.0",
+              imported: false,
+              dependencies: [],
+            },
+          ],
+        },
+        modules: [
+          {
+            ...file("action.js", '"use node"; import "dep";'),
+            runtime: "Node",
+            role: "functions",
+            staticImports: [],
+            dynamicImports: [],
+            externalPackages: ["dep"],
+          },
+          ...contents.modules,
+        ],
+      });
+      const fetch = script(Response.json({ schemaChange }));
+      yield* Deployment.evaluate(text).pipe(provide(fetch));
+      const request = body(fetch, 0);
+      expect(request).toMatchObject({
+        nodeVersion: "24",
+        nodeDefaultMemoryMb: 2048,
+        appDefinition: {
+          changedModules: [{ environment: "node", path: "action.js" }],
+        },
+      });
+      expect(request).toHaveProperty("nodeDependencies", [
+        { name: "dep", version: "1.0.0" },
+        { name: "peer", version: "2.0.0" },
+      ]);
+    }),
+);
+
+it.effect(
+  "polls with the original schema change and commits the entire opaque start response",
+  () =>
+    Effect.gen(function* () {
+      const { text, digest } = yield* artifact();
+      const received = yield* Deferred.make<void>();
+      const fetch = script(
+        Response.json(started),
+        signalRequest(received, Response.json(waiting)),
+        Response.json(complete),
+        Response.json(finished),
+      );
+      const fiber = yield* Deployment.push(text).pipe(
+        provide(fetch),
+        Effect.forkChild,
+      );
+      yield* Deferred.await(received);
+      yield* TestClock.adjust("1 second");
+      const commit = yield* Fiber.join(fiber);
+      expect(commit).toEqual({ digest });
+      expect(requests(fetch)).toEqual([start, wait, wait, finish]);
+      expect(body(fetch, 1)).toHaveProperty("schemaChange", schemaChange);
+      expect(body(fetch, 2)).toHaveProperty("schemaChange", schemaChange);
+      expect(body(fetch, 3)).toHaveProperty("startPush", started);
+    }),
+);
+
+it.effect(
+  "doesn't finish after a failed, mismatched or unrecognized response",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      for (const [responses, tag] of [
+        [
+          [{ ...started, analysis: { unexpected: { functions: {} } } }],
+          "InvalidResponseError",
+        ],
+        [
+          [{ ...started, app: { ...started.app, componentPath: "different" } }],
+          "InvalidResponseError",
+        ],
+        [
+          [{ ...started, schemaChange: { ...schemaChange, schemaIds: {} } }],
+          "InvalidResponseError",
+        ],
+        [[started, { type: "unknown" }], "InvalidResponseError"],
+        [
+          [
+            started,
+            {
+              type: "failed",
+              componentPath: "",
+              tableName: null,
+              error: "private-data",
+            },
+          ],
+          "SchemaValidationError",
+        ],
+      ] as const) {
+        const fetch = script(
+          ...Array.map(responses, (response) => Response.json(response)),
+        );
+        const failure = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure._tag).toBe(tag);
+        const serialized = yield* Schema.encodeEffect(Json)(failure);
+        expect(serialized).not.toContain("private");
+        expect(requests(fetch)).toEqual(
+          responses.length === 1 ? [start] : [start, wait],
+        );
+      }
+      const fetch = script(
+        Response.json({
+          schemaChange: { ...schemaChange, schemaIds: { other: null } },
+        }),
+      );
+      const failure = yield* Deployment.evaluate(text).pipe(
+        provide(fetch),
+        Effect.flip,
+      );
+      expect(Deployment.InvalidResponseError.is(failure)).toBe(true);
+    }),
+);
+
+it.effect(
+  "restarts once with fresh staging only on confirmed invalidation",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      for (const [code, status] of [
+        ["RaceDetected", 409],
+        ["RaceDetected", 400],
+        ["SchemaAlreadyOverwritten", 400],
+      ] as const) {
+        const second = { ...started, extra: { opaque: [3] } };
+        const fetch = script(
+          Response.json(started),
+          Response.json(complete),
+          Response.json({ code, message: "private" }, { status }),
+          Response.json(second),
+          Response.json(complete),
+          Response.json(finished),
+        );
+        yield* Deployment.push(text).pipe(provide(fetch));
+        expect(requests(fetch)).toEqual([
+          start,
+          wait,
+          finish,
+          start,
+          wait,
+          finish,
+        ]);
+        expect(body(fetch, 5)).toHaveProperty("startPush", second);
+      }
+      const race = { type: "raceDetected" };
+      const fetch = script(
+        Response.json(started),
+        Response.json(race),
+        Response.json(started),
+        Response.json(race),
+      );
+      const failure = yield* Deployment.push(text).pipe(
+        provide(fetch),
+        Effect.flip,
+      );
+      expect(Deployment.InvalidatedError.is(failure)).toBe(true);
+      expect(requests(fetch)).toEqual([start, wait, start, wait]);
+    }),
+);
+
+it.effect("doesn't replay ambiguous commits or expose private payloads", () =>
+  Effect.gen(function* () {
+    const { text, digest } = yield* artifact();
+    for (const response of [
+      Response.error(),
+      Response.json(
+        { code: "RaceDetected", message: "private-error" },
+        { status: 503 },
+      ),
+      Response.json({ ...finished, componentDiffs: {} }),
+      Response.json({ ...finished, definitionDiffs: {} }),
+      Response.json({
+        ...finished,
+        componentDiffs: {
+          "": { ...finished.componentDiffs[""], diffType: { type: "unmount" } },
+        },
+      }),
+      Response.json({}),
+      new Response("private"),
+      Response.redirect("https://redirect.invalid", 307),
+    ]) {
+      const fetch = script(
+        Response.json(started),
+        Response.json(complete),
+        response,
+      );
+      const failure = yield* Deployment.push(text).pipe(
+        provide(fetch),
+        Effect.flip,
+      );
+      expect(failure).toMatchObject({
+        _tag: "UnknownCommitOutcomeError",
+        digest,
+      });
+      const serialized = yield* Schema.encodeEffect(Json)(failure);
+      expect(serialized).not.toContain("private");
+      expect(requests(fetch)).toEqual([start, wait, finish]);
+    }
+    const lost = script(Response.json(started), Response.json(complete), () =>
+      Promise.reject(new TypeError("private")),
+    );
+    const failure = yield* Deployment.push(text).pipe(
+      provide(lost),
+      Effect.flip,
+    );
+    expect(Deployment.UnknownCommitOutcomeError.is(failure)).toBe(true);
+    expect(requests(lost)).toEqual([start, wait, finish]);
+    const conflict = script(
+      Response.json(started),
+      Response.json(complete),
+      Response.json({ code: "other", message: "private" }, { status: 409 }),
+    );
+    const rejected = yield* Deployment.push(text).pipe(
+      provide(conflict),
+      Effect.flip,
+    );
+    expect(rejected).toMatchObject({
+      _tag: "RequestRejectedError",
+      stage: "finish",
+      status: 409,
+    });
+    expect(requests(conflict)).toEqual([start, wait, finish]);
+  }),
+);
+
+it.effect(
+  "doesn't retry a generic conflict or disclose request and response data",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      for (const status of [401, 409, 413]) {
+        const fetch = script(
+          Response.json(
+            { code: "unknown", message: "private-error" },
+            { status },
+          ),
+        );
+        const failure = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+        );
+        expect(failure).toMatchObject({
+          _tag: "RequestRejectedError",
+          status,
+          stage: "start",
+        });
+        const serialized = yield* Schema.encodeEffect(Json)(failure);
+        expect(`${failure.message} ${serialized}`).not.toContain("private");
+        expect(requests(fetch)).toEqual([start]);
+      }
+    }),
+);
+
+it.effect("aborts a cancelled schema poll without committing", () =>
+  Effect.gen(function* () {
+    const { text } = yield* artifact();
+    const received = yield* Deferred.make<void>();
+    const fetch = script(Response.json(started), signalRequest(received));
+    const fiber = yield* Deployment.push(text).pipe(
+      provide(fetch),
+      Effect.forkChild,
+    );
+    yield* Deferred.await(received);
+    yield* Fiber.interrupt(fiber);
+    expect(requests(fetch)).toEqual([start, wait]);
+    expect(fetch.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+  }),
+);
+
+it.effect("defers cancellation while a bounded commit is in flight", () =>
+  Effect.gen(function* () {
+    const { text } = yield* artifact();
+    const received = yield* Deferred.make<void>();
+    const reply = Promise.withResolvers<Response>();
+    const fetch = script(
+      Response.json(started),
+      Response.json(complete),
+      signalRequest(received, reply.promise),
+    );
+    const push = yield* Deployment.push(text).pipe(
+      provide(fetch),
+      Effect.forkChild,
+    );
+    yield* Deferred.await(received);
+    const cancellation = yield* Fiber.interrupt(push).pipe(
+      Effect.forkChild({ startImmediately: true }),
+    );
+    yield* TestClock.adjust("1 second");
+    expect(fetch.mock.calls[2]?.[1]?.signal?.aborted).toBe(false);
+    reply.resolve(Response.json(finished));
+    yield* Fiber.join(cancellation);
+    const exit = yield* Fiber.await(push);
+    expect(Exit.hasInterrupts(exit)).toBe(true);
+    expect(requests(fetch)).toEqual([start, wait, finish]);
+  }),
+);
+
+it.effect(
+  "bounds stalled requests and treats an expired commit as unknown",
+  () =>
+    Effect.gen(function* () {
+      const { text } = yield* artifact();
+      for (const prefix of [[], [started], [started, complete]]) {
+        const received = yield* Deferred.make<void>();
+        const fetch = script(
+          ...Array.map(prefix, (response) => Response.json(response)),
+          signalRequest(received),
+        );
+        const fiber = yield* Deployment.push(text).pipe(
+          provide(fetch),
+          Effect.flip,
+          Effect.forkChild,
+        );
+        yield* Deferred.await(received);
+        yield* TestClock.adjust("11 minutes");
+        const failure = yield* Fiber.join(fiber);
+        expect(failure._tag).toBe(
+          prefix.length === 2 ? "UnknownCommitOutcomeError" : "TimeoutError",
+        );
+        expect(requests(fetch)).toEqual(
+          Array.take([start, wait, finish], prefix.length + 1),
+        );
+      }
+    }),
+);

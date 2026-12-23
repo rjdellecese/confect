@@ -1,0 +1,76 @@
+{
+  "name": "@confect/deploy",
+  "description": "Evaluate and push checked Confect artifacts to existing Convex deployments",
+  "version": "12.0.0",
+  "author": "RJ Dellecese",
+  "bugs": {
+    "url": "https://github.com/rjdellecese/confect/issues"
+  },
+  "dependencies": {
+    "@confect/bundle": "workspace:*",
+    "@confect/compiler": "workspace:*",
+    "@distilled.cloud/convex": "1.0.0-rc.24",
+    "@distilled.cloud/core": "1.0.0-rc.24"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.0",
+    "@types/node": "26.6.12",
+    "effect": "4.2.2",
+    "tsdown": "0.23.10",
+    "tsrs": "7.1.0-rc.3",
+    "unrun": "0.3.1"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./Deployment": {
+      "types": "./dist/Deployment.d.ts",
+      "default": "./dist/Deployment.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md",
+    "dist",
+    "!dist/*.tsbuildinfo",
+    "package.json",
+    "src"
+  ],
+  "homepage": "https://confect.dev",
+  "keywords": [
+    "convex",
+    "deployment",
+    "effect"
+  ],
+  "license": "ISC",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "peerDependencies": {
+    "@confect/core": "workspace:^",
+    "@confect/server": "workspace:^",
+    "convex": "^1.48.0",
+    "effect": "~4.2.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rjdellecese/confect.git"
+  },
+  "scripts": {
+    "clean": "shx rm -rf dist coverage node_modules",
+    "dev": "tsdown --watch --no-clean --config-loader unrun",
+    "postpack": "shx rm -f ./README.md && shx mv ./.README.md.bak ./README.md",
+    "prepack": "shx mv ./README.md ./.README.md.bak && shx cp ../../README.md ./README.md",
+    "typecheck": "tsrs -b tsconfig.src.json",
+    "typecheck:inexact": "tsrs --noEmit --project tsconfig.json --exactOptionalPropertyTypes false"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "types": "./dist/index.d.ts"
+}

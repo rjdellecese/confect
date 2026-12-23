@@ -454,13 +454,14 @@ export const checkConsumer = Effect.fn("Consumer.check")(function* (
       path.join(directory, ".npmrc"),
       `registry=https://registry.npmjs.org/\n${manager === "npm" ? "strict-peer-deps=true" : "strict-peer-dependencies=true"}\n`,
     );
-    const compilerTarball = Schema.encodeResult(Json)(
-      candidateDependencies["@confect/compiler"],
-    ).pipe(Result.getOrThrow);
-    const compilerOverrides = Array.flatMap(candidates, ({ manifest }) =>
-      manifest.dependencies?.["@confect/compiler"] === undefined
-        ? []
-        : [`  "${manifest.name}>@confect/compiler": ${compilerTarball}`],
+    const candidateOverrides = Array.flatMap(candidates, ({ manifest }) =>
+      Array.flatMap(Record.keys(manifest.dependencies ?? {}), (name) =>
+        Record.has(candidateDependencies, name)
+          ? [
+              `  "${manifest.name}>${name}": ${Schema.encodeResult(Json)(candidateDependencies[name]).pipe(Result.getOrThrow)}`,
+            ]
+          : [],
+      ),
     );
     yield* fs.writeFileString(
       path.join(directory, "pnpm-workspace.yaml"),
@@ -470,7 +471,7 @@ allowBuilds:
 strictPeerDependencies: true
 minimumReleaseAge: 0
 overrides:
-${Array.join(compilerOverrides, "\n")}
+${Array.join(candidateOverrides, "\n")}
 `,
     );
     const nodeVersion = yield* command(
@@ -573,7 +574,7 @@ ${Array.join(compilerOverrides, "\n")}
       "installed declaration typecheck",
     );
     if (profile === "ui") {
-      for (const packageName of ["compiler", "bundle"]) {
+      for (const packageName of ["compiler", "bundle", "deploy"]) {
         const declarations = yield* fs.readFileString(
           path.join(directory, "types", `${packageName}Consumer.d.ts`),
         );

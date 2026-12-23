@@ -42,6 +42,11 @@ reports function paths, visibility and validators. The test checks the
 deployed runtimes and invokes a nested query, an internal Node action and a
 handwritten mutation with `convex run`.
 
+The same checks run against `Deployment.buildAndPush` on a separate fresh
+backend for each fixture. Only the official route writes files or generates
+SDK bindings. Both use `convex function-spec` and `convex run` to check the
+result.
+
 ## Prove the direct push protocol
 
 Run this opt-in experiment on Linux with Node 24, writable `/dev/shm` and
@@ -103,7 +108,9 @@ pnpm --filter confect-local-backend test:example-push "$dir/convex-local-backend
 
 The test uses Node and Bun in sequence, with only loopback networking and
 fresh synthetic credentials. Each host builds a clean copy of the example,
-including Workpool and its nested batch worker. A handwritten query checks
+including Workpool and its nested batch worker. After removing that copy,
+the test evaluates the saved artifact, checks that no modules went live,
+then commits it through `@confect/deploy`. A handwritten query checks
 that writing to a renamed local mount doesn't change the other instance.
 The test also calls the example's isolate query and Node action and waits
 for Workpool's success callback, not just terminal status.

@@ -24,6 +24,8 @@
       "@confect/bundle/*": ["./packages/bundle/src/*"],
       "@confect/compiler": ["./packages/compiler/src/index.ts"],
       "@confect/compiler/*": ["./packages/compiler/src/*"],
+      "@confect/deploy": ["./packages/deploy/src/index.ts"],
+      "@confect/deploy/*": ["./packages/deploy/src/*"],
       "@confect/js": ["./packages/js/src/index.ts"],
       "@confect/js/*": ["./packages/js/src/*"],
       "@confect/ui": ["./packages/ui/src/index.ts"],
