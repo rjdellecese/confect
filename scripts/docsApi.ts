@@ -46,6 +46,7 @@ const packages = [
   "bundle",
   "compiler",
   "core",
+  "deploy",
   "js",
   "react",
   "server",

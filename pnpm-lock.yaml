@@ -535,6 +535,49 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/browser@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/deploy:
+    dependencies:
+      '@confect/bundle':
+        specifier: workspace:*
+        version: link:../bundle
+      '@confect/compiler':
+        specifier: workspace:*
+        version: link:../compiler
+      '@confect/core':
+        specifier: workspace:^
+        version: link:../core
+      '@confect/server':
+        specifier: workspace:^
+        version: link:../server
+      '@distilled.cloud/convex':
+        specifier: 1.0.0-rc.24
+        version: 1.0.0-rc.24(effect@4.2.2)
+      '@distilled.cloud/core':
+        specifier: 1.0.0-rc.24
+        version: 1.0.0-rc.24(effect@4.2.2)
+      convex:
+        specifier: 1.51.2
+        version: 1.51.2(react@19.3.1)
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 4.2.0
+        version: 4.2.0(effect@4.2.2)(redis@6.2.1)
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      effect:
+        specifier: 4.2.2
+        version: 4.2.2
+      tsdown:
+        specifier: 0.23.10
+        version: 0.23.10(tsrs@7.1.0-rc.3)(tsx@4.23.16)(typescript@5.9.3)(unrun@0.3.1)
+      tsrs:
+        specifier: 7.1.0-rc.3
+        version: 7.1.0-rc.3
+      unrun:
+        specifier: 0.3.1
+        version: 0.3.1
+
   packages/js:
     dependencies:
       '@confect/core':
@@ -816,6 +859,9 @@ importers:
       '@confect/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@confect/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
       '@confect/js':
         specifier: workspace:*
         version: link:../../packages/js

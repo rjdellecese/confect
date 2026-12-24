@@ -5,6 +5,7 @@
     "@confect/bundle": "workspace:*",
     "@confect/compiler": "workspace:*",
     "@confect/core": "workspace:*",
+    "@confect/deploy": "workspace:*",
     "@confect/js": "workspace:*",
     "@confect/react": "workspace:*",
     "@confect/server": "workspace:*",

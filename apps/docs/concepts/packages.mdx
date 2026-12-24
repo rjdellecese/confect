@@ -10,6 +10,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Generate and watch local files with the `confect` executable     |
 | [`@confect/compiler`](/api/reference/compiler/index)               | Load Confect apps and render Convex modules on Node.js and Bun   |
 | [`@confect/bundle`](/api/reference/bundle/index)                   | Build and verify portable Convex deployment artifacts            |
+| [`@confect/deploy`](/api/reference/deploy/index)                   | Evaluate and push artifacts to an existing Convex deployment     |
 | [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                          |
 | [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                    |
 | [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                              |
@@ -405,6 +406,36 @@ One difference from the Convex CLI: if a TypeScript `paths` alias resolves to a 
 `options.externalPackages` records each selected package's name and exact installed version. `imported` marks packages the Node bundler resolved, including CommonJS references and imports later removed by tree shaking. `dependencies` lists eligible peer and optional packages, which the build follows recursively. Decoding checks that these pins form a complete graph reachable from imported packages. It also checks each Node module's emitted package requirements against the pins, including statically resolved CommonJS calls. This can't verify dependencies computed at runtime.
 
 Convex installs by name and version, not from your lockfile. Ordinary transitive dependencies can differ. Check that each name and version identifies the package you intend to deploy, especially with aliases, local patches or workspace packages declared using ordinary version ranges.
+
+## Deploy to an existing target
+
+Install `@confect/deploy` on the machine that will upload your app. Supply [`Deployment.Target`](/api/reference/deploy/Deployment) with the deployment's HTTPS origin and a redacted deploy or admin key. For local development you can also use HTTP on `localhost`, `127.0.0.1` or `[::1]`. Don't include a path, query, fragment or credentials in the URL.
+
+```ts
+import { Deployment } from "@confect/deploy";
+import * as Effect from "effect/Effect";
+import type * as Redacted from "effect/Redacted";
+
+declare const url: string;
+declare const adminKey: Redacted.Redacted<string>;
+declare const artifactText: string;
+
+const onTarget = Effect.provideService(Deployment.Target, { url, adminKey });
+const evaluation = await Effect.runPromise(
+  Deployment.evaluate(artifactText).pipe(onTarget),
+);
+console.log(evaluation.digest, evaluation.indexChanges);
+```
+
+`Deployment.evaluate` verifies the saved text, then **uploads code and source maps** for remote analysis. It reports index additions and removals when available. It doesn't commit, validate existing documents or produce a complete diff. Use `Artifact.decode` instead for offline verification.
+
+To replace the deployed app, run `Deployment.push(artifactText).pipe(onTarget)` as a separate effect. You don't need the project checkout or the Convex CLI. To build and push from source instead, use `Deployment.buildAndPush(".").pipe(onTarget)` with the filesystem and path services you used to build the project. Only deploy trusted builds and run one writer per deployment.
+
+The deployment client can't preserve the exact component mount name `__proto__` in requests and responses. `evaluate`, `push` and `buildAndPush` fail with `UnsupportedMountNameError` before uploading if any mount uses that name, including a nested mount. Rename it and rebuild the artifact. This restriction doesn't apply to compiling or decoding artifacts.
+
+If the deployment has an environment variable named `__proto__`, the client can't preserve its entry when confirming a push. `push` and `buildAndPush` stop after staging with `InvalidResponseError` instead of retrying a false conflict. Rename the variable and update any references before pushing. `evaluate` doesn't need this confirmation.
+
+Staging can start schema validation and index backfills. Confect waits up to ten minutes per attempt for schema completion and restarts once if the backend confirms a conflicting change. Upload and commit requests each have a two-minute deadline. After `UnknownCommitOutcomeError` or interruption during commit, check the deployment before retrying. A missing response doesn't mean the commit failed.
 
 ## Write a conventional Convex project
 
