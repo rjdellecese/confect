@@ -8,6 +8,7 @@ import * as Diff from "alchemy/Diff";
 import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import * as Resource from "alchemy/Resource";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
@@ -150,6 +151,13 @@ const authorize = (
     : Result.fail(TargetMismatchError.make({}));
 };
 
+const receiptAttributes = [
+  "deploymentId",
+  "origin",
+  "configurationRevision",
+  "digest",
+] as const satisfies ReadonlyArray<keyof Receipt>;
+
 /**
  * Declares a code push. Pass only public deployment metadata. Change
  * `configurationRevision` when external settings require another push of the
@@ -175,15 +183,17 @@ export const make = (
 
 /**
  * Registers releases by fully qualified Alchemy resource name. Each release
- * stays in the provider closure. Only a changed origin, deployment ID, artifact
- * digest or configuration revision requires a normal update.
+ * stays in the provider closure. Planning compares the origin, deployment ID,
+ * artifact digest and configuration revision with the last receipt.
  *
  * **Gotchas**
  *
  * An apply replaces live code, even in Alchemy dev mode. Don't run other
  * writers for the same deployment. After a lost commit response or
  * interruption, check the deployment before applying again. Keep the provider
- * registered with an empty record when removing the last resource.
+ * registered with an empty record when removing the last resource. An input
+ * still unknown during planning can cause a push even if it resolves to its
+ * previous value.
  *
  * **Example** (Deploying a checked artifact in an Alchemy stack)
  *
@@ -215,20 +225,22 @@ export const provider = (
 ): Layer.Layer<Provider.Provider<Functions>> =>
   Provider.succeed(resource, {
     diff: Effect.fn("Functions.diff")(function* ({ fqn, news, output }) {
-      if (!Diff.isResolved<Properties>(news)) {
-        return { action: "update" } as const;
+      if (Diff.isResolved<Properties>(news)) {
+        yield* Effect.fromResult(authorize(releases, fqn, news));
       }
-      const { release, origin } = yield* Effect.fromResult(
-        authorize(releases, fqn, news),
-      );
+      const stables = Array.filter(receiptAttributes, (attribute) => {
+        if (output === undefined) {
+          return false;
+        }
+        return attribute === "digest"
+          ? Record.has(releases, fqn) &&
+              output.digest === releases[fqn].artifact.digest
+          : Predicate.hasProperty(news, attribute) &&
+              output[attribute] === news[attribute];
+      });
       return {
-        action:
-          output?.digest === release.artifact.digest &&
-          output.origin === origin &&
-          output.deploymentId === news.deploymentId &&
-          output.configurationRevision === news.configurationRevision
-            ? "noop"
-            : "update",
+        action: stables.length === receiptAttributes.length ? "noop" : "update",
+        stables,
       } satisfies Diff.Diff;
     }),
     reconcile: Effect.fn("Functions.reconcile")(function* ({ fqn, news }) {

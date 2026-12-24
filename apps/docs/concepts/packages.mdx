@@ -620,6 +620,8 @@ Keep credentials and artifact bytes out of resource properties and stack outputs
 
 An ordinary plan compares the deployment ID, origin, artifact digest and optional third argument to `Functions.make`: a **non-secret** configuration revision. Change that revision to reapply after an external configuration change. Key rotation alone doesn't trigger a push. The last successful receipt isn't a drift check. After an interrupted or unacknowledged commit, check the deployment before applying again.
 
+Confect tells Alchemy which outputs won't change. For example, changing a resource's revision doesn't invalidate its digest. If an upstream value is still unknown at plan time, Alchemy can schedule a push even when the value later resolves unchanged. Its provider hook can't distinguish that update from a forced apply or recovery of an unfinished push.
+
 To stop managing the code, remove the declaration and the release-loading code, keep `Functions.provider({})` registered and apply the stack. This removes the receipt without clearing code or deleting the deployment. A separate deployment resource still follows its own removal policy.
 
 ## Write a conventional Convex project

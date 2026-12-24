@@ -67,7 +67,7 @@ const artifact = Effect.fnUntraced(function* (revision: number) {
   return yield* Artifact.decode(artifactText);
 });
 
-const push = () =>
+const push = (confirmation?: Response) =>
   vi
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(
@@ -89,20 +89,21 @@ const push = () =>
     )
     .mockResolvedValueOnce(Response.json({ type: "complete" }))
     .mockResolvedValueOnce(
-      Response.json({
-        authDiff: { added: [], removed: [] },
-        definitionDiffs: { "": {} },
-        componentDiffs: {
-          "": {
-            diffType: { type: "modify" },
-            moduleDiff: { added: [], removed: [] },
-            udfConfigDiff: null,
-            cronDiff: { added: [], deleted: [], updated: [] },
-            indexDiff: { added_indexes: [], removed_indexes: [] },
-            schemaDiff: null,
+      confirmation ??
+        Response.json({
+          authDiff: { added: [], removed: [] },
+          definitionDiffs: { "": {} },
+          componentDiffs: {
+            "": {
+              diffType: { type: "modify" },
+              moduleDiff: { added: [], removed: [] },
+              udfConfigDiff: null,
+              cronDiff: { added: [], deleted: [], updated: [] },
+              indexDiff: { added_indexes: [], removed_indexes: [] },
+              schemaDiff: null,
+            },
           },
-        },
-      }),
+        }),
     );
 
 const expectPrivate = (text: string) => {
@@ -187,6 +188,98 @@ const harness = Effect.gen(function* () {
 });
 
 layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
+  it.effect(
+    "preserves a dependent deployment when its upstream digest stays stable",
+    () =>
+      Effect.gen(function* () {
+        const state = Alchemy.inMemoryState();
+        const initial = yield* artifact(1);
+        const changed = yield* artifact(2);
+        const downstream = { deploymentId: 43, url: "http://127.0.0.1:3220" };
+        const deploy = Effect.fnUntraced(function* (
+          upstreamArtifact: Artifact.Artifact,
+          revision: string,
+          force = false,
+        ) {
+          const upstreamFetch = push();
+          const downstreamFetch = push();
+          const stack = yield* Alchemy.Stack(
+            "Dependent",
+            {
+              state,
+              providers: Functions.provider({
+                Upstream: { artifact: upstreamArtifact, target },
+                Downstream: {
+                  artifact: initial,
+                  target: { ...target, url: downstream.url },
+                },
+              }),
+            },
+            Effect.gen(function* () {
+              const upstream = yield* Functions.make(
+                "Upstream",
+                deployment,
+                revision,
+              );
+              const dependent = yield* Functions.make(
+                "Downstream",
+                downstream,
+                upstream.digest,
+              );
+              return { revision: dependent.configurationRevision };
+            }),
+          ).pipe(Effect.provideService(Alchemy.Stage, "test"));
+          const result = yield* Alchemy.Plan.make(stack, { force }).pipe(
+            Effect.flatMap(Alchemy.apply),
+            Effect.provide(stack.services),
+            Effect.provideService(FetchHttpClient.Fetch, (endpoint, init) =>
+              String.startsWith(globalThis.String(endpoint), `${url}/`)
+                ? upstreamFetch(endpoint, init)
+                : downstreamFetch(endpoint, init),
+            ),
+          );
+          expect(result).toEqual({ revision: upstreamArtifact.digest });
+          return [
+            upstreamFetch.mock.calls.length,
+            downstreamFetch.mock.calls.length,
+          ];
+        });
+        const created = yield* deploy(initial, "1");
+        expect(created).toEqual([3, 3]);
+        const revised = yield* deploy(initial, "2");
+        expect(revised).toEqual([3, 0]);
+        const forced = yield* deploy(initial, "2", true);
+        expect(forced).toEqual([3, 3]);
+        const updated = yield* deploy(changed, "2");
+        expect(updated).toEqual([3, 3]);
+      }),
+  );
+
+  it.effect("reapplies the previous receipt after an ambiguous update", () =>
+    Effect.gen(function* () {
+      const apply = yield* harness;
+      const first = { target, artifact: yield* artifact(1) };
+      const second = { target, artifact: yield* artifact(2) };
+      const created = yield* apply({ Code: first }, deployment, push());
+      expect(Exit.isSuccess(created.outcome)).toBe(true);
+      const lostReply = push(Response.json({}));
+      const failed = yield* apply({ Code: second }, deployment, lostReply);
+      expect(lostReply.mock.calls).toHaveLength(3);
+      expect(Exit.isFailure(failed.outcome)).toBe(true);
+      expect(failed.row).toMatchObject({
+        status: "updating",
+        attr: { digest: first.artifact.digest },
+      });
+      const restoredPush = push();
+      const restored = yield* apply({ Code: first }, deployment, restoredPush);
+      expect(restoredPush.mock.calls).toHaveLength(3);
+      expect(restored.row).toMatchObject({
+        status: "updated",
+        attr: { digest: first.artifact.digest },
+      });
+    }),
+  );
+
   it.effect(
     "pushes only changed releases and forgets removed resources without another request",
     () =>
