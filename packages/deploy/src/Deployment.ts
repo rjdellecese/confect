@@ -11,6 +11,8 @@ import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as Match from "effect/Match";
+import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import * as Push from "./internal/Push";
 import * as Failure from "./internal/PushError";
 
@@ -210,6 +212,12 @@ export const push: (
   },
 );
 
+const build = (workingDirectory: string) =>
+  Project.discover(workingDirectory).pipe(
+    Effect.flatMap(Bundle.fromProject),
+    Effect.flatMap(Artifact.fromProjectBundle),
+  );
+
 /**
  * Discovers the project from `workingDirectory`, builds its complete artifact
  * and replaces the deployed app after schema validation.
@@ -231,8 +239,52 @@ export const buildAndPush: (
   Target | FileSystem.FileSystem | Path.Path
 > = Effect.fn("Deployment.buildAndPush")(function* (workingDirectory) {
   const deploymentTarget = yield* target;
-  const project = yield* Project.discover(workingDirectory);
-  const projectBundle = yield* Bundle.fromProject(project);
-  const artifact = yield* Artifact.fromProjectBundle(projectBundle);
+  const artifact = yield* build(workingDirectory);
   return yield* Push.commit(deploymentTarget, artifact);
 });
+
+type WatchFailure =
+  | Failure.InvalidTargetError
+  | Failure.UnknownCommitOutcomeError;
+type WatchResult = Result.Result<
+  Commit,
+  Exclude<BuildAndPushError, WatchFailure>
+>;
+
+const watchFailure = (
+  failure: Exclude<BuildAndPushError, Failure.InvalidTargetError>,
+): Effect.Effect<WatchResult, Failure.UnknownCommitOutcomeError> =>
+  Failure.UnknownCommitOutcomeError.is(failure)
+    ? Effect.fail(failure)
+    : Result.fail(failure).pipe(Effect.succeed);
+
+/**
+ * @internal
+ */
+export const watch = (
+  workingDirectory: string,
+): Stream.Stream<
+  WatchResult,
+  WatchFailure,
+  Target | FileSystem.FileSystem | Path.Path
+> =>
+  target.pipe(
+    Effect.map((deploymentTarget) =>
+      build(workingDirectory).pipe(
+        Project.watchBuilds,
+        Stream.mapEffect((attempt) =>
+          Effect.fromResult(attempt).pipe(
+            Effect.flatMap((artifact) =>
+              Push.commit(deploymentTarget, artifact),
+            ),
+            Effect.matchEffect({
+              onFailure: watchFailure,
+              onSuccess: (commit) =>
+                Result.succeed(commit).pipe(Effect.succeed),
+            }),
+          ),
+        ),
+      ),
+    ),
+    Stream.unwrap,
+  );

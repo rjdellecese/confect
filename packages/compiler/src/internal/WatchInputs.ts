@@ -36,7 +36,7 @@ const ObservationRole = Schema.Literals([
 ]);
 interface Probe {
   readonly absolutePath: string;
-  readonly kind: "File" | "Directory" | "ImportShadows";
+  readonly kind: "File" | "Directory" | "ImportShadows" | "BundleDirectory";
 }
 interface Observation {
   readonly role: typeof ObservationRole.Type;
@@ -72,6 +72,10 @@ const isSourceEntry: EntryFilter = ({ name, type }) =>
   name !== "node_modules" &&
   (type === "Directory" || /\.c?[jt]s$/u.test(name));
 
+const isBundleEntry: EntryFilter = ({ name, type }) =>
+  name !== "node_modules" &&
+  (type !== "File" || /\.(?:[cm]?[jt]sx?|json)$/iu.test(name));
+
 const directoryVersion = (
   entries: ReadonlyArray<FileSystem.DirectoryEntry>,
   include: EntryFilter,
@@ -99,6 +103,9 @@ export interface Recorder {
     role?: typeof ObservationRole.Type,
   ) => Effect.Effect<void>;
   readonly observeDirectory: (absolutePath: string) => Effect.Effect<void>;
+  readonly observeBundleDirectory: (
+    absolutePath: string,
+  ) => Effect.Effect<void>;
   readonly observeImportShadows: (
     absolutePath: string,
     isShadow: EntryFilter,
@@ -160,9 +167,10 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
       return;
     }
     const version = yield* readVersion;
-    yield* Ref.update(
-      observations,
-      HashMap.set(probe, { version, readVersion, role }),
+    yield* Ref.update(observations, (current) =>
+      HashMap.has(current, probe)
+        ? current
+        : HashMap.set(current, probe, { version, readVersion, role }),
     );
   });
   const observeFile = (
@@ -189,18 +197,18 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
           ),
           role,
         );
-  const observeDirectory = (absolutePath: string, isShadow?: EntryFilter) =>
+  const observeDirectory = (
+    absolutePath: string,
+    kind: Exclude<Probe["kind"], "File">,
+    include: EntryFilter,
+  ) =>
     observe(
-      {
-        absolutePath,
-        kind: isShadow === undefined ? "Directory" : "ImportShadows",
-      },
+      { absolutePath, kind },
       fileSystem.readDirectoryEntries(absolutePath).pipe(
         Effect.match({
           onFailure: (error) =>
             Version.Unavailable({ reason: error.reason._tag }),
-          onSuccess: (entries) =>
-            directoryVersion(entries, isShadow ?? isSourceEntry),
+          onSuccess: (entries) => directoryVersion(entries, include),
         }),
       ),
       "Input",
@@ -217,8 +225,14 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
   return {
     acknowledgeOutput,
     observeFile,
-    observeDirectory,
-    observeImportShadows: observeDirectory,
+    observeDirectory: (directory) =>
+      observeDirectory(directory, "Directory", isSourceEntry),
+    observeBundleDirectory: (directory) =>
+      ModulePath.isInstalled(directory)
+        ? Effect.void
+        : observeDirectory(directory, "BundleDirectory", isBundleEntry),
+    observeImportShadows: (directory, isShadow) =>
+      observeDirectory(directory, "ImportShadows", isShadow),
     observeWorkerFiles,
     snapshot: Ref.get(observations),
   };
@@ -285,3 +299,9 @@ export const awaitChange = (snapshot: Effect.Effect<WatchInputs>) =>
     Effect.delay("100 millis"),
     Effect.asVoid,
   );
+
+/**
+ * @internal
+ */
+export const refreshAfterEdits = (inputs: WatchInputs) =>
+  refresh(inputs).pipe(Effect.delay("50 millis"));

@@ -6,7 +6,7 @@
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
-import type * as Project from "@confect/compiler/Project";
+import * as Project from "@confect/compiler/Project";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -404,14 +404,59 @@ const BuildDiagnostics = Schema.Struct({
   errors: Schema.NonEmptyArray(Diagnostic),
 });
 
+const watchPlugin = (
+  path: Path.Path,
+  inputs: Project.BundleInputs,
+): Esbuild.Plugin => ({
+  name: "confect-watch",
+  setup(build) {
+    build.onLoad({ filter: /.*/, namespace: "file" }, ({ path: filePath }) =>
+      inputs
+        .observeFile(filePath)
+        .pipe(Effect.as(undefined), Effect.runPromise),
+    );
+    build.onResolve(
+      { filter: /^(?:\.\.?[/\\]|[/\\]|[A-Za-z]:[/\\])/, namespace: "file" },
+      ({ path: specifier, resolveDir, kind }) => {
+        if (kind === "entry-point" || resolveDir === "") {
+          return undefined;
+        }
+        const candidate = path.resolve(
+          resolveDir,
+          String.replace(specifier, /[?#].*$/u, ""),
+        );
+        return inputs
+          .observeDirectory(path.dirname(candidate))
+          .pipe(
+            Effect.andThen(inputs.observeDirectory(candidate)),
+            Effect.as(undefined),
+            Effect.runPromise,
+          );
+      },
+    );
+  },
+});
+
 const build = Effect.fn("Bundle.build")(function* (
   virtualModules: VirtualModules.VirtualModules,
   batch: EntryBatch.EntryBatch,
 ) {
   const options = EntryBatch.options(batch, virtualModules);
   const { entryPoints } = options;
+  const inputs = yield* Project.bundleInputs;
   const result = yield* Effect.tryPromise({
-    try: () => Esbuild.build(options),
+    try: () =>
+      Esbuild.build(
+        inputs === undefined
+          ? options
+          : {
+              ...options,
+              plugins: [
+                watchPlugin(virtualModules.convexApp.path, inputs),
+                ...options.plugins,
+              ],
+            },
+      ),
     catch: (cause) =>
       Match.valueTags(Schema.decodeUnknownOption(BuildDiagnostics)(cause), {
         Some: ({ value }) =>
