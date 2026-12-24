@@ -20,4 +20,6 @@ Run `pnpm exec confect build --target convex` (or `pnpm exec confect codegen`) t
 
 These commands generate files without deploying. Use the separate `convex` CLI to manage your SDK and deploy those files.
 
-Alternatively, [build and deploy directly](https://confect.dev/concepts/packages#build-and-deploy-directly-with-the-cli) without the Convex CLI. `confect build --target bundle` saves an artifact offline. Choose a private directory for the code and source maps, especially on Windows where files inherit directory permissions. `confect deploy` uploads and commits the app from source or a trusted `--artifact` file to an explicitly selected deployment.
+Alternatively, [build and deploy directly](https://confect.dev/concepts/packages#build-and-deploy-directly-with-the-cli) without the Convex CLI. `confect build --target bundle` saves server code and source maps offline. Use a directory only you and your deployment job can read, not a shared or public folder. Windows files inherit directory permissions.
+
+`confect deploy` uploads and commits the app from source or a trusted `--artifact` file to an explicitly selected deployment.

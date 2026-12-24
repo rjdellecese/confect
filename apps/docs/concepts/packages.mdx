@@ -58,10 +58,17 @@ memory, not editor types.
 
 ### Build offline
 
-Choose a private output directory outside version control. On Windows,
-restrict access to that directory **before building**: new files inherit
-its permissions. This also applies to the working directory if you omit
-`--out`. On POSIX systems, Confect requests owner-only access (`0600`).
+<Warning>
+  The [artifact](#save-and-verify-a-deployment-artifact) contains server code
+  and source maps. Limit read access to you and your deployment job. Avoid
+  shared folders and public web directories. Don't commit or log the file, and
+  don't put secrets in source code.
+</Warning>
+
+On Windows, restrict access to the output directory **before building**:
+new files inherit its permissions. This also applies to the working directory
+if you omit `--out`. On POSIX systems, Confect requests owner-only access
+(`0600`).
 
 ```sh
 pnpm exec confect build --target bundle --out ../private/deployment.json
@@ -72,12 +79,6 @@ or requiring credentials. It prints the artifact digest. By default, it
 creates `deployment.json` in your working directory. Use `--out` to specify
 a new file in an existing directory. Confect won't overwrite a file.
 `--watch` only works with `--target convex`.
-
-<Warning>
-  The [artifact](#save-and-verify-a-deployment-artifact) contains executable
-  code and source maps. Don't log it, edit it or embed secrets in your app. A
-  digest doesn't authenticate the builder.
-</Warning>
 
 ### Deploy from source or a saved artifact
 
@@ -451,11 +452,11 @@ const verified = await Effect.runPromise(
 ```
 
 <Warning>
-  An artifact contains executable code and source maps. Keep it private, never
-  log its contents and don't put secrets in source files. The SHA-256 digest
-  detects changes, but it doesn't authenticate the builder. Only accept
-  artifacts from trusted builds. On Windows, use a private destination directory
-  because new files inherit its permissions.
+  An artifact contains server code and source maps. Only you and your deployment
+  job should be able to read it. Don't log its contents or put secrets in source
+  files. The SHA-256 digest detects changes, but it doesn't authenticate the
+  builder. Only accept artifacts from trusted builds. On Windows, use a private
+  destination directory because new files inherit its permissions.
 </Warning>
 
 Version 1 is canonical UTF-8 JSON. Transfer the bytes unchanged, without reformatting or appending a newline. The digest covers the format version, root and child definitions, mounts, module paths, runtimes, imports, JavaScript, maps and deployment options. Build warnings, watch paths, target URLs and credentials aren't part of the format.

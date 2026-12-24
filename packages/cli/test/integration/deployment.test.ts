@@ -73,6 +73,8 @@ layer(NodeServices.layer, {
         } = yield* application;
         const help = yield* run(["build", "--help"], {});
         expect(help.status).toBe(0);
+        expect(help.output).toMatch(/server\s+code\s+and\s+source\s+maps/u);
+        expect(help.output).toMatch(/deployment\s+job/u);
         expect(help.output).toMatch(/Windows.*private\s+directory/su);
         const saved = yield* run(build, {});
         assert.strictEqual(saved.status, 0, saved.output);

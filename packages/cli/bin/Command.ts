@@ -273,7 +273,7 @@ const confect = Command.make("confect").pipe(
         target: Flag.Literals("target", BuildTarget.literals),
         out: Flag.String("out").pipe(
           Flag.withDescription(
-            "New artifact file for --target bundle (default: deployment.json). On Windows, choose a private directory first; files inherit its permissions.",
+            "New file for --target bundle (default: deployment.json). Avoid shared or public folders. On Windows, choose a private directory first; files inherit its permissions.",
           ),
           Flag.optional,
         ),
@@ -287,7 +287,7 @@ const confect = Command.make("confect").pipe(
       build,
     ).pipe(
       Command.withDescription(
-        "Generate a Convex project or build an offline bundle without deploying",
+        "Generate a Convex project or build a bundle offline. Only you and your deployment job should be able to read the bundle's server code and source maps.",
       ),
     ),
     Command.make("codegen", {}, () => generateConvex(false)).pipe(
