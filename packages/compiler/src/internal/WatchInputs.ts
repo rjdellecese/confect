@@ -5,8 +5,10 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
+import * as Filter from "effect/Filter";
 import * as HashMap from "effect/HashMap";
 import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -22,8 +24,11 @@ type Version = Data.TaggedEnum<{
     readonly size: bigint;
     readonly mode: bigint;
   };
-  Directory: { readonly entries: ReadonlyArray<string> };
-  Other: { readonly mode: bigint };
+  Directory: {
+    readonly entries: ReadonlyArray<string>;
+    readonly symbolicLinks: ReadonlyArray<string>;
+  };
+  Other: { readonly mode: bigint; readonly inode: bigint };
   Unavailable: { readonly reason: string };
 }>;
 const Version = Data.taggedEnum<Version>();
@@ -68,7 +73,7 @@ const fileVersion = (information: NodeFileSystem.BigIntStats): Version =>
         modifiedNanoseconds: information.mtimeNs,
         changedNanoseconds: information.ctimeNs,
       })
-    : Version.Other({ mode: information.mode });
+    : Version.Other({ mode: information.mode, inode: information.ino });
 
 type EntryFilter = (entry: FileSystem.DirectoryEntry) => boolean;
 
@@ -84,16 +89,24 @@ const isBundleEntry: EntryFilter = ({ name, type }) =>
 const directoryVersion = (
   entries: ReadonlyArray<FileSystem.DirectoryEntry>,
   include: EntryFilter,
-) =>
-  Version.Directory({
+) => {
+  const [symbolicLinks, ordinaryEntries] = Array.partition(
+    Array.filter(entries, include),
+    Filter.fromPredicate(
+      (entry: FileSystem.DirectoryEntry) => entry.type === "SymbolicLink",
+    ),
+  );
+  return Version.Directory({
     entries: Array.sort(
-      Array.map(
-        Array.filter(entries, include),
-        ({ name, type }) => `${type}:${name}`,
-      ),
+      Array.map(ordinaryEntries, ({ name, type }) => `${type}:${name}`),
+      String.Order,
+    ),
+    symbolicLinks: Array.sort(
+      Array.map(symbolicLinks, ({ name }) => name),
       String.Order,
     ),
   });
+};
 
 /**
  * @internal
@@ -108,8 +121,9 @@ export interface Recorder {
     role?: typeof ObservationRole.Type,
   ) => Effect.Effect<void>;
   readonly observeDirectory: (absolutePath: string) => Effect.Effect<void>;
-  readonly observeBundleDirectory: (
-    absolutePath: string,
+  readonly observeBundleCandidate: (
+    path: Path.Path,
+    candidate: string,
   ) => Effect.Effect<void>;
   readonly observeInventoryDirectory: (
     absolutePath: string,
@@ -221,6 +235,39 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
       ),
       "Input",
     );
+  const observeBundleCandidate = Effect.fnUntraced(function* (
+    path: Path.Path,
+    candidate: string,
+  ) {
+    if (ModulePath.isInstalled(candidate)) {
+      return;
+    }
+    for (const [absolutePath, name] of [
+      [path.dirname(candidate), path.basename(candidate)],
+      [candidate, "index"],
+    ] as const) {
+      yield* observeFile(absolutePath);
+      yield* observeDirectory(absolutePath, "BundleDirectory", isBundleEntry);
+      const inputs = yield* Ref.get(observations);
+      const { version } = HashMap.getUnsafe(inputs, {
+        absolutePath,
+        kind: "BundleDirectory",
+      });
+      if (version._tag === "Directory") {
+        const sourceStem = String.replace(name, /\.[cm]?jsx?$/iu, "");
+        for (const link of version.symbolicLinks) {
+          const linkStem = String.replace(
+            link,
+            /\.(?:[cm]?[jt]sx?|json)$/iu,
+            "",
+          );
+          if (linkStem === name || linkStem === sourceStem) {
+            yield* observeFile(path.join(absolutePath, link));
+          }
+        }
+      }
+    }
+  });
   const observeWorkerFiles = (filePaths: ReadonlyArray<string>) =>
     Effect.forEach(
       filePaths,
@@ -235,10 +282,7 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
     observeFile,
     observeDirectory: (directory) =>
       observeDirectory(directory, "Directory", isSourceEntry),
-    observeBundleDirectory: (directory) =>
-      ModulePath.isInstalled(directory)
-        ? Effect.void
-        : observeDirectory(directory, "BundleDirectory", isBundleEntry),
+    observeBundleCandidate,
     observeInventoryDirectory: (directory) =>
       ModulePath.isInstalled(directory)
         ? Effect.void

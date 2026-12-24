@@ -354,6 +354,7 @@ const packageTargetUrl = (
   moduleSpecifier: string,
   importerUrl: URL,
   conditions: ReadonlyArray<string>,
+  preserveSymlinks = false,
 ) =>
   Result.try({
     try: () =>
@@ -361,6 +362,7 @@ const packageTargetUrl = (
         moduleSpecifier,
         importerUrl,
         new Set(conditions),
+        preserveSymlinks,
       ),
     catch: (cause) =>
       Predicate.hasProperty(cause, "url") && Predicate.isString(cause.url)
@@ -1820,6 +1822,7 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
             moduleSpecifier,
             NodeUrl.pathToFileURL(importerFilePath),
             deploymentImportConditions(platform, kind),
+            true,
           ),
         );
         return targetUrl === undefined

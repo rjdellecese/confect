@@ -32,8 +32,9 @@ export const watchBuilds = WatchBatch.watchBuilds;
  */
 export interface BundleInputs {
   readonly observeFile: (absoluteFilePath: string) => Effect.Effect<void>;
-  readonly observeDirectory: (
-    absoluteDirectoryPath: string,
+  readonly observeCandidate: (
+    path: Path.Path,
+    candidate: string,
   ) => Effect.Effect<void>;
 }
 
@@ -48,7 +49,7 @@ export const bundleInputs: Effect.Effect<BundleInputs | undefined> = Effect.map(
       : {
           observeFile: (absoluteFilePath: string) =>
             inputs.observeFile(absoluteFilePath),
-          observeDirectory: inputs.observeBundleDirectory,
+          observeCandidate: inputs.observeBundleCandidate,
         },
 );
 

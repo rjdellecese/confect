@@ -290,6 +290,74 @@ layer(NodeServices.layer, {
   );
 
   it.effect.each(BinaryConsumer.Runtime.literals)(
+    "watches literal alias directories and atomically replaced local source links on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { write, startDirect, fileSystem, absolutePath, requested } =
+          yield* application;
+        yield* write(
+          "tsconfig.json",
+          `{"compilerOptions":{"paths":{"@policy":["./preferred#blue/current","./fallback/current"]}}}`,
+        );
+        yield* fileSystem.makeDirectory(absolutePath("preferred#blue"));
+        yield* write("fallback/current.ts", "export const policy = true;");
+        yield* write("shared/a.js", "export const revision = 1;");
+        yield* write("shared/b.js", "export const revision = ;");
+        yield* fileSystem.makeDirectory(absolutePath("staged"));
+        const current = absolutePath("shared/current.js");
+        yield* fileSystem.symlink(absolutePath("shared/a.js"), current);
+        const imports = [
+          ["explicit", "current.js"],
+          ["extensionless", "current"],
+          ["suffix", "current.js?raw#blue"],
+        ] as const;
+        for (const [form] of imports) {
+          yield* fileSystem.symlink(
+            absolutePath("shared/b.js"),
+            absolutePath(`staged/${form}-invalid`),
+          );
+          yield* fileSystem.symlink(
+            absolutePath("shared/a.js"),
+            absolutePath(`staged/${form}-valid`),
+          );
+        }
+        const entry = (specifier: string) =>
+          write(
+            "convex/manual.ts",
+            `export { policy } from "@policy"; export { revision } from "../shared/${specifier}";`,
+          );
+        yield* entry(imports[0][1]);
+        const expectReport = yield* startDirect(runtime);
+        yield* expectReport("RequestRejectedError");
+        yield* write("preferred#blue/current.ts", "export const policy = ;");
+        yield* expectReport("ModuleBuildError");
+        yield* write(
+          "preferred#blue/current.ts",
+          "export const policy = false;",
+        );
+        yield* expectReport("RequestRejectedError");
+        for (const [form, specifier] of imports) {
+          if (form !== "explicit") {
+            yield* entry(specifier);
+            yield* expectReport("RequestRejectedError");
+          }
+          yield* fileSystem.rename(
+            absolutePath(`staged/${form}-invalid`),
+            current,
+          );
+          yield* expectReport("ModuleBuildError");
+          yield* fileSystem.rename(
+            absolutePath(`staged/${form}-valid`),
+            current,
+          );
+          yield* expectReport("RequestRejectedError");
+        }
+        expect(requested).toHaveBeenCalledTimes(7);
+      }),
+    90_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
     "retries a handwritten isolate when its browser replacement appears on %s",
     (runtime) =>
       Effect.gen(function* () {

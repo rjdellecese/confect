@@ -428,10 +428,11 @@ const watchResolution = (
         if (kind === "entry-point" || resolveDir === "") {
           return undefined;
         }
-        const candidate = /^(?:\.\.?[/\\]|[/\\]|[A-Za-z]:[/\\])/u.test(
+        const localPath = /^(?:\.\.?[/\\]|[/\\]|[A-Za-z]:[/\\])/u.test(
           specifier,
-        )
-          ? path.resolve(resolveDir, String.replace(specifier, /[?#].*$/u, ""))
+        );
+        const candidate = localPath
+          ? path.resolve(resolveDir, specifier)
           : runtimeImports.packageTargetCandidate(
               importer,
               specifier,
@@ -443,10 +444,18 @@ const watchResolution = (
         if (candidate === undefined) {
           return undefined;
         }
+        const withoutSuffix = String.replace(specifier, /[?#].*$/u, "");
         return inputs
-          .observeDirectory(path.dirname(candidate))
+          .observeCandidate(path, candidate)
           .pipe(
-            Effect.andThen(inputs.observeDirectory(candidate)),
+            Effect.andThen(
+              localPath && withoutSuffix !== specifier
+                ? inputs.observeCandidate(
+                    path,
+                    path.resolve(resolveDir, withoutSuffix),
+                  )
+                : Effect.void,
+            ),
             Effect.as(undefined),
             Effect.runPromise,
           );
