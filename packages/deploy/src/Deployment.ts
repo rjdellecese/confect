@@ -263,12 +263,14 @@ const watchFailure = (
  */
 export const watch = (
   workingDirectory: string,
+  reportOrigin: (origin: string) => Effect.Effect<void>,
 ): Stream.Stream<
   WatchResult,
   WatchFailure,
   Target | FileSystem.FileSystem | Path.Path
 > =>
   target.pipe(
+    Effect.tap(({ url }) => reportOrigin(url)),
     Effect.map((deploymentTarget) =>
       build(workingDirectory).pipe(
         Project.watchBuilds,

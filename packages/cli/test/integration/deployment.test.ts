@@ -5,6 +5,8 @@ import { assert, expect, layer } from "@effect/vitest";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Stream from "effect/Stream";
 import * as String from "effect/String";
 import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -16,6 +18,20 @@ const build = ["build", "--target", "bundle"];
 const deploy = ["deploy"];
 const syntheticKey = "synthetic-private-key";
 const privateMessage = "sensitive-response-text";
+const developmentEnvironment = (url: string) => ({
+  CONFECT_DEV_URL: url,
+  CONFECT_DEV_KEY: syntheticKey,
+});
+const assertSanitized = (output: string) => {
+  for (const sensitive of [
+    syntheticKey,
+    privateMessage,
+    "sourceMap",
+    "private-source-literal",
+  ]) {
+    assert.isFalse(String.includes(output, sensitive));
+  }
+};
 
 const application = Effect.gen(function* () {
   const consumer = yield* BinaryConsumer.make;
@@ -40,16 +56,15 @@ const application = Effect.gen(function* () {
   const run = Effect.fn("DeploymentTest.run")(function* (
     args: ReadonlyArray<string>,
     env: Readonly<Record<string, string>> = environment,
+    runtime?: typeof BinaryConsumer.Runtime.Type,
   ) {
-    const { output, status } = yield* consumer.run(args, undefined, env);
-    for (const sensitive of [
-      syntheticKey,
-      privateMessage,
-      "sourceMap",
-      "private-source-literal",
-    ]) {
-      assert.isFalse(String.includes(output, sensitive));
-    }
+    const { output, status } = yield* consumer.run(
+      args,
+      undefined,
+      env,
+      runtime,
+    );
+    assertSanitized(output);
     expect(output).not.toContain(BinaryConsumer.readiness);
     return { output, status };
   });
@@ -59,6 +74,158 @@ const application = Effect.gen(function* () {
 layer(NodeServices.layer, {
   excludeTestServices: true,
 })("direct commands", (it) => {
+  it.effect.each(BinaryConsumer.Runtime.literals)(
+    "requires an independent development pair before watching or uploading on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { run, requested, url } = yield* application;
+        const direct = ["dev", "--direct"];
+        const help = yield* run(["dev", "--help"], {}, runtime);
+        expect(help.status).toBe(0);
+        expect(help.output).toContain("CONFECT_DEV_URL");
+        expect(help.output).toContain("CONFECT_DEV_KEY");
+        expect(help.output).not.toContain("Confect build runtime:");
+        const otherCredentials = {
+          CONFECT_DEPLOY_URL: url,
+          CONFECT_DEPLOY_KEY: syntheticKey,
+          CONVEX_SELF_HOSTED_URL: url,
+          CONVEX_SELF_HOSTED_ADMIN_KEY: syntheticKey,
+          CONVEX_DEPLOY_KEY: syntheticKey,
+        };
+        const rejected = Effect.fnUntraced(function* (
+          args: ReadonlyArray<string>,
+          environment: Readonly<Record<string, string>>,
+          expected: string,
+        ) {
+          const { output, status } = yield* run(args, environment, runtime);
+          expect(status).toBe(1);
+          expect(output).toContain(expected);
+          expect(output).not.toContain("Development deployment:");
+          expect(output).not.toContain("Confect build runtime:");
+        });
+        yield* rejected(direct, {}, "CONFECT_DEV_URL");
+        yield* rejected(direct, otherCredentials, "CONFECT_DEV_URL");
+        yield* rejected(
+          [...direct, "--url", url],
+          {
+            ...otherCredentials,
+            CONFECT_DEV_KEY: syntheticKey,
+          },
+          "CONFECT_DEV_URL",
+        );
+        yield* rejected(
+          direct,
+          {
+            ...otherCredentials,
+            CONFECT_DEV_URL: url,
+          },
+          "CONFECT_DEV_KEY",
+        );
+        yield* rejected(
+          [...direct, "--url", `${url}/`],
+          developmentEnvironment(url),
+          "Refusing deployment",
+        );
+        yield* rejected(
+          ["dev", "--url", url],
+          developmentEnvironment(url),
+          "--url requires",
+        );
+        yield* rejected(
+          direct,
+          developmentEnvironment(`${url}/${syntheticKey}`),
+          "InvalidTargetError",
+        );
+        yield* rejected(
+          direct,
+          {
+            ...developmentEnvironment(url),
+            CONFECT_DEV_KEY: `${syntheticKey} invalid`,
+          },
+          "CONFECT_DEV_KEY",
+        );
+        yield* rejected(
+          deploy,
+          developmentEnvironment(url),
+          "CONFECT_DEPLOY_URL",
+        );
+        expect(requested).not.toHaveBeenCalled();
+      }),
+    60_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
+    "recovers declaration and bundle-only inputs in direct dev on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { write, start, exists, requested, url } = yield* application;
+        yield* write(
+          "confect/tables/tasks.ts",
+          `export { default } from "../../declaration";`,
+        );
+        yield* write(
+          "declaration.ts",
+          `throw new Error("private-source-literal");`,
+        );
+        const watcher = yield* start(
+          ["dev", "--direct"],
+          undefined,
+          {
+            ...developmentEnvironment(`${url}/`),
+            CONFECT_DEPLOY_URL: "http://127.0.0.1:1",
+            CONFECT_DEPLOY_KEY: "unused-deployment-key",
+          },
+          runtime,
+        );
+        const reports = yield* watcher.all.pipe(
+          Stream.decodeText(),
+          Stream.splitLines,
+          Stream.toQueue({ capacity: 32 }),
+        );
+        const expectReport = (expected: string) =>
+          Queue.take(reports).pipe(
+            Effect.map((line) => {
+              assertSanitized(line);
+              return expect(line).toContain(expected);
+            }),
+          );
+        yield* expectReport(`Confect build runtime: ${runtime}`);
+        yield* expectReport(`Development deployment: ${url}`);
+        yield* expectReport("ImportError");
+        expect(requested).not.toHaveBeenCalled();
+        yield* write(
+          "declaration.ts",
+          `import { Table } from "@confect/core"; export default Table.make(() => ({}));`,
+        );
+        yield* expectReport("RequestRejectedError");
+        expect(requested).toHaveBeenCalledTimes(1);
+        for (const name of [
+          "convex",
+          "confect/_generated",
+          "deployment.json",
+        ]) {
+          const created = yield* exists(name);
+          expect(created).toBe(false);
+        }
+        yield* write(
+          "convex/manual.ts",
+          `export { revision } from "../bundle-only";`,
+        );
+        yield* expectReport("ModuleBuildError");
+        yield* write("bundle-only.ts", `export const revision = 1;`);
+        yield* expectReport("RequestRejectedError");
+        yield* write("bundle-only.ts", `export const revision = ;`);
+        yield* expectReport("ModuleBuildError");
+        expect(requested).toHaveBeenCalledTimes(2);
+        yield* write("bundle-only.ts", `export const revision = 2;`);
+        yield* expectReport("RequestRejectedError");
+        yield* write("convex/second.mjs", `export const added = true;`);
+        yield* expectReport("RequestRejectedError");
+        expect(requested).toHaveBeenCalledTimes(4);
+      }),
+    90_000,
+  );
+
   it.effect(
     "builds offline without a functions directory and never clobbers an existing file",
     () =>

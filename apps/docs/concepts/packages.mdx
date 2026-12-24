@@ -129,6 +129,50 @@ or you interrupted a commit, check what went live **before retrying**. A
 missing reply doesn't mean the deployment failed. Confect doesn't retry
 through the Convex CLI.
 
+### Push edits to a development backend
+
+<Warning>
+  `confect dev --direct` uploads code and source maps and replaces the app on
+  startup and after edits. Use a development backend only. Stop `convex dev` and
+  any other writer for that deployment first.
+</Warning>
+
+Set `CONFECT_DEV_URL` to the trusted origin of an existing development
+backend and `CONFECT_DEV_KEY` to its deploy or admin key. The same
+[origin restrictions](#deploy-from-source-or-a-saved-artifact) apply as for
+`deploy`. Neither `CONFECT_DEPLOY_*` nor Convex credentials can substitute
+for this pair. Separate names prevent accidental reuse of one-shot credentials,
+but Confect can't tell whether you've supplied a production pair by mistake.
+
+Run one watcher from your app package:
+
+```sh
+pnpm exec confect dev --direct
+# Or use Bun:
+bunx --bun --no-install confect dev --direct
+```
+
+Confect prints the validated origin before the first upload. If you know the
+expected origin independently, add `--url`, for example
+`confect dev --direct --url http://127.0.0.1:3210`. It must match
+`CONFECT_DEV_URL` exactly, including any trailing slash. It never selects
+a deployment.
+
+The watcher builds in memory. It doesn't write helpers, a functions directory
+or an artifact file. To generate files for the Convex CLI instead, omit
+`--direct` and run `convex dev` separately.
+
+`Committed artifact` reports the digest that the backend acknowledged. Edits
+during a push go into the next build. A build error leaves the last deployment
+in place. Fix the source and save to try again. The watcher stops on
+`UnknownCommitOutcomeError`. Check what went live before restarting, including
+if you interrupted a commit.
+
+The watcher tracks declarations, local imports and bundled files by their
+metadata. Restart after changing TypeScript configuration, package resolution
+settings, installed dependencies or credentials, or after restoring files
+without changing their metadata.
+
 ## Migrate an app to the compiler
 
 `build`, `codegen`, `dev` and `deploy` from source all use the same source rules. There is no

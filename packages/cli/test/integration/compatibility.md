@@ -23,6 +23,7 @@ the other package manager, profile and dependency combinations.
 - `Generated files are up-to-date` signals success even when there are no content changes. A failed one-time build exits nonzero without that signal. A failed watch batch reports the diagnostic and keeps watching. A valid save can recover in the same process.
 - Explicit generation and watch startup or recovery notify Convex via `schema.ts` mtime. Ordinary saves leave an unchanged schema alone. This notification is separate from `ConvexModules.write`, which skips identical files.
 - `build --target bundle` creates a new artifact offline. On Windows the destination directory must already be private. `deploy` commits a complete source build; `--artifact` skips project discovery and compilation. Both routes require `CONFECT_DEPLOY_URL` and `CONFECT_DEPLOY_KEY`. The optional `--url` checks for an exact match without overriding the target. A mismatch, bad input or failure never selects another route. See [direct command tests](deployment.test.ts) and the [isolated CLI push](../../../../tools/local-backend/README.md#check-the-direct-cli).
+- `dev --direct` requires `CONFECT_DEV_URL` and `CONFECT_DEV_KEY`. It checks an optional `--url`, prints the validated origin and runs one push at a time. It watches declarations and local bundle inputs, recovers on the next edit and stops on an unknown commit outcome. See the [isolated watcher test](../../../../tools/local-backend/README.md#check-the-direct-watcher) for edits during a commit, shutdown and lost responses.
 
 ## Intentional changes
 
