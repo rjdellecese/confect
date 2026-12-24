@@ -59,7 +59,7 @@ layer(NodeServices.layer, {
   excludeTestServices: true,
 })("direct commands", (it) => {
   it.effect(
-    "builds privately offline without a functions directory and never clobbers an existing file",
+    "builds offline without a functions directory and never clobbers an existing file",
     () =>
       Effect.gen(function* () {
         const {
@@ -71,10 +71,14 @@ layer(NodeServices.layer, {
           absolutePath,
           requested,
         } = yield* application;
+        const help = yield* run(["build", "--help"], {});
+        expect(help.status).toBe(0);
+        expect(help.output).toMatch(/Windows.*private\s+directory/su);
         const saved = yield* run(build, {});
         assert.strictEqual(saved.status, 0, saved.output);
         const text = yield* read("deployment.json");
         const artifact = yield* Artifact.decode(text);
+        expect(saved.output).toContain("Saved artifact deployment.json");
         expect(saved.output).toContain(artifact.digest);
         expect(saved.output).toContain("Confect build runtime: Node.js");
         if (process.platform !== "win32") {

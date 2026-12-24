@@ -157,9 +157,7 @@ const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
         ),
       ),
     );
-  yield* Console.log(
-    `Saved private artifact ${outputPath} (${artifact.digest})`,
-  );
+  yield* Console.log(`Saved artifact ${outputPath} (${artifact.digest})`);
 });
 
 const BuildTarget = Schema.Literals(["convex", "bundle"]);
@@ -266,7 +264,7 @@ const examples = Command.withExamples([
 
 const confect = Command.make("confect").pipe(
   Command.withDescription(
-    "Generate local files, build a private artifact or deploy to an existing target. The build runtime does not change the runtime of your Convex functions.",
+    "Generate local files, build a deployment artifact or deploy to an existing target. The build runtime does not change the runtime of your Convex functions.",
   ),
   Command.withSubcommands([
     Command.make(
@@ -275,7 +273,7 @@ const confect = Command.make("confect").pipe(
         target: Flag.Literals("target", BuildTarget.literals),
         out: Flag.String("out").pipe(
           Flag.withDescription(
-            "New private artifact file for --target bundle (default: deployment.json)",
+            "New artifact file for --target bundle (default: deployment.json). On Windows, choose a private directory first; files inherit its permissions.",
           ),
           Flag.optional,
         ),
