@@ -22,4 +22,4 @@ These commands generate files without deploying. Use the separate `convex` CLI t
 
 Alternatively, [build and deploy directly](https://confect.dev/concepts/packages#build-and-deploy-directly-with-the-cli) without the Convex CLI. `confect build --target bundle` saves server code and source maps offline. Use a directory only you and your deployment job can read, not a shared or public folder. Windows files inherit directory permissions.
 
-`confect deploy` uploads and commits the app from source or a trusted `--artifact` file to an explicitly selected deployment.
+Set `CONFECT_DEPLOY_URL` and `CONFECT_DEPLOY_KEY` together for an existing deployment. `confect deploy` uploads and commits the app from source or a trusted `--artifact` file. The optional `--url` checks the configured URL for an exact match; it never overrides it.

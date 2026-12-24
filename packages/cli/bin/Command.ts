@@ -207,22 +207,22 @@ const readArtifact = Effect.fn("Command.readArtifact")(function* (
 });
 
 interface DeployOptions {
-  readonly url: string;
+  readonly url: Option.Option<string>;
   readonly artifact: Option.Option<string>;
 }
 
 const deploy = Effect.fn("Command.deploy")(function* ({
-  url,
+  url: assertedUrl,
   artifact,
 }: DeployOptions) {
-  const expectedUrl = yield* Config.String("CONFECT_DEPLOY_URL").pipe(
+  const url = yield* Config.String("CONFECT_DEPLOY_URL").pipe(
     Effect.mapError(() =>
       userError(
         "Set CONFECT_DEPLOY_URL alongside CONFECT_DEPLOY_KEY to pin the intended deployment.",
       ),
     ),
   );
-  if (url !== expectedUrl) {
+  if (Option.isSome(assertedUrl) && assertedUrl.value !== url) {
     return yield* userError(
       "Refusing deployment: --url must match CONFECT_DEPLOY_URL exactly.",
     );
@@ -298,8 +298,9 @@ const confect = Command.make("confect").pipe(
       {
         url: Flag.String("url").pipe(
           Flag.withDescription(
-            "Existing deployment origin; must match CONFECT_DEPLOY_URL",
+            "Optional check: must match CONFECT_DEPLOY_URL exactly; never overrides it.",
           ),
+          Flag.optional,
         ),
         artifact: Flag.String("artifact").pipe(
           Flag.withDescription(
@@ -311,7 +312,7 @@ const confect = Command.make("confect").pipe(
       deploy,
     ).pipe(
       Command.withDescription(
-        "Upload code and maps and replace the deployed app. Supply CONFECT_DEPLOY_URL and CONFECT_DEPLOY_KEY in the environment.",
+        "Upload code and maps and replace the deployed app. Requires CONFECT_DEPLOY_URL and CONFECT_DEPLOY_KEY in the environment.",
       ),
     ),
     Command.make("dev", {}, () => generateConvex(true)).pipe(

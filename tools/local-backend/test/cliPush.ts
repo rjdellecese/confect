@@ -63,6 +63,39 @@ const run = Effect.fn("CliPush.run")(function* (
   return { status, output };
 }, Effect.scoped);
 
+const checkDeploy = Effect.fn("CliPush.checkDeploy")(function* (
+  cwd: string,
+  args: ReadonlyArray<string>,
+  adminKey: Redacted.Redacted<string>,
+  digest: string,
+) {
+  const asserted = [...args, "--url", DisposableBackend.url];
+  const unconfigured = yield* run(cwd, asserted);
+  NodeAssert.equal(unconfigured.status, 1);
+  NodeAssert.ok(String.includes(unconfigured.output, "CONFECT_DEPLOY_URL"));
+  const mismatch = yield* run(
+    cwd,
+    [...args, "--url", `${DisposableBackend.url}/`],
+    adminKey,
+  );
+  NodeAssert.equal(mismatch.status, 1);
+  NodeAssert.ok(String.includes(mismatch.output, "Refusing deployment"));
+  const unchanged = yield* Push.getConfigHashes({ adminKey });
+  NodeAssert.equal(unchanged.moduleHashes.length, 0);
+  for (const command of [args, asserted]) {
+    const committed = yield* run(cwd, command, adminKey);
+    NodeAssert.equal(committed.status, 0, "Deployment failed");
+    NodeAssert.ok(
+      String.includes(committed.output, `Committed artifact ${digest}`),
+    );
+    NodeAssert.equal(
+      String.includes(committed.output, "Confect build runtime:"),
+      !args.includes("--artifact"),
+    );
+  }
+  yield* DeploymentChecks.exerciseWorkpool(adminKey);
+});
+
 const exercise = Effect.gen(function* () {
   const executable = process.argv[2];
   NodeAssert.ok(executable, "Pass the path to convex-local-backend");
@@ -70,7 +103,6 @@ const exercise = Effect.gen(function* () {
   const path = yield* Path;
   const storage = yield* fileSystem.makeTempDirectoryScoped();
   const artifactPath = path.join(storage, "private artifact.json");
-  const deploy = ["deploy", "--url", DisposableBackend.url];
   const buildResult = yield* Effect.scoped(
     Effect.gen(function* () {
       const { packageRoot, destination } = yield* standaloneSources;
@@ -86,11 +118,7 @@ const exercise = Effect.gen(function* () {
       const { digest } = yield* Artifact.decode(text);
       NodeAssert.ok(String.includes(build.output, digest));
       const adminKey = yield* DisposableBackend.start(executable);
-      const source = yield* run(packageRoot, deploy, adminKey);
-      NodeAssert.equal(source.status, 0, "Source deployment failed");
-      NodeAssert.ok(
-        String.includes(source.output, `Committed artifact ${digest}`),
-      );
+      yield* checkDeploy(packageRoot, ["deploy"], adminKey, digest);
       for (const name of [
         "convex",
         "confect/_generated",
@@ -99,7 +127,6 @@ const exercise = Effect.gen(function* () {
         const exists = yield* fileSystem.exists(destination(name));
         NodeAssert.equal(exists, false);
       }
-      yield* DeploymentChecks.exerciseWorkpool(adminKey);
       return { digest, previousKey: adminKey, packageRoot };
     }),
   );
@@ -107,21 +134,13 @@ const exercise = Effect.gen(function* () {
   NodeAssert.equal(checkoutExists, false);
   const cwd = yield* fileSystem.makeTempDirectoryScoped();
   const adminKey = yield* DisposableBackend.start(executable);
-  const args = [...deploy, "--artifact", artifactPath];
+  const args = ["deploy", "--artifact", artifactPath];
   const wrongKey = yield* run(cwd, args, buildResult.previousKey);
   NodeAssert.equal(wrongKey.status, 1);
   NodeAssert.ok(String.includes(wrongKey.output, "RequestRejectedError"));
-  const unchanged = yield* Push.getConfigHashes({ adminKey });
-  NodeAssert.equal(unchanged.moduleHashes.length, 0);
-  const saved = yield* run(cwd, args, adminKey);
-  NodeAssert.equal(saved.status, 0, "Saved deployment failed");
-  NodeAssert.ok(
-    String.includes(saved.output, `Committed artifact ${buildResult.digest}`),
-  );
-  NodeAssert.ok(!String.includes(saved.output, "Confect build runtime:"));
+  yield* checkDeploy(cwd, args, adminKey, buildResult.digest);
   const files = yield* fileSystem.readDirectory(cwd);
   NodeAssert.deepEqual(files, []);
-  yield* DeploymentChecks.exerciseWorkpool(adminKey);
   yield* Console.log("Direct CLI source and saved artifact pushes passed");
 });
 

@@ -13,6 +13,7 @@ import { vi } from "vitest";
 import * as BinaryConsumer from "./BinaryConsumer";
 
 const build = ["build", "--target", "bundle"];
+const deploy = ["deploy"];
 const syntheticKey = "synthetic-private-key";
 const privateMessage = "sensitive-response-text";
 
@@ -52,7 +53,7 @@ const application = Effect.gen(function* () {
     expect(output).not.toContain(BinaryConsumer.readiness);
     return { output, status };
   });
-  return { ...consumer, run, requested, url, deploy: ["deploy", "--url", url] };
+  return { ...consumer, run, requested, url };
 });
 
 layer(NodeServices.layer, {
@@ -103,10 +104,14 @@ layer(NodeServices.layer, {
   );
 
   it.effect(
-    "requires explicit matching targets and credentials and rejects malformed artifacts without building or uploading",
+    "requires both environment variables and rejects malformed artifacts without building or uploading",
     () =>
       Effect.gen(function* () {
-        const { run, write, requested, deploy, url } = yield* application;
+        const { run, write, requested, url } = yield* application;
+        const help = yield* run(["deploy", "--help"], {});
+        expect(help.status).toBe(0);
+        expect(help.output).toMatch(/Optional\s+check:.*CONFECT_DEPLOY_URL/su);
+        expect(help.output).toContain("CONFECT_DEPLOY_KEY");
         yield* write("bad.json", "private-source-literal");
         const args = [...deploy, "--artifact", "bad.json"];
         const rejected = Effect.fnUntraced(function* (
@@ -119,21 +124,23 @@ layer(NodeServices.layer, {
           expect(failure.output).not.toContain("Confect build runtime:");
           expect(failure.output).toContain(diagnostic);
         });
-        yield* rejected(["deploy"], "--url");
-        yield* rejected(args, "CONFECT_DEPLOY_URL", {
-          CONFECT_DEPLOY_KEY: syntheticKey,
-        });
-        yield* rejected(args, "CONFECT_DEPLOY_KEY", {
-          CONFECT_DEPLOY_URL: url,
-        });
+        for (const command of [deploy, args]) {
+          yield* rejected(command, "CONFECT_DEPLOY_URL", {});
+          yield* rejected([...command, "--url", url], "CONFECT_DEPLOY_URL", {
+            CONFECT_DEPLOY_KEY: syntheticKey,
+            CONVEX_SELF_HOSTED_URL: url,
+          });
+          yield* rejected(command, "CONFECT_DEPLOY_KEY", {
+            CONFECT_DEPLOY_URL: url,
+            CONVEX_DEPLOY_KEY: syntheticKey,
+            CONVEX_SELF_HOSTED_ADMIN_KEY: syntheticKey,
+          });
+        }
         yield* rejected(args, "InvalidTargetError", {
           CONFECT_DEPLOY_URL: url,
           CONFECT_DEPLOY_KEY: `${syntheticKey} invalid`,
         });
-        yield* rejected(
-          ["deploy", "--url", `${url}/`, "--artifact", "bad.json"],
-          "Refusing deployment",
-        );
+        yield* rejected([...args, "--url", `${url}/`], "Refusing deployment");
         yield* rejected(
           [...deploy, "--artifact", "missing.json"],
           "Cannot read --artifact",
@@ -153,7 +160,7 @@ layer(NodeServices.layer, {
     "retains migration diagnostics and never falls back to a partial app",
     () =>
       Effect.gen(function* () {
-        const { run, deploy, write, exists, requested } = yield* application;
+        const { run, write, exists, requested } = yield* application;
         yield* write("package.json", "{}");
         for (const command of [build, deploy]) {
           const failure = yield* run(command);
@@ -176,10 +183,10 @@ layer(NodeServices.layer, {
   );
 
   it.effect(
-    "checks the target before upload and redacts rejected source and saved pushes",
+    "never overrides the configured origin and redacts rejected source and saved pushes with or without --url",
     () =>
       Effect.gen(function* () {
-        const { run, deploy, write, requested, url, read } = yield* application;
+        const { run, write, requested, url, read } = yield* application;
         const artifactPath = "private artifact.json";
         yield* write(
           "convex/private.ts",
@@ -192,21 +199,31 @@ layer(NodeServices.layer, {
         assert.isFalse(String.includes(text, syntheticKey));
         assert.isFalse(String.includes(text, url));
         const fromArtifact = [...deploy, "--artifact", artifactPath];
-        const wrongTarget = yield* run(fromArtifact, {
+        const wrongTarget = yield* run([...fromArtifact, "--url", url], {
           CONFECT_DEPLOY_URL: "http://127.0.0.1:1",
           CONFECT_DEPLOY_KEY: syntheticKey,
         });
         expect(wrongTarget.status).toBe(1);
         expect(wrongTarget.output).toContain("Refusing deployment");
+        for (const command of [deploy, fromArtifact]) {
+          for (const assertion of ["", "not-an-origin", `${url}/`]) {
+            const refusal = yield* run([...command, "--url", assertion]);
+            expect(refusal.status).toBe(1);
+            expect(refusal.output).toContain("Refusing deployment");
+            expect(refusal.output).not.toContain("Confect build runtime:");
+          }
+        }
         expect(requested).not.toHaveBeenCalled();
         for (const command of [deploy, fromArtifact]) {
-          const failure = yield* run(command);
-          expect(failure.status).toBe(1);
-          expect(failure.output).toContain("RequestRejectedError");
-          expect(failure.output).toContain("HTTP 403");
-          expect(failure.output).not.toContain("Committed artifact");
+          for (const args of [command, [...command, "--url", url]]) {
+            const failure = yield* run(args);
+            expect(failure.status).toBe(1);
+            expect(failure.output).toContain("RequestRejectedError");
+            expect(failure.output).toContain("HTTP 403");
+            expect(failure.output).not.toContain("Committed artifact");
+          }
         }
-        expect(requested).toHaveBeenCalledTimes(2);
+        expect(requested).toHaveBeenCalledTimes(4);
       }),
     40_000,
   );

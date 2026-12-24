@@ -92,22 +92,26 @@ or CI secret store:
 - `CONFECT_DEPLOY_KEY`: the deployment's deploy or admin key. Never put the
   key on the command line.
 
-Select the intended origin independently with `--url`. It must match
-`CONFECT_DEPLOY_URL` exactly, including any trailing slash. Confect refuses
-a mismatch before upload. The artifact isn't tied to a target, and Confect
-can't detect a wrong deployment if both inputs select it. The backend checks
-the key. Confect doesn't read Convex login state, choose production, create
-deployments or start a local backend.
+Both variables are required. The backend checks the key. Confect doesn't
+use Convex environment variables or login state to select a deployment,
+choose production, create deployments or start a local backend.
 
-Run **one** of these commands, replacing the example origin with yours:
+Run **one** of these commands:
 
 ```sh
 # Build from your app package and commit the result.
-pnpm exec confect deploy --url http://127.0.0.1:3210
+pnpm exec confect deploy
 
 # Or use an installed binary and a trusted artifact, even from an empty directory.
-confect deploy --url http://127.0.0.1:3210 --artifact /private/deployment.json
+confect deploy --artifact /private/deployment.json
 ```
+
+If you know the expected origin independently, add `--url` to either
+command, for example `confect deploy --url http://127.0.0.1:3210`. This
+optional check never sets or overrides the target. Confect stops before
+upload unless the flag matches `CONFECT_DEPLOY_URL` exactly, including any
+trailing slash. The artifact isn't tied to a target. Repeating the value
+from the environment won't catch a misconfigured deployment.
 
 `--artifact` verifies the original bytes without loading a project. You need
 the installed CLI and its dependencies, but no app checkout, ESM manifest,
