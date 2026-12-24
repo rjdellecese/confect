@@ -203,6 +203,13 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
         ) {
           const upstreamFetch = push();
           const downstreamFetch = push();
+          const routePush = vi
+            .fn<typeof globalThis.fetch>()
+            .mockImplementation((endpoint, init) =>
+              String.startsWith(globalThis.String(endpoint), `${url}/`)
+                ? upstreamFetch(endpoint, init)
+                : downstreamFetch(endpoint, init),
+            );
           const stack = yield* Alchemy.Stack(
             "Dependent",
             {
@@ -232,11 +239,7 @@ layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
           const result = yield* Alchemy.Plan.make(stack, { force }).pipe(
             Effect.flatMap(Alchemy.apply),
             Effect.provide(stack.services),
-            Effect.provideService(FetchHttpClient.Fetch, (endpoint, init) =>
-              String.startsWith(globalThis.String(endpoint), `${url}/`)
-                ? upstreamFetch(endpoint, init)
-                : downstreamFetch(endpoint, init),
-            ),
+            Effect.provideService(FetchHttpClient.Fetch, routePush),
           );
           expect(result).toEqual({ revision: upstreamArtifact.digest });
           return [
