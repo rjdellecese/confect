@@ -134,6 +134,22 @@ changing the backend. It then commits with the environment pair alone and
 again with a matching `--url`. Both commits must report the offline digest.
 The test checks the Workpool success callback on each backend.
 
+### Check the direct watcher
+
+With the same prerequisites and verified executable, run this test separately
+from the other backend suites:
+
+```sh
+pnpm --filter confect-local-backend test:cli-watch "$dir/convex-local-backend"
+```
+
+On Node and Bun, a loopback proxy holds real commit replies while the test
+edits a dependency. The test invokes a query to check the deployed revision,
+exercises Workpool, breaks and repairs a source file, drops a successful
+commit reply and checks for a clean stop instead of a replay. After checking
+the live revision, it restarts the watcher and interrupts it during a commit.
+The proxy checks the request order without recording bodies.
+
 ## Use the harness
 
 Add `confect-local-backend` as a workspace devDependency. A package's

@@ -1,7 +1,9 @@
 import * as NodeUrl from "node:url";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
 
@@ -13,10 +15,12 @@ const dependencies = NodeUrl.fileURLToPath(
 );
 
 export const readiness = "Generated files are up-to-date";
+export const Runtime = Schema.Literals(["Node.js", "Bun"]);
 
 export const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const executableSearchPath = yield* Config.String("PATH");
   const workspace = yield* fileSystem.makeTempDirectoryScoped({
     prefix: "confect-workspace-",
   });
@@ -49,18 +53,33 @@ export const make = Effect.gen(function* () {
     arguments_: ReadonlyArray<string>,
     cwd = packageRoot,
     environment: Readonly<Record<string, string>> = {},
+    runtime: typeof Runtime.Type = "Node.js",
   ) =>
-    ChildProcess.make(process.execPath, [executable, ...arguments_], {
-      cwd,
-      extendEnv: false,
-      env: { HOME: workspace, USERPROFILE: workspace, ...environment },
-    });
+    ChildProcess.make(
+      runtime === "Node.js" ? process.execPath : "bun",
+      [
+        ...(runtime === "Bun" ? ["--no-env-file", "--no-install"] : []),
+        executable,
+        ...arguments_,
+      ],
+      {
+        cwd,
+        extendEnv: false,
+        env: {
+          HOME: workspace,
+          USERPROFILE: workspace,
+          ...(runtime === "Bun" ? { PATH: executableSearchPath } : null),
+          ...environment,
+        },
+      },
+    );
   const run = Effect.fn("BinaryConsumer.run")(function* (
     arguments_: ReadonlyArray<string>,
     cwd?: string,
     environment?: Readonly<Record<string, string>>,
+    runtime?: typeof Runtime.Type,
   ) {
-    const processHandle = yield* start(arguments_, cwd, environment);
+    const processHandle = yield* start(arguments_, cwd, environment, runtime);
     return yield* Effect.all(
       {
         output: processHandle.all.pipe(Stream.decodeText(), Stream.mkString),

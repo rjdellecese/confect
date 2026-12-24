@@ -6,7 +6,7 @@
 import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
-import type * as Project from "@confect/compiler/Project";
+import * as Project from "@confect/compiler/Project";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
@@ -404,14 +404,91 @@ const BuildDiagnostics = Schema.Struct({
   errors: Schema.NonEmptyArray(Diagnostic),
 });
 
+const watchLoads = (inputs: Project.BundleInputs): Esbuild.Plugin => ({
+  name: "confect-watch-loads",
+  setup(build) {
+    build.onLoad({ filter: /.*/, namespace: "file" }, ({ path: filePath }) =>
+      inputs
+        .observeFile(filePath)
+        .pipe(Effect.as(undefined), Effect.runPromise),
+    );
+  },
+});
+
+const watchResolution = (
+  { path, runtimeImports }: ConvexApp.ConvexApp,
+  runtime: EntryBatch.Entry["runtime"],
+  inputs: Project.BundleInputs,
+): Esbuild.Plugin => ({
+  name: "confect-watch-resolution",
+  setup(build) {
+    build.onResolve(
+      { filter: /.*/ },
+      ({ path: specifier, importer, resolveDir, kind }) => {
+        if (kind === "entry-point" || resolveDir === "") {
+          return undefined;
+        }
+        const localPath = /^(?:\.\.?[/\\]|[/\\]|[A-Za-z]:[/\\])/u.test(
+          specifier,
+        );
+        const candidate = localPath
+          ? path.resolve(resolveDir, specifier)
+          : runtimeImports.packageTargetCandidate(
+              importer,
+              specifier,
+              runtime,
+              kind === "require-call" || kind === "require-resolve"
+                ? "require"
+                : "import",
+            );
+        if (candidate === undefined) {
+          return undefined;
+        }
+        const withoutSuffix = String.replace(specifier, /[?#].*$/u, "");
+        return inputs
+          .observeCandidate(path, candidate)
+          .pipe(
+            Effect.andThen(
+              localPath && withoutSuffix !== specifier
+                ? inputs.observeCandidate(
+                    path,
+                    path.resolve(resolveDir, withoutSuffix),
+                  )
+                : Effect.void,
+            ),
+            Effect.as(undefined),
+            Effect.runPromise,
+          );
+      },
+    );
+  },
+});
+
 const build = Effect.fn("Bundle.build")(function* (
   virtualModules: VirtualModules.VirtualModules,
   batch: EntryBatch.EntryBatch,
 ) {
   const options = EntryBatch.options(batch, virtualModules);
   const { entryPoints } = options;
+  const inputs = yield* Project.bundleInputs;
   const result = yield* Effect.tryPromise({
-    try: () => Esbuild.build(options),
+    try: () =>
+      Esbuild.build(
+        inputs === undefined
+          ? options
+          : {
+              ...options,
+              plugins: [
+                watchLoads(inputs),
+                ...options.plugins,
+                watchResolution(
+                  virtualModules.convexApp,
+                  batch.entries[0].runtime,
+                  inputs,
+                ),
+              ],
+            },
+      ),
     catch: (cause) =>
       Match.valueTags(Schema.decodeUnknownOption(BuildDiagnostics)(cause), {
         Some: ({ value }) =>

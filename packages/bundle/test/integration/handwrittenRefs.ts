@@ -1,10 +1,12 @@
 import * as NodeAssert from "node:assert/strict";
 import { Bundle } from "@confect/bundle";
-import { Project } from "@confect/compiler";
+import { ConvexModules, Project } from "@confect/compiler";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
+import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import * as ProjectFixture from "../../../compiler/test/ProjectFixture";
 
 const runtime = process.versions.bun === undefined ? "node" : "bun";
@@ -36,7 +38,48 @@ const inputs = {
     export const read = query({ handler: () => Ref.getConvexFunctionName(refs.public.jobs.list) });`,
 };
 
+const watchRegistry = Effect.gen(function* () {
+  const { fileSystem, writeFile, absolutePath } = yield* ProjectFixture.make;
+  const packageRoot = absolutePath("api");
+  for (const [name, source] of Record.toEntries(inputs)) {
+    yield* writeFile(`api/${name}`, source);
+  }
+  const table = `import { Table } from "@confect/core"; export default Table.make(() => ({}));`;
+  const tables = "api/confect/tables/nested";
+  yield* writeFile(`${tables}/a.ts`, table);
+  const sibling = absolutePath("other");
+  const build = Effect.gen(function* () {
+    const siblingExists = yield* fileSystem.exists(sibling);
+    const project = yield* Project.discover(packageRoot);
+    yield* Bundle.fromProject(project);
+    if (!siblingExists) {
+      yield* fileSystem.makeDirectory(sibling);
+    }
+    if (yield* fileSystem.exists(absolutePath(`${tables}/b.ts`))) {
+      yield* writeFile(`${tables}/b`, "");
+    }
+    return siblingExists;
+  });
+  const [initial, edited] = yield* Project.watchBuilds(build).pipe(
+    Stream.take(2),
+    Stream.tap((result) =>
+      Result.isSuccess(result)
+        ? writeFile(`${tables}/b.ts`, table)
+        : Effect.void,
+    ),
+    Stream.runCollect,
+  );
+  NodeAssert.ok(Result.isFailure(edited));
+  NodeAssert.ok(ConvexModules.ModuleConflictError.is(edited.failure));
+  NodeAssert.equal(
+    edited.failure.existingFilePath,
+    absolutePath(`${tables}/b`),
+  );
+  NodeAssert.equal(Result.getOrThrow(initial), false);
+});
+
 await Effect.gen(function* () {
+  yield* watchRegistry;
   const { packageRoot, writeFile, absolutePath } = yield* ProjectFixture.make;
   for (const [name, source] of Record.toEntries(inputs)) {
     yield* writeFile(name, source);

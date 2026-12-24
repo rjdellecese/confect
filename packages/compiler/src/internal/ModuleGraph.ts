@@ -325,11 +325,20 @@ const bunImportConditions = () => [
 
 type DeploymentPlatform =
   (typeof RuntimeImports.platforms)[ConfectApp.Group["runtime"]];
-const deploymentImportConditions = (platform: DeploymentPlatform) => [
-  "import",
-  ...RuntimeImports.packageConditions,
-  platform,
-];
+const packageReplacement = (
+  project: WatchBatch.Declarations,
+  platform: DeploymentPlatform | undefined,
+  moduleSpecifier: string,
+) =>
+  platform === RuntimeImports.platforms.Convex &&
+  project.isolateBrowserRemaps !== undefined &&
+  Record.has(project.isolateBrowserRemaps, moduleSpecifier)
+    ? project.isolateBrowserRemaps[moduleSpecifier]
+    : undefined;
+const deploymentImportConditions = (
+  platform: DeploymentPlatform,
+  kind: "import" | "require" = "import",
+) => [kind, ...RuntimeImports.packageConditions, platform];
 type PackageResolutionEnvironment = Data.TaggedEnum<{
   Worker: { readonly conditions: ReadonlyArray<string> | undefined };
   Deployment: {
@@ -340,6 +349,26 @@ type PackageResolutionEnvironment = Data.TaggedEnum<{
 }>;
 const PackageResolutionEnvironment =
   Data.taggedEnum<PackageResolutionEnvironment>();
+
+const packageTargetUrl = (
+  moduleSpecifier: string,
+  importerUrl: URL,
+  conditions: ReadonlyArray<string>,
+  preserveSymlinks = false,
+) =>
+  Result.try({
+    try: () =>
+      ModuleResolution.moduleResolve(
+        moduleSpecifier,
+        importerUrl,
+        new Set(conditions),
+        preserveSymlinks,
+      ),
+    catch: (cause) =>
+      Predicate.hasProperty(cause, "url") && Predicate.isString(cause.url)
+        ? cause.url
+        : undefined,
+  });
 
 const resolveAppPackageTarget = Effect.fnUntraced(function* (
   moduleSpecifier: string,
@@ -354,18 +383,7 @@ const resolveAppPackageTarget = Effect.fnUntraced(function* (
     Definitions: () =>
       deploymentImportConditions(RuntimeImports.platforms.Convex),
   });
-  const resolution = Result.try({
-    try: () =>
-      ModuleResolution.moduleResolve(
-        moduleSpecifier,
-        importerUrl,
-        new Set(conditions),
-      ),
-    catch: (cause) =>
-      Predicate.hasProperty(cause, "url") && Predicate.isString(cause.url)
-        ? cause.url
-        : undefined,
-  });
+  const resolution = packageTargetUrl(moduleSpecifier, importerUrl, conditions);
   const targetUrl = Result.merge(resolution);
   if (targetUrl === undefined) {
     return undefined;
@@ -960,13 +978,9 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         column,
       };
       const relative = ModulePath.isRelative(moduleSpecifier);
-      const browserReplacement =
-        platform === RuntimeImports.platforms.Convex &&
-        appSource &&
-        project.isolateBrowserRemaps !== undefined &&
-        Record.has(project.isolateBrowserRemaps, moduleSpecifier)
-          ? project.isolateBrowserRemaps[moduleSpecifier]
-          : undefined;
+      const browserReplacement = appSource
+        ? packageReplacement(project, platform, moduleSpecifier)
+        : undefined;
       const dynamic = appSource && moduleImport._tag === "Dynamic";
       if (
         appSource &&
@@ -1781,6 +1795,43 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
       platforms: RuntimeImports.platforms,
       packageConditions: RuntimeImports.packageConditions,
       nodeEnv: RuntimeImports.nodeEnv,
+      packageTargetCandidate: (
+        importerFilePath,
+        moduleSpecifier,
+        runtime,
+        kind,
+      ) => {
+        const prefix = project.packageRoot + path.sep;
+        if (
+          !String.startsWith(importerFilePath, prefix) ||
+          ModulePath.isInstalled(importerFilePath)
+        ) {
+          return undefined;
+        }
+        const platform = RuntimeImports.platforms[runtime];
+        const replacement = packageReplacement(
+          project,
+          platform,
+          moduleSpecifier,
+        );
+        if (replacement !== undefined) {
+          return replacement;
+        }
+        const targetUrl = Result.merge(
+          packageTargetUrl(
+            moduleSpecifier,
+            NodeUrl.pathToFileURL(importerFilePath),
+            deploymentImportConditions(platform, kind),
+            true,
+          ),
+        );
+        return targetUrl === undefined
+          ? undefined
+          : Option.liftThrowable(NodeUrl.fileURLToPath)(targetUrl).pipe(
+              Option.filter(String.startsWith(prefix)),
+              Option.getOrUndefined,
+            );
+      },
       pathAliasCandidates: (importerFilePath, moduleSpecifier) =>
         configuration === undefined ||
         ModulePath.isRelative(moduleSpecifier) ||

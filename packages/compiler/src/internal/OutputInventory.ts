@@ -126,6 +126,10 @@ const scanDirectory = (
   Effect.gen(function* () {
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const inputs = yield* WatchBatch.bundleInputs;
+    if (inputs !== undefined) {
+      yield* inputs.observeInventoryDirectory(directory);
+    }
     const entries = yield* fileSystem.readDirectoryEntries(directory);
     const entryOrigin = (
       absoluteEntryPath: string,
@@ -151,9 +155,12 @@ const scanDirectory = (
       ({ name, type }): DirectoryScan => {
         const absoluteEntryPath = path.join(directory, name);
         return Match.value(type).pipe(
-          Match.when("File", () =>
-            Effect.succeed([Entry.File(entryOrigin(absoluteEntryPath))]),
-          ),
+          Match.when("File", () => {
+            const file = Entry.File(entryOrigin(absoluteEntryPath));
+            return inputs !== undefined && moduleExtension.test(name)
+              ? inputs.observeFile(absoluteEntryPath).pipe(Effect.as([file]))
+              : Effect.succeed([file]);
+          }),
           Match.when("Directory", () => {
             if (
               String.toLowerCase(name) === "node_modules" ||
@@ -294,6 +301,10 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   );
   const helperDirectory = path.join(confectDirectory, "_generated");
   yield* checkApplicationImports(applicationImports);
+  const inputs = yield* WatchBatch.bundleInputs;
+  if (inputs !== undefined) {
+    yield* inputs.observeInventoryDirectory(confectDirectory);
+  }
   const confectEntries =
     yield* fileSystem.readDirectoryEntries(confectDirectory);
   const helperEntries = Array.filter(

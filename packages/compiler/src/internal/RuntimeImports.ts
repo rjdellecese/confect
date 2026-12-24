@@ -82,6 +82,12 @@ export interface RuntimeImports {
   readonly packageConditions: typeof packageConditions;
   readonly nodeEnv: typeof nodeEnv;
   readonly platforms: typeof platforms;
+  readonly packageTargetCandidate: (
+    importerFilePath: string,
+    moduleSpecifier: string,
+    runtime: ConfectApp.Group["runtime"],
+    kind: "import" | "require",
+  ) => string | undefined;
   readonly pathAliasCandidates: (
     importerFilePath: string,
     moduleSpecifier: string,

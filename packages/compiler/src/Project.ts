@@ -22,6 +22,37 @@ import * as ModulePath from "./internal/ModulePath";
 import * as OutputManifest from "./internal/OutputManifest";
 import * as WatchBatch from "./internal/WatchBatch";
 
+/**
+ * @internal
+ */
+export const watchBuilds = WatchBatch.watchBuilds;
+
+/**
+ * @internal
+ */
+export interface BundleInputs {
+  readonly observeFile: (absoluteFilePath: string) => Effect.Effect<void>;
+  readonly observeCandidate: (
+    path: Path.Path,
+    candidate: string,
+  ) => Effect.Effect<void>;
+}
+
+/**
+ * @internal
+ */
+export const bundleInputs: Effect.Effect<BundleInputs | undefined> = Effect.map(
+  WatchBatch.bundleInputs,
+  (inputs) =>
+    inputs === undefined
+      ? undefined
+      : {
+          observeFile: (absoluteFilePath: string) =>
+            inputs.observeFile(absoluteFilePath),
+          observeCandidate: inputs.observeBundleCandidate,
+        },
+);
+
 const PackageTypeErrorTypeId = "~@confect/compiler/Project/PackageTypeError";
 
 /**

@@ -5,8 +5,10 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as FileSystem from "effect/FileSystem";
+import * as Filter from "effect/Filter";
 import * as HashMap from "effect/HashMap";
 import * as Option from "effect/Option";
+import type * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
@@ -22,8 +24,11 @@ type Version = Data.TaggedEnum<{
     readonly size: bigint;
     readonly mode: bigint;
   };
-  Directory: { readonly entries: ReadonlyArray<string> };
-  Other: { readonly mode: bigint };
+  Directory: {
+    readonly entries: ReadonlyArray<string>;
+    readonly symbolicLinks: ReadonlyArray<string>;
+  };
+  Other: { readonly mode: bigint; readonly inode: bigint };
   Unavailable: { readonly reason: string };
 }>;
 const Version = Data.taggedEnum<Version>();
@@ -36,7 +41,12 @@ const ObservationRole = Schema.Literals([
 ]);
 interface Probe {
   readonly absolutePath: string;
-  readonly kind: "File" | "Directory" | "ImportShadows";
+  readonly kind:
+    | "File"
+    | "Directory"
+    | "ImportShadows"
+    | "BundleDirectory"
+    | "InventoryDirectory";
 }
 interface Observation {
   readonly role: typeof ObservationRole.Type;
@@ -63,7 +73,7 @@ const fileVersion = (information: NodeFileSystem.BigIntStats): Version =>
         modifiedNanoseconds: information.mtimeNs,
         changedNanoseconds: information.ctimeNs,
       })
-    : Version.Other({ mode: information.mode });
+    : Version.Other({ mode: information.mode, inode: information.ino });
 
 type EntryFilter = (entry: FileSystem.DirectoryEntry) => boolean;
 
@@ -72,19 +82,31 @@ const isSourceEntry: EntryFilter = ({ name, type }) =>
   name !== "node_modules" &&
   (type === "Directory" || /\.c?[jt]s$/u.test(name));
 
+const isBundleEntry: EntryFilter = ({ name, type }) =>
+  name !== "node_modules" &&
+  (type !== "File" || /\.(?:[cm]?[jt]sx?|json)$/iu.test(name));
+
 const directoryVersion = (
   entries: ReadonlyArray<FileSystem.DirectoryEntry>,
   include: EntryFilter,
-) =>
-  Version.Directory({
+) => {
+  const [symbolicLinks, ordinaryEntries] = Array.partition(
+    Array.filter(entries, include),
+    Filter.fromPredicate(
+      (entry: FileSystem.DirectoryEntry) => entry.type === "SymbolicLink",
+    ),
+  );
+  return Version.Directory({
     entries: Array.sort(
-      Array.map(
-        Array.filter(entries, include),
-        ({ name, type }) => `${type}:${name}`,
-      ),
+      Array.map(ordinaryEntries, ({ name, type }) => `${type}:${name}`),
+      String.Order,
+    ),
+    symbolicLinks: Array.sort(
+      Array.map(symbolicLinks, ({ name }) => name),
       String.Order,
     ),
   });
+};
 
 /**
  * @internal
@@ -99,6 +121,13 @@ export interface Recorder {
     role?: typeof ObservationRole.Type,
   ) => Effect.Effect<void>;
   readonly observeDirectory: (absolutePath: string) => Effect.Effect<void>;
+  readonly observeBundleCandidate: (
+    path: Path.Path,
+    candidate: string,
+  ) => Effect.Effect<void>;
+  readonly observeInventoryDirectory: (
+    absolutePath: string,
+  ) => Effect.Effect<void>;
   readonly observeImportShadows: (
     absolutePath: string,
     isShadow: EntryFilter,
@@ -160,9 +189,10 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
       return;
     }
     const version = yield* readVersion;
-    yield* Ref.update(
-      observations,
-      HashMap.set(probe, { version, readVersion, role }),
+    yield* Ref.update(observations, (current) =>
+      HashMap.has(current, probe)
+        ? current
+        : HashMap.set(current, probe, { version, readVersion, role }),
     );
   });
   const observeFile = (
@@ -189,22 +219,55 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
           ),
           role,
         );
-  const observeDirectory = (absolutePath: string, isShadow?: EntryFilter) =>
+  const observeDirectory = (
+    absolutePath: string,
+    kind: Exclude<Probe["kind"], "File">,
+    include: EntryFilter,
+  ) =>
     observe(
-      {
-        absolutePath,
-        kind: isShadow === undefined ? "Directory" : "ImportShadows",
-      },
+      { absolutePath, kind },
       fileSystem.readDirectoryEntries(absolutePath).pipe(
         Effect.match({
           onFailure: (error) =>
             Version.Unavailable({ reason: error.reason._tag }),
-          onSuccess: (entries) =>
-            directoryVersion(entries, isShadow ?? isSourceEntry),
+          onSuccess: (entries) => directoryVersion(entries, include),
         }),
       ),
       "Input",
     );
+  const observeBundleCandidate = Effect.fnUntraced(function* (
+    path: Path.Path,
+    candidate: string,
+  ) {
+    if (ModulePath.isInstalled(candidate)) {
+      return;
+    }
+    for (const [absolutePath, name] of [
+      [path.dirname(candidate), path.basename(candidate)],
+      [candidate, "index"],
+    ] as const) {
+      yield* observeFile(absolutePath);
+      yield* observeDirectory(absolutePath, "BundleDirectory", isBundleEntry);
+      const inputs = yield* Ref.get(observations);
+      const { version } = HashMap.getUnsafe(inputs, {
+        absolutePath,
+        kind: "BundleDirectory",
+      });
+      if (version._tag === "Directory") {
+        const sourceStem = String.replace(name, /\.[cm]?jsx?$/iu, "");
+        for (const link of version.symbolicLinks) {
+          const linkStem = String.replace(
+            link,
+            /\.(?:[cm]?[jt]sx?|json)$/iu,
+            "",
+          );
+          if (linkStem === name || linkStem === sourceStem) {
+            yield* observeFile(path.join(absolutePath, link));
+          }
+        }
+      }
+    }
+  });
   const observeWorkerFiles = (filePaths: ReadonlyArray<string>) =>
     Effect.forEach(
       filePaths,
@@ -217,8 +280,15 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
   return {
     acknowledgeOutput,
     observeFile,
-    observeDirectory,
-    observeImportShadows: observeDirectory,
+    observeDirectory: (directory) =>
+      observeDirectory(directory, "Directory", isSourceEntry),
+    observeBundleCandidate,
+    observeInventoryDirectory: (directory) =>
+      ModulePath.isInstalled(directory)
+        ? Effect.void
+        : observeDirectory(directory, "InventoryDirectory", () => true),
+    observeImportShadows: (directory, isShadow) =>
+      observeDirectory(directory, "ImportShadows", isShadow),
     observeWorkerFiles,
     snapshot: Ref.get(observations),
   };
@@ -269,19 +339,44 @@ export const changedPaths = (previous: WatchInputs, current: WatchInputs) =>
 /**
  * @internal
  */
-export const hasChanged = (snapshot: Effect.Effect<WatchInputs>) =>
+export const hasChanged = (
+  snapshot: Effect.Effect<WatchInputs>,
+  previousInputs = empty,
+) =>
   Effect.gen(function* () {
     const inputs = yield* snapshot;
-    const current = yield* refresh(inputs);
-    return Array.isArrayNonEmpty(changedPaths(inputs, current));
+    const newProbes = HashMap.isEmpty(previousInputs)
+      ? inputs
+      : HashMap.filter(
+          inputs,
+          (_, probe) =>
+            probe.kind === "ImportShadows" ||
+            !HashMap.has(previousInputs, probe),
+        );
+    const matches = yield* Effect.forEach(
+      [...previousInputs, ...newProbes],
+      ([, { readVersion, version }]) =>
+        Effect.map(readVersion, (current) => Equal.equals(current, version)),
+      { concurrency: 16 },
+    );
+    return Array.contains(matches, false);
   });
 
 /**
  * @internal
  */
-export const awaitChange = (snapshot: Effect.Effect<WatchInputs>) =>
-  hasChanged(snapshot).pipe(
+export const awaitChange = (
+  snapshot: Effect.Effect<WatchInputs>,
+  previousInputs = empty,
+) =>
+  hasChanged(snapshot, previousInputs).pipe(
     Effect.repeat({ schedule: Schedule.spaced("100 millis"), until: Boolean }),
     Effect.delay("100 millis"),
     Effect.asVoid,
   );
+
+/**
+ * @internal
+ */
+export const refreshAfterEdits = (inputs: WatchInputs) =>
+  refresh(inputs).pipe(Effect.delay("50 millis"));

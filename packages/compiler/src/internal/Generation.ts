@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as HashMap from "effect/HashMap";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
@@ -144,9 +143,6 @@ type Step =
       Data.TaggedEnum.Value<State, "Ready" | "Failed" | "Interrupted">,
     ];
 
-const refreshAfterEdits = (inputs: WatchInputs.WatchInputs) =>
-  WatchInputs.refresh(inputs).pipe(Effect.delay("50 millis"));
-
 /**
  * @internal
  */
@@ -160,25 +156,16 @@ export const watch = (
     notify: boolean,
     revision?: WatchBatch.Revision,
   ): Effect.fn.Return<Step, never, Path.Path | FileSystem.FileSystem> {
-    const batch = yield* WatchBatch.make(revision);
-    const snapshot = batch.inputs.snapshot.pipe(
-      Effect.map((inputs) => HashMap.union(inputs, previousInputs)),
+    const batch = yield* WatchBatch.make("Conventional", revision);
+    const { baseline, settledSnapshot, build } = yield* WatchBatch.evaluate(
+      batch,
+      previousInputs,
+      prepare(workingDirectory, batch),
     );
-    const interrupted = Effect.map(snapshot, (inputs): Step => [
+    const interrupted = Effect.map(baseline, (inputs): Step => [
       undefined,
       State.Interrupted({ inputs, notify }),
     ]);
-    const build = yield* Effect.raceFirst(
-      prepare(workingDirectory, batch).pipe(
-        Effect.provideService(WatchBatch.current, batch),
-        Effect.asSome,
-      ),
-      WatchInputs.awaitChange(snapshot).pipe(Effect.as(Option.none())),
-    );
-    const isStale = WatchInputs.hasChanged(snapshot);
-    const settledSnapshot = batch.inputs.snapshot.pipe(
-      Effect.map((inputs) => HashMap.union(previousInputs, inputs)),
-    );
     const changedDuringWrite = WatchInputs.hasChanged(settledSnapshot);
     const failed = Effect.fnUntraced(function* (
       error: ConvexModules.WatchError,
@@ -243,20 +230,14 @@ export const watch = (
     return yield* Match.valueTags(build, {
       None: () => interrupted,
       Some: ({ value }) =>
-        Effect.flatMap(isStale, (stale) =>
-          stale
-            ? interrupted
-            : settle(value).pipe(
-                Effect.provideService(WatchBatch.current, batch),
-              ),
-        ),
+        settle(value).pipe(Effect.provideService(WatchBatch.current, batch)),
     });
   });
   const afterChange = Effect.fnUntraced(function* (
     state: Data.TaggedEnum.Value<State, "Ready" | "Failed">,
   ): Effect.fn.Return<Step, never, Path.Path | FileSystem.FileSystem> {
     yield* Effect.succeed(state.inputs).pipe(WatchInputs.awaitChange);
-    const inputs = yield* refreshAfterEdits(state.inputs);
+    const inputs = yield* WatchInputs.refreshAfterEdits(state.inputs);
     const changedPaths = WatchInputs.changedPaths(state.inputs, inputs);
     if (Array.isArrayEmpty(changedPaths)) {
       return [undefined, state];
@@ -275,7 +256,7 @@ export const watch = (
     Match.tag("Initial", () => runBatch(WatchInputs.empty, true)),
     Match.tag("Ready", "Failed", afterChange),
     Match.tag("Interrupted", ({ inputs, notify }) =>
-      refreshAfterEdits(inputs).pipe(
+      WatchInputs.refreshAfterEdits(inputs).pipe(
         Effect.flatMap((currentInputs) => runBatch(currentInputs, notify)),
       ),
     ),
