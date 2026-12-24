@@ -7,7 +7,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 | Package                                                            | Description                                                      |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | [`@confect/core`](https://www.npmjs.com/package/@confect/core)     | Shared specs and schemas used by all Confect packages            |
-| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Generate and watch local files with the `confect` executable     |
+| [`@confect/cli`](https://www.npmjs.com/package/@confect/cli)       | Generate files, bundle apps and deploy with `confect`            |
 | [`@confect/compiler`](/api/reference/compiler/index)               | Load Confect apps and render Convex modules on Node.js and Bun   |
 | [`@confect/bundle`](/api/reference/bundle/index)                   | Build and verify portable Convex deployment artifacts            |
 | [`@confect/deploy`](/api/reference/deploy/index)                   | Evaluate and push artifacts to an existing Convex deployment     |
@@ -23,7 +23,7 @@ Run the installed `confect` executable from your app package. It executes
 application code, so only run it on trusted projects. It generates helpers
 in `confect/_generated/` and writes Convex
 entry points in `convex/` (or the `functions` directory in `convex.json`).
-It doesn't run the Convex CLI, start a backend, push code or need credentials.
+These generation commands don't run the Convex CLI, start a backend, push code or need credentials.
 Run your TypeScript checker separately.
 
 | Command                                           | Result                                   |
@@ -48,9 +48,81 @@ and keeps running. Fix the source and save again. Restart after changes to
 `tsconfig.json` or its bases, package resolution settings or installed
 dependencies, or if a restore didn't change file metadata.
 
+## Build and deploy directly with the CLI
+
+Use `@confect/cli` on Node.js or Bun. You don't need a Convex CLI installation,
+a functions directory or generated files. Source builds run trusted app code
+and use the [same source rules](#migrate-an-app-to-the-compiler) as generation.
+They supply [supported SDK runtime imports](#bundle-a-project-with-components) in
+memory, not editor types.
+
+### Build offline
+
+```sh
+pnpm exec confect build --target bundle --out deployment.json
+```
+
+This builds the whole app, including components, without contacting Convex
+or requiring credentials. It prints the artifact digest and creates a new
+file in your working directory (`deployment.json` by default). `--out` can
+point to another directory that already exists. Confect won't overwrite a
+file. `--watch` only works with `--target convex`.
+
+<Warning>
+  The [artifact](#save-and-verify-a-deployment-artifact) contains executable
+  code and source maps. Store it privately outside version control. Don't log
+  it, edit it or embed secrets in your app. A digest doesn't authenticate the
+  builder.
+</Warning>
+
+### Deploy from source or a saved artifact
+
+Choose an existing deployment and stop other writers, including `convex dev`.
+Supply two environment variables together through your deployment environment
+or CI secret store:
+
+- `CONFECT_DEPLOY_URL`: the trusted HTTPS origin for this key. HTTP is allowed
+  only on `localhost`, `127.0.0.1` or `[::1]`. Don't include credentials, a
+  path, a query or a fragment.
+- `CONFECT_DEPLOY_KEY`: the deployment's deploy or admin key. Never put the
+  key on the command line.
+
+Select the intended origin independently with `--url`. It must match
+`CONFECT_DEPLOY_URL` exactly, including any trailing slash. Confect refuses
+a mismatch before upload. The artifact isn't tied to a target, and Confect
+can't detect a wrong deployment if both inputs select it. The backend checks
+the key. Confect doesn't read Convex login state, choose production, create
+deployments or start a local backend.
+
+Run **one** of these commands, replacing the example origin with yours:
+
+```sh
+# Build from your app package and commit the result.
+pnpm exec confect deploy --url http://127.0.0.1:3210
+
+# Or use an installed binary and a trusted artifact, even from an empty directory.
+confect deploy --url http://127.0.0.1:3210 --artifact /private/deployment.json
+```
+
+`--artifact` verifies the original bytes without loading a project. You need
+the installed CLI and its dependencies, but no app checkout, ESM manifest,
+`tsconfig.json` or SDK. A missing or invalid artifact fails instead of
+rebuilding from source.
+
+Both commands **upload code and maps and replace the deployed app** after
+schema validation. For remote analysis without committing, use
+[`Deployment.evaluate`](#deploy-to-an-existing-target) separately. It also
+uploads code and maps. Only the offline build and verification avoid upload.
+
+On success, `Committed artifact` identifies the digest. On failure, check
+stderr and the deployment logs. If the CLI reports `UnknownCommitOutcomeError`
+or you interrupted a commit, check what went live **before retrying**. A
+missing reply doesn't mean the deployment failed. Confect doesn't retry
+through the Convex CLI.
+
 ## Migrate an app to the compiler
 
-`build`, `codegen` and `dev` all use the same source rules. There is no
+`build`, `codegen`, `dev` and `deploy` from source all use the same source rules. There is no
 legacy mode. Stop both Confect and Convex watchers before migrating.
 Back up your app, including ignored and untracked files.
 

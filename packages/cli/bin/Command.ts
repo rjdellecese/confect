@@ -2,19 +2,28 @@ import * as ConfectApp from "@confect/compiler/ConfectApp";
 import * as ConvexApp from "@confect/compiler/ConvexApp";
 import * as ConvexModules from "@confect/compiler/ConvexModules";
 import * as Project from "@confect/compiler/Project";
+import type * as Deployment from "@confect/deploy/Deployment";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Array from "effect/Array";
+import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Match from "effect/Match";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { CliError, Command, Flag } from "effect/cli";
 import packageMetadata from "../package.json" with { type: "json" };
 
-const diagnostic = (error: ConvexModules.WatchError) =>
+type Failure =
+  | ConvexModules.WatchError
+  | Deployment.BuildAndPushError
+  | Deployment.PushError;
+
+const diagnostic = (error: Failure) =>
   `${error._tag}: ${Match.value(error).pipe(
     Match.tag(
       "ModuleConflictError",
@@ -28,8 +37,34 @@ const diagnostic = (error: ConvexModules.WatchError) =>
           ? message
           : `${absoluteFilePath}:${position.line}:${position.column}: ${cause}`,
     ),
+    Match.tag("InvalidTargetError", ({ field }) =>
+      field === "url"
+        ? "Use an HTTPS origin (HTTP only on loopback) without credentials, path, query or fragment."
+        : "Set CONFECT_DEPLOY_KEY to a valid deploy or admin key.",
+    ),
+    Match.tag(
+      "RequestRejectedError",
+      ({ message }) =>
+        `${message}. Check the deployment URL, key and deployment logs.`,
+    ),
+    Match.tag(
+      "SchemaValidationError",
+      ({ message }) =>
+        `${message}. Check the deployment logs for incompatible data.`,
+    ),
+    Match.tag("InvalidResponseError", (failure) =>
+      "stage" in failure && failure.stage === "start"
+        ? `${failure.message}. Check backend compatibility and whether a deployment variable is named "__proto__".`
+        : failure.message,
+    ),
     Match.orElse(({ message }) => message),
   )}`;
+
+const userError = (userMessage: string) =>
+  CliError.UserError.make({ cause: userMessage, userMessage });
+
+const reportFailure = (cause: Failure) =>
+  CliError.UserError.make({ cause, userMessage: diagnostic(cause) });
 
 const reportReady = Effect.fn("Command.reportReady")(function* ({
   actionOnlySpecsWithContextReuse,
@@ -86,13 +121,137 @@ const buildRuntime = Match.value<string | undefined>(process.versions.bun).pipe(
   Match.exhaustive,
 );
 
-const build = ({ watch: followEdits }: { readonly watch: boolean }) =>
-  Console.info(`Confect build runtime: ${buildRuntime}`).pipe(
+const reportRuntime = Console.info(`Confect build runtime: ${buildRuntime}`);
+
+const generateConvex = (followEdits: boolean) =>
+  reportRuntime.pipe(
     Effect.andThen(followEdits ? watch : generate()),
-    Effect.mapError((cause) =>
-      CliError.UserError.make({ cause, userMessage: diagnostic(cause) }),
+    Effect.mapError(reportFailure),
+  );
+
+const saveArtifact = Effect.fn("Command.saveArtifact")(function* (
+  outputPath: string,
+) {
+  yield* reportRuntime;
+  const { Artifact, Bundle } = yield* Effect.promise(
+    () => import("@confect/bundle"),
+  );
+  const artifact = yield* Project.discover(".").pipe(
+    Effect.flatMap(Bundle.fromProject),
+    Effect.flatMap(Artifact.fromProjectBundle),
+    Effect.mapError(reportFailure),
+  );
+  const artifactText = yield* Artifact.encode(artifact).pipe(
+    Effect.mapError(reportFailure),
+  );
+  const fileSystem = yield* FileSystem.FileSystem;
+  yield* fileSystem
+    .writeFileString(outputPath, artifactText, {
+      flag: "wx",
+      mode: 0o600,
+    })
+    .pipe(
+      Effect.mapError(() =>
+        userError(
+          "Cannot create artifact. Use --out with a new file in a writable directory.",
+        ),
+      ),
+    );
+  yield* Console.log(
+    `Saved private artifact ${outputPath} (${artifact.digest})`,
+  );
+});
+
+const BuildTarget = Schema.Literals(["convex", "bundle"]);
+interface BuildOptions {
+  readonly target: typeof BuildTarget.Type;
+  readonly watch: boolean;
+  readonly out: Option.Option<string>;
+}
+
+const build = ({ target, watch: followEdits, out }: BuildOptions) =>
+  Match.value(target).pipe(
+    Match.when("convex", () =>
+      Option.isSome(out)
+        ? Effect.fail(userError("--out requires --target bundle."))
+        : generateConvex(followEdits),
+    ),
+    Match.when("bundle", () =>
+      followEdits
+        ? Effect.fail(userError("--watch requires --target convex."))
+        : out.pipe(
+            Option.getOrElse(() => "deployment.json"),
+            saveArtifact,
+          ),
+    ),
+    Match.exhaustive,
+  );
+
+const readArtifact = Effect.fn("Command.readArtifact")(function* (
+  artifactPath: string,
+) {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const bytes = yield* fileSystem
+    .readFile(artifactPath)
+    .pipe(
+      Effect.mapError(() =>
+        userError(
+          "Cannot read --artifact. Supply a readable deployment artifact.",
+        ),
+      ),
+    );
+  return yield* Effect.try({
+    try: () =>
+      new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
+    catch: () =>
+      userError("Invalid artifact encoding. Supply the original UTF-8 file."),
+  });
+});
+
+interface DeployOptions {
+  readonly url: string;
+  readonly artifact: Option.Option<string>;
+}
+
+const deploy = Effect.fn("Command.deploy")(function* ({
+  url,
+  artifact,
+}: DeployOptions) {
+  const expectedUrl = yield* Config.String("CONFECT_DEPLOY_URL").pipe(
+    Effect.mapError(() =>
+      userError(
+        "Set CONFECT_DEPLOY_URL alongside CONFECT_DEPLOY_KEY to pin the intended deployment.",
+      ),
     ),
   );
+  if (url !== expectedUrl) {
+    return yield* userError(
+      "Refusing deployment: --url must match CONFECT_DEPLOY_URL exactly.",
+    );
+  }
+  const adminKey = yield* Config.Redacted("CONFECT_DEPLOY_KEY").pipe(
+    Effect.mapError(() =>
+      userError(
+        "Set CONFECT_DEPLOY_KEY to the deploy or admin key for this deployment.",
+      ),
+    ),
+  );
+  const { Deployment } = yield* Effect.promise(() => import("@confect/deploy"));
+  const commit = yield* Match.valueTags(artifact, {
+    Some: ({ value }) =>
+      readArtifact(value).pipe(
+        Effect.flatMap((text) =>
+          Deployment.push(text).pipe(Effect.mapError(reportFailure)),
+        ),
+      ),
+    None: () =>
+      reportRuntime.pipe(
+        Effect.andThen(Deployment.buildAndPush(".")),
+        Effect.mapError(reportFailure),
+      ),
+  }).pipe(Effect.provideService(Deployment.Target, { url, adminKey }));
+  yield* Console.log(`Committed artifact ${commit.digest}`);
+});
 
 const examples = Command.withExamples([
   {
@@ -107,24 +266,57 @@ const examples = Command.withExamples([
 
 const confect = Command.make("confect").pipe(
   Command.withDescription(
-    "Generate Confect helpers and Convex modules locally without deploying. The build runtime does not change the runtime of your Convex functions.",
+    "Generate local files, build a private artifact or deploy to an existing target. The build runtime does not change the runtime of your Convex functions.",
   ),
   Command.withSubcommands([
     Command.make(
       "build",
       {
-        target: Flag.Literals("target", ["convex"]),
+        target: Flag.Literals("target", BuildTarget.literals),
+        out: Flag.String("out").pipe(
+          Flag.withDescription(
+            "New private artifact file for --target bundle (default: deployment.json)",
+          ),
+          Flag.optional,
+        ),
         watch: Flag.Boolean("watch").pipe(
           Flag.withDefault(false),
-          Flag.withDescription("Regenerate on source edits"),
+          Flag.withDescription(
+            "Regenerate on source edits (--target convex only)",
+          ),
         ),
       },
       build,
-    ).pipe(Command.withDescription("Generate a conventional Convex project")),
-    Command.make("codegen", {}, () => build({ watch: false })).pipe(
+    ).pipe(
+      Command.withDescription(
+        "Generate a Convex project or build an offline bundle without deploying",
+      ),
+    ),
+    Command.make("codegen", {}, () => generateConvex(false)).pipe(
       Command.withDescription("Generate once (build --target convex)"),
     ),
-    Command.make("dev", {}, () => build({ watch: true })).pipe(
+    Command.make(
+      "deploy",
+      {
+        url: Flag.String("url").pipe(
+          Flag.withDescription(
+            "Existing deployment origin; must match CONFECT_DEPLOY_URL",
+          ),
+        ),
+        artifact: Flag.String("artifact").pipe(
+          Flag.withDescription(
+            "Trusted saved artifact instead of building from source",
+          ),
+          Flag.optional,
+        ),
+      },
+      deploy,
+    ).pipe(
+      Command.withDescription(
+        "Upload code and maps and replace the deployed app. Supply CONFECT_DEPLOY_URL and CONFECT_DEPLOY_KEY in the environment.",
+      ),
+    ),
+    Command.make("dev", {}, () => generateConvex(true)).pipe(
       Command.withDescription(
         "Generate and watch without deploying (build --target convex --watch)",
       ),

@@ -45,17 +45,22 @@ export const make = Effect.gen(function* () {
   yield* fileSystem.makeDirectory(absolutePath("convex"));
   yield* fileSystem.makeDirectory(absolutePath("confect"));
 
-  const start = (arguments_: ReadonlyArray<string>, cwd = packageRoot) =>
+  const start = (
+    arguments_: ReadonlyArray<string>,
+    cwd = packageRoot,
+    environment: Readonly<Record<string, string>> = {},
+  ) =>
     ChildProcess.make(process.execPath, [executable, ...arguments_], {
       cwd,
       extendEnv: false,
-      env: { HOME: workspace, USERPROFILE: workspace },
+      env: { HOME: workspace, USERPROFILE: workspace, ...environment },
     });
   const run = Effect.fn("BinaryConsumer.run")(function* (
     arguments_: ReadonlyArray<string>,
     cwd?: string,
+    environment?: Readonly<Record<string, string>>,
   ) {
-    const processHandle = yield* start(arguments_, cwd);
+    const processHandle = yield* start(arguments_, cwd, environment);
     return yield* Effect.all(
       {
         output: processHandle.all.pipe(Stream.decodeText(), Stream.mkString),

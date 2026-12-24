@@ -1,6 +1,6 @@
 {
   "name": "@confect/cli",
-  "description": "Developer tooling for codegen and sync",
+  "description": "Generate, bundle and deploy Confect apps",
   "version": "12.0.0",
   "author": "RJ Dellecese",
   "bin": {
@@ -10,7 +10,9 @@
     "url": "https://github.com/rjdellecese/confect/issues"
   },
   "dependencies": {
+    "@confect/bundle": "workspace:*",
     "@confect/compiler": "workspace:*",
+    "@confect/deploy": "workspace:*",
     "@effect/platform-node": "~4.2.0"
   },
   "devDependencies": {

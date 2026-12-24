@@ -85,7 +85,7 @@ const exampleSources = Effect.gen(function* () {
   return { fileSystem, destination, packageRoot, exampleConfig, config };
 });
 
-export const standaloneExample = Effect.gen(function* () {
+export const standaloneSources = Effect.gen(function* () {
   const { fileSystem, destination, packageRoot, exampleConfig } =
     yield* exampleSources;
   yield* fileSystem.makeDirectory(destination("confect/child"));
@@ -109,6 +109,11 @@ export const standaloneExample = Effect.gen(function* () {
     app.use(child);
     app.use(child, options);`,
   );
+  return { fileSystem, destination, packageRoot };
+});
+
+export const standaloneExample = Effect.gen(function* () {
+  const { fileSystem, destination, packageRoot } = yield* standaloneSources;
   const project = yield* Project.discover(packageRoot);
   const projectBundle = yield* Bundle.fromProject(project);
   for (const directory of [

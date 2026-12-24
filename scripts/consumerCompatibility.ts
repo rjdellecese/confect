@@ -26,7 +26,15 @@ export type Manifest = typeof Manifest.Type;
 
 export const profiles = {
   react: {
-    packages: ["core", "server", "compiler", "cli", "react"],
+    packages: [
+      "core",
+      "server",
+      "compiler",
+      "bundle",
+      "deploy",
+      "cli",
+      "react",
+    ],
     hosts: { react: "^19.0.0" },
     baseline: { react: "19.3.0" },
   },

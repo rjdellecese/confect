@@ -405,12 +405,18 @@ importers:
 
   packages/cli:
     dependencies:
+      '@confect/bundle':
+        specifier: workspace:*
+        version: link:../bundle
       '@confect/compiler':
         specifier: workspace:*
         version: link:../compiler
       '@confect/core':
         specifier: workspace:^
         version: link:../core
+      '@confect/deploy':
+        specifier: workspace:*
+        version: link:../deploy
       '@confect/server':
         specifier: workspace:^
         version: link:../server

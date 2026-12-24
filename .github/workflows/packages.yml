@@ -78,9 +78,9 @@ jobs:
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/packed-cli"
-          mkdir -p "$app/confect/tasks" "$app/convex"
+          mkdir -p "$app/confect/tasks"
           cp apps/example/confect/notes_and_random/random.{spec,impl}.ts "$app/confect/tasks/"
-          for package in cli compiler core server; do
+          for package in cli compiler core server bundle deploy; do
             pnpm --filter "@confect/$package" pack --out "$app/$package.tgz"
           done
           node --input-type=module - "$app" <<'JS'
@@ -92,8 +92,10 @@ jobs:
             private: true,
             dependencies: {
               "@confect/cli": "file:cli.tgz",
+              "@confect/bundle": "file:bundle.tgz",
               "@confect/compiler": "file:compiler.tgz",
               "@confect/core": "file:core.tgz",
+              "@confect/deploy": "file:deploy.tgz",
               "@confect/server": "file:server.tgz",
               "@effect/platform-node": effect,
               effect,
@@ -102,8 +104,18 @@ jobs:
           }));
           JS
           cd "$app"
-          printf '%s\n' 'packages: []' 'overrides:' '  "@confect/cli>@confect/compiler": "file:compiler.tgz"' > pnpm-workspace.yaml
+          printf '%s\n' 'packages: []' 'allowBuilds:' '  esbuild: false' 'overrides:' > pnpm-workspace.yaml
+          for package in bundle compiler deploy; do
+            printf '  "@confect/%s": "file:%s.tgz"\n' "$package" "$package" >> pnpm-workspace.yaml
+          done
           pnpm install --no-frozen-lockfile --ignore-scripts --strict-peer-dependencies
+          pnpm exec confect build --target bundle --out node.json
+          bunx --bun --no-install confect build --target bundle --out bun.json
+          test -s node.json
+          test -s bun.json
+          test ! -e convex
+          test ! -e confect/_generated
+          mkdir convex
           pnpm exec confect codegen >node.log
           grep -F "Confect build runtime: Node.js $(node -p 'process.versions.node')" node.log
           bunx --bun --no-install confect build --target convex >bun.log

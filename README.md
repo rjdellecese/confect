@@ -18,4 +18,6 @@ Follow the [quickstart](https://confect.dev/getting-started/quickstart) to insta
 
 Run `pnpm exec confect build --target convex` (or `pnpm exec confect codegen`) to generate files once. To watch for edits, use `pnpm exec confect dev` on Node.js or `bunx --bun --no-install confect dev` on Bun. Both run `confect build --target convex --watch` locally. The startup message identifies the build runtime, not the Convex function runtime.
 
-Confect generates files without deploying. The separate `convex` CLI manages your SDK and deployment. See the [CLI commands](https://confect.dev/concepts/packages#generate-files-with-the-cli) for details.
+These commands generate files without deploying. Use the separate `convex` CLI to manage your SDK and deploy those files.
+
+Alternatively, [build and deploy directly](https://confect.dev/concepts/packages#build-and-deploy-directly-with-the-cli) without the Convex CLI. `confect build --target bundle` saves a private artifact offline. `confect deploy` uploads and commits the app from source or a trusted `--artifact` file to an explicitly selected deployment.
