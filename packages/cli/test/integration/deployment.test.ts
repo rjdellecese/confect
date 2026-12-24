@@ -68,7 +68,36 @@ const application = Effect.gen(function* () {
     expect(output).not.toContain(BinaryConsumer.readiness);
     return { output, status };
   });
-  return { ...consumer, run, requested, url };
+  const startDirect = Effect.fn("DeploymentTest.startDirect")(function* (
+    runtime: typeof BinaryConsumer.Runtime.Type,
+  ) {
+    const watcher = yield* consumer.start(
+      ["dev", "--direct"],
+      undefined,
+      {
+        ...developmentEnvironment(`${url}/`),
+        CONFECT_DEPLOY_URL: "http://127.0.0.1:1",
+        CONFECT_DEPLOY_KEY: "unused-deployment-key",
+      },
+      runtime,
+    );
+    const reports = yield* watcher.all.pipe(
+      Stream.decodeText(),
+      Stream.splitLines,
+      Stream.toQueue({ capacity: 32 }),
+    );
+    const expectReport = (expected: string) =>
+      Queue.take(reports).pipe(
+        Effect.map((line) => {
+          assertSanitized(line);
+          return expect(line).toContain(expected);
+        }),
+      );
+    yield* expectReport(`Confect build runtime: ${runtime}`);
+    yield* expectReport(`Development deployment: ${url}`);
+    return expectReport;
+  });
+  return { ...consumer, run, startDirect, requested, url };
 });
 
 layer(NodeServices.layer, {
@@ -158,7 +187,7 @@ layer(NodeServices.layer, {
     "recovers declaration and bundle-only inputs in direct dev on %s",
     (runtime) =>
       Effect.gen(function* () {
-        const { write, start, exists, requested, url } = yield* application;
+        const { write, startDirect, exists, requested } = yield* application;
         yield* write(
           "confect/tables/tasks.ts",
           `export { default } from "../../declaration";`,
@@ -167,30 +196,7 @@ layer(NodeServices.layer, {
           "declaration.ts",
           `throw new Error("private-source-literal");`,
         );
-        const watcher = yield* start(
-          ["dev", "--direct"],
-          undefined,
-          {
-            ...developmentEnvironment(`${url}/`),
-            CONFECT_DEPLOY_URL: "http://127.0.0.1:1",
-            CONFECT_DEPLOY_KEY: "unused-deployment-key",
-          },
-          runtime,
-        );
-        const reports = yield* watcher.all.pipe(
-          Stream.decodeText(),
-          Stream.splitLines,
-          Stream.toQueue({ capacity: 32 }),
-        );
-        const expectReport = (expected: string) =>
-          Queue.take(reports).pipe(
-            Effect.map((line) => {
-              assertSanitized(line);
-              return expect(line).toContain(expected);
-            }),
-          );
-        yield* expectReport(`Confect build runtime: ${runtime}`);
-        yield* expectReport(`Development deployment: ${url}`);
+        const expectReport = yield* startDirect(runtime);
         yield* expectReport("ImportError");
         expect(requested).not.toHaveBeenCalled();
         yield* write(
@@ -222,6 +228,91 @@ layer(NodeServices.layer, {
         yield* write("convex/second.mjs", `export const added = true;`);
         yield* expectReport("RequestRejectedError");
         expect(requested).toHaveBeenCalledTimes(4);
+      }),
+    90_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
+    "recovers from a rejected root config and missing local package and alias targets on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { write, startDirect, fileSystem, absolutePath, requested } =
+          yield* application;
+        yield* write(
+          "package.json",
+          `{"type":"module","name":"application","imports":{"#policy":"./policies/current.js"},"exports":{"./policy":"./exports/current.js"}}`,
+        );
+        yield* write(
+          "tsconfig.json",
+          `{"compilerOptions":{"paths":{"@shared/*":["./preferred/*","./aliases/*"]}}}`,
+        );
+        const targets = [
+          ["#policy", "policies"],
+          ["application/policy", "exports"],
+          ["@shared/current", "aliases"],
+        ] as const;
+        for (const [, directory] of targets) {
+          yield* fileSystem.makeDirectory(absolutePath(directory));
+        }
+        yield* fileSystem.makeDirectory(absolutePath("preferred"));
+        yield* write(
+          "confect/app.ts",
+          `import { defineApp } from "convex/server"; export default defineApp();`,
+        );
+        const config = "convex/convex.config.js";
+        yield* write(config, "export default {};");
+        const expectReport = yield* startDirect(runtime);
+        yield* expectReport("DefinitionOriginError");
+        expect(requested).not.toHaveBeenCalled();
+        yield* fileSystem.remove(absolutePath(config));
+        yield* expectReport("RequestRejectedError");
+        for (const [specifier, directory] of targets) {
+          yield* write(
+            "convex/manual.ts",
+            `export { policy } from "${specifier}";`,
+          );
+          yield* expectReport("ModuleBuildError");
+          yield* write(
+            `${directory}/current.js`,
+            "export const policy = true;",
+          );
+          yield* expectReport("RequestRejectedError");
+        }
+        expect(requested).toHaveBeenCalledTimes(4);
+        yield* write("preferred/current.ts", "export const policy = ;");
+        yield* expectReport("ModuleBuildError");
+        expect(requested).toHaveBeenCalledTimes(4);
+        yield* write("preferred/current.ts", "export const policy = false;");
+        yield* expectReport("RequestRejectedError");
+        expect(requested).toHaveBeenCalledTimes(5);
+      }),
+    90_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
+    "retries after removing extensionless blockers and newly diagnosed import shadows on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { write, startDirect, fileSystem, absolutePath, requested } =
+          yield* application;
+        const table = `import { Table } from "@confect/core"; export default Table.make(() => ({}));`;
+        yield* fileSystem.makeDirectory(absolutePath("convex"));
+        yield* write("confect/tables/a.ts", table);
+        yield* write("confect/tables/a.tsx", "");
+        yield* write("confect/tables/b.tsx", "");
+        const blocker = "confect/_generated/convexSchema";
+        yield* write(blocker, "");
+        const expectReport = yield* startDirect(runtime);
+        yield* expectReport("a.tsx");
+        yield* write("confect/tables/b.ts", table);
+        yield* fileSystem.remove(absolutePath("confect/tables/a.tsx"));
+        yield* expectReport("b.tsx");
+        yield* fileSystem.remove(absolutePath("confect/tables/b.tsx"));
+        yield* expectReport("convexSchema");
+        expect(requested).not.toHaveBeenCalled();
+        yield* fileSystem.remove(absolutePath(blocker));
+        yield* expectReport("RequestRejectedError");
+        expect(requested).toHaveBeenCalledTimes(1);
       }),
     90_000,
   );

@@ -128,7 +128,7 @@ const scanDirectory = (
     const path = yield* Path.Path;
     const inputs = yield* WatchBatch.bundleInputs;
     if (inputs !== undefined) {
-      yield* inputs.observeBundleDirectory(directory);
+      yield* inputs.observeInventoryDirectory(directory);
     }
     const entries = yield* fileSystem.readDirectoryEntries(directory);
     const entryOrigin = (
@@ -301,6 +301,10 @@ export const read = Effect.fn("OutputInventory.read")(function* (
   );
   const helperDirectory = path.join(confectDirectory, "_generated");
   yield* checkApplicationImports(applicationImports);
+  const inputs = yield* WatchBatch.bundleInputs;
+  if (inputs !== undefined) {
+    yield* inputs.observeInventoryDirectory(confectDirectory);
+  }
   const confectEntries =
     yield* fileSystem.readDirectoryEntries(confectDirectory);
   const helperEntries = Array.filter(

@@ -97,7 +97,8 @@ export const bundleInputs = Effect.map(current, (batch) =>
 );
 
 interface Attempt<Build> {
-  readonly snapshot: Effect.Effect<WatchInputs.WatchInputs>;
+  readonly baseline: Effect.Effect<WatchInputs.WatchInputs>;
+  readonly settledSnapshot: Effect.Effect<WatchInputs.WatchInputs>;
   readonly build: Option.Option<Build>;
 }
 
@@ -109,17 +110,20 @@ export const evaluate = Effect.fnUntraced(function* <Build, Requirements>(
   previousInputs: WatchInputs.WatchInputs,
   prepare: Effect.Effect<Build, never, Requirements>,
 ): Effect.fn.Return<Attempt<Build>, never, Requirements> {
-  const snapshot = batch.inputs.snapshot.pipe(
+  const baseline = batch.inputs.snapshot.pipe(
     Effect.map((inputs) => HashMap.union(inputs, previousInputs)),
   );
   const build = yield* Effect.raceFirst(
     prepare.pipe(Effect.provideService(current, batch), Effect.asSome),
-    WatchInputs.awaitChange(snapshot).pipe(Effect.as(Option.none())),
+    WatchInputs.awaitChange(baseline).pipe(Effect.as(Option.none())),
   );
   return {
-    snapshot,
+    baseline,
+    settledSnapshot: batch.inputs.snapshot.pipe(
+      Effect.map((inputs) => HashMap.union(previousInputs, inputs)),
+    ),
     build:
-      Option.isNone(build) || (yield* WatchInputs.hasChanged(snapshot))
+      Option.isNone(build) || (yield* WatchInputs.hasChanged(baseline))
         ? Option.none<Build>()
         : build,
   };
@@ -165,13 +169,13 @@ export const watchBuilds = <Build, Failure, Requirements>(
       if (Option.isNone(attempt.build)) {
         return [
           undefined,
-          State.Superseded({ inputs: yield* attempt.snapshot }),
+          State.Superseded({ inputs: yield* attempt.baseline }),
         ] as const;
       }
       const result = attempt.build.value;
       const inputs = yield* Match.valueTags(result, {
         Success: () => batch.inputs.snapshot,
-        Failure: () => attempt.snapshot,
+        Failure: () => attempt.settledSnapshot,
       });
       return [result, State.Settled({ inputs })] as const;
     }),

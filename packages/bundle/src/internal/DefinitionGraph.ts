@@ -242,6 +242,10 @@ export const fromConfectApp = Effect.fn("DefinitionGraph.fromConfectApp")(
       functionsDirectory: physicalFunctionsDirectory,
     };
     const configJs = path.join(physicalFunctionsDirectory, "convex.config.js");
+    const inputs = yield* Project.bundleInputs;
+    if (inputs !== undefined) {
+      yield* inputs.observeFile(configJs);
+    }
     if (yield* fileSystem.exists(configJs)) {
       return yield* DefinitionOriginError.make({
         absoluteFilePath: configJs,

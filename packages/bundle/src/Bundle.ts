@@ -405,7 +405,8 @@ const BuildDiagnostics = Schema.Struct({
 });
 
 const watchPlugin = (
-  path: Path.Path,
+  { path, runtimeImports }: ConvexApp.ConvexApp,
+  runtime: EntryBatch.Entry["runtime"],
   inputs: Project.BundleInputs,
 ): Esbuild.Plugin => ({
   name: "confect-watch",
@@ -416,15 +417,26 @@ const watchPlugin = (
         .pipe(Effect.as(undefined), Effect.runPromise),
     );
     build.onResolve(
-      { filter: /^(?:\.\.?[/\\]|[/\\]|[A-Za-z]:[/\\])/, namespace: "file" },
-      ({ path: specifier, resolveDir, kind }) => {
+      { filter: /.*/ },
+      ({ path: specifier, importer, resolveDir, kind }) => {
         if (kind === "entry-point" || resolveDir === "") {
           return undefined;
         }
-        const candidate = path.resolve(
-          resolveDir,
-          String.replace(specifier, /[?#].*$/u, ""),
-        );
+        const candidate = /^(?:\.\.?[/\\]|[/\\]|[A-Za-z]:[/\\])/u.test(
+          specifier,
+        )
+          ? path.resolve(resolveDir, String.replace(specifier, /[?#].*$/u, ""))
+          : runtimeImports.packageTargetCandidate(
+              importer,
+              specifier,
+              runtime,
+              kind === "require-call" || kind === "require-resolve"
+                ? "require"
+                : "import",
+            );
+        if (candidate === undefined) {
+          return undefined;
+        }
         return inputs
           .observeDirectory(path.dirname(candidate))
           .pipe(
@@ -452,7 +464,11 @@ const build = Effect.fn("Bundle.build")(function* (
           : {
               ...options,
               plugins: [
-                watchPlugin(virtualModules.convexApp.path, inputs),
+                watchPlugin(
+                  virtualModules.convexApp,
+                  batch.entries[0].runtime,
+                  inputs,
+                ),
                 ...options.plugins,
               ],
             },

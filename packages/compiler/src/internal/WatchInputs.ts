@@ -36,7 +36,12 @@ const ObservationRole = Schema.Literals([
 ]);
 interface Probe {
   readonly absolutePath: string;
-  readonly kind: "File" | "Directory" | "ImportShadows" | "BundleDirectory";
+  readonly kind:
+    | "File"
+    | "Directory"
+    | "ImportShadows"
+    | "BundleDirectory"
+    | "InventoryDirectory";
 }
 interface Observation {
   readonly role: typeof ObservationRole.Type;
@@ -104,6 +109,9 @@ export interface Recorder {
   ) => Effect.Effect<void>;
   readonly observeDirectory: (absolutePath: string) => Effect.Effect<void>;
   readonly observeBundleDirectory: (
+    absolutePath: string,
+  ) => Effect.Effect<void>;
+  readonly observeInventoryDirectory: (
     absolutePath: string,
   ) => Effect.Effect<void>;
   readonly observeImportShadows: (
@@ -231,6 +239,10 @@ export const make = Effect.gen(function* (): Effect.gen.Return<
       ModulePath.isInstalled(directory)
         ? Effect.void
         : observeDirectory(directory, "BundleDirectory", isBundleEntry),
+    observeInventoryDirectory: (directory) =>
+      ModulePath.isInstalled(directory)
+        ? Effect.void
+        : observeDirectory(directory, "InventoryDirectory", () => true),
     observeImportShadows: (directory, isShadow) =>
       observeDirectory(directory, "ImportShadows", isShadow),
     observeWorkerFiles,

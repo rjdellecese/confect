@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as HashMap from "effect/HashMap";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
@@ -158,18 +157,15 @@ export const watch = (
     revision?: WatchBatch.Revision,
   ): Effect.fn.Return<Step, never, Path.Path | FileSystem.FileSystem> {
     const batch = yield* WatchBatch.make("Conventional", revision);
-    const { snapshot, build } = yield* WatchBatch.evaluate(
+    const { baseline, settledSnapshot, build } = yield* WatchBatch.evaluate(
       batch,
       previousInputs,
       prepare(workingDirectory, batch),
     );
-    const interrupted = Effect.map(snapshot, (inputs): Step => [
+    const interrupted = Effect.map(baseline, (inputs): Step => [
       undefined,
       State.Interrupted({ inputs, notify }),
     ]);
-    const settledSnapshot = batch.inputs.snapshot.pipe(
-      Effect.map((inputs) => HashMap.union(previousInputs, inputs)),
-    );
     const changedDuringWrite = WatchInputs.hasChanged(settledSnapshot);
     const failed = Effect.fnUntraced(function* (
       error: ConvexModules.WatchError,
