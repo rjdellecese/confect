@@ -11,6 +11,7 @@ description: "Understand the packages that make up the Confect ecosystem."
 | [`@confect/compiler`](/api/reference/compiler/index)               | Load Confect apps and render Convex modules on Node.js and Bun   |
 | [`@confect/bundle`](/api/reference/bundle/index)                   | Build and verify portable Convex deployment artifacts            |
 | [`@confect/deploy`](/api/reference/deploy/index)                   | Evaluate and push artifacts to an existing Convex deployment     |
+| [`@confect/alchemy`](/api/reference/alchemy/index)                 | Deploy a saved artifact as an optional Alchemy resource          |
 | [`@confect/server`](https://www.npmjs.com/package/@confect/server) | Backend bindings to the Convex platform                          |
 | [`@confect/js`](https://www.npmjs.com/package/@confect/js)         | JavaScript client bindings for any JS runtime                    |
 | [`@confect/react`](https://www.npmjs.com/package/@confect/react)   | Client-side bindings for React apps                              |
@@ -562,6 +563,64 @@ The deployment client can't preserve the exact component mount name `__proto__` 
 If the deployment has an environment variable named `__proto__`, the client can't preserve its entry when confirming a push. `push` and `buildAndPush` stop after staging with `InvalidResponseError` instead of retrying a false conflict. Rename the variable and update any references before pushing. `evaluate` doesn't need this confirmation.
 
 Staging can start schema validation and index backfills. Confect waits up to ten minutes per attempt for schema completion and restarts once if the backend confirms a conflicting change. Upload and commit requests each have a two-minute deadline. After `UnknownCommitOutcomeError` or interruption during commit, check the deployment before retrying. A missing response doesn't mean the commit failed.
+
+## Deploy a saved artifact with Alchemy
+
+Use [`@confect/alchemy`](/api/reference/alchemy/Functions) with `alchemy@2.0.0-beta.88` and Effect 4.2.x. Alchemy plans and applies the resource. Confect pushes the [verified artifact](#save-and-verify-a-deployment-artifact) to an [existing deployment](#deploy-to-an-existing-target) without running either CLI. You don't need Alchemy for other Confect workflows.
+
+<Warning>
+  Configure one writer per deployment. Don't combine this resource with
+  `Convex.Functions`, `convex dev` or another push job. Alchemy dev mode can
+  apply changes to a live deployment.
+</Warning>
+
+In `alchemy.run.ts`, supply a trusted artifact and an endpoint-bound deploy or admin key to the **provider**. This example reads `CONFECT_DEPLOY_URL` and `CONFECT_DEPLOY_KEY` from the process environment. Replace the example deployment identity with the one you expect.
+
+```ts
+import { Functions } from "@confect/alchemy";
+import { Artifact } from "@confect/bundle";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Alchemy from "alchemy";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+
+const release = await Effect.runPromise(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const text = yield* fs.readFileString("../private/deployment.json");
+    const artifact = yield* Artifact.decode(text);
+    const url = yield* Config.String("CONFECT_DEPLOY_URL");
+    const adminKey = yield* Config.Redacted("CONFECT_DEPLOY_KEY");
+    return { artifact, target: { url, adminKey } };
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+export default Alchemy.Stack(
+  "Notes",
+  {
+    providers: Functions.provider({ Code: release }),
+    state: Alchemy.localState(),
+  },
+  Effect.gen(function* () {
+    const code = yield* Functions.make("Code", {
+      deploymentId: "local-notes-1",
+      url: "http://127.0.0.1:3210",
+    });
+    return { digest: code.digest };
+  }),
+);
+```
+
+Key each release by its fully qualified Alchemy resource name (`Code` here). Confect accepts public `deploymentId` and `url` outputs as well as literal values. The resolved origin must match the provider's URL before upload. For a self-hosted backend, change the ID when you replace it, even if the URL stays the same.
+
+You don't need `@alchemy.run/convex`. Its `Deployment` exposes both outputs, but version `2.0.0-beta.88` depends on Distilled `1.0.0-rc.23`, which requires Effect `~4.1.7`. That conflicts with the provider's own `~4.2.0` peer range. Use Alchemy core and an existing deployment rather than bypassing strict peer checks.
+
+Keep credentials and artifact bytes out of resource properties and stack outputs. Alchemy beta.88 can persist the underlying value of a `Redacted` property. Its `Convex.DeployKey` resource stores the key too. Confect doesn't create keys or read login state.
+
+An ordinary plan compares the deployment ID, origin, artifact digest and optional third argument to `Functions.make`: a **non-secret** configuration revision. Change that revision to reapply after an external configuration change. Key rotation alone doesn't trigger a push. The last successful receipt isn't a drift check. After an interrupted or unacknowledged commit, check the deployment before applying again.
+
+To stop managing the code, remove the declaration and the release-loading code, keep `Functions.provider({})` registered and apply the stack. This removes the receipt without clearing code or deleting the deployment. A separate deployment resource still follows its own removal policy.
 
 ## Write a conventional Convex project
 

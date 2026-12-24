@@ -116,6 +116,13 @@
             "group": "Packages",
             "pages": [
               {
+                "group": "@confect/alchemy",
+                "pages": [
+                  "api/reference/alchemy/index",
+                  "api/reference/alchemy/Functions"
+                ]
+              },
+              {
                 "group": "@confect/bundle",
                 "pages": [
                   "api/reference/bundle/index",

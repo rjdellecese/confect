@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/confect-setup
       - name: Test unit suites and compiler and bundle contracts on Node.js and Bun
-        run: pnpm exec vitest run --project @confect/bundle --project @confect/compiler --project @confect/core --project @confect/deploy --project @confect/js --project @confect/react --project @confect/server --project @confect/ui --coverage
+        run: pnpm exec vitest run --project @confect/alchemy --project @confect/bundle --project @confect/compiler --project @confect/core --project @confect/deploy --project @confect/js --project @confect/react --project @confect/server --project @confect/ui --coverage
 
   test-cli:
     name: Test (cli, ${{ matrix.os }})

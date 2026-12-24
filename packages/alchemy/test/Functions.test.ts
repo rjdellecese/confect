@@ -1,0 +1,316 @@
+import { Functions } from "@confect/alchemy";
+import { Artifact } from "@confect/bundle";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { expect, layer } from "@effect/vitest";
+import * as Alchemy from "alchemy";
+import * as Output from "alchemy/Output";
+import * as State from "alchemy/State";
+import * as Array from "effect/Array";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as String from "effect/String";
+import { WebCrypto } from "effect/crypto";
+import * as Hex from "effect/encoding/Hex";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { vi } from "vitest";
+
+const url = "http://127.0.0.1:3210";
+const target = { url, adminKey: Redacted.make("synthetic-private-key") };
+const deployment = {
+  deploymentId: Output.literal(42),
+  url: Output.literal(url),
+};
+const Json = Schema.fromJsonString(Schema.Unknown);
+const artifact = Effect.fnUntraced(function* (revision: number) {
+  const contents: Artifact.Contents = {
+    version: 1,
+    options: {
+      functionsDirectory: "convex",
+      convexVersion: "1.51.2",
+      nodeVersion: null,
+      nodeDefaultMemoryMb: null,
+      externalPackages: [],
+    },
+    definition: {
+      path: "convex.config.js",
+      source: `export default "sensitive-source-${revision}";\n//# sourceMappingURL=convex.config.js.map\n`,
+      sourceMap:
+        '{"version":3,"sources":["sensitive-map.ts"],"mappings":"AAAA","names":[]}',
+      dependencies: [],
+      mounts: [],
+    },
+    modules: [
+      {
+        path: "schema.js",
+        source: "export default {};\n//# sourceMappingURL=schema.js.map\n",
+        sourceMap:
+          '{"version":3,"sources":["sensitive-schema.ts"],"mappings":"AAAA","names":[]}',
+        runtime: "Convex",
+        role: "schema",
+        staticImports: [],
+        dynamicImports: [],
+      },
+    ],
+    components: [],
+  };
+  const crypto = yield* WebCrypto.WebCrypto;
+  const text = yield* Schema.encodeEffect(Json)(contents);
+  const checksum = yield* Effect.promise(() =>
+    crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)),
+  );
+  const digest = Hex.encode(new Uint8Array(checksum));
+  const artifactText = yield* Schema.encodeEffect(Json)({ digest, contents });
+  return yield* Artifact.decode(artifactText);
+});
+
+const push = () =>
+  vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(
+      Response.json({
+        environmentVariables: {},
+        externalDepsId: null,
+        componentDefinitionPackages: { "": {} },
+        appAuth: [],
+        analysis: {
+          "": {
+            functions: {},
+            udfConfig: { serverVersion: "1.51.2" },
+            schema: {},
+          },
+        },
+        app: { definitionPath: "", componentPath: "", childComponents: {} },
+        schemaChange: { allocatedComponentIds: {}, schemaIds: { "": "id" } },
+      }),
+    )
+    .mockResolvedValueOnce(Response.json({ type: "complete" }))
+    .mockResolvedValueOnce(
+      Response.json({
+        authDiff: { added: [], removed: [] },
+        definitionDiffs: { "": {} },
+        componentDiffs: {
+          "": {
+            diffType: { type: "modify" },
+            moduleDiff: { added: [], removed: [] },
+            udfConfigDiff: null,
+            cronDiff: { added: [], deleted: [], updated: [] },
+            indexDiff: { added_indexes: [], removed_indexes: [] },
+            schemaDiff: null,
+          },
+        },
+      }),
+    );
+
+const expectPrivate = (text: string) => {
+  expect(/synthetic-private|sensitive-|__redacted__/u.test(text)).toBe(false);
+};
+
+const harness = Effect.gen(function* () {
+  const fileSystem = yield* FileSystem.FileSystem;
+  const dotAlchemy = yield* fileSystem.makeTempDirectoryScoped();
+  const apply = Effect.fnUntraced(function* (
+    releases: Readonly<Record<string, Functions.Release>>,
+    identity: Functions.DeploymentIdentity | null,
+    fetch: typeof globalThis.fetch,
+    configurationRevision = "",
+  ) {
+    const stack = yield* Alchemy.Stack(
+      "Test",
+      { providers: Functions.provider(releases), state: Alchemy.localState() },
+      Effect.gen(function* () {
+        if (identity === null) {
+          return {};
+        }
+        const code = yield* Functions.make(
+          "Code",
+          identity,
+          configurationRevision,
+        );
+        return { digest: code.digest };
+      }),
+    );
+    const result = yield* Effect.gen(function* () {
+      const plan = yield* Alchemy.Plan.make(stack);
+      const description = Alchemy.Plan.describePlan(plan);
+      const planText = yield* Schema.encodeEffect(Json)(description);
+      expectPrivate(planText);
+      const outcome = yield* Effect.exit(Alchemy.apply(plan));
+      if (Exit.isFailure(outcome)) {
+        outcome.cause.pipe(Cause.pretty, expectPrivate);
+      }
+      const state = yield* yield* State.State;
+      const row = yield* state.get({
+        stack: "Test",
+        stage: "test",
+        fqn: "Code",
+      });
+      return { description, outcome, row };
+    }).pipe(
+      Effect.provide(stack.services),
+      Effect.provideService(FetchHttpClient.Fetch, fetch),
+      Alchemy.Events.onEvent((event) =>
+        Schema.encodeEffect(Json)(event).pipe(
+          Effect.map(expectPrivate),
+          Effect.orDie,
+        ),
+      ),
+    );
+    const files = yield* fileSystem.readDirectory(dotAlchemy, {
+      recursive: true,
+    });
+    if (result.row !== undefined) {
+      expect(Array.some(files, String.endsWith("Code.json"))).toBe(true);
+    }
+    for (const file of files) {
+      if (String.endsWith(file, ".json")) {
+        const stateText = yield* fileSystem.readFileString(
+          `${dotAlchemy}/${file}`,
+        );
+        expectPrivate(stateText);
+      }
+    }
+    return result;
+  });
+  return (...args: Parameters<typeof apply>) =>
+    apply(...args).pipe(
+      Effect.provideService(Alchemy.Stage, "test"),
+      Effect.provideService(Alchemy.AlchemyContext, {
+        dotAlchemy,
+        dev: false,
+        adopt: false,
+      }),
+    );
+});
+
+layer(NodeServices.layer)("Alchemy lifecycle", (it) => {
+  it.effect(
+    "pushes only changed releases and forgets removed resources without another request",
+    () =>
+      Effect.gen(function* () {
+        const apply = yield* harness;
+        const first = yield* artifact(1);
+        const second = yield* artifact(2);
+        const release = { target, artifact: first };
+        const changedTarget = { ...target, url: "http://127.0.0.1:3220" };
+        const changedDeployment = { ...deployment, url: changedTarget.url };
+        const replacedDeployment = { ...changedDeployment, deploymentId: 43 };
+        const moved = { target: changedTarget, artifact: first };
+        const cases = [
+          [release, deployment, "", "create"],
+          [
+            {
+              ...release,
+              target: {
+                url: `${url}/`,
+                adminKey: Redacted.make("synthetic-private-rotated"),
+              },
+            },
+            deployment,
+            "",
+            "noop",
+          ],
+          [moved, changedDeployment, "", "update"],
+          [moved, replacedDeployment, "", "update"],
+          [moved, replacedDeployment, "2", "update"],
+          [{ ...moved, artifact: second }, replacedDeployment, "2", "update"],
+        ] as const;
+        for (const [desired, identity, revision, action] of cases) {
+          const fetch = push();
+          const { description, outcome, row } = yield* apply(
+            { Code: desired },
+            identity,
+            fetch,
+            revision,
+          );
+          expect(description.resources).toMatchObject([{ action }]);
+          const attributes = yield* outcome;
+          expect(attributes).toEqual({
+            digest: desired.artifact.digest,
+          });
+          expect(row).toMatchObject({
+            attr: {
+              digest: desired.artifact.digest,
+              configurationRevision: revision,
+            },
+          });
+          expect(
+            Array.map(fetch.mock.calls, ([endpoint]) =>
+              globalThis.String(endpoint),
+            ),
+          ).toEqual(
+            action === "noop"
+              ? []
+              : Array.map(
+                  ["start_push", "wait_for_schema", "finish_push"],
+                  (operation) =>
+                    `${desired.target.url}/api/deploy2/${operation}`,
+                ),
+          );
+        }
+        const fetch = push();
+        const removed = yield* apply({}, null, fetch);
+        expect(removed.description.resources).toMatchObject([
+          { action: "delete" },
+        ]);
+        expect(Exit.isSuccess(removed.outcome)).toBe(true);
+        expect(removed.row).toBeUndefined();
+        expect(fetch).not.toHaveBeenCalled();
+      }),
+  );
+
+  it.effect("doesn't claim a failed update and retries on the next apply", () =>
+    Effect.gen(function* () {
+      const apply = yield* harness;
+      const first = { target, artifact: yield* artifact(1) };
+      const second = { target, artifact: yield* artifact(2) };
+      const created = yield* apply({ Code: first }, deployment, push());
+      expect(Exit.isSuccess(created.outcome)).toBe(true);
+      const denied = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(
+          Response.json({ message: "sensitive-response" }, { status: 403 }),
+        );
+      const failed = yield* apply({ Code: second }, deployment, denied);
+      expect(Exit.isFailure(failed.outcome)).toBe(true);
+      expect(failed.row).toMatchObject({
+        status: "updating",
+        attr: { digest: first.artifact.digest },
+      });
+      const retried = yield* apply({ Code: second }, deployment, push());
+      expect(retried.row).toMatchObject({
+        status: "updated",
+        attr: { digest: second.artifact.digest },
+      });
+    }),
+  );
+
+  it.effect(
+    "refuses absent releases, unsafe URLs and endpoint disagreement without uploading",
+    () =>
+      Effect.gen(function* () {
+        const release = { target, artifact: yield* artifact(1) };
+        for (const [releases, identity] of [
+          [{}, deployment],
+          [
+            { Code: release },
+            { ...deployment, url: "https://sensitive-user@example.invalid" },
+          ],
+          [
+            { Code: release },
+            { ...deployment, url: Output.literal("http://127.0.0.1:3211") },
+          ],
+        ] as const) {
+          const apply = yield* harness;
+          const fetch = push();
+          const failed = yield* apply(releases, identity, fetch);
+          expect(Exit.isFailure(failed.outcome)).toBe(true);
+          expect(failed.row).toMatchObject({ status: "creating" });
+          expect(fetch).not.toHaveBeenCalled();
+        }
+      }),
+  );
+});
