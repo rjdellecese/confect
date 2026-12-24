@@ -1,0 +1,230 @@
+import * as Artifact from "@confect/bundle/Artifact";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, expect, layer } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as String from "effect/String";
+import * as HttpServer from "effect/http/HttpServer";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import { vi } from "vitest";
+import * as BinaryConsumer from "./BinaryConsumer";
+
+const build = ["build", "--target", "bundle"];
+const deploy = ["deploy"];
+const syntheticKey = "synthetic-private-key";
+const privateMessage = "sensitive-response-text";
+
+const application = Effect.gen(function* () {
+  const consumer = yield* BinaryConsumer.make;
+  yield* consumer.fileSystem.remove(consumer.absolutePath("convex"));
+  const requested = vi.fn<() => void>();
+  const server = yield* Layer.build(NodeHttpServer.layerTest).pipe(
+    Effect.map(Context.get(HttpServer.HttpServer)),
+  );
+  yield* server.serve(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      requested();
+      yield* request.arrayBuffer;
+      return HttpServerResponse.text(privateMessage, { status: 403 });
+    }),
+  );
+  const url = HttpServer.formatAddress(server.address);
+  const environment = {
+    CONFECT_DEPLOY_URL: url,
+    CONFECT_DEPLOY_KEY: syntheticKey,
+  };
+  const run = Effect.fn("DeploymentTest.run")(function* (
+    args: ReadonlyArray<string>,
+    env: Readonly<Record<string, string>> = environment,
+  ) {
+    const { output, status } = yield* consumer.run(args, undefined, env);
+    for (const sensitive of [
+      syntheticKey,
+      privateMessage,
+      "sourceMap",
+      "private-source-literal",
+    ]) {
+      assert.isFalse(String.includes(output, sensitive));
+    }
+    expect(output).not.toContain(BinaryConsumer.readiness);
+    return { output, status };
+  });
+  return { ...consumer, run, requested, url };
+});
+
+layer(NodeServices.layer, {
+  excludeTestServices: true,
+})("direct commands", (it) => {
+  it.effect(
+    "builds offline without a functions directory and never clobbers an existing file",
+    () =>
+      Effect.gen(function* () {
+        const {
+          fileSystem,
+          run,
+          exists,
+          write,
+          read,
+          absolutePath,
+          requested,
+        } = yield* application;
+        const help = yield* run(["build", "--help"], {});
+        expect(help.status).toBe(0);
+        expect(help.output).toMatch(/server\s+code\s+and\s+source\s+maps/u);
+        expect(help.output).toMatch(/deployment\s+job/u);
+        expect(help.output).toMatch(/Windows.*private\s+directory/su);
+        const saved = yield* run(build, {});
+        assert.strictEqual(saved.status, 0, saved.output);
+        const text = yield* read("deployment.json");
+        const artifact = yield* Artifact.decode(text);
+        expect(saved.output).toContain("Saved artifact deployment.json");
+        expect(saved.output).toContain(artifact.digest);
+        expect(saved.output).toContain("Confect build runtime: Node.js");
+        if (process.platform !== "win32") {
+          const info = yield* fileSystem.stat(absolutePath("deployment.json"));
+          expect(info.mode & 0o777).toBe(0o600);
+        }
+        yield* write("previous.json", "preserve");
+        const conflict = yield* run([...build, "--out", "previous.json"]);
+        expect(conflict.status).toBe(1);
+        expect(conflict.output).toContain("new file");
+        const previous = yield* read("previous.json");
+        expect(previous).toBe("preserve");
+        for (const directory of ["convex", "confect/_generated"]) {
+          const created = yield* exists(directory);
+          expect(created).toBe(false);
+        }
+        expect(requested).not.toHaveBeenCalled();
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "requires both environment variables and rejects malformed artifacts without building or uploading",
+    () =>
+      Effect.gen(function* () {
+        const { run, write, requested, url } = yield* application;
+        const help = yield* run(["deploy", "--help"], {});
+        expect(help.status).toBe(0);
+        expect(help.output).toMatch(/Optional\s+check:.*CONFECT_DEPLOY_URL/su);
+        expect(help.output).toContain("CONFECT_DEPLOY_KEY");
+        yield* write("bad.json", "private-source-literal");
+        const args = [...deploy, "--artifact", "bad.json"];
+        const rejected = Effect.fnUntraced(function* (
+          command: ReadonlyArray<string>,
+          diagnostic: string,
+          environment?: Readonly<Record<string, string>>,
+        ) {
+          const failure = yield* run(command, environment);
+          expect(failure.status).toBe(1);
+          expect(failure.output).not.toContain("Confect build runtime:");
+          expect(failure.output).toContain(diagnostic);
+        });
+        for (const command of [deploy, args]) {
+          yield* rejected(command, "CONFECT_DEPLOY_URL", {});
+          yield* rejected([...command, "--url", url], "CONFECT_DEPLOY_URL", {
+            CONFECT_DEPLOY_KEY: syntheticKey,
+            CONVEX_SELF_HOSTED_URL: url,
+          });
+          yield* rejected(command, "CONFECT_DEPLOY_KEY", {
+            CONFECT_DEPLOY_URL: url,
+            CONVEX_DEPLOY_KEY: syntheticKey,
+            CONVEX_SELF_HOSTED_ADMIN_KEY: syntheticKey,
+          });
+        }
+        yield* rejected(args, "InvalidTargetError", {
+          CONFECT_DEPLOY_URL: url,
+          CONFECT_DEPLOY_KEY: `${syntheticKey} invalid`,
+        });
+        yield* rejected([...args, "--url", `${url}/`], "Refusing deployment");
+        yield* rejected(
+          [...deploy, "--artifact", "missing.json"],
+          "Cannot read --artifact",
+        );
+        yield* rejected(args, "InvalidArtifactError");
+        yield* rejected([...build, "--watch"], "--watch requires");
+        yield* rejected(
+          ["build", "--target", "convex", "--out", "bad.json"],
+          "--out requires",
+        );
+        expect(requested).not.toHaveBeenCalled();
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "retains migration diagnostics and never falls back to a partial app",
+    () =>
+      Effect.gen(function* () {
+        const { run, write, exists, requested } = yield* application;
+        yield* write("package.json", "{}");
+        for (const command of [build, deploy]) {
+          const failure = yield* run(command);
+          expect(failure.status).toBe(1);
+          expect(failure.output).toContain("PackageTypeError");
+          expect(failure.output).toContain(`"type": "module"`);
+        }
+        yield* write("package.json", `{"type":"module"}`);
+        yield* write("convex.json", `{"node":{"nodeVersion":"latest"}}`);
+        for (const command of [build, deploy]) {
+          const failure = yield* run(command);
+          expect(failure.status).toBe(1);
+          expect(failure.output).toContain("DeploymentConfigurationError");
+        }
+        const saved = yield* exists("deployment.json");
+        expect(saved).toBe(false);
+        expect(requested).not.toHaveBeenCalled();
+      }),
+    30_000,
+  );
+
+  it.effect(
+    "never overrides the configured origin and redacts rejected source and saved pushes with or without --url",
+    () =>
+      Effect.gen(function* () {
+        const { run, write, requested, url, read } = yield* application;
+        const artifactPath = "private artifact.json";
+        yield* write(
+          "convex/private.ts",
+          `export const value = "private-source-literal";`,
+        );
+        const saved = yield* run([...build, "--out", artifactPath]);
+        assert.strictEqual(saved.status, 0, saved.output);
+        const text = yield* read(artifactPath);
+        assert.isTrue(String.includes(text, "private-source-literal"));
+        assert.isFalse(String.includes(text, syntheticKey));
+        assert.isFalse(String.includes(text, url));
+        const fromArtifact = [...deploy, "--artifact", artifactPath];
+        const wrongTarget = yield* run([...fromArtifact, "--url", url], {
+          CONFECT_DEPLOY_URL: "http://127.0.0.1:1",
+          CONFECT_DEPLOY_KEY: syntheticKey,
+        });
+        expect(wrongTarget.status).toBe(1);
+        expect(wrongTarget.output).toContain("Refusing deployment");
+        for (const command of [deploy, fromArtifact]) {
+          for (const assertion of ["", "not-an-origin", `${url}/`]) {
+            const refusal = yield* run([...command, "--url", assertion]);
+            expect(refusal.status).toBe(1);
+            expect(refusal.output).toContain("Refusing deployment");
+            expect(refusal.output).not.toContain("Confect build runtime:");
+          }
+        }
+        expect(requested).not.toHaveBeenCalled();
+        for (const command of [deploy, fromArtifact]) {
+          for (const args of [command, [...command, "--url", url]]) {
+            const failure = yield* run(args);
+            expect(failure.status).toBe(1);
+            expect(failure.output).toContain("RequestRejectedError");
+            expect(failure.output).toContain("HTTP 403");
+            expect(failure.output).not.toContain("Committed artifact");
+          }
+        }
+        expect(requested).toHaveBeenCalledTimes(4);
+      }),
+    40_000,
+  );
+});

@@ -115,6 +115,25 @@ that writing to a renamed local mount doesn't change the other instance.
 The test also calls the example's isolate query and Node action and waits
 for Workpool's success callback, not just terminal status.
 
+### Check the direct CLI
+
+After `pnpm build`, use the same Linux prerequisites and verified backend
+executable as above:
+
+```sh
+pnpm --filter confect-local-backend test:cli-push "$dir/convex-local-backend"
+```
+
+On Node and Bun, the built `confect` executable saves an artifact offline,
+then deploys the standalone example from source without a Convex functions
+directory. The test removes that checkout and starts a second backend with
+new credentials. From an empty directory it checks rejection of the previous
+key, then commits the saved artifact with the correct key. On both routes,
+the CLI must reject a missing environment or mismatched `--url` without
+changing the backend. It then commits with the environment pair alone and
+again with a matching `--url`. Both commits must report the offline digest.
+The test checks the Workpool success callback on each backend.
+
 ## Use the harness
 
 Add `confect-local-backend` as a workspace devDependency. A package's
