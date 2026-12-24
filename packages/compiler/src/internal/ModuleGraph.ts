@@ -325,6 +325,16 @@ const bunImportConditions = () => [
 
 type DeploymentPlatform =
   (typeof RuntimeImports.platforms)[ConfectApp.Group["runtime"]];
+const packageReplacement = (
+  project: WatchBatch.Declarations,
+  platform: DeploymentPlatform | undefined,
+  moduleSpecifier: string,
+) =>
+  platform === RuntimeImports.platforms.Convex &&
+  project.isolateBrowserRemaps !== undefined &&
+  Record.has(project.isolateBrowserRemaps, moduleSpecifier)
+    ? project.isolateBrowserRemaps[moduleSpecifier]
+    : undefined;
 const deploymentImportConditions = (
   platform: DeploymentPlatform,
   kind: "import" | "require" = "import",
@@ -966,13 +976,9 @@ const readModule = Effect.fn("ModuleGraph.readModule")(function* (
         column,
       };
       const relative = ModulePath.isRelative(moduleSpecifier);
-      const browserReplacement =
-        platform === RuntimeImports.platforms.Convex &&
-        appSource &&
-        project.isolateBrowserRemaps !== undefined &&
-        Record.has(project.isolateBrowserRemaps, moduleSpecifier)
-          ? project.isolateBrowserRemaps[moduleSpecifier]
-          : undefined;
+      const browserReplacement = appSource
+        ? packageReplacement(project, platform, moduleSpecifier)
+        : undefined;
       const dynamic = appSource && moduleImport._tag === "Dynamic";
       if (
         appSource &&
@@ -1800,11 +1806,20 @@ export const traverse = Effect.fn("ModuleGraph.traverse")(function* (
         ) {
           return undefined;
         }
+        const platform = RuntimeImports.platforms[runtime];
+        const replacement = packageReplacement(
+          project,
+          platform,
+          moduleSpecifier,
+        );
+        if (replacement !== undefined) {
+          return replacement;
+        }
         const targetUrl = Result.merge(
           packageTargetUrl(
             moduleSpecifier,
             NodeUrl.pathToFileURL(importerFilePath),
-            deploymentImportConditions(RuntimeImports.platforms[runtime], kind),
+            deploymentImportConditions(platform, kind),
           ),
         );
         return targetUrl === undefined

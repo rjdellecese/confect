@@ -295,18 +295,37 @@ export const changedPaths = (previous: WatchInputs, current: WatchInputs) =>
 /**
  * @internal
  */
-export const hasChanged = (snapshot: Effect.Effect<WatchInputs>) =>
+export const hasChanged = (
+  snapshot: Effect.Effect<WatchInputs>,
+  previousInputs = empty,
+) =>
   Effect.gen(function* () {
     const inputs = yield* snapshot;
-    const current = yield* refresh(inputs);
-    return Array.isArrayNonEmpty(changedPaths(inputs, current));
+    const newProbes = HashMap.isEmpty(previousInputs)
+      ? inputs
+      : HashMap.filter(
+          inputs,
+          (_, probe) =>
+            probe.kind === "ImportShadows" ||
+            !HashMap.has(previousInputs, probe),
+        );
+    const matches = yield* Effect.forEach(
+      [...previousInputs, ...newProbes],
+      ([, { readVersion, version }]) =>
+        Effect.map(readVersion, (current) => Equal.equals(current, version)),
+      { concurrency: 16 },
+    );
+    return Array.contains(matches, false);
   });
 
 /**
  * @internal
  */
-export const awaitChange = (snapshot: Effect.Effect<WatchInputs>) =>
-  hasChanged(snapshot).pipe(
+export const awaitChange = (
+  snapshot: Effect.Effect<WatchInputs>,
+  previousInputs = empty,
+) =>
+  hasChanged(snapshot, previousInputs).pipe(
     Effect.repeat({ schedule: Schedule.spaced("100 millis"), until: Boolean }),
     Effect.delay("100 millis"),
     Effect.asVoid,

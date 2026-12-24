@@ -404,18 +404,24 @@ const BuildDiagnostics = Schema.Struct({
   errors: Schema.NonEmptyArray(Diagnostic),
 });
 
-const watchPlugin = (
-  { path, runtimeImports }: ConvexApp.ConvexApp,
-  runtime: EntryBatch.Entry["runtime"],
-  inputs: Project.BundleInputs,
-): Esbuild.Plugin => ({
-  name: "confect-watch",
+const watchLoads = (inputs: Project.BundleInputs): Esbuild.Plugin => ({
+  name: "confect-watch-loads",
   setup(build) {
     build.onLoad({ filter: /.*/, namespace: "file" }, ({ path: filePath }) =>
       inputs
         .observeFile(filePath)
         .pipe(Effect.as(undefined), Effect.runPromise),
     );
+  },
+});
+
+const watchResolution = (
+  { path, runtimeImports }: ConvexApp.ConvexApp,
+  runtime: EntryBatch.Entry["runtime"],
+  inputs: Project.BundleInputs,
+): Esbuild.Plugin => ({
+  name: "confect-watch-resolution",
+  setup(build) {
     build.onResolve(
       { filter: /.*/ },
       ({ path: specifier, importer, resolveDir, kind }) => {
@@ -464,12 +470,13 @@ const build = Effect.fn("Bundle.build")(function* (
           : {
               ...options,
               plugins: [
-                watchPlugin(
+                watchLoads(inputs),
+                ...options.plugins,
+                watchResolution(
                   virtualModules.convexApp,
                   batch.entries[0].runtime,
                   inputs,
                 ),
-                ...options.plugins,
               ],
             },
       ),

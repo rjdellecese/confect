@@ -110,20 +110,23 @@ export const evaluate = Effect.fnUntraced(function* <Build, Requirements>(
   previousInputs: WatchInputs.WatchInputs,
   prepare: Effect.Effect<Build, never, Requirements>,
 ): Effect.fn.Return<Attempt<Build>, never, Requirements> {
-  const baseline = batch.inputs.snapshot.pipe(
-    Effect.map((inputs) => HashMap.union(inputs, previousInputs)),
-  );
+  const { snapshot } = batch.inputs;
   const build = yield* Effect.raceFirst(
     prepare.pipe(Effect.provideService(current, batch), Effect.asSome),
-    WatchInputs.awaitChange(baseline).pipe(Effect.as(Option.none())),
+    WatchInputs.awaitChange(snapshot, previousInputs).pipe(
+      Effect.as(Option.none()),
+    ),
   );
   return {
-    baseline,
-    settledSnapshot: batch.inputs.snapshot.pipe(
+    baseline: snapshot.pipe(
+      Effect.map((inputs) => HashMap.union(inputs, previousInputs)),
+    ),
+    settledSnapshot: snapshot.pipe(
       Effect.map((inputs) => HashMap.union(previousInputs, inputs)),
     ),
     build:
-      Option.isNone(build) || (yield* WatchInputs.hasChanged(baseline))
+      Option.isNone(build) ||
+      (yield* WatchInputs.hasChanged(snapshot, previousInputs))
         ? Option.none<Build>()
         : build,
   };

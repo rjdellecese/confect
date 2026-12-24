@@ -290,6 +290,28 @@ layer(NodeServices.layer, {
   );
 
   it.effect.each(BinaryConsumer.Runtime.literals)(
+    "retries a handwritten isolate when its browser replacement appears on %s",
+    (runtime) =>
+      Effect.gen(function* () {
+        const { write, startDirect, fileSystem, absolutePath, requested } =
+          yield* application;
+        yield* write(
+          "package.json",
+          `{"type":"module","browser":{"effect":"./policies/current.js"}}`,
+        );
+        yield* fileSystem.makeDirectory(absolutePath("policies"));
+        yield* write("convex/manual.ts", `export { policy } from "effect";`);
+        const expectReport = yield* startDirect(runtime);
+        yield* expectReport("ModuleBuildError");
+        expect(requested).not.toHaveBeenCalled();
+        yield* write("policies/current.js", "export const policy = true;");
+        yield* expectReport("RequestRejectedError");
+        expect(requested).toHaveBeenCalledTimes(1);
+      }),
+    60_000,
+  );
+
+  it.effect.each(BinaryConsumer.Runtime.literals)(
     "retries after removing extensionless blockers and newly diagnosed import shadows on %s",
     (runtime) =>
       Effect.gen(function* () {
