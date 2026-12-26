@@ -58,7 +58,8 @@ jobs:
         run: |
           set -euo pipefail
           directory="$RUNNER_TEMP/example-bundle"
-          mkdir -m 700 "$directory"
+          umask 077
+          mkdir "$directory"
           trap 'rm -rf "$directory"' EXIT
           pnpm --filter example build:direct --out "$directory/release.json"
           test -s "$directory/release.json"
