@@ -50,11 +50,15 @@ result.
 ## Compare the four deployment routes
 
 On Linux, use the verified backend executable and prerequisites in the
-[download instructions](#prove-the-direct-push-protocol). From the repository
-root, run these checks sequentially:
+[download instructions](#prove-the-direct-push-protocol). Keep both Node 24
+and Bun on `PATH`: even when Bun builds the app, the local backend starts
+Node to analyze and execute Node actions.
+
+Run `pnpm build` at the repository root. In the download example below,
+**replace the `test:direct-push` line inside the subshell** with these
+three commands. The subshell deletes the executable when it exits.
 
 ```sh
-pnpm build
 pnpm --filter confect-local-backend test:routes "$dir/convex-local-backend"
 pnpm --filter confect-local-backend test:cli-push "$dir/convex-local-backend"
 pnpm --filter confect-local-backend test:cli-watch "$dir/convex-local-backend"
@@ -73,7 +77,8 @@ Bun it uses four fresh backends, each with its own state and synthetic key:
 
 The reference is the deployed API (names, visibility, argument and return
 validators), active schema and indexes, and cron definitions, not the emitted
-JavaScript. Each route exercises HTTP, nested public and internal calls, a
+JavaScript. Each route waits for the first successful scheduled cleanup
+before inserting a note. It exercises HTTP, nested public and internal calls, a
 Node action, input, return and schema failures, a mapped exception, a native
 index lookup and Workpool's success callback. It checks both the Workpool
 mount and its nested worker. Auth checks cover provider registration,

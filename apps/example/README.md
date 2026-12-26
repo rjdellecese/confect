@@ -30,8 +30,10 @@ before running Confect codegen.
 ## Deploy without the Convex CLI
 
 Stop `pnpm dev` first. Direct deployment requires a **separately running**
-backend. It doesn't run Vite or generate editor types. The backend build
-works from `confect/` without either generated tree or `convex/`.
+backend. It doesn't run Vite or generate editor types. This example can
+build from `confect/` without either generated tree or `convex/` because
+`convex/` contains only generated files. If you add handwritten modules,
+configuration or local components, include them in every build.
 
 To build offline, choose a new file in a private directory:
 

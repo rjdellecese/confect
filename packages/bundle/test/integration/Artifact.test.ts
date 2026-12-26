@@ -45,7 +45,9 @@ layer(NodeServices.layer)("Artifact", (it) => {
       const { packageRoot, writeFile } = yield* ProjectFixture.make;
       yield* writeFile(
         "convex/labels.ts",
-        `import { queryGeneric } from "convex/server";
+        `// @license Example license
+        // @preserve Example notice
+        import { queryGeneric } from "convex/server";
         export const read = queryGeneric({
           handler: () => String.raw\`first
 // a line inside a template
@@ -61,6 +63,12 @@ last\`
       );
       expect(
         Array.some(sources, String.includes("// a line inside a template")),
+      ).toBe(true);
+      expect(
+        Array.some(sources, String.includes("// @license Example license")),
+      ).toBe(true);
+      expect(
+        Array.some(sources, String.includes("// @preserve Example notice")),
       ).toBe(true);
       expect(Array.some(sources, String.includes("// convex/labels.ts"))).toBe(
         false,

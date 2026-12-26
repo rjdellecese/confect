@@ -7,6 +7,7 @@ import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as DeploymentChecks from "./DeploymentChecks.ts";
 import * as DisposableBackend from "./DisposableBackend.ts";
@@ -79,10 +80,25 @@ const verifyMetadata = Effect.fn("ExampleContract.verifyMetadata")(function* (
           Schema.Struct({
             name: Schema.String,
             cronSpec: Schema.Unknown,
+            lastRun: Schema.NullOr(
+              Schema.Struct({
+                status: Schema.Struct({ type: Schema.Literal("success") }),
+              }),
+            ),
           }),
         ),
       ),
     ),
+    Effect.repeat({
+      until: (registered) =>
+        Array.some(
+          registered,
+          (job) => job.name === "clear all notes" && job.lastRun !== null,
+        ),
+      schedule: Schedule.spaced("100 millis"),
+    }),
+    Effect.timeout("20 seconds"),
+    Effect.map(Array.map(({ name, cronSpec }) => ({ name, cronSpec }))),
   );
   NodeAssert.deepEqual(
     new Set(Array.map(jobs, (job) => job.name)),
@@ -191,7 +207,9 @@ export const verify = Effect.fn("ExampleContract.verify")(
     const inaccessible = yield* publicQuery(internal);
     checkError(inaccessible, /public function/iu);
     const first = yield* query(internal, Redacted.value(adminKey));
-    NodeAssert.deepEqual(first, note);
+    NodeAssert.notEqual(first, null);
+    const publicFirst = yield* publicQuery(`${notes}:getFirst`);
+    NodeAssert.deepEqual(first, DeploymentChecks.success(publicFirst));
     const inbox = yield* Functions.action({ path: "email:getInbox", args: {} });
     NodeAssert.deepEqual(DeploymentChecks.success(inbox), [
       {

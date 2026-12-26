@@ -51,6 +51,7 @@ const deployOfficial = Effect.fn("Routes.deployOfficial")(function* (
 ) {
   const path = yield* Path;
   const runConvex = Effect.fnUntraced(function* (
+    stage: string,
     ...args: ReadonlyArray<string>
   ) {
     const child = yield* ChildProcess.make(
@@ -73,13 +74,13 @@ const deployOfficial = Effect.fn("Routes.deployOfficial")(function* (
       },
     );
     const status = yield* child.exitCode;
-    NodeAssert.equal(status, 0, `Convex ${args[0]} failed`);
+    NodeAssert.equal(status, 0, `Convex ${stage} failed (exit ${status})`);
   });
-  yield* runConvex("codegen");
+  yield* runConvex("SDK bootstrap", "codegen");
   const generation = yield* ConfectCli.run(packageRoot, ["codegen"]);
   NodeAssert.equal(generation.status, 0, "Confect codegen failed");
-  yield* runConvex("codegen");
-  yield* runConvex("deploy", "--yes", "--codegen=disable");
+  yield* runConvex("SDK refresh", "codegen");
+  yield* runConvex("deployment", "deploy", "--yes", "--codegen=disable");
 });
 
 const exercise = Effect.fn("Routes.exercise")(function* (

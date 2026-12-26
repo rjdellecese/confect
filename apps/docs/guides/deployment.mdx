@@ -45,8 +45,13 @@ mounts Workpool in `confect/app.ts`.
 | [Build once, promote later](/concepts/packages#save-and-verify-a-deployment-artifact) | `confect deploy --artifact <file>`          |
 | [Alchemy](/concepts/packages#deploy-a-saved-artifact-with-alchemy)                    | An apply of `Confect.Functions`             |
 
-For direct builds you can omit the functions directory and both generated
-trees. `confect/_generated` still supplies physical imports for editors,
+For direct builds you can omit the functions directory **only if it contains
+nothing but generated files**. Keep all handwritten modules, configuration
+and local components in the build, including in filtered CI checkouts.
+Deploying an incomplete build can remove live functions.
+
+Direct builds don't need the generated trees. `confect/_generated` still
+supplies physical imports for editors,
 clients and tests. Generate it with the conventional workflow when needed.
 Direct builds provide [selected SDK runtime exports](/concepts/packages#bundle-a-project-with-components),
 not SDK declarations.
@@ -122,7 +127,8 @@ unknown outcome, inspect the target and reconcile it before retrying.
 
 ### Tested versions and limits
 
-- Build hosts: Node.js 24.22.3 and Bun 1.4.4. Use `pnpm exec confect` or
+- Build hosts: Node.js 24.22.3 and 24.24.0, Bun 1.4.4 and 1.4.5.
+  Use `pnpm exec confect` or
   `npm exec -- confect` with Node, and `bunx --bun --no-install confect` to
   explicitly select Bun. The startup line identifies the actual source build
   host. Packages require Node.js 24 or later. A Bun build doesn't deploy Bun:

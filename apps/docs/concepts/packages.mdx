@@ -54,8 +54,10 @@ dependencies, or if a restore didn't change file metadata.
 
 ## Build and deploy directly with the CLI
 
-Use `@confect/cli` on Node.js or Bun. You don't need a Convex CLI installation,
-a functions directory or generated files. Source builds run trusted app code
+Use `@confect/cli` on Node.js or Bun. You don't need a Convex CLI installation
+or generated files. Only omit the functions directory if it contains no
+handwritten modules, configuration or local components.
+Source builds run trusted app code
 and use the [same source rules](#migrate-an-app-to-the-compiler) as generation.
 They supply [supported SDK runtime imports](#bundle-a-project-with-components) in
 memory, not editor types.

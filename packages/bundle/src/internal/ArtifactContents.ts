@@ -282,14 +282,18 @@ const withoutSourceLabels = (
   if (Result.isFailure(analysis)) {
     return source;
   }
-  const { lineComments } = analysis.success;
+  const sourceLabels = Array.filter(
+    analysis.success.lineComments,
+    ({ value }) =>
+      String.startsWith(value, " ") && !/@(?:license|preserve)\b/u.test(value),
+  );
   return (
     Array.join(
-      Array.map(lineComments, ({ start }, index) =>
-        String.slice(source, lineComments[index - 1]?.end ?? 0, start),
+      Array.map(sourceLabels, ({ start }, index) =>
+        String.slice(source, sourceLabels[index - 1]?.end ?? 0, start),
       ),
       "",
-    ) + String.slice(source, lineComments.at(-1)?.end ?? 0)
+    ) + String.slice(source, sourceLabels.at(-1)?.end ?? 0)
   );
 };
 

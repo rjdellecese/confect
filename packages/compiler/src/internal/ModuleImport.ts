@@ -727,9 +727,7 @@ export const analyzeSourceText = (
     lineComments:
       syntax === "JavaScript"
         ? Array.flatMap(comments ?? [], ({ type, start, end, value }) =>
-            type === "CommentLine" && String.startsWith(value, " ")
-              ? [{ start, end }]
-              : [],
+            type === "CommentLine" ? [{ start, end, value }] : [],
           )
         : [],
     hasElidableImports,
