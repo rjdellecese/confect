@@ -192,10 +192,18 @@ jobs:
           curl --retry 3 -fsSL "https://github.com/convex/convex-backend/releases/download/$release/$asset" -o backend.zip
           echo "2fb1098b713d15a92e5a3570392149855d7a9a6999efb9675cb364e5c45ef4b0  backend.zip" | sha256sum -c -
           unzip -q backend.zip
-          cd "$GITHUB_WORKSPACE"
-          for suite in routes cli-push cli-watch; do
-            pnpm --filter confect-local-backend "test:$suite" "$RUNNER_TEMP/convex-local-backend"
+          cd "$GITHUB_WORKSPACE/tools/local-backend"
+          sudo -n /usr/bin/unshare --net /bin/sh -ec '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid "$1" --regid "$2" --clear-groups --no-new-privs \
+              /usr/bin/env -i PATH="$3" /bin/sh -es -- "$4"
+          ' -- "$(id -u)" "$(id -g)" "$PATH" "$RUNNER_TEMP/convex-local-backend" <<'CHECK'
+          test "$(id -u)" != 0
+          for suite in routes cliPush cliWatch; do
+            node "test/$suite.ts" "$1"
+            bun --no-env-file --no-install "test/$suite.ts" "$1"
           done
+          CHECK
 
   codegen-fixtures:
     name: Codegen (fixtures)
